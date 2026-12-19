@@ -2,7 +2,7 @@
 // Step T2 (DV-058, control-trace row 45): "Show filters / Hide filters" on Economy. Folded by default; remembers open or folded and the
 // Group, Tier and Usage choice per types file (also after a reload); opens by itself when a filter is on; names that are gone are dropped.
 import { describe, it, expect, afterEach, beforeEach } from 'vitest';
-import { render, screen, within, fireEvent, cleanup } from '@testing-library/react';
+import { render, screen, within, fireEvent, cleanup, act } from '@testing-library/react';
 import './wait';
 import { EconomyScreen } from '../src/economy/EconomyScreen';
 import { fakeEcoApi, typesData, FILE } from './eco-fixtures';
@@ -18,7 +18,9 @@ const two = () => {
     getTypes: async (f) => (f === FILE ? typesData() : other),
   });
 };
-const show = async (api = two()) => { const r = render(<EconomyScreen api={api} />); await screen.findByTestId('item-Demo_Rifle'); return r; };
+// the remembered choice is put back right after the items arrive: let React finish that before looking
+const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+const show = async (api = two()) => { const r = render(<EconomyScreen api={api} />); await screen.findAllByTestId(/^item-/); await settle(); return r; };
 const toggle = () => screen.getByRole('button', { name: /^(Show|Hide) filters$/ });
 const groupRow = (name: string) => screen.queryByRole('group', { name });
 const chip = (group: string, label: RegExp | string) => within(screen.getByRole('group', { name: group })).getByRole('button', { name: label });
@@ -93,10 +95,12 @@ describe('Economy: Show filters / Hide filters (DV-058)', () => {
     fireEvent.click(chip('Tier', /^Unique$/));
     fireEvent.change(screen.getByLabelText('Types file'), { target: { value: MOD } });
     await screen.findByTestId('item-Mod_Thing');
+    await settle();
     expect(toggle().textContent).toBe('Show filters'); // the other file has nothing remembered
     expect(bar().textContent).toContain('TierAll');
     fireEvent.change(screen.getByLabelText('Types file'), { target: { value: FILE } });
-    await screen.findByTestId(/^item-/);
+    await screen.findAllByTestId(/^item-/);
+    await settle();
     expect(toggle().textContent).toBe('Hide filters');
     expect(chip('Tier', /^Unique$/).getAttribute('aria-pressed')).toBe('true');
   });

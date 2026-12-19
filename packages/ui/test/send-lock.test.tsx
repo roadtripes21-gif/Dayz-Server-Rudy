@@ -49,7 +49,7 @@ async function open(api: EcoApi) {
 }
 const editTwo = () => { set(minBox('Demo_Bread'), '25'); set(minBox('Demo_Hammer'), '3'); };
 
-beforeEach(() => { window.location.hash = '#/economy'; });
+beforeEach(() => { window.location.hash = '#/economy'; localStorage.clear(); }); // T2: no remembered Economy filters between tests
 afterEach(() => { cleanup(); window.location.hash = ''; });
 
 describe('fixes 1 and 2: while a send runs, everything is locked', () => {
@@ -205,6 +205,7 @@ describe('fixes 1 and 2: while a send runs, everything is locked', () => {
     const api = twoFiles(); const p = slowPreview(api);
     await open(api);
     set(nomBox('Demo_Rifle'), '25'); set(nomBox('Demo_Bread'), '40'); set(minBox('Demo_Hammer'), '3');
+    fireEvent.click(screen.getByRole('button', { name: 'Show filters' })); // T2 (DV-058): the filter rows are folded by default
     fireEvent.click(within(screen.getByRole('group', { name: 'Group' })).getByRole('button', { name: /^weapons/ }));
     fireEvent.click(within(screen.getByRole('group', { name: 'Tier' })).getByRole('button', { name: /^Unique$/ }));
     const onScreen = () => screen.getAllByTestId(/^item-/).filter((r) => r.className.includes('pick')).map((r) => r.getAttribute('data-testid'));

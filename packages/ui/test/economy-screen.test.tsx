@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach } from 'vitest';
 import { render, screen, within, fireEvent, waitFor, cleanup, act } from '@testing-library/react';
 import './wait';
 import { EconomyScreen } from '../src/economy/EconomyScreen';
@@ -8,13 +8,18 @@ import { typesProposal } from './proposal-fixtures';
 import { rowRenders } from '../src/economy/ItemRow';
 
 afterEach(cleanup);
+// T2 (DV-058): the filter choice is remembered in localStorage per types file; every test starts with nothing remembered.
+beforeEach(() => { localStorage.clear(); });
+/** T2 (DV-058): the Group, Tier and Usage rows are folded by default; open them first (a click on "Show filters" changes no filter). */
+const openFilters = () => { const b = screen.queryByRole('button', { name: 'Show filters' }); if (b) fireEvent.click(b); };
 const show = (api = fakeEcoApi()) => { render(<EconomyScreen api={api} />); return api; };
 const ready = () => screen.findByTestId('item-Demo_Rifle');
 const itemRow = (n: string) => screen.getByTestId(`item-${n}`);
 const nominal = (n: string) => within(itemRow(n)).getByLabelText(`Nominal for ${n}`) as HTMLInputElement;
 const minBox = (n: string) => within(itemRow(n)).getByLabelText(`Min for ${n}`) as HTMLInputElement;
 const type = (el: HTMLInputElement, v: string) => fireEvent.change(el, { target: { value: v } });
-const chip = (group: string, label: RegExp | string) => within(screen.getByRole('group', { name: group })).getByRole('button', { name: label });
+const filterRow = (name: string) => { openFilters(); return screen.getByRole('group', { name }); };
+const chip = (group: string, label: RegExp | string) => within(filterRow(group)).getByRole('button', { name: label });
 const sendBtn = () => screen.getByRole('button', { name: /^Send (\d+ changes? |changes )?to Proposals$/ }) as HTMLButtonElement;
 const shown = () => screen.getAllByTestId(/^item-/).map((n) => n.getAttribute('data-testid')!.slice(5));
 
@@ -43,7 +48,7 @@ describe('S-04 Economy: the list', () => {
   });
   it('group chips show counts; picking one shows only that category', async () => {
     show(); await ready();
-    const chips = within(screen.getByRole('group', { name: 'Group' })).getAllByRole('button').map((b) => b.textContent);
+    const chips = within(filterRow('Group')).getAllByRole('button').map((b) => b.textContent);
     expect(chips).toEqual(['All13', 'weapons2', 'food2', 'tools6', 'No category2', 'Not defined in cfglimitsdefinition1']);
     fireEvent.click(chip('Group', /^food/));
     expect(shown()).toEqual(['Demo_Bread', 'Demo_Cased']);
@@ -68,7 +73,7 @@ describe('S-04 Economy: the list', () => {
 describe('S-04 Economy: Tier and Usage filters', () => {
   it('tier chips are the names from cfglimitsdefinition, then undefined ones, with a warning mark', async () => {
     show(); await ready();
-    const labels = within(screen.getByRole('group', { name: 'Tier' })).getAllByRole('button').map((b) => b.textContent!.replace('⚠', '').trim());
+    const labels = within(filterRow('Tier')).getAllByRole('button').map((b) => b.textContent!.replace('⚠', '').trim());
     expect(labels).toEqual(['All', 'Tier1', 'Tier2', 'Tier3', 'Unique', 'Tier12 (group)', 'Tier13', 'tier1', 'No tier']);
     expect(chip('Tier', /Tier13/).getAttribute('title')).toMatch(/not defined/i);
     expect(chip('Tier', /^tier1/).getAttribute('title')).toMatch(/only by case/i);
@@ -279,7 +284,7 @@ describe('S-04 Economy: files and warnings', () => {
     const d = typesData(); d.limits = null; d.nameWarnings = []; d.warnings = ['No cfglimitsdefinition.xml was found in the working copy, so category, usage and tier names are not checked (warning only).'];
     show(fakeEcoApi({}, d)); await ready();
     expect(screen.getByRole('complementary', { name: 'Advisor' }).textContent).toMatch(/No cfglimitsdefinition\.xml was found/);
-    expect(within(screen.getByRole('group', { name: 'Group' })).queryByRole('button', { name: /Not defined/ })).toBeNull();
+    expect(within(filterRow('Group')).queryByRole('button', { name: /Not defined/ })).toBeNull();
   });
   it('says so when the service cannot be reached', async () => {
     show(fakeEcoApi({ listTypesFiles: async () => { throw new Error('Studio could not be reached. Is the Studio service running?'); } }));
