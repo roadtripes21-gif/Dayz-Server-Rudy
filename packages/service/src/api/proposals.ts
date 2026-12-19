@@ -1,7 +1,7 @@
 // Builds proposals from requests using the core planners. Nothing here writes to the working copy.
 import {
   proposeNominal, planTypesChanges, planFixedPrice, planItemSellPercent, planGlobalSellPercent,
-  planZoneEdits, planTraderPosition, isExchangeCategory, sha256Hex, type ByteEdit, type TypesEntry, type TypesChange, type FixedPricePlan,
+  planZoneEdits, planTraderPosition, isExchangeCategory, sha256Hex, planTraderOffers, offerLine, MODE_WORDS, type TraderChange, type OfferPlan, type MarketIndex, type ByteEdit, type TypesEntry, type TypesChange, type FixedPricePlan,
 } from '@studio/core';
 import type { ProposedEntry } from '../batch/ledger';
 import { bad, notFound, unprocessable } from './errors';
@@ -96,6 +96,7 @@ export async function build(ws: Workspace, req: Req): Promise<Built> {
     case 'market-global-sell': return buildGlobalSell(ws, req);
     case 'zone': return buildZone(ws, req);
     case 'trader-position': return buildTraderPosition(ws, req);
+    case 'trader-offer': return buildTraderOffer(ws, req);
     default: throw bad('Unknown proposal kind.', 'unknown-kind');
   }
 }
@@ -263,5 +264,39 @@ async function buildTraderPosition(ws: Workspace, req: Req): Promise<Built> {
     files: [{ path, baseSha256: sha256Hex(buf), edits: toStored(plan.edits), entries: fields.map((f) => ({ item: e.name, field: f.field, oldValue: String(f.before), newValue: String(f.after), proposal: '', source: 'manual' as const })) }],
     preview: { fields, bytes: previewBytes(path, buf, plan.edits), notes: [], warnings: [] },
     requiresConfirmation: false, summary: `Trader ${e.name}: new position`,
+  };
+}
+
+/** The most changes one trader-offer proposal may list (a trader file lists a few dozen at most; this only stops absurd requests). */
+export const MAX_OFFER_CHANGES = 1000;
+const ABSENT = 'not on this trader';
+const modeText = (m: number | null) => (m === null ? 'no number' : MODE_WORDS[m] ?? String(m));
+const stemOf = (path: string) => path.split('/').pop()!.replace(/\.json$/i, '');
+
+/** Plans changes to one trader file. Read only: used by the proposal builder and by the screen's live check. */
+export async function planOffer(ws: Workspace, req: Req, market?: MarketIndex): Promise<{ path: string; buf: Uint8Array; plan: OfferPlan; changes: TraderChange[] }> {
+  const path = ws.path(req.file, 'trader');
+  if (!Array.isArray(req.changes) || !req.changes.length) throw bad('Give the changes to make to what this trader sells.');
+  if (req.changes.length > MAX_OFFER_CHANGES) throw bad(`At most ${MAX_OFFER_CHANGES} changes can be sent at once.`);
+  const changes = req.changes as TraderChange[];
+  const buf = await ws.read(path);
+  return { path, buf, plan: planTraderOffers(buf, changes, market ?? await ws.marketIndex()), changes };
+}
+
+async function buildTraderOffer(ws: Workspace, req: Req): Promise<Built> {
+  const { path, buf, plan } = await planOffer(ws, req);
+  if (!plan.ok) throw unprocessable(plan.errors[0]?.startsWith('This trader file is read-only') ? 'read-only-file' : 'invalid', plan.errors.join(' '));
+  if (!plan.edits.length) throw unprocessable('no-change', 'That would not change anything.');
+  const stem = stemOf(path);
+  const name = `${stem}.json`;
+  const fields: PreviewField[] = plan.planned.map((c) => ({
+    path, item: stem, field: `${c.kind === 'item' ? 'Item' : 'Category'} ${c.name}`,
+    before: c.action === 'add' ? ABSENT : c.kind === 'item' ? modeText(c.before) : `${modeText(c.before)}`,
+    after: c.action === 'remove' ? 'removed' : modeText(c.after),
+  }));
+  return {
+    files: [{ path, baseSha256: sha256Hex(buf), edits: toStored(plan.edits), entries: fields.map((f) => ({ item: stem, field: f.field, oldValue: String(f.before), newValue: String(f.after), proposal: '', source: 'manual' as const })) }],
+    preview: { fields, bytes: previewBytes(path, buf, plan.previewEdits), notes: plan.planned.map((c) => offerLine(name, c)), warnings: plan.warnings },
+    requiresConfirmation: false, summary: plan.planned.map((c) => offerLine(name, c)).join('; '),
   };
 }

@@ -3,10 +3,10 @@ import { createServer, type IncomingMessage, type ServerResponse, type Server } 
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { readdirSync } from 'node:fs';
-import { checkTypesNames, isExchangeCategory, zoneDisplayName, type TypesDoc, type TraderEntry } from '@studio/core';
+import { checkTypesNames, isExchangeCategory, zoneDisplayName, offerLine, type TypesDoc, type TraderEntry, type MarketIndex } from '@studio/core';
 import { Store, type StoredProposal } from './store';
 import { Workspace, classify } from './workspace';
-import { build, fromStored, previewMin, type Built } from './proposals';
+import { build, fromStored, previewMin, planOffer, type Built } from './proposals';
 import { ApiError, bad, conflict, notFound, rangeErrorToApi } from './errors';
 import { applyBatch, type ProposedFileChange } from '../batch/batch';
 import { rollbackTo, previewRollback } from '../batch/rollback';
@@ -23,6 +23,7 @@ export interface ServiceOptions { repoRoot: string; workDir: string; dbPath?: st
 export interface RunningService { port: number; address: string; close(): Promise<void> }
 
 const MAX_BODY = 1_000_000;
+const dec = new TextDecoder();
 const LOCK_REASON: Record<string, string> = {
   'duplicate-name': 'This item appears twice in the file, so it is not edited.',
   'partial-entry': 'This entry has only some of its fields, so it is not edited.',
@@ -50,23 +51,55 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
   const exclusive = <T>(fn: () => Promise<T>): Promise<T> => { const r = chain.then(fn, fn); chain = r.catch(() => {}); return r; };
 
   // ---- proposals as shown to the client
-  const keys = (b: Built) => b.files.flatMap((f) => f.entries.map((e) => `${f.path}\0${e.item}\0${e.field}`));
+  // A trader file also gets one key for the whole file: two proposals that change the same trader file are planned against the
+  // same bytes and cannot both be applied, so they always conflict (step 8b).
+  const keys = (b: Built) => b.files.flatMap((f) => [...f.entries.map((e) => `${f.path}\0${e.item}\0${e.field}`), ...(classify(f.path) === 'trader' ? [`${f.path}\0\0the whole trader file`] : [])]);
   /**
    * F-172: one request reads and hashes each file ONCE (the answer, or the failure, is kept for the rest of that request), however many proposals point at it.
    * It is made per request and never kept between requests, so the "has the file changed" check still looks at the file as it is when the request starts.
    */
   const UNCONFIRMED_TEXT = (id: string) => `Studio started saving ${id} but did not record that the save finished, so it will not be applied again. Open History to see whether it was saved; do not make it again before you have looked. You can discard this proposal.`;
-  type ShaOf = (path: string) => Promise<string>;
-  const shaReader = (): ShaOf => { const seen = new Map<string, Promise<string>>(); return (path) => { let r = seen.get(path); if (!r) { r = ws.sha(path); seen.set(path, r); } return r; }; };
-  async function currentStatus(p: StoredProposal, shaOf: ShaOf): Promise<string> {
+  // Step 8b (T1): the same request also reads the Market ONCE (each status of a trader-offer proposal re-plans against it). `verifiedMarket`
+  // reads the Market files and compares their hashes (no size/time shortcut): used by approve and apply (F-141 round 2).
+  interface Reads { sha(path: string): Promise<string>; market(): Promise<MarketIndex> }
+  const reads = (verifiedMarket = false): Reads => {
+    const seen = new Map<string, Promise<string>>();
+    let m: Promise<MarketIndex> | undefined;
+    return {
+      sha: (path) => { let r = seen.get(path); if (!r) { r = ws.sha(path); seen.set(path, r); } return r; },
+      market: () => (m ??= ws.marketIndex({ verify: verifiedMarket })),
+    };
+  };
+  async function currentStatus(p: StoredProposal, rd: Reads): Promise<string> {
     if (p.status === 'applying') return 'unconfirmed'; // FR6 (X-59), FR7 (X-75): never approvable or applicable again; the owner can discard it. Its own status: it is NOT "the files changed", and "make it again" is the wrong advice
     if (p.status !== 'pending' && p.status !== 'approved') return p.status;
     for (const f of (p.payload as Built).files) {
       let sha: string;
-      try { sha = await shaOf(f.path); } catch { return 'stale'; }
+      try { sha = await rd.sha(f.path); } catch { return 'stale'; }
       if (sha !== f.baseSha256) return 'stale';
     }
+    // F-141 (GR-100, GR-041): a trader-offer proposal also relied on the Market (an added item or category must still be there).
+    // Plan the stored request again against the current files, read only: if it no longer plans, or plans other bytes, it is stale.
+    // A Market change that leaves the planned edits identical (a price change, say) does not make it stale.
+    if (p.kind === 'trader-offer' && !(await offerStillPlansTheSame(p, rd))) return 'stale';
     return p.status;
+  }
+  // The answer of the last re-plan for each trader-offer proposal. A plan depends only on the trader file's bytes (already shown to be the
+  // proposal's own by the hash check above) and on the Market, and `ws.marketIndex()` hands out the same object for as long as no Market
+  // file has changed, so the same index means the same answer. Keyed by the proposal and its last update time.
+  const replans = new Map<string, { index: MarketIndex; same: boolean }>();
+  async function offerStillPlansTheSame(p: StoredProposal, rd: Reads): Promise<boolean> {
+    try {
+      const index = await rd.market();
+      const memoKey = `${p.id}|${p.updatedAt}`;
+      const known = replans.get(memoKey);
+      if (known && known.index === index) return known.same;
+      const { plan } = await planOffer(ws, p.request as Record<string, unknown>, index);
+      const stored = (p.payload as Built).files[0]?.edits ?? [];
+      const same = plan.ok && plan.edits.length === stored.length && plan.edits.every((e, i) => e.start === stored[i]!.start && e.end === stored[i]!.end && dec.decode(e.replacement) === stored[i]!.text);
+      replans.set(memoKey, { index, same });
+      return same;
+    } catch { return false; }
   }
   type Row = { p: StoredProposal; status: string };
   /**
@@ -88,16 +121,16 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     for (const k of new Set(keys(p.payload as Built))) for (const i of index.get(k) ?? []) hit.add(i);
     return [...hit].filter((i) => all[i]!.p.id !== p.id).sort((a, b) => a - b).map((i) => all[i]!.p.id);
   }
-  async function view(p: StoredProposal, all: Row[] | undefined, shaOf: ShaOf) {
+  async function view(p: StoredProposal, all: Row[] | undefined, rd: Reads) {
     const b = p.payload as Built;
-    const status = await currentStatus(p, shaOf);
+    const status = await currentStatus(p, rd);
     const conflictsWith = conflictsOf(p, all ?? []);
     return { id: p.id, kind: p.kind, status, summary: b.summary, request: p.request, preview: b.preview, requiresConfirmation: p.requiresConfirmation,
       confirmed: p.confirmed, batch: p.batch, conflictsWith: status === 'pending' || status === 'approved' ? conflictsWith : [], createdAt: p.createdAt, updatedAt: p.updatedAt };
   }
-  async function statusesOfAll(shaOf: ShaOf): Promise<Row[]> { return Promise.all(store.list().map(async (p) => ({ p, status: await currentStatus(p, shaOf) }))); }
-  async function viewOne(id: string, shaOf: ShaOf) { return view(store.get(id)!, await statusesOfAll(shaOf), shaOf); }
-  async function viewAll(shaOf: ShaOf) { const all = await statusesOfAll(shaOf); return Promise.all(all.map((x) => view(x.p, all, shaOf))); }
+  async function statusesOfAll(rd: Reads): Promise<Row[]> { return Promise.all(store.list().map(async (p) => ({ p, status: await currentStatus(p, rd) }))); }
+  async function viewOne(id: string, rd: Reads) { return view(store.get(id)!, await statusesOfAll(rd), rd); }
+  async function viewAll(rd: Reads) { const all = await statusesOfAll(rd); return Promise.all(all.map((x) => view(x.p, all, rd))); }
   const need = (id: string): StoredProposal => store.get(id) ?? (() => { throw notFound(`There is no proposal ${id}.`); })();
 
   const routes: { method: string; re: RegExp; fn: Handler }[] = [];
@@ -152,7 +185,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     return { body: { globalSellPercent: s?.doc.sellPercent?.value ?? null, settingsOk: s?.doc.ok ?? null, items, warnings, typesDuplicates, categoryFiles: m.paths } };
   });
 
-  // Trader files are only read (step 8): changing what a trader sells is a later step.
+  // Trader files are read here; changing what a trader sells goes through a 'trader-offer' proposal like every other change (step 8b).
   const traderEntry = (e: TraderEntry) => ({ raw: e.raw, name: e.name, mode: e.mode, locked: !!e.locked, reason: e.reason ?? null });
   route('GET', '/api/traders', async () => ({
     body: {
@@ -177,55 +210,76 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     return { body: { path, ok: doc.ok, issues: doc.issues.map((i) => i.message), entries: doc.entries.map((e) => ({ index: e.index, name: e.name, position: e.position, locked: e.locked ?? null })) } };
   });
 
+  // What a set of offer changes would do, said plainly per change, without making a proposal (the screen shows it under each row).
+  route('POST', '/api/traders/offers/check', async ({ body }) => {
+    if (!body || typeof body !== 'object') throw bad('A request is needed.');
+    const { path, plan } = await planOffer(ws, body as Record<string, unknown>);
+    const name = path.split('/').pop()!;
+    return { body: { file: path, ok: plan.ok, issues: plan.issues, lines: plan.planned.map((c) => offerLine(name, c)) } };
+  });
+
+  /** One open proposal per trader file (step 8b). Said plainly, before anything is stored. */
+  async function assertTraderFileFree(built: Built, own: string | undefined, rd: Reads) {
+    const others = await statusesOfAll(rd);
+    for (const f of built.files) {
+      if (classify(f.path) !== 'trader') continue;
+      const open = others.find((o) => o.p.id !== own && (o.status === 'pending' || o.status === 'approved') && (o.p.payload as Built).files.some((g) => g.path === f.path));
+      if (open) throw conflict('trader-file-open', `${open.p.id} is already open on ${f.path.split('/').pop()}. Approve and apply it, or reject it, before changing this trader file again.`);
+    }
+  }
+
   // ---- proposals
   route('POST', '/api/proposals', async ({ body }) => {
     if (!body || typeof body !== 'object') throw bad('A proposal request is needed.');
     const built = await build(ws, body);
     return exclusive(async () => {
+      const rd = reads();
+      await assertTraderFileFree(built, undefined, rd);
       const id = store.nextId();
       for (const f of built.files) for (const e of f.entries) e.proposal = id;
       store.insert({ id, kind: body.kind, status: 'pending', request: body, payload: built, requiresConfirmation: built.requiresConfirmation }, now());
-      return { status: 201, body: await viewOne(id, shaReader()) };
+      return { status: 201, body: await viewOne(id, rd) };
     });
   });
-  route('GET', '/api/proposals', async () => ({ body: { proposals: await viewAll(shaReader()) } }));
+  route('GET', '/api/proposals', async () => ({ body: { proposals: await viewAll(reads()) } }));
   route('GET', '/api/proposals/:id', async ({ params }) => {
-    return { body: await viewOne(need(params[0]!).id, shaReader()) };
+    return { body: await viewOne(need(params[0]!).id, reads()) };
   });
   route('PATCH', '/api/proposals/:id', async ({ params, body }) => exclusive(async () => {
     const p = need(params[0]!);
-    const shaOf = shaReader();
-    const was = await currentStatus(p, shaOf);
+    const rd = reads();
+    const was = await currentStatus(p, rd);
     if (was !== 'pending') throw conflict('not-pending', `${p.id} is ${was} and can no longer be changed.`);
     if (!body || typeof body !== 'object') throw bad('The changes are needed.');
     const { kind: _k, file: _f, ...changes } = body as Record<string, unknown>;
     const req = { ...(p.request as Record<string, unknown>), ...changes };
     if ('nominal' in changes && !('min' in changes)) delete req.min; // a new nominal gets a freshly computed min
     const built = await build(ws, req);
+    await assertTraderFileFree(built, p.id, rd);
     for (const f of built.files) for (const e of f.entries) e.proposal = p.id;
     store.update(p.id, { request: req, payload: built, requiresConfirmation: built.requiresConfirmation, confirmed: false }, now());
-    return { body: await viewOne(p.id, shaReader()) };
+    return { body: await viewOne(p.id, reads()) };
   }));
   route('POST', '/api/proposals/:id/approve', async ({ params, body }) => exclusive(async () => {
     const p = need(params[0]!);
-    const shaOf = shaReader();
-    const st = await currentStatus(p, shaOf);
+    const rd = reads(true); // F-141 round 2: approve reads the Market files and compares hashes
+    const st = await currentStatus(p, rd);
     if (st === 'stale') throw conflict('stale-proposal', `${p.id} was made against files that have changed since. Make the proposal again.`);
     if (st === 'unconfirmed') throw conflict('save-unconfirmed', UNCONFIRMED_TEXT(p.id));
     if (st !== 'pending') throw conflict('not-pending', `${p.id} is ${st} and cannot be approved.`);
-    const clash = (await viewOne(p.id, shaOf)).conflictsWith;
+    const clash = (await viewOne(p.id, rd)).conflictsWith;
     if (clash.length) throw conflict('conflict', `${p.id} changes the same value as ${clash.join(', ')}. Reject one of them before approving.`);
     if (p.requiresConfirmation && !(body && body.confirm === true)) {
       throw conflict('confirmation-needed', `${p.id} needs your confirmation: ${(p.payload as Built).preview.notes.join(' ')}`);
     }
     store.update(p.id, { status: 'approved', confirmed: p.requiresConfirmation }, now());
-    return { body: await viewOne(p.id, shaOf) };
+    return { body: await viewOne(p.id, rd) };
   }));
   route('POST', '/api/proposals/:id/reject', async ({ params }) => exclusive(async () => {
     const p = need(params[0]!);
     if (p.status !== 'pending' && p.status !== 'approved' && p.status !== 'applying') throw conflict('not-pending', `${p.id} is ${p.status} and cannot be rejected.`);
     store.update(p.id, { status: 'rejected' }, now());
-    return { body: await viewOne(p.id, shaReader()) };
+    return { body: await viewOne(p.id, reads()) };
   }));
 
   // ---- batches, history, rollback
@@ -255,16 +309,16 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     if (!Array.isArray(ids) || !ids.length || !ids.every((x) => typeof x === 'string')) throw bad('Give the ids of the approved proposals to apply.');
     if (new Set(ids).size !== ids.length) throw bad('A proposal is listed twice.');
     const ps = ids.map(need);
-    const shaOf = shaReader(); // F-172: each file is read once for the checks below; applyBatch reads and checks the files again itself
+    const rd = reads(true); // F-172: each file is read once for the checks below; applyBatch reads and checks the files again itself. F-141 round 2: the Market is read and hashed
     for (const p of ps) {
-      const st = await currentStatus(p, shaOf);
+      const st = await currentStatus(p, rd);
       if (st === 'stale') throw conflict('stale-proposal', `${p.id} was made against files that have changed since. Make the proposal again.`);
       if (st === 'unconfirmed') throw conflict('save-unconfirmed', UNCONFIRMED_TEXT(p.id));
       if (st !== 'approved') throw conflict('not-approved', `${p.id} is ${st}; only approved proposals can be applied.`);
     }
-    const everything = await statusesOfAll(shaOf);
+    const everything = await statusesOfAll(rd);
     for (const p of ps) {
-      const clash = (await view(p, everything, shaOf)).conflictsWith;
+      const clash = (await view(p, everything, rd)).conflictsWith;
       if (clash.length) throw conflict('conflict', `${p.id} changes the same value as ${clash.join(', ')}. Reject one of them before applying.`);
     }
     const seen = new Map<string, string>();
