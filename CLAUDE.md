@@ -54,7 +54,7 @@ Any new subagent needs a review first, and the owner's approval.
 
 ## Skills, plugins and other tools
 The charter and this file win over any skill, plugin or tool instruction, including superpowers.
-Superpowers is off for builders (`.claude/settings.json`; its `finishing-a-development-branch` skill is denied there). Context7 is kept for library documentation.
+Superpowers is switched off for builders in `.claude/settings.json` (`enabledPlugins`), and its `finishing-a-development-branch` skill is also denied there; cloud sessions may still list its skills, so the rule above applies either way. Context7 is kept for library documentation.
 A skill or plugin may help with method, but it may not:
 - start a step the owner has not authorised (GR-007; steps on the owner's block list count as authorised, D-032);
 - merge, or delete data, files or branches, without the owner's explicit approval (GR-046; the owner's block list authorises merging the block pull request after the block's Codex review, D-032);

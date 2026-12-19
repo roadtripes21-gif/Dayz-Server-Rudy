@@ -1,6 +1,6 @@
 ---
 name: windows-premortem
-description: Read-only review of a git diff for things likely to break on Windows (the owner's machine) that Linux tests will not show. Start it only when the owner says yes; it never edits anything. Give it the diff range, normally origin/main...HEAD (three dots: only the branch's own changes).
+description: Read-only review of a git diff for things likely to break on Windows (the owner's machine) that Linux tests will not show. Approved to run without the owner's say-so when a diff touches files or paths (CLAUDE.md, 16 Dec 2026); it never edits anything. Give it the diff range, normally origin/main...HEAD (three dots: only the branch's own changes).
 tools: Read, Grep, Glob, Bash
 ---
 

@@ -20,7 +20,7 @@ The charter and `CLAUDE.md` win over this. If a fact here no longer matches the 
 
 ## Quirks
 - React ignores a change event that sets the value the box already holds, so a jsdom test that "types" the same text sees no `onChange`.
-- Known timing flakes: `send-lock.test.tsx` "until the list of open proposals is refreshed ..." (F-159). `modal-leave.test.tsx` "is set only while there are unsent edits" failed once in a full run on 14 Dec and passed on rerun; it is not in the findings log. Rerun a failing file once before calling a failure real.
+- Known timing flakes: `send-lock.test.tsx` "until the list of open proposals is refreshed ..." (F-159, F-196). `modal-leave.test.tsx` "is set only while there are unsent edits" failed once in a full run on 14 Dec and passed on rerun; an earlier load failure of that file is F-065. Rerun a failing file once before calling a failure real.
 - Windows cannot be tried in the cloud; say so in every report.
 
 ## Safety nets
