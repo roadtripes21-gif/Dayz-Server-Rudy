@@ -1,0 +1,1 @@
+FUZZ> {"/api/proposals 400":1567,"/api/types/min-preview 400":388,"/api/proposals 201":26,"/api/types/min-preview 200":11,"/api/proposals 404":5,"/api/proposals 415":1,"/api/types/min-preview 404":2} server errors: 0 accepted out of range: 0

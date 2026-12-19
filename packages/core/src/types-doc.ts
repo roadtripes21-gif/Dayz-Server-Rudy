@@ -1,0 +1,220 @@
+import { tokenizeXml, type XmlToken } from './xml';
+import type { ByteEdit } from './edit';
+import { utf8 } from './edit';
+import { proposeMin, type MinRule } from './exact';
+import type { Issue } from './types';
+import type { FileProfile } from './profile';
+
+export interface NumField {
+  value: number;
+  start: number;
+  end: number;
+}
+export type TypesLock = 'duplicate-name' | 'partial-entry' | 'unparseable-value' | 'duplicate-field' | 'odd-structure';
+export interface TypesEntry {
+  name: string;
+  start: number;
+  end: number;
+  nominal?: NumField;
+  min?: NumField;
+  locked?: TypesLock;
+  /** Read only (step 6b). Names exactly as written in the file; nothing here is ever written back. */
+  category: string | null;
+  /** A <category name=""/> was present: treated as no category, and flagged. */
+  blankCategory: boolean;
+  /** Further <category> elements after the first (the game allows one; shown as a warning). */
+  extraCategories: string[];
+  /** <value name="..."/> (Tier1 to Tier9, Unique, any others in the file), in file order. */
+  tiers: string[];
+  /** <usage name="..."/>, in file order. */
+  usages: string[];
+  /** <value user="..."/> and <usage user="..."/>: references to groups in cfglimitsdefinitionuser.xml. */
+  userTiers: string[];
+  userUsages: string[];
+}
+export interface TypesDoc {
+  ok: boolean;
+  issues: Issue[];
+  entries: TypesEntry[];
+  profile: FileProfile;
+}
+
+/** Match every start token with its end token (tokenizer already verified nesting). */
+function pairTokens(tokens: XmlToken[]): Map<number, number> {
+  const pairs = new Map<number, number>();
+  const stack: number[] = [];
+  tokens.forEach((t, i) => {
+    if (t.kind === 'start') {
+      if (t.selfClosing) pairs.set(i, i);
+      else stack.push(i);
+    } else if (t.kind === 'end') pairs.set(stack.pop()!, i);
+  });
+  return pairs;
+}
+
+/**
+ * Read a types.xml (or mod types file). Entries that cannot be edited safely are locked individually
+ * (duplicate names, partial entries, unusual values); the file itself is only read-only if it is unsafe or another schema.
+ */
+export function parseTypes(buf: Uint8Array): TypesDoc {
+  const x = tokenizeXml(buf);
+  const issues = [...x.issues];
+  const doc: TypesDoc = { ok: false, issues, entries: [], profile: x.profile };
+  if (!x.ok) return doc;
+  const tokens = x.tokens;
+  const dec = new TextDecoder('utf-8');
+  const rootIdx = tokens.findIndex((t) => t.kind === 'start');
+  const root = tokens[rootIdx]!;
+  if (root.name !== 'types') {
+    issues.push({ code: 'unsupported-schema', message: `The root element is <${root.name}>, not <types>.` });
+    return doc;
+  }
+  const pairs = pairTokens(tokens);
+  const rootEnd = pairs.get(rootIdx)!;
+  const entries: TypesEntry[] = [];
+  for (let i = rootIdx + 1; i < rootEnd; i++) {
+    const t = tokens[i]!;
+    if (t.kind === 'comment') continue;
+    if (t.kind === 'text') {
+      if (dec.decode(buf.subarray(t.start, t.end)).trim() !== '') {
+        issues.push({ code: 'unsupported-schema', message: 'Unexpected text directly inside <types>.', offset: t.start });
+        return doc;
+      }
+      continue;
+    }
+    if (t.kind !== 'start' || t.name !== 'type') {
+      issues.push({ code: 'unsupported-schema', message: `Unexpected element <${t.name ?? t.kind}> inside <types>.`, offset: t.start });
+      return doc;
+    }
+    const endIdx = pairs.get(i)!;
+    const nameAttr = t.attrs?.find((a) => a.name === 'name');
+    const entry: TypesEntry = {
+      name: nameAttr ? dec.decode(buf.subarray(nameAttr.valueStart, nameAttr.valueEnd)) : '',
+      start: t.start,
+      end: tokens[endIdx]!.end,
+      category: null, blankCategory: false, extraCategories: [], tiers: [], usages: [], userTiers: [], userUsages: [],
+    };
+    if (!nameAttr || entry.name.includes('&')) entry.locked = 'odd-structure';
+    const seen = new Map<string, number>();
+    const fields: Record<string, NumField | 'bad'> = {};
+    for (let k = i + 1; k < endIdx; k++) {
+      const c = tokens[k]!;
+      if (c.kind !== 'start') continue;
+      const cEnd = pairs.get(k)!;
+      if (c.name === 'category' || c.name === 'usage' || c.name === 'value') {
+        const attr = (n: string) => {
+          const a = c.attrs?.find((x) => x.name === n);
+          return a ? dec.decode(buf.subarray(a.valueStart, a.valueEnd)) : null;
+        };
+        const nm = attr('name'), user = attr('user');
+        if (c.name === 'category') {
+          if (nm === '') entry.blankCategory = true;
+          else if (nm !== null) { if (entry.category === null) entry.category = nm; else entry.extraCategories.push(nm); }
+        } else if (nm !== null) (c.name === 'usage' ? entry.usages : entry.tiers).push(nm);
+        else if (user !== null) (c.name === 'usage' ? entry.userUsages : entry.userTiers).push(user);
+      }
+      if ((c.name === 'nominal' || c.name === 'min') && !c.selfClosing) {
+        seen.set(c.name, (seen.get(c.name) ?? 0) + 1);
+        const inner = tokens.slice(k + 1, cEnd);
+        const only = inner.length === 1 && inner[0]!.kind === 'text' ? inner[0]! : null;
+        const txt = only ? dec.decode(buf.subarray(only.start, only.end)) : '';
+        if (only && /^\d{1,15}$/.test(txt)) fields[c.name] = { value: Number(txt), start: only.start, end: only.end };
+        else fields[c.name] = 'bad';
+      }
+      k = cEnd;
+    }
+    if (!entry.locked) {
+      if ((seen.get('nominal') ?? 0) > 1 || (seen.get('min') ?? 0) > 1) entry.locked = 'duplicate-field';
+      else if (fields.nominal === 'bad' || fields.min === 'bad') entry.locked = 'unparseable-value';
+      else if (!fields.nominal || !fields.min) entry.locked = 'partial-entry';
+    }
+    if (fields.nominal && fields.nominal !== 'bad') entry.nominal = fields.nominal;
+    if (fields.min && fields.min !== 'bad') entry.min = fields.min;
+    entries.push(entry);
+    i = endIdx;
+  }
+  const counts = new Map<string, number>();
+  for (const e of entries) counts.set(e.name, (counts.get(e.name) ?? 0) + 1);
+  for (const e of entries) if ((counts.get(e.name) ?? 0) > 1) e.locked = 'duplicate-name';
+  doc.entries = entries;
+  doc.ok = issues.length === 0;
+  return doc;
+}
+
+export interface NominalProposal {
+  oldNominal: number;
+  oldMin: number;
+  newNominal: number;
+  newMin: number;
+  rule: MinRule;
+}
+
+/** Owner rules for min when nominal changes (see proposeMin). Locked entries cannot be proposed for. */
+export function proposeNominal(entry: TypesEntry, newNominal: number): NominalProposal {
+  if (entry.locked || !entry.nominal || !entry.min) throw new Error(`Entry ${entry.name} is locked (${entry.locked ?? 'incomplete'})`);
+  const { min, rule } = proposeMin(entry.nominal.value, entry.min.value, newNominal);
+  return { oldNominal: entry.nominal.value, oldMin: entry.min.value, newNominal, newMin: min, rule };
+}
+
+export interface TypesChange {
+  name: string;
+  nominal?: number;
+  min?: number;
+}
+export interface TypesPlanItem {
+  name: string;
+  field: 'nominal' | 'min' | 'entry';
+  before: number | null;
+  after: number | null;
+  status: 'planned' | 'unchanged' | 'locked' | 'unknown-name' | 'invalid';
+  reason?: string;
+}
+export interface TypesPlan {
+  edits: ByteEdit[];
+  items: TypesPlanItem[];
+  errors: string[];
+  warnings: string[];
+}
+
+const okInt = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
+
+/** Plan edits to nominal and min only. All other bytes stay as they are. */
+export function planTypesChanges(doc: TypesDoc, changes: TypesChange[]): TypesPlan {
+  const plan: TypesPlan = { edits: [], items: [], errors: [], warnings: [] };
+  if (!doc.ok) {
+    plan.errors.push('This file is read-only (unsafe or not a types file).');
+    return plan;
+  }
+  const requested = new Set<string>();
+  for (const c of changes) {
+    if (requested.has(c.name)) { plan.errors.push(`More than one change was requested for "${c.name}".`); continue; }
+    requested.add(c.name);
+    const entry = doc.entries.find((e) => e.name === c.name);
+    if (!entry) { plan.items.push({ name: c.name, field: 'entry', before: null, after: null, status: 'unknown-name' }); continue; }
+    if (entry.locked) {
+      plan.items.push({ name: c.name, field: 'entry', before: null, after: null, status: 'locked', reason: entry.locked });
+      continue;
+    }
+    const bad = [c.nominal, c.min].some((v) => v !== undefined && !okInt(v));
+    if (bad) {
+      plan.errors.push(`"${c.name}": values must be whole numbers from 0 up.`);
+      plan.items.push({ name: c.name, field: 'entry', before: null, after: null, status: 'invalid' });
+      continue;
+    }
+    const newNominal = c.nominal ?? entry.nominal!.value;
+    const newMin = c.min ?? entry.min!.value;
+    if (c.min !== undefined && newMin > newNominal) plan.warnings.push(`"${c.name}": min (${newMin}) is above nominal (${newNominal}).`);
+    // F-179: lowering nominal alone below the min that stays in place
+    else if (c.min === undefined && c.nominal !== undefined && newNominal < newMin) plan.warnings.push(`"${c.name}": nominal (${newNominal}) is below the existing min (${newMin}).`);
+    for (const [field, spanned, after] of [['nominal', entry.nominal!, c.nominal], ['min', entry.min!, c.min]] as const) {
+      if (after === undefined) continue;
+      if (after === spanned.value) {
+        plan.items.push({ name: c.name, field, before: spanned.value, after, status: 'unchanged' });
+      } else {
+        plan.items.push({ name: c.name, field, before: spanned.value, after, status: 'planned' });
+        plan.edits.push({ start: spanned.start, end: spanned.end, replacement: utf8(String(after)) });
+      }
+    }
+  }
+  return plan;
+}

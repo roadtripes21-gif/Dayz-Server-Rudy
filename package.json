@@ -1,0 +1,28 @@
+{
+  "name": "dayz-server-studio",
+  "private": true,
+  "version": "0.0.0",
+  "description": "DayZ Server Studio (M1 checkpoint: core parsers/patchers and batch/ledger library)",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "start": "node scripts/start.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "clickthrough": "node scripts/clickthrough.mjs",
+    "facts": "node --import tsx packages/service/src/facts/cli.ts"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "fast-check": "4.11.0",
+    "playwright": "1.63.0",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

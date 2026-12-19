@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>S-10 Demo Loot Mod settings</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;font-family:'Inter',system-ui,sans-serif;color:#E6ECE8;background:#0F1412}
+a{color:inherit;text-decoration:none}
+button{font-family:inherit}
+.app{width:2560px;height:1440px;display:flex;overflow:hidden;background:#0F1412}
+.nav{width:320px;flex:none;background:#0B100E;padding:36px 24px;display:flex;flex-direction:column;gap:8px}
+.item{display:flex;align-items:center;justify-content:space-between;padding:18px 20px;border-radius:12px;font-size:25px;color:#D5DDD8}
+.item.on{background:#2F6F4E;color:#fff;font-weight:600}
+.badge{background:#8A5A00;color:#fff;border-radius:999px;font-size:20px;font-weight:700;padding:2px 12px}
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.top{height:112px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 48px;background:#161C19;border-bottom:2px solid #2E3833}
+.h1{margin:0;font-size:42px;font-weight:700}
+.sub{font-size:22px;color:#9AA8A0}
+.pill{display:inline-block;padding:6px 16px;border-radius:999px;font-size:20px;font-weight:600;white-space:nowrap}
+.ok{background:#1D3A2B;color:#8FD1AB}.warn{background:#3A2F12;color:#E8C677}.bad{background:#3F1F1B;color:#F0A89B}.info{background:#1E2C42;color:#9DBBE8}.mute{background:#26302B;color:#C3CEC8}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;padding:14px 24px;border-radius:12px;font-size:22px;font-weight:600;border:2px solid #2F6F4E;color:#8FD1AB;background:#1B2320;white-space:nowrap;cursor:pointer}
+.btn.pri{background:#2F6F4E;color:#fff}
+.btn:disabled{background:#1D3A2B;border-color:#1D3A2B;color:#8FD1AB;cursor:default}
+.card{background:#1B2320;border:2px solid #2E3833;border-radius:16px;padding:32px}
+.mono{font-family:'IBM Plex Mono',monospace}
+.adv{width:640px;flex:none;background:#1A2A22;border-left:2px solid #2E3833;padding:34px;display:flex;flex-direction:column;gap:20px;overflow:hidden}
+.lab{font-size:19px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:#9AA8A0;margin-bottom:6px}
+table{width:100%;border-collapse:collapse;font-size:22px}
+th{text-align:left;font-size:19px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:#9AA8A0;padding:14px 16px;border-bottom:2px solid #2E3833;background:#161C19}
+td{padding:16px;border-bottom:1px solid #27302B;vertical-align:top}
+.rel{display:block;padding:10px 14px;border-radius:10px;background:#1E2C42;color:#9DBBE8;font-size:21px;line-height:1.35;margin-bottom:8px}
+.rel b{font-weight:700}
+</style>
+</helmet>
+<div class="app">
+<aside class="nav">
+<div style="font-size:28px;font-weight:700;color:#fff;padding:8px 20px 4px">DayZ Server Studio</div>
+<div style="font-size:20px;color:#A9B8AF;padding:0 20px 28px">Deer Isle Hardcore PvE</div>
+<a class="item" href="Main.dc.html">Home</a>
+<a class="item" href="Mods.dc.html">Mods</a>
+<a class="item on" href="Settings.dc.html">Mod settings</a>
+<a class="item" href="Proposals.dc.html">Proposals <span class="badge">{{ pend }}</span></a>
+<a class="item" href="Economy.dc.html">Economy</a>
+<a class="item" href="Traders.dc.html">Traders</a>
+<a class="item" href="History.dc.html">History and backups</a>
+<div style="flex:1"></div>
+<div style="padding:20px;border-radius:12px;background:#18211D;color:#D5DDD8;font-size:21px;line-height:1.5">AI spend this month<br><b style="font-size:26px;color:#fff">£3.20 of £20.00</b>
+<div style="height:10px;border-radius:6px;background:#2E3C35;margin-top:10px"><div style="width:16%;height:10px;border-radius:6px;background:#7FBF9B"></div></div></div>
+</aside>
+<div class="main">
+<header class="top">
+<div><a href="Settings.dc.html" class="sub" style="text-decoration:underline">All mods</a> <span class="sub">/</span>
+<h1 class="h1" style="display:inline;margin-left:8px">{{ modName }}</h1> <span class="sub mono" style="margin-left:12px">{{ file }} · safe to edit</span></div>
+<div style="display:flex;gap:16px;align-items:center"><span class="pill warn">DEMO DATA</span><span class="pill mute mono">{{ screenId }} · v0.5</span></div>
+</header>
+<div style="flex:1;display:flex;min-height:0">
+<div style="flex:1;min-width:0;padding:30px 40px;display:flex;flex-direction:column;gap:18px">
+<div class="sub">This page shows only this mod's settings. Where another mod has a similar setting, it is linked here and noted on that mod's page too.</div>
+<div class="card" style="flex:1;padding:8px 8px 0;overflow:hidden">
+<table>
+<tr><th style="width:290px">Setting</th><th style="width:170px">Now</th><th style="width:470px">New value</th><th>In other mods</th></tr>
+<sc-for list="{{ rows }}" as="r" hint-placeholder-count="5">
+<tr style="background:{{ r.bg }}">
+<td><div style="font-size:26px;font-weight:600">{{ r.setting }}</div><div class="sub" style="margin-top:4px">{{ r.what }}</div></td>
+<td class="mono" style="font-size:26px">{{ r.now }}</td>
+<td>
+<div style="display:flex;align-items:center;gap:12px"><button class="btn" style="width:56px;padding:12px 0" onClick="{{ r.dec }}">&minus;</button><div class="mono" style="font-size:28px;font-weight:500;min-width:120px;text-align:center">{{ r.cur }}</div><button class="btn" style="width:56px;padding:12px 0" onClick="{{ r.inc }}">+</button></div>
+<div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap">
+<button class="btn pri" disabled="{{ r.off }}" onClick="{{ r.queue }}">{{ r.btn }}</button>
+<sc-if value="{{ r.hasSug }}" hint-placeholder-val="{{ false }}"><button class="btn" onClick="{{ r.focus }}">Why?</button></sc-if>
+<sc-if value="{{ r.showSug }}" hint-placeholder-val="{{ false }}"><button class="btn" onClick="{{ r.useSug }}">Use suggested {{ r.sugText }}</button></sc-if>
+</div>
+</td>
+<td>
+<sc-for list="{{ r.rel }}" as="x" hint-placeholder-count="1"><a class="rel" href="{{ x.href }}"><b>{{ x.mod }}</b> &middot; {{ x.text }} &rarr;</a></sc-for>
+<sc-if value="{{ r.norel }}" hint-placeholder-val="{{ false }}"><span class="sub">Nothing similar elsewhere</span></sc-if>
+</td>
+</tr>
+</sc-for>
+</table>
+</div>
+</div>
+<aside class="adv">
+<div style="font-size:26px;font-weight:700">Why this suggestion</div>
+<div class="card" style="padding:22px;background:#2E2610;border-color:#6B5420">
+<div class="lab">{{ sg.title }}</div>
+<div class="sub" style="margin-bottom:10px">{{ sg.line }}</div>
+<div class="lab">Reason</div><div style="font-size:22px;line-height:1.5;margin-bottom:10px">{{ sg.why }}</div>
+<div class="lab">Effect in game</div><div style="font-size:22px;line-height:1.5;margin-bottom:10px">{{ sg.effect }}</div>
+<div class="lab">Confidence and sources</div><div class="sub">{{ sg.conf }} &middot; [SOURCE LINK: demo]</div>
+</div>
+<div style="font-size:26px;font-weight:700">Across your mods</div>
+<sc-for list="{{ notes }}" as="n" hint-placeholder-count="2">
+<div class="card" style="padding:18px 22px"><div class="lab">{{ n.lab }}</div><div style="font-size:22px;line-height:1.5">{{ n.text }}</div></div>
+</sc-for>
+<div class="sub">Based on the mods you imported, research and common sense. Sources: [SOURCE LINK: demo]. Studio marks anything it cannot confirm. Nothing is written until you approve the proposal.</div>
+</aside>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":2560,"height":1440}}'>
+class Component extends DCLogic {
+ld() { try { return JSON.parse(localStorage.getItem('dzs_v02')) || {}; } catch (e) { return {}; } }
+addProp(p) { const d = this.ld(); const l = (d.plist || []).filter((x) => x.id !== p.id); this.sv({ plist: [...l, { ...p, kind: 'Mod settings', status: 'Ready', done: false, fromList: true }] }); }
+sv(p) { try { localStorage.setItem('dzs_v02', JSON.stringify({ ...this.ld(), ...p })); } catch (e) {} }
+pend() { const d = this.ld(); return Math.max(0, 9 - (d.ab || 0)) + (d.plist || []).filter((p) => !p.done).length; }
+constructor(props) {
+super(props);
+this.state = { v: {}, q: {}, f: null };
+}
+renderVals() {
+const R = [{"id": "p1", "setting": "Medical drop chance (AI)", "what": "Chance AI carry medical items", "vals": ["0%", "2%", "4%", "6%", "8%", "10%", "12%", "14%", "16%", "18%", "20%", "22%", "24%", "26%", "28%", "30%", "32%", "34%", "36%", "38%", "40%"], "now": 5, "sug": -1, "rel": []}, {"id": "p2", "setting": "Rare drop chance", "what": "Chance a drop is a rare item", "vals": ["0%", "1%", "2%", "3%", "4%", "5%", "6%", "7%", "8%", "9%", "10%"], "now": 2, "sug": -1, "rel": []}, {"id": "p3", "setting": "Ammo drop from AI", "what": "Magazines an AI carries", "vals": ["0", "1", "2", "3", "4"], "now": 1, "sug": -1, "rel": []}, {"id": "p4", "setting": "Dropped gear condition", "what": "Average condition of dropped gear", "vals": ["10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%"], "now": 3, "sug": -1, "rel": []}, {"id": "p5", "setting": "Despawn time", "what": "Minutes before dropped items vanish", "vals": ["10", "20", "30", "40", "50", "60", "70", "80", "90", "100", "110", "120"], "now": 2, "sug": -1, "rel": []}];
+const WHY = {"Accuracy": ["Hardcore PvE needs AI that is a real threat. At 0.45, more than half of shots miss. 0.60 fits the rest of this mod, where Difficulty is already 0.70.", "Fights end faster and players are punished for fighting in the open.", "Medium"], "Reaction time": ["A 1.2 second delay gives players a long free window. 0.9 s matches the higher accuracy suggested above, so the two changes work together.", "AI notice and return fire sooner, so ambushes are harder to pull off.", "Low to medium"], "Aggression": ["This mod has Difficulty 0.30, so it is the easier of your two AI mods. A little more aggression stops its patrols standing passively without making it harder than Demo AI Mod A.", "Patrols close in on players instead of holding position.", "Medium"], "Start food and water": ["A 2 + 2 start runs out inside the first hour on a hardcore server. 3 + 3 gives about 90 minutes to find supplies. This is not linked to AI or medical settings.", "A slightly gentler first hour, with no change to later survival pressure.", "Medium"]};
+const fid = this.state.f || (R.find((x) => x.sug >= 0) || R[0]).id;
+const rows = R.map((r) => {
+const i0 = this.state.v[r.id];
+const i = i0 === undefined ? r.now : i0;
+const changed = i !== r.now;
+const done = !!this.state.q[r.id];
+const move = (d) => () => { const n = Math.min(r.vals.length - 1, Math.max(0, i + d)); this.setState({ v: { ...this.state.v, [r.id]: n }, q: { ...this.state.q, [r.id]: false } }); };
+return {
+...r, hasSug: r.sug >= 0, isF: fid === r.id, bg: fid === r.id ? '#1A2A22' : '#1B2320', focus: () => this.setState({ f: r.id }), now: r.vals[r.now], cur: r.vals[i], norel: r.rel.length === 0,
+off: !changed || done,
+btn: done ? 'Proposal created' : (changed ? 'Propose this change' : 'Change the value to propose'),
+showSug: r.sug >= 0 && i !== r.sug, sugText: r.sug >= 0 ? r.vals[r.sug] : '',
+dec: move(-1), inc: move(1),
+useSug: () => { this.setState({ v: { ...this.state.v, [r.id]: r.sug }, q: { ...this.state.q, [r.id]: false } }); },
+queue: () => { if (changed && !this.state.q[r.id]) { const w = WHY[r.setting]; this.addProp({ id: 'ms-S-10-' + r.id, item: r.setting + ' (Demo Loot Mod)', change: r.setting + ': ' + r.vals[r.now] + ' \u2192 ' + r.vals[i], conf: (r.sug >= 0 && i === r.sug) ? 'Medium' : 'Your choice', why: (r.sug >= 0 && i === r.sug && w) ? w[0] : 'You chose this value yourself.', effect: (r.sug >= 0 && i === r.sug && w) ? w[1] : 'Changes this setting in Demo Loot Mod only.', src: '[SOURCE LINK: demo]', file: 'loot_rules.json', field: r.setting, oldv: r.vals[r.now], newv: r.vals[i] }); this.setState({ q: { ...this.state.q, [r.id]: true } }); } }
+};
+});
+const fr = R.find((x) => x.id === fid) || R[0];
+const fw = WHY[fr.setting];
+const sg = fr.sug >= 0 && fw ? { title: fr.setting + ': ' + fr.vals[fr.now] + ' \u2192 ' + fr.vals[fr.sug], line: 'Suggested by the AI advisor. You decide.', why: fw[0], effect: fw[1], conf: fw[2] } : { title: fr.setting, line: 'No suggestion for this setting.', why: 'Studio found no reason to change it. Use the plus and minus buttons if you want a different value.', effect: 'Nothing changes unless you propose it.', conf: 'n/a' };
+return { pend: this.pend(), sg, rows, modName: "Demo Loot Mod", file: "loot_rules.json", screenId: "S-10", notes: [{"lab": "Item check", "text": "All 14 item names used in this mod exist in your loaded mods. Studio would flag any that do not."}, {"lab": "What gets linked", "text": "Studio links only settings of the same kind in different mods. Settings of different kinds, such as AI skill and loot, stay separate."}] };
+}
+}
+</script>
+</body>
+</html>

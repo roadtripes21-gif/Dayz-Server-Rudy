@@ -1,0 +1,9 @@
+{
+  "note": "Files that may contain the live-server or workshop folder names (automatic check 3, step P2). Anything else naming them fails packages/service/test/automatic-checks.test.ts. Add a file only with a reason, in a commit a reviewer sees.",
+  "scripts/guard.mjs": { "reason": "The hook that PROTECTS the folders: the default fragments it blocks writes to.", "strict": true },
+  "scripts/checks/live-server.mjs": { "reason": "This check: the two folder patterns it looks for.", "strict": true },
+  "packages/service/test/guard-hooks.test.ts": { "reason": "Tests of the guard: example commands (to block and to allow) that name the folders as text. Nothing is run against them." },
+  "packages/service/test/guard-hardening.test.ts": { "reason": "Tests of the guard (step P2): example commands that name the folders as text, including reads that must stay allowed." },
+  "packages/service/test/windows-paths.test.ts": { "reason": "Tests of the guard with Windows-style paths (step P2): example paths as text; the guard only judges them, nothing is written." },
+  "packages/service/test/automatic-checks.test.ts": { "reason": "Tests of the checks themselves (step P2): fixtures that name the folders as text." }
+}

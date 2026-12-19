@@ -1,0 +1,3 @@
+const B='http://127.0.0.1:4180';
+const call=async(m,p,b)=>{const r=await fetch(B+p,{method:m,headers:{'content-type':'application/json'},body:b===undefined?undefined:JSON.stringify(b)});return {s:r.status,j:await r.json().catch(()=>null)}};
+for(const b of [{kind:'market-price',className:'expansionbanknotehryvnia',price:3},{kind:'market-price',className:'ammo_22',price:44},{kind:'market-global-sell',value:101},{kind:'market-global-sell',value:100},{kind:'market-global-sell',value:65}]){const r=await call('POST','/api/proposals',b);console.log(JSON.stringify(b).slice(0,70),r.s,JSON.stringify(r.j.preview?.notes),(r.j.requiresConfirmation))}

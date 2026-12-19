@@ -1,0 +1,44 @@
+{
+  "items": 5,
+  "classesRead": 25,
+  "chainCounts": {
+    "resolved": 0,
+    "unresolved": 5,
+    "ambiguous": 0,
+    "cycle": 0
+  },
+  "unresolvedBases": [
+    {
+      "base": "Bullet_Base",
+      "items": 1
+    },
+    {
+      "base": "Clothing_Base",
+      "items": 1
+    },
+    {
+      "base": "Magazine_Base",
+      "items": 1
+    },
+    {
+      "base": "Rifle_Base",
+      "items": 2
+    }
+  ],
+  "mergedClasses": 0,
+  "itemNames": [
+    "CfgAmmo/TestAmmo_A:unresolved",
+    "CfgMagazines/TestMag_10:unresolved",
+    "CfgVehicles/TestVest:unresolved",
+    "CfgWeapons/TestBase:unresolved",
+    "CfgWeapons/TestRifle:unresolved"
+  ],
+  "entryHashes": [
+    "87f7f95b02961b80b6d568cd63632d029eea3093cc629bd7eca6484c79e3ded7",
+    "fe15472ad60ef89f62228840c2cb10d332c476e8213f23ec0684a5a82dd94eff",
+    "9a27b76bf54d6c1fbe78bb4e7a77a858e63071974cae2ea22e955bc342c02fcc",
+    "d452f0017d52a070e8450faba7f935c4069d071de48f8c77eb69b418c36b9d67",
+    "ded74321064aefcabce3ffdd68ee8ba37afbf0305a6d85b96f370d6abda6710d"
+  ],
+  "itemsSha256": "73fc4dba0f4b57d563e39039c0fa3e0037820db8cf972baed7f5809387948865"
+}

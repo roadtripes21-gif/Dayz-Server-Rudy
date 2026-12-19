@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Economy screen: v0.9 draft mock-up (picture only)</title>
+<!-- PROPOSAL ONLY (15 Dec 2026). A still picture of the S-04 Economy screen with a more refined look. Same controls, same text, same places as
+     docs/design/v0.9-draft/control-trace.md (rows 1 to 44). No script, nothing here is wired to the app. Sample values are the real rows from
+     docs/reports/screenshots/s04-1-overview.png; the edited row, the "In Proposals" mark and the footer count are illustrative states.
+     Fonts are system fonts only (nothing is loaded from the internet). -->
+<style>
+:root{color-scheme:dark;
+  --bg:#0c0f11;--nav:#090b0d;--surface:#12161a;--raise:#171c20;--line:#222a2f;--line2:#2b343a;
+  --text:#e8ecee;--mute:#98a3a9;--dim:#6b767c;
+  --acc:#46c28f;--acc-soft:rgba(70,194,143,.12);--acc-line:rgba(70,194,143,.45);--acc-solid:#2f8f6a;
+  --warn:#e6b955;--warn-soft:rgba(230,185,85,.10);--bad:#ef9a8a;--info:#8fb4ea;--info-soft:rgba(143,180,234,.12)}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg)}
+body{font-family:'Inter','Segoe UI',system-ui,sans-serif;color:var(--text);font-size:22px;-webkit-font-smoothing:antialiased}
+.app{width:2560px;height:1440px;display:flex;overflow:hidden}
+.mono{font-family:'IBM Plex Mono','Cascadia Mono',ui-monospace,Consolas,monospace}
+.num-t{font-variant-numeric:tabular-nums}
+/* side bar */
+.nav{width:300px;flex:none;background:var(--nav);border-right:1px solid var(--line);padding:40px 20px 28px;display:flex;flex-direction:column}
+.brand{font-size:26px;font-weight:700;letter-spacing:-.01em;padding:0 16px}
+.brand-sub{font-size:19px;color:var(--mute);padding:6px 16px 36px}
+.nav ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.item{display:flex;justify-content:space-between;align-items:center;padding:15px 16px;border-radius:10px;font-size:23px;color:#c9d1d5;position:relative}
+.item.off{color:var(--dim)}
+.item.on{background:var(--acc-soft);color:#fff;font-weight:600}
+.item.on::before{content:"";position:absolute;left:0;top:12px;bottom:12px;width:4px;border-radius:0 4px 4px 0;background:var(--acc)}
+.badge{min-width:34px;text-align:center;background:var(--warn-soft);color:var(--warn);border:1px solid rgba(230,185,85,.4);border-radius:999px;font-size:18px;font-weight:700;padding:1px 10px}
+.spend{margin-top:auto;padding:18px;border:1px solid var(--line);border-radius:12px;background:var(--surface);font-size:19px;color:var(--mute);line-height:1.5}
+.spend b{display:block;font-size:25px;color:var(--text);margin-top:2px}
+.bar{height:6px;border-radius:4px;background:var(--line2);margin-top:12px}.bar i{display:block;height:6px;width:0;border-radius:4px;background:var(--acc)}
+/* main */
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.top{height:104px;flex:none;display:flex;align-items:center;padding:0 48px;border-bottom:1px solid var(--line)}
+.h1{margin:0;font-size:38px;font-weight:700;letter-spacing:-.015em}
+.body{flex:1;min-height:0;display:flex}
+.pmain{flex:1;min-width:0;padding:30px 40px 28px;display:flex;flex-direction:column;gap:18px;min-height:0}
+.eco-head{display:flex;gap:48px;align-items:flex-start;justify-content:space-between}
+.eco-intro{max-width:1180px;font-size:22px;line-height:1.5;color:#c3ccd1}
+.eco-intro b{color:var(--text)}
+.lab{font-size:16px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+.filebox{display:flex;flex-direction:column;gap:8px;width:420px;flex:none}
+.sel{display:flex;justify-content:space-between;align-items:center;padding:11px 16px;border:1px solid var(--line2);background:var(--surface);border-radius:10px;font-size:20px;color:var(--text)}
+.sel span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sel::after{content:"";width:9px;height:9px;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:rotate(45deg) translateY(-3px);margin-left:12px;flex:none}
+.chipbox{display:flex;flex-direction:column;gap:11px}
+.chiprow{display:flex;align-items:flex-start;gap:8px 8px;flex-wrap:wrap}
+.chiprow .lab{width:92px;flex:none;padding-top:9px}
+.chp{padding:6px 14px;border-radius:8px;border:1px solid var(--line2);background:transparent;font-size:19px;font-weight:500;color:#c9d1d5;font-family:inherit;line-height:1.35}
+.chp .cnt{margin-left:8px;color:var(--dim);font-weight:400}
+.chp.on{background:var(--acc-soft);border-color:var(--acc-line);color:#fff;font-weight:600}.chp.on .cnt{color:#9fd9bf}
+.chp.w{border-color:rgba(230,185,85,.45);color:var(--warn)}
+.chp.w i{font-style:normal;margin-right:5px}
+.searchrow{display:flex;align-items:center;gap:8px}
+.searchrow .lab{width:92px}
+.search{width:520px;padding:10px 16px;border:1px solid var(--line2);background:var(--surface);border-radius:10px;font-size:20px;color:var(--dim)}
+.sub{font-size:20px;color:var(--mute)}
+.note{padding:12px 18px;border-radius:10px;font-size:20px;border:1px solid}
+.note.warn{background:var(--warn-soft);border-color:rgba(230,185,85,.35);color:var(--warn)}
+/* collapsible filters (owner request 15 Dec 2026): a native <details>, no script */
+details.filters{border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+details.filters>summary{list-style:none;display:flex;align-items:center;gap:22px;padding:12px 18px;cursor:pointer}
+details.filters>summary::-webkit-details-marker{display:none}
+.fold{display:inline-flex;align-items:center;gap:10px;font-size:20px;font-weight:600;color:#fff;white-space:nowrap}
+.fold::before{content:"";width:9px;height:9px;border-right:2px solid var(--acc);border-bottom:2px solid var(--acc);transform:rotate(-45deg);transition:transform .15s}
+details.filters[open] .fold::before{transform:rotate(45deg)}
+.fold .when::after{content:"Show filters"}details.filters[open] .fold .when::after{content:"Hide filters"}
+.active{display:flex;gap:8px;flex-wrap:wrap;flex:1;font-size:19px;color:var(--mute)}
+.active .chp{border-color:var(--line2);color:#c9d1d5;cursor:default}
+.active .chp b{color:var(--dim);font-weight:500;margin-right:6px}
+.filters .chipbox{padding:4px 18px 16px;border-top:1px solid var(--line);padding-top:14px}
+.searchbar{display:flex;align-items:center;gap:12px}
+/* table */
+.card{border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.table-card{flex:1;min-height:0;overflow:hidden;position:relative}
+.table-card::after{content:"";position:absolute;left:0;right:0;bottom:0;height:56px;background:linear-gradient(transparent,var(--surface));pointer-events:none}
+table{width:100%;border-collapse:collapse;font-size:21px}
+th{text-align:left;font-size:15px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);padding:14px 20px;border-bottom:1px solid var(--line2);background:var(--surface)}
+td{padding:13px 20px;border-bottom:1px solid var(--line);vertical-align:top}
+tr.sect td{padding:11px 20px;background:var(--raise);color:var(--mute);font-size:19px;border-bottom:1px solid var(--line2)}
+tr.sect b{color:var(--text);font-size:20px;letter-spacing:.02em}
+tr.pick td{background:rgba(70,194,143,.06)}
+tr.pick td:first-child{box-shadow:inset 4px 0 0 var(--acc)}
+.fl{font-size:20px;color:#dfe6e9;background:none;border:0;padding:0;text-align:left}
+.itemnote{font-size:18px;line-height:1.4;color:var(--mute);margin-top:7px;max-width:560px}
+.warntext{color:var(--warn)}.badtext{color:var(--bad)}
+.pill{display:inline-block;padding:2px 12px;border-radius:6px;font-size:17px;font-weight:600;white-space:nowrap}
+.pill.info{background:var(--info-soft);color:var(--info)}
+.num{width:112px;padding:8px 12px;border:1px solid var(--line2);background:#0a0d0f;border-radius:8px;font-size:23px;color:var(--text);font-variant-numeric:tabular-nums;font-family:inherit}
+.num.ed{border-color:var(--acc-line);box-shadow:0 0 0 3px var(--acc-soft)}
+.tags{display:flex;flex-wrap:wrap;gap:5px}
+.tags .pill{background:#1a2025;color:#b4bec3;font-weight:500;font-size:17px;padding:2px 10px}
+.none{color:var(--dim);font-size:20px}
+.link{color:var(--acc);text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
+/* footer */
+.foot{flex:none;display:flex;align-items:center;justify-content:space-between;padding:16px 20px 16px 28px}
+.selected-line{font-size:22px;color:#c3ccd1}
+.btn{display:inline-flex;align-items:center;padding:15px 30px;border-radius:10px;font-size:22px;font-weight:600;border:1px solid var(--acc-line);background:var(--acc-solid);color:#fff}
+.btn.off{background:transparent;color:var(--dim);border-color:var(--line2)}
+/* right panel */
+.adv{width:560px;flex:none;border-left:1px solid var(--line);background:#0f1316;padding:30px 28px;display:flex;flex-direction:column;gap:18px}
+.card.tight{padding:20px 22px}
+.adv .lab{margin-bottom:10px}
+.what{font-size:20px;line-height:1.5;color:#c3ccd1;overflow-wrap:anywhere}
+.adv .what+.what{margin-top:6px}
+.dark{background:var(--nav)}
+.state-tag{position:absolute;right:40px;top:122px;font-size:14px;color:var(--dim);letter-spacing:.1em;text-transform:uppercase}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="nav">
+    <div class="brand">DayZ Server Studio</div>
+    <div class="brand-sub">Deer Isle Hardcore PvE</div>
+    <nav aria-label="Main"><ul>
+      <li class="item off">Home</li>
+      <li class="item off">Mods</li>
+      <li class="item off">Mod settings</li>
+      <li class="item"><span>Proposals</span><span class="badge">3</span></li>
+      <li class="item on">Economy</li>
+      <li class="item">Traders</li>
+      <li class="item">History and backups</li>
+    </ul></nav>
+    <div class="spend">AI spend this month<b>£0.00 of £20.00</b><div class="bar"><i></i></div></div>
+  </aside>
+  <div class="main">
+    <header class="top"><h1 class="h1">Economy: how much spawns</h1></header>
+    <div class="body">
+      <section class="pmain">
+        <div class="eco-head">
+          <div class="eco-intro"><b>Nominal</b> is how many of an item the economy aims to keep on the map and <b>min</b> is when it spawns more. Change a number and send it as a proposal. Nothing is written until you approve it.</div>
+          <div class="filebox"><span class="lab">Types file</span><div class="sel"><span>server-copy/mpmissions/empty.deerisle/db/types.xml</span></div></div>
+        </div>
+        <details class="filters">
+          <summary><span class="fold"><span class="when"></span></span>
+            <span class="active"><span class="chp"><b>Group</b>All</span><span class="chp"><b>Tier</b>All</span><span class="chp"><b>Usage</b>All</span></span>
+            <span class="sub">Showing 2083 of 2083 items. An item with several tiers or usages shows under each of them.</span>
+          </summary>
+          <div class="chipbox">
+          <div class="chiprow"><span class="lab">Group</span>
+            <span class="chp on">All<span class="cnt">2083</span></span><span class="chp">tools<span class="cnt">300</span></span><span class="chp">containers<span class="cnt">91</span></span><span class="chp">clothes<span class="cnt">695</span></span><span class="chp">lootdispatch<span class="cnt">174</span></span><span class="chp">food<span class="cnt">93</span></span><span class="chp">industrialfood<span class="cnt">13</span></span><span class="chp">weapons<span class="cnt">333</span></span><span class="chp">explosives<span class="cnt">14</span></span><span class="chp">KMUCKeycard<span class="cnt">1</span></span><span class="chp">No category<span class="cnt">369</span></span></div>
+          <div class="chiprow"><span class="lab">Tier</span>
+            <span class="chp on">All</span><span class="chp">Tier1</span><span class="chp">Tier2</span><span class="chp">Tier3</span><span class="chp">Tier4</span><span class="chp">Tier5</span><span class="chp">Tier6</span><span class="chp">Tier7</span><span class="chp">Tier8</span><span class="chp">Tier9</span><span class="chp">Unique</span><span class="chp">No tier</span></div>
+          <div class="chiprow"><span class="lab">Usage</span>
+            <span class="chp on">All</span><span class="chp">Military</span><span class="chp">Police</span><span class="chp">Medic</span><span class="chp">Firefighter</span><span class="chp">Industrial</span><span class="chp">Farm</span><span class="chp">Coast</span><span class="chp">Town</span><span class="chp">Village</span><span class="chp">Hunting</span><span class="chp">Office</span><span class="chp">School</span><span class="chp">Prison</span><span class="chp">Lunapark</span><span class="chp">SeasonalEvent</span><span class="chp">ContaminatedArea</span><span class="chp">Crypt</span><span class="chp">TempleMjHandle</span><span class="chp">TempleMjHead</span><span class="chp">PlantsA</span><span class="chp">PlantsB</span><span class="chp">PlantsC</span><span class="chp">Special</span><span class="chp">SMK</span><span class="chp">Staff</span><span class="chp">Underground</span><span class="chp">Fortknox</span><span class="chp">Mine</span><span class="chp">Temple</span><span class="chp">Historical</span><span class="chp">No usage</span></div>
+          </div>
+        </details>
+        <div class="searchbar"><span class="lab" style="width:92px">Search</span><div class="search">Part of an item name</div></div>
+        <div class="card table-card">
+          <table>
+            <thead><tr><th style="width:430px">Item</th><th style="width:150px">Nominal</th><th style="width:300px">Min</th><th style="width:330px">Tier</th><th>Usage</th></tr></thead>
+            <tbody>
+              <tr class="sect"><td colspan="5"><b>tools</b> &nbsp;300 items</td></tr>
+              <tr><td><button class="fl mono">AlarmClock_Blue</button></td><td><div class="num">30</div></td><td><div class="num">20</div></td><td><span class="none">none</span></td><td><div class="tags"><span class="pill">Town</span><span class="pill">Office</span><span class="pill">School</span><span class="pill">Farm</span><span class="pill">Village</span></div></td></tr>
+              <tr><td><button class="fl mono">AlarmClock_Green</button></td><td><div class="num">30</div></td><td><div class="num">20</div></td><td><span class="none">none</span></td><td><div class="tags"><span class="pill">Town</span><span class="pill">Office</span><span class="pill">School</span><span class="pill">Farm</span><span class="pill">Village</span></div></td></tr>
+              <tr><td><button class="fl mono">AlarmClock_Red</button><div class="itemnote"><span class="pill info">In Proposals: P-0001</span></div></td><td><div class="num">30</div></td><td><div class="num">20</div></td><td><span class="none">none</span></td><td><div class="tags"><span class="pill">Town</span><span class="pill">Office</span><span class="pill">School</span><span class="pill">Farm</span><span class="pill">Village</span></div></td></tr>
+              <tr><td><button class="fl mono">Anniversary_FireworksLauncher</button></td><td><div class="num">0</div></td><td><div class="num">0</div></td><td><span class="none">none</span></td><td><span class="none">none</span></td></tr>
+              <tr class="pick"><td><button class="fl mono">AntiChemInjector</button></td><td><div class="num ed">6</div></td><td><div class="num ed">3</div><div class="itemnote">Computed min 3<div>The min keeps the same ratio to nominal as before, rounded up.</div></div></td><td><div class="tags"><span class="pill">Tier3</span><span class="pill">Tier4</span><span class="pill">Tier5</span><span class="pill">Tier6</span><span class="pill">Tier7</span><span class="pill">Tier8</span><span class="pill">Tier9</span></div></td><td><div class="tags"><span class="pill">Military</span><span class="pill">Medic</span></div></td></tr>
+              <tr><td><button class="fl mono">AntiPestsSpray</button></td><td><div class="num">0</div></td><td><div class="num">0</div></td><td><span class="none">none</span></td><td><span class="none">none</span></td></tr>
+              <tr><td><button class="fl mono">Bait</button></td><td><div class="num">0</div></td><td><div class="num">0</div></td><td><span class="none">none</span></td><td><span class="none">none</span></td></tr>
+<tr><td><button class="fl mono">BearPelt</button></td><td><div class="num">0</div></td><td><div class="num">0</div></td><td><span class=none>none</span></td><td><span class=none>none</span></td></tr>
+<tr><td><button class="fl mono">jmc_BearPeltPolar</button></td><td><div class="num">0</div></td><td><div class="num">0</div></td><td><span class=none>none</span></td><td><span class=none>none</span></td></tr>
+<tr><td><button class="fl mono">BandageDressing</button></td><td><div class="num">40</div></td><td><div class="num">30</div></td><td><span class=none>none</span></td><td><div class=tags><span class="pill">Medic</span></div></td></tr>
+<tr><td><button class="fl mono">BarbedBaseballBat</button></td><td><div class="num">0</div></td><td><div class="num">0</div></td><td><span class=none>none</span></td><td><span class=none>none</span></td></tr>
+<tr><td><button class="fl mono">BarbedWire</button></td><td><div class="num">70</div></td><td><div class="num">60</div></td><td><span class=none>none</span></td><td><div class=tags><span class="pill">Farm</span><span class="pill">Industrial</span></div></td></tr>
+<tr><td><button class="fl mono">Bark_Birch</button></td><td><div class="num">0</div></td><td><div class="num">0</div></td><td><span class=none>none</span></td><td><span class=none>none</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="card foot"><span class="selected-line">1 change ready to send</span><span class="btn">Send 1 change to Proposals</span></div>
+      </section>
+      <aside class="adv" aria-label="Advisor">
+        <div class="card tight">
+          <div class="lab">Names this file uses</div>
+          <div class="what">Checked against server-copy/mpmissions/empty.deerisle/cfglimitsdefinition.xml.</div>
+          <div class="what">Every category, tier and usage in this file is defined.</div>
+        </div>
+        <div class="card tight dark">
+          <div class="lab">How the min is chosen</div>
+          <div class="what">Raising a nominal from 0: min is 60% of the new nominal, rounded up. Otherwise the min keeps its ratio to the nominal, rounded up, never above it. You can always change it.</div>
+        </div>
+      </aside>
+    </div>
+  </div>
+</div>
+</body>
+</html>

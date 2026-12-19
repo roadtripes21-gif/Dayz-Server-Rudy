@@ -1,0 +1,1412 @@
+PS <your-folder>> npx vitest run
+
+ RUN  v5.1.2 <your-folder>
+
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+stdout | packages/service/test/facts-hardening.test.ts > F-024: memory and size > pruning keeps far less in memory: heap kept after the scan of a 12 MB, 100,000-class config, before and after (same run)
+heap kept after the scan: without pruning 303.0 MB, with pruning 16.9 MB (source 13.6 MB, 100,000 classes)
+
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+ ❯ packages/service/test/facts-hardening.test.ts (22 tests | 2 failed | 9 skipped) 1714ms
+   ✓ F-021 / F-037: links inside a mod are not followed; a mod folder that is a link at the top level is read (10)
+     ↓ an addons folder that is a link inside a mod gives no duplicate rows and the summary says why it was skipped 4ms [this machine cannot make a symbolic link, so the link tests were skipped]
+     ↓ a link inside a mod that is the folder itself (PBOs directly in it) is also skipped and listed 3ms [this machine cannot make a symbolic link, so the link tests were skipped]
+     ✓ without links the summary says nothing about links 27ms
+     ↓ a mod folder that is a link at the top level is read, named by the link name 3ms [this machine cannot make a symbolic link, so the link tests were skipped]
+     ↓ two links to the same folder: read once, the second is reported as already read 4ms [this machine cannot make a symbolic link, so the link tests were skipped]
+     ↓ a link to a real mod folder inside the same mods folder is read once (the real folder), the link reported 2ms [this machine cannot make a symbolic link, so the link tests were skipped]
+     ↓ a link that points to nothing is reported, and Mods found is not 0 without an explanation 1ms [this machine cannot make a symbolic link, so the link tests were skipped]
+     ↓ link loops are reported and never read: a link to the mods folder itself, and two links pointing at each other 3ms [this machine cannot make a symbolic link, so the link tests were skipped]
+     ↓ the mods folder given to Studio is itself a link: it is read normally 3ms [this machine cannot make a symbolic link, so the link tests were skipped]
+     ↓ a mods folder where every mod is a link (or a bad link): every one is named in the summary and counted 5ms [this machine cannot make a symbolic link, so the link tests were skipped]
+   ❯ F-022: a folder with PBOs directly in it and also mod folders is not merged into one mod (3)
+     × a server-root-like layout: addons next to @Mod folders gives one mod per folder and a notice 30ms
+     × only direct PBOs, or only an addons folder: one mod, no notice (unchanged) 24ms
+     ✓ a folder of mods only (no direct PBOs): unchanged, every subfolder is a mod, no notice 23ms
+   ✓ F-023: a loose config next to a PBO in the same mod (2)
+     ✓ the same class from both gives one row (the PBO one), the loose duplicate is dropped and recorded 25ms
+     ✓ a mod with only loose configs is unchanged 24ms
+   ✓ F-024: memory and size (3)
+     ✓ summary numbers do not change when trees are pruned to the item sections 22ms
+     ✓ a config larger than 64 MB is refused with a plain error before it is read (PBO entry and loose file) 26ms
+     ✓ pruning keeps far less in memory: heap kept after the scan of a 12 MB, 100,000-class config, before and after (same run) 1301ms
+   ✓ F-025: summary line and schema upgrade (2)
+     ✓ shows how many items have values Studio could not read, and nothing when there are none 40ms
+     ✓ an existing database with the old schema is rebuilt instead of failing 56ms
+   ✓ F-030: PBOs with no config are listed for mods that were otherwise read (2)
+     ✓ one PBO with a config and two without: the summary names the two 23ms
+     ✓ one file reads "1 PBO file had no config"; none gives no line; only the first 20 are named 63ms
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+ ✓ packages/core/test/config-hardening.test.ts (21 tests) 53ms
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+ ✓ packages/ui/test/proposals-screen.test.tsx (24 tests) 776ms
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+ ✓ packages/ui/test/eco-model.test.ts (29 tests) 6ms
+ ✓ packages/service/test/facts.test.ts (12 tests | 1 skipped) 2269ms
+   ✓ npm run facts: scan, build, summary (synthetic mods) (9)
+     ✓ studio/item-facts.sqlite is ignored by the project .gitignore and never shows in git status 365ms
+   ✓ the command line (2)
+     ✓ npm run facts -- <folder> prints the summary and exits 0; with no folder it says what to do and exits 1 590ms
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+ ❯ packages/service/test/api.test.ts (29 tests | 29 failed) 2265ms
+   ❯ safety of the service itself (GR-056) (3)
+     × listens on the loopback address only 65ms
+     × refuses a foreign Host header (DNS rebinding) and a foreign Origin on writes 48ms
+     × requires JSON on writes, rejects broken JSON and oversized bodies, and answers unknown routes in plain language 51ms
+   ❯ reading the working copy (4)
+     × health, AI spend widget (no AI in M1) and a workspace scan that classifies files and explains problems 117ms
+     × lists types entries with the duplicate locked and a plain reason 68ms
+     × lists market items with variant counts, the global sell percentage and an unmatched warning (warning only) 103ms
+     × rejects a file path that leaves the working copy 78ms
+   ❯ proposals (stored in SQLite, never touching the files) (8)
+     × creates a types proposal with byte-level before and after, and leaves the file alone 70ms
+     × survives a restart of the service 64ms
+     × refuses a locked duplicate in plain language and stores nothing 147ms
+     × validates input: unknown kind, missing fields, fractional or negative numbers, unknown item 166ms
+     × fixed price sets min and max equal and reports how many variants follow 74ms
+     × item sell percentage that bfloat16 cannot hold needs the owner's confirmation to approve 116ms
+     × global sell, zone and traders.map proposals build 98ms
+     × a pending proposal can be changed (its min overridden) and rejected 111ms
+   ❯ approve, apply, history, rollback (the loop through the API) (7)
+     × applies approved proposals as one batch: files, Git, ledger, status 70ms
+     × refuses to apply a proposal that was not approved 85ms
+     × marks proposals stale when the file changed underneath them (GR-100) and refuses them 65ms
+     × flags two pending proposals on the same field and refuses to approve either until one is rejected (step 6) 67ms
+     × refuses to apply an approved proposal that a later proposal now conflicts with, until the conflict is resolved 77ms
+     × refuses to apply while files were hand-edited and uncommitted, and says so plainly 69ms
+     × rolls back through the API: files restored, history keeps everything, proposals untouched 64ms
+   ❯ conflicts are shown when a proposal is created (step 5 note) (2)
+     × the create response lists open proposals on the same field, and the earlier one learns of the new one 54ms
+     × the change response also shows conflicts 51ms
+   ❯ the min that goes with a nominal change is shown in the proposal (step 6) (5)
+     × gives before, computed, proposed and the rule for each owner rule 52ms
+     × shows the min even when it does not change (min already at the computed value) 48ms
+     × records an owner override, and a min-only proposal has no computed min 55ms
+     × is absent for proposals that are not types changes 58ms
+     × follows an edit: a new nominal recomputes, an explicit min overrides, and resending the nominal resets the override 75ms
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+ ✓ packages/core/test/market.test.ts (15 tests) 8ms
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+ ✓ packages/service/test/facts-fix4.test.ts (16 tests | 7 skipped) 129ms
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+ ✓ packages/ui/test/modal-leave.test.tsx (24 tests) 1486ms
+fatal: unable to access '\\.\nul': Invalid argument
+ ❯ packages/service/test/batch.test.ts (14 tests | 14 failed) 742ms
+   ❯ applyBatch (temporary repos, synthetic fixtures) (10)
+     × writes, reads back, commits before/after snapshots and records the ledger 52ms
+     × refuses a stale proposal (file changed since it was made) and changes nothing 58ms
+     × refuses when a managed file was edited by hand (uncommitted) or a new file appeared 52ms
+     × refuses when anything is staged 58ms
+     × commits only the managed files and the ledger: unrelated work stays untouched and uncommitted 46ms
+     × rejects paths outside the managed folders, absolute paths and path tricks 48ms
+     × puts back the original bytes and leaves no commit, tag or ledger when the write is interrupted 57ms
+     × detects a failed read-back, restores, and writes nothing to Git 50ms
+     × refuses an edit that would leave the file unparseable or change its format profile 58ms
+     × numbers batches in order and supersedes earlier changes to the same field 58ms
+   ❯ verifySnapshotRestores (2)
+     × proves a tag restores byte-for-byte into a temp folder 58ms
+     × reports a mismatch when the expected hash is wrong 49ms
+   ❯ line endings stay byte-identical whatever the Git settings (GR-099) (2)
+     × autocrlf=true with .gitattributes -text 48ms
+     × autocrlf=false, no .gitattributes 47ms
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+ ✓ packages/service/test/facts-fix3.test.ts (15 tests | 7 skipped) 315ms
+ ✓ packages/core/test/facts.test.ts (16 tests) 6ms
+ ✓ packages/core/test/types-meta.test.ts (19 tests) 5ms
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+ ✓ packages/ui/test/send-lock.test.tsx (18 tests) 1809ms
+fatal: unable to access '\\.\nul': Invalid argument
+ ✓ packages/core/test/types-doc.test.ts (12 tests) 7ms
+fatal: unable to access '\\.\nul': Invalid argument
+ ❯ packages/service/test/types-meta-api.test.ts (11 tests | 11 failed) 600ms
+   ❯ GET /api/types: category, tiers and usages (6)
+     × returns category (or null), tiers and usages for every entry, and keeps the existing fields 59ms
+     × warns (never errors) about names the limits files do not define, and says which file defined the names 57ms
+     × a mod types file is checked against the server mission definitions 53ms
+     × with no definitions file, says so once and does not guess names 47ms
+     × an unreadable definitions file gives one warning, not an error 49ms
+     × reading never changes a file 52ms
+   ❯ GET /api/types: the defined names and structured name warnings (for S-04) (3)
+     × returns the defined category, usage and tier names in file order, and the user groups 48ms
+     × returns each name warning with its entry, kind, name and the defined name it matches by case 47ms
+     × with no definitions file there are no names and no structured warnings 61ms
+   ❯ POST /api/types/min-preview: the min that goes with a new nominal (one source of truth for S-04) (2)
+     × applies the owner rules and changes nothing 49ms
+     × refuses a locked entry, an unknown item and a bad nominal in plain words 77ms
+ ❯ packages/service/test/facts-fix5.test.ts (8 tests | 1 failed | 1 skipped) 73ms
+   ❯ F-056: a mods folder that cannot be listed gets a failed row with a plain reason (injected failure) (3)
+     × the row names the folder and the error code; Mods found is not 0 with nothing said 9ms
+     ✓ the summary says so and counts it 23ms
+     ✓ another folder given in the same run is still read 6ms
+   ✓ F-057: a folder that lists but whose entries cannot be opened is not read as empty (injected failure) (4)
+     ✓ inside a mod: an entry that cannot be opened is an error row with the code, and the mod is not called empty 4ms
+     ✓ in a mod that is otherwise read, the summary lists it 21ms
+     ✓ in the mods folder itself: an entry that cannot be opened is a failed row with the code 5ms
+     ✓ a file that is simply gone (ENOENT) is not an error 3ms
+   ✓ F-056 and F-057 as an ordinary user (user 65534, started with setpriv; skipped where the machine does not allow it) (1)
+     ↓ a mods folder with no read permission (F-056) and a folder that lists but cannot be opened (F-057) 0ms [this machine cannot run a child process as an ordinary user (needs root and setpriv), so only the injected-failure tests ran]
+ ✓ packages/core/test/config.test.ts (12 tests) 24ms
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+ ✓ packages/core/test/pbo.test.ts (11 tests) 7ms
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+ ❯ packages/service/test/rollback.test.ts (6 tests | 6 failed) 377ms
+   ❯ rollbackTo (temporary repos, synthetic fixtures) (6)
+     × returns everything to the chosen point, undoing all later changes, as a new forward commit 80ms
+     × keeps the whole ledger and marks undone batches (the history is never erased) 67ms
+     × a partial rollback keeps earlier batches in effect and un-supersedes them 74ms
+     × removes files that were added after the chosen point (no overlay), and leaves unrelated paths alone 53ms
+     × refuses when a managed file is dirty, when the target is not in history, or when there is nothing to undo 55ms
+     × works across several rollbacks with their own numbering 47ms
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+ ✓ packages/core/test/patch-real-files.test.ts (158 tests) 628ms
+fatal: unable to access '\\.\nul': Invalid argument
+ ✓ packages/ui/test/history-screen.test.tsx (17 tests) 348ms
+fatal: unable to access '\\.\nul': Invalid argument
+ ❯ packages/service/test/history-api.test.ts (9 tests | 9 failed) 518ms
+   ❯ POST /api/rollbacks/preview (changes nothing) (4)
+     × says which batches would be undone, with counts, and which files change 60ms
+     × a partial target undoes only the later batch 64ms
+     × reports "nothing to do" at the current point and "blocked" (with the reason) when files were hand-edited 60ms
+     × rejects an unknown target and a missing one 55ms
+   ❯ GET /api/snapshots/verify (2)
+     × re-checks that the before and after snapshots of a batch restore byte for byte 50ms
+     × 404 for an unknown batch, 400 for a malformed id 46ms
+   ❯ serving the built screen (same origin, so the Host and Origin checks still hold) (3)
+     × serves index.html at / and assets with the right type 53ms
+     × refuses path tricks and unknown files, never reads outside the folder, and still checks Host 57ms
+     × does not serve files when no folder is configured 72ms
+ ✓ packages/ui/test/model.test.ts (11 tests) 5ms
+ ✓ packages/ui/test/economy-screen.test.tsx (89 tests) 2768ms
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+ ✓ packages/core/test/facts-hardening.test.ts (7 tests) 5ms
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+ ✓ packages/core/test/config-fix2.test.ts (17 tests) 346ms
+fatal: unable to access '\\.\nul': Invalid argument
+ ❯ packages/service/test/launch.test.ts (8 tests | 4 failed) 245ms
+   ✓ launcher settings (1)
+     ✓ uses the fixed address 127.0.0.1:4180, the working copy server-copy and the built UI 1ms
+   ❯ startStudio (4)
+     × serves the screens and the API from the working copy on one address 53ms
+     × says plainly that the screens are not built when the UI folder is missing 74ms
+     × says plainly when the project folder is not a Git working copy 61ms
+     × says plainly when the port is already in use, and names the port 55ms
+   ✓ npm start wiring (3)
+     ✓ has one start command that works the same on Windows PowerShell (plain node, no shell syntax) 0ms
+     ✓ adds no runtime dependency at the project root 0ms
+     ✓ records every dev tool in the licence list 0ms
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+ ✓ packages/ui/test/proposals-model.test.ts (8 tests) 4ms
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+ ✓ packages/core/test/xml.test.ts (11 tests) 5ms
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+ ✓ packages/core/test/exact.test.ts (13 tests) 4ms
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+ ✓ packages/core/test/json.test.ts (9 tests) 4ms
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+ ✓ packages/core/test/types-meta-real.test.ts (6 tests) 233ms
+ ✓ packages/ui/test/f013.test.tsx (10 tests) 296ms
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+ ✓ packages/core/test/profile.test.ts (16 tests) 4ms
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+ ❯ packages/service/test/pending-db.test.ts (2 tests | 2 failed) 115ms
+   ❯ studio/pending.sqlite (default location) (2)
+     × is ignored by the project's .gitignore, stays out of every commit and never blocks a batch 59ms
+     × even without the ignore rule, the managed-folder check does not look at studio/ (it is not a managed path) 56ms
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+ ❯ packages/service/test/min-rule.test.ts (13 tests | 13 failed) 959ms
+   ❯ computed min is passed with every nominal change (13)
+     × Zero -> nominal 10 sends min 6 to the planner and writes it 78ms
+     × Zero -> nominal 7 sends min 5 to the planner and writes it 65ms
+     × Ratio -> nominal 30 sends min 20 to the planner and writes it 78ms
+     × Ratio -> nominal 14 sends min 10 to the planner and writes it 79ms
+     × Ratio -> nominal 7 sends min 5 to the planner and writes it 78ms
+     × Ratio -> nominal 0 sends min 0 to the planner and writes it 76ms
+     × Same -> nominal 1 sends min 1 to the planner and writes it 80ms
+     × Zero -> nominal 0 (no change) still sends min 0 to the planner, then says nothing would change 113ms
+     × Big -> nominal 100 (no change) still sends min 50 to the planner, then says nothing would change 70ms
+     × also on the edit path: changing a pending proposal's nominal recomputes and sends min again 66ms
+     × an owner override replaces the computed min, but a min is still always sent 54ms
+     × no nominal change ever reaches the planner without an integer min (checked over every call made in this file) 60ms
+     × buildTypesChange refuses to produce a nominal change without a min (guard) 60ms
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+ ✓ packages/service/test/facts-handle.test.ts (2 tests) 11ms
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+ ❯ packages/service/test/real-copies.test.ts (1 test | 1 failed) 63ms
+   ❯ real file copies in a temp repo (1)
+     × applies a types.xml batch and rolls it back to the exact original bytes 62ms
+fatal: unable to access '\\.\nul': Invalid argument
+ ✓ packages/core/test/traders-map.test.ts (3 tests) 4ms
+fatal: unable to access '\\.\nul': Invalid argument
+ ✓ packages/core/test/edit.test.ts (6 tests) 3ms
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+ ↓ packages/service/test/real-files.test.ts (1 test | 1 skipped)
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+ ✓ packages/service/test/facts-store.test.ts (1 test) 2ms
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+ ✓ packages/ui/test/app.test.tsx (4 tests) 157ms
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+stdout | packages/core/test/real-files.test.ts > real files: every file ends in a byte-identical round trip OR is flagged unsafe > prints a summary (information only)
+real-file tokenizer summary {"xmlOk":108,"xmlUnsafe":9,"jsonOk":613,"jsonUnsafe":49,"linesOk":3,"linesUnsafe":0,"other":70}
+
+ ✓ packages/core/test/real-files.test.ts (854 tests) 1214ms
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+fatal: unable to access '\\.\nul': Invalid argument
+ ✓ packages/ui/test/history-stack.test.tsx (3 tests) 1743ms
+   ✓ the history stack with the leave dialog (3)
+     ✓ Back, Cancel, Back, Leave lands on the previous screen; Forward then works 641ms
+     ✓ Forward still works after Cancel: the entry ahead is not overwritten 861ms
+ ✓ packages/ui/test/shell.test.tsx (3 tests) 71ms
+fatal: unable to access '\\.\nul': Invalid argument
+ ❯ packages/service/test/number-limit.test.ts (42 tests | 42 failed) 2551ms
+   ❯ nominal limit 0 to 999 (15)
+     × nominal 0 makes a proposal 71ms
+     × nominal 1 makes a proposal 62ms
+     × nominal 999 makes a proposal 59ms
+     × nominal 1000 is refused and no proposal exists 69ms
+     × nominal 2147483647 is refused and no proposal exists 55ms
+     × nominal 2147483648 is refused and no proposal exists 77ms
+     × nominal 999999999999999 is refused and no proposal exists 60ms
+     × nominal -1 is refused and no proposal exists 83ms
+     × nominal 1.5 is refused and no proposal exists 75ms
+     × nominal abc is refused and no proposal exists 66ms
+     × nominal 12 is refused and no proposal exists 59ms
+     × nominal null is refused and no proposal exists 106ms
+     × nominal NaN is refused and no proposal exists 62ms
+     × nominal 0 gives a valid proposal with min 0 78ms
+     × the computed min never goes above the nominal 48ms
+   ❯ min limit 0 to 999 (23)
+     × min 0 alone makes a proposal 54ms
+     × min 1 alone makes a proposal 57ms
+     × min 5 alone makes a proposal 79ms
+     × min 1000 is refused 64ms
+     × min 1000 is refused when sent with a valid nominal 57ms
+     × min 2147483647 is refused 61ms
+     × min 2147483647 is refused when sent with a valid nominal 76ms
+     × min 2147483648 is refused 65ms
+     × min 2147483648 is refused when sent with a valid nominal 52ms
+     × min 999999999999999 is refused 58ms
+     × min 999999999999999 is refused when sent with a valid nominal 87ms
+     × min -1 is refused 53ms
+     × min -1 is refused when sent with a valid nominal 50ms
+     × min 1.5 is refused 56ms
+     × min 1.5 is refused when sent with a valid nominal 50ms
+     × min abc is refused 63ms
+     × min abc is refused when sent with a valid nominal 56ms
+     × min 12 is refused 47ms
+     × min 12 is refused when sent with a valid nominal 54ms
+     × min null is refused 51ms
+     × min null is refused when sent with a valid nominal 56ms
+     × min NaN is refused 49ms
+     × min NaN is refused when sent with a valid nominal 46ms
+   ❯ min preview obeys the same limit (1)
+     × 999 is accepted, 1000 and 2147483648 are refused 45ms
+   ❯ an existing value above 999 in the file (step 7c follow-up, F-004) (3)
+     × a min-only proposal for that item is accepted (the rule is for numbers the owner types) 43ms
+     × F-013: a nominal change that carries a min above 999 is refused; the nominal alone is accepted with a computed min 45ms
+     × a nominal typed above 999 is still refused for that item 45ms
+ ✓ packages/service/test/api-real.test.ts (5 tests) 2401ms
+   ✓ API on the real working copy (read only) (5)
+     ✓ lists every types file, locking duplicates per entry 1096ms
+     ✓ lists category, tiers and usages for every types entry, and warns (never errors) about undefined names 818ms
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯ Failed Tests 134 ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  packages/service/test/api.test.ts > safety of the service itself (GR-056) > listens on the loopback address only
+ FAIL  packages/service/test/api.test.ts > safety of the service itself (GR-056) > refuses a foreign Host header (DNS rebinding) and a foreign Origin on writes
+ FAIL  packages/service/test/api.test.ts > safety of the service itself (GR-056) > requires JSON on writes, rejects broken JSON and oversized bodies, and answers unknown routes in plain language
+ FAIL  packages/service/test/api.test.ts > reading the working copy > health, AI spend widget (no AI in M1) and a workspace scan that classifies files and explains problems
+ FAIL  packages/service/test/api.test.ts > reading the working copy > lists types entries with the duplicate locked and a plain reason
+ FAIL  packages/service/test/api.test.ts > reading the working copy > lists market items with variant counts, the global sell percentage and an unmatched warning (warning only)
+ FAIL  packages/service/test/api.test.ts > reading the working copy > rejects a file path that leaves the working copy
+ FAIL  packages/service/test/api.test.ts > proposals (stored in SQLite, never touching the files) > creates a types proposal with byte-level before and after, and leaves the file alone
+ FAIL  packages/service/test/api.test.ts > proposals (stored in SQLite, never touching the files) > survives a restart of the service
+ FAIL  packages/service/test/api.test.ts > proposals (stored in SQLite, never touching the files) > refuses a locked duplicate in plain language and stores nothing
+ FAIL  packages/service/test/api.test.ts > proposals (stored in SQLite, never touching the files) > validates input: unknown kind, missing fields, fractional or negative numbers, unknown item
+ FAIL  packages/service/test/api.test.ts > proposals (stored in SQLite, never touching the files) > fixed price sets min and max equal and reports how many variants follow
+ FAIL  packages/service/test/api.test.ts > proposals (stored in SQLite, never touching the files) > item sell percentage that bfloat16 cannot hold needs the owner's confirmation to approve
+ FAIL  packages/service/test/api.test.ts > proposals (stored in SQLite, never touching the files) > global sell, zone and traders.map proposals build
+ FAIL  packages/service/test/api.test.ts > proposals (stored in SQLite, never touching the files) > a pending proposal can be changed (its min overridden) and rejected
+ FAIL  packages/service/test/api.test.ts > approve, apply, history, rollback (the loop through the API) > applies approved proposals as one batch: files, Git, ledger, status
+ FAIL  packages/service/test/api.test.ts > approve, apply, history, rollback (the loop through the API) > refuses to apply a proposal that was not approved
+ FAIL  packages/service/test/api.test.ts > approve, apply, history, rollback (the loop through the API) > marks proposals stale when the file changed underneath them (GR-100) and refuses them
+ FAIL  packages/service/test/api.test.ts > approve, apply, history, rollback (the loop through the API) > flags two pending proposals on the same field and refuses to approve either until one is rejected (step 6)
+ FAIL  packages/service/test/api.test.ts > approve, apply, history, rollback (the loop through the API) > refuses to apply an approved proposal that a later proposal now conflicts with, until the conflict is resolved
+ FAIL  packages/service/test/api.test.ts > approve, apply, history, rollback (the loop through the API) > refuses to apply while files were hand-edited and uncommitted, and says so plainly
+ FAIL  packages/service/test/api.test.ts > approve, apply, history, rollback (the loop through the API) > rolls back through the API: files restored, history keeps everything, proposals untouched
+ FAIL  packages/service/test/api.test.ts > conflicts are shown when a proposal is created (step 5 note) > the create response lists open proposals on the same field, and the earlier one learns of the new one
+ FAIL  packages/service/test/api.test.ts > conflicts are shown when a proposal is created (step 5 note) > the change response also shows conflicts
+ FAIL  packages/service/test/api.test.ts > the min that goes with a nominal change is shown in the proposal (step 6) > gives before, computed, proposed and the rule for each owner rule
+ FAIL  packages/service/test/api.test.ts > the min that goes with a nominal change is shown in the proposal (step 6) > shows the min even when it does not change (min already at the computed value)
+ FAIL  packages/service/test/api.test.ts > the min that goes with a nominal change is shown in the proposal (step 6) > records an owner override, and a min-only proposal has no computed min
+ FAIL  packages/service/test/api.test.ts > the min that goes with a nominal change is shown in the proposal (step 6) > is absent for proposals that are not types changes
+ FAIL  packages/service/test/api.test.ts > the min that goes with a nominal change is shown in the proposal (step 6) > follows an edit: a new nominal recomputes, an explicit min overrides, and resending the nominal resets the override
+Error: Command failed: git init -q -b main
+fatal: unable to access '\\.\nul': Invalid argument
+
+ ❯ git packages/service/test/helpers.ts:47:38
+     45|     GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid',
+     46|   };
+     47|   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8' });
+       |                                      ^
+     48|   git('init', '-q', '-b', 'main');
+     49|   if (opts.autocrlf !== undefined) git('config', 'core.autocrlf', String(opts.autocrlf));
+ ❯ makeRepo packages/service/test/helpers.ts:48:3
+ ❯ makeRig packages/service/test/api-helpers.ts:43:16
+ ❯ packages/service/test/api.test.ts:5:38
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/49]⎯
+
+ FAIL  packages/service/test/api.test.ts > safety of the service itself (GR-056) > listens on the loopback address only
+ FAIL  packages/service/test/api.test.ts > safety of the service itself (GR-056) > refuses a foreign Host header (DNS rebinding) and a foreign Origin on writes
+ FAIL  packages/service/test/api.test.ts > safety of the service itself (GR-056) > requires JSON on writes, rejects broken JSON and oversized bodies, and answers unknown routes in plain language
+ FAIL  packages/service/test/api.test.ts > reading the working copy > health, AI spend widget (no AI in M1) and a workspace scan that classifies files and explains problems
+ FAIL  packages/service/test/api.test.ts > reading the working copy > lists types entries with the duplicate locked and a plain reason
+ FAIL  packages/service/test/api.test.ts > reading the working copy > lists market items with variant counts, the global sell percentage and an unmatched warning (warning only)
+ FAIL  packages/service/test/api.test.ts > reading the working copy > rejects a file path that leaves the working copy
+ FAIL  packages/service/test/api.test.ts > proposals (stored in SQLite, never touching the files) > creates a types proposal with byte-level before and after, and leaves the file alone
+ FAIL  packages/service/test/api.test.ts > proposals (stored in SQLite, never touching the files) > survives a restart of the service
+ FAIL  packages/service/test/api.test.ts > proposals (stored in SQLite, never touching the files) > refuses a locked duplicate in plain language and stores nothing
+ FAIL  packages/service/test/api.test.ts > proposals (stored in SQLite, never touching the files) > validates input: unknown kind, missing fields, fractional or negative numbers, unknown item
+ FAIL  packages/service/test/api.test.ts > proposals (stored in SQLite, never touching the files) > fixed price sets min and max equal and reports how many variants follow
+ FAIL  packages/service/test/api.test.ts > proposals (stored in SQLite, never touching the files) > item sell percentage that bfloat16 cannot hold needs the owner's confirmation to approve
+ FAIL  packages/service/test/api.test.ts > proposals (stored in SQLite, never touching the files) > global sell, zone and traders.map proposals build
+ FAIL  packages/service/test/api.test.ts > proposals (stored in SQLite, never touching the files) > a pending proposal can be changed (its min overridden) and rejected
+ FAIL  packages/service/test/api.test.ts > approve, apply, history, rollback (the loop through the API) > applies approved proposals as one batch: files, Git, ledger, status
+ FAIL  packages/service/test/api.test.ts > approve, apply, history, rollback (the loop through the API) > refuses to apply a proposal that was not approved
+ FAIL  packages/service/test/api.test.ts > approve, apply, history, rollback (the loop through the API) > marks proposals stale when the file changed underneath them (GR-100) and refuses them
+ FAIL  packages/service/test/api.test.ts > approve, apply, history, rollback (the loop through the API) > flags two pending proposals on the same field and refuses to approve either until one is rejected (step 6)
+ FAIL  packages/service/test/api.test.ts > approve, apply, history, rollback (the loop through the API) > refuses to apply an approved proposal that a later proposal now conflicts with, until the conflict is resolved
+ FAIL  packages/service/test/api.test.ts > approve, apply, history, rollback (the loop through the API) > refuses to apply while files were hand-edited and uncommitted, and says so plainly
+ FAIL  packages/service/test/api.test.ts > approve, apply, history, rollback (the loop through the API) > rolls back through the API: files restored, history keeps everything, proposals untouched
+ FAIL  packages/service/test/api.test.ts > conflicts are shown when a proposal is created (step 5 note) > the create response lists open proposals on the same field, and the earlier one learns of the new one
+ FAIL  packages/service/test/api.test.ts > conflicts are shown when a proposal is created (step 5 note) > the change response also shows conflicts
+ FAIL  packages/service/test/api.test.ts > the min that goes with a nominal change is shown in the proposal (step 6) > gives before, computed, proposed and the rule for each owner rule
+ FAIL  packages/service/test/api.test.ts > the min that goes with a nominal change is shown in the proposal (step 6) > shows the min even when it does not change (min already at the computed value)
+ FAIL  packages/service/test/api.test.ts > the min that goes with a nominal change is shown in the proposal (step 6) > records an owner override, and a min-only proposal has no computed min
+ FAIL  packages/service/test/api.test.ts > the min that goes with a nominal change is shown in the proposal (step 6) > is absent for proposals that are not types changes
+ FAIL  packages/service/test/api.test.ts > the min that goes with a nominal change is shown in the proposal (step 6) > follows an edit: a new nominal recomputes, an explicit min overrides, and resending the nominal resets the override
+TypeError: Cannot read properties of undefined (reading 'cleanup')
+ ❯ packages/service/test/api.test.ts:6:35
+      4| let rig: Rig;
+      5| beforeEach(async () => { rig = await makeRig(); });
+      6| afterEach(async () => { await rig.cleanup(); });
+       |                                   ^
+      7| const text = (p: string) => new TextDecoder().decode(rig.repo.read(p));
+      8|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/49]⎯
+
+ FAIL  packages/service/test/batch.test.ts > applyBatch (temporary repos, synthetic fixtures) > writes, reads back, commits before/after snapshots and records the ledger
+Error: Command failed: git init -q -b main
+fatal: unable to access '\\.\nul': Invalid argument
+
+ ❯ git packages/service/test/helpers.ts:47:38
+     45|     GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid',
+     46|   };
+     47|   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8' });
+       |                                      ^
+     48|   git('init', '-q', '-b', 'main');
+     49|   if (opts.autocrlf !== undefined) git('config', 'core.autocrlf', String(opts.autocrlf));
+ ❯ makeRepo packages/service/test/helpers.ts:48:3
+ ❯ fresh packages/service/test/batch.test.ts:9:67
+ ❯ packages/service/test/batch.test.ts:17:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/49]⎯
+
+ FAIL  packages/service/test/batch.test.ts > applyBatch (temporary repos, synthetic fixtures) > refuses a stale proposal (file changed since it was made) and changes nothing
+Error: Command failed: git init -q -b main
+fatal: unable to access '\\.\nul': Invalid argument
+
+ ❯ git packages/service/test/helpers.ts:47:38
+     45|     GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid',
+     46|   };
+     47|   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8' });
+       |                                      ^
+     48|   git('init', '-q', '-b', 'main');
+     49|   if (opts.autocrlf !== undefined) git('config', 'core.autocrlf', String(opts.autocrlf));
+ ❯ makeRepo packages/service/test/helpers.ts:48:3
+ ❯ fresh packages/service/test/batch.test.ts:9:67
+ ❯ packages/service/test/batch.test.ts:45:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/49]⎯
+
+ FAIL  packages/service/test/batch.test.ts > applyBatch (temporary repos, synthetic fixtures) > refuses when a managed file was edited by hand (uncommitted) or a new file appeared
+Error: Command failed: git init -q -b main
+fatal: unable to access '\\.\nul': Invalid argument
+
+ ❯ git packages/service/test/helpers.ts:47:38
+     45|     GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid',
+     46|   };
+     47|   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8' });
+       |                                      ^
+     48|   git('init', '-q', '-b', 'main');
+     49|   if (opts.autocrlf !== undefined) git('config', 'core.autocrlf', String(opts.autocrlf));
+ ❯ makeRepo packages/service/test/helpers.ts:48:3
+ ❯ fresh packages/service/test/batch.test.ts:9:67
+ ❯ packages/service/test/batch.test.ts:58:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/49]⎯
+
+ FAIL  packages/service/test/batch.test.ts > applyBatch (temporary repos, synthetic fixtures) > refuses when anything is staged
+Error: Command failed: git init -q -b main
+fatal: unable to access '\\.\nul': Invalid argument
+
+ ❯ git packages/service/test/helpers.ts:47:38
+     45|     GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid',
+     46|   };
+     47|   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8' });
+       |                                      ^
+     48|   git('init', '-q', '-b', 'main');
+     49|   if (opts.autocrlf !== undefined) git('config', 'core.autocrlf', String(opts.autocrlf));
+ ❯ makeRepo packages/service/test/helpers.ts:48:3
+ ❯ fresh packages/service/test/batch.test.ts:9:67
+ ❯ packages/service/test/batch.test.ts:69:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/49]⎯
+
+ FAIL  packages/service/test/batch.test.ts > applyBatch (temporary repos, synthetic fixtures) > commits only the managed files and the ledger: unrelated work stays untouched and uncommitted
+Error: Command failed: git init -q -b main
+fatal: unable to access '\\.\nul': Invalid argument
+
+ ❯ git packages/service/test/helpers.ts:47:38
+     45|     GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid',
+     46|   };
+     47|   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8' });
+       |                                      ^
+     48|   git('init', '-q', '-b', 'main');
+     49|   if (opts.autocrlf !== undefined) git('config', 'core.autocrlf', String(opts.autocrlf));
+ ❯ makeRepo packages/service/test/helpers.ts:48:3
+ ❯ fresh packages/service/test/batch.test.ts:9:67
+ ❯ packages/service/test/batch.test.ts:75:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/49]⎯
+
+ FAIL  packages/service/test/batch.test.ts > applyBatch (temporary repos, synthetic fixtures) > rejects paths outside the managed folders, absolute paths and path tricks
+Error: Command failed: git init -q -b main
+fatal: unable to access '\\.\nul': Invalid argument
+
+ ❯ git packages/service/test/helpers.ts:47:38
+     45|     GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid',
+     46|   };
+     47|   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8' });
+       |                                      ^
+     48|   git('init', '-q', '-b', 'main');
+     49|   if (opts.autocrlf !== undefined) git('config', 'core.autocrlf', String(opts.autocrlf));
+ ❯ makeRepo packages/service/test/helpers.ts:48:3
+ ❯ fresh packages/service/test/batch.test.ts:9:67
+ ❯ packages/service/test/batch.test.ts:85:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/49]⎯
+
+ FAIL  packages/service/test/batch.test.ts > applyBatch (temporary repos, synthetic fixtures) > puts back the original bytes and leaves no commit, tag or ledger when the write is interrupted
+Error: Command failed: git init -q -b main
+fatal: unable to access '\\.\nul': Invalid argument
+
+ ❯ git packages/service/test/helpers.ts:47:38
+     45|     GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid',
+     46|   };
+     47|   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8' });
+       |                                      ^
+     48|   git('init', '-q', '-b', 'main');
+     49|   if (opts.autocrlf !== undefined) git('config', 'core.autocrlf', String(opts.autocrlf));
+ ❯ makeRepo packages/service/test/helpers.ts:48:3
+ ❯ fresh packages/service/test/batch.test.ts:9:67
+ ❯ packages/service/test/batch.test.ts:93:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/49]⎯
+
+ FAIL  packages/service/test/batch.test.ts > applyBatch (temporary repos, synthetic fixtures) > detects a failed read-back, restores, and writes nothing to Git
+Error: Command failed: git init -q -b main
+fatal: unable to access '\\.\nul': Invalid argument
+
+ ❯ git packages/service/test/helpers.ts:47:38
+     45|     GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid',
+     46|   };
+     47|   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8' });
+       |                                      ^
+     48|   git('init', '-q', '-b', 'main');
+     49|   if (opts.autocrlf !== undefined) git('config', 'core.autocrlf', String(opts.autocrlf));
+ ❯ makeRepo packages/service/test/helpers.ts:48:3
+ ❯ fresh packages/service/test/batch.test.ts:9:67
+ ❯ packages/service/test/batch.test.ts:112:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/49]⎯
+
+ FAIL  packages/service/test/batch.test.ts > applyBatch (temporary repos, synthetic fixtures) > refuses an edit that would leave the file unparseable or change its format profile
+Error: Command failed: git init -q -b main
+fatal: unable to access '\\.\nul': Invalid argument
+
+ ❯ git packages/service/test/helpers.ts:47:38
+     45|     GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid',
+     46|   };
+     47|   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8' });
+       |                                      ^
+     48|   git('init', '-q', '-b', 'main');
+     49|   if (opts.autocrlf !== undefined) git('config', 'core.autocrlf', String(opts.autocrlf));
+ ❯ makeRepo packages/service/test/helpers.ts:48:3
+ ❯ fresh packages/service/test/batch.test.ts:9:67
+ ❯ packages/service/test/batch.test.ts:125:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/49]⎯
+
+ FAIL  packages/service/test/batch.test.ts > applyBatch (temporary repos, synthetic fixtures) > numbers batches in order and supersedes earlier changes to the same field
+Error: Command failed: git init -q -b main
+fatal: unable to access '\\.\nul': Invalid argument
+
+ ❯ git packages/service/test/helpers.ts:47:38
+     45|     GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid',
+     46|   };
+     47|   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8' });
+       |                                      ^
+     48|   git('init', '-q', '-b', 'main');
+     49|   if (opts.autocrlf !== undefined) git('config', 'core.autocrlf', String(opts.autocrlf));
+ ❯ makeRepo packages/service/test/helpers.ts:48:3
+ ❯ fresh packages/service/test/batch.test.ts:9:67
+ ❯ packages/service/test/batch.test.ts:135:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/49]⎯
+
+ FAIL  packages/service/test/batch.test.ts > verifySnapshotRestores > proves a tag restores byte-for-byte into a temp folder
+Error: Command failed: git init -q -b main
+fatal: unable to access '\\.\nul': Invalid argument
+
+ ❯ git packages/service/test/helpers.ts:47:38
+     45|     GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid',
+     46|   };
+     47|   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8' });
+       |                                      ^
+     48|   git('init', '-q', '-b', 'main');
+     49|   if (opts.autocrlf !== undefined) git('config', 'core.autocrlf', String(opts.autocrlf));
+ ❯ makeRepo packages/service/test/helpers.ts:48:3
+ ❯ fresh packages/service/test/batch.test.ts:9:67
+ ❯ packages/service/test/batch.test.ts:153:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/49]⎯
+
+ FAIL  packages/service/test/batch.test.ts > verifySnapshotRestores > reports a mismatch when the expected hash is wrong
+Error: Command failed: git init -q -b main
+fatal: unable to access '\\.\nul': Invalid argument
+
+ ❯ git packages/service/test/helpers.ts:47:38
+     45|     GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid',
+     46|   };
+     47|   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8' });
+       |                                      ^
+     48|   git('init', '-q', '-b', 'main');
+     49|   if (opts.autocrlf !== undefined) git('config', 'core.autocrlf', String(opts.autocrlf));
+ ❯ makeRepo packages/service/test/helpers.ts:48:3
+ ❯ fresh packages/service/test/batch.test.ts:9:67
+ ❯ packages/service/test/batch.test.ts:162:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/49]⎯
+
+ FAIL  packages/service/test/batch.test.ts > line endings stay byte-identical whatever the Git settings (GR-099) > autocrlf=true with .gitattributes -text
+ FAIL  packages/service/test/batch.test.ts > line endings stay byte-identical whatever the Git settings (GR-099) > autocrlf=false, no .gitattributes
+Error: Command failed: git init -q -b main
+fatal: unable to access '\\.\nul': Invalid argument
+
+ ❯ git packages/service/test/helpers.ts:47:38
+     45|     GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid',
+     46|   };
+     47|   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8' });
+       |                                      ^
+     48|   git('init', '-q', '-b', 'main');
+     49|   if (opts.autocrlf !== undefined) git('config', 'core.autocrlf', String(opts.autocrlf));
+ ❯ makeRepo packages/service/test/helpers.ts:48:3
+ ❯ fresh packages/service/test/batch.test.ts:9:67
+ ❯ packages/service/test/batch.test.ts:175:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[15/49]⎯
+
+ FAIL  packages/service/test/facts-fix5.test.ts > F-056: a mods folder that cannot be listed gets a failed row with a plain reason (injected failure) > the row names the folder and the error code; Mods found is not 0 with nothing said
+AssertionError: expected { mod: 'facts-f5-9mweYg', …(4) } to match object { status: 'failed', …(1) }
+(3 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  {
+-   "mod": "C:\Users\<user>\\AppData\\Local\\Temp\\facts-f5-9mweYg",
++   "mod": "facts-f5-9mweYg",
+    "status": "failed",
+  }
+
+ ❯ packages/service/test/facts-fix5.test.ts:23:55
+     21|     const mods = tmp(); mkMod(join(mods, '@A'));
+     22|     const r = scanMods([mods], { readdir: (p) => { if (p === mods) throw err('EACCES'); return readdirSync(p);…
+     23|     expect(r.mods).toHaveLength(1); expect(r.mods[0]).toMatchObject({ status: 'failed', mod: mods.split('/').p…
+       |                                                       ^
+     24|     expect(r.mods[0]!.reason).toBe('Not read: the mods folder could not be listed (EACCES), so none of its mod…
+     25|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[16/49]⎯
+
+ FAIL  packages/service/test/facts-hardening.test.ts > F-022: a folder with PBOs directly in it and also mod folders is not merged into one mod > a server-root-like layout: addons next to @Mod folders gives one mod per folder and a notice
+AssertionError: expected { VanillaItem: 'facts-h-Gv0ca6', …(2) } to deeply equal { …(3) }
+
+- Expected
++ Received
+
+  {
+    "AItem": "@ModA",
+    "BItem": "@ModB",
+-   "VanillaItem": "C:\Users\<user>\\AppData\\Local\\Temp\\facts-h-Gv0ca6",
++   "VanillaItem": "facts-h-Gv0ca6",
+  }
+
+ ❯ packages/service/test/facts-hardening.test.ts:110:15
+    108|     const r = runFacts({ repoRoot: repo, modsPaths: [root] });
+    109|     const m = Object.fromEntries(rows(repo, 'SELECT mod, classname FROM item_facts').map((x) => [x.classname, …
+    110|     expect(m).toEqual({ VanillaItem: root.split('/').pop(), AItem: '@ModA', BItem: '@ModB' });
+       |               ^
+    111|     expect(r.counts.modsFound).toBe(3);
+    112|     expect(r.summary).toMatch(/holds PBO files directly and also folders that look like mods/i);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[17/49]⎯
+
+ FAIL  packages/service/test/facts-hardening.test.ts > F-022: a folder with PBOs directly in it and also mod folders is not merged into one mod > only direct PBOs, or only an addons folder: one mod, no notice (unchanged)
+AssertionError: expected [ { mod: 'facts-h-wSZAXZ' } ] to deeply equal [ Array(1) ]
+
+- Expected
++ Received
+
+  [
+    {
+-     "mod": "C:\Users\<user>\\AppData\\Local\\Temp\\facts-h-wSZAXZ",
++     "mod": "facts-h-wSZAXZ",
+    },
+  ]
+
+ ❯ packages/service/test/facts-hardening.test.ts:119:100
+    117|     for (const [dir, item] of [[a, 'One'], [b, 'Two']] as const) {
+    118|       const r = runFacts({ repoRoot: repo, modsPaths: [dir] });
+    119|       expect(rows(repo, 'SELECT mod FROM item_facts WHERE classname=?'.replace('?', `'${item}'`))).toEqual([{ …
+       |                                                                                                    ^
+    120|       expect(r.counts.modsFound).toBe(1); expect(r.summary).not.toMatch(/look like mods/i);
+    121|     }
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[18/49]⎯
+
+ FAIL  packages/service/test/history-api.test.ts > POST /api/rollbacks/preview (changes nothing) > says which batches would be undone, with counts, and which files change
+ FAIL  packages/service/test/history-api.test.ts > POST /api/rollbacks/preview (changes nothing) > a partial target undoes only the later batch
+ FAIL  packages/service/test/history-api.test.ts > POST /api/rollbacks/preview (changes nothing) > reports "nothing to do" at the current point and "blocked" (with the reason) when files were hand-edited
+ FAIL  packages/service/test/history-api.test.ts > POST /api/rollbacks/preview (changes nothing) > rejects an unknown target and a missing one
+ FAIL  packages/service/test/history-api.test.ts > GET /api/snapshots/verify > re-checks that the before and after snapshots of a batch restore byte for byte
+ FAIL  packages/service/test/history-api.test.ts > GET /api/snapshots/verify > 404 for an unknown batch, 400 for a malformed id
+ FAIL  packages/service/test/history-api.test.ts > serving the built screen (same origin, so the Host and Origin checks still hold) > serves index.html at / and assets with the right type
+ FAIL  packages/service/test/history-api.test.ts > serving the built screen (same origin, so the Host and Origin checks still hold) > refuses path tricks and unknown files, never reads outside the folder, and still checks Host
+ FAIL  packages/service/test/history-api.test.ts > serving the built screen (same origin, so the Host and Origin checks still hold) > does not serve files when no folder is configured
+Error: Command failed: git init -q -b main
+fatal: unable to access '\\.\nul': Invalid argument
+
+ ❯ git packages/service/test/helpers.ts:47:38
+     45|     GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid',
+     46|   };
+     47|   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8' });
+       |                                      ^
+     48|   git('init', '-q', '-b', 'main');
+     49|   if (opts.autocrlf !== undefined) git('config', 'core.autocrlf', String(opts.autocrlf));
+ ❯ makeRepo packages/service/test/helpers.ts:48:3
+ ❯ makeRig packages/service/test/api-helpers.ts:43:16
+ ❯ packages/service/test/history-api.test.ts:11:38
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[19/49]⎯
+
+ FAIL  packages/service/test/history-api.test.ts > POST /api/rollbacks/preview (changes nothing) > says which batches would be undone, with counts, and which files change
+ FAIL  packages/service/test/history-api.test.ts > POST /api/rollbacks/preview (changes nothing) > a partial target undoes only the later batch
+ FAIL  packages/service/test/history-api.test.ts > POST /api/rollbacks/preview (changes nothing) > reports "nothing to do" at the current point and "blocked" (with the reason) when files were hand-edited
+ FAIL  packages/service/test/history-api.test.ts > POST /api/rollbacks/preview (changes nothing) > rejects an unknown target and a missing one
+ FAIL  packages/service/test/history-api.test.ts > GET /api/snapshots/verify > re-checks that the before and after snapshots of a batch restore byte for byte
+ FAIL  packages/service/test/history-api.test.ts > GET /api/snapshots/verify > 404 for an unknown batch, 400 for a malformed id
+TypeError: Cannot read properties of undefined (reading 'cleanup')
+ ❯ packages/service/test/history-api.test.ts:12:35
+     10| let rig: Rig;
+     11| beforeEach(async () => { rig = await makeRig(); });
+     12| afterEach(async () => { await rig.cleanup(); });
+       |                                   ^
+     13|
+     14| async function batch(body: object, summary: string) {
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[20/49]⎯
+
+ FAIL  packages/service/test/history-api.test.ts > serving the built screen (same origin, so the Host and Origin checks still hold) > serves index.html at / and assets with the right type
+ FAIL  packages/service/test/history-api.test.ts > serving the built screen (same origin, so the Host and Origin checks still hold) > refuses path tricks and unknown files, never reads outside the folder, and still checks Host
+ FAIL  packages/service/test/history-api.test.ts > serving the built screen (same origin, so the Host and Origin checks still hold) > does not serve files when no folder is configured
+TypeError: Cannot read properties of undefined (reading 'close')
+ ❯ packages/service/test/history-api.test.ts:79:37
+     77|     svc = await startService({ repoRoot: rig.repo.root, workDir: 'server-copy', dbPath: ':memory:', port: 0, s…
+     78|   });
+     79|   afterEach(async () => { await svc.close(); rmSync(dir, { recursive: true, force: true }); });
+       |                                     ^
+     80|   it('serves index.html at / and assets with the right type', async () => {
+     81|     const a = await raw(svc.port, { path: '/', headers: { host: `127.0.0.1:${svc.port}` } });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[21/49]⎯
+
+ FAIL  packages/service/test/launch.test.ts > startStudio > serves the screens and the API from the working copy on one address
+Error: Command failed: git init -q -b main
+fatal: unable to access '\\.\nul': Invalid argument
+
+ ❯ git packages/service/test/helpers.ts:47:38
+     45|     GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid',
+     46|   };
+     47|   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8' });
+       |                                      ^
+     48|   git('init', '-q', '-b', 'main');
+     49|   if (opts.autocrlf !== undefined) git('config', 'core.autocrlf', String(opts.autocrlf));
+ ❯ makeRepo packages/service/test/helpers.ts:48:3
+ ❯ rig packages/service/test/launch.test.ts:18:16
+ ❯ packages/service/test/launch.test.ts:41:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[22/49]⎯
+
+ FAIL  packages/service/test/launch.test.ts > startStudio > says plainly that the screens are not built when the UI folder is missing
+Error: Command failed: git init -q -b main
+fatal: unable to access '\\.\nul': Invalid argument
+
+ ❯ git packages/service/test/helpers.ts:47:38
+     45|     GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid',
+     46|   };
+     47|   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8' });
+       |                                      ^
+     48|   git('init', '-q', '-b', 'main');
+     49|   if (opts.autocrlf !== undefined) git('config', 'core.autocrlf', String(opts.autocrlf));
+ ❯ makeRepo packages/service/test/helpers.ts:48:3
+ ❯ rig packages/service/test/launch.test.ts:18:16
+ ❯ packages/service/test/launch.test.ts:54:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[23/49]⎯
+
+ FAIL  packages/service/test/launch.test.ts > startStudio > says plainly when the project folder is not a Git working copy
+Error: Command failed: git init -q -b main
+fatal: unable to access '\\.\nul': Invalid argument
+
+ ❯ git packages/service/test/helpers.ts:47:38
+     45|     GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid',
+     46|   };
+     47|   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8' });
+       |                                      ^
+     48|   git('init', '-q', '-b', 'main');
+     49|   if (opts.autocrlf !== undefined) git('config', 'core.autocrlf', String(opts.autocrlf));
+ ❯ makeRepo packages/service/test/helpers.ts:48:3
+ ❯ rig packages/service/test/launch.test.ts:18:16
+ ❯ packages/service/test/launch.test.ts:59:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[24/49]⎯
+
+ FAIL  packages/service/test/launch.test.ts > startStudio > says plainly when the port is already in use, and names the port
+Error: Command failed: git init -q -b main
+fatal: unable to access '\\.\nul': Invalid argument
+
+ ❯ git packages/service/test/helpers.ts:47:38
+     45|     GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid',
+     46|   };
+     47|   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8' });
+       |                                      ^
+     48|   git('init', '-q', '-b', 'main');
+     49|   if (opts.autocrlf !== undefined) git('config', 'core.autocrlf', String(opts.autocrlf));
+ ❯ makeRepo packages/service/test/helpers.ts:48:3
+ ❯ rig packages/service/test/launch.test.ts:18:16
+ ❯ packages/service/test/launch.test.ts:66:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[25/49]⎯
+
+ FAIL  packages/service/test/min-rule.test.ts > computed min is passed with every nominal change > Zero -> nominal 10 sends min 6 to the planner and writes it
+ FAIL  packages/service/test/min-rule.test.ts > computed min is passed with every nominal change > Zero -> nominal 7 sends min 5 to the planner and writes it
+ FAIL  packages/service/test/min-rule.test.ts > computed min is passed with every nominal change > Ratio -> nominal 30 sends min 20 to the planner and writes it
+ FAIL  packages/service/test/min-rule.test.ts > computed min is passed with every nominal change > Ratio -> nominal 14 sends min 10 to the planner and writes it
+ FAIL  packages/service/test/min-rule.test.ts > computed min is passed with every nominal change > Ratio -> nominal 7 sends min 5 to the planner and writes it
+ FAIL  packages/service/test/min-rule.test.ts > computed min is passed with every nominal change > Ratio -> nominal 0 sends min 0 to the planner and writes it
+ FAIL  packages/service/test/min-rule.test.ts > computed min is passed with every nominal change > Same -> nominal 1 sends min 1 to the planner and writes it
+ FAIL  packages/service/test/min-rule.test.ts > computed min is passed with every nominal change > Zero -> nominal 0 (no change) still sends min 0 to the planner, then says nothing would change
+ FAIL  packages/service/test/min-rule.test.ts > computed min is passed with every nominal change > Big -> nominal 100 (no change) still sends min 50 to the planner, then says nothing would change
+ FAIL  packages/service/test/min-rule.test.ts > computed min is passed with every nominal change > also on the edit path: changing a pending proposal's nominal recomputes and sends min again
+ FAIL  packages/service/test/min-rule.test.ts > computed min is passed with every nominal change > an owner override replaces the computed min, but a min is still always sent
+ FAIL  packages/service/test/min-rule.test.ts > computed min is passed with every nominal change > no nominal change ever reaches the planner without an integer min (checked over every call made in this file)
+ FAIL  packages/service/test/min-rule.test.ts > computed min is passed with every nominal change > buildTypesChange refuses to produce a nominal change without a min (guard)
+Error: Command failed: git init -q -b main
+fatal: unable to access '\\.\nul': Invalid argument
+
+ ❯ git packages/service/test/helpers.ts:47:38
+     45|     GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid',
+     46|   };
+     47|   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8' });
+       |                                      ^
+     48|   git('init', '-q', '-b', 'main');
+     49|   if (opts.autocrlf !== undefined) git('config', 'core.autocrlf', String(opts.autocrlf));
+ ❯ makeRepo packages/service/test/helpers.ts:48:3
+ ❯ Module.makeRig packages/service/test/api-helpers.ts:43:16
+ ❯ packages/service/test/min-rule.test.ts:15:56
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[26/49]⎯
+
+ FAIL  packages/service/test/min-rule.test.ts > computed min is passed with every nominal change > Zero -> nominal 10 sends min 6 to the planner and writes it
+ FAIL  packages/service/test/min-rule.test.ts > computed min is passed with every nominal change > Zero -> nominal 7 sends min 5 to the planner and writes it
+ FAIL  packages/service/test/min-rule.test.ts > computed min is passed with every nominal change > Ratio -> nominal 30 sends min 20 to the planner and writes it
+ FAIL  packages/service/test/min-rule.test.ts > computed min is passed with every nominal change > Ratio -> nominal 14 sends min 10 to the planner and writes it
+ FAIL  packages/service/test/min-rule.test.ts > computed min is passed with every nominal change > Ratio -> nominal 7 sends min 5 to the planner and writes it
+ FAIL  packages/service/test/min-rule.test.ts > computed min is passed with every nominal change > Ratio -> nominal 0 sends min 0 to the planner and writes it
+ FAIL  packages/service/test/min-rule.test.ts > computed min is passed with every nominal change > Same -> nominal 1 sends min 1 to the planner and writes it
+ FAIL  packages/service/test/min-rule.test.ts > computed min is passed with every nominal change > Zero -> nominal 0 (no change) still sends min 0 to the planner, then says nothing would change
+ FAIL  packages/service/test/min-rule.test.ts > computed min is passed with every nominal change > Big -> nominal 100 (no change) still sends min 50 to the planner, then says nothing would change
+ FAIL  packages/service/test/min-rule.test.ts > computed min is passed with every nominal change > also on the edit path: changing a pending proposal's nominal recomputes and sends min again
+ FAIL  packages/service/test/min-rule.test.ts > computed min is passed with every nominal change > an owner override replaces the computed min, but a min is still always sent
+ FAIL  packages/service/test/min-rule.test.ts > computed min is passed with every nominal change > no nominal change ever reaches the planner without an integer min (checked over every call made in this file)
+ FAIL  packages/service/test/min-rule.test.ts > computed min is passed with every nominal change > buildTypesChange refuses to produce a nominal change without a min (guard)
+TypeError: Cannot read properties of undefined (reading 'cleanup')
+ ❯ packages/service/test/min-rule.test.ts:16:35
+     14| let rig: Rig;
+     15| beforeEach(async () => { calls.length = 0; rig = await makeRig(); });
+     16| afterEach(async () => { await rig.cleanup(); });
+       |                                   ^
+     17| const doc = () => parseTypes(new TextEncoder().encode(typesXml()));
+     18| const entry = (n: string) => doc().entries.find((e) => e.name === n)!;
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[27/49]⎯
+
+ FAIL  packages/service/test/number-limit.test.ts > nominal limit 0 to 999 > nominal 0 makes a proposal
+ FAIL  packages/service/test/number-limit.test.ts > nominal limit 0 to 999 > nominal 1 makes a proposal
+ FAIL  packages/service/test/number-limit.test.ts > nominal limit 0 to 999 > nominal 999 makes a proposal
+ FAIL  packages/service/test/number-limit.test.ts > nominal limit 0 to 999 > nominal 1000 is refused and no proposal exists
+ FAIL  packages/service/test/number-limit.test.ts > nominal limit 0 to 999 > nominal 2147483647 is refused and no proposal exists
+ FAIL  packages/service/test/number-limit.test.ts > nominal limit 0 to 999 > nominal 2147483648 is refused and no proposal exists
+ FAIL  packages/service/test/number-limit.test.ts > nominal limit 0 to 999 > nominal 999999999999999 is refused and no proposal exists
+ FAIL  packages/service/test/number-limit.test.ts > nominal limit 0 to 999 > nominal -1 is refused and no proposal exists
+ FAIL  packages/service/test/number-limit.test.ts > nominal limit 0 to 999 > nominal 1.5 is refused and no proposal exists
+ FAIL  packages/service/test/number-limit.test.ts > nominal limit 0 to 999 > nominal abc is refused and no proposal exists
+ FAIL  packages/service/test/number-limit.test.ts > nominal limit 0 to 999 > nominal 12 is refused and no proposal exists
+ FAIL  packages/service/test/number-limit.test.ts > nominal limit 0 to 999 > nominal null is refused and no proposal exists
+ FAIL  packages/service/test/number-limit.test.ts > nominal limit 0 to 999 > nominal NaN is refused and no proposal exists
+ FAIL  packages/service/test/number-limit.test.ts > nominal limit 0 to 999 > nominal 0 gives a valid proposal with min 0
+ FAIL  packages/service/test/number-limit.test.ts > nominal limit 0 to 999 > the computed min never goes above the nominal
+ FAIL  packages/service/test/number-limit.test.ts > min limit 0 to 999 > min 0 alone makes a proposal
+ FAIL  packages/service/test/number-limit.test.ts > min limit 0 to 999 > min 1 alone makes a proposal
+ FAIL  packages/service/test/number-limit.test.ts > min limit 0 to 999 > min 5 alone makes a proposal
+ FAIL  packages/service/test/number-limit.test.ts > min limit 0 to 999 > min 1000 is refused
+ FAIL  packages/service/test/number-limit.test.ts > min limit 0 to 999 > min 1000 is refused when sent with a valid nominal
+ FAIL  packages/service/test/number-limit.test.ts > min limit 0 to 999 > min 2147483647 is refused
+ FAIL  packages/service/test/number-limit.test.ts > min limit 0 to 999 > min 2147483647 is refused when sent with a valid nominal
+ FAIL  packages/service/test/number-limit.test.ts > min limit 0 to 999 > min 2147483648 is refused
+ FAIL  packages/service/test/number-limit.test.ts > min limit 0 to 999 > min 2147483648 is refused when sent with a valid nominal
+ FAIL  packages/service/test/number-limit.test.ts > min limit 0 to 999 > min 999999999999999 is refused
+ FAIL  packages/service/test/number-limit.test.ts > min limit 0 to 999 > min 999999999999999 is refused when sent with a valid nominal
+ FAIL  packages/service/test/number-limit.test.ts > min limit 0 to 999 > min -1 is refused
+ FAIL  packages/service/test/number-limit.test.ts > min limit 0 to 999 > min -1 is refused when sent with a valid nominal
+ FAIL  packages/service/test/number-limit.test.ts > min limit 0 to 999 > min 1.5 is refused
+ FAIL  packages/service/test/number-limit.test.ts > min limit 0 to 999 > min 1.5 is refused when sent with a valid nominal
+ FAIL  packages/service/test/number-limit.test.ts > min limit 0 to 999 > min abc is refused
+ FAIL  packages/service/test/number-limit.test.ts > min limit 0 to 999 > min abc is refused when sent with a valid nominal
+ FAIL  packages/service/test/number-limit.test.ts > min limit 0 to 999 > min 12 is refused
+ FAIL  packages/service/test/number-limit.test.ts > min limit 0 to 999 > min 12 is refused when sent with a valid nominal
+ FAIL  packages/service/test/number-limit.test.ts > min limit 0 to 999 > min null is refused
+ FAIL  packages/service/test/number-limit.test.ts > min limit 0 to 999 > min null is refused when sent with a valid nominal
+ FAIL  packages/service/test/number-limit.test.ts > min limit 0 to 999 > min NaN is refused
+ FAIL  packages/service/test/number-limit.test.ts > min limit 0 to 999 > min NaN is refused when sent with a valid nominal
+ FAIL  packages/service/test/number-limit.test.ts > min preview obeys the same limit > 999 is accepted, 1000 and 2147483648 are refused
+ FAIL  packages/service/test/number-limit.test.ts > an existing value above 999 in the file (step 7c follow-up, F-004) > a min-only proposal for that item is accepted (the rule is for numbers the owner types)
+ FAIL  packages/service/test/number-limit.test.ts > an existing value above 999 in the file (step 7c follow-up, F-004) > F-013: a nominal change that carries a min above 999 is refused; the nominal alone is accepted with a computed min
+ FAIL  packages/service/test/number-limit.test.ts > an existing value above 999 in the file (step 7c follow-up, F-004) > a nominal typed above 999 is still refused for that item
+Error: Command failed: git init -q -b main
+fatal: unable to access '\\.\nul': Invalid argument
+
+ ❯ git packages/service/test/helpers.ts:47:38
+     45|     GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid',
+     46|   };
+     47|   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8' });
+       |                                      ^
+     48|   git('init', '-q', '-b', 'main');
+     49|   if (opts.autocrlf !== undefined) git('config', 'core.autocrlf', String(opts.autocrlf));
+ ❯ makeRepo packages/service/test/helpers.ts:48:3
+ ❯ makeRig packages/service/test/api-helpers.ts:43:16
+ ❯ packages/service/test/number-limit.test.ts:8:38
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[28/49]⎯
+
+ FAIL  packages/service/test/number-limit.test.ts > nominal limit 0 to 999 > nominal 0 makes a proposal
+ FAIL  packages/service/test/number-limit.test.ts > nominal limit 0 to 999 > nominal 1 makes a proposal
+ FAIL  packages/service/test/number-limit.test.ts > nominal limit 0 to 999 > nominal 999 makes a proposal
+ FAIL  packages/service/test/number-limit.test.ts > nominal limit 0 to 999 > nominal 1000 is refused and no proposal exists
+ FAIL  packages/service/test/number-limit.test.ts > nominal limit 0 to 999 > nominal 2147483647 is refused and no proposal exists
+ FAIL  packages/service/test/number-limit.test.ts > nominal limit 0 to 999 > nominal 2147483648 is refused and no proposal exists
+ FAIL  packages/service/test/number-limit.test.ts > nominal limit 0 to 999 > nominal 999999999999999 is refused and no proposal exists
+ FAIL  packages/service/test/number-limit.test.ts > nominal limit 0 to 999 > nominal -1 is refused and no proposal exists
+ FAIL  packages/service/test/number-limit.test.ts > nominal limit 0 to 999 > nominal 1.5 is refused and no proposal exists
+ FAIL  packages/service/test/number-limit.test.ts > nominal limit 0 to 999 > nominal abc is refused and no proposal exists
+ FAIL  packages/service/test/number-limit.test.ts > nominal limit 0 to 999 > nominal 12 is refused and no proposal exists
+ FAIL  packages/service/test/number-limit.test.ts > nominal limit 0 to 999 > nominal null is refused and no proposal exists
+ FAIL  packages/service/test/number-limit.test.ts > nominal limit 0 to 999 > nominal NaN is refused and no proposal exists
+ FAIL  packages/service/test/number-limit.test.ts > nominal limit 0 to 999 > nominal 0 gives a valid proposal with min 0
+ FAIL  packages/service/test/number-limit.test.ts > nominal limit 0 to 999 > the computed min never goes above the nominal
+ FAIL  packages/service/test/number-limit.test.ts > min limit 0 to 999 > min 0 alone makes a proposal
+ FAIL  packages/service/test/number-limit.test.ts > min limit 0 to 999 > min 1 alone makes a proposal
+ FAIL  packages/service/test/number-limit.test.ts > min limit 0 to 999 > min 5 alone makes a proposal
+ FAIL  packages/service/test/number-limit.test.ts > min limit 0 to 999 > min 1000 is refused
+ FAIL  packages/service/test/number-limit.test.ts > min limit 0 to 999 > min 1000 is refused when sent with a valid nominal
+ FAIL  packages/service/test/number-limit.test.ts > min limit 0 to 999 > min 2147483647 is refused
+ FAIL  packages/service/test/number-limit.test.ts > min limit 0 to 999 > min 2147483647 is refused when sent with a valid nominal
+ FAIL  packages/service/test/number-limit.test.ts > min limit 0 to 999 > min 2147483648 is refused
+ FAIL  packages/service/test/number-limit.test.ts > min limit 0 to 999 > min 2147483648 is refused when sent with a valid nominal
+ FAIL  packages/service/test/number-limit.test.ts > min limit 0 to 999 > min 999999999999999 is refused
+ FAIL  packages/service/test/number-limit.test.ts > min limit 0 to 999 > min 999999999999999 is refused when sent with a valid nominal
+ FAIL  packages/service/test/number-limit.test.ts > min limit 0 to 999 > min -1 is refused
+ FAIL  packages/service/test/number-limit.test.ts > min limit 0 to 999 > min -1 is refused when sent with a valid nominal
+ FAIL  packages/service/test/number-limit.test.ts > min limit 0 to 999 > min 1.5 is refused
+ FAIL  packages/service/test/number-limit.test.ts > min limit 0 to 999 > min 1.5 is refused when sent with a valid nominal
+ FAIL  packages/service/test/number-limit.test.ts > min limit 0 to 999 > min abc is refused
+ FAIL  packages/service/test/number-limit.test.ts > min limit 0 to 999 > min abc is refused when sent with a valid nominal
+ FAIL  packages/service/test/number-limit.test.ts > min limit 0 to 999 > min 12 is refused
+ FAIL  packages/service/test/number-limit.test.ts > min limit 0 to 999 > min 12 is refused when sent with a valid nominal
+ FAIL  packages/service/test/number-limit.test.ts > min limit 0 to 999 > min null is refused
+ FAIL  packages/service/test/number-limit.test.ts > min limit 0 to 999 > min null is refused when sent with a valid nominal
+ FAIL  packages/service/test/number-limit.test.ts > min limit 0 to 999 > min NaN is refused
+ FAIL  packages/service/test/number-limit.test.ts > min limit 0 to 999 > min NaN is refused when sent with a valid nominal
+ FAIL  packages/service/test/number-limit.test.ts > min preview obeys the same limit > 999 is accepted, 1000 and 2147483648 are refused
+ FAIL  packages/service/test/number-limit.test.ts > an existing value above 999 in the file (step 7c follow-up, F-004) > a min-only proposal for that item is accepted (the rule is for numbers the owner types)
+ FAIL  packages/service/test/number-limit.test.ts > an existing value above 999 in the file (step 7c follow-up, F-004) > F-013: a nominal change that carries a min above 999 is refused; the nominal alone is accepted with a computed min
+ FAIL  packages/service/test/number-limit.test.ts > an existing value above 999 in the file (step 7c follow-up, F-004) > a nominal typed above 999 is still refused for that item
+TypeError: Cannot read properties of undefined (reading 'cleanup')
+ ❯ packages/service/test/number-limit.test.ts:9:35
+      7| let rig: Rig;
+      8| beforeEach(async () => { rig = await makeRig(); });
+      9| afterEach(async () => { await rig.cleanup(); });
+       |                                   ^
+     10|
+     11| const REFUSED: unknown[] = [1000, 2147483647, 2147483648, 999999999999999, -1, 1.5, 'abc', '12', null, NaN];
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[29/49]⎯
+
+ FAIL  packages/service/test/pending-db.test.ts > studio/pending.sqlite (default location) > is ignored by the project's .gitignore, stays out of every commit and never blocks a batch
+Error: Command failed: git init -q -b main
+fatal: unable to access '\\.\nul': Invalid argument
+
+ ❯ git packages/service/test/helpers.ts:47:38
+     45|     GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid',
+     46|   };
+     47|   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8' });
+       |                                      ^
+     48|   git('init', '-q', '-b', 'main');
+     49|   if (opts.autocrlf !== undefined) git('config', 'core.autocrlf', String(opts.autocrlf));
+ ❯ makeRepo packages/service/test/helpers.ts:48:3
+ ❯ packages/service/test/pending-db.test.ts:20:12
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[30/49]⎯
+
+ FAIL  packages/service/test/pending-db.test.ts > studio/pending.sqlite (default location) > even without the ignore rule, the managed-folder check does not look at studio/ (it is not a managed path)
+Error: Command failed: git init -q -b main
+fatal: unable to access '\\.\nul': Invalid argument
+
+ ❯ git packages/service/test/helpers.ts:47:38
+     45|     GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid',
+     46|   };
+     47|   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8' });
+       |                                      ^
+     48|   git('init', '-q', '-b', 'main');
+     49|   if (opts.autocrlf !== undefined) git('config', 'core.autocrlf', String(opts.autocrlf));
+ ❯ makeRepo packages/service/test/helpers.ts:48:3
+ ❯ packages/service/test/pending-db.test.ts:38:12
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[31/49]⎯
+
+ FAIL  packages/service/test/real-copies.test.ts > real file copies in a temp repo > applies a types.xml batch and rolls it back to the exact original bytes
+Error: Command failed: git init -q -b main
+fatal: unable to access '\\.\nul': Invalid argument
+
+ ❯ git packages/service/test/helpers.ts:47:38
+     45|     GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid',
+     46|   };
+     47|   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8' });
+       |                                      ^
+     48|   git('init', '-q', '-b', 'main');
+     49|   if (opts.autocrlf !== undefined) git('config', 'core.autocrlf', String(opts.autocrlf));
+ ❯ makeRepo packages/service/test/helpers.ts:48:3
+ ❯ packages/service/test/real-copies.test.ts:19:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[32/49]⎯
+
+ FAIL  packages/service/test/rollback.test.ts > rollbackTo (temporary repos, synthetic fixtures) > returns everything to the chosen point, undoing all later changes, as a new forward commit
+Error: Command failed: git init -q -b main
+fatal: unable to access '\\.\nul': Invalid argument
+
+ ❯ git packages/service/test/helpers.ts:47:38
+     45|     GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid',
+     46|   };
+     47|   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8' });
+       |                                      ^
+     48|   git('init', '-q', '-b', 'main');
+     49|   if (opts.autocrlf !== undefined) git('config', 'core.autocrlf', String(opts.autocrlf));
+ ❯ makeRepo packages/service/test/helpers.ts:48:3
+ ❯ fresh packages/service/test/rollback.test.ts:8:67
+ ❯ packages/service/test/rollback.test.ts:20:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[33/49]⎯
+
+ FAIL  packages/service/test/rollback.test.ts > rollbackTo (temporary repos, synthetic fixtures) > keeps the whole ledger and marks undone batches (the history is never erased)
+Error: Command failed: git init -q -b main
+fatal: unable to access '\\.\nul': Invalid argument
+
+ ❯ git packages/service/test/helpers.ts:47:38
+     45|     GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid',
+     46|   };
+     47|   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8' });
+       |                                      ^
+     48|   git('init', '-q', '-b', 'main');
+     49|   if (opts.autocrlf !== undefined) git('config', 'core.autocrlf', String(opts.autocrlf));
+ ❯ makeRepo packages/service/test/helpers.ts:48:3
+ ❯ fresh packages/service/test/rollback.test.ts:8:67
+ ❯ packages/service/test/rollback.test.ts:36:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[34/49]⎯
+
+ FAIL  packages/service/test/rollback.test.ts > rollbackTo (temporary repos, synthetic fixtures) > a partial rollback keeps earlier batches in effect and un-supersedes them
+Error: Command failed: git init -q -b main
+fatal: unable to access '\\.\nul': Invalid argument
+
+ ❯ git packages/service/test/helpers.ts:47:38
+     45|     GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid',
+     46|   };
+     47|   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8' });
+       |                                      ^
+     48|   git('init', '-q', '-b', 'main');
+     49|   if (opts.autocrlf !== undefined) git('config', 'core.autocrlf', String(opts.autocrlf));
+ ❯ makeRepo packages/service/test/helpers.ts:48:3
+ ❯ fresh packages/service/test/rollback.test.ts:8:67
+ ❯ packages/service/test/rollback.test.ts:50:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[35/49]⎯
+
+ FAIL  packages/service/test/rollback.test.ts > rollbackTo (temporary repos, synthetic fixtures) > removes files that were added after the chosen point (no overlay), and leaves unrelated paths alone
+Error: Command failed: git init -q -b main
+fatal: unable to access '\\.\nul': Invalid argument
+
+ ❯ git packages/service/test/helpers.ts:47:38
+     45|     GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid',
+     46|   };
+     47|   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8' });
+       |                                      ^
+     48|   git('init', '-q', '-b', 'main');
+     49|   if (opts.autocrlf !== undefined) git('config', 'core.autocrlf', String(opts.autocrlf));
+ ❯ makeRepo packages/service/test/helpers.ts:48:3
+ ❯ fresh packages/service/test/rollback.test.ts:8:67
+ ❯ packages/service/test/rollback.test.ts:67:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[36/49]⎯
+
+ FAIL  packages/service/test/rollback.test.ts > rollbackTo (temporary repos, synthetic fixtures) > refuses when a managed file is dirty, when the target is not in history, or when there is nothing to undo
+Error: Command failed: git init -q -b main
+fatal: unable to access '\\.\nul': Invalid argument
+
+ ❯ git packages/service/test/helpers.ts:47:38
+     45|     GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid',
+     46|   };
+     47|   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8' });
+       |                                      ^
+     48|   git('init', '-q', '-b', 'main');
+     49|   if (opts.autocrlf !== undefined) git('config', 'core.autocrlf', String(opts.autocrlf));
+ ❯ makeRepo packages/service/test/helpers.ts:48:3
+ ❯ fresh packages/service/test/rollback.test.ts:8:67
+ ❯ packages/service/test/rollback.test.ts:79:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[37/49]⎯
+
+ FAIL  packages/service/test/rollback.test.ts > rollbackTo (temporary repos, synthetic fixtures) > works across several rollbacks with their own numbering
+Error: Command failed: git init -q -b main
+fatal: unable to access '\\.\nul': Invalid argument
+
+ ❯ git packages/service/test/helpers.ts:47:38
+     45|     GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid',
+     46|   };
+     47|   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8' });
+       |                                      ^
+     48|   git('init', '-q', '-b', 'main');
+     49|   if (opts.autocrlf !== undefined) git('config', 'core.autocrlf', String(opts.autocrlf));
+ ❯ makeRepo packages/service/test/helpers.ts:48:3
+ ❯ fresh packages/service/test/rollback.test.ts:8:67
+ ❯ packages/service/test/rollback.test.ts:94:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[38/49]⎯
+
+ FAIL  packages/service/test/types-meta-api.test.ts > GET /api/types: category, tiers and usages > returns category (or null), tiers and usages for every entry, and keeps the existing fields
+Error: Command failed: git init -q -b main
+fatal: unable to access '\\.\nul': Invalid argument
+
+ ❯ git packages/service/test/helpers.ts:47:38
+     45|     GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid',
+     46|   };
+     47|   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8' });
+       |                                      ^
+     48|   git('init', '-q', '-b', 'main');
+     49|   if (opts.autocrlf !== undefined) git('config', 'core.autocrlf', String(opts.autocrlf));
+ ❯ makeRepo packages/service/test/helpers.ts:48:3
+ ❯ boot packages/service/test/types-meta-api.test.ts:20:10
+ ❯ packages/service/test/types-meta-api.test.ts:28:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[39/49]⎯
+
+ FAIL  packages/service/test/types-meta-api.test.ts > GET /api/types: category, tiers and usages > warns (never errors) about names the limits files do not define, and says which file defined the names
+Error: Command failed: git init -q -b main
+fatal: unable to access '\\.\nul': Invalid argument
+
+ ❯ git packages/service/test/helpers.ts:47:38
+     45|     GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid',
+     46|   };
+     47|   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8' });
+       |                                      ^
+     48|   git('init', '-q', '-b', 'main');
+     49|   if (opts.autocrlf !== undefined) git('config', 'core.autocrlf', String(opts.autocrlf));
+ ❯ makeRepo packages/service/test/helpers.ts:48:3
+ ❯ boot packages/service/test/types-meta-api.test.ts:20:10
+ ❯ packages/service/test/types-meta-api.test.ts:42:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[40/49]⎯
+
+ FAIL  packages/service/test/types-meta-api.test.ts > GET /api/types: category, tiers and usages > a mod types file is checked against the server mission definitions
+Error: Command failed: git init -q -b main
+fatal: unable to access '\\.\nul': Invalid argument
+
+ ❯ git packages/service/test/helpers.ts:47:38
+     45|     GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid',
+     46|   };
+     47|   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8' });
+       |                                      ^
+     48|   git('init', '-q', '-b', 'main');
+     49|   if (opts.autocrlf !== undefined) git('config', 'core.autocrlf', String(opts.autocrlf));
+ ❯ makeRepo packages/service/test/helpers.ts:48:3
+ ❯ boot packages/service/test/types-meta-api.test.ts:20:10
+ ❯ packages/service/test/types-meta-api.test.ts:54:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[41/49]⎯
+
+ FAIL  packages/service/test/types-meta-api.test.ts > GET /api/types: category, tiers and usages > with no definitions file, says so once and does not guess names
+Error: Command failed: git init -q -b main
+fatal: unable to access '\\.\nul': Invalid argument
+
+ ❯ git packages/service/test/helpers.ts:47:38
+     45|     GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid',
+     46|   };
+     47|   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8' });
+       |                                      ^
+     48|   git('init', '-q', '-b', 'main');
+     49|   if (opts.autocrlf !== undefined) git('config', 'core.autocrlf', String(opts.autocrlf));
+ ❯ makeRepo packages/service/test/helpers.ts:48:3
+ ❯ boot packages/service/test/types-meta-api.test.ts:20:10
+ ❯ packages/service/test/types-meta-api.test.ts:61:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[42/49]⎯
+
+ FAIL  packages/service/test/types-meta-api.test.ts > GET /api/types: category, tiers and usages > an unreadable definitions file gives one warning, not an error
+Error: Command failed: git init -q -b main
+fatal: unable to access '\\.\nul': Invalid argument
+
+ ❯ git packages/service/test/helpers.ts:47:38
+     45|     GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid',
+     46|   };
+     47|   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8' });
+       |                                      ^
+     48|   git('init', '-q', '-b', 'main');
+     49|   if (opts.autocrlf !== undefined) git('config', 'core.autocrlf', String(opts.autocrlf));
+ ❯ makeRepo packages/service/test/helpers.ts:48:3
+ ❯ boot packages/service/test/types-meta-api.test.ts:20:10
+ ❯ packages/service/test/types-meta-api.test.ts:69:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[43/49]⎯
+
+ FAIL  packages/service/test/types-meta-api.test.ts > GET /api/types: category, tiers and usages > reading never changes a file
+Error: Command failed: git init -q -b main
+fatal: unable to access '\\.\nul': Invalid argument
+
+ ❯ git packages/service/test/helpers.ts:47:38
+     45|     GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid',
+     46|   };
+     47|   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8' });
+       |                                      ^
+     48|   git('init', '-q', '-b', 'main');
+     49|   if (opts.autocrlf !== undefined) git('config', 'core.autocrlf', String(opts.autocrlf));
+ ❯ makeRepo packages/service/test/helpers.ts:48:3
+ ❯ boot packages/service/test/types-meta-api.test.ts:20:10
+ ❯ packages/service/test/types-meta-api.test.ts:76:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[44/49]⎯
+
+ FAIL  packages/service/test/types-meta-api.test.ts > GET /api/types: the defined names and structured name warnings (for S-04) > returns the defined category, usage and tier names in file order, and the user groups
+Error: Command failed: git init -q -b main
+fatal: unable to access '\\.\nul': Invalid argument
+
+ ❯ git packages/service/test/helpers.ts:47:38
+     45|     GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid',
+     46|   };
+     47|   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8' });
+       |                                      ^
+     48|   git('init', '-q', '-b', 'main');
+     49|   if (opts.autocrlf !== undefined) git('config', 'core.autocrlf', String(opts.autocrlf));
+ ❯ makeRepo packages/service/test/helpers.ts:48:3
+ ❯ boot packages/service/test/types-meta-api.test.ts:20:10
+ ❯ packages/service/test/types-meta-api.test.ts:86:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[45/49]⎯
+
+ FAIL  packages/service/test/types-meta-api.test.ts > GET /api/types: the defined names and structured name warnings (for S-04) > returns each name warning with its entry, kind, name and the defined name it matches by case
+Error: Command failed: git init -q -b main
+fatal: unable to access '\\.\nul': Invalid argument
+
+ ❯ git packages/service/test/helpers.ts:47:38
+     45|     GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid',
+     46|   };
+     47|   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8' });
+       |                                      ^
+     48|   git('init', '-q', '-b', 'main');
+     49|   if (opts.autocrlf !== undefined) git('config', 'core.autocrlf', String(opts.autocrlf));
+ ❯ makeRepo packages/service/test/helpers.ts:48:3
+ ❯ boot packages/service/test/types-meta-api.test.ts:20:10
+ ❯ packages/service/test/types-meta-api.test.ts:91:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[46/49]⎯
+
+ FAIL  packages/service/test/types-meta-api.test.ts > GET /api/types: the defined names and structured name warnings (for S-04) > with no definitions file there are no names and no structured warnings
+Error: Command failed: git init -q -b main
+fatal: unable to access '\\.\nul': Invalid argument
+
+ ❯ git packages/service/test/helpers.ts:47:38
+     45|     GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid',
+     46|   };
+     47|   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8' });
+       |                                      ^
+     48|   git('init', '-q', '-b', 'main');
+     49|   if (opts.autocrlf !== undefined) git('config', 'core.autocrlf', String(opts.autocrlf));
+ ❯ makeRepo packages/service/test/helpers.ts:48:3
+ ❯ boot packages/service/test/types-meta-api.test.ts:20:10
+ ❯ packages/service/test/types-meta-api.test.ts:105:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[47/49]⎯
+
+ FAIL  packages/service/test/types-meta-api.test.ts > POST /api/types/min-preview: the min that goes with a new nominal (one source of truth for S-04) > applies the owner rules and changes nothing
+Error: Command failed: git init -q -b main
+fatal: unable to access '\\.\nul': Invalid argument
+
+ ❯ git packages/service/test/helpers.ts:47:38
+     45|     GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid',
+     46|   };
+     47|   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8' });
+       |                                      ^
+     48|   git('init', '-q', '-b', 'main');
+     49|   if (opts.autocrlf !== undefined) git('config', 'core.autocrlf', String(opts.autocrlf));
+ ❯ makeRepo packages/service/test/helpers.ts:48:3
+ ❯ boot packages/service/test/types-meta-api.test.ts:20:10
+ ❯ packages/service/test/types-meta-api.test.ts:116:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[48/49]⎯
+
+ FAIL  packages/service/test/types-meta-api.test.ts > POST /api/types/min-preview: the min that goes with a new nominal (one source of truth for S-04) > refuses a locked entry, an unknown item and a bad nominal in plain words
+Error: Command failed: git init -q -b main
+fatal: unable to access '\\.\nul': Invalid argument
+
+ ❯ git packages/service/test/helpers.ts:47:38
+     45|     GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid',
+     46|   };
+     47|   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8' });
+       |                                      ^
+     48|   git('init', '-q', '-b', 'main');
+     49|   if (opts.autocrlf !== undefined) git('config', 'core.autocrlf', String(opts.autocrlf));
+ ❯ makeRepo packages/service/test/helpers.ts:48:3
+ ❯ boot packages/service/test/types-meta-api.test.ts:20:10
+ ❯ packages/service/test/types-meta-api.test.ts:125:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[49/49]⎯
+
+
+ Test Files  12 failed | 36 passed | 1 skipped (49)
+      Tests  134 failed | 1503 passed | 26 skipped (1663)
+   Start at  12:49:06
+   Duration  7.39s (tests 67%, environment 21%, import 9%, transform 2%, worker 1%)
+
+    Isolate  49 workers spawned · ~299ms startup each (spawn + environment, per file)
+             at least ~1.80s faster with isolate: false — reuses workers across files instead of one per file

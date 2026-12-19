@@ -1,0 +1,237 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { BatchResult, Proposal, StudioApi } from '../api';
+import { Shell } from '../shell/Shell';
+import { FixPanel, fixIdOf, plainOf } from '../shell/FixThisForMe';
+import { bytesLines, basisLabel, changeText, countsByFilter, filterRows, kindLabel, openProposals, rowState, ruleText, type Filter } from './model';
+import { fieldLabel } from '../history/model';
+
+const Pill = ({ tone, children }: { tone: string; children: React.ReactNode }) => <span className={`pill ${tone}`}>{children}</span>;
+const WHOLE = /^\d+$/;
+
+export function ProposalsScreen({ api }: { api: StudioApi }) {
+  const [all, setAll] = useState<Proposal[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  /** R1: bumped when a run failed and Studio kept a record, so the panel lists it. */
+  const [failures, setFailures] = useState(0);
+  const [hint, setHint] = useState<{ uid: string; plain: string } | null>(null);
+  const fail = (e: unknown) => { if (fixIdOf(e)) { setError(null); setHint({ uid: fixIdOf(e)!, plain: plainOf(e) }); setFailures((n) => n + 1); } else setError(e instanceof Error ? e.message : 'Something went wrong.'); };
+  const [filter, setFilter] = useState<Filter>('All');
+  const [choice, setChoice] = useState<Record<string, boolean>>({});
+  const [confirmed, setConfirmed] = useState<Record<string, boolean>>({});
+  const [focusId, setFocusId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<{ result: BatchResult; count: number } | null>(null);
+  const working = useRef(false);
+
+  const load = useCallback(async () => {
+    try { setAll(await api.listProposals()); } catch (e) { fail(e); }
+  }, [api]);
+  useEffect(() => { void load(); }, [load]);
+
+  const open = useMemo(() => (all ? openProposals(all) : []), [all]);
+  const rows = filterRows(open, filter);
+  const focus = open.find((p) => p.id === focusId) ?? rows[0] ?? null;
+  const isSelected = (p: Proposal) => {
+    const st = rowState(p);
+    if (!st.selectable) return false;
+    return choice[p.id] ?? !st.needsConfirm;
+  };
+  const selected = open.filter(isSelected);
+  const unconfirmed = selected.filter((p) => rowState(p).needsConfirm && !confirmed[p.id]);
+  const openCount = all ? all.filter((p) => p.status === 'pending' || p.status === 'approved').length : undefined;
+
+  async function approve() {
+    if (working.current || !selected.length || unconfirmed.length) return;
+    working.current = true; setBusy(true); setError(null); setDone(null);
+    try {
+      for (const p of selected) {
+        if (p.status === 'pending') await api.approveProposal(p.id, p.requiresConfirmation && !!confirmed[p.id]);
+      }
+      const result = await api.applyBatch(selected.map((p) => p.id));
+      setDone({ result, count: selected.length });
+      await load();
+    } catch (e) { fail(e); await load(); }
+    finally { working.current = false; setBusy(false); }
+  }
+  async function act(fn: () => Promise<unknown>) {
+    try { setError(null); await fn(); await load(); } catch (e) { fail(e); }
+  }
+
+  return (
+    <Shell api={api} title="Review proposals" current="proposals" openCount={openCount}>
+      <div className="body">
+        <section className="pmain">
+          {error ? <div role="alert" className="alert flat">{error}</div> : null}
+          <FixPanel api={api} hint={hint} refresh={failures} onFixed={() => { setHint(null); return load(); }} />
+          <div role="group" aria-label="Filter proposals" className="chips">
+            {countsByFilter(open).map(([f, n]) => (
+              <button key={f} type="button" className={`filter${f === filter ? ' on' : ''}`} onClick={() => setFilter(f)}><span>{f}</span><span>{n}</span></button>
+            ))}
+          </div>
+          <div className="card table-card grow">
+            {all && !open.length ? <div className="empty sub">No open proposals. Proposals appear here when they are made from the Economy and Traders screens.</div> : null}
+            {open.length ? (
+              <table aria-label="Open proposals">
+                <thead><tr><th style={{ width: 80 }}><span className="sr">Select</span></th><th>Item</th><th>Type</th><th>Change</th><th>Basis</th><th>Status</th></tr></thead>
+                <tbody>
+                  {rows.map((p) => {
+                    const st = rowState(p);
+                    const item = p.preview.fields[0]?.item ?? p.id;
+                    return (
+                      <tr key={p.id} data-testid={`proposal-${p.id}`} className={focus?.id === p.id ? 'pick' : ''}>
+                        <td><input type="checkbox" className="chk" aria-label={`Select ${item} (${p.id})`} checked={isSelected(p)} disabled={!st.selectable || busy}
+                          onChange={() => setChoice((c) => ({ ...c, [p.id]: !isSelected(p) }))} /></td>
+                        <td><button type="button" className="fl mono" data-testid={`focus-${p.id}`} onClick={() => setFocusId(p.id)}>{item}</button></td>
+                        <td><Pill tone="mute">{kindLabel(p.kind)}</Pill></td>
+                        <td>{changeText(p)}</td>
+                        <td>{basisLabel(p)}</td>
+                        <td><Pill tone={st.tone}>{st.label}</Pill></td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            ) : null}
+          </div>
+          {done ? (
+            <div className="donebar">
+              <div className={`banner${done.result.snapshotsVerified ? '' : ' warnbanner'}`} data-testid="batch-banner" role="status">
+                Batch {done.result.batch} applied. {done.result.snapshotsVerified
+                  ? <>Backup taken and verified, {done.count} {done.count === 1 ? 'proposal' : 'proposals'} applied and read back.</>
+                  : <>The changes are written, but the backup check did not pass. Look at History before going on.</>}
+                {done.result.stagingNote ? <> {done.result.stagingNote}</> : null}
+              </div>
+              <a className="btn" href="#/history">See in history</a>
+            </div>
+          ) : null}
+          <div className="foot">
+            <div className="selected-line" data-testid="selected-line">
+              <b>{selected.length}</b> selected. A backup is taken before anything is written.
+              {unconfirmed.length ? <span className="badtext"> {unconfirmed.length} {unconfirmed.length === 1 ? 'needs' : 'need'} your confirmation first (tick it on the right).</span> : null}
+            </div>
+            <button type="button" className="btn pri" disabled={!selected.length || !!unconfirmed.length || busy} onClick={() => void approve()}>Approve {selected.length} selected</button>
+          </div>
+        </section>
+        <aside className="adv wide" aria-label="Advisor">
+          <div className="adv-title">Advisor</div>
+          {focus ? (
+            <Advisor key={`${focus.id}:${focus.preview.minInfo?.minProposed}:${focus.preview.minInfo?.nominalAfter}:${focus.status}`} p={focus}
+              confirmed={!!confirmed[focus.id]} onConfirm={(v) => setConfirmed((c) => ({ ...c, [focus.id]: v }))}
+              onReject={() => void act(() => api.rejectProposal(focus.id))}
+              onRemake={() => void act(async () => { await api.createProposal(focus.request); await api.rejectProposal(focus.id); })}
+              onChange={(changes) => act(() => api.changeProposal(focus.id, changes))} />
+          ) : <div className="sub">Select a proposal to see why it was made and exactly what it changes.</div>}
+        </aside>
+      </div>
+    </Shell>
+  );
+}
+
+function Advisor({ p, confirmed, onConfirm, onReject, onRemake, onChange }: {
+  p: Proposal; confirmed: boolean; onConfirm: (v: boolean) => void; onReject: () => void; onRemake: () => void; onChange: (c: Record<string, unknown>) => Promise<void>;
+}) {
+  const st = rowState(p);
+  const mi = p.preview.minInfo;
+  const [nom, setNom] = useState(String(mi?.nominalAfter ?? ''));
+  const [min, setMin] = useState(String(mi?.minProposed ?? ''));
+  const [formError, setFormError] = useState<string | null>(null);
+  const item = p.preview.fields[0]?.item ?? p.id;
+  const paths = [...new Set(p.preview.fields.map((f) => f.path))];
+
+  async function save() {
+    if (!mi) return;
+    if (!WHOLE.test(nom) || !WHOLE.test(min)) { setFormError('Use a whole number from 0 up in both boxes.'); return; }
+    const nChanged = nom !== String(mi.nominalAfter);
+    const mChanged = min !== String(mi.minProposed);
+    if (!nChanged && !mChanged) { setFormError('Nothing was changed.'); return; }
+    setFormError(null);
+    await onChange(nChanged && mChanged ? { nominal: Number(nom), min: Number(min) } : nChanged ? { nominal: Number(nom) } : { min: Number(min) });
+  }
+
+  return (
+    <>
+      <div className="card tight">
+        <div className="lab">Proposal</div>
+        <div className="mono ptitle">{item}</div>
+        <div className="pchange">{changeText(p)}</div>
+        <div className="sub" style={{ marginTop: 6 }}>{p.id} · {kindLabel(p.kind)}</div>
+      </div>
+
+      {p.status === 'unconfirmed' ? (
+        <div className="card tight badbox" role="status">
+          Studio started saving this but did not record that the save finished, so it cannot be applied again. Open History to see whether it was saved, and do not make it again until you have looked. You can discard it.
+          <div className="actions-row"><button type="button" className="btn" onClick={onReject}>Discard</button></div>
+        </div>
+      ) : p.status === 'stale' ? (
+        <div className="card tight badbox" role="status">
+          The files changed after this was made, so it cannot be approved. Make it again from the current files, or discard it.
+          <div className="actions-row"><button type="button" className="btn" onClick={onRemake}>Make it again</button><button type="button" className="btn" onClick={onReject}>Discard</button></div>
+        </div>
+      ) : p.conflictsWith.length ? (
+        <div className="card tight badbox" role="status">
+          This changes the same value as {p.conflictsWith.join(', ')}. Reject one before approving.
+          <div className="actions-row"><button type="button" className="btn" onClick={onReject}>Reject this proposal</button></div>
+        </div>
+      ) : (
+        <div className="actions-row"><button type="button" className="btn" onClick={onReject}>Reject this proposal</button></div>
+      )}
+
+      {st.needsConfirm ? (
+        <div className="card tight warnbox">
+          <div className="lab">Needs your confirmation</div>
+          <div className="pnote">{p.preview.notes.join(' ')}</div>
+          <label className="confirm"><input type="checkbox" checked={confirmed} onChange={(e) => onConfirm(e.target.checked)} /> I confirm the game will use this value</label>
+        </div>
+      ) : null}
+
+      {mi ? (
+        <div className="card tight">
+          <div className="lab">Nominal and min</div>
+          {p.status === 'pending' ? (
+            <>
+              <div className="fields">
+                <label>Nominal<input inputMode="numeric" value={nom} onChange={(e) => setNom(e.target.value)} /></label>
+                <label>Min<input inputMode="numeric" value={min} onChange={(e) => setMin(e.target.value)} /></label>
+              </div>
+              <div className="sub">Nominal was {mi.nominalBefore}. Min was {mi.minBefore}.</div>
+            </>
+          ) : <div className="pnote">Nominal {mi.nominalBefore} → {mi.nominalAfter}. Min {mi.minBefore} → {mi.minProposed}. (Approved proposals cannot be edited.)</div>}
+          {mi.minComputed !== null ? (
+            <div className="pnote">The computed min is {mi.minComputed} (was {mi.minBefore}). {ruleText(mi.rule)}{mi.overridden ? ` You have set your own min, ${mi.minProposed}.` : ''}</div>
+          ) : <div className="pnote">Only the min is changing, so no min is worked out.</div>}
+          {formError ? <div role="alert" className="alert inline">{formError}</div> : null}
+          {p.status === 'pending' ? (
+            <div className="actions-row">
+              <button type="button" className="btn" onClick={() => void save()}>Save change</button>
+              {mi.overridden && mi.minComputed !== null ? <button type="button" className="btn" onClick={() => void onChange({ nominal: mi.nominalAfter })}>Use the computed min</button> : null}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      <div>
+        <div className="lab">Why</div>
+        <div className="pnote">{basisLabel(p) === 'Arithmetic'
+          ? 'The nominal was set by hand and the min was worked out by arithmetic from your rules. There is no AI in this version, so there are no AI sources.'
+          : 'Made by hand. There is no AI in this version, so there are no AI sources.'}</div>
+      </div>
+      {(p.preview.notes.length && !st.needsConfirm) || p.preview.warnings.length ? (
+        <div>
+          <div className="lab">Notes</div>
+          <ul className="notes">{[...(st.needsConfirm ? [] : p.preview.notes.filter((n) => !n.startsWith('Min rule:'))), ...p.preview.warnings].map((n, i) => <li key={i}>{n}</li>)}</ul>
+        </div>
+      ) : null}
+
+      <div className="card tight dark" data-testid="exact-change">
+        <div className="lab">Exact file change</div>
+        <div className="mono exact">
+          {paths.map((path) => <div key={path}>{path}</div>)}
+          {p.preview.fields.map((f, i) => (
+            <div key={i} className="exfield">field: {f.field} ({fieldLabel(f.field)})<br />old: {f.before === null ? '(none)' : String(f.before)}<br />new: {String(f.after)}</div>
+          ))}
+          {bytesLines(p).map((b, i) => <div key={i} className="exbytes">{b.range}: {b.around}</div>)}
+        </div>
+      </div>
+    </>
+  );
+}

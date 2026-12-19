@@ -1,0 +1,267 @@
+// Builds proposals from requests using the core planners. Nothing here writes to the working copy.
+import {
+  proposeNominal, planTypesChanges, planFixedPrice, planItemSellPercent, planGlobalSellPercent,
+  planZoneEdits, planTraderPosition, isExchangeCategory, sha256Hex, type ByteEdit, type TypesEntry, type TypesChange, type FixedPricePlan,
+} from '@studio/core';
+import type { ProposedEntry } from '../batch/ledger';
+import { bad, notFound, unprocessable } from './errors';
+import type { Workspace } from './workspace';
+
+export interface StoredEdit { start: number; end: number; text: string }
+export interface FileChangeData { path: string; baseSha256: string; edits: StoredEdit[]; entries: ProposedEntry[] }
+export interface PreviewField { path: string; item: string; field: string; before: number | string | null; after: number | string; overridden?: boolean }
+export interface Preview {
+  fields: PreviewField[];
+  bytes: { path: string; start: number; end: number; before: string; after: string; contextBefore: string; contextAfter: string }[];
+  notes: string[]; warnings: string[];
+  /** Types proposals only: the min that goes with the nominal, always shown so the owner can change it (owner rules, 8 Dec 2026). */
+  minInfo?: { nominalBefore: number; nominalAfter: number; minBefore: number; minComputed: number | null; minProposed: number; rule: string | null; overridden: boolean };
+}
+export interface Built { files: FileChangeData[]; preview: Preview; requiresConfirmation: boolean; summary: string }
+
+const dec = new TextDecoder();
+const enc = new TextEncoder();
+const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
+const num = (v: unknown, what: string): number => { if (typeof v !== 'number' || !Number.isFinite(v)) throw bad(`${what} must be a number.`); return v; };
+const whole = (v: unknown, what: string): number => { if (!isInt(v)) throw bad(`${what} must be a whole number from 0 up.`); return v; };
+/** Nominal and min: whole numbers 0 to 999 only (R-039, interim limit from the owner; the real limit is to be confirmed against the game files). */
+export const COUNT_MAX = 999;
+// Plain warnings carried in a proposal's notes (F-119, F-120). Never a block, never a limit, nothing written changes.
+const CURRENCY_NOTE = 'Currency item: its price sets what the money is worth against every other price';
+const ABOVE_100_NOTE = 'Above 100 pays players more than they paid';
+const count = (v: unknown, what: string): number => { if (!isInt(v) || v > COUNT_MAX) throw bad(`${what} must be a whole number from 0 to ${COUNT_MAX}.`); return v; };
+/** F-177 caps (owner, 16 Dec 2026), checked here so the message is plain; the real files show far smaller values. */
+export const CAPS = { sellMin: 0, sellMax: 100, buyMax: 200, radiusMin: 1, radiusMax: 2000, xzMax: 16384, yMax: 1000 };
+const within = (v: number, lo: number, hi: number, what: string, off?: number): number => {
+  if (!(v >= lo && v <= hi) && v !== off) throw unprocessable('invalid', `${what} must be ${off !== undefined ? `${off} (off) or ` : ''}from ${lo} to ${hi}.`);
+  return v;
+};
+/**
+ * X-13 (FR2): a coordinate must be within the caps, unless it is exactly the value the file has now. A position the owner is not changing (for example an old y above the
+ * new cap) must not stop an edit of another coordinate; a new value outside the caps is still refused.
+ */
+const position = (p: [number, number, number], current?: readonly number[]): [number, number, number] => {
+  const keep = (i: number) => current !== undefined && p[i] === current[i];
+  if (!keep(0)) within(p[0], 0, CAPS.xzMax, 'Position x');
+  if (!keep(1)) within(p[1], 0, CAPS.yMax, 'Position y');
+  if (!keep(2)) within(p[2], 0, CAPS.xzMax, 'Position z');
+  return p;
+};
+const str = (v: unknown, what: string): string => { if (typeof v !== 'string' || !v) throw bad(`${what} is needed.`); return v; };
+
+const LOCK_TEXT: Record<string, string> = {
+  'duplicate-name': 'appears twice in this file, so it is not edited (it is not known which entry the game uses)',
+  'partial-entry': 'has only some of its fields in this file, so it is not edited',
+  'unparseable-value': 'has a value Studio cannot read safely, so it is not edited',
+  'duplicate-field': 'has a repeated field, so it is not edited',
+  'odd-structure': 'has an unusual layout, so it is not edited',
+};
+const lockText = (name: string, lock: string) => `"${name}" ${LOCK_TEXT[lock] ?? 'is locked and is not edited'}.`;
+
+/**
+ * THE rule the owner asked to be proven: whenever nominal changes, the min that goes to the planner is the computed one
+ * (proposeNominal / proposeMin), or the owner's override of it. A nominal change without a min cannot be built.
+ */
+export function buildTypesChange(entry: TypesEntry, req: { nominal?: number; min?: number }): TypesChange {
+  if (entry.locked) throw unprocessable('locked-entry', lockText(entry.name, entry.locked));
+  if (!entry.nominal || !entry.min) throw unprocessable('locked-entry', `"${entry.name}" has no nominal or min to change.`);
+  if (req.nominal === undefined) return { name: entry.name, ...(req.min !== undefined ? { min: req.min } : {}) };
+  const computed = proposeNominal(entry, req.nominal).newMin;
+  const change: TypesChange = { name: entry.name, nominal: req.nominal, min: req.min ?? computed };
+  if (!Number.isInteger(change.min)) throw new Error('A nominal change must always carry a min.');
+  return change;
+}
+
+const toStored = (edits: ByteEdit[]): StoredEdit[] => edits.map((e) => ({ start: e.start, end: e.end, text: dec.decode(e.replacement) }));
+export const fromStored = (edits: StoredEdit[]): ByteEdit[] => edits.map((e) => ({ start: e.start, end: e.end, replacement: enc.encode(e.text) }));
+
+function previewBytes(path: string, buf: Uint8Array, edits: ByteEdit[]): Preview['bytes'] {
+  return [...edits].sort((a, b) => a.start - b.start).map((e) => {
+    const lineStart = (() => { let i = e.start; while (i > 0 && buf[i - 1] !== 10) i--; return i; })();
+    const lineEnd = (() => { let i = e.end; while (i < buf.length && buf[i] !== 13 && buf[i] !== 10) i++; return i; })();
+    return {
+      path, start: e.start, end: e.end, before: dec.decode(buf.subarray(e.start, e.end)), after: dec.decode(e.replacement),
+      contextBefore: dec.decode(buf.subarray(lineStart, e.start)).trimStart(), contextAfter: dec.decode(buf.subarray(e.end, lineEnd)),
+    };
+  });
+}
+
+type Req = Record<string, unknown>;
+
+export async function build(ws: Workspace, req: Req): Promise<Built> {
+  switch (req.kind) {
+    case 'types': return buildTypes(ws, req);
+    case 'market-price': return buildPrice(ws, req);
+    case 'market-item-sell': return buildItemSell(ws, req);
+    case 'market-global-sell': return buildGlobalSell(ws, req);
+    case 'zone': return buildZone(ws, req);
+    case 'trader-position': return buildTraderPosition(ws, req);
+    default: throw bad('Unknown proposal kind.', 'unknown-kind');
+  }
+}
+
+/** The min the owner rules give for a new nominal. Read only: nothing is stored or written (used by S-04 before a proposal is made). */
+export async function previewMin(ws: Workspace, req: Req) {
+  const path = ws.path(req.file, 'types');
+  const name = str(req.name, 'The item name');
+  const nominal = count(req.nominal, 'Nominal');
+  const { doc } = await ws.types(path);
+  if (!doc.ok) throw unprocessable('read-only-file', `${path} is read-only: ${doc.issues.map((i) => i.message).join(' ')}`);
+  const entry = doc.entries.find((e) => e.name === name);
+  if (!entry) throw notFound(`"${name}" is not in ${path}.`);
+  const change = buildTypesChange(entry, { nominal });
+  const rule = proposeNominal(entry, nominal);
+  return { name, nominalBefore: entry.nominal!.value, minBefore: entry.min!.value, nominalAfter: nominal, minComputed: change.min!, rule: rule.rule };
+}
+
+async function buildTypes(ws: Workspace, req: Req): Promise<Built> {
+  const path = ws.path(req.file, 'types');
+  const name = str(req.name, 'The item name');
+  if (req.nominal === undefined && req.min === undefined) throw bad('Give a new nominal, a new min, or both.');
+  const nominal = req.nominal === undefined ? undefined : count(req.nominal, 'Nominal');
+  const min = req.min === undefined ? undefined : count(req.min, 'Min');
+  const { buf, doc } = await ws.types(path);
+  if (!doc.ok) throw unprocessable('read-only-file', `${path} is read-only: ${doc.issues.map((i) => i.message).join(' ')}`);
+  const entries = doc.entries.filter((e) => e.name === name);
+  if (!entries.length) throw notFound(`"${name}" is not in ${path}.`);
+  const entry = entries[0]!;
+  const change = buildTypesChange(entry, { nominal, min });
+  const plan = planTypesChanges(doc, [change]);
+  if (plan.errors.length) throw unprocessable('invalid', plan.errors.join(' '));
+  const locked = plan.items.find((i) => i.status === 'locked');
+  if (locked) throw unprocessable('locked-entry', lockText(name, locked.reason!));
+  const planned = plan.items.filter((i) => i.status === 'planned');
+  if (!planned.length) throw unprocessable('no-change', 'That would not change anything.');
+  const rule = nominal !== undefined ? proposeNominal(entry, nominal) : undefined;
+  const overridden = nominal !== undefined && min !== undefined && min !== rule!.newMin;
+  const sourceOf = (field: string): ProposedEntry['source'] => (field === 'min' && nominal !== undefined && !overridden ? 'arithmetic' : 'manual');
+  const notes: string[] = [];
+  if (rule) notes.push(`Min rule: ${rule.rule} (computed min ${rule.newMin}${overridden ? `, you set ${min}` : ''}).`);
+  return {
+    files: [{ path, baseSha256: sha256Hex(buf), edits: toStored(plan.edits),
+      entries: planned.map((i) => ({ item: i.name, field: i.field, oldValue: String(i.before), newValue: String(i.after), proposal: '', source: sourceOf(i.field) })) }],
+    preview: {
+      fields: planned.map((i) => ({ path, item: i.name, field: i.field, before: i.before, after: i.after!, ...(i.field === 'min' && overridden ? { overridden: true } : {}) })),
+      bytes: previewBytes(path, buf, plan.edits), notes, warnings: plan.warnings,
+      minInfo: { nominalBefore: entry.nominal!.value, nominalAfter: nominal ?? entry.nominal!.value, minBefore: entry.min!.value, minComputed: rule?.newMin ?? null, minProposed: change.min ?? entry.min!.value, rule: rule?.rule ?? null, overridden },
+    },
+    requiresConfirmation: false,
+    summary: `${name}: ${planned.map((i) => `${i.field} ${i.before} -> ${i.after}`).join(', ')}`,
+  };
+}
+
+async function marketPlanFiles(ws: Workspace, plan: { edits: { docIndex: number; edits: ByteEdit[] }[] }, m: Awaited<ReturnType<Workspace['marketDocs']>>) {
+  return plan.edits.map((d) => ({ path: m.paths[d.docIndex]!, buf: m.bufs[d.docIndex]!, edits: d.edits, sha: sha256Hex(m.bufs[d.docIndex]!) }));
+}
+
+async function buildPrice(ws: Workspace, req: Req): Promise<Built> {
+  const className = str(req.className, 'The class name');
+  const price = whole(req.price, 'The price');
+  const m = await ws.marketDocs();
+  const plan: FixedPricePlan = planFixedPrice(m.docs, className, price);
+  if (plan.errors.length) throw unprocessable('invalid', plan.errors.join(' '));
+  if (!plan.edits.length) throw unprocessable('no-change', 'That would not change anything.');
+  const files = await marketPlanFiles(ws, plan, m);
+  const it = plan.item!;
+  const fields: PreviewField[] = [];
+  const entries: ProposedEntry[] = [];
+  const f = files[0]!;
+  for (const [field, b, a] of [['MinPriceThreshold', it.before.min, it.after.min], ['MaxPriceThreshold', it.before.max, it.after.max]] as const) {
+    if (b === a) continue;
+    fields.push({ path: f.path, item: it.className, field, before: b, after: a });
+    entries.push({ item: it.className, field, oldValue: String(b), newValue: String(a), proposal: '', source: 'manual' });
+  }
+  const v = plan.variants!;
+  const notes = [`${v.following} variant${v.following === 1 ? '' : 's'} without an entry of their own follow this price; ${v.own} ${v.own === 1 ? 'has its' : 'have their'} own entry and ${v.own === 1 ? 'does' : 'do'} not.`];
+  if (files.some((x) => isExchangeCategory(x.buf))) notes.push(CURRENCY_NOTE);
+  return {
+    files: files.map((x) => ({ path: x.path, baseSha256: x.sha, edits: toStored(x.edits), entries })),
+    preview: { fields, bytes: files.flatMap((x) => previewBytes(x.path, x.buf, x.edits)), notes, warnings: [] },
+    requiresConfirmation: false, summary: `${it.className}: fixed price ${price}`,
+  };
+}
+
+async function buildItemSell(ws: Workspace, req: Req): Promise<Built> {
+  const className = str(req.className, 'The class name');
+  const value = within(num(req.value, 'The sell percentage'), CAPS.sellMin, CAPS.sellMax, 'The sell percentage', -1);
+  const m = await ws.marketDocs();
+  const plan = planItemSellPercent(m.docs, className, value);
+  if (plan.errors.length) throw unprocessable('invalid', plan.errors.join(' '));
+  if (!plan.edits.length) throw unprocessable('no-change', 'That would not change anything.');
+  const files = await marketPlanFiles(ws, plan, m);
+  const f = files[0]!;
+  const item = m.docs[plan.edits[0]!.docIndex]!.items.find((i) => i.className.toLowerCase() === className.toLowerCase())!;
+  const notes: string[] = [];
+  if (plan.requiresConfirmation) notes.push(`The game stores an item's own sell percentage with limited precision (bfloat16): ${value} would become ${plan.gameValue} in the game. Confirm to use it.`);
+  return {
+    files: [{ path: f.path, baseSha256: f.sha, edits: toStored(f.edits), entries: [{ item: item.className, field: 'SellPricePercent', oldValue: String(item.sellPercent!.value), newValue: String(value), proposal: '', source: 'manual' }] }],
+    preview: { fields: [{ path: f.path, item: item.className, field: 'SellPricePercent', before: item.sellPercent!.value, after: value }], bytes: previewBytes(f.path, f.buf, f.edits), notes, warnings: [] },
+    requiresConfirmation: plan.requiresConfirmation, summary: `${item.className}: item sell percentage ${value}`,
+  };
+}
+
+async function buildGlobalSell(ws: Workspace, req: Req): Promise<Built> {
+  const value = within(num(req.value, 'The global sell percentage'), CAPS.sellMin, CAPS.sellMax, 'The global sell percentage');
+  const s = await ws.settings();
+  if (!s) throw notFound('MarketSettings.json was not found in the working copy.');
+  const plan = planGlobalSellPercent(s.doc, value);
+  if (plan.errors.length) throw unprocessable('invalid', plan.errors.join(' '));
+  if (!plan.edits.length) throw unprocessable('no-change', 'That would not change anything.');
+  const before = s.doc.sellPercent!.value;
+  const notes = ['Global sell percentage: used when neither the item nor the zone sets its own.', ...(value > 100 ? [ABOVE_100_NOTE] : [])];
+  return {
+    files: [{ path: s.path, baseSha256: sha256Hex(s.buf), edits: toStored(plan.edits), entries: [{ item: 'MarketSettings', field: 'SellPricePercent', oldValue: String(before), newValue: String(value), proposal: '', source: 'manual' }] }],
+    preview: { fields: [{ path: s.path, item: 'MarketSettings', field: 'SellPricePercent', before, after: value }], bytes: previewBytes(s.path, s.buf, plan.edits), notes, warnings: [] },
+    requiresConfirmation: false, summary: `Global sell percentage ${before} -> ${value}`,
+  };
+}
+
+const triple = (v: unknown, what: string): [number, number, number] => {
+  if (!Array.isArray(v) || v.length !== 3) throw bad(`${what} needs three numbers.`);
+  return [num(v[0], what), num(v[1], what), num(v[2], what)];
+};
+
+async function buildZone(ws: Workspace, req: Req): Promise<Built> {
+  const path = ws.path(req.file, 'trader-zone');
+  const change: { position?: [number, number, number]; radius?: number; buyPercent?: number } = {};
+  const wanted = req.position !== undefined ? triple(req.position, 'Position') : undefined; // the range is checked below, against the position the file has now (X-13)
+  if (req.radius !== undefined) change.radius = within(num(req.radius, 'Radius'), CAPS.radiusMin, CAPS.radiusMax, 'Radius');
+  if (req.buyPercent !== undefined) change.buyPercent = within(num(req.buyPercent, 'Buy percentage'), 0, CAPS.buyMax, 'Buy percentage');
+  if (!Object.keys(change).length && !wanted) throw bad('Give a position, radius or buy percentage.');
+  const { buf, doc } = await ws.zone(path);
+  if (!doc.ok) throw unprocessable('read-only-file', `${path} is read-only: ${doc.issues.map((i) => i.message).join(' ')}`);
+  if (wanted) change.position = position(wanted, doc.position?.map((c) => c.value));
+  const plan = planZoneEdits(doc, change);
+  if (plan.errors.length) throw unprocessable('invalid', plan.errors.join(' '));
+  if (!plan.edits.length) throw unprocessable('no-change', 'That would not change anything.');
+  const zone = path.split('/').pop()!.replace(/\.json$/i, '');
+  const fields: PreviewField[] = [];
+  const add = (field: string, b: number, a: number) => { if (b !== a) fields.push({ path, item: zone, field, before: b, after: a }); };
+  change.position?.forEach((v, i) => add(`Position[${i}]`, doc.position![i]!.value, v));
+  if (change.radius !== undefined) add('Radius', doc.radius!.value, change.radius);
+  if (change.buyPercent !== undefined) add('BuyPricePercent', doc.buyPercent!.value, change.buyPercent);
+  return {
+    files: [{ path, baseSha256: sha256Hex(buf), edits: toStored(plan.edits), entries: fields.map((f) => ({ item: zone, field: f.field, oldValue: String(f.before), newValue: String(f.after), proposal: '', source: 'manual' as const })) }],
+    preview: { fields, bytes: previewBytes(path, buf, plan.edits), notes: [], warnings: [] },
+    requiresConfirmation: false, summary: `Zone ${zone}: ${fields.map((f) => f.field).join(', ')}`,
+  };
+}
+
+async function buildTraderPosition(ws: Workspace, req: Req): Promise<Built> {
+  const path = ws.path(req.file, 'traders-map');
+  const index = whole(req.index, 'The trader line');
+  const wanted = triple(req.position, 'Position');
+  const { buf, doc } = await ws.tradersMap(path);
+  const pos = position(wanted, doc.entries[index]?.position); // X-13: a coordinate the file already has is not re-checked against the caps
+  const plan = planTraderPosition(doc, index, pos);
+  if (plan.errors.length) throw unprocessable('invalid', plan.errors.join(' '));
+  if (!plan.edits.length) throw unprocessable('no-change', 'That would not change anything.');
+  const e = doc.entries[index]!;
+  const fields: PreviewField[] = [];
+  pos.forEach((v, i) => { if (v !== e.position[i]) fields.push({ path, item: e.name, field: `Position[${i}]`, before: e.position[i]!, after: v }); });
+  return {
+    files: [{ path, baseSha256: sha256Hex(buf), edits: toStored(plan.edits), entries: fields.map((f) => ({ item: e.name, field: f.field, oldValue: String(f.before), newValue: String(f.after), proposal: '', source: 'manual' as const })) }],
+    preview: { fields, bytes: previewBytes(path, buf, plan.edits), notes: [], warnings: [] },
+    requiresConfirmation: false, summary: `Trader ${e.name}: new position`,
+  };
+}

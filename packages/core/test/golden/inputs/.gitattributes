@@ -1,0 +1,2 @@
+# Snapshots must stay byte-for-byte identical (no line-ending conversion), like server-copy/ itself.
+* -text

@@ -1,0 +1,148 @@
+{
+  "note": "Automatic check 2 (step P2): the number of test files and tests must not fall, and a skipped or todo test must be listed here with a reason. Compared at the end of every full `npx vitest run` by packages/service/test/global-setup.ts. Raising the numbers, or listing a skip, is a deliberate edit of this file that a reviewer sees; see docs/records/review-routine.md.",
+  "measured": "Linux, 18 Dec 2026, step FR9 follow-up final run: 3050 tests in 106 files; 2 skipped on that machine (the two optional real-files tests). (Earlier: FR9 3045 in 105; FR8 3038 in 104; FR7 3026 in 104; FR6 2976 in 103; FR5 2921 in 102; FR4 2919 in 101; FR3 head 2903; 17 Dec FR2: 2884 in 98; FR1: 2865 in 95; 16 Dec P2: 2618 in 79.) The setpriv test and the symbolic-link tests are listed because they skip on some machines.",
+  "testFiles": 106,
+  "tests": 3050,
+  "allowedSkips": [
+    {
+      "file": "packages/service/test/facts.test.ts",
+      "name": "OPTIONAL real mods (set STUDIO_REAL_MODS to a mods folder to run this) > reads the real folder without crashing and the counts add up",
+      "reason": "Optional: runs only when STUDIO_REAL_MODS names a real mods folder (the owner's PC). Skipped on every machine that has none, including CI."
+    },
+    {
+      "file": "packages/service/test/real-files.test.ts",
+      "name": "real mod files (optional, skipped unless STUDIO_REAL_FILES is set) > reads the real mod files: same counts as the step 6c review, and the PBOs without a config are listed",
+      "reason": "Optional: runs only when STUDIO_REAL_FILES names real mod files (the owner's PC). Skipped everywhere else, including CI."
+    },
+    {
+      "file": "packages/service/test/facts-fix3.test.ts",
+      "name": "F-045: a link to a filesystem root or to a folder that holds the mods folder is a loop and is never walked > a link whose target is the filesystem root is refused outright (the disk is not read; the real path lookup is injected)",
+      "reason": "Skipped only on a machine that cannot make a symbolic link or junction. Runs on Linux and normally on Windows."
+    },
+    {
+      "file": "packages/service/test/facts-fix3.test.ts",
+      "name": "F-045: a link to a filesystem root or to a folder that holds the mods folder is a loop and is never walked > a link to a grandparent of the mods folder is a loop and is not read",
+      "reason": "Skipped only on a machine that cannot make a symbolic link or junction. Runs on Linux and normally on Windows."
+    },
+    {
+      "file": "packages/service/test/facts-fix3.test.ts",
+      "name": "F-045: a link to a filesystem root or to a folder that holds the mods folder is a loop and is never walked > a link to the parent folder and a link to the mods folder itself are loops",
+      "reason": "Skipped only on a machine that cannot make a symbolic link or junction. Runs on Linux and normally on Windows."
+    },
+    {
+      "file": "packages/service/test/facts-fix3.test.ts",
+      "name": "F-046: a link in a folder that is itself a mod is listed once > scanMods lists it once, and the summary count is 1",
+      "reason": "Skipped only on a machine that cannot make a symbolic link or junction. Runs on Linux and normally on Windows."
+    },
+    {
+      "file": "packages/service/test/facts-fix3.test.ts",
+      "name": "F-046: a link in a folder that is itself a mod is listed once > two links in that folder are listed as 2, one each",
+      "reason": "Skipped only on a machine that cannot make a symbolic link or junction. Runs on Linux and normally on Windows."
+    },
+    {
+      "file": "packages/service/test/facts-fix3.test.ts",
+      "name": "F-047: a real folder is read once across every folder given on one run > a link in the second folder to a mod in the first: reported \"already read as X\"",
+      "reason": "Skipped only on a machine that cannot make a symbolic link or junction. Runs on Linux and normally on Windows."
+    },
+    {
+      "file": "packages/service/test/facts-fix3.test.ts",
+      "name": "F-047: a real folder is read once across every folder given on one run > a link in the first folder to a mod in the second: read once, whichever comes first, and reported",
+      "reason": "Skipped only on a machine that cannot make a symbolic link or junction. Runs on Linux and normally on Windows."
+    },
+    {
+      "file": "packages/service/test/facts-fix4.test.ts",
+      "name": "F-050: links directly in a server folder (one holding an addons folder) that point at mod folders are read as mods > a linked mod is read, named by the link, and is not listed as skipped",
+      "reason": "Skipped only on a machine that cannot make a symbolic link or junction. Runs on Linux and normally on Windows."
+    },
+    {
+      "file": "packages/service/test/facts-fix4.test.ts",
+      "name": "F-050: links directly in a server folder (one holding an addons folder) that point at mod folders are read as mods > two links to the same folder are read once, the second reported; repeats of a real folder are refused",
+      "reason": "Skipped only on a machine that cannot make a symbolic link or junction. Runs on Linux and normally on Windows."
+    },
+    {
+      "file": "packages/service/test/facts-fix4.test.ts",
+      "name": "F-050: links directly in a server folder (one holding an addons folder) that point at mod folders are read as mods > a link to the server folder itself, to its parent, to \"/\" (injected) and to nothing are failed rows, never walked",
+      "reason": "Skipped only on a machine that cannot make a symbolic link or junction. Runs on Linux and normally on Windows."
+    },
+    {
+      "file": "packages/service/test/facts-fix4.test.ts",
+      "name": "F-050: links directly in a server folder (one holding an addons folder) that point at mod folders are read as mods > a link to a folder that is not a mod stays \"skipped, link inside a mod\", listed once",
+      "reason": "Skipped only on a machine that cannot make a symbolic link or junction. Runs on Linux and normally on Windows."
+    },
+    {
+      "file": "packages/service/test/facts-fix4.test.ts",
+      "name": "F-050: links directly in a server folder (one holding an addons folder) that point at mod folders are read as mods > the summary counts the linked mods",
+      "reason": "Skipped only on a machine that cannot make a symbolic link or junction. Runs on Linux and normally on Windows."
+    },
+    {
+      "file": "packages/service/test/facts-fix4.test.ts",
+      "name": "F-054: breaks that no test caught > \"already read as part of\": a link into the inside of a mod already read",
+      "reason": "Skipped only on a machine that cannot make a symbolic link or junction. Runs on Linux and normally on Windows."
+    },
+    {
+      "file": "packages/service/test/facts-fix4.test.ts",
+      "name": "F-054: breaks that no test caught > \"contains ... read on its own\": a link to a folder that holds a mod already read",
+      "reason": "Skipped only on a machine that cannot make a symbolic link or junction. Runs on Linux and normally on Windows."
+    },
+    {
+      "file": "packages/service/test/facts-fix5.test.ts",
+      "name": "F-056 and F-057 as an ordinary user (user 65534, started with setpriv; skipped where the machine does not allow it) > a mods folder with no read permission (F-056) and a folder that lists but cannot be opened (F-057)",
+      "reason": "Runs only as root with setpriv (the cloud sessions); skipped on GitHub Ubuntu, on Windows and on the owner's PC."
+    },
+    {
+      "file": "packages/service/test/facts-hardening.test.ts",
+      "name": "F-021 / F-037: links inside a mod are not followed; a mod folder that is a link at the top level is read > an addons folder that is a link inside a mod gives no duplicate rows and the summary says why it was skipped",
+      "reason": "Skipped only on a machine that cannot make a symbolic link or junction. Runs on Linux and normally on Windows."
+    },
+    {
+      "file": "packages/service/test/facts-hardening.test.ts",
+      "name": "F-021 / F-037: links inside a mod are not followed; a mod folder that is a link at the top level is read > a link inside a mod that is the folder itself (PBOs directly in it) is also skipped and listed",
+      "reason": "Skipped only on a machine that cannot make a symbolic link or junction. Runs on Linux and normally on Windows."
+    },
+    {
+      "file": "packages/service/test/facts-hardening.test.ts",
+      "name": "F-021 / F-037: links inside a mod are not followed; a mod folder that is a link at the top level is read > a mod folder that is a link at the top level is read, named by the link name",
+      "reason": "Skipped only on a machine that cannot make a symbolic link or junction. Runs on Linux and normally on Windows."
+    },
+    {
+      "file": "packages/service/test/facts-hardening.test.ts",
+      "name": "F-021 / F-037: links inside a mod are not followed; a mod folder that is a link at the top level is read > two links to the same folder: read once, the second is reported as already read",
+      "reason": "Skipped only on a machine that cannot make a symbolic link or junction. Runs on Linux and normally on Windows."
+    },
+    {
+      "file": "packages/service/test/facts-hardening.test.ts",
+      "name": "F-021 / F-037: links inside a mod are not followed; a mod folder that is a link at the top level is read > a link to a real mod folder inside the same mods folder is read once (the real folder), the link reported",
+      "reason": "Skipped only on a machine that cannot make a symbolic link or junction. Runs on Linux and normally on Windows."
+    },
+    {
+      "file": "packages/service/test/facts-hardening.test.ts",
+      "name": "F-021 / F-037: links inside a mod are not followed; a mod folder that is a link at the top level is read > a link that points to nothing is reported, and Mods found is not 0 without an explanation",
+      "reason": "Skipped only on a machine that cannot make a symbolic link or junction. Runs on Linux and normally on Windows."
+    },
+    {
+      "file": "packages/service/test/facts-hardening.test.ts",
+      "name": "F-021 / F-037: links inside a mod are not followed; a mod folder that is a link at the top level is read > link loops are reported and never read: a link to the mods folder itself, and two links pointing at each other",
+      "reason": "Skipped only on a machine that cannot make a symbolic link or junction. Runs on Linux and normally on Windows."
+    },
+    {
+      "file": "packages/service/test/facts-hardening.test.ts",
+      "name": "F-021 / F-037: links inside a mod are not followed; a mod folder that is a link at the top level is read > the mods folder given to Studio is itself a link: it is read normally",
+      "reason": "Skipped only on a machine that cannot make a symbolic link or junction. Runs on Linux and normally on Windows."
+    },
+    {
+      "file": "packages/service/test/facts-hardening.test.ts",
+      "name": "F-021 / F-037: links inside a mod are not followed; a mod folder that is a link at the top level is read > a mods folder where every mod is a link (or a bad link): every one is named in the summary and counted",
+      "reason": "Skipped only on a machine that cannot make a symbolic link or junction. Runs on Linux and normally on Windows."
+    },
+    {
+      "file": "packages/service/test/r1-fix.test.ts",
+      "name": "R1: Fix this for me after a failed apply > X-1: a ledger folder that is really a link to somewhere else is never followed",
+      "reason": "Skipped only on Windows (making a link there needs a privilege the test machine may not have); runs on Linux. Real Windows junction behaviour is an owner PC check."
+    },
+    {
+      "file": "packages/service/test/r1-fix.test.ts",
+      "name": "R1 hardening (Codex re-check X-14 to X-28): each protection has a test that fails without it > X-15: when a folder on the way is a link that leads outside the working copy, nothing is written through it",
+      "reason": "Skipped only on Windows (making a link there needs a privilege the test machine may not have); runs on Linux. Real Windows junction behaviour is an owner PC check."
+    }
+  ]
+}

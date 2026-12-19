@@ -1,0 +1,41 @@
+{
+  "input": {
+    "file": "server-copy/mods/Forward Operator Gear/FOG_Types.xml",
+    "bytes": 940941,
+    "sha256": "4234e9c646eed41bd57098dfe5c7aa2be149545d9eeacb01e4f77938772f66da"
+  },
+  "ok": true,
+  "issues": [],
+  "entries": 2021,
+  "locked": {
+    "duplicate-name": 38
+  },
+  "nominalZero": 2021,
+  "categories": {
+    "clothes": 1327,
+    "weapons": 694
+  },
+  "tiers": {
+    "Tier5": 1,
+    "Unique": 463
+  },
+  "usages": {
+    "Firefighter": 1,
+    "Medic": 1,
+    "Military": 2020,
+    "Police": 1
+  },
+  "names": {
+    "first": [
+      "FOG_Bag_CommsBag_Transmitter_Base_Black",
+      "FOG_Bag_CommsBag_Transmitter_Base_CB",
+      "FOG_Bag_CommsBag_Transmitter_Base_M81"
+    ],
+    "last": [
+      "FOG_RTGFB_Holster_RG",
+      "FOG_RTGFB_Holster_Black",
+      "FOG_RTGFB_Holster_ALP"
+    ]
+  },
+  "canonicalSha256": "f9424880b48258ebf12d20ebf953ce8fddc2a29d20f0866fa6c893595a6a1ee7"
+}

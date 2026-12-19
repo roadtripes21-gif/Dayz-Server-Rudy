@@ -1,0 +1,22 @@
+import { describe, it, expect } from 'vitest';
+import { editState } from '../src/economy/ItemRow';
+let seed = 20261211; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32; };
+const pick = <T,>(a: T[]) => a[Math.floor(rnd() * a.length)]!;
+const txt = () => pick<string>(['', ' ', '-', '-1', '0', '00', '07', '999', '1000', '1200', '1.5', '1e2', 'abc', '1 2', '12\n34', '١٢', '2147483647', '2147483648', 'x'.repeat(5000), ' 12 ', '+5', '0x10', String(Math.floor(rnd() * 5000))]);
+describe('editState fuzz, seed 20261211', () => {
+  it('a typed value is valid only if a whole number 0..999; an untouched value never invalidates', () => {
+    let bad: string[] = []; let valid = 0, n = 0;
+    for (let i = 0; i < 20000; i++) {
+      const r: any = { nominal: pick([0, 5, 999, 1200, 2147483647]), min: pick([0, 3, 999, 1500]) };
+      const e: any = { nominal: rnd() < 0.4 ? String(r.nominal) : txt(), min: rnd() < 0.4 ? String(r.min) : txt(), minTouched: false, hint: null, pending: false };
+      const s = editState(r, e); n++;
+      if (!s) { if (e.nominal.trim() !== String(r.nominal) || e.min.trim() !== String(r.min)) bad.push('null but changed ' + JSON.stringify([r, e.nominal, e.min])); continue; }
+      const okTyped = (t: string, same: boolean) => same || /^[0-9]{1,3}$/.test(t.trim());
+      const nOk = okTyped(e.nominal, !s.nominalChanged), mOk = okTyped(e.min, !s.minChanged);
+      if (s.valid) valid++;
+      if (s.valid !== (nOk && mOk)) bad.push('mismatch ' + JSON.stringify([r, e.nominal.slice(0, 20), e.min.slice(0, 20), s.valid]));
+    }
+    console.log('UIFUZZ>', n, 'cases,', valid, 'valid,', bad.length, 'wrong', bad.slice(0, 5).join(' || '));
+    expect(bad).toEqual([]);
+  });
+});

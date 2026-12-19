@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>S-05 Traders</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;font-family:'Inter',system-ui,sans-serif;color:#E6ECE8;background:#0F1412}
+a{color:inherit;text-decoration:none}
+.app{width:2560px;height:1440px;display:flex;overflow:hidden;background:#0F1412}
+.nav{width:320px;flex:none;background:#0B100E;padding:36px 24px;display:flex;flex-direction:column;gap:8px}
+.item{display:flex;align-items:center;justify-content:space-between;padding:18px 20px;border-radius:12px;font-size:25px;color:#D5DDD8}
+.item.on{background:#2F6F4E;color:#fff;font-weight:600}
+.badge{background:#8A5A00;color:#fff;border-radius:999px;font-size:20px;font-weight:700;padding:2px 12px}
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.top{height:112px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 48px;background:#161C19;border-bottom:2px solid #2E3833}
+.h1{margin:0;font-size:42px;font-weight:700}
+.sub{font-size:22px;color:#9AA8A0}
+.pill{display:inline-block;padding:6px 16px;border-radius:999px;font-size:20px;font-weight:600;white-space:nowrap}
+.ok{background:#1D3A2B;color:#8FD1AB}.warn{background:#3A2F12;color:#E8C677}.bad{background:#3F1F1B;color:#F0A89B}.info{background:#1E2C42;color:#9DBBE8}.mute{background:#26302B;color:#C3CEC8}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;padding:18px 32px;border-radius:12px;font-size:24px;font-weight:600;border:2px solid #2F6F4E;color:#8FD1AB;background:#1B2320;white-space:nowrap}
+.btn.pri{background:#2F6F4E;color:#fff}
+.card{background:#1B2320;border:2px solid #2E3833;border-radius:16px;padding:32px}
+.h2{margin:0 0 20px;font-size:30px;font-weight:700}
+.mono{font-family:'IBM Plex Mono',monospace}
+.adv{width:600px;flex:none;background:#1A2A22;border-left:2px solid #2E3833;padding:36px;display:flex;flex-direction:column;gap:22px;overflow:hidden}
+.lab{font-size:19px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:#9AA8A0;margin-bottom:6px}
+table{width:100%;border-collapse:collapse;font-size:22px}
+th{text-align:left;font-size:19px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:#9AA8A0;padding:14px 16px;border-bottom:2px solid #2E3833;background:#161C19}
+td{padding:15px 16px;border-bottom:1px solid #27302B;vertical-align:middle}
+.cc{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 18px;border-radius:12px;font-size:23px;border:2px solid #2E3833;background:#1B2320;margin-bottom:12px}
+.cc.on{border-color:#2F6F4E;background:#1A2A22}
+.bx{width:34px;height:34px;border-radius:8px;border:2px solid #2F6F4E;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:22px;flex:none}
+.bx.on{background:#2F6F4E}
+.tab{padding:14px 28px;border-radius:12px;font-size:24px;font-weight:600;border:2px solid #2F6F4E;color:#8FD1AB;background:#1B2320;cursor:pointer}.tab.on{background:#2F6F4E;color:#fff}.btn:disabled{background:#1D3A2B;border-color:#1D3A2B;color:#8FD1AB}.pr{display:inline-block;height:18px;border-radius:5px;background:#2F6F4E;vertical-align:middle;margin-right:12px}
+</style>
+</helmet>
+<div class="app">
+<aside class="nav">
+<div style="font-size:28px;font-weight:700;color:#fff;padding:8px 20px 4px">DayZ Server Studio</div>
+<div style="font-size:20px;color:#A9B8AF;padding:0 20px 28px">Deer Isle Hardcore PvE</div>
+<a class="item" href="Main.dc.html">Home</a>
+<a class="item" href="Mods.dc.html">Mods</a>
+<a class="item" href="Settings.dc.html">Mod settings</a>
+<a class="item" href="Proposals.dc.html">Proposals <span class="badge">{{ pend }}</span></a>
+<a class="item" href="Economy.dc.html">Economy</a>
+<a class="item on" href="Traders.dc.html">Traders</a>
+<a class="item" href="History.dc.html">History and backups</a>
+<div style="flex:1"></div>
+<div style="padding:20px;border-radius:12px;background:#18211D;color:#D5DDD8;font-size:21px;line-height:1.5">AI spend this month<br><b style="font-size:26px;color:#fff">£3.20 of £20.00</b>
+<div style="height:10px;border-radius:6px;background:#2E3C35;margin-top:10px"><div style="width:16%;height:10px;border-radius:6px;background:#7FBF9B"></div></div></div>
+</aside>
+<div class="main">
+<header class="top">
+<h1 class="h1">Traders: zones, what they sell, prices and stock</h1>
+<div style="display:flex;gap:16px;align-items:center"><span class="pill warn">DEMO DATA</span><span class="pill mute mono">S-05 &middot; v0.8</span></div>
+</header>
+<div style="flex:1;display:flex;min-height:0">
+<div style="width:480px;flex:none;padding:32px 28px;border-right:2px solid #2E3833;overflow:auto">
+<sc-if value="{{ hasZones }}" hint-placeholder-val="{{ true }}">
+<div class="lab">1. Choose a zone</div>
+<sc-for list="{{ zones }}" as="z" hint-placeholder-count="2">
+<div class="{{ z.cls }}" onClick="{{ z.pick }}" style="cursor:pointer"><span><b>{{ z.name }}</b><br><span class="sub">{{ z.where }}</span></span><span class="sub">{{ z.n }} traders</span></div>
+</sc-for>
+<div class="lab" style="margin-top:22px">2. Traders in {{ zoneName }}</div>
+<sc-for list="{{ traders }}" as="t" hint-placeholder-count="3">
+<div class="{{ t.cls }}" onClick="{{ t.pick }}" style="cursor:pointer"><span><b>{{ t.name }}</b><br><span class="sub">{{ t.zone }}</span></span><span class="sub">{{ t.n }} categories</span></div>
+</sc-for>
+<sc-if value="{{ hasAddable }}" hint-placeholder-val="{{ true }}">
+<div class="lab" style="margin-top:22px">Add a trader to {{ zoneName }}</div>
+<sc-for list="{{ addable }}" as="a" hint-placeholder-count="1">
+<div class="cc" onClick="{{ a.add }}" style="cursor:pointer"><span><b>+ {{ a.name }}</b><br><span class="sub">{{ a.role }}</span></span><span class="sub">Add here</span></div>
+</sc-for>
+<div class="sub">You then give its position inside the zone. Studio never moves a trader on its own.</div>
+</sc-if>
+<div style="margin-top:12px"><button class="btn" style="padding:12px 22px" disabled="{{ noRemove }}" onClick="{{ removeTr }}">Remove {{ trName }} from {{ zoneName }}</button></div>
+<div class="sub" style="margin-top:14px">Zones and trader positions come from your Expansion files. A trader type is one shared list: a change to what it sells applies in every zone where it stands.</div>
+<sc-if value="{{ isPrice }}" hint-placeholder-val="{{ false }}">
+<div class="lab" style="margin-top:26px">3. Categories to price</div>
+<sc-for list="{{ cats }}" as="c" hint-placeholder-count="5">
+<div class="{{ c.cls }}" onClick="{{ c.toggle }}" style="cursor:pointer"><span style="display:flex;align-items:center;gap:14px"><span class="{{ c.bx }}">{{ c.tick }}</span>{{ c.name }}</span><span class="sub">{{ c.count }} items</span></div>
+</sc-for>
+<div style="display:flex;gap:12px;margin-top:6px"><button class="btn" style="padding:12px 22px" onClick="{{ all }}">Select all</button><button class="btn" style="padding:12px 22px" onClick="{{ none }}">Clear</button></div>
+</sc-if>
+<div style="margin-top:26px"><button class="btn" style="padding:12px 22px" onClick="{{ showEmpty }}">Preview: a server with no zones yet</button></div>
+</sc-if>
+</div>
+<div style="flex:1;min-width:0;padding:28px 36px 24px;display:flex;flex-direction:column;gap:18px;min-height:0">
+<sc-if value="{{ noZones }}" hint-placeholder-val="{{ false }}">
+<div class="card" style="max-width:1100px">
+<div class="h2">No trader zones yet</div>
+<div style="font-size:24px;line-height:1.5">This is what you see on a new server, or when no trader mod is installed. A zone is a place on the map where traders stand. It has its own position, radius and stock.</div>
+<ol style="font-size:24px;line-height:1.7;margin:18px 0 24px;padding-left:30px"><li>Give the zone a name.</li><li>Enter its coordinates and radius. You supply these.</li><li>Place traders in it from the trader types your mods provide.</li></ol>
+<div style="display:flex;gap:16px"><button class="btn pri" disabled="true">Add a zone</button><button class="btn" onClick="{{ hideEmpty }}">Back to the demo zones</button></div>
+<div class="sub" style="margin-top:14px">The World zone covers the whole map and carries the default buy percentage. It has no stock, so it is not listed as a trading place.</div>
+</div>
+</sc-if>
+<sc-if value="{{ hasZones }}" hint-placeholder-val="{{ true }}">
+<div class="card" style="padding:18px 28px;display:flex;align-items:center;justify-content:space-between;gap:28px">
+<div><div class="lab">Zone</div><div style="font-size:28px;font-weight:700">{{ zoneName }}</div></div>
+<div><div class="lab">Position (x, y, z)</div><div class="mono" style="font-size:23px">{{ zonePos }}</div></div>
+<div><div class="lab">Radius</div><div class="mono" style="font-size:23px">{{ zoneRad }} m</div></div>
+<div><div class="lab">Buy price</div><div class="mono" style="font-size:23px">100%</div></div>
+<span class="pill info">Coordinates supplied by you</span>
+</div>
+<div style="display:flex;gap:14px;align-items:center">
+<button class="{{ tabSell }}" onClick="{{ goSell }}">What {{ trName }} sells and buys</button>
+<button class="{{ tabPrice }}" onClick="{{ goPrice }}">Prices</button>
+<button class="{{ tabStock }}" onClick="{{ goStock }}">Stock in {{ zoneName }}</button>
+</div>
+<sc-if value="{{ isSell }}" hint-placeholder-val="{{ true }}">
+<div class="sub" style="font-size:23px">Choose which categories {{ trName }} sells to players and buys from them. An item sits in one category; any trader can sell any category. Change a single item in the second table.</div>
+<div class="card" style="flex:1;padding:8px 8px 0;overflow:auto;min-height:0">
+<table>
+<tr><th>Category</th><th>Items</th><th>From</th><th>Sells to players</th><th>Buys from players</th></tr>
+<sc-for list="{{ catRows }}" as="c" hint-placeholder-count="6">
+<tr>
+<td style="font-size:24px;font-weight:600">{{ c.name }}</td><td>{{ c.count }}</td><td><span class="{{ c.pc }}">{{ c.src }}</span></td>
+<td><span class="{{ c.sBx }}" onClick="{{ c.sToggle }}" style="cursor:pointer">{{ c.sTick }}</span></td>
+<td><span class="{{ c.bBx }}" onClick="{{ c.bToggle }}" style="cursor:pointer">{{ c.bTick }}</span></td>
+</tr>
+</sc-for>
+</table>
+</div>
+<div class="card" style="padding:8px 8px 0;overflow:auto;max-height:330px">
+<div class="lab" style="padding:14px 16px 0">Single items from Demo Mod: Field Carbines</div>
+<table>
+<tr><th>Item</th><th>Category</th><th>Sold by {{ trName }}</th><th>Note</th></tr>
+<sc-for list="{{ itemRows }}" as="i" hint-placeholder-count="3">
+<tr><td class="mono">{{ i.name }}</td><td>Carbines</td><td><span class="{{ i.bx }}" onClick="{{ i.toggle }}" style="cursor:pointer">{{ i.tick }}</span></td><td class="sub">{{ i.note }}</td></tr>
+</sc-for>
+</table>
+</div>
+</sc-if>
+<sc-if value="{{ isPrice }}" hint-placeholder-val="{{ false }}">
+<div class="card" style="padding:20px 28px">
+<div class="lab">Pricing controls for the ticked categories</div>
+<div style="display:flex;gap:44px;align-items:center;flex-wrap:wrap">
+<div style="display:flex;align-items:center;gap:12px"><span style="font-size:23px;width:190px">Price adjustment</span><button class="btn" style="width:52px;padding:10px 0" onClick="{{ adjDec }}">&minus;</button><b class="mono" style="font-size:26px;min-width:90px;text-align:center">{{ adj }}%</b><button class="btn" style="width:52px;padding:10px 0" onClick="{{ adjInc }}">+</button></div>
+<div style="display:flex;align-items:center;gap:12px"><span style="font-size:23px">Global sell price</span><button class="btn" style="width:52px;padding:10px 0" onClick="{{ sellDec }}">&minus;</button><b class="mono" style="font-size:26px;min-width:90px;text-align:center">{{ sell }}%</b><button class="btn" style="width:52px;padding:10px 0" onClick="{{ sellInc }}">+</button></div>
+<button class="btn pri" style="padding:12px 22px" disabled="{{ noAsk }}" onClick="{{ askAll }}">{{ askText }}</button>
+</div>
+<div class="sub" style="margin-top:8px">Every item has a fixed price you can change below. The sell percentage is one global value for all traders. Stock is set per zone, on the Stock tab. Items marked Needs a baseline can be priced by asking for a suggestion.</div>
+</div>
+<div class="card" style="padding:16px 28px;display:flex;align-items:center;justify-content:space-between;gap:24px">
+<div><div class="lab">Approved baseline: Carbines</div><div style="font-size:23px">Prices run from 800 to 1,200. Higher-end carbines cost more, as in real life, but only as a loose guide.</div></div>
+<span class="pill ok">Approved &middot; locked</span>
+</div>
+<div class="card" style="flex:1;padding:8px 8px 0;overflow:auto;min-height:0">
+<table>
+<tr><th>Item</th><th>Category</th><th>Source</th><th>Matched to (loose)</th><th>Price</th><th>Sell %</th></tr>
+<sc-for list="{{ rows }}" as="r" hint-placeholder-count="7">
+<tr>
+<td class="mono">{{ r.name }}</td><td>{{ r.cat }}</td><td><span class="{{ r.pc }}">{{ r.src }}</span></td><td>{{ r.match }}</td>
+<td>
+<sc-if value="{{ r.priced }}" hint-placeholder-val="{{ true }}"><div style="display:flex;align-items:center;gap:8px"><button class="btn" style="width:44px;padding:6px 0" onClick="{{ r.dec }}">&minus;</button><b class="mono" style="min-width:76px;text-align:center;font-size:24px">{{ r.price }}</b><button class="btn" style="width:44px;padding:6px 0" onClick="{{ r.inc }}">+</button><sc-if value="{{ r.hasWhy }}" hint-placeholder-val="{{ false }}"><button class="btn" style="padding:6px 16px;font-size:20px" onClick="{{ r.why }}">Why?</button></sc-if></div></sc-if>
+<sc-if value="{{ r.unpriced }}" hint-placeholder-val="{{ false }}"><div style="display:flex;align-items:center;gap:12px"><span class="sub">Not priced yet</span><button class="btn" style="padding:6px 16px;font-size:20px" onClick="{{ r.ask }}">Suggest a price</button></div></sc-if>
+</td>
+<td>{{ r.sell }}</td>
+</tr>
+</sc-for>
+</table>
+</div>
+</sc-if>
+<sc-if value="{{ isStock }}" hint-placeholder-val="{{ false }}">
+<div class="card" style="padding:20px 28px;display:flex;align-items:center;justify-content:space-between;gap:28px">
+<div><div class="lab">Stock rule for {{ zoneName }}</div><div style="font-size:23px">Static stock never runs out. Managed stock has a count per item that falls as players buy.</div></div>
+<div style="display:flex;gap:12px"><button class="{{ zA }}" style="padding:12px 22px" onClick="{{ zStatic }}">Static</button><button class="{{ zB }}" style="padding:12px 22px" onClick="{{ zManaged }}">Managed</button></div>
+</div>
+<div class="sub" style="font-size:21px">Only items that have a price are listed here. An item with no price yet is not sold, so it has no stock.</div>
+<div class="card" style="flex:1;padding:8px 8px 0;overflow:auto;min-height:0">
+<table>
+<tr><th>Item</th><th>Category</th><th>Sold here by</th><th>Stock in {{ zoneName }}</th></tr>
+<sc-for list="{{ stockRows }}" as="r" hint-placeholder-count="6">
+<tr><td class="mono">{{ r.name }}</td><td>{{ r.cat }}</td><td>{{ r.by }}</td>
+<td>
+<sc-if value="{{ r.managed }}" hint-placeholder-val="{{ false }}"><div style="display:flex;align-items:center;gap:8px"><button class="btn" style="width:44px;padding:6px 0" onClick="{{ r.dec }}">&minus;</button><b class="mono" style="min-width:76px;text-align:center;font-size:24px">{{ r.count }}</b><button class="btn" style="width:44px;padding:6px 0" onClick="{{ r.inc }}">+</button></div></sc-if>
+<sc-if value="{{ r.unlimited }}" hint-placeholder-val="{{ true }}"><span class="sub">Never runs out</span></sc-if>
+</td></tr>
+</sc-for>
+</table>
+</div>
+</sc-if>
+<div style="display:flex;align-items:center;justify-content:space-between;gap:24px">
+<div style="font-size:23px">{{ footNote }}</div>
+<div style="display:flex;gap:16px"><sc-if value="{{ queued }}" hint-placeholder-val="{{ false }}"><a class="btn pri" href="Proposals.dc.html">Review in Proposals</a></sc-if><button class="btn pri" disabled="{{ qOff }}" onClick="{{ queue }}">{{ qText }}</button></div>
+</div>
+</sc-if>
+</div>
+<aside class="adv">
+<div style="font-size:26px;font-weight:700">Advisor</div>
+<div><div class="lab">{{ adv1l }}</div><div style="font-size:23px;line-height:1.45">{{ adv1 }}</div></div>
+<div><div class="lab">{{ adv2l }}</div><div style="font-size:23px;line-height:1.45">{{ adv2 }}</div></div>
+<div class="card" style="padding:24px;background:#161C19"><div class="lab">Sources</div><div style="font-size:22px;line-height:1.6">[SOURCE LINK: demo, checked date]<br>[SOURCE LINK: demo, checked date]</div></div>
+<div><div class="lab">Confidence</div><span class="pill warn">Medium</span><div class="sub" style="margin-top:10px">Weak matches are marked for you to check.</div></div>
+<div><div class="lab">Cost of this run</div><div style="font-size:23px">About &pound;0.40 of your &pound;20 monthly cap.</div></div>
+</aside>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":2560,"height":1440}}'>
+class Component extends DCLogic {
+ld() { try { return JSON.parse(localStorage.getItem('dzs_v02')) || {}; } catch (e) { return {}; } }
+sv(p) { try { localStorage.setItem('dzs_v02', JSON.stringify({ ...this.ld(), ...p })); } catch (e) {} }
+pend() { const d = this.ld(); return Math.max(0, 9 - (d.ab || 0)) + (d.plist || []).filter((p) => !p.done).length; }
+addProps(list) { const d = this.ld(); const ids = list.map((x) => x.id); const keep = (d.plist || []).filter((x) => !ids.includes(x.id)); this.sv({ plist: [...keep, ...list.map((x) => ({ ...x, status: 'Ready', done: false, fromList: true }))] }); }
+base() { return { main: { pist: true, hunt: true }, arm: { carb: true, rifle: true, smg: true }, med: { med: true } }; }
+constructor(props) {
+super(props);
+this.state = { mode: 'sell', zone: 'A', empty: false, zt: { A: ['main', 'arm', 'med'], B: ['main', 'med'] }, tr: 'arm', sold: this.base(), buys: this.base(), ex: {}, sel: {}, adj: 100, sell: 65, zst: { A: 'Static', B: 'Static' }, stk: {}, sug: {}, focus: null, ov: {}, queued: false };
+}
+renderVals() {
+const st = this.state;
+const TR = [['main', 'Main Trader', 'General store'], ['arm', 'Armourer', 'Weapons and ammo'], ['med', 'Medic', 'Medical supplies']];
+const CATS = [['carb', 'Carbines', 21, 'Vanilla + mod'], ['rifle', 'Rifles', 34, 'Vanilla'], ['smg', 'SMGs', 18, 'Vanilla'], ['hunt', 'Hunting rifles', 26, 'Vanilla'], ['pist', 'Pistols', 22, 'Vanilla'], ['med', 'Medical supplies', 17, 'Vanilla']];
+const ITEMS = [
+['a', 'carb', 'Demo_Vanilla_Carbine_A', 'Baseline', 'Compact 5.56 carbine', 1000],
+['b', 'carb', 'Demo_Vanilla_Carbine_B', 'Baseline', 'Budget 7.62 carbine', 800],
+['c', 'carb', 'Demo_Vanilla_Carbine_C', 'Baseline', 'Premium 5.56 carbine', 1200],
+['d', 'carb', 'Demo_Carbine_01', 'Proposed', 'Compact 5.56 carbine', 1150],
+['e', 'carb', 'Demo_Carbine_02', 'Proposed', 'Full-size 5.56 carbine', 1090],
+['f', 'carb', 'Demo_Carbine_03', 'Proposed', 'Budget 7.62 carbine', 760],
+['g', 'rifle', 'Demo_Rifle_01', 'Needs a baseline', 'Full-length rifle', null],
+['h', 'smg', 'Demo_SMG_01', 'Needs a baseline', 'Compact 9mm SMG', null],
+['i', 'hunt', 'Demo_Hunter_01', 'Needs a baseline', 'Bolt-action hunting rifle', null],
+['j', 'pist', 'Demo_Pistol_01', 'Needs a baseline', 'Service pistol', null],
+['k', 'med', 'Demo_Bandage', 'Baseline', 'Basic bandage', 40],
+['l', 'med', 'Demo_Saline', 'Baseline', 'Saline bag', 90]
+];
+const PFX = { carb: 'Carbine', rifle: 'Rifle', smg: 'SMG', hunt: 'Hunter', pist: 'Pistol', med: 'Medical' };
+const MATCH = { carb: 'Carbine, close match', rifle: 'Full-length rifle', smg: 'Compact SMG', hunt: 'Bolt-action rifle', pist: 'Service pistol', med: 'Medical item' };
+CATS.forEach((c) => { const have = ITEMS.filter((i) => i[1] === c[0]).length; for (let k = have + 1; k <= c[2]; k++) {
+const price = c[0] === 'carb' ? Math.round((760 + ((k * 37) % 440)) / 10) * 10 : (c[0] === 'med' ? 30 + ((k * 13) % 90) : null);
+ITEMS.push([c[0] + k, c[0], 'Demo_' + PFX[c[0]] + '_' + (k < 10 ? '0' : '') + k, c[0] === 'med' ? 'Baseline' : (c[0] === 'carb' ? 'Proposed' : 'Needs a baseline'), MATCH[c[0]], price]); } });
+const MODC = ['Demo_Carbine_01', 'Demo_Carbine_02', 'Demo_Carbine_03'];
+const nameOf = {}; CATS.forEach((c) => { nameOf[c[0]] = c[1]; });
+const ZONES = [['A', 'Demo Zone A', 'North market', [5117, 60, 7987], 300, ['main', 'arm', 'med']], ['B', 'Demo Zone B', 'Harbour', [10511, 2, 5723], 150, ['main', 'med']]];
+const zone = ZONES.find((z) => z[0] === st.zone);
+const members = st.zt[st.zone] || [];
+const inZone = TR.filter((t) => members.includes(t[0]));
+const trId = inZone.some((t) => t[0] === st.tr) ? st.tr : (inZone[0] ? inZone[0][0] : st.tr);
+const trName = TR.find((t) => t[0] === trId)[1];
+const B = this.base();
+const sold = st.sold[trId] || {}; const buys = st.buys[trId] || {};
+const isSell = st.mode === 'sell'; const isPrice = st.mode === 'price'; const isStock = st.mode === 'stock';
+const q = () => this.setState({ queued: false });
+const traders = inZone.map((t) => ({ name: t[1], zone: t[2], n: Object.keys(st.sold[t[0]] || {}).filter((k) => st.sold[t[0]][k]).length, cls: trId === t[0] ? 'cc on' : 'cc', pick: () => this.setState({ tr: t[0], queued: false }) }));
+const addable = TR.filter((t) => !members.includes(t[0])).map((t) => ({ name: t[1], role: t[2], add: () => this.setState({ zt: { ...st.zt, [st.zone]: [...members, t[0]] }, tr: t[0], queued: false }) }));
+const zones = ZONES.map((z) => ({ name: z[1], where: z[2] + ' · ' + z[4] + ' m radius', n: (st.zt[z[0]] || []).length, cls: st.zone === z[0] ? 'cc on' : 'cc', pick: () => this.setState({ zone: z[0], queued: false }) }));
+const flipMap = (field, k) => () => { const cur = { ...st[field] }; cur[trId] = { ...(cur[trId] || {}), [k]: !(cur[trId] || {})[k] }; this.setState({ [field]: cur, queued: false }); };
+const catRows = CATS.map((c) => ({ name: c[1], count: c[2], src: c[3], pc: c[3] === 'Vanilla' ? 'pill mute' : 'pill info',
+sBx: sold[c[0]] ? 'bx on' : 'bx', sTick: sold[c[0]] ? '✓' : '', sToggle: flipMap('sold', c[0]),
+bBx: buys[c[0]] ? 'bx on' : 'bx', bTick: buys[c[0]] ? '✓' : '', bToggle: flipMap('buys', c[0]) }));
+const itemRows = MODC.map((n) => { const key = trId + '-' + n; const ov = st.ex[key]; const on = ov === undefined ? !!sold.carb : ov;
+return { name: n, bx: on ? 'bx on' : 'bx', tick: on ? '✓' : '', note: ov === undefined ? (sold.carb ? 'Follows the Carbines category' : 'Carbines not sold here') : 'Single-item exception',
+toggle: () => this.setState({ ex: { ...st.ex, [key]: !on }, queued: false }) }; });
+// pricing mode
+const avail = CATS.filter((c) => sold[c[0]]);
+const isOn = (k) => st.sel[k] !== false;
+const cats = avail.map((c) => ({ name: c[1], count: c[2], cls: isOn(c[0]) ? 'cc on' : 'cc', bx: isOn(c[0]) ? 'bx on' : 'bx', tick: isOn(c[0]) ? '✓' : '', toggle: () => this.setState({ sel: { ...st.sel, [c[0]]: !isOn(c[0]) }, queued: false }) }));
+const RANGE = { rifle: [1400, 2200], smg: [1000, 1600], hunt: [900, 1700], pist: [400, 800] };
+const sugOf = (i) => { const r = RANGE[i[1]]; if (!r) return null; const k = parseInt(i[2].slice(-2), 10) || 1; return Math.round((r[0] + ((k * 53) % (r[1] - r[0]))) / 10) * 10; };
+const shown = ITEMS.filter((i) => isOn(i[1]) && sold[i[1]]);
+const rows = shown.map((i) => {
+const base = i[5];
+const sg = base === null && st.sug[i[0]] ? sugOf(i) : null;
+const cur = base === null ? (sg === null ? null : (st.ov[i[0]] !== undefined ? st.ov[i[0]] : sg)) : (st.ov[i[0]] !== undefined ? st.ov[i[0]] : Math.round(base * st.adj / 100 / 10) * 10);
+const bump = (d) => () => this.setState({ ov: { ...st.ov, [i[0]]: Math.max(0, cur + d) }, queued: false });
+const isSug = sg !== null;
+return { name: i[2], cat: nameOf[i[1]], src: isSug ? 'AI suggested' : i[3], pc: isSug ? 'pill info' : (i[3] === 'Baseline' ? 'pill ok' : (i[3] === 'Proposed' ? 'pill info' : 'pill warn')), match: i[4],
+priced: cur !== null, unpriced: cur === null, price: cur === null ? '' : cur.toLocaleString('en-GB'), dec: bump(-10), inc: bump(10),
+ask: () => this.setState({ sug: { ...st.sug, [i[0]]: true }, focus: i[0], queued: false }),
+hasWhy: isSug || i[3] === 'Proposed', why: () => this.setState({ focus: i[0] }),
+sell: cur === null ? '—' : st.sell + '%' };
+});
+const toAsk = shown.filter((i) => i[5] === null && !st.sug[i[0]] && RANGE[i[1]]);
+const askAll = () => { const m = { ...st.sug }; toAsk.forEach((i) => { m[i[0]] = true; }); this.setState({ sug: m, queued: false }); };
+const fi = ITEMS.find((i) => i[0] === st.focus);
+const fText = !fi ? '' : (fi[5] === null ? 'Nothing in ' + nameOf[fi[1]] + ' is approved yet, so there is no baseline to copy. Studio matched ' + fi[2] + ' to similar real-world weapons (' + fi[4].toLowerCase() + ') only to rank it, then placed it in the ' + (RANGE[fi[1]] ? RANGE[fi[1]][0] + ' to ' + RANGE[fi[1]][1] : '') + ' band for its class. Change it with the minus and plus buttons; nothing is written until you approve.' : 'Matched to the nearest approved ' + nameOf[fi[1]] + ' baseline by size, calibre and class, then moved a little for features it adds or lacks.');
+const setAll = (v) => () => { const s = {}; avail.forEach((c) => { s[c[0]] = v; }); this.setState({ sel: s, queued: false }); };
+// proposals for assignment changes
+const changes = [];
+TR.forEach((t) => { CATS.forEach((c) => {
+const a = !!(st.sold[t[0]] || {})[c[0]], a0 = !!(B[t[0]] || {})[c[0]];
+if (a !== a0) changes.push({ id: 'ts-' + t[0] + '-' + c[0], item: t[1] + ' · ' + c[1], change: (a ? 'Start selling ' : 'Stop selling ') + c[1], why: 'You changed what ' + t[1] + ' sells.', effect: a ? 'Players can buy ' + c[2] + ' items here.' : 'Players can no longer buy these items here.', file: 'Traders/' + t[1].replace(/ /g, '') + '.json', field: 'Categories', oldv: a0 ? 'sold' : 'not sold', newv: a ? 'sold' : 'not sold' });
+const b = !!(st.buys[t[0]] || {})[c[0]], b0 = !!(B[t[0]] || {})[c[0]];
+if (b !== b0) changes.push({ id: 'tb-' + t[0] + '-' + c[0], item: t[1] + ' · ' + c[1], change: (b ? 'Start buying ' : 'Stop buying ') + c[1], why: 'You changed what ' + t[1] + ' buys from players.', effect: b ? 'Players can sell these items here.' : 'Players can no longer sell these items here.', file: 'Traders/' + t[1].replace(/ /g, '') + '.json', field: 'BuyCategories', oldv: b0 ? 'buys' : 'does not buy', newv: b ? 'buys' : 'does not buy' });
+}); });
+Object.keys(st.ex).forEach((key) => { const tid = key.split('-')[0]; const nm = key.slice(tid.length + 1); const t = TR.find((x) => x[0] === tid); const def = !!(st.sold[tid] || {}).carb; if (st.ex[key] !== def) changes.push({ id: 'ti-' + key, item: nm, change: t[1] + ': ' + (st.ex[key] ? 'sell this item' : 'do not sell this item'), why: 'Single-item exception to the Carbines category.', effect: 'Only this item differs from its category.', file: 'Traders/' + t[1].replace(/ /g, '') + '.json', field: 'Items', oldv: def ? 'sold' : 'not sold', newv: st.ex[key] ? 'sold' : 'not sold' }); });
+const zoneSold = (cid) => inZone.filter((t) => (st.sold[t[0]] || {})[cid]).map((t) => t[1]);
+const managed = st.zst[st.zone] === 'Managed';
+const stockRows = ITEMS.filter((i) => i[5] !== null && zoneSold(i[1]).length).map((i) => { const k = st.zone + '-' + i[0]; const n = st.stk[k] !== undefined ? st.stk[k] : 20;
+const bump = (d) => () => this.setState({ stk: { ...st.stk, [k]: Math.max(0, n + d) }, queued: false });
+return { name: i[2], cat: nameOf[i[1]], by: zoneSold(i[1]).join(', '), managed, unlimited: !managed, count: n, dec: bump(-5), inc: bump(5) }; });
+const stockChanged = managed || Object.keys(st.stk).some((k) => k.startsWith(st.zone + '-'));
+const priceN = CATS.filter((c) => isOn(c[0]) && sold[c[0]]).length;
+const nChanges = isSell ? changes.length : (isPrice ? priceN : (stockChanged ? 1 : 0));
+const queue = () => {
+if (isSell) { this.addProps(changes.map((c) => ({ ...c, kind: 'Traders', conf: 'High', src: '[SOURCE LINK: demo]' }))); }
+else if (isStock) { this.addProps([{ id: 'tz-' + st.zone, kind: 'Traders', item: zone[1] + ' · stock', conf: 'Medium', change: 'Stock rule: ' + st.zst[st.zone] + (managed ? ', per-item counts set' : ''), why: 'You changed how stock works in this zone.', effect: managed ? 'Items in ' + zone[1] + ' run out as players buy them.' : 'Items in ' + zone[1] + ' never run out.', src: '[SOURCE LINK: demo]', file: 'traderzones/' + zone[1].replace(/ /g, '') + '.json', field: 'Stock', oldv: 'Static', newv: st.zst[st.zone] }]); }
+else { this.addProps(CATS.filter((c) => isOn(c[0]) && sold[c[0]]).map((c) => ({ id: 'tp-' + trId + '-' + c[0], kind: 'Pricing', item: trName + ' · ' + c[1] + ' prices', change: 'Prices at ' + st.adj + '%, global sell ' + st.sell + '%, stock is set per zone', conf: 'Medium', why: 'Matched to your approved baseline, then adjusted by ' + st.adj + '%.', effect: 'Changes prices of ' + c[2] + ' items at ' + trName + '.', src: '[SOURCE LINK: demo]', file: 'Market/' + c[1].replace(/ /g, '') + '.json', field: 'MaxPriceThreshold', oldv: 'current', newv: st.adj + '% of baseline' }))); }
+this.setState({ queued: true });
+};
+return {
+pend: this.pend(), traders, zones, trName, isSell, isPrice, isStock, hasZones: !st.empty, noZones: st.empty, zoneName: zone[1], zonePos: zone[3].join(', '), zoneRad: zone[4],
+addable, hasAddable: addable.length > 0, canRemove: inZone.length > 1, noRemove: inZone.length <= 1, removeTr: () => this.setState({ zt: { ...st.zt, [st.zone]: members.filter((m) => m !== trId) }, queued: false }),
+askAll, noAsk: toAsk.length === 0, askText: toAsk.length === 0 ? 'No unpriced items' : 'Suggest prices for ' + toAsk.length + ' unpriced items',
+showEmpty: () => this.setState({ empty: true }), hideEmpty: () => this.setState({ empty: false }),
+tabSell: isSell ? 'tab on' : 'tab', tabPrice: isPrice ? 'tab on' : 'tab', tabStock: isStock ? 'tab on' : 'tab',
+goSell: () => this.setState({ mode: 'sell', queued: false }), goPrice: () => this.setState({ mode: 'price', queued: false }), goStock: () => this.setState({ mode: 'stock', queued: false }),
+stockRows, zA: managed ? 'btn' : 'btn pri', zB: managed ? 'btn pri' : 'btn', zStatic: () => this.setState({ zst: { ...st.zst, [st.zone]: 'Static' }, queued: false }), zManaged: () => this.setState({ zst: { ...st.zst, [st.zone]: 'Managed' }, queued: false }),
+catRows, itemRows, cats, rows, all: setAll(true), none: setAll(false),
+adj: st.adj, sell: st.sell,
+adjDec: () => this.setState({ adj: Math.max(50, st.adj - 5), ov: {}, queued: false }), adjInc: () => this.setState({ adj: Math.min(200, st.adj + 5), ov: {}, queued: false }),
+sellDec: () => this.setState({ sell: Math.max(10, st.sell - 5), queued: false }), sellInc: () => this.setState({ sell: Math.min(100, st.sell + 5), queued: false }),
+queue, queued: st.queued, qOff: nChanges === 0 || st.queued,
+qText: st.queued ? 'Proposals created' : (nChanges === 0 ? (isSell ? 'Change an assignment to propose' : (isPrice ? 'Tick a category to propose' : 'Change the stock rule to propose')) : (isSell ? 'Create ' + nChanges + ' proposal' + (nChanges === 1 ? '' : 's') + ' for review' : (isPrice ? 'Create ' + nChanges + ' price proposal' + (nChanges === 1 ? '' : 's') + ' for review' : 'Create 1 stock proposal for review'))),
+footNote: isSell ? trName + ' sells ' + Object.keys(sold).filter((k) => sold[k]).length + ' categories, in every zone where it stands. Nothing is written until you approve.' : (isStock ? zone[1] + ' stock is ' + st.zst[st.zone].toLowerCase() + '. Stock belongs to the zone, not the trader.' : priceN + ' categories ticked, ' + rows.length + ' items shown. The Carbines baseline is copied to new mod items.'),
+adv1l: isSell ? 'How assignment works' : (isStock ? 'How stock works' : (fi && isPrice ? 'Why this price: ' + fi[2] : 'How these prices were set')), adv1: (isPrice && fi) ? fText : isStock ? 'Stock is kept per zone. The same trader type can stand in two zones and sell different amounts in each. Static stock never runs out; managed stock falls as players buy.' : isSell ? 'Each category is a list of items in your Expansion market files. A trader sells any categories you tick. Studio can add and adapt categories; you are not limited to the ones the mod ships.' : 'Each new item was matched to the nearest baseline item by size, calibre and class. It takes that item’s price, then moves up or down a little for features it adds or lacks.',
+adv2l: isSell ? 'Check before approving' : (isStock ? 'Unproven' : 'Research'), adv2: isStock ? 'How stock is written to the zone file is still being checked against your real Expansion files. Treat stock changes as advice, not a tested result.' : isSell ? 'An item sold by two traders keeps one price. Trader positions are your own coordinates and are never changed here.' : 'Real-world matches used to rank items only. No real prices are copied into the game.'
+};
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,57 @@
+# Dependencies and build output
+node_modules/
+dist/
+build/
+coverage/
+*.log
+
+# Secrets and logins - never commit
+.env
+.env.*
+steamcmd/
+**/steamcmd/**
+*credentials*
+*.vdf
+ssfn*
+
+# Studio local database (history is kept in Git commits; DB is rebuilt/local)
+*.sqlite
+*.sqlite3
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Mod and game binaries: the working copy tracks text config only
+*.pbo
+*.ebo
+*.bikey
+*.bisign
+*.dll
+*.exe
+*.so
+*.rpt
+*.mdmp
+*.ADM
+*.RPT
+
+# Server runtime data (players/world state), not configuration
+storage_*/
+**/storage_*/
+battleye/
+**/BattlEye/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+desktop.ini
+*.bak
+*.swp
+*.tmp
+*~
+*.orig
+.vscode/
+.idea/
+
+# Frozen golden-test inputs are other people's files; they come from the private fixtures repo and are never committed here.
+/packages/core/test/golden/inputs/server-copy/

@@ -1,0 +1,25 @@
+import { it, expect } from 'vitest';
+import { editState } from '../src/economy/ItemRow';
+let s = 20261211; const rnd = () => (s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32;
+const pick = <T,>(a: T[]) => a[Math.floor(rnd() * a.length)];
+const num = () => pick([0, 1, 5, 40, 998, 999, 1000, 1001, 1500, 2000, 99999, 2147483647, 2147483648]);
+const txt = (orig: number) => pick([String(orig), String(num()), ` ${num()} `, '0' + num(), '', '-1', '1.5', '1e3', 'abc', '٣', '+5', '0x10', '9'.repeat(40), String(num()) + '\n']);
+it('fuzz editState 200k cases seed 20261211', () => {
+  let validCount = 0, blockedByNew = 0;
+  for (let i = 0; i < 200000; i++) {
+    const r: any = { nominal: num(), min: num() };
+    const e: any = { nominal: txt(r.nominal), min: txt(r.min), minTouched: rnd() < .5, hint: null, pending: false };
+    const st = editState(r, e);
+    if (!st) { expect(e.nominal.trim() === String(r.nominal) && e.min.trim() === String(r.min)).toBe(true); continue; }
+    if (st.minOverLimit) blockedByNew++;
+    if (st.valid) {
+      validCount++;
+      const req: any = {};
+      if (st.nominalChanged) req.nominal = st.n;
+      if (st.nominalChanged || st.minChanged) req.min = st.m;
+      for (const v of Object.values(req)) { expect(Number.isInteger(v)).toBe(true); expect(v as number).toBeGreaterThanOrEqual(0); expect(v as number).toBeLessThanOrEqual(999); }
+      expect(Object.keys(req).length).toBeGreaterThan(0);
+    }
+  }
+  console.log('FUZZ valid', validCount, 'blockedByNewRule', blockedByNew);
+});

@@ -1,0 +1,13 @@
+{
+  "inputSha256": "36647ace8373aa1cf372ff34bbc295a59b9028c3e23bd7016a0a104ec8ed7ba7",
+  "classes": 25,
+  "warnings": [],
+  "topLevel": [
+    "CfgPatches",
+    "CfgWeapons",
+    "CfgMagazines",
+    "CfgAmmo",
+    "CfgVehicles"
+  ],
+  "canonicalSha256": "380efc16e183f90c51e7869df4bc7bd70a8bcc066a4727735703c5f9e69fd3e1"
+}

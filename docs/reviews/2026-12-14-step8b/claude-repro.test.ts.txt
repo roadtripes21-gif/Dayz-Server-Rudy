@@ -1,0 +1,55 @@
+import { describe, it, expect, afterEach } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { startService, type RunningService } from '../src/index';
+import { makeRepo, type TestRepo } from './helpers';
+const BUNDLE = 'server-copy/mods/DayZ-Expansion-Bundle';
+const T = `${BUNDLE}/traders`, M = `${BUNDLE}/Market`;
+async function call(port: number, method: string, path: string, body?: unknown) {
+  const r = await fetch(`http://127.0.0.1:${port}${path}`, { method, headers: body === undefined ? {} : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const text = await r.text(); return { status: r.status, body: text ? JSON.parse(text) : null };
+}
+const market = (name: string, items: [string, number, number][]) =>
+  `{\n    "m_Version": 12,\n    "DisplayName": "#STR_${name}",\n    "InitStockPercent": 75.0,\n    "Items": [\n` +
+  items.map(([c, lo, hi]) => `        {\n            "ClassName": "${c}",\n            "MaxPriceThreshold": ${hi},\n            "MinPriceThreshold": ${lo},\n            "SellPricePercent": -1.0,\n            "Variants": [],\n            "SpawnAttachments": [],\n            "SupportedAttachmentsClassNames": []\n        }`).join(',\n') + '\n    ],\n    "m_FileName": "' + name + '"\n}';
+const trader = (cats: string[], items: [string, number][]) =>
+  ['{', '    "m_Version": 13,', '    "DisplayName": "#STR_DEMO",', '    "Categories": ' + (cats.length ? `[\n${cats.map((c) => `        "${c}"`).join(',\n')}\n    ]` : '[]') + ',',
+    '    "Items": ' + (items.length ? `{\n${items.map(([k, m]) => `        "${k}": ${m}`).join(',\n')}\n    }` : '{}'), '}'].join('\n');
+let repos: TestRepo[] = []; let svcs: RunningService[] = []; const dirs: string[] = [];
+async function boot(files: Record<string, string>) {
+  const repo = makeRepo({ attributes: true, files }); repos.push(repo);
+  const dir = mkdtempSync(join(tmpdir(), 'rev-db-')); dirs.push(dir);
+  const svc = await startService({ repoRoot: repo.root, workDir: 'server-copy', dbPath: join(dir, 'p.sqlite'), port: 0 }); svcs.push(svc);
+  return { repo, post: (p: string, b?: unknown) => call(svc.port, 'POST', p, b), get: (p: string) => call(svc.port, 'GET', p), patch: (p: string, b?: unknown) => call(svc.port, 'PATCH', p, b) };
+}
+afterEach(async () => { for (const s of svcs) await s.close(); for (const r of repos) r.cleanup(); for (const d of dirs) rmSync(d, { recursive: true, force: true }); repos = []; svcs = []; dirs.length = 0; });
+const offer = (file: string, changes: unknown[]) => ({ kind: 'trader-offer', file: `${T}/${file}.json`, changes });
+
+describe('REVIEW scratch', () => {
+  it('R1 (Codex X-1): add item, then its Market entry disappears', async () => {
+    const rig = await boot({ [`${M}/Medical.json`]: market('Medical', [['bandage', 10, 10]]), [`${M}/Other.json`]: market('Other', [['rag', 1, 1]]), [`${T}/Boats.json`]: trader(['Other'], []) });
+    const a = await rig.post('/api/proposals', offer('Boats', [{ op: 'add-item', name: 'bandage', mode: 1 }]));
+    console.log('R1 create', a.status);
+    rig.repo.write(`${M}/Medical.json`, market('Medical', [['gauze', 10, 10]])); rig.repo.git('add', '-A'); rig.repo.git('commit', '-m', 'market change');
+    const list = (await rig.get('/api/proposals')).body.proposals; console.log('R1 status after market change:', list[0].status);
+    const ap = await rig.post(`/api/proposals/${a.body.id}/approve`, {}); console.log('R1 approve', ap.status);
+    const b = await rig.post('/api/batches', { proposalIds: [a.body.id] }); console.log('R1 apply', b.status);
+    console.log('R1 boats now:', JSON.stringify(new TextDecoder().decode(rig.repo.read(`${T}/Boats.json`))));
+  });
+  it('R2 (Codex X-2): PATCH a pending proposal then approve by id', async () => {
+    const rig = await boot({ [`${M}/Fishing.json`]: market('Fishing', [['carp', 1, 1]]), [`${T}/Fishing.json`]: trader(['Fishing'], [['carp', 1]]) });
+    const a = await rig.post('/api/proposals', offer('Fishing', [{ op: 'set-item-mode', name: 'carp', mode: 2 }]));
+    const p = await rig.patch(`/api/proposals/${a.body.id}`, { changes: [{ op: 'remove-item', name: 'carp' }] });
+    console.log('R2 patch', p.status, p.body?.summary ?? JSON.stringify(p.body).slice(0, 200));
+  });
+  it('R3 (Codex X-6): duplicate category names', async () => {
+    const rig = await boot({ [`${M}/Cars.json`]: market('Cars', [['x', 1, 1]]), [`${T}/Boats.json`]: trader(['Cars:1', 'Cars:2'], []) });
+    const a = await rig.post('/api/proposals', offer('Boats', [{ op: 'set-category-mode', name: 'Cars', mode: 3 }]));
+    console.log('R3 create', a.status, a.body?.summary ?? JSON.stringify(a.body).slice(0, 200));
+    const now = new TextDecoder().decode(rig.repo.read(`${T}/Boats.json`)); console.log(now.split('\n').slice(3, 8).join('|'));
+    const chk = await rig.post('/api/traders/offers/check', offer('Boats', [{ op: 'remove-category', name: 'Cars' }]));
+    console.log('R3 check remove', chk.status, JSON.stringify(chk.body).slice(0, 300));
+    const b = await rig.get('/api/traders'); console.log('R3 trader doc categories', JSON.stringify(b.body.traders?.[0]?.categories ?? b.body).slice(0, 300));
+  });
+});

@@ -1,0 +1,71 @@
+// R1: what Studio records when a run fails and cannot put everything back. "Fix this for me" works only from this record: it touches exactly these files,
+// and only while each is still in a state Studio left it in (the snapshot's bytes or the run's bytes, compared by Git object id). Anything else is
+// someone else's work and stops the fix. The record is kept by the service (its SQLite file) until the fix succeeds.
+import { randomUUID } from 'node:crypto';
+import { git } from './git';
+import { BatchError } from './errors';
+import { LEDGER_DIR } from './ledger';
+import { tagTarget, currentBranch } from './fixstate';
+
+export interface FailedFile {
+  path: string;
+  /** Git blob id of the file in the snapshot (the commit the run started from), or null when the snapshot has no such file. */
+  snapshotOid: string | null;
+  /** Git blob id of the bytes the run wrote, or null when the run deleted the file. */
+  runOid: string | null;
+}
+export interface FailureRecord {
+  /** X-16: this failure's own identity. Batch ids can be used again; this never is. The fix and the stored note are addressed by it. */
+  uid: string;
+  id: string; kind: 'batch' | 'rollback'; createdAt: string;
+  /** The failure message without terminal commands. */
+  plain: string;
+  /** The commit the run started from (the "before" snapshot). */
+  preHead: string;
+  /** The commit the run itself made and could not take back, or ''. */
+  made: string;
+  tags: { before: string; after: string };
+  /** X-16: what the two snapshot tags pointed at when the failure was recorded (null: no such tag). The fix deletes a tag only while it still points there. */
+  tagOids: { before: string | null; after: string | null };
+  /** X-21: the branch HEAD was on (full ref name, or '' when detached). The fix moves only this branch. */
+  branch: string;
+  ledgerRel: string;
+  /** Git blob id of the ledger record the run wrote, or null when none was written. */
+  ledgerOid: string | null;
+  files: FailedFile[];
+}
+
+const ZERO = /^0+$/;
+
+/** A rollback touches every managed file that differs between where it started and the chosen point. */
+export async function rollbackFiles(repoRoot: string, preHead: string, target: string, roots: string[]): Promise<FailedFile[]> {
+  const out = (await git(repoRoot, ['diff', '--raw', '--no-abbrev', '--no-renames', '-z', preHead, target, '--', ...roots])).stdout.toString('utf8').split('\0').filter(Boolean);
+  const files: FailedFile[] = [];
+  for (let i = 0; i + 1 < out.length; i += 2) {
+    const f = out[i]!.replace(/^:/, '').split(' '); // mode mode oldOid newOid status
+    files.push({ path: out[i + 1]!, snapshotOid: ZERO.test(f[2]!) ? null : f[2]!, runOid: ZERO.test(f[3]!) ? null : f[3]! });
+  }
+  return files;
+}
+
+export const FIX_TAIL = ' The "Fix this for me" button can check everything again and finish only what it can prove is Studio\'s; it refuses and names any file that is yours.';
+export const NO_FIX_TAIL = ' Studio could not make a note for the "Fix this for me" button, so the button is not available for this failure. Keep the snapshot and ask for help.';
+
+/**
+ * Called inside a run's failure handler: when the error is one the fix can answer, the run's record is attached to it. `build` may fail; then there is
+ * simply no button, and the message says so (FR6, X-60: the button is promised only when its record exists).
+ */
+export async function withRecovery(err: unknown, repoRoot: string, build: () => Promise<Omit<FailureRecord, 'plain' | 'createdAt' | 'uid' | 'tagOids' | 'branch'>>): Promise<unknown> {
+  if (!(err instanceof BatchError) || err.noFix || err.plain === undefined || (err.code !== 'restore-failed' && err.code !== 'git-failed')) return err;
+  try {
+    const b = await build();
+    // FR6 (X-54): every planned file is recorded, touched or not: a file that is not in a state Studio left is a conflict the fix reports, never a path it silently skips
+    err.recovery = { ...b, files: b.files, uid: randomUUID(), branch: await currentBranch(repoRoot),
+      tagOids: { before: await tagTarget(repoRoot, b.tags.before), after: await tagTarget(repoRoot, b.tags.after) }, plain: err.plain ?? err.message, createdAt: new Date().toISOString() };
+    // FR7 (X-74): the promise of the button is NOT added here: the record is only a record until the database has stored it. The service adds FIX_TAIL once it has, and NO_FIX_TAIL when it could not.
+  } catch {
+    err.message += NO_FIX_TAIL; err.plain = (err.plain ?? '') + NO_FIX_TAIL;
+  }
+  return err;
+}
+export const ledgerPathOf = (id: string) => `${LEDGER_DIR}/${id}.json`;

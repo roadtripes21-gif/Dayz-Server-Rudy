@@ -1,0 +1,57 @@
+{
+  "inputs": [
+    {
+      "file": "server-copy/mpmissions/empty.deerisle/cfglimitsdefinition.xml",
+      "bytes": 1659,
+      "sha256": "26629a5256803b95ed0af0440617facf365884853a0621ace09361bcb6e8fa72"
+    },
+    {
+      "file": "server-copy/mpmissions/empty.deerisle/cfglimitsdefinitionuser.xml",
+      "bytes": 674,
+      "sha256": "31dedc1c26a8a5eff536c15fb5b5f871b59152fdc2a887b850feadecb7c94988"
+    }
+  ],
+  "ok": true,
+  "issues": [],
+  "counts": {
+    "categories": 10,
+    "tags": 3,
+    "usages": 30,
+    "values": 10,
+    "userUsages": 2,
+    "userValues": 1
+  },
+  "categories": [
+    "tools",
+    "containers",
+    "clothes",
+    "lootdispatch",
+    "food",
+    "industrialfood",
+    "weapons",
+    "books",
+    "explosives",
+    "KMUCKeycard"
+  ],
+  "values": [
+    "Tier1",
+    "Tier2",
+    "Tier3",
+    "Tier4",
+    "Tier5",
+    "Tier6",
+    "Tier7",
+    "Tier8",
+    "Tier9",
+    "Unique"
+  ],
+  "userUsages": [
+    "TownVillage",
+    "TownVillageOfficeSchool"
+  ],
+  "userValues": [
+    "Tier1234"
+  ],
+  "usagesSha256": "36df8210a0033dbba97be4a2ed99987a3c037ff78f4b77d31fce7ee4ab2f21e3",
+  "tagsSha256": "b869592134baebb39ef0ff286076b1545b2a712c3f84edcc5d1b5f2b620e9f01"
+}

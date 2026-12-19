@@ -1,0 +1,142 @@
+// Types of the service API (see packages/service) and the real fetch-based client. Screens take a StudioApi so tests can fake it.
+export interface LedgerEntryRow { batch: string; path: string; item: string; field: string; oldValue: string; newValue: string; proposal: string; source: string; status: string }
+export interface BatchRecord { batch: string; createdAt: string; summary: string; files: { path: string; sha256Before: string; sha256After: string }[]; entries: unknown[]; tags: { before: string; after: string } }
+export interface RollbackRecord { id: string; createdAt: string; target: string; targetCommit: string; undone: string[]; tags: { before: string; after: string } }
+export interface HistoryData { batches: BatchRecord[]; rollbacks: RollbackRecord[]; entries: LedgerEntryRow[]; snapshots: { tag: string; commit: string }[] }
+export interface RestoreCheck { ok: boolean; files: number; mismatches: string[] }
+export interface VerifyResult { batch: string; ok: boolean; before: RestoreCheck; after: RestoreCheck }
+export interface RollbackPreview {
+  target: string; blocked: string | null; nothingToDo: boolean;
+  undone: { batch: string; summary: string; entryCount: number }[];
+  files: { path: string; change: 'added' | 'modified' | 'deleted' }[];
+  /** FR2 (X-5): identifies exactly this plan; sent back when the restore is confirmed. */
+  token: string;
+}
+export interface RollbackResult { id: string; commit: string; undoneBatches: string[]; tags: { before: string; after: string }; restoreVerified: boolean; stagingNote?: string }
+export interface MinInfo { nominalBefore: number; nominalAfter: number; minBefore: number; minComputed: number | null; minProposed: number; rule: string | null; overridden: boolean }
+export interface ProposalPreview {
+  fields: { path: string; item: string; field: string; before: number | string | null; after: number | string; overridden?: boolean }[];
+  bytes: { path: string; start: number; end: number; before: string; after: string; contextBefore: string; contextAfter: string }[];
+  notes: string[]; warnings: string[]; minInfo?: MinInfo;
+}
+export interface Proposal {
+  id: string; kind: string; status: 'pending' | 'approved' | 'rejected' | 'applied' | 'stale' | 'unconfirmed'; summary: string;
+  request: Record<string, unknown>; preview: ProposalPreview; requiresConfirmation: boolean; confirmed: boolean;
+  batch: string | null; conflictsWith: string[]; createdAt: string; updatedAt: string;
+}
+export interface BatchResult { batch: string; commit: string; tags: { before: string; after: string }; snapshotsVerified: boolean; stagingNote?: string }
+export interface TypesEntryRow {
+  name: string; nominal: number | null; min: number | null; locked: string | null; lockedReason: string | null;
+  category: string | null; blankCategory: boolean; extraCategories: string[];
+  tiers: string[]; usages: string[]; userTiers: string[]; userUsages: string[];
+}
+export interface TypesLimits {
+  path: string; userPath: string | null; ok: boolean;
+  categories?: string[]; usages?: string[]; tiers?: string[]; userUsages?: string[]; userTiers?: string[];
+}
+export interface NameWarning { entry: string; kind: 'category' | 'usage' | 'tier' | 'extra-category'; name: string; caseOf?: string; message: string }
+export interface TypesData {
+  path: string; ok: boolean; issues: string[]; limits: TypesLimits | null; warnings: string[]; nameWarnings: NameWarning[]; entries: TypesEntryRow[];
+}
+export interface TypesFile { path: string; kind: string; ok: boolean | null; issues: string[] }
+export interface MinPreview { name: string; nominalBefore: number; minBefore: number; nominalAfter: number; minComputed: number; rule: string }
+export interface AiSpend { spent: number; cap: number; currency: string }
+export interface MarketItemRow {
+  className: string; file: string; minPrice: number | null; maxPrice: number | null; itemSellPercent: number | null;
+  locked: string | null; typesMatch: boolean; exchange: boolean; variants: { following: number; own: number };
+}
+export interface MarketData { globalSellPercent: number | null; settingsOk: boolean | null; items: MarketItemRow[]; warnings: string[]; typesDuplicates: string[]; categoryFiles: string[] }
+export interface TraderEntryRow { raw: string; name: string; mode: number | null; locked: boolean; reason: string | null }
+export interface TraderFile { path: string; file: string; ok: boolean; issues: string[]; displayName: string | null; categories: TraderEntryRow[]; items: TraderEntryRow[] }
+export interface TraderZoneRow {
+  path: string; name: string | null; ok: boolean; issues: string[];
+  position: number[] | null; radius: number | null; buyPercent: number | null; sellPercent: number | null;
+}
+export interface TradersMapData { path: string; ok: boolean; issues: string[]; entries: { index: number; name: string; position: [number, number, number]; locked: string | null }[] }
+
+/** R1: a failed run Studio kept a record of, what "Fix this for me" would do, and what it did. */
+export interface FixOpen { id: string; uid: string; kind: 'batch' | 'rollback'; plain: string; createdAt: string }
+export interface FixPreview {
+  id: string; uid: string; kind: 'batch' | 'rollback'; snapshot: string; restore: string[]; remove: string[]; takesBackCommit: string | null;
+  conflicts: { path: string; why: string }[]; cleanup: string[]; willLeave: string[]; token: string;
+}
+export interface FixResult { id: string; uid: string; kind: 'batch' | 'rollback'; restored: string[]; removed: string[]; commitTakenBack: boolean; untracked: string[]; leftovers: string[]; staged: string[]; /** the files are back but Studio could not clear its own note: pressing the button again finishes it */ noteKept?: boolean }
+/** An error from the service. `fixId` is set when Studio kept a record of the failed run, so the "Fix this for me" button can be offered (R1). */
+export class ApiFailure extends Error {
+  fixId?: string;
+  /** FR2 (X-10): the failure text without terminal commands, sent with the fixId. */
+  plain?: string;
+  /** The service's error code (for example 'plan-changed'), when it sent one. */
+  code?: string;
+  constructor(message: string, fixId?: string, plain?: string, code?: string) { super(message); this.name = 'ApiFailure'; if (fixId) this.fixId = fixId; if (plain) this.plain = plain; if (code) this.code = code; }
+}
+
+export interface StudioApi {
+  getHistory(): Promise<HistoryData>;
+  getAiSpend(): Promise<AiSpend>;
+  getOpenProposalCount(): Promise<number>;
+  verifyBatch(batch: string): Promise<VerifyResult>;
+  previewRollback(target: string): Promise<RollbackPreview>;
+  /** FR2 (X-5): `token` is the one the restore's preview returned; the restore runs only if the plan is still that one. */
+  rollback(target: string, token: string): Promise<RollbackResult>;
+  listFailures(): Promise<FixOpen[]>;
+  previewFix(uid: string): Promise<FixPreview>;
+  fix(uid: string, token: string): Promise<FixResult>;
+  listProposals(): Promise<Proposal[]>;
+  approveProposal(id: string, confirm?: boolean): Promise<Proposal>;
+  rejectProposal(id: string): Promise<Proposal>;
+  changeProposal(id: string, changes: Record<string, unknown>): Promise<Proposal>;
+  createProposal(request: Record<string, unknown>): Promise<Proposal>;
+  applyBatch(proposalIds: string[]): Promise<BatchResult>;
+  listTypesFiles(): Promise<TypesFile[]>;
+  getTypes(file: string): Promise<TypesData>;
+  previewMin(file: string, name: string, nominal: number): Promise<MinPreview>;
+  getMarket(): Promise<MarketData>;
+  getTraders(): Promise<TraderFile[]>;
+  getZones(): Promise<TraderZoneRow[]>;
+  listTradersMaps(): Promise<string[]>;
+  getTradersMap(file: string): Promise<TradersMapData>;
+}
+
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  let r: Response;
+  try {
+    r = await fetch(path, { method, headers: body === undefined ? {} : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+  } catch {
+    throw new Error('Studio could not be reached. Is the Studio service running?');
+  }
+  const text = await r.text();
+  let json: any = null;
+  try { json = text ? JSON.parse(text) : null; } catch { /* not JSON */ }
+  if (!r.ok) throw new ApiFailure(json?.error?.message ?? `Studio answered with an error (${r.status}).`, typeof json?.error?.fixId === 'string' ? json.error.fixId : undefined, typeof json?.error?.plain === 'string' ? json.error.plain : undefined, typeof json?.error?.code === 'string' ? json.error.code : undefined);
+  return json as T;
+}
+
+export const httpApi: StudioApi = {
+  getHistory: () => call('GET', '/api/history'),
+  getAiSpend: () => call('GET', '/api/ai-spend'),
+  getOpenProposalCount: async () => {
+    const r = await call<{ proposals: { status: string }[] }>('GET', '/api/proposals');
+    return r.proposals.filter((p) => p.status === 'pending' || p.status === 'approved').length;
+  },
+  verifyBatch: (b) => call('GET', `/api/snapshots/verify?batch=${encodeURIComponent(b)}`),
+  previewRollback: (t) => call('POST', '/api/rollbacks/preview', { target: t }),
+  rollback: (t, token) => call('POST', '/api/rollbacks', { target: t, token }),
+  listFailures: async () => (await call<{ failures: FixOpen[] }>('GET', '/api/fixes/open')).failures,
+  previewFix: (uid) => call('POST', '/api/fixes/preview', { uid }),
+  fix: (uid, token) => call('POST', '/api/fixes', { uid, token }),
+  listProposals: async () => (await call<{ proposals: Proposal[] }>('GET', '/api/proposals')).proposals,
+  approveProposal: (id, confirm) => call('POST', `/api/proposals/${encodeURIComponent(id)}/approve`, confirm ? { confirm: true } : {}),
+  rejectProposal: (id) => call('POST', `/api/proposals/${encodeURIComponent(id)}/reject`, {}),
+  changeProposal: (id, changes) => call('PATCH', `/api/proposals/${encodeURIComponent(id)}`, changes),
+  createProposal: (request) => call('POST', '/api/proposals', request),
+  applyBatch: (proposalIds) => call('POST', '/api/batches', { proposalIds }),
+  listTypesFiles: async () => (await call<{ files: TypesFile[] }>('GET', '/api/workspace')).files.filter((f) => f.kind === 'types'),
+  getTypes: (file) => call('GET', `/api/types?file=${encodeURIComponent(file)}`),
+  previewMin: (file, name, nominal) => call('POST', '/api/types/min-preview', { file, name, nominal }),
+  getMarket: () => call('GET', '/api/market'),
+  getTraders: async () => (await call<{ traders: TraderFile[] }>('GET', '/api/traders')).traders,
+  getZones: async () => (await call<{ zones: TraderZoneRow[] }>('GET', '/api/zones')).zones,
+  listTradersMaps: async () => (await call<{ files: TypesFile[] }>('GET', '/api/workspace')).files.filter((f) => f.kind === 'traders-map').map((f) => f.path),
+  getTradersMap: (file) => call('GET', `/api/traders-map?file=${encodeURIComponent(file)}`),
+};

@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>S-07 Mod settings index</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;font-family:'Inter',system-ui,sans-serif;color:#E6ECE8;background:#0F1412}
+a{color:inherit;text-decoration:none}
+button{font-family:inherit}
+.app{width:2560px;height:1440px;display:flex;overflow:hidden;background:#0F1412}
+.nav{width:320px;flex:none;background:#0B100E;padding:36px 24px;display:flex;flex-direction:column;gap:8px}
+.item{display:flex;align-items:center;justify-content:space-between;padding:18px 20px;border-radius:12px;font-size:25px;color:#D5DDD8}
+.item.on{background:#2F6F4E;color:#fff;font-weight:600}
+.badge{background:#8A5A00;color:#fff;border-radius:999px;font-size:20px;font-weight:700;padding:2px 12px}
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.top{height:112px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 48px;background:#161C19;border-bottom:2px solid #2E3833}
+.h1{margin:0;font-size:42px;font-weight:700}
+.sub{font-size:22px;color:#9AA8A0}
+.pill{display:inline-block;padding:6px 16px;border-radius:999px;font-size:20px;font-weight:600;white-space:nowrap}
+.ok{background:#1D3A2B;color:#8FD1AB}.warn{background:#3A2F12;color:#E8C677}.bad{background:#3F1F1B;color:#F0A89B}.info{background:#1E2C42;color:#9DBBE8}.mute{background:#26302B;color:#C3CEC8}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;padding:14px 24px;border-radius:12px;font-size:22px;font-weight:600;border:2px solid #2F6F4E;color:#8FD1AB;background:#1B2320;white-space:nowrap;cursor:pointer}
+.btn.pri{background:#2F6F4E;color:#fff}
+.btn:disabled{background:#1D3A2B;border-color:#1D3A2B;color:#8FD1AB;cursor:default}
+.card{background:#1B2320;border:2px solid #2E3833;border-radius:16px;padding:32px}
+.mono{font-family:'IBM Plex Mono',monospace}
+.adv{width:640px;flex:none;background:#1A2A22;border-left:2px solid #2E3833;padding:34px;display:flex;flex-direction:column;gap:20px;overflow:hidden}
+.lab{font-size:19px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:#9AA8A0;margin-bottom:6px}
+table{width:100%;border-collapse:collapse;font-size:22px}
+th{text-align:left;font-size:19px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:#9AA8A0;padding:14px 16px;border-bottom:2px solid #2E3833;background:#161C19}
+td{padding:16px;border-bottom:1px solid #27302B;vertical-align:top}
+.rel{display:block;padding:10px 14px;border-radius:10px;background:#1E2C42;color:#9DBBE8;font-size:21px;line-height:1.35;margin-bottom:8px}
+.rel b{font-weight:700}
+.mc{display:block;background:#1B2320;border:2px solid #2E3833;border-radius:16px;padding:30px}
+.mc:hover{border-color:#2F6F4E}
+</style>
+</helmet>
+<div class="app">
+<aside class="nav">
+<div style="font-size:28px;font-weight:700;color:#fff;padding:8px 20px 4px">DayZ Server Studio</div>
+<div style="font-size:20px;color:#A9B8AF;padding:0 20px 28px">Deer Isle Hardcore PvE</div>
+<a class="item" href="Main.dc.html">Home</a>
+<a class="item" href="Mods.dc.html">Mods</a>
+<a class="item on" href="Settings.dc.html">Mod settings</a>
+<a class="item" href="Proposals.dc.html">Proposals <span class="badge">{{ pend }}</span></a>
+<a class="item" href="Economy.dc.html">Economy</a>
+<a class="item" href="Traders.dc.html">Traders</a>
+<a class="item" href="History.dc.html">History and backups</a>
+<div style="flex:1"></div>
+<div style="padding:20px;border-radius:12px;background:#18211D;color:#D5DDD8;font-size:21px;line-height:1.5">AI spend this month<br><b style="font-size:26px;color:#fff">£3.20 of £20.00</b>
+<div style="height:10px;border-radius:6px;background:#2E3C35;margin-top:10px"><div style="width:16%;height:10px;border-radius:6px;background:#7FBF9B"></div></div></div>
+</aside>
+<div class="main">
+<header class="top">
+<div><h1 class="h1">Mod settings</h1> <span class="sub" style="margin-left:12px">One mod at a time</span></div>
+<div style="display:flex;gap:16px;align-items:center"><span class="pill warn">DEMO DATA</span><span class="pill mute mono">S-07 · v0.5</span></div>
+</header>
+<div style="flex:1;display:flex;min-height:0">
+<div style="flex:1;min-width:0;padding:34px 48px;display:flex;flex-direction:column;gap:24px">
+<div class="card" style="padding:24px 30px;background:#1E2C42;border-color:#34496B"><div style="font-size:26px;font-weight:600;margin-bottom:6px">How this works</div><div style="font-size:22px;line-height:1.5">Each mod has its own page. Studio never merges mods onto one page. Where two mods have the same kind of setting, such as AI difficulty, both pages note the difference and link to each other.</div></div>
+<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:24px">
+<sc-for list="{{ mods }}" as="m" hint-placeholder-count="4">
+<a class="mc" href="{{ m.href }}">
+<div style="display:flex;justify-content:space-between;align-items:center"><div style="font-size:30px;font-weight:700">{{ m.name }}</div><span class="pill mute mono">{{ m.id }}</span></div>
+<div class="sub mono" style="margin-top:6px">{{ m.file }}</div>
+<div style="font-size:22px;margin-top:14px;line-height:1.5">{{ m.what }}</div>
+<div style="display:flex;gap:12px;margin-top:18px"><span class="pill ok">{{ m.count }} settings</span><span class="pill info">{{ m.links }} linked settings</span></div>
+</a>
+</sc-for>
+</div>
+</div>
+<aside class="adv">
+<div style="font-size:26px;font-weight:700">Across your mods</div>
+<div class="card" style="padding:22px"><div class="lab">Difference to check</div><div style="font-size:22px;line-height:1.5">Difficulty is 0.70 in Demo AI Mod A and 0.30 in Demo AI Mod B. Noted on both pages.</div></div>
+<div class="card" style="padding:22px"><div class="lab">What gets linked</div><div style="font-size:22px;line-height:1.5">Only settings of the same kind in different mods, such as two AI difficulty settings. Different kinds, such as AI skill and loot, stay separate.</div></div>
+<div class="sub">Demo data. Nothing is written until you approve a proposal.</div>
+</aside>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":2560,"height":1440}}'>
+class Component extends DCLogic {
+ld() { try { return JSON.parse(localStorage.getItem('dzs_v02')) || {}; } catch (e) { return {}; } }
+pend() { const d = this.ld(); return Math.max(0, 9 - (d.ab || 0)) + (d.plist || []).filter((p) => !p.done).length; }
+renderVals() {
+return { pend: this.pend(), mods: [
+{ id: 'S-08', name: 'Demo AI Mod A', file: 'AIConfig.json', what: 'AI difficulty, accuracy, reaction time, patrols.', count: 5, links: 2, href: 'ModAiA.dc.html' },
+{ id: 'S-09', name: 'Demo AI Mod B', file: 'AISettings.json', what: 'AI difficulty, group size, aggression, respawn.', count: 5, links: 2, href: 'ModAiB.dc.html' },
+{ id: 'S-10', name: 'Demo Loot Mod', file: 'loot_rules.json', what: 'Drop chances for AI and dropped gear.', count: 5, links: 0, href: 'ModLoot.dc.html' },
+{ id: 'S-11', name: 'Demo Loadouts Mod', file: 'Loadouts.json', what: 'What new players start with.', count: 5, links: 0, href: 'ModLoadouts.dc.html' }
+] };
+}
+}
+</script>
+</body>
+</html>

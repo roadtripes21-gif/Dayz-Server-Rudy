@@ -1,0 +1,65 @@
+{
+  "note": "The only places in packages/*/src that call a Node file-writing function (automatic check 1, step P2). A new call, or one more call, fails packages/service/test/automatic-checks.test.ts until it is added here WITH a reason, in the same commit, where a reviewer sees it. The scan sees the call, not its target path: the reason says what the target is.",
+  "packages/service/src/batch/batch.ts": {
+    "reason": "atomicWrite: creates the target's folder if it is missing (mkdir, recursive: it may have been removed with its last file by a git rm), writes the approved bytes of a batch to a temp file next to the target (.<name>.studio-tmp) and renames it over the target in the repo's working copy (server-copy/ by default), the approved batch path of D-026. FR1 (X-7): the temp file is created exclusively (flag wx): a file or folder that already has that name is never overwritten or deleted, and only a temp file this call created is removed when the write fails. The two rm calls: one removes that temp file (only when this call created it); the other removes the batch's own ledger file (studio/ledger/<id>.json) when a failed batch is undone, so History does not show it.",
+    "calls": {
+      "writeFile": 1,
+      "rename": 1,
+      "mkdir": 1,
+      "rm": 2,
+      "open(write)": 1
+    }
+  },
+  "packages/service/src/batch/rollback.ts": {
+    "reason": "undoFailedRollback: removes (1) the rollback's own ledger file (studio/ledger/<id>.json) when a rollback fails and is undone, so History does not show it; (2) FR3 (X-22): a file the rollback brought back that the starting commit does not have, and only while it still holds exactly the bytes the rollback wrote. Nothing else is removed (FR1: the other files of a failed rollback are put back with Git, one file at a time, only while they still hold what the rollback wrote).",
+    "calls": {
+      "rm": 2
+    }
+  },
+  "packages/service/src/batch/ledger.ts": {
+    "reason": "Append-only ledger: writes studio/ledger/<id>.json through a .tmp file and a rename, once per batch or rollback. Part of the approved batch path. FR1 (X-7): the .tmp file is created exclusively (flag wx): a file that already has that name is never overwritten or deleted, and the one rmSync removes only a .tmp file this call created when its write or rename fails.",
+    "calls": {
+      "mkdirSync": 1,
+      "writeFileSync": 1,
+      "renameSync": 1,
+      "rmSync": 1,
+      "open(write)": 1
+    }
+  },
+  "packages/service/src/batch/verify.ts": {
+    "reason": "verifySnapshotRestores: writes snapshot blobs into a folder made by mkdtemp under the system temp folder and deletes that folder afterwards. Temporary.",
+    "calls": {
+      "mkdtemp": 1,
+      "mkdir": 1,
+      "writeFile": 1,
+      "rm": 1
+    }
+  },
+  "packages/service/src/api/store.ts": {
+    "reason": "Creates the folder of Studio's own database file (studio/studio.sqlite by default) if it is missing. Does not write a file itself.",
+    "calls": {
+      "mkdirSync": 1
+    }
+  },
+  "packages/service/src/facts/store.ts": {
+    "reason": "Creates the folder of the facts database (studio/item-facts.sqlite) if it is missing. Does not write a file itself; npm run facts is the only thing meant to change that database.",
+    "calls": {
+      "mkdirSync": 1
+    }
+  },
+  "packages/service/src/batch/fix.ts": {
+    "reason": "R1 'Fix this for me' (authorised by Ed, DV-066/DV-067 PROPOSED): puts back files of ONE recorded failed run from the kept snapshot, in the repo's working copy only. writeBytes makes its own exclusive temp file (.<name>.studio-fix, flag wx) next to the target and renames it over the target, only while the target still holds the snapshot's or the failed run's bytes; mkdir recreates a missing folder inside the working copy; rm removes a file the failed run added (only while it still holds the run's bytes), Studio's own temp files (.studio-tmp, .studio-fix, only when they were listed in the preview the owner confirmed and are still the very file the preview saw: same bytes, file number, size and change time, FR1 X-9) and the failed run's ledger record (only when it is the very record Studio wrote, in the real studio/ledger folder). Every target is a path in the failure's own record, checked to be inside the managed folders and the working copy.",
+    "calls": {
+      "mkdir": 1,
+      "writeFile": 2,
+      "rm": 5,
+      "rename": 1
+    }
+  },
+  "packages/service/src/batch/commit.ts": {
+    "reason": "FR6: Studio's PRIVATE Git index file (.git/studio-index-<pid>-<random>, and its .lock) is deleted when the save or restore ends or fails, and a private index left by a killed run is swept once it is over 10 minutes old. Only files with that exact name prefix inside the Git folder; never the owner's own .git/index. PROPOSED for the owner's review (new write site).",
+    "calls": {
+      "rm": 3
+    }
+  }
+}

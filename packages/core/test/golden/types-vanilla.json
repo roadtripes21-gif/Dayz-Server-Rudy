@@ -1,0 +1,79 @@
+{
+  "input": {
+    "file": "server-copy/mpmissions/empty.deerisle/db/types.xml",
+    "bytes": 940559,
+    "sha256": "38182a0cdb635ebc54dee0e29aa64e6f620eb0d18e77a9a0c088e83f4e3b5c37"
+  },
+  "ok": true,
+  "issues": [],
+  "entries": 2083,
+  "locked": {
+    "duplicate-name": 2
+  },
+  "nominalZero": 879,
+  "categories": {
+    "(none)": 369,
+    "KMUCKeycard": 1,
+    "clothes": 695,
+    "containers": 91,
+    "explosives": 14,
+    "food": 93,
+    "industrialfood": 13,
+    "lootdispatch": 174,
+    "tools": 300,
+    "weapons": 333
+  },
+  "tiers": {
+    "Tier1": 206,
+    "Tier2": 322,
+    "Tier3": 427,
+    "Tier4": 402,
+    "Tier5": 317,
+    "Tier6": 198,
+    "Tier7": 148,
+    "Tier8": 134,
+    "Tier9": 151
+  },
+  "usages": {
+    "Coast": 150,
+    "ContaminatedArea": 2,
+    "Crypt": 3,
+    "Farm": 405,
+    "Firefighter": 71,
+    "Historical": 1,
+    "Hunting": 190,
+    "Industrial": 404,
+    "Lunapark": 22,
+    "Medic": 64,
+    "Military": 548,
+    "Office": 45,
+    "PlantsA": 1,
+    "PlantsB": 1,
+    "PlantsC": 1,
+    "Police": 161,
+    "Prison": 12,
+    "SMK": 1,
+    "School": 63,
+    "SeasonalEvent": 26,
+    "Special": 2,
+    "Staff": 1,
+    "TempleMjHandle": 1,
+    "TempleMjHead": 1,
+    "Town": 429,
+    "Underground": 5,
+    "Village": 487
+  },
+  "names": {
+    "first": [
+      "ACOGOptic",
+      "ACOGOptic_6x",
+      "AirborneMask"
+    ],
+    "last": [
+      "jmc_atv_STAG_Black",
+      "jmc_atv_STAG_Red",
+      "jmc_atv_STAG_White"
+    ]
+  },
+  "canonicalSha256": "0760baf7a31779011aedc03e2e070c78ec56c0ca09697d7a5d0faf575c4532f8"
+}

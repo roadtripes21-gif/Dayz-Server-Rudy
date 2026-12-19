@@ -1,0 +1,1656 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`C2 pinned results: 250 pending proposals with real conflicts > gives the same accept and reject decisions, conflict lists and statuses 1`] = `
+{
+  "applied": [
+    201,
+    "B-0001",
+    true,
+  ],
+  "conflictsDigest": "95427db604d8881e",
+  "decisionCodes": {
+    "200 approved": 240,
+    "409 conflict": 20,
+  },
+  "decisionsDigest": "7862e830742efc94",
+  "first": 20,
+  "history": [
+    1,
+    480,
+    "6ef11906274914cc",
+  ],
+  "list1Digest": "bbc723f605a00d93",
+  "list2Digest": "0bc919cab6e4e541",
+  "statusCounts": {
+    "applied": 240,
+    "rejected": 10,
+  },
+}
+`;
+
+exports[`C2 pinned results: batches, rollbacks across rollbacks, history, verify, effective values > gives the same history list, statuses, verify results, previews and effective values 1`] = `
+{
+  "afterB1": [
+    [
+      "P-0001",
+      "applied",
+      [],
+      false,
+      false,
+      "B-0001",
+    ],
+    [
+      "P-0002",
+      "applied",
+      [],
+      false,
+      false,
+      "B-0001",
+    ],
+    [
+      "P-0003",
+      "rejected",
+      [],
+      false,
+      false,
+      null,
+    ],
+    [
+      "P-0004",
+      "approved",
+      [],
+      false,
+      false,
+      null,
+    ],
+    [
+      "P-0005",
+      "pending",
+      [],
+      false,
+      false,
+      null,
+    ],
+    [
+      "P-0006",
+      "pending",
+      [],
+      false,
+      false,
+      null,
+    ],
+    [
+      "P-0007",
+      "approved",
+      [],
+      true,
+      true,
+      null,
+    ],
+    [
+      "P-0008",
+      "stale",
+      [],
+      false,
+      false,
+      null,
+    ],
+  ],
+  "applyNotApproved": [
+    409,
+    "not-approved",
+  ],
+  "applyRejected": [
+    409,
+    "not-approved",
+  ],
+  "approve": {
+    "missing": [
+      404,
+      "not-found",
+    ],
+    "p1": [
+      200,
+      "approved",
+    ],
+    "p1Clash": [
+      409,
+      "conflict",
+    ],
+    "p2": [
+      200,
+      "approved",
+    ],
+    "p3Clash": [
+      409,
+      "conflict",
+    ],
+    "p4": [
+      200,
+      "approved",
+    ],
+    "p7": [
+      200,
+      "approved",
+    ],
+    "p7NoConfirm": [
+      409,
+      "confirmation-needed",
+    ],
+    "rejectP3": [
+      200,
+      "rejected",
+    ],
+  },
+  "approveStale": [
+    409,
+    "stale-proposal",
+  ],
+  "b1": [
+    201,
+    "B-0001",
+    true,
+  ],
+  "b2": [
+    201,
+    "B-0002",
+  ],
+  "created": [
+    "P-0001",
+    "P-0002",
+    "P-0003",
+    "P-0004",
+    "P-0005",
+    "P-0006",
+    "P-0007",
+  ],
+  "effective": [
+    [
+      "ratio",
+      "MaxPriceThreshold",
+      "9000",
+    ],
+    [
+      "ratio",
+      "MinPriceThreshold",
+      "9000",
+    ],
+    [
+      "Test",
+      "BuyPricePercent",
+      null,
+    ],
+    [
+      "Big",
+      "min",
+      "60",
+    ],
+    [
+      "Big",
+      "nominal",
+      "120",
+    ],
+    [
+      "Ratio",
+      "min",
+      "20",
+    ],
+    [
+      "Ratio",
+      "nominal",
+      "30",
+    ],
+    [
+      "Same",
+      "min",
+      "15",
+    ],
+    [
+      "Same",
+      "nominal",
+      "25",
+    ],
+  ],
+  "history": {
+    "batches": [
+      {
+        "batch": "B-0001",
+        "createdAt": "2026-12-17T10:00:00.000Z",
+        "entries": [
+          {
+            "batch": "B-0001",
+            "field": "nominal",
+            "item": "Ratio",
+            "newValue": "30",
+            "oldValue": "15",
+            "path": "server-copy/mpmissions/empty.deerisle/db/types.xml",
+            "proposal": "P-0001",
+            "source": "manual",
+          },
+          {
+            "batch": "B-0001",
+            "field": "min",
+            "item": "Ratio",
+            "newValue": "20",
+            "oldValue": "10",
+            "path": "server-copy/mpmissions/empty.deerisle/db/types.xml",
+            "proposal": "P-0001",
+            "source": "arithmetic",
+          },
+          {
+            "batch": "B-0001",
+            "field": "nominal",
+            "item": "Big",
+            "newValue": "120",
+            "oldValue": "100",
+            "path": "server-copy/mpmissions/empty.deerisle/db/types.xml",
+            "proposal": "P-0002",
+            "source": "manual",
+          },
+          {
+            "batch": "B-0001",
+            "field": "min",
+            "item": "Big",
+            "newValue": "60",
+            "oldValue": "50",
+            "path": "server-copy/mpmissions/empty.deerisle/db/types.xml",
+            "proposal": "P-0002",
+            "source": "arithmetic",
+          },
+        ],
+        "files": [
+          {
+            "path": "server-copy/mpmissions/empty.deerisle/db/types.xml",
+            "sha256After": "7b6c541c5330ad6a2c993ffbf8022acda5d649acc8a43fa4d1544da535edde4b",
+            "sha256Before": "41a2ee00460d0a40b1677a31c3e578214eb7ae087aa103ce16d62637001b9a18",
+          },
+        ],
+        "summary": "first",
+        "tags": {
+          "after": "studio/B-0001-after",
+          "before": "studio/B-0001-before",
+        },
+      },
+      {
+        "batch": "B-0002",
+        "createdAt": "2026-12-17T10:00:00.000Z",
+        "entries": [
+          {
+            "batch": "B-0002",
+            "field": "MinPriceThreshold",
+            "item": "ratio",
+            "newValue": "9000",
+            "oldValue": "6020",
+            "path": "server-copy/mods/DayZ-Expansion-Bundle/Market/Test_Category.json",
+            "proposal": "P-0004",
+            "source": "manual",
+          },
+          {
+            "batch": "B-0002",
+            "field": "MaxPriceThreshold",
+            "item": "ratio",
+            "newValue": "9000",
+            "oldValue": "10030",
+            "path": "server-copy/mods/DayZ-Expansion-Bundle/Market/Test_Category.json",
+            "proposal": "P-0004",
+            "source": "manual",
+          },
+        ],
+        "files": [
+          {
+            "path": "server-copy/mods/DayZ-Expansion-Bundle/Market/Test_Category.json",
+            "sha256After": "b9785650a7fb1135b1fc705dc3f034a1f63ee0c2c4ddcd30aa343741805dadc1",
+            "sha256Before": "13f778d1f45480fc33da07953b720831d56109bfd4c2ebf474b664895ea94296",
+          },
+        ],
+        "summary": "second",
+        "tags": {
+          "after": "studio/B-0002-after",
+          "before": "studio/B-0002-before",
+        },
+      },
+      {
+        "batch": "B-0003",
+        "createdAt": "2026-12-17T10:00:00.000Z",
+        "entries": [
+          {
+            "batch": "B-0003",
+            "field": "nominal",
+            "item": "Ratio",
+            "newValue": "50",
+            "oldValue": "30",
+            "path": "server-copy/mpmissions/empty.deerisle/db/types.xml",
+            "proposal": "P-0009",
+            "source": "manual",
+          },
+          {
+            "batch": "B-0003",
+            "field": "min",
+            "item": "Ratio",
+            "newValue": "34",
+            "oldValue": "20",
+            "path": "server-copy/mpmissions/empty.deerisle/db/types.xml",
+            "proposal": "P-0009",
+            "source": "arithmetic",
+          },
+        ],
+        "files": [
+          {
+            "path": "server-copy/mpmissions/empty.deerisle/db/types.xml",
+            "sha256After": "ec601cf5d27e2431766ac668cc3fb55352faaaff01439e141d4e4ae1958ab6fd",
+            "sha256Before": "7b6c541c5330ad6a2c993ffbf8022acda5d649acc8a43fa4d1544da535edde4b",
+          },
+        ],
+        "summary": "third",
+        "tags": {
+          "after": "studio/B-0003-after",
+          "before": "studio/B-0003-before",
+        },
+      },
+      {
+        "batch": "B-0004",
+        "createdAt": "2026-12-17T10:00:00.000Z",
+        "entries": [
+          {
+            "batch": "B-0004",
+            "field": "nominal",
+            "item": "Same",
+            "newValue": "25",
+            "oldValue": "20",
+            "path": "server-copy/mpmissions/empty.deerisle/db/types.xml",
+            "proposal": "P-0010",
+            "source": "manual",
+          },
+          {
+            "batch": "B-0004",
+            "field": "min",
+            "item": "Same",
+            "newValue": "15",
+            "oldValue": "12",
+            "path": "server-copy/mpmissions/empty.deerisle/db/types.xml",
+            "proposal": "P-0010",
+            "source": "arithmetic",
+          },
+        ],
+        "files": [
+          {
+            "path": "server-copy/mpmissions/empty.deerisle/db/types.xml",
+            "sha256After": "0f06f3624e46429826c968392e9a7e51e250766b3100b43e251b92e0f74a71b2",
+            "sha256Before": "7b6c541c5330ad6a2c993ffbf8022acda5d649acc8a43fa4d1544da535edde4b",
+          },
+        ],
+        "summary": "fourth",
+        "tags": {
+          "after": "studio/B-0004-after",
+          "before": "studio/B-0004-before",
+        },
+      },
+      {
+        "batch": "B-0005",
+        "createdAt": "2026-12-17T10:00:00.000Z",
+        "entries": [
+          {
+            "batch": "B-0005",
+            "field": "nominal",
+            "item": "Big",
+            "newValue": "80",
+            "oldValue": "120",
+            "path": "server-copy/mpmissions/empty.deerisle/db/types.xml",
+            "proposal": "P-0011",
+            "source": "manual",
+          },
+          {
+            "batch": "B-0005",
+            "field": "min",
+            "item": "Big",
+            "newValue": "40",
+            "oldValue": "60",
+            "path": "server-copy/mpmissions/empty.deerisle/db/types.xml",
+            "proposal": "P-0011",
+            "source": "arithmetic",
+          },
+        ],
+        "files": [
+          {
+            "path": "server-copy/mpmissions/empty.deerisle/db/types.xml",
+            "sha256After": "d704090b7af1fdaaab2a921ce3a42b2a6bf5ebbfe0bc4e3d503814a3f5786fca",
+            "sha256Before": "7b6c541c5330ad6a2c993ffbf8022acda5d649acc8a43fa4d1544da535edde4b",
+          },
+        ],
+        "summary": "fifth",
+        "tags": {
+          "after": "studio/B-0005-after",
+          "before": "studio/B-0005-before",
+        },
+      },
+      {
+        "batch": "B-0006",
+        "createdAt": "2026-12-17T10:00:00.000Z",
+        "entries": [
+          {
+            "batch": "B-0006",
+            "field": "BuyPricePercent",
+            "item": "Test",
+            "newValue": "90",
+            "oldValue": "100",
+            "path": "server-copy/mods/DayZ-Expansion-Bundle/traderzones/Test.json",
+            "proposal": "P-0012",
+            "source": "manual",
+          },
+        ],
+        "files": [
+          {
+            "path": "server-copy/mods/DayZ-Expansion-Bundle/traderzones/Test.json",
+            "sha256After": "b77c33b9a91475d75f0957307d900bd9b20eb817d7450fa90333d53785969a91",
+            "sha256Before": "c2f61f08d919b0f5a9464bc2254247b8c6c26b0c67a57fc8ea56c7b5109f86c9",
+          },
+        ],
+        "summary": "sixth",
+        "tags": {
+          "after": "studio/B-0006-after",
+          "before": "studio/B-0006-before",
+        },
+      },
+    ],
+    "entries": [
+      [
+        "B-0001",
+        "server-copy/mpmissions/empty.deerisle/db/types.xml",
+        "Ratio",
+        "nominal",
+        "15",
+        "30",
+        "P-0001",
+        "manual",
+        "in effect",
+      ],
+      [
+        "B-0001",
+        "server-copy/mpmissions/empty.deerisle/db/types.xml",
+        "Ratio",
+        "min",
+        "10",
+        "20",
+        "P-0001",
+        "arithmetic",
+        "in effect",
+      ],
+      [
+        "B-0001",
+        "server-copy/mpmissions/empty.deerisle/db/types.xml",
+        "Big",
+        "nominal",
+        "100",
+        "120",
+        "P-0002",
+        "manual",
+        "in effect",
+      ],
+      [
+        "B-0001",
+        "server-copy/mpmissions/empty.deerisle/db/types.xml",
+        "Big",
+        "min",
+        "50",
+        "60",
+        "P-0002",
+        "arithmetic",
+        "in effect",
+      ],
+      [
+        "B-0002",
+        "server-copy/mods/DayZ-Expansion-Bundle/Market/Test_Category.json",
+        "ratio",
+        "MinPriceThreshold",
+        "6020",
+        "9000",
+        "P-0004",
+        "manual",
+        "in effect",
+      ],
+      [
+        "B-0002",
+        "server-copy/mods/DayZ-Expansion-Bundle/Market/Test_Category.json",
+        "ratio",
+        "MaxPriceThreshold",
+        "10030",
+        "9000",
+        "P-0004",
+        "manual",
+        "in effect",
+      ],
+      [
+        "B-0003",
+        "server-copy/mpmissions/empty.deerisle/db/types.xml",
+        "Ratio",
+        "nominal",
+        "30",
+        "50",
+        "P-0009",
+        "manual",
+        "rolled back",
+      ],
+      [
+        "B-0003",
+        "server-copy/mpmissions/empty.deerisle/db/types.xml",
+        "Ratio",
+        "min",
+        "20",
+        "34",
+        "P-0009",
+        "arithmetic",
+        "rolled back",
+      ],
+      [
+        "B-0004",
+        "server-copy/mpmissions/empty.deerisle/db/types.xml",
+        "Same",
+        "nominal",
+        "20",
+        "25",
+        "P-0010",
+        "manual",
+        "in effect",
+      ],
+      [
+        "B-0004",
+        "server-copy/mpmissions/empty.deerisle/db/types.xml",
+        "Same",
+        "min",
+        "12",
+        "15",
+        "P-0010",
+        "arithmetic",
+        "in effect",
+      ],
+      [
+        "B-0005",
+        "server-copy/mpmissions/empty.deerisle/db/types.xml",
+        "Big",
+        "nominal",
+        "120",
+        "80",
+        "P-0011",
+        "manual",
+        "rolled back",
+      ],
+      [
+        "B-0005",
+        "server-copy/mpmissions/empty.deerisle/db/types.xml",
+        "Big",
+        "min",
+        "60",
+        "40",
+        "P-0011",
+        "arithmetic",
+        "rolled back",
+      ],
+      [
+        "B-0006",
+        "server-copy/mods/DayZ-Expansion-Bundle/traderzones/Test.json",
+        "Test",
+        "BuyPricePercent",
+        "100",
+        "90",
+        "P-0012",
+        "manual",
+        "rolled back",
+      ],
+    ],
+    "rollbacks": [
+      {
+        "createdAt": "2026-12-17T10:00:00.000Z",
+        "id": "R-0001",
+        "tags": {
+          "after": "studio/R-0001-after",
+          "before": "studio/R-0001-before",
+        },
+        "target": "studio/B-0002-after",
+        "targetCommit": 2,
+        "undone": [
+          "B-0003",
+        ],
+      },
+      {
+        "createdAt": "2026-12-17T10:00:00.000Z",
+        "id": "R-0002",
+        "tags": {
+          "after": "studio/R-0002-after",
+          "before": "studio/R-0002-before",
+        },
+        "target": "studio/B-0001-after",
+        "targetCommit": 1,
+        "undone": [
+          "B-0002",
+          "B-0004",
+        ],
+      },
+      {
+        "createdAt": "2026-12-17T10:00:00.000Z",
+        "id": "R-0003",
+        "tags": {
+          "after": "studio/R-0003-after",
+          "before": "studio/R-0003-before",
+        },
+        "target": "studio/B-0004-after",
+        "targetCommit": 5,
+        "undone": [
+          "B-0005",
+          "B-0006",
+        ],
+      },
+    ],
+    "snapshots": [
+      [
+        "studio/B-0001-after",
+        1,
+      ],
+      [
+        "studio/B-0001-before",
+        0,
+      ],
+      [
+        "studio/B-0002-after",
+        2,
+      ],
+      [
+        "studio/B-0002-before",
+        1,
+      ],
+      [
+        "studio/B-0003-after",
+        3,
+      ],
+      [
+        "studio/B-0003-before",
+        2,
+      ],
+      [
+        "studio/B-0004-after",
+        5,
+      ],
+      [
+        "studio/B-0004-before",
+        4,
+      ],
+      [
+        "studio/B-0005-after",
+        7,
+      ],
+      [
+        "studio/B-0005-before",
+        6,
+      ],
+      [
+        "studio/B-0006-after",
+        8,
+      ],
+      [
+        "studio/B-0006-before",
+        7,
+      ],
+      [
+        "studio/R-0001-after",
+        4,
+      ],
+      [
+        "studio/R-0001-before",
+        3,
+      ],
+      [
+        "studio/R-0002-after",
+        6,
+      ],
+      [
+        "studio/R-0002-before",
+        5,
+      ],
+      [
+        "studio/R-0003-after",
+        9,
+      ],
+      [
+        "studio/R-0003-before",
+        8,
+      ],
+    ],
+  },
+  "inEffect": [
+    "B-0001",
+    "B-0002",
+    "B-0004",
+  ],
+  "listAfterApprove": [
+    [
+      "P-0001",
+      "approved",
+      [],
+      false,
+      false,
+      null,
+    ],
+    [
+      "P-0002",
+      "approved",
+      [],
+      false,
+      false,
+      null,
+    ],
+    [
+      "P-0003",
+      "rejected",
+      [],
+      false,
+      false,
+      null,
+    ],
+    [
+      "P-0004",
+      "approved",
+      [],
+      false,
+      false,
+      null,
+    ],
+    [
+      "P-0005",
+      "pending",
+      [],
+      false,
+      false,
+      null,
+    ],
+    [
+      "P-0006",
+      "pending",
+      [],
+      false,
+      false,
+      null,
+    ],
+    [
+      "P-0007",
+      "approved",
+      [],
+      true,
+      true,
+      null,
+    ],
+    [
+      "P-0008",
+      "pending",
+      [],
+      false,
+      false,
+      null,
+    ],
+  ],
+  "listAtEnd": [
+    [
+      "P-0001",
+      "applied",
+      [],
+      false,
+      false,
+      "B-0001",
+    ],
+    [
+      "P-0002",
+      "applied",
+      [],
+      false,
+      false,
+      "B-0001",
+    ],
+    [
+      "P-0003",
+      "rejected",
+      [],
+      false,
+      false,
+      null,
+    ],
+    [
+      "P-0004",
+      "applied",
+      [],
+      false,
+      false,
+      "B-0002",
+    ],
+    [
+      "P-0005",
+      "pending",
+      [],
+      false,
+      false,
+      null,
+    ],
+    [
+      "P-0006",
+      "pending",
+      [],
+      false,
+      false,
+      null,
+    ],
+    [
+      "P-0007",
+      "stale",
+      [],
+      true,
+      true,
+      null,
+    ],
+    [
+      "P-0008",
+      "stale",
+      [],
+      false,
+      false,
+      null,
+    ],
+    [
+      "P-0009",
+      "applied",
+      [],
+      false,
+      false,
+      "B-0003",
+    ],
+    [
+      "P-0010",
+      "applied",
+      [],
+      false,
+      false,
+      "B-0004",
+    ],
+    [
+      "P-0011",
+      "applied",
+      [],
+      false,
+      false,
+      "B-0005",
+    ],
+    [
+      "P-0012",
+      "applied",
+      [],
+      false,
+      false,
+      "B-0006",
+    ],
+  ],
+  "listAtStart": [
+    [
+      "P-0001",
+      "pending",
+      [
+        "P-0003",
+      ],
+      false,
+      false,
+      null,
+    ],
+    [
+      "P-0002",
+      "pending",
+      [],
+      false,
+      false,
+      null,
+    ],
+    [
+      "P-0003",
+      "pending",
+      [
+        "P-0001",
+      ],
+      false,
+      false,
+      null,
+    ],
+    [
+      "P-0004",
+      "pending",
+      [],
+      false,
+      false,
+      null,
+    ],
+    [
+      "P-0005",
+      "pending",
+      [],
+      false,
+      false,
+      null,
+    ],
+    [
+      "P-0006",
+      "pending",
+      [],
+      false,
+      false,
+      null,
+    ],
+    [
+      "P-0007",
+      "pending",
+      [],
+      true,
+      false,
+      null,
+    ],
+  ],
+  "previews": [
+    [
+      "studio/B-0001-after",
+      {
+        "blocked": null,
+        "files": [
+          {
+            "change": "modified",
+            "path": "server-copy/mods/DayZ-Expansion-Bundle/Market/Test_Category.json",
+          },
+          {
+            "change": "modified",
+            "path": "server-copy/mpmissions/empty.deerisle/db/types.xml",
+          },
+        ],
+        "nothingToDo": false,
+        "target": "studio/B-0001-after",
+        "undone": [
+          {
+            "batch": "B-0002",
+            "entryCount": 2,
+            "summary": "second",
+          },
+          {
+            "batch": "B-0004",
+            "entryCount": 2,
+            "summary": "fourth",
+          },
+        ],
+      },
+    ],
+    [
+      "studio/B-0001-before",
+      {
+        "blocked": null,
+        "files": [
+          {
+            "change": "modified",
+            "path": "server-copy/mods/DayZ-Expansion-Bundle/Market/Test_Category.json",
+          },
+          {
+            "change": "modified",
+            "path": "server-copy/mpmissions/empty.deerisle/db/types.xml",
+          },
+        ],
+        "nothingToDo": false,
+        "target": "studio/B-0001-before",
+        "undone": [
+          {
+            "batch": "B-0001",
+            "entryCount": 4,
+            "summary": "first",
+          },
+          {
+            "batch": "B-0002",
+            "entryCount": 2,
+            "summary": "second",
+          },
+          {
+            "batch": "B-0004",
+            "entryCount": 2,
+            "summary": "fourth",
+          },
+        ],
+      },
+    ],
+    [
+      "studio/B-0002-after",
+      {
+        "blocked": null,
+        "files": [
+          {
+            "change": "modified",
+            "path": "server-copy/mpmissions/empty.deerisle/db/types.xml",
+          },
+        ],
+        "nothingToDo": false,
+        "target": "studio/B-0002-after",
+        "undone": [
+          {
+            "batch": "B-0004",
+            "entryCount": 2,
+            "summary": "fourth",
+          },
+        ],
+      },
+    ],
+    [
+      "studio/B-0002-before",
+      {
+        "blocked": null,
+        "files": [
+          {
+            "change": "modified",
+            "path": "server-copy/mods/DayZ-Expansion-Bundle/Market/Test_Category.json",
+          },
+          {
+            "change": "modified",
+            "path": "server-copy/mpmissions/empty.deerisle/db/types.xml",
+          },
+        ],
+        "nothingToDo": false,
+        "target": "studio/B-0002-before",
+        "undone": [
+          {
+            "batch": "B-0002",
+            "entryCount": 2,
+            "summary": "second",
+          },
+          {
+            "batch": "B-0004",
+            "entryCount": 2,
+            "summary": "fourth",
+          },
+        ],
+      },
+    ],
+    [
+      "studio/B-0003-after",
+      {
+        "blocked": null,
+        "files": [
+          {
+            "change": "modified",
+            "path": "server-copy/mpmissions/empty.deerisle/db/types.xml",
+          },
+        ],
+        "nothingToDo": false,
+        "target": "studio/B-0003-after",
+        "undone": [
+          {
+            "batch": "B-0004",
+            "entryCount": 2,
+            "summary": "fourth",
+          },
+        ],
+      },
+    ],
+    [
+      "studio/B-0003-before",
+      {
+        "blocked": null,
+        "files": [
+          {
+            "change": "modified",
+            "path": "server-copy/mpmissions/empty.deerisle/db/types.xml",
+          },
+        ],
+        "nothingToDo": false,
+        "target": "studio/B-0003-before",
+        "undone": [
+          {
+            "batch": "B-0004",
+            "entryCount": 2,
+            "summary": "fourth",
+          },
+        ],
+      },
+    ],
+    [
+      "studio/B-0004-after",
+      {
+        "blocked": null,
+        "files": [],
+        "nothingToDo": true,
+        "target": "studio/B-0004-after",
+        "undone": [],
+      },
+    ],
+    [
+      "studio/B-0004-before",
+      {
+        "blocked": null,
+        "files": [
+          {
+            "change": "modified",
+            "path": "server-copy/mpmissions/empty.deerisle/db/types.xml",
+          },
+        ],
+        "nothingToDo": false,
+        "target": "studio/B-0004-before",
+        "undone": [
+          {
+            "batch": "B-0004",
+            "entryCount": 2,
+            "summary": "fourth",
+          },
+        ],
+      },
+    ],
+    [
+      "studio/B-0005-after",
+      {
+        "blocked": null,
+        "files": [
+          {
+            "change": "modified",
+            "path": "server-copy/mods/DayZ-Expansion-Bundle/Market/Test_Category.json",
+          },
+          {
+            "change": "modified",
+            "path": "server-copy/mpmissions/empty.deerisle/db/types.xml",
+          },
+        ],
+        "nothingToDo": false,
+        "target": "studio/B-0005-after",
+        "undone": [
+          {
+            "batch": "B-0002",
+            "entryCount": 2,
+            "summary": "second",
+          },
+          {
+            "batch": "B-0004",
+            "entryCount": 2,
+            "summary": "fourth",
+          },
+        ],
+      },
+    ],
+    [
+      "studio/B-0005-before",
+      {
+        "blocked": null,
+        "files": [
+          {
+            "change": "modified",
+            "path": "server-copy/mods/DayZ-Expansion-Bundle/Market/Test_Category.json",
+          },
+          {
+            "change": "modified",
+            "path": "server-copy/mpmissions/empty.deerisle/db/types.xml",
+          },
+        ],
+        "nothingToDo": false,
+        "target": "studio/B-0005-before",
+        "undone": [
+          {
+            "batch": "B-0002",
+            "entryCount": 2,
+            "summary": "second",
+          },
+          {
+            "batch": "B-0004",
+            "entryCount": 2,
+            "summary": "fourth",
+          },
+        ],
+      },
+    ],
+    [
+      "studio/B-0006-after",
+      {
+        "blocked": null,
+        "files": [
+          {
+            "change": "modified",
+            "path": "server-copy/mods/DayZ-Expansion-Bundle/Market/Test_Category.json",
+          },
+          {
+            "change": "modified",
+            "path": "server-copy/mods/DayZ-Expansion-Bundle/traderzones/Test.json",
+          },
+          {
+            "change": "modified",
+            "path": "server-copy/mpmissions/empty.deerisle/db/types.xml",
+          },
+        ],
+        "nothingToDo": false,
+        "target": "studio/B-0006-after",
+        "undone": [
+          {
+            "batch": "B-0002",
+            "entryCount": 2,
+            "summary": "second",
+          },
+          {
+            "batch": "B-0004",
+            "entryCount": 2,
+            "summary": "fourth",
+          },
+        ],
+      },
+    ],
+    [
+      "studio/B-0006-before",
+      {
+        "blocked": null,
+        "files": [
+          {
+            "change": "modified",
+            "path": "server-copy/mods/DayZ-Expansion-Bundle/Market/Test_Category.json",
+          },
+          {
+            "change": "modified",
+            "path": "server-copy/mpmissions/empty.deerisle/db/types.xml",
+          },
+        ],
+        "nothingToDo": false,
+        "target": "studio/B-0006-before",
+        "undone": [
+          {
+            "batch": "B-0002",
+            "entryCount": 2,
+            "summary": "second",
+          },
+          {
+            "batch": "B-0004",
+            "entryCount": 2,
+            "summary": "fourth",
+          },
+        ],
+      },
+    ],
+    [
+      "studio/R-0001-after",
+      {
+        "blocked": null,
+        "files": [
+          {
+            "change": "modified",
+            "path": "server-copy/mpmissions/empty.deerisle/db/types.xml",
+          },
+        ],
+        "nothingToDo": false,
+        "target": "studio/R-0001-after",
+        "undone": [
+          {
+            "batch": "B-0004",
+            "entryCount": 2,
+            "summary": "fourth",
+          },
+        ],
+      },
+    ],
+    [
+      "studio/R-0001-before",
+      {
+        "blocked": null,
+        "files": [
+          {
+            "change": "modified",
+            "path": "server-copy/mpmissions/empty.deerisle/db/types.xml",
+          },
+        ],
+        "nothingToDo": false,
+        "target": "studio/R-0001-before",
+        "undone": [
+          {
+            "batch": "B-0004",
+            "entryCount": 2,
+            "summary": "fourth",
+          },
+        ],
+      },
+    ],
+    [
+      "studio/R-0002-after",
+      {
+        "blocked": null,
+        "files": [
+          {
+            "change": "modified",
+            "path": "server-copy/mods/DayZ-Expansion-Bundle/Market/Test_Category.json",
+          },
+          {
+            "change": "modified",
+            "path": "server-copy/mpmissions/empty.deerisle/db/types.xml",
+          },
+        ],
+        "nothingToDo": false,
+        "target": "studio/R-0002-after",
+        "undone": [
+          {
+            "batch": "B-0002",
+            "entryCount": 2,
+            "summary": "second",
+          },
+          {
+            "batch": "B-0004",
+            "entryCount": 2,
+            "summary": "fourth",
+          },
+        ],
+      },
+    ],
+    [
+      "studio/R-0002-before",
+      {
+        "blocked": null,
+        "files": [],
+        "nothingToDo": true,
+        "target": "studio/R-0002-before",
+        "undone": [],
+      },
+    ],
+    [
+      "studio/R-0003-after",
+      {
+        "blocked": null,
+        "files": [],
+        "nothingToDo": true,
+        "target": "studio/R-0003-after",
+        "undone": [],
+      },
+    ],
+    [
+      "studio/R-0003-before",
+      {
+        "blocked": null,
+        "files": [
+          {
+            "change": "modified",
+            "path": "server-copy/mods/DayZ-Expansion-Bundle/Market/Test_Category.json",
+          },
+          {
+            "change": "modified",
+            "path": "server-copy/mods/DayZ-Expansion-Bundle/traderzones/Test.json",
+          },
+          {
+            "change": "modified",
+            "path": "server-copy/mpmissions/empty.deerisle/db/types.xml",
+          },
+        ],
+        "nothingToDo": false,
+        "target": "studio/R-0003-before",
+        "undone": [
+          {
+            "batch": "B-0002",
+            "entryCount": 2,
+            "summary": "second",
+          },
+          {
+            "batch": "B-0004",
+            "entryCount": 2,
+            "summary": "fourth",
+          },
+        ],
+      },
+    ],
+  ],
+  "sequence": [
+    "B-0003",
+    201,
+    "R-0001",
+    [
+      "B-0003",
+    ],
+    "B-0004",
+    201,
+    "R-0002",
+    [
+      "B-0002",
+      "B-0004",
+    ],
+    "B-0005",
+    "B-0006",
+    201,
+    "R-0003",
+    [
+      "B-0005",
+      "B-0006",
+    ],
+  ],
+  "verifyApi": [
+    [
+      "B-0001",
+      200,
+      true,
+      {
+        "files": 5,
+        "mismatches": [],
+        "ok": true,
+      },
+      {
+        "files": 5,
+        "mismatches": [],
+        "ok": true,
+      },
+    ],
+    [
+      "B-0002",
+      200,
+      true,
+      {
+        "files": 5,
+        "mismatches": [],
+        "ok": true,
+      },
+      {
+        "files": 5,
+        "mismatches": [],
+        "ok": true,
+      },
+    ],
+    [
+      "B-0003",
+      200,
+      true,
+      {
+        "files": 5,
+        "mismatches": [],
+        "ok": true,
+      },
+      {
+        "files": 5,
+        "mismatches": [],
+        "ok": true,
+      },
+    ],
+    [
+      "B-0004",
+      200,
+      true,
+      {
+        "files": 5,
+        "mismatches": [],
+        "ok": true,
+      },
+      {
+        "files": 5,
+        "mismatches": [],
+        "ok": true,
+      },
+    ],
+    [
+      "B-0005",
+      200,
+      true,
+      {
+        "files": 5,
+        "mismatches": [],
+        "ok": true,
+      },
+      {
+        "files": 5,
+        "mismatches": [],
+        "ok": true,
+      },
+    ],
+    [
+      "B-0006",
+      200,
+      true,
+      {
+        "files": 5,
+        "mismatches": [],
+        "ok": true,
+      },
+      {
+        "files": 5,
+        "mismatches": [],
+        "ok": true,
+      },
+    ],
+  ],
+  "verifyBadId": [
+    404,
+    "not-found",
+  ],
+  "verifyDirect": [
+    [
+      "studio/B-0001-after",
+      {
+        "files": 5,
+        "mismatches": [],
+        "ok": true,
+      },
+    ],
+    [
+      "studio/B-0001-before",
+      {
+        "files": 5,
+        "mismatches": [],
+        "ok": true,
+      },
+    ],
+    [
+      "studio/B-0002-after",
+      {
+        "files": 5,
+        "mismatches": [],
+        "ok": true,
+      },
+    ],
+    [
+      "studio/B-0002-before",
+      {
+        "files": 5,
+        "mismatches": [],
+        "ok": true,
+      },
+    ],
+    [
+      "studio/B-0003-after",
+      {
+        "files": 5,
+        "mismatches": [],
+        "ok": true,
+      },
+    ],
+    [
+      "studio/B-0003-before",
+      {
+        "files": 5,
+        "mismatches": [],
+        "ok": true,
+      },
+    ],
+    [
+      "studio/B-0004-after",
+      {
+        "files": 5,
+        "mismatches": [],
+        "ok": true,
+      },
+    ],
+    [
+      "studio/B-0004-before",
+      {
+        "files": 5,
+        "mismatches": [],
+        "ok": true,
+      },
+    ],
+    [
+      "studio/B-0005-after",
+      {
+        "files": 5,
+        "mismatches": [],
+        "ok": true,
+      },
+    ],
+    [
+      "studio/B-0005-before",
+      {
+        "files": 5,
+        "mismatches": [],
+        "ok": true,
+      },
+    ],
+    [
+      "studio/B-0006-after",
+      {
+        "files": 5,
+        "mismatches": [],
+        "ok": true,
+      },
+    ],
+    [
+      "studio/B-0006-before",
+      {
+        "files": 5,
+        "mismatches": [],
+        "ok": true,
+      },
+    ],
+    [
+      "studio/R-0001-after",
+      {
+        "files": 5,
+        "mismatches": [],
+        "ok": true,
+      },
+    ],
+    [
+      "studio/R-0001-before",
+      {
+        "files": 5,
+        "mismatches": [],
+        "ok": true,
+      },
+    ],
+    [
+      "studio/R-0002-after",
+      {
+        "files": 5,
+        "mismatches": [],
+        "ok": true,
+      },
+    ],
+    [
+      "studio/R-0002-before",
+      {
+        "files": 5,
+        "mismatches": [],
+        "ok": true,
+      },
+    ],
+    [
+      "studio/R-0003-after",
+      {
+        "files": 5,
+        "mismatches": [],
+        "ok": true,
+      },
+    ],
+    [
+      "studio/R-0003-before",
+      {
+        "files": 5,
+        "mismatches": [],
+        "ok": true,
+      },
+    ],
+  ],
+}
+`;

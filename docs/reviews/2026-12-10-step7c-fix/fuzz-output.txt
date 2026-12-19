@@ -1,0 +1,9 @@
+FUZZ> {"/api/types/min-preview 400":381,"/api/proposals 400":1568,"/api/proposals 404":5,"/api/proposals 201":26,"/api/types/min-preview 404":3,"/api/types/min-preview 200":13,"/api/types/min-preview 500":3,"/api/proposals 415":1} server errors: 3 accepted out of range: 0
+FUZZ> 5xx /api/types/min-preview {"kind":"types","file":2147483648,"name":"Ratio","min":1} -> 500
+FUZZ> 5xx /api/types/min-preview {"kind":"types","file":"server-copy/mpmissions/empty.deerisle/db/types.xml","name":"Ratio","nominal":0.1} -> 500
+FUZZ> 5xx /api/types/min-preview {"kind":"types","file":"server-copy/mpmissions/empty.deerisle/db/types.xml","name":"Ratio","nominal":2147483647} -> 500
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  packages/service/test/zz-fuzz.test.ts > fuzz /api/proposals and /api/types/min-preview (seed 20261211) > 2000 random bodies: every bad one is 400/404/422, never 500, never a stored proposal; good ones only when valid
+AssertionError: expected [ …(3) ] to deeply equal []
+     26|     bad500.slice(0, 5).forEach((x) => console.log('FUZZ> 5xx', x)); ac…
+      Tests  1 failed | 1 passed (2)

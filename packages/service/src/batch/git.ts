@@ -1,0 +1,138 @@
+// Thin wrapper over the git command line. Every call forces core.autocrlf=false (GR-099: bytes are never converted),
+// a fixed Studio identity, and no hooks or signing, whatever the owner's own Git settings say.
+import { execFile, execFileSync, spawn } from 'node:child_process';
+import { BatchError } from './errors';
+
+const BASE = [
+  '-c', 'core.autocrlf=false', '-c', 'core.safecrlf=false', '-c', 'core.quotepath=false',
+  '-c', 'user.name=DayZ Server Studio', '-c', 'user.email=studio@localhost',
+  '-c', 'commit.gpgsign=false', '-c', 'tag.gpgsign=false',
+  // F-078: the machine's own global ignore and attributes files must not decide what Studio can stage. An empty value turns them off;
+  // no null device is used (os.devNull is a path Git for Windows refuses, F-073). Global safe.directory and credentials are left alone.
+  '-c', 'core.excludesFile=', '-c', 'core.attributesFile=',
+];
+
+export interface GitResult { code: number; stdout: Buffer; stderr: string }
+
+export function git(repoRoot: string, args: string[], opts: { allowFail?: boolean; /** FR6: extra environment, used to point Git at Studio's own private index file (GIT_INDEX_FILE) */ env?: Record<string, string> } = {}): Promise<GitResult> {
+  return new Promise((resolve, reject) => {
+    execFile('git', [...BASE, ...args], { cwd: repoRoot, encoding: 'buffer', maxBuffer: 256 * 1024 * 1024, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', ...(opts.env ?? {}) } }, (err, stdout, stderr) => {
+      // FR8 (pre-mortem): Git that could not start or was killed (antivirus, a busy file) gave NO answer: it is 255, never 1, because 1 is an answer for some commands ("no such ref", "not an ancestor")
+      const code = err ? (typeof (err as { code?: unknown }).code === 'number' ? ((err as { code: number }).code) : 255) : 0;
+      const res = { code, stdout: stdout as Buffer, stderr: String(stderr) };
+      if (code !== 0 && !opts.allowFail) reject(new BatchError('git-failed', `git ${args.slice(0, 2).join(' ')} failed: ${res.stderr.trim() || 'exit ' + code}`));
+      else resolve(res);
+    });
+  });
+}
+/** Same settings as `git`, but synchronous, for the ledger reader. Returns null when Git fails (not a repository, no commit, a bad ref). */
+export function gitTextSync(repoRoot: string, args: string[]): string | null {
+  try { return execFileSync('git', [...BASE, ...args], { cwd: repoRoot, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } }); } catch { return null; }
+}
+/** Exit code of a synchronous Git call: 0 or 1 are answers (for example "is an ancestor"), anything else (a bad ref, a broken repository) is null. */
+export function gitCodeSync(repoRoot: string, args: string[]): 0 | 1 | null {
+  try { execFileSync('git', [...BASE, ...args], { cwd: repoRoot, stdio: 'ignore', env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } }); return 0; } catch (e) { return (e as { status?: unknown }).status === 1 ? 1 : null; }
+}
+/**
+ * F-171: reads many blobs through ONE `git cat-file --batch` process instead of one process per file (a process start costs 50 to 150 ms on Windows).
+ * The bytes are exactly the object's content (no filters, no line-ending conversion). Each blob is handed to `onBlob` in input order and the next one is
+ * not taken until it returns, so memory stays at about one blob. A missing object, a failing process or an answer that is not the expected object rejects
+ * with `git-failed`, as `git cat-file blob` failing did.
+ */
+export async function gitCatBlobs(repoRoot: string, oids: string[], onBlob: (oid: string, index: number, data: Buffer) => Promise<void>): Promise<void> {
+  if (!oids.length) return;
+  const child = spawn('git', [...BASE, 'cat-file', '--batch'], { cwd: repoRoot, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } });
+  const stderr: Buffer[] = [];
+  child.stderr.on('data', (c: Buffer) => stderr.push(c));
+  const exited = new Promise<number | null>((resolve, reject) => { child.once('error', reject); child.once('close', (code) => resolve(code)); });
+  exited.catch(() => {}); // a start failure is reported below; never an unhandled rejection
+  child.stdin.on('error', () => {}); // the process ending early is reported through its exit code
+  child.stdin.end(oids.join('\n') + '\n');
+  const fail = (why: string): never => { throw new BatchError('git-failed', `git cat-file failed: ${why}`); };
+  let parts: Buffer[] = []; let have = 0; let index = 0; let want: { oid: string; size: number } | null = null;
+  const flat = (): Buffer => { if (parts.length > 1) parts = [Buffer.concat(parts)]; return parts[0] ?? Buffer.alloc(0); };
+  try {
+    for await (const chunk of child.stdout as AsyncIterable<Buffer>) {
+      parts.push(chunk); have += chunk.length;
+      for (;;) {
+        if (!want) {
+          if (!have) break;
+          const all = flat(); const nl = all.indexOf(10);
+          if (nl < 0) { if (have > 4096) fail('unexpected answer'); break; }
+          const line = all.subarray(0, nl).toString('utf8');
+          parts = nl + 1 < all.length ? [all.subarray(nl + 1)] : []; have -= nl + 1;
+          const m = /^([0-9a-f]+) blob (\d+)$/.exec(line);
+          if (!m) fail(/ missing$/.test(line) ? `${line.replace(/ missing$/, '')} is not in the repository` : `unexpected answer "${line.slice(0, 80)}"`);
+          if (m![1] !== oids[index]) fail(`got ${m![1]} where ${oids[index]} was asked for`);
+          want = { oid: m![1]!, size: Number(m![2]) };
+        } else {
+          if (have < want.size + 1) break;
+          const all = flat();
+          const data = all.subarray(0, want.size);
+          if (all[want.size] !== 10) fail('the answer for ' + want.oid + ' was cut short');
+          parts = want.size + 1 < all.length ? [all.subarray(want.size + 1)] : []; have -= want.size + 1;
+          const o = want.oid; want = null; const i = index++;
+          await onBlob(o, i, data);
+        }
+      }
+    }
+    const code = await exited;
+    if (code !== 0) fail(Buffer.concat(stderr).toString('utf8').trim() || `exit ${code}`);
+    if (index !== oids.length || want || have) fail('the answer was cut short');
+  } catch (e) {
+    child.kill();
+    // wait (briefly) until the process is gone, so a caller that removes the folder next does not meet a process still holding it (Windows)
+    await Promise.race([exited.catch(() => null), new Promise((r) => setTimeout(r, 2000).unref())]);
+    throw e instanceof BatchError ? e : new BatchError('git-failed', `git cat-file failed: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
+export const gitText = async (repoRoot: string, args: string[]) => (await git(repoRoot, args)).stdout.toString('utf8');
+
+export async function assertRepo(repoRoot: string): Promise<void> {
+  const r = await git(repoRoot, ['rev-parse', '--git-dir'], { allowFail: true });
+  if (r.code !== 0) throw new BatchError('not-a-repo', `${repoRoot} is not a Git repository.`);
+  const h = await git(repoRoot, ['rev-parse', '--verify', 'HEAD'], { allowFail: true });
+  if (h.code !== 0) throw new BatchError('not-a-repo', 'The repository has no commits yet.');
+}
+
+/** Refuse when anything at all is staged: the commit must contain only what Studio stages itself. */
+export async function assertNothingStaged(repoRoot: string): Promise<void> {
+  const r = await git(repoRoot, ['diff', '--cached', '--quiet'], { allowFail: true });
+  if (r.code !== 0) throw new BatchError('staged-changes', 'Something is already staged in Git. Commit or unstage it first; Studio commits only its own files.');
+}
+
+/** Refuse when a managed file was changed, added or removed outside Studio and not committed. */
+export async function assertManagedClean(repoRoot: string, managedRoots: string[]): Promise<void> {
+  const out = await gitText(repoRoot, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--', ...managedRoots]);
+  if (!out.length) return;
+  // -z entries are "XY path"; a rename or copy is followed by one more entry (the old path) that has no status in front of it
+  const toks = out.split('\0').filter(Boolean); const files: string[] = [];
+  for (let i = 0; i < toks.length; i++) { files.push(toks[i]!.slice(3)); if (/^[RC]/.test(toks[i]!)) i++; }
+  const shown = files.slice(0, 5).join(', '); const more = files.length - 5;
+  throw new BatchError('external-change', `Files in the working copy were changed outside Studio and not committed: ${shown}${more > 0 ? `, and ${more} more` : ''}. If Studio did not make ${files.length === 1 ? 'it' : 'them'} (for example desktop.ini, backup or temporary files left by Windows or an editor), delete ${files.length === 1 ? 'it' : 'them'} or move ${files.length === 1 ? 'it' : 'them'} out of the folder. Only if ${files.length === 1 ? 'it is a real change' : 'they are real changes'} you want to keep, commit ${files.length === 1 ? 'it' : 'them'} yourself first.`);
+}
+
+/**
+ * F-223: a working copy that hides files from Git (sparse-checkout, or the skip-worktree or assume-unchanged flag on a managed file) makes every "the files on disk match" check blind,
+ * so Studio refuses before it writes anything. It names the setting or the files and how to undo it, and never changes the setting itself.
+ */
+export async function assertFullWorkingCopy(repoRoot: string, managedRoots: string[]): Promise<void> {
+  const refuse = (m: string): never => { throw new BatchError('external-change', m); };
+  const cfg = await git(repoRoot, ['config', '--type=bool', '--get', 'core.sparseCheckout'], { allowFail: true });
+  if (cfg.code > 1) throw new BatchError('git-failed', `git config failed: ${cfg.stderr.trim() || 'exit ' + cfg.code}`);
+  const sparse = cfg.code === 0 && cfg.stdout.toString('utf8').trim() === 'true';
+  // only the setting counts: `git sparse-checkout disable` leaves its pattern file behind, so the file alone is not a sign that sparse-checkout is on
+  if (sparse) refuse('Git sparse-checkout is switched on in this working copy, so some managed files may be missing from the disk and Studio could not check them. Studio did not change the setting. To switch it off, run in a terminal in the project folder: git sparse-checkout disable');
+  const listing = await git(repoRoot, ['ls-files', '-v', '-z', '--', ...managedRoots]);
+  const skip: string[] = []; const assume: string[] = [];
+  for (const rec of listing.stdout.toString('utf8').split('\0').filter(Boolean)) {
+    const tag = rec[0]!; const path = rec.slice(2);
+    if (tag === 'S' || tag === 's') skip.push(path); // 's' is skip-worktree together with assume-unchanged
+    else if (tag >= 'a' && tag <= 'z') assume.push(path);
+  }
+  const all = (a: string[]) => a.map((p) => `"${p}"`).join(' '); // the command prints every file; only the sentence is shortened
+  const list = (a: string[]) => a.slice(0, 5).map((p) => `"${p}"`).join(' ') + (a.length > 5 ? ` and ${a.length - 5} more` : '');
+  if (skip.length) refuse(`Git has the skip-worktree flag on ${skip.length === 1 ? 'a managed file' : skip.length + ' managed files'} (${list(skip)}), so Git does not look at ${skip.length === 1 ? 'it' : 'them'} and Studio could not check ${skip.length === 1 ? 'it' : 'them'}. Studio did not change the flag. To remove it, run in a terminal in the project folder: git update-index --no-skip-worktree -- ${all(skip)}`);
+  if (assume.length) refuse(`Git has the assume-unchanged flag on ${assume.length === 1 ? 'a managed file' : assume.length + ' managed files'} (${list(assume)}), so Git does not look at ${assume.length === 1 ? 'it' : 'them'} and Studio could not check ${assume.length === 1 ? 'it' : 'them'}. Studio did not change the flag. To remove it, run in a terminal in the project folder: git update-index --no-assume-unchanged -- ${all(assume)}`);
+}

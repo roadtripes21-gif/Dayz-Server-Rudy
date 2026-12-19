@@ -1,0 +1,65 @@
+{
+  "source": "Deer Isle areaflags.map supplied by the owner, 9 Dec 2026",
+  "bytes": 67108888,
+  "sha256": "51fb305e241869f5d9a20349f4b04dc4ac4855d27271fdf98fadd4969edf11ef",
+  "header_u32": [
+    4096,
+    4096,
+    16384,
+    16384,
+    16,
+    0
+  ],
+  "layout": "24-byte header, then 4096x4096 u16 usage plane, then 4096x4096 u16 value plane; value bit k = Tier(k+1)",
+  "usage_plane_nonzero_cells": 1,
+  "cell_metres": 4,
+  "tiers": {
+    "Tier1": {
+      "bit": 0,
+      "cells": 491328,
+      "km2": 7.861
+    },
+    "Tier2": {
+      "bit": 1,
+      "cells": 1901700,
+      "km2": 30.427
+    },
+    "Tier3": {
+      "bit": 2,
+      "cells": 8667247,
+      "km2": 138.676
+    },
+    "Tier4": {
+      "bit": 3,
+      "cells": 1908366,
+      "km2": 30.534
+    },
+    "Tier5": {
+      "bit": 4,
+      "cells": 2413783,
+      "km2": 38.621
+    },
+    "Tier6": {
+      "bit": 5,
+      "cells": 32841,
+      "km2": 0.525
+    },
+    "Tier7": {
+      "bit": 6,
+      "cells": 4208,
+      "km2": 0.067
+    },
+    "Tier8": {
+      "bit": 7,
+      "cells": 1112535,
+      "km2": 17.801
+    },
+    "Tier9": {
+      "bit": 8,
+      "cells": 245208,
+      "km2": 3.923
+    }
+  },
+  "cells_with_no_tier": 0,
+  "cells_with_more_than_one_tier": 0
+}

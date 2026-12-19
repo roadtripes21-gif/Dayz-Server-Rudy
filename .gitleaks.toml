@@ -1,0 +1,10 @@
+# gitleaks configuration for DayZ Server Studio (tooling Stage 1, D-027).
+# This is a build aid only. It does not change how Studio behaves.
+#
+# The default gitleaks rules are used unchanged ("useDefault"). There is deliberately NO allowlist:
+# a hit is reported to the owner, never silenced here. If a false alarm ever needs an allowlist entry,
+# add it below with the file, the commit and the reason written next to it, and tell the owner.
+title = "DayZ Server Studio gitleaks config"
+
+[extend]
+useDefault = true

@@ -1,0 +1,21 @@
+{
+  "inputBytes": 685,
+  "inputSha256": "1b7d3853b193da684058b645acab3e86a1e0fed6e0b2561036db5718e5178df2",
+  "prefix": "Test\\Mod",
+  "entries": [
+    [
+      "config.bin",
+      0,
+      554,
+      554
+    ],
+    [
+      "data/readme.txt",
+      0,
+      5,
+      5
+    ]
+  ],
+  "config": "config.bin",
+  "configSha256": "35c26e41ebb2cbeb4a2c5f3902f620e0f1829e82d96ff166c8d7f38ea07ab83f"
+}

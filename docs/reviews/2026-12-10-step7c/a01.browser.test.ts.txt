@@ -1,0 +1,25 @@
+import { describe, it } from 'vitest';
+import { createRequire } from 'node:module';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { makeRepo } from '../../service/test/helpers';
+import { startService } from '../../service/src/index';
+const { chromium } = createRequire(import.meta.url)('playwright');
+const root = fileURLToPath(new URL('../../../', import.meta.url));
+const dist = fileURLToPath(new URL('../dist', import.meta.url));
+const M = 'server-copy/mpmissions/empty.deerisle'; const T = `${M}/db/types.xml`;
+describe('A-01', () => { it('file changed on disk while screen open', async () => {
+  const files: Record<string, Uint8Array> = {}; for (const p of [T, `${M}/cfglimitsdefinition.xml`, `${M}/cfglimitsdefinitionuser.xml`]) files[p] = new Uint8Array(readFileSync(join(root, p)));
+  const repo = makeRepo({ attributes: true, files }); const svc = await startService({ repoRoot: repo.root, workDir: 'server-copy', dbPath: ':memory:', port: 0, staticDir: dist });
+  const b = await chromium.launch(); const page = await b.newPage({ viewport: { width: 2560, height: 1440 } });
+  await page.goto(`http://127.0.0.1:${svc.port}/#/economy`); await page.getByTestId(/^item-/).first().waitFor();
+  const n = (await page.getByTestId(/^item-/).first().getAttribute('data-testid')).slice(5);
+  const before = await page.getByLabel(`Nominal for ${n}`, { exact: true }).inputValue();
+  const abs = join(repo.root, T); const txt = readFileSync(abs, 'utf8');
+  writeFileSync(abs, txt.replace(new RegExp(`(<type name="${n}">\\s*<nominal>)\\d+`), '$1777'));
+  await page.getByLabel(`Nominal for ${n}`, { exact: true }).fill('5');
+  await page.getByRole('button', { name: /^Send 1 change to Proposals$/ }).click(); await page.waitForTimeout(1500);
+  const pr: any = await (await fetch(`http://127.0.0.1:${svc.port}/api/proposals`)).json();
+  console.log('RV> A-01: screen showed', before, 'file now 777; proposal:', JSON.stringify(pr.proposals.map((x: any) => [x.summary, x.status])), 'banner:', JSON.stringify(await page.getByTestId('sent-banner').allTextContents()));
+  await b.close(); await svc.close(); repo.cleanup(); }, 60000); });

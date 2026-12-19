@@ -1,0 +1,15 @@
+#!/bin/bash
+# usage: mut.sh <label> <file> <python-regex-from> <replacement>
+cd /home/user/rev/step7c
+cp "$2" /tmp/mut.bak
+python3 - "$2" "$3" "$4" <<'PY'
+import sys,re
+f,a,b=sys.argv[1:4]
+s=open(f).read()
+n=s.replace(a,b,1)
+assert n!=s,"pattern not found"
+open(f,'w').write(n)
+PY
+out=$(npx vitest run 2>&1 | grep -E "Tests  |Test Files")
+echo "MUT[$1] $out"
+cp /tmp/mut.bak "$2"

@@ -1,0 +1,6 @@
+# Path fragments the guard hook protects (tooling Stage 3, D-027). One per line, case-insensitive, either slash.
+# A write-type action (Write/Edit tools, or a Bash command that redirects, copies, moves, deletes, sets content ...)
+# aimed at a path containing one of these lines is blocked. Reading is always allowed.
+# These are the live server and workshop mod folders (owner, 12 Dec 2026). Studio never touches the live server (D-026).
+steamapps\common\DayZServer
+steamapps\workshop

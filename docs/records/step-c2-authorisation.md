@@ -1,0 +1,3 @@
+# Step C2 (performance, plus apply commit isolation): authorisation record
+
+Status: **AUTHORISED by the owner, 17 Dec 2026** ("Yes" to getting C2 ready, relayed 00:16 UTC). Scope: F-171, F-172, F-173, F-183, F-198 (speed, same results), F-222 (apply commit isolation, an owner-accepted risk that was to be fixed here) and F-212 (HTTP status of `restore-failed` and `history-unavailable`). Not in this step: R1 button, F-199, F-200, F-201 wording. Review tier: DEEP. Review: one Codex pass and my short check; a re-check round only for a blocker that needs no hook, timing or outside program (firm-end rule of C1d). Prompt: `docs/records/step-c2-prompt.md`.

@@ -1,0 +1,195 @@
+/* Ported from docs/design/v0.8/History.dc.html (dark theme, 2560 x 1440). Fonts fall back to the system fonts: nothing is
+   loaded from the internet by this local app. */
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:'Inter','Segoe UI',system-ui,sans-serif;color:#E6ECE8;background:#0F1412}
+button{font:inherit;color:inherit}
+.app{width:2560px;height:1440px;display:flex;overflow:hidden;background:#0F1412}
+.nav{width:320px;flex:none;background:#0B100E;padding:36px 24px;display:flex;flex-direction:column;gap:8px}
+.nav ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.brand{font-size:28px;font-weight:700;color:#fff;padding:8px 20px 4px}
+.brand-sub{font-size:20px;color:#A9B8AF;padding:0 20px 28px}
+.item{display:flex;align-items:center;justify-content:space-between;padding:18px 20px;border-radius:12px;font-size:25px;color:#D5DDD8}
+.item[aria-disabled="true"]{color:#7F8D86;cursor:default}
+.item.on{background:#2F6F4E;color:#fff;font-weight:600}
+.badge{background:#8A5A00;color:#fff;border-radius:999px;font-size:20px;font-weight:700;padding:2px 12px}
+.spend{padding:20px;border-radius:12px;background:#18211D;color:#D5DDD8;font-size:21px;line-height:1.5}
+.spend b{font-size:26px;color:#fff}
+.bar{height:10px;border-radius:6px;background:#2E3C35;margin-top:10px}
+.bar div{height:10px;border-radius:6px;background:#7FBF9B}
+.main{flex:1;min-width:0;display:flex;flex-direction:column;position:relative}
+.top{height:112px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 48px;background:#161C19;border-bottom:2px solid #2E3833}
+.h1{margin:0;font-size:42px;font-weight:700}
+.body{flex:1;display:flex;min-height:0}
+.list{width:620px;flex:none;padding:36px 32px;border-right:2px solid #2E3833;overflow:auto}
+.detail{flex:1;min-width:0;padding:36px 40px;display:flex;flex-direction:column;gap:24px;overflow:auto}
+.adv{width:600px;flex:none;background:#1A2A22;border-left:2px solid #2E3833;padding:36px;display:flex;flex-direction:column;gap:22px;overflow:auto}
+.adv-title{font-size:26px;font-weight:700}
+.sub{font-size:22px;color:#9AA8A0}
+.note{margin-top:12px}
+.lab{font-size:19px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:#9AA8A0;margin-bottom:6px}
+.mono{font-family:'IBM Plex Mono',ui-monospace,Consolas,monospace}
+.big{font-size:24px}
+.pill{display:inline-block;padding:6px 16px;border-radius:999px;font-size:20px;font-weight:600;white-space:nowrap}
+.ok{background:#1D3A2B;color:#8FD1AB}.warn{background:#3A2F12;color:#E8C677}.bad{background:#3F1F1B;color:#F0A89B}.info{background:#1E2C42;color:#9DBBE8}.mute{background:#26302B;color:#C3CEC8}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;padding:18px 32px;border-radius:12px;font-size:24px;font-weight:600;border:2px solid #2F6F4E;color:#8FD1AB;background:#1B2320;white-space:nowrap;cursor:pointer}
+.btn.pri{background:#2F6F4E;color:#fff}
+.btn.danger{background:#8A2F25;border-color:#8A2F25;color:#fff}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn:focus-visible,.bt:focus-visible,.link:focus-visible{outline:3px solid #9DBBE8;outline-offset:2px}
+.card{background:#1B2320;border:2px solid #2E3833;border-radius:16px;padding:32px}
+.card.tight{padding:24px}.card.dark{background:#161C19}
+.card.good{background:#1D3A2B;border-color:#2F6F4E;font-size:22px;line-height:1.5}
+.card.badbox{background:#3F1F1B;border-color:#8A2F25;font-size:22px;line-height:1.5}
+.table-card{padding:8px 8px 0}
+.table-card .h2{padding:20px 24px 8px;margin:0}
+.h2{margin:0 0 20px;font-size:30px;font-weight:700}
+.h2.small{font-size:26px;margin-bottom:14px}
+.bt{display:block;width:100%;text-align:left;padding:20px 22px;border-radius:14px;border:2px solid #2E3833;background:#1B2320;margin-bottom:14px;cursor:pointer}
+.bt.sel{border-color:#2F6F4E;background:#1A2A22}
+.bt.rb{cursor:default;border-style:dashed}
+.row{display:flex;justify-content:space-between}
+.summary{font-size:23px;margin:6px 0 10px}
+table{width:100%;border-collapse:collapse;font-size:22px}
+th{text-align:left;font-size:19px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:#9AA8A0;padding:14px 16px;border-bottom:2px solid #2E3833;background:#161C19}
+td{padding:15px 16px;border-bottom:1px solid #27302B;vertical-align:middle}
+tr.pick td{background:#1A2A22}
+.old{text-decoration:line-through;color:#9AA8A0}
+.link{background:none;border:0;padding:0;cursor:pointer;text-decoration:underline dotted;text-underline-offset:4px;font-family:inherit;font-size:inherit}
+.chain{display:flex;align-items:center;gap:20px;font-size:24px;flex-wrap:wrap}
+.step{display:inline-flex;align-items:center;gap:20px}
+.go{font-size:24px;font-weight:600}
+.what{font-size:23px;line-height:1.45}
+.safe{font-size:22px;line-height:1.5}
+.badtext{color:#F0A89B}
+.alert{white-space:pre-line;margin:24px 48px 0;padding:18px 24px;border-radius:12px;background:#3F1F1B;color:#F0A89B;font-size:22px;border:2px solid #8A2F25}
+.alert.inline{margin:16px 0 0}
+.scrim{position:absolute;inset:0;background:rgba(6,9,8,.72);display:flex;align-items:center;justify-content:center;z-index:10}
+.dialog{width:1000px;max-height:1100px;overflow:auto;background:#1B2320;border:2px solid #2F6F4E;border-radius:20px;padding:44px;font-size:23px;line-height:1.5}
+.files{margin:0 0 16px;padding-left:28px;font-size:20px}
+.actions{display:flex;justify-content:flex-end;gap:20px;margin-top:28px}
+
+/* S-03 Proposals (ported from docs/design/v0.8/Proposals.dc.html) */
+.navlink{display:flex;align-items:center;justify-content:space-between;width:100%;padding:18px 20px;color:inherit;text-decoration:none}
+.item:has(> .navlink){padding:0}
+.navlink:focus-visible{outline:3px solid #9DBBE8;outline-offset:2px;border-radius:12px}
+.pmain{flex:1;min-width:0;padding:36px 40px 32px;display:flex;flex-direction:column;gap:24px;overflow:hidden}
+.chips{display:flex;gap:16px;flex-wrap:wrap}
+.filter{display:flex;justify-content:space-between;gap:24px;padding:14px 20px;border-radius:12px;font-size:23px;background:#1B2320;border:2px solid #2E3833;cursor:pointer;font-family:inherit;color:#E6ECE8}
+.filter.on{background:#2F6F4E;color:#fff;font-weight:600;border-color:#2F6F4E}
+.card.grow{flex:1;overflow:auto;min-height:0}
+.empty{padding:40px 32px}
+.chk{width:40px;height:40px;accent-color:#2F6F4E;cursor:pointer}
+.chk:disabled{cursor:default;opacity:.4}
+.fl{display:block;width:100%;text-align:left;background:none;border:none;font-size:22px;cursor:pointer;padding:0;color:#E6ECE8}
+.fl:focus-visible{outline:3px solid #9DBBE8;outline-offset:2px}
+.foot{display:flex;align-items:center;justify-content:space-between;gap:24px}
+.selected-line{font-size:26px}
+.donebar{display:flex;align-items:center;gap:24px}
+.banner{flex:1;display:flex;gap:16px;align-items:center;padding:20px 28px;border-radius:14px;background:#1E2C42;color:#9DBBE8;font-size:23px}
+.banner.warnbanner{background:#3A2F12;color:#E8C677}
+.alert.flat{margin:0}
+.adv.wide{width:700px}
+.ptitle{font-size:24px;font-weight:500}
+.pchange{font-size:23px;margin-top:6px}
+.pnote{font-size:22px;line-height:1.45;margin-top:8px}
+.notes{margin:0;padding-left:26px;font-size:22px;line-height:1.45}
+.exact{font-size:20px;line-height:1.6;word-break:break-all}
+.exfield,.exbytes{margin-top:10px}
+.actions-row{display:flex;gap:16px;margin-top:16px;flex-wrap:wrap}
+.actions-row .btn{padding:12px 22px;font-size:21px}
+.warnbox{background:#3A2F12;border-color:#8A5A00}
+.confirm{display:flex;gap:14px;align-items:center;margin-top:14px;font-size:22px;font-weight:600}
+.confirm input{width:28px;height:28px;accent-color:#2F6F4E}
+.fields{display:flex;gap:20px;margin-bottom:10px}
+.fields label{display:flex;flex-direction:column;gap:6px;font-size:19px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:#9AA8A0;flex:1}
+.fields input{font:inherit;font-size:26px;padding:10px 14px;border-radius:10px;border:2px solid #2E3833;background:#0F1412;color:#E6ECE8;text-transform:none;letter-spacing:0;width:100%}
+.fields input:focus-visible{outline:3px solid #9DBBE8;outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+/* S-04 Economy (ported from docs/design/v0.8/Economy.dc.html) */
+.eco{gap:18px}
+.eco-head{display:flex;align-items:flex-start;justify-content:space-between;gap:32px}
+.eco-intro{font-size:23px;line-height:1.4;max-width:1300px}
+.filebox{display:flex;flex-direction:column;gap:6px;font-size:19px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:#9AA8A0;min-width:0}
+.filebox select{font:inherit;font-size:21px;text-transform:none;letter-spacing:0;padding:10px 14px;border-radius:10px;border:2px solid #2E3833;background:#0F1412;color:#E6ECE8;max-width:760px}
+.filebox select:focus-visible{outline:3px solid #9DBBE8;outline-offset:2px}
+.chipbox{display:flex;flex-direction:column;gap:12px}
+.chiprow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.chiplab{width:96px;margin:0;flex:none}
+.lab{font-size:19px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:#9AA8A0}
+.chp{padding:8px 16px;border-radius:999px;border:2px solid #2E3833;background:#1B2320;font-size:20px;font-weight:600;cursor:pointer;font-family:inherit;color:#E6ECE8}
+.chp.on{background:#2F6F4E;border-color:#2F6F4E;color:#fff}
+.chp.warnchip{border-color:#8A5A00;color:#E8C677}
+.chp.warnchip.on{color:#fff}
+.chp:focus-visible{outline:3px solid #9DBBE8;outline-offset:2px}
+.cnt{margin-left:10px;font-weight:500;color:#9AA8A0}
+.chp.on .cnt{color:#D5DDD8}
+.note.warn{padding:14px 20px;border-radius:12px;background:#3A2F12;border:2px solid #8A5A00;color:#E8C677;font-size:21px;line-height:1.4}
+.eco-table th{position:sticky;top:0;z-index:1}
+.eco-table td{padding:8px 16px;vertical-align:top}
+.eco-table .sect td{background:#161C19;padding:12px 16px;font-size:23px;border-bottom:2px solid #2E3833}
+.num{font:inherit;font-size:24px;width:130px;padding:8px 12px;border-radius:10px;border:2px solid #2E3833;background:#0F1412;color:#E6ECE8}
+.num:focus-visible{outline:3px solid #9DBBE8;outline-offset:2px}
+.num:disabled{opacity:.5}
+.itemnote{font-size:19px;line-height:1.35;color:#9AA8A0;margin-top:6px;max-width:520px}
+.warntext{color:#E8C677}
+.tags{display:flex;gap:6px;flex-wrap:wrap}
+.tags .pill{padding:3px 12px;font-size:18px}
+.ecofoot{padding:18px 28px}
+.eco-table table{table-layout:fixed}
+.eco-table th:nth-child(1){width:25%}.eco-table th:nth-child(2){width:9%}.eco-table th:nth-child(3){width:19%}.eco-table th:nth-child(4){width:24%}.eco-table th:nth-child(5){width:23%}
+.eco-table td{padding:8px 12px}
+.eco-table .fl{overflow-wrap:anywhere;font-size:21px}
+.num{width:100%;max-width:130px}
+.adv .what,.adv .notes{overflow-wrap:anywhere}
+.searchrow{display:flex;align-items:center;gap:12px}
+.searchbox{font:inherit;font-size:22px;width:560px;padding:10px 16px;border-radius:12px;border:2px solid #2E3833;background:#0F1412;color:#E6ECE8}
+.searchbox:focus-visible{outline:3px solid #9DBBE8;outline-offset:2px}
+.searchbox::-webkit-search-cancel-button{display:none}
+.searchrow .btn{padding:8px 20px;font-size:21px}
+/* Step 7c: the one modal dialog covers the whole window (it is drawn outside the screen, so the sidebar is covered too). */
+.scrim.modal{position:fixed;z-index:1000}
+
+/* S-05 Traders (step 8): the v0.8 mock-up's left column, tabs and cards, with number boxes for manual edits. */
+.trd-list{width:480px;display:flex;flex-direction:column;gap:14px;padding:32px 28px}
+.tight-bt{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 18px;margin-bottom:8px;font:inherit;font-size:22px;color:#E6ECE8}
+.tight-bt .sub{font-size:19px}
+.catrow{display:flex;align-items:center;gap:12px;padding:8px 4px;font-size:22px;cursor:pointer}
+.catrow .chk{width:30px;height:30px;flex:none}
+.catrow .sub{margin-left:auto;font-size:19px}
+.trd{gap:18px;padding:28px 36px 24px}
+.tabs{display:flex;gap:14px}
+.tabbtn{padding:14px 28px}
+.trd-panel{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:18px}
+.trd-panel>.card{flex:none}
+.trd-panel>.card.grow{flex:1;min-height:420px}
+.zonehead{display:flex;justify-content:space-between;align-items:center;gap:24px}
+.zonename{font-size:28px;font-weight:700}
+.zonecard{padding:22px 28px}
+.zonefields{display:flex;gap:24px;flex-wrap:wrap;align-items:flex-end;margin-top:14px}
+.zonefields label{display:flex;flex-direction:column;gap:4px}
+.num.wide-num{width:100%;max-width:240px;min-width:110px}
+/* F-118: coordinate boxes are sized in characters of their own font (20ch holds 19 characters with room over), never in
+   pixels tuned to one font. The position columns take the box width; the trader name gets the rest and wraps. */
+.zonefields .num.wide-num,.pos-table .num.wide-num{font-size:22px;font-variant-numeric:tabular-nums;width:calc(20ch + 20px);min-width:calc(20ch + 20px);max-width:none;padding-left:8px;padding-right:8px}
+.pos-table table{width:100%}
+.pos-table th:first-child{width:100%}
+.pos-table th,.pos-table td{padding-left:6px;padding-right:6px}
+.pos-table th:first-child,.pos-table td:first-child{padding-left:16px}
+.pos-table td:first-child{overflow-wrap:anywhere}
+.pos-table td:first-child>.mono{font-size:19px}
+.cardlab{padding:16px 16px 8px}
+.pricecards{display:flex;gap:18px;align-items:flex-start;flex:none}
+.pricecards>.card{width:440px;flex:none}
+.pricecards>.card.grow-card{flex:1;min-width:0}
+.pctrow{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:6px 0}
+.pctrow .num{width:130px}
+.pctrow .btn{padding:10px 20px;font-size:21px}
+.pricecards .sub{font-size:19px;line-height:1.4}
+.cannot{margin-top:10px;font-size:20px}
+.cannot summary{cursor:pointer;color:#E8C677}
+.cannot ul{max-height:120px;overflow:auto;margin:8px 0 0;padding-left:26px;line-height:1.5}
+.trd .price-table th:nth-child(1){width:34%}.trd .price-table th:nth-child(2){width:11%}.trd .price-table th:nth-child(3){width:11%}.trd .price-table th:nth-child(4){width:18%}.trd .price-table th:nth-child(5){width:26%}
+.fixrow{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:10px;white-space:normal}

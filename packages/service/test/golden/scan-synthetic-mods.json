@@ -1,0 +1,71 @@
+{
+  "mods": [
+    [
+      "@Alpha",
+      "read",
+      1,
+      null
+    ],
+    [
+      "@Beta",
+      "read",
+      1,
+      null
+    ],
+    [
+      "@Gamma",
+      "failed",
+      0,
+      "has-reason"
+    ]
+  ],
+  "sources": [
+    [
+      "@Alpha",
+      "@Alpha/addons/alpha.pbo!config.cpp",
+      "read",
+      25,
+      "a222c8fc72e0",
+      null
+    ],
+    [
+      "@Beta",
+      "@Beta/addons/beta.pbo!config.bin",
+      "read",
+      9,
+      "7076b5f3090e",
+      null
+    ],
+    [
+      "@Gamma",
+      "@Gamma/config.cpp",
+      "error",
+      0,
+      null,
+      "has-error"
+    ]
+  ],
+  "notices": 0,
+  "droppedLoose": 0,
+  "multiConfig": {
+    "pbos": 0,
+    "files": 0
+  },
+  "facts": {
+    "items": 5,
+    "mergedClasses": 2,
+    "chainCounts": {
+      "resolved": 0,
+      "unresolved": 5,
+      "ambiguous": 0,
+      "cycle": 0
+    },
+    "entryHashes": [
+      "87f7f95b02961b80b6d568cd63632d029eea3093cc629bd7eca6484c79e3ded7",
+      "fe15472ad60ef89f62228840c2cb10d332c476e8213f23ec0684a5a82dd94eff",
+      "9a27b76bf54d6c1fbe78bb4e7a77a858e63071974cae2ea22e955bc342c02fcc",
+      "cbc07f824ecd152dfef9de0a89c99d8fcb412b4fb23ae03ce1191189ff464d74",
+      "73a62fb6d08d1c2ce6efcd0f2d0e18913b1f2b8f4a47cb7b496c33cea284ce76"
+    ]
+  }
+}

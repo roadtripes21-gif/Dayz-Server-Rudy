@@ -1,0 +1,1434 @@
+DAYZ SERVER STUDIO — CODEX DEEP REVIEW
+Step 8b — Editing what a trader sells
+14 December 2026
+
+Branch: claude/step8b-trader-offers
+Requested commit: feffcc2ee822496d3819cadc2351cbd56143f2bc
+Verified HEAD:    feffcc2ee822496d3819cadc2351cbd56143f2bc
+Merge base:       e56d973c483c63d6f8887ec4ec72e67d80255984
+Pre-step commit:  d53da10
+Tier applied: DEEP
+Time taken: approximately seven minutes of investigation and test execution, plus writing this review.
+
+VERDICT
+
+Do not accept step 8b yet.
+
+I found two reproducible approval-safety blockers, an authorisation problem with the deletion workaround, and several smaller faults.
+
+The ordinary editing and rollback paths worked well in the tests. TypeScript passed. The full suite passed twice, including a run with hostile Git settings. However, the tests do not cover all the ways an approved change can become different from what the owner reviewed.
+
+The most important result is that I successfully applied a trader offer for an item that no longer existed in the Market. I also successfully applied a removal through an approval for a proposal that originally showed only a mode change.
+
+Both demonstrations used temporary test repositories.
+
+FINDINGS
+
+X-1 — BLOCKER
+
+A trader-offer proposal can still be approved and applied after the Market entry it depends on has disappeared.
+
+Reproduce:
+1. Use the synthetic Fishing, Medical and Boats fixtures in packages/service/test/trader-offers-api.test.ts.
+2. Create a proposal adding bandage to Boats, mode 1.
+3. Replace bandage with another item in the temporary Medical.json and commit that change in the temporary test repository.
+4. Ask the live-check endpoint to validate the original addition again.
+5. List the existing proposal, approve it and apply it.
+
+Actual result:
+- Original proposal creation: HTTP 201.
+- New live check: ok false.
+- Existing proposal status: pending.
+- Approval succeeded.
+- Batch application: HTTP 201.
+- Boats.json contained bandage at mode 1.
+
+The proposal stores the trader file hash only. It does not bind the Market evidence used to authorise the addition.
+
+Evidence:
+packages/service/src/api/proposals.ts lines 258–282.
+packages/service/src/api/service.ts lines 49–56 and 198–211.
+packages/service/src/api/workspace.ts lines 116–123.
+Appendix B, market test.
+
+This conflicts with GR-041 and GR-100, R-012 and the step 8b Market-only requirement.
+
+Correction needed: bind the relevant Market dependencies to the proposal and revalidate them before approval and application. An invalidated proposal must require regeneration and fresh approval.
+
+X-2 — BLOCKER
+
+An owner looking at an old proposal can approve a different change made under the same proposal ID.
+
+Reproduce:
+1. Create a Fishing proposal changing carp from mode 1 to mode 2.
+2. Keep that original preview as the owner's view.
+3. In a second client, PATCH the same pending proposal to remove carp instead.
+4. Approve using the original proposal ID, as the existing Proposals screen does.
+5. Apply the batch.
+
+Actual result:
+- Original summary: Fishing.json: change the item carp from buy and sell to only sell.
+- Replacement summary: Fishing.json: remove the item carp.
+- Application returned HTTP 201.
+- Fishing.json contained an empty Items object.
+
+The approval request contains an ID and optional confirmation, without the reviewed proposal revision or preview hash.
+
+Evidence:
+packages/service/src/api/service.ts lines 183–211.
+packages/ui/src/api.ts lines 67 and 108.
+packages/ui/src/proposals/ProposalsScreen.tsx lines 39–48.
+Appendix B, replace test.
+
+The underlying approval mechanism predates this step. Step 8b exposes it to new destructive operations, including removal of trader offers.
+
+This conflicts with GR-096 and approval validity under GR-041.
+
+Correction needed: approval must identify the exact proposal revision reviewed by the owner. Reject approval when that revision has changed.
+
+X-3 — BLOCKER
+
+The builder implemented a workaround for a batch verification limitation despite the explicit instruction to stop and report such a limitation.
+
+Reproduce: read only.
+
+Compare:
+- docs/records/step-8b-prompt.md line 13.
+- packages/core/src/trader-offers.ts lines 369–383.
+- docs/design/design-register.md, DV-058.
+- Builder report, Deviations from the plan, item 1.
+
+The prompt says to stop and report if the batch cannot do something the step requires, and explicitly says not to work around it.
+
+The planner instead slides deletion ranges until the existing verifier accepts them. The builder disclosed this and requested a later owner decision.
+
+My independent check found:
+- 115 individual real-file removals planned successfully.
+- 90 original whole-line deletion descriptions failed the existing verifier.
+- All 115 stored edit plans produced exactly the same bytes as their corresponding preview plans.
+
+I found no byte corruption in those cases. The problem is the scope decision under GR-003 and GR-006. The implementation was made before obtaining the requested decision.
+
+The owner must resolve this before acceptance. The existing verification defect should also remain recorded independently of the step 8b workaround.
+
+X-4 — SHOULD FIX
+
+Removing an already edited offer and then choosing Undo remove silently discards the earlier unsent mode change.
+
+Reproduce:
+1. Open the synthetic Armourer trader.
+2. Change demo_key from mode 0 to mode 2.
+3. Click Remove item demo_key.
+4. Click Undo remove item demo_key.
+
+Actual result:
+- The mode returns to 0.
+- The unsent change disappears.
+- The leave warning is no longer active.
+
+The removal replaces the stored mode edit, and undo deletes the entire edit.
+
+Evidence:
+packages/ui/src/traders/OffersPanel.tsx lines 44–70.
+Appendix C, undo result.
+
+The user's previous edit should be recoverable when undoing the removal.
+
+X-5 — SHOULD FIX
+
+A failed live check is cached indefinitely for the same edit, preventing a straightforward retry after the service recovers.
+
+Reproduce:
+1. Make the first offer-check request fail with an offline error.
+2. Change demo_key from mode 0 to mode 2.
+3. Restore the service.
+4. Change the mode back to 0, then to 2 again.
+
+Actual result:
+- The service received only one check request.
+- Send remained disabled.
+
+Evidence:
+packages/ui/src/traders/TradersScreen.tsx lines 100–107.
+Appendix C, retry result.
+
+The check cache treats a failed request as a completed validation for that signature. A retry action or invalidation of failed checks is needed.
+
+X-6 — SHOULD FIX
+
+Repeated category names in an existing trader file can produce ambiguous edits and a proposal that conflicts with itself.
+
+Reproduce:
+1. Use a temporary trader with Categories containing Cars:1 and Cars:2.
+2. Submit two remove-category changes for Cars.
+3. Approve the resulting proposal.
+4. Apply the batch.
+
+Actual result:
+- Creation returned 201.
+- Approval returned 200.
+- Application failed with a conflict saying P-0001 and P-0001 both change Boats / Category Cars.
+
+Also tested:
+- Categories Medical:0 and Medical:1.
+- Set Medical to mode 2.
+- The planner changed only the first entry, leaving Medical:1 behind.
+
+Evidence:
+packages/core/src/trader-offers.ts lines 163–170 and 187–206.
+packages/ui/src/traders/model.ts lines 148–180.
+packages/service/src/api/service.ts, batch duplicate-key check.
+Appendices B and D.
+
+Repeated category names should be treated as ambiguous or locked before proposal creation, unless there is a verified rule for addressing individual occurrences.
+
+X-7 — SHOULD FIX
+
+The category picker has no search facility despite the authorised prompt, the proposed design record and the builder report all describing searchable lists.
+
+Reproduce:
+1. Open the editable sells tab.
+2. Click Add a category.
+3. Inspect the category panel for a search box.
+
+Actual result: the category panel has a mode selector, Close and the full list, without a search box.
+
+The item picker has a working search box.
+
+Evidence:
+packages/ui/src/traders/OffersPanel.tsx lines 149–201.
+docs/design/design-register.md, DV-055.
+docs/records/step-8b-prompt.md, Screen requirement.
+Appendix C, search false.
+
+The real working copy contains 67 Market category files.
+
+X-8 — SHOULD FIX
+
+The item picker can make a valid Market item impossible to select even when its exact classname is typed.
+
+Reproduce:
+1. Supply a synthetic Market list containing demo0 through demo39, followed by demo.
+2. Open Add an item.
+3. Type demo into the search box.
+4. Look for the button named Add item demo.
+
+Actual result: the exact match is absent because the first 40 substring matches occupy the entire displayed list.
+
+Evidence:
+packages/ui/src/traders/OffersPanel.tsx lines 149–174.
+Appendix C, exact match hidden true.
+
+I checked the current 992 Market classnames and found no currently obscured exact match. The fault is reproducible with a valid larger modded selection.
+
+An exact-match-first rule or a way to display more results would resolve it.
+
+X-9 — SHOULD FIX
+
+Offer warnings can describe the wrong final offer or omit warnings when an existing hidden offer is changed into goods.
+
+Reproduce:
+1. Use a trader containing Medical:3.
+2. Add charcoaltablets at mode 1.
+3. Read the warning.
+
+Actual result: the message says the trader already sells charcoaltablets through Medical, although mode 3 means the category is not shown.
+
+Further reproductions:
+- Start with Exchange:3 and charcoaltablets at mode 3.
+- Change both to mode 1.
+- The planner returns no currency or differing-price warning.
+- Add Exchange and remove it again in the same change list, alongside another real change.
+- The currency warning survives even though the final offer does not contain Exchange.
+
+Evidence:
+packages/core/src/trader-offers.ts lines 187–240.
+Appendix D.
+
+The warnings are calculated while processing individual operations, before the final offer is known. The currency and price checks are attached to additions only.
+
+This matters because the owner is using those warnings to understand the consequences of an approval.
+
+X-10 — SHOULD FIX
+
+Market items found in several files are checked against the first match even when another matching file changes the safety warnings.
+
+Reproduce:
+1. Create two Market inputs containing the classname coin.
+2. Make file A an ordinary category with Min 1 and Max 1.
+3. Make file B an exchange category with Min 1 and Max 9.
+4. Add coin to a trader.
+
+Actual result: the only warning says that two copies exist and the first was used. There is no currency or differing-price warning.
+
+Evidence:
+packages/core/src/trader-offers.ts lines 38–49 and 208–220.
+packages/core/src/market.ts lines 93–96.
+Appendix D.
+
+The existing pricing implementation refuses ambiguous cross-file classnames. The offer implementation independently selects the first one for its checks.
+
+The owner should receive an accurate ambiguous-source warning and all relevant safety information.
+
+X-11 — SHOULD FIX
+
+The test suite does not detect removal of the planner's final comparison between the intended offer and the reparsed result.
+
+Reproduce:
+1. In the disposable test copy, change packages/core/src/trader-offers.ts line 389 so its comparison can never return an error.
+2. Run npx vitest run packages/core/test/trader-offers.test.ts.
+
+Actual result: all 81 tests passed.
+
+The other six deliberate breaks were detected.
+
+Evidence:
+Appendix A, mutation 5.
+packages/core/test/trader-offers.test.ts, real-file and property-test sections.
+
+The final comparison is an explicit safety requirement of the step. A test should demonstrate that a syntactically valid but semantically wrong result is rejected.
+
+X-12 — SHOULD FIX
+
+The builder report overstates parts of the verification and gives an incorrect real-file count.
+
+Reproduce:
+1. Run the real-file analysis in Appendix D.
+2. Read the service tests at packages/service/test/trader-offers-api.test.ts lines 250–290.
+3. Compare with the builder report's Tests and Files changed sections.
+
+Actual results:
+- Nine trader files have empty Items objects, rather than eight.
+- The service test described as an interrupted batch injects an exception after the second file has been written.
+- I found no trader-offer-specific operating-system file-lock test in that file.
+- The 31-file code diff already includes the 11 screenshots. They should not be counted again.
+- The report describes both lists as searchable. Only the item list is searchable.
+
+I separately reproduced an interruption after the first file and a Git index lock. Both recovered correctly in my tests.
+
+This is an evidence issue under GR-054. I found no reason to treat the reported Windows or browser results as independently verified here.
+
+X-13 — NOTE
+
+The new 1,000-change limit is a builder-selected restriction which can prevent sending an otherwise valid set of offers.
+
+Reproduce:
+1. Submit check requests with 999, 1,000 and 1,001 changes.
+2. Observe the responses.
+
+Actual result:
+- 999: HTTP 200, valid.
+- 1,000: HTTP 200, valid.
+- 1,001: HTTP 400.
+
+The largest existing trader contains 26 directly listed categories and items combined. The available Market contains 992 items and 67 categories.
+
+A separate synthetic trader with 1,001 existing items accepted an individual mode edit, so a large existing file does not itself prevent editing.
+
+Evidence:
+packages/service/src/api/proposals.ts lines 251–261.
+Appendices B and D.
+
+The limit is disclosed in the report. It should have an explicit rationale and boundary tests. The screen should make the limit clear before a user accumulates more changes than can be sent.
+
+X-14 — NOTE
+
+The records still contradict each other about step 8b authorisation and the cloud review safeguards.
+
+Reproduce: read only.
+
+- docs/records/current-state.md line 16 says step 8b is authorised.
+- Line 17 still says step 8b is not authorised.
+- docs/records/step-8b-authorisation.md records the owner's decision on 14 December.
+- docs/records/milestone-plan.md lines 139–141 contain the earlier unauthorised state and the later built state, without an intervening authorisation entry.
+- docs/records/review-routine.md line 32 still makes an absolute claim that Codex cannot reach the real branches or live server unless buttons are pressed.
+- docs/guides/codex-setup-guide.md correctly explains the difference between instructions and enforced permissions.
+- The same guide at line 70 still suggests using PR 40 as a LIGHT test despite its charter change.
+- AGENTS.md still describes reading the diff first, conflicting with the acceptance-checklist-first procedure in the cloud prompt and routine.
+
+The dated authorisation record supports the step 8b build. These stale descriptions should not be treated as new owner decisions.
+
+X-15 — NOTE
+
+The planner constructs the same planned-change list twice and immediately discards the first copy.
+
+Reproduce: read only.
+
+packages/core/src/trader-offers.ts lines 256–267.
+
+The first loop populates planned, then planned.length = 0 clears it and a second sorted loop reconstructs it. This is unnecessary duplicated logic. No incorrect output was demonstrated from it.
+
+ACCEPTANCE CHECKLIST
+
+I wrote the following checklist before reading the implementation diff or builder report.
+
+1. Existing traders only, manual modes 0–3, add and remove, Market-backed additions, no new pricing, stock, trader or zone functionality.
+Sources: step-8b-authorisation.md; D-004, D-016, D-023; R-022 to R-024 and R-033 to R-037.
+Result: PARTLY MET.
+Scope is generally correct. Market validity can expire without invalidating a proposal, X-1.
+
+2. Validate version 13, file shape, locks, duplicates, modes and Market membership. Warn about overlap, price ranges, currency and empty traders.
+Sources: step-8b-prompt.md requirement 1; GR-028, GR-029.
+Result: NOT MET.
+Normal validation works, but see X-6, X-9 and X-10.
+
+3. Change only the specified bytes, preserve formatting and line endings, and verify the reparsed result.
+Sources: requirement 1; R-011, R-038; GR-099.
+Result: PARTLY MET.
+All exercised normal round trips preserved bytes. The deletion workaround needs owner resolution and the final comparison lacks an effective regression test.
+
+4. One proposal per trader file, exact preview, conflicts, dependency freshness and approval of the exact reviewed change.
+Sources: requirement 2; DV-011, DV-014; R-009, R-012; GR-041, GR-096, GR-100.
+Result: NOT MET.
+X-1, X-2 and X-6.
+
+5. Use the existing batch only, retain history and snapshots, recover correctly from failure, provide exact rollback and do not work around an unavailable batch capability.
+Sources: prompt rules; R-007, R-008, R-010; GR-097, GR-098; D-019, D-026.
+Result: PARTLY MET.
+Batch recovery and rollback passed the exercised checks. X-3 remains outstanding.
+
+6. S-05 has understandable word choices, remove and undo, searchable Market lists, warnings, locks, common send, unsent-edit protection and recovery from errors.
+Sources: requirement 3; D-024; DV-038, DV-041, DV-049.
+Result: NOT MET.
+X-4, X-5, X-7, X-8 and X-9.
+
+7. Proposed design changes only, accurate pending status and authorised scope.
+Sources: requirement 4; GR-003, GR-007, GR-008.
+Result: PARTLY MET.
+DV-053 through DV-059 are PROPOSED. No premature acceptance found. X-3 and X-14 remain.
+
+8. Test integrity, evidence, browser verification and separate Windows acceptance.
+Sources: prompt Tests section; GR-016, GR-049 to GR-054.
+Result: PARTLY VERIFIED.
+Automated checks passed. Browser, Windows, CI and owner decisions remain outstanding.
+
+REVISION AND DIFF
+
+Commands and results:
+
+- git rev-parse HEAD
+  Initially 32a5412, the earlier cloud-test revision.
+
+- git cat-file -t feffcc2ee822496d3819cadc2351cbd56143f2bc
+  Object missing.
+
+- git fetch origin claude/step8b-trader-offers
+  One authorised fetch, successful.
+
+- git checkout --detach feffcc2ee822496d3819cadc2351cbd56143f2bc
+  Successful. No named branch created or switched to.
+
+- git rev-parse HEAD
+  feffcc2ee822496d3819cadc2351cbd56143f2bc
+
+- git merge-base origin/main HEAD
+  e56d973c483c63d6f8887ec4ec72e67d80255984
+
+- git diff --name-only e56d973..HEAD
+  47 changed files.
+
+- git diff --stat e56d973 HEAD
+  47 files, 2,876 insertions, 94 deletions.
+
+- git log --oneline e56d973..HEAD
+  The local origin/main is behind the main revision from which step 8b was built. The comparison includes the Codex review documentation and step authorisation records.
+
+- git diff --shortstat d53da10 HEAD
+  35 files, 2,499 insertions, 80 deletions.
+
+- git diff --shortstat d53da10 27a6032
+  31 files, 2,379 insertions, 80 deletions, including the screenshots.
+
+I checked both the full merge-base comparison and the step-specific changes.
+
+The full comparison includes the D-014 amendment and D-029 addition from the earlier review documentation work. They are not fresh step 8b changes. The six step 8b commits themselves do not amend the charter.
+
+The source changes alone require DEEP review. The owner's label was correct.
+
+All textual changes were examined, including the earlier documentation changes. I checked that the eleven screenshot files are additions. I could not complete their visual inspection or browser comparison.
+
+CHARTER AND DECISION CROSS-CHECK
+
+I checked the full charter and decision register. The charter, CLAUDE.md, review-misses.md and parked-items.md are byte-identical to the complete versions read in the preceding review. I checked their hashes and read the intervening changes to the routine and the relevant new records.
+
+Principal decisions:
+
+D-001, D-002 — Local application and Windows target remain unchanged. Windows verification outstanding.
+
+D-004 — Expansion remains the trader adapter.
+
+D-005, D-016 — No new production hard-coded list of mods, maps or trader items found. Synthetic fixture names and working-copy names are used in tests.
+
+D-011, D-023 — No new pricing engine or change to the pricing rules. The new warning logic needs correction.
+
+D-014, D-028, D-029 — This is a review-only trial. No project commit, push, branch creation, approval or merge performed. Claude's independent calibration remains outstanding.
+
+D-017, D-019, D-026 — D-026 governs the working copy. No new direct server write path found. The existing batch, Git and rollback implementation is unchanged.
+
+D-018 — External changes remain important. A trader-file modification invalidates a proposal, but a Market dependency modification does not.
+
+D-020 — Multiple reviewed proposals can still be applied together.
+
+D-021 — No new AI suggestions or automatic decisions.
+
+D-022 — No Economy nominal-zero processing changed. The existing nominal-zero tests passed.
+
+D-024 — The intended dark theme and 2560 by 1440 target remain. Visual verification pending.
+
+D-027 — No new dependency, CI, plugin or guard-hook implementation was added by step 8b.
+
+The remaining register entries were checked for contradictions. I found no new change to their subject matter.
+
+Hard-rule concerns:
+- GR-003 and GR-006: X-3.
+- GR-041 and GR-100: X-1 and X-2.
+- GR-096: X-2.
+- GR-054: X-12.
+- GR-060: X-14.
+- GR-095 prevents formal acceptance while the applicable hard-rule issues remain unresolved.
+
+TEST RESULTS AND TEST INTEGRITY
+
+Environment:
+Node v24.22.3.
+Vitest v5.1.2.
+Linux cloud container.
+Preinstalled dependencies used. Nothing installed.
+
+Current revision:
+npx tsc --noEmit -p .
+0 errors, exit 0.
+
+npx vitest run
+70 files passed.
+1 file skipped.
+2,276 tests passed.
+0 failed.
+3 skipped.
+2,279 total.
+103.78 seconds.
+
+Hostile Git configuration repeat:
+HOME and XDG_CONFIG_HOME pointed at an isolated folder containing global XML and JSON ignores, text conversion attributes and autocrlf=true.
+
+70 files passed.
+1 file skipped.
+2,276 tests passed.
+0 failed.
+3 skipped.
+102.57 seconds.
+
+The three skipped tests were:
+- Optional real mod folders.
+- Optional real-file mod collection.
+- The ordinary-user permission test requiring root and setpriv, unavailable here.
+
+No new step 8b test was skipped in the standard suite.
+
+Pre-step baseline:
+I extracted the pre-step code at d53da10 to a separate scratch folder and used the installed dependencies.
+
+Baseline TypeScript: 0 errors.
+
+First baseline run: 1,915 passed, 3 skipped, one failed test file because my scratch extraction omitted the guard-hook configuration.
+
+I restored the matching .claude configuration from d53da10 in the scratch copy and reran that file.
+Guard-hook tests: 228 passed.
+
+Combined baseline evidence:
+2,143 passed, 3 skipped.
+The full baseline was not one uninterrupted green run.
+
+Current result: 2,276 passed, 3 skipped.
+Increase: 133 passed tests.
+
+New non-browser tests independently counted:
+- Core planner: 81.
+- Service: 23.
+- UI model: 10.
+- UI screen: 19.
+Total: 133.
+
+The builder reported 2,277 passed and 2 skipped. The extra environmental skip here explains the difference in totals.
+
+Existing tests:
+- No existing test file was deleted.
+- No pre-existing test was newly skipped.
+- No batch or rollback test was weakened.
+- The old S-05 browser test only changed its title.
+- The existing S-05 unit test legitimately replaced the obsolete read-only wording with assertions about the actual selected mode and the approval warning.
+- Fixture additions provide the new API method.
+- No unjustified removal of existing assertions found.
+
+There are weaknesses in the new tests, especially X-11. The test claiming that a second send does nothing does not itself click Send twice. My separate jsdom check did so and produced one proposal.
+
+CLAIMS TABLE
+
+Claim | Result | Evidence
+
+Existing trader edits only | Verified | Step-specific source diff and planner operations.
+
+Modes 0–3 and category no-number form | Verified for supplied formats | Core tests and real-file sweep.
+
+Every addition must have a Market entry | Partial | Creation validates it. X-1 bypasses continued validity.
+
+All intended edits combined per file | Partial | Ordinary combinations passed. Repeated categories fail, X-6.
+
+Only intended bytes change | Verified for exercised valid cases | Core real-file checks, service tests and Appendix D.
+
+Stored and preview deletion edits give identical output | Verified in exercised cases | All 115 real single removals, Appendix D.
+
+The original verifier can refuse valid deletions | Verified | 90 original deletion descriptions rejected.
+
+Reparse confirms intended offer | Implemented, weak regression evidence | X-11 mutation survives.
+
+Locked or malformed entries refused | Partial | Ordinary locked cases passed. Existing repeated categories remain ambiguous.
+
+Wrong trader version refused | Verified | Core and service version tests.
+
+All errors plain and safe | Partial | Invalid HTTP inputs were handled. Self-conflict and failed-check recovery need correction.
+
+Overlap, currency and price warnings | Partial | Normal additions passed. X-9 and X-10.
+
+Empty trader warning | Verified | Core tests and mutation detected.
+
+One open proposal per trader file | Verified for normal paths | Creation refusal, rejection, PATCH and existing conflict tests.
+
+Approval rechecks trader file | Verified | Both before-approval and before-application stale tests.
+
+Approval protects everything the owner reviewed | Failed | X-1 and X-2.
+
+Real trader counts 17 files, 81 categories, 34 items | Verified | Appendix D.
+
+Eight empty Items objects | Failed | Nine found.
+
+All 992 Market classnames lowercase | Verified for supplied working copy | Appendix D.
+
+Case comparison reflects actual game behaviour | Unverified | Real files alone do not prove runtime case handling.
+
+Inverse changes restore original bytes | Partial | Fixed-seed property tests passed for the sequences and layouts exercised. General arbitrary sequence inversion is not established.
+
+Rollback restores exact hashes | Verified for tested examples | Service tests on LF, CRLF and multi-trader batches.
+
+Git before/after snapshots and ledger | Verified | Existing service tests check tags, changed paths, history and restoration.
+
+Nothing outside intended trader files changed | Verified in exercised temporary batch cases | Service working-copy hash and Git path comparisons. Ledger changes are expected.
+
+Interrupted multi-file batch recovers | Verified for injected exceptions | Existing second-write interruption and my first-write interruption.
+
+Locked trader file tested | Unverified | The added service suite does not demonstrate an actual Windows trader-file lock. My index-lock test is a different case.
+
+Both add lists searchable | Failed | X-7.
+
+No arbitrary free-text addition | Verified | Code, UI tests and model checks.
+
+Remove and undo | Partial | Basic case works. Previous mode edit lost, X-4.
+
+Leave warning, send lock and duplicate send | Verified in jsdom for tested paths | Existing tests and Appendix C.
+
+Service failures preserve edits | Partial | Send failure retains edits. Live-check retry fails, X-5.
+
+Banner and proposal markers | Verified in jsdom | Trader-offer screen tests.
+
+DV-053 through DV-059 proposed | Verified | Design register and Appendix E.
+
+No earlier approved screenshots changed | Verified as a Git file comparison | Eleven additions only.
+
+Browser 61 passed across eight files | Reported, not independently verified | Browser unavailable.
+
+No browser errors or outside requests | Reported, not independently verified | Browser test exists but could not run.
+
+CI green on exact reviewed head | Unverified | CI unavailable here.
+
+Previous tests and type check green | Verified with environmental differences | Results above.
+
+Test-first development | Unverified | Tests and production code appear together in the commits. Their creation order cannot be established from this history.
+
+No project database or working-copy modification by this review | Verified for my actions and clean tracked tree | Temporary fixture code inspected, final Git status clean.
+
+No live-server contact | No new live-server path found | Source inspection and temporary service tests. No system-wide file-access tracing available.
+
+Builder's historical claims about external services, plugins and subagents | Unverified beyond repository evidence | No relevant step-specific tracked changes found.
+
+PARKED ITEMS AND PREVIOUS REVIEW MISSES
+
+A-01 — Reproduced at the service boundary.
+Read Ratio nominal 15, changed the temporary file to 17, then submitted a proposal for 30. The new proposal was pending and its before value was 17. This demonstrates the stale-screen risk. The existing owner acceptance of A-01 is for the Economy case. It does not settle X-1.
+
+P-01 — Not reproduced in the applicable automated checks.
+The slow-send tests still lock file selection and editing. The S-05 double-send probe produced one request. The former fix remains covered.
+
+P-02 — Not reproduced.
+The named follow-up tests for a pending preview and second send exist and passed. The separate new mutation weakness is X-11.
+
+L-01 — Existing interim behaviour retained.
+The 999 boundary, refusal above it, and editing another field when an existing value is above 999 remain covered by passing tests. The real DayZ engine limit cannot be established here.
+
+P-03 — Previously closed by the owner.
+The recorded eight-step Windows evidence exists. I exercised applicable jsdom equivalents for navigation and send protection. I could not repeat the actual Windows click-through or certify keyboard and browser behaviour.
+
+Review-misses.md was checked against the new step, covering all 40 identifiers.
+
+- M-01 to M-06: unsent work, hidden edits, approval wording, timing evidence, runtime testing, modal behaviour. X-4 and X-5 found. Browser focus still outstanding.
+- M-07 to M-11: numeric limits, blocked navigation, external changes, screenshot comparisons and stale screenshots. X-1 and X-13 found. Visual tests outstanding.
+- M-12 to M-18: send-time changes, existing values over limits, no-op inputs, missing references, Back/Forward and multiple input paths. Ordinary tests passed. X-4 and X-5 are neighbouring failures.
+- M-19 to M-26: varied formats, CRLF, odd inputs, independent reference material, pending results, shared state, folder layouts, permissions. Working-copy and reference trader files checked. Unavailable real mod and operating-system cases remain outstanding.
+- M-27 to M-34: Windows differences, resources on failure, hostile Git settings, realistic formats and competing records. Hostile suite green. X-6 and X-10 concern competing entries.
+- M-35 to M-40: missing metadata, mutable test inputs, real counts, full decision-register review, guard checks and real effects of prompts. X-3, X-7 and X-12 are relevant findings.
+
+No mod-reader algorithms, PBO extraction, class ordering or shell guard implementation changed in step 8b. I did not undertake separate development or unrelated live-data investigations.
+
+SCREEN LIFECYCLE
+
+S-05 TRADERS
+
+Switch trader file:
+Tested in jsdom. Unsent offers remain associated with their file. Changes to two trader files produced two proposals.
+
+Switch Traders tab:
+Tested. Offer and price edits were sent together through one footer button.
+
+Switch screen:
+Tested. Leaving with unsent work displays a warning. Cancel retains the edits.
+
+Reload and close tab:
+The simulated beforeunload event is prevented while work is unsent. Real browser reload and closure are outstanding.
+
+Stale trader file:
+Tested through the service. Changed trader bytes block approval or application.
+
+Stale Market file:
+Failed. X-1.
+
+Service error:
+Send failure retains edits. A failed live validation cannot be retried straightforwardly. X-5.
+
+Double click:
+Tested twice on the same send control. One proposal was made.
+
+Back, Cancel, Back, Leave, Forward:
+Tested using jsdom history.
+- First Back restored Traders with the warning.
+- Cancel kept Traders and unsent work.
+- Second Back displayed the warning again.
+- Leave and discard reached Proposals.
+- Forward returned to Traders with the discarded work gone.
+
+Modified link clicks:
+Simulated Ctrl-click and a synthetic middle-button click both displayed the leave dialog. A synthetic click is not a reliable substitute for a real browser's new-tab behaviour. This remains a browser check, particularly given F-006.
+
+Undo after editing:
+Failed. X-4.
+
+Hidden or filtered edits:
+Changes persist across tabs. Item list truncation can hide an exact match, X-8.
+
+S-03 PROPOSALS
+
+Switch file or screen:
+Stored proposals persist through the service. Existing screen tests passed.
+
+Reload and close:
+Stored proposals remain available. Real-browser behaviour outstanding.
+
+Stale data:
+The trader hash check works. Market dependency and changed-proposal review failures are X-1 and X-2.
+
+Service errors:
+The existing screen reloads proposals after failed approval or apply operations. Existing tests passed.
+
+Double click:
+The existing working flag prevents repeated approval entry. The offer uses the same flow. I did not independently simulate concurrent real-browser approval clicks.
+
+Back and Forward:
+Navigation exercised from S-05. Normal S-03 behaviour otherwise checked by reading and existing tests.
+
+S-06 HISTORY
+
+No S-06 source changes. The service tests demonstrated trader entries, batch tags and exact rollback. No new history controls were introduced. Its real-browser visual result remains unchecked.
+
+BYTE PRESERVATION AND RECOVERY
+
+Results from the real text configuration files:
+
+- 17 trader files.
+- 81 category entries.
+- 34 individual item entries.
+- 115 total direct offers.
+- 26 maximum direct entries in one trader.
+- 9 empty Items objects.
+- 67 Market category files.
+- 992 distinct Market classnames.
+- Longest classname 40 characters.
+- No missing direct Market references in the checked data.
+- No uppercase Market classnames found.
+- Supplied trader files were LF with no final newline.
+- Fifteen of the 17 trader files were byte-identical to their corresponding reference copies.
+
+The two reference differences do not establish a fault. I used the working copy as authoritative.
+
+The committed tests exercised:
+- LF and converted CRLF.
+- Additions to empty and nonempty lists.
+- First, last and middle removals.
+- Multiple additions and removals.
+- Mode changes and suffix removal.
+- UTF-8 BOM, tabs and different indentation.
+- Invalid JSON, duplicate keys and wrong versions.
+- A 20,000-item synthetic file.
+- Multi-file batches and hash-based rollback.
+- Verification of before and after tags.
+- Stale input after preview and after approval.
+
+I additionally compared all 115 individual real-file removal previews with their stored edits.
+
+The first-write interruption and second-write interruption tests both restored the files and verified the expected clean state.
+
+The simulated Git index lock returned HTTP 500. The file hash was unchanged, no Studio tag remained, and Git status was clean.
+
+A caught exception and a Git lock do not establish recovery from power loss, forced process termination or an actual Windows lock on a trader file.
+
+MUTATION RESULTS
+
+All mutations were made in a separate scratch source copy. The original file was restored after every run.
+
+Mutation | Result
+
+1. Permit mode 4 | Caught, 1 failed and 80 passed.
+2. Disable duplicate-add rejection | Caught, 3 failed and 78 passed.
+3. Disable locked-entry rejection | Caught, 1 failed and 80 passed.
+4. Suppress exchange warnings | Caught, 1 failed and 80 passed.
+5. Suppress the empty-trader warning | Caught, 2 failed and 79 passed.
+6. Disable final intended-offer comparison | SURVIVED, 81 passed.
+7. Disable deletion-range adjustment | Caught, 3 failed and 78 passed.
+
+Six of seven caught.
+
+cmp confirmed the restored scratch planner matched the project planner.
+git diff --exit-code returned 0.
+git status --porcelain returned nothing.
+
+FUZZING AND LIMITS
+
+Existing fast-check default seed: 20261212.
+Additional seeds: 812 and 813.
+
+Results:
+- 3,000 additional deterministic planner cases.
+- Seed 812: 42 successful plans and 1,458 refusals.
+- Seed 813: 33 successful plans and 1,467 refusals.
+- No unexpected exception in the corrected harness.
+- Successful plans produced identical stored and preview bytes and retained version 13.
+- Refused plans had errors and no edits.
+
+The first version of my harness tried to parse a Uint8Array directly as JSON. That was a harness error. I corrected it to parse the actual byte buffer and reran the test.
+
+HTTP checks:
+- 130 malformed request combinations across the proposal and live-check endpoints.
+- Included null, false, wrong shapes, empty strings, decimal and negative values, 2147483647, 2147483648, line breaks, long input and invalid modes.
+- No unexpected HTTP 500 or acceptance of those malformed requests.
+- 999, 1,000 and 1,001 change boundaries tested.
+
+UI checks:
+- Blank, long, whitespace, newline, large numeric and Unicode search input.
+- Search input alone created no unsent offer.
+- The 40-result limit has the demonstrated exact-match problem.
+
+Limitations:
+The changed inputs include arbitrary file layouts, Market data, operation sequences, HTTP requests and UI interactions. The fixed-seed tests cover representative combinations. They are not exhaustive proof of every possible input, byte sequence or concurrent interaction.
+
+SECOND FAULT-FINDING PASS
+
+Completed as a second pass by the same reviewer, using the source diff, CLAUDE.md and charter as the review inputs. I did not start a subagent.
+
+The main pass found the stale Market dependency, changed proposal approval, deletion workaround, undo loss, retry problem, missing category search, test weakness and reporting issues.
+
+The second pass concentrated on name collisions, operation ordering, list limits and competing Market sources.
+
+Additional faults confirmed from that pass:
+- Repeated category names can make a proposal conflict with itself.
+- A valid exact item match can disappear behind the first 40 results.
+- Warnings can describe a cancelled operation or a hidden category.
+- Duplicate Market sources can suppress important warnings.
+- The planned-change list is built twice.
+
+This fallback does not provide the independence of a different reviewer. Claude's fuller calibration pass is still required under D-029.
+
+WINDOWS PRE-MORTEM
+
+1. A trader or Market file is held open by antivirus or another application during Apply. Check that no mixed state is left and that retry succeeds.
+
+2. CRLF, BOM or machine-wide Git conversion settings change trader bytes. Converted-copy tests passed, but verify the real Windows checkout.
+
+3. Two category filenames differ only in letter case, or a classname differs from its Market spelling. Confirm the actual Expansion behaviour before treating case assumptions as verified.
+
+4. A slow service or temporary connection failure leaves Send disabled. X-5 shows a reproducible case.
+
+5. Double-clicking, navigating, or pressing Back during a send may produce different timing from jsdom. Repeat with several files and a slow send.
+
+6. A long classname, long Market filename or unusually large list may overflow the layout or hide the intended item. X-8 demonstrates one selection failure.
+
+7. A second browser tab changes a pending proposal or a Market file while the first tab retains an older preview. X-1 and X-2 require correction.
+
+8. A Git tag, index or folder lock prevents finishing the batch. The simulated Git index lock recovered here. Windows-specific locking remains outstanding.
+
+OWNER ACTIONS
+
+1. Keep step 8b unaccepted until the approval-safety issues are corrected and independently retested.
+
+2. Resolve the deletion workaround decision explicitly. The demonstrated byte equivalence is useful evidence, but the authorisation question remains.
+
+3. Review DV-053 to DV-059 after the corresponding UI faults are corrected.
+
+4. Have Claude run the independent calibration review, browser suite, same-environment screenshot comparison and exact-head CI check.
+
+5. After the fixes and browser verification, perform the following Windows click-through using a disposable test working copy, never the live server.
+
+WINDOWS CLICK-THROUGH FOR THE OWNER
+
+1. Open Traders and choose a trader with categories and single items. Check the four modes against the file.
+
+2. Change an existing mode, remove the same row and undo the removal. The earlier edited mode should return.
+
+3. Search for and add one category and one item. Check the Market file, item count, mode and warnings.
+
+4. Change another trader, return to the first, and confirm both sets of edits remain.
+
+5. Try the sidebar, Back, Cancel, Back again, Forward, reload and closing the tab. Check that unsent edits are never silently lost.
+
+6. Send changes from two trader files. Double-click Send and try editing while it runs. Expect one proposal per file and no duplicated proposal.
+
+7. Open Proposals and compare every before-and-after line against the intended edits. Check that a second proposal on the same file is refused.
+
+8. In the disposable copy only, change an underlying trader file and then a Market dependency. Neither outdated proposal should be approvable.
+
+9. Apply a small approved batch, check History and both snapshot verifications, then restore the before snapshot. Confirm exact restoration.
+
+10. Test a locked file and temporary service failure. Confirm the error is understandable, the retained edits can be retried and no partial batch is left.
+
+11. Verify the dark 2560 by 1440 layout, scrolling, keyboard navigation, warnings and search results.
+
+Do not use this click-through as a substitute for fixing X-1 and X-2 first.
+
+APPENDIX A — MUTATION SCRIPT AND TEST SETUP
+
+All paths below are repository-relative or disposable container paths.
+
+Scratch preparation:
+
+mkdir /tmp/rev8
+cp -a packages node_modules package.json tsconfig.json vitest.config.ts /tmp/rev8/
+ln -s "$PWD/server-copy" /tmp/rev8/server-copy
+cd /tmp/rev8
+
+The server-copy link is for the existing read-only real-file tests. The planner mutations are confined to the separate packages copy.
+
+mut.py:
+
+import pathlib,subprocess
+p=pathlib.Path('packages/core/src/trader-offers.ts')
+s=p.read_text()
+for i,(a,b) in enumerate([('m <= 3','m <= 4'),('if (have)','if (false)'),('if (s.locked)','if (false)'),('if (info.exchange)','if (false)'),('if (hadOffer','if (false && hadOffer'),('if (JSON.stringify(got)','if (false && JSON.stringify(got)'),('while (e.end < wall','while (false && e.end < wall')]):
+ assert a in s
+ try:
+  p.write_text(s.replace(a,b))
+  r=subprocess.run(['npx','vitest','run','packages/core/test/trader-offers.test.ts'],capture_output=True,text=True)
+  out=r.stdout+r.stderr
+  pathlib.Path(f'mut{i}.log').write_text(out)
+  print(i,r.returncode,[l.strip() for l in out.splitlines() if ' Tests ' in l or ' FAIL ' in l][:2],flush=True)
+ finally:p.write_text(s)
+assert p.read_text()==s
+
+Command:
+npm_config_offline=true python3 mut.py
+
+Key output:
+0 1 Tests 1 failed | 80 passed
+1 1 Tests 3 failed | 78 passed
+2 1 Tests 1 failed | 80 passed
+3 1 Tests 1 failed | 80 passed
+4 1 Tests 2 failed | 79 passed
+5 0 Tests 81 passed
+6 1 Tests 3 failed | 78 passed
+
+APPENDIX B — SERVICE, APPROVAL, FUZZ AND INTERRUPTION PROBES
+
+The following commands construct the complete probe using the exact existing fixture helpers from the reviewed revision. Run in the scratch copy.
+
+head -69 packages/service/test/trader-offers-api.test.ts >packages/service/test/review.test.ts
+
+Append this full test body to review.test.ts:
+
+it('review', async()=>{
+ const P='/api/proposals', C='/api/traders/offers/check'
+ const r=await boot(synthetic())
+ const add=offer('Boats',[{op:'add-item',name:'bandage',mode:1}])
+ const a=await r.post(P,add)
+ r.repo.write(M+'/Medical.json',market('Medical',[['other',1,1]]))
+ r.repo.git('commit','-qam','temporary market change')
+ console.log('market',a.status,(await r.get(P)).body.proposals[0].status,(await r.post(C,add)).body.ok,(await approveAndApply(r,[a.body.id])).status,JSON.parse(Buffer.from(r.repo.read(T+'/Boats.json')).toString()).Items)
+ const b=await r.post(P,offer('Fishing',[{op:'set-item-mode',name:'carp',mode:2}]))
+ const e=await r.patch(P+'/'+b.body.id,{changes:[{op:'remove-item',name:'carp'}]})
+ console.log('replace',b.body.summary,e.body.summary,(await approveAndApply(r,[b.body.id])).status,JSON.parse(Buffer.from(r.repo.read(T+'/Fishing.json')).toString()).Items)
+ const vals=[null,false,0,-1,1.5,2147483647,2147483648,{},[], '', '1','x\n','x'.repeat(8000)]
+ let n=0
+ for(const v of vals) for(const body of [v,{file:v,changes:add.changes},{...add,changes:v},{...add,changes:[v]},{...add,changes:[{op:'add-item',name:'carp',mode:v===0?4:v}]}]){
+  for(const path of [C,P]){
+   const q=await r.post(path,body)
+   if(q.status>=500||q.status<400&&q.body.ok!==false)console.log('unexpected',n,q.status)
+   n++
+  }
+ }
+ console.log('bad bodies',n)
+ for(const count of [999,1000,1001]){
+  const q=await r.post(C,offer('Boats',Array.from({length:count},(_,i)=>({op:'set-category-mode',name:'Cars',mode:i%4}))))
+  console.log(count,q.status,q.body.ok)
+ }
+ const d=await boot(synthetic({[T+'/Boats.json']:trader(['Cars:1','Cars:2'],[])}))
+ const x=await d.post(P,offer('Boats',Array(2).fill({op:'remove-category',name:'Cars'})))
+ console.log('duplicate',x.status,(await d.post(P+'/'+x.body.id+'/approve',{})).status,(await d.post('/api/batches',{proposalIds:[x.body.id]})).body.error)
+})
+
+Additional test appended to the same file:
+
+import {TYPES,typesXml} from './api-helpers'
+it('history and interruption',async()=>{
+ const r=await boot(synthetic({[TYPES]:typesXml()}))
+ const P='/api/proposals',file=T+'/Boats.json'
+ const old=(await r.get('/api/types?file='+encodeURIComponent(TYPES))).body.entries.find(i=>i.name==='Ratio')
+ r.repo.write(TYPES,typesXml().replace('>15<','>17<'))
+ r.repo.git('commit','-qam','temp')
+ const a=await r.post(P,{kind:'types',file:TYPES,name:'Ratio',nominal:30})
+ console.log('A01',old.nominal,a.body.status,a.body.preview.fields[0].before)
+ const b=await r.post(P,offer('Boats',[{op:'add-item',name:'bandage',mode:1}]))
+ const before=sha(r.repo.read(file))
+ r.repo.write('.git/index.lock','busy')
+ const fail=await approveAndApply(r,[b.body.id])
+ console.log('index lock',fail.status,sha(r.repo.read(file))===before,r.repo.git('tag','-l'),r.repo.git('status','--porcelain'))
+})
+
+First-write interruption test construction:
+
+sed -e 's/if (p === B)/if (p === A)/' -e 's/first file is put back/interrupted first file is put back/' packages/service/test/trader-offers-api.test.ts >packages/service/test/interrupt.test.ts
+
+Commands:
+npm_config_offline=true npx vitest run review.test --silent=false --reporter=verbose
+
+npm_config_offline=true npx vitest run interrupt.test review.test -t 'interrupted first|history and interruption|^back$' --reporter=verbose --silent=false
+
+Key outputs:
+market 201 pending false 201 { bandage: 1 }
+replace Fishing.json: change the item carp from buy and sell to only sell Fishing.json: remove the item carp 201 {}
+bad bodies 130
+999 200 true
+1000 200 true
+1001 400 undefined
+duplicate 201 200
+code: conflict
+message: P-0001 and P-0001 both change Boats / Category Cars. Apply only one of them.
+A01 15 pending 17
+index lock 500 true
+Interrupted first file recovery test passed.
+
+The probe tests collect observations. A passing probe means it executed successfully. The printed observations are the evidence of the application faults.
+
+APPENDIX C — UI AND HISTORY PROBES
+
+Construct the scratch test with the existing imports and fixture helpers:
+
+sed '/^describe(/,$d' packages/ui/test/traders-offers-screen.test.tsx >packages/ui/test/review.test.tsx
+
+Append the following complete test bodies:
+
+it('review',async()=>{
+ let count=0
+ const api=fakeTradersApi({checkTraderOffer:async f=>{if(!count++)throw Error('offline');return ok(f)}})
+ await open(api)
+ const k='Players may, item demo_key'
+ pick(k,'2');await screen.findByText('offline')
+ pick(k,'0');pick(k,'2');await tick()
+ console.log('retry',count,sendBtn().disabled)
+ click('Remove item demo_key');await tick();click('Undo remove item demo_key')
+ console.log('undo',sel(k).value,unload())
+ click('Add a category')
+ console.log('search',!!within(screen.getByTestId('add-cat-panel')).queryByRole('searchbox'))
+ click('Add an item')
+ for(const value of ['','x'.repeat(5000),' a\nb ','2147483648','\t','☃']){
+ fireEvent.change(screen.getByRole('searchbox'),{target:{value}})
+ expect(unload()).toBe(false)
+ }
+ pick(k,'1');await waitFor(()=>expect(sendBtn().disabled).toBe(false))
+ const btn=sendBtn();fireEvent.click(btn);fireEvent.click(btn);await screen.findByTestId('sent-banner')
+ console.log('double',api.sent.length)
+})
+
+it('back',async()=>{
+ window.history.replaceState(null,'','#/proposals')
+ render(<App api={fakeTradersApi()}/>)
+ await screen.findByRole('heading',{level:1,name:/Review proposals/})
+ fireEvent.click(within(nav()).getByRole('link',{name:/^Traders/}))
+ await screen.findByText('Trader files');tab(/sells and buys/);click('Remove item demo_key')
+ for(const button of [/Cancel/,/Leave and discard/]){
+ window.history.back();await tick(150);await screen.findByRole('dialog')
+ console.log('back',location.hash,unload());click(button);await tick(150)
+ console.log('after',location.hash,unload())
+ }
+ window.history.forward();await tick(150);console.log('forward',location.hash,unload())
+})
+
+it('edge',async()=>{
+ const a=fakeTradersApi(),m=await a.getMarket()
+ m.items=Array.from({length:41},(_,i)=>({...m.items[0],className:i===40?'demo':'demo'+i}))
+ a.getMarket=async()=>m
+ await open(a);click('Add an item')
+ fireEvent.change(screen.getByRole('searchbox'),{target:{value:'demo'}})
+ console.log('exact match hidden',!screen.queryByRole('button',{name:'Add item demo'}))
+ click('Remove item demo_key')
+ const link=within(nav()).getByRole('link',{name:/^Economy/})
+ for(const mod of [{button:1},{ctrlKey:true}]){
+ fireEvent.click(link,mod);await tick()
+ console.log('nav',location.hash,!!screen.queryByRole('dialog'),unload())
+ if(screen.queryByRole('dialog'))click('Cancel')
+ }
+})
+
+Command:
+npm_config_offline=true npx vitest run packages/ui/test/review.test.tsx --silent=false --reporter=verbose
+
+Key output:
+retry 1 true
+undo 0 false
+search false
+double 1
+back #/traders true
+after #/traders true
+back #/traders true
+after #/proposals false
+forward #/traders false
+exact match hidden true
+nav #/traders true true
+nav #/traders true true
+3 probes completed.
+
+APPENDIX D — REAL-FILE SWEEP AND SEEDED FUZZ SCRIPT
+
+Save as /tmp/fuzz8.mjs and run from the repository root with:
+
+node --import tsx --input-type=module </tmp/fuzz8.mjs
+
+Full script:
+
+import {readFileSync as read,readdirSync as ls} from 'node:fs'
+import {planTraderOffers as plan,marketIndexOf,applyEdits as apply,verifyEdits as verify} from './packages/core/src/index.ts'
+import assert from 'node:assert/strict'
+const root='server-copy/mods/DayZ-Expansion-Bundle/', t=root+'traders/',m=root+'Market/'
+const files=ls(m).map(path=>{
+ const x=JSON.parse(read(m+path))
+ return {path,name:path.slice(0,-5),exchange:x.IsExchange===1,items:x.Items.map(i=>({className:i.ClassName,min:i.MinPriceThreshold,max:i.MaxPriceThreshold}))}
+})
+const idx=marketIndexOf(files),names=[...idx.items.keys()]
+let cats=0,items=0,max=0,empty=0,ref=0,slides=0,missing=0
+for(const f of ls(t)){
+ const b=read(t+f),o=JSON.parse(b),c=o.Categories,i=Object.keys(o.Items)
+ ref+=b.equals(read('reference/expansion-deerisle/config/ExpansionMod/Traders/'+f))
+ assert(!b.includes(13)&&b.at(-1)===125&&b.toString().includes('\n    "'))
+ cats+=c.length;items+=i.length;max=Math.max(max,c.length+i.length);empty+=!i.length
+ for(const [kind,list] of [['item',i],['category',c]]) for(const raw of list){
+  const name=raw.split(':')[0],p=plan(b,[{op:'remove-'+kind,name}],idx)
+  missing+=!(kind==='item'?idx.items:idx.categories).has(name)
+  assert(p.ok)
+  const out=apply(b,p.edits)
+  assert.deepEqual(out,apply(b,p.previewEdits))
+  slides+=!!verify(b,out,p.previewEdits)
+ }
+}
+console.log(ls(t).length,cats,items,max,empty,ref,slides,missing,files.length,names.length,names.filter(n=>idx.items.get(n).className!==n).length)
+const base={m_Version:13,DisplayName:'X',Categories:['Medical:3'],Items:{[names[0]]:1}}
+const bytes=o=>Buffer.from(JSON.stringify(o,null,4))
+const b=bytes(base),med=idx.categories.get('Medical').itemKeys.values().next().value
+for(const changes of [[{op:'add-item',name:med,mode:1}],[{op:'set-item-mode',name:names[0],mode:2}],[{op:'add-category',name:'Exchange:9'}]]){
+ const p=plan(b,changes,idx)
+ console.log(changes,p.ok,p.warnings)
+}
+const bad=[null,[],{},false,1.5,-1,2147483647,2147483648,'','\n',' - ','x'.repeat(10000),'☃','0']
+const ops=['set-item-mode','set-category-mode','remove-item','remove-category','add-item','add-category']
+for(let seed of [812,813]){
+ let s=seed, pick=a=>a[(s=Math.imul(s,1664525)+1013904223>>>0)%a.length],ok=0
+ for(let j=0;j<1500;j++){
+  const buf=Buffer.from(b)
+  if(j%3===0)buf[pick([...buf.keys()])]=pick([0,13,44,34,255])
+  const data=j%7?buf:buf.subarray(0,j%buf.length)
+  const ch=Array.from({length:1+j%5},()=>({op:pick(ops),name:pick([names[0],med,'Medical','Exchange',pick(bad)]),mode:pick([0,1,2,3,pick(bad)])}))
+  const p=plan(data,ch,idx)
+  if(p.ok){
+   ok++;const out=apply(data,p.edits)
+   assert.deepEqual(out,apply(data,p.previewEdits))
+   assert.equal(JSON.parse(Buffer.from(out)).m_Version,13)
+  }else assert(p.errors.length&&!p.edits.length)
+ }
+ console.log(seed,ok)
+}
+const q=names.filter((n,j)=>names.slice(0,j).filter(k=>k.includes(n)||idx.items.get(k).path.toLowerCase().includes(n)).length>=40)
+console.log('obscured',q,'longest',Math.max(...names.map(n=>n.length)))
+const alt=marketIndexOf([{name:'A',path:'A',exchange:false,items:[{className:'coin',min:1,max:1}]},{name:'B',path:'B',exchange:true,items:[{className:'coin',min:1,max:9}]}])
+console.log(plan(b,[{op:'add-item',name:'coin',mode:1}],alt).warnings)
+const c=bytes({...base,Categories:['Exchange:3'],Items:{charcoaltablets:3}})
+console.log('activate',plan(c,[{op:'set-category-mode',name:'Exchange',mode:1},{op:'set-item-mode',name:'charcoaltablets',mode:1}],idx).warnings)
+console.log('stale warnings',plan(b,[{op:'remove-category',name:'Medical'},{op:'add-category',name:'Exchange'},{op:'remove-category',name:'Exchange'}],idx).warnings)
+console.log('ambiguous',plan(bytes({...base,Categories:['Medical:0','Medical:1']}),[{op:'set-category-mode',name:'Medical',mode:2}],idx).result)
+const many=bytes({...base,Items:Object.fromEntries(Array.from({length:1001},(_,i)=>['a'+i,1]))})
+console.log('large',plan(many,[{op:'set-item-mode',name:'a1000',mode:2}],idx).ok)
+
+Key output:
+
+17 81 34 26 9 15 90 0 67 992 0
+
+Meaning:
+17 traders, 81 categories, 34 items, maximum 26 entries, 9 empty Items, 15 matching reference copies, 90 verifier refusals of original deletion descriptions, zero missing references, 67 Market files, 992 classnames, zero uppercase classnames.
+
+Additional output:
+812 42
+813 33
+obscured [] longest 40
+coin appears 2 times in the Market files; the first one, in A, is used for these checks.
+activate []
+stale warnings: Exchange currency warning remained.
+ambiguous: categories Medical:2 and Medical:1.
+large true
+
+APPENDIX E — SCRIPTED RECORDS CHECK
+
+Command:
+python3 /tmp/rec8.py
+
+Full script:
+
+import re,subprocess as sp,pathlib as p
+def read(f):return p.Path('docs/'+f+'.md').read_text()
+R='records/'
+files=['charter','design/design-register']+[R+i for i in ['requirements-register','review-misses','parked-items','milestone-plan','continuity-file','current-state','step-8b-authorisation','step-8b-prompt']]+['reports/2026-12-14-step8b-trader-offers']
+data=list(map(read,files))
+diff=sp.check_output(['git','diff','-U0','e56d973','HEAD'],text=True)
+src='\n'.join(l for l in diff.splitlines() if l.startswith('+'))
+defs=dict(zip('D DV R M A P O'.split(),[0,1,2,3,4,4,2]))
+ids=set(re.findall(r'\b(?:D|DV|R|M|A|P|O)-\d+\b',src))
+for k,a,b in re.findall(r'\b(DV|D|R|M|A|P|O)-(\d+) to \1-(\d+)',src):
+ ids.update(k+'-'+str(i).zfill(len(a)) for i in range(int(a),int(b)+1))
+for k in sorted(ids):
+ hits=[i for i,t in enumerate(data) if k in t]
+ print(k,''.join(map(str,hits)), 'missing' if '| '+k+' |' not in data[defs[k.split('-')[0]]] else '')
+for i,t in enumerate(data):
+ print(i,[j for j,l in enumerate(t.splitlines(),1) if '8b' in l.lower() and re.search('accept|authoris|approv',l,re.I)])
+for j in range(53,60):assert re.search(r'^\| DV-%03d .*PROPOSED'%j,data[1],re.M)
+print('missing shots',[s for s in re.findall(r's05-\d+[\w-]*\.png',data[-1]) if not p.Path('docs/reports/screenshots/'+s).exists()])
+for k in ['A-01','L-01','P-01','P-02','P-03']+['M-%02d'%n for n in range(1,41)]:
+ assert '| '+k+' |' in data[3 if k.startswith('M') else 4],k
+print('40 misses and 5 parked ids found')
+for f in ('docs/records/current-state.md','docs/records/milestone-plan.md'):
+ print(f,[(j,'negative' if 'not authoris' in l else 'positive') for j,l in enumerate(p.Path(f).read_text().splitlines(),1) if '8b' in l.lower() and 'authoris' in l and 'automatic' not in l])
+for s in re.findall(r'\bdocs/[\w./-]+\.md',src):
+ if not p.Path(s).exists():print('missing',s)
+
+Output, with the record index numbers preserved:
+
+0 charter
+1 design register
+2 requirements register
+3 review misses
+4 parked items
+5 milestone plan
+6 continuity file
+7 current state
+8 step authorisation
+9 build prompt
+10 builder report
+
+D-001 02567
+D-002 02
+D-003 02
+D-004 02
+D-005 02
+D-006 02
+D-007 02
+D-008 0
+D-009 02
+D-010 02
+D-011 02
+D-012 02
+D-013 0
+D-014 02357
+D-015 02
+D-016 012
+D-017 026
+D-018 012
+D-019 0125
+D-020 02
+D-021 012
+D-022 012
+D-023 02
+D-024 012
+D-025 012
+D-026 0125679
+D-027 057
+D-028 057
+D-029 067810
+DV-037 19
+DV-038 1910
+DV-039 1
+DV-040 1
+DV-041 1910
+DV-042 1
+DV-043 1
+DV-044 1
+DV-045 1
+DV-046 1
+DV-047 1
+DV-048 1
+DV-049 1
+DV-050 1
+DV-051 1
+DV-052 159
+DV-053 1910
+DV-054 1
+DV-055 1
+DV-056 1
+DV-057 1
+DV-058 1
+DV-059 110
+O-011 259
+O-012 259
+O-014 1289
+P-0001 missing
+P-0003 missing
+P-0005 missing
+P-0007 missing
+P-0099 missing
+P-0101 missing
+R-022 029
+R-023 02
+R-024 029
+R-033 0269
+R-034 02
+R-035 012
+R-036 02
+R-037 029
+
+Authorisation or acceptance references by line:
+0 [485]
+1 [126]
+2 []
+3 []
+4 []
+5 [139, 141]
+6 []
+7 [15, 16, 17, 27]
+8 [1, 3, 15]
+9 [3, 6, 9, 25]
+10 [3]
+
+missing shots []
+40 misses and 5 parked ids found
+current-state.md [(16, positive), (17, negative)]
+milestone-plan.md [(139, negative)]
+missing docs/reports/2026-12-DD-automatic-checks.md
+missing docs/reports/2026-12-DD-step8b-trader-offers.md
+
+Interpretation:
+The six four-digit P numbers are synthetic proposal identifiers, not missing parked-item decisions. The two DD filenames are prompt templates, not missing completed reports.
+
+All cited register identifiers exist. All seven new design rows passed the PROPOSED assertion. The current-state contradiction is real.
+
+The script checks references, status words and filenames. It cannot establish the meaning of an owner conversation. I checked that separately against the recorded authorisation and design status.
+
+APPENDIX F — HOSTILE GIT AND BASELINE COMMANDS
+
+Hostile Git run:
+
+H=$(mktemp -d)
+printf '*.xml\n*.json\n' >"$H/ignore"
+echo '* text eol=crlf' >"$H/attrs"
+printf '[core]\nexcludesFile=%s/ignore\nattributesFile=%s/attrs\nautocrlf=true\n' "$H" "$H" >"$H/.gitconfig"
+HOME="$H" XDG_CONFIG_HOME="$H" TMPDIR="$H" npm_config_offline=true npx vitest run --reporter=verbose > /tmp/host8 2>&1
+echo result=$?
+tail -9 /tmp/host8
+
+Result:
+Exit 0.
+70 passed files, 1 skipped.
+2,276 passed tests, 3 skipped.
+
+Baseline commands:
+
+mkdir /tmp/b8
+git archive d53da10 packages scripts .gitignore .gitattributes package.json tsconfig.json vitest.config.ts | tar -xC /tmp/b8
+cp -a node_modules /tmp/b8/
+ln -s "$PWD/server-copy" "$PWD/reference" "$PWD/docs" /tmp/b8/
+cd /tmp/b8
+export npm_config_offline=true TMPDIR=$(mktemp -d)
+npx tsc --noEmit -p .
+npx vitest run --reporter=verbose >/tmp/base8 2>&1
+
+After identifying the omitted guard configuration, from the project root:
+
+git archive d53da10 .claude |tar -xC /tmp/b8
+cd /tmp/b8
+npm_config_offline=true npx vitest run packages/service/test/guard-hooks.test.ts
+
+Result:
+TypeScript passed.
+First run 1,915 passed, 3 skipped, guard setup failed.
+Guard configuration restored in scratch folder.
+Guard rerun 228 passed.
+Combined baseline 2,143 passed, 3 skipped.
+
+ENVIRONMENT AND FINAL STATUS
+
+The exact commit was missing locally. The one permitted fetch succeeded with additional sandbox permission.
+
+Git operations in temporary test repositories required extra execution permission. I used that for the requested tests. Node 24 was supplied rather than CI's Node 22.
+
+The browser suite was not available. I used the installed jsdom tests and additional UI probes, which cannot establish actual rendering, browser-specific focus or Windows behaviour.
+
+No dependency installation was attempted. No project commit, push, named branch, pull request or GitHub comment was created. No project facts rebuild was run.
+
+Final commands:
+git rev-parse HEAD — exact requested commit.
+git diff --check e56d973 HEAD — clean.
+git diff --exit-code — exit 0.
+git status -sb — detached HEAD, clean.
+git status --porcelain — empty.
+
+WHAT I CHECKED
+
+- Exact revision, merge base and full file list.
+- Governing records, complete charter and decision register.
+- Sourced acceptance checklist before reading the implementation and report.
+- Full textual diff and step-specific comparison.
+- All changed production source, tests, fixtures and relevant existing approval and batch code.
+- TypeScript and the full test suite twice.
+- Pre-step test baseline and changed-test integrity.
+- All 17 trader files, 67 Market files and corresponding reference traders.
+- All 115 single removals and preview-versus-stored byte equivalence.
+- LF and CRLF round trips, snapshot verification, rollback hashes, interruption after first and second writes, and a Git index lock.
+- Seven mutations with restoration, three thousand additional seeded planner cases and 130 malformed HTTP combinations.
+- Market dependency changes, changed proposal approval, duplicate categories, warning accuracy, large lists and exact-match search.
+- jsdom lifecycle, unsent work, retry, double send and navigation.
+- Parked records, all 40 review-miss identifiers and applicable regression checks.
+- Scripted register and filename checks.
+- A separate same-reviewer fault-finding pass.
+- Clean project working tree at completion.
+
+WHAT I COULD NOT CHECK AND WHY
+
+- Playwright browser tests and same-environment screenshot comparison. The required browser environment was unavailable.
+- Actual visual compliance with the approved 2560 by 1440 design, including clipping, focus, scrolling and every screenshot's appearance. jsdom cannot establish these.
+- CI results and secret-scan status for feffcc2. External CI access was not available.
+- The owner's Windows click-through, real NTFS locks, antivirus interaction, browser timing, genuine middle-click behaviour and case-insensitive filesystem behaviour. This was a Linux container.
+- Real mod files, Steam folders and live-server behaviour. These were unavailable or explicitly prohibited.
+- Actual in-game meaning of unsuffixed categories, classname case handling and engine limits. The supplied configuration evidence is insufficient.
+- Forced process termination or power loss during a write. I exercised caught failures and a Git lock, not an uncontrolled operating-system crash.
+- Independent system-wide file-access tracing. I checked source paths, test isolation, file comparisons, Git status and the tested service behaviour.
+- The ordinary-user permission test requiring root and setpriv. It was skipped by the existing suite.
+- A single uninterrupted green baseline run. The omitted guard configuration was restored and the affected 228 tests passed separately.
+- Independent owner conversations beyond the repository's recorded decisions.
+- A genuinely independent second reviewer and the full Claude calibration comparison. I performed the requested same-reviewer fallback. Claude and the owner still have their parts of the trial to complete.

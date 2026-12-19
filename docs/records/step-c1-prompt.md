@@ -1,0 +1,23 @@
+# Step C1 (failure paths and rollback): build prompt
+
+Written 16 Dec 2026. Authorised 16 Dec 2026. P2 may not be merged yet (it waits for the owner's Windows PC check): the prompt works either way. Standing order: run /clear before pasting; the builder writes its report to the branch and opens the pull request.
+
+```
+STEP C1 only (rollback and apply failure paths: F-168, F-169, F-170, F-175, F-180, F-181). The owner authorised exactly this and nothing else (date in docs/records/step-c1-authorisation.md; if it says "awaiting", STOP).
+Read first: docs/records/current-state.md, CLAUDE.md (Non-negotiables), docs/records/builder-standing-rules.md (follow it exactly, including /step-preflight at the start and /checkpoint-report at the end), docs/records/builder-report-template.md, docs/reviews/2026-12-16/04-deep-code-review.md (F-168 to F-175, F-180, F-181, experiments E1, E2, E6, E10, mutation table), the charter rows GR-097, GR-098, GR-099 and D-019, D-026. Then packages/service/src/batch/ (batch.ts, rollback.ts, ledger.ts, verify.ts, git.ts) and their tests in packages/service/test/.
+Branch claude/step-c1-rollback-failure-paths from origin/main. Prompt and authorisation: docs/records/step-c1-prompt.md, step-c1-authorisation.md.
+Only these may change: packages/service/src/batch/*, packages/service/test/ (new and existing tests; never loosen one), docs/records/*.md that the step names. NOT packages/ui, packages/core, the charter, server-copy/, the facts database. If something else is needed, STOP and report. Never run npm run facts.
+
+WHAT TO DO (tests first: each fix needs a test that fails before and passes after, committed first as its own commit; show the failing output in the report)
+1. F-168: a failed rollback must leave nothing behind: if the rollback commit fails (reproduce with a locked `.git/refs/heads/main.lock`), unstage and delete the ledger record R-xxxx.json, restore the managed files and delete the "before" tag, exactly as apply does; History must not show the rollback; the next apply must work. Test the lock repro and a leftover-staged-file case.
+2. F-169: ledger statuses after "rollback to a point before an earlier rollback" must be right. Compute each batch's status from the git ancestry of its after-tag at read time, not from accumulated `undone` lists, or an equally safe method you justify in the report. Tests: B1, B2, rollback to B1, B3, rollback to B2-after (review E2): History statuses, effectiveValue and the restore dialog's undone list all agree with the files. Add a test for several nested rollbacks.
+3. F-170: a failed restore after a failed batch must not be swallowed (batch.ts atomicWrite catch). Collect restore errors and put them in the failure message ("these files could not be put back: ..."); keep the "before" tag so the owner can recover; the message must tell the owner in plain words what to do. Test with the directory-at-.studio-tmp repro (E6).
+4. F-175: rollback preview must list renamed files correctly (parse `git diff --name-status -z` entries by status letter, or disable renames in the git base config). Test with a hand-renamed file plus an edit (E10).
+5. F-180: remove the duplicated cleanup line in batch.ts; keep behaviour.
+6. F-181: add the missing tests shown by mutation survivors M03 (verifyEdits call in apply), M04 (EOL/BOM/final newline guard), M07 (ledger cleanup), M09 (rollback post-restore verification), M10 (rollback failure cleanup; covered by item 1), M11 (autocrlf=false: write a Windows-style test that sets core.autocrlf=true in the scratch repo and proves files stay byte-exact). Make real-file tests fail loudly, not skip silently, when the reference files are missing, unless an existing allowlist entry says otherwise. Then re-run mutations M03, M04, M07, M09, M10, M11 and show each is now caught. If docs/records/test-baseline.json exists on origin/main (P2 merged), raise it deliberately in its own commit; if it does not exist, say so in the report and do nothing.
+
+RECORDS
+Do not edit current-state.md, plan.md, the findings log or the charter. Any visible message change gets a DV row (PROPOSED) in docs/design/design-register.md. Report via /checkpoint-report: counts before and after (one full run at the end), failing-first output, the mutation table, git diff --stat with the tier answers (this is DEEP: touches packages/service/src and data writes), could-not-check list (Windows not tried here), claims table, data-safety statement. windows-premortem may run (code touching files changes); show its findings unchanged. Then STOP.
+
+Reminder to the owner (not for the builder): run /clear before pasting this.
+```

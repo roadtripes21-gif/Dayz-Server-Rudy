@@ -1,0 +1,164 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Economy: how much spawns</title><style>:root{color-scheme:dark;
+  --bg:#0c0f11;--nav:#090b0d;--surface:#12161a;--raise:#171c20;--line:#222a2f;--line2:#2b343a;
+  --text:#e8ecee;--mute:#98a3a9;--dim:#6b767c;
+  --acc:#46c28f;--acc-soft:rgba(70,194,143,.12);--acc-line:rgba(70,194,143,.45);--acc-solid:#2f8f6a;
+  --warn:#e6b955;--warn-soft:rgba(230,185,85,.10);--bad:#ef9a8a;--info:#8fb4ea;--info-soft:rgba(143,180,234,.12)}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg)}
+body{font-family:'Inter','Segoe UI',system-ui,sans-serif;color:var(--text);font-size:22px;-webkit-font-smoothing:antialiased}
+.app{width:2560px;height:1440px;display:flex;overflow:hidden}
+.mono{font-family:'IBM Plex Mono','Cascadia Mono',ui-monospace,Consolas,monospace}
+.num-t{font-variant-numeric:tabular-nums}
+/* side bar */
+.nav{width:300px;flex:none;background:var(--nav);border-right:1px solid var(--line);padding:40px 20px 28px;display:flex;flex-direction:column}
+.brand{font-size:26px;font-weight:700;letter-spacing:-.01em;padding:0 16px}
+.brand-sub{font-size:19px;color:var(--mute);padding:6px 16px 36px}
+.nav ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.item{display:flex;justify-content:space-between;align-items:center;padding:15px 16px;border-radius:10px;font-size:23px;color:#c9d1d5;position:relative}
+.item.off{color:var(--dim)}
+.item.on{background:var(--acc-soft);color:#fff;font-weight:600}
+.item.on::before{content:"";position:absolute;left:0;top:12px;bottom:12px;width:4px;border-radius:0 4px 4px 0;background:var(--acc)}
+.badge{min-width:34px;text-align:center;background:var(--warn-soft);color:var(--warn);border:1px solid rgba(230,185,85,.4);border-radius:999px;font-size:18px;font-weight:700;padding:1px 10px}
+.spend{margin-top:auto;padding:18px;border:1px solid var(--line);border-radius:12px;background:var(--surface);font-size:19px;color:var(--mute);line-height:1.5}
+.spend b{display:block;font-size:25px;color:var(--text);margin-top:2px}
+.bar{height:6px;border-radius:4px;background:var(--line2);margin-top:12px}.bar i{display:block;height:6px;width:0;border-radius:4px;background:var(--acc)}
+/* main */
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.top{height:104px;flex:none;display:flex;align-items:center;padding:0 48px;border-bottom:1px solid var(--line)}
+.h1{margin:0;font-size:38px;font-weight:700;letter-spacing:-.015em}
+.body{flex:1;min-height:0;display:flex}
+.pmain{flex:1;min-width:0;padding:30px 40px 28px;display:flex;flex-direction:column;gap:18px;min-height:0}
+.eco-head{display:flex;gap:48px;align-items:flex-start;justify-content:space-between}
+.eco-intro{max-width:1180px;font-size:22px;line-height:1.5;color:#c3ccd1}
+.eco-intro b{color:var(--text)}
+.lab{font-size:16px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+.filebox{display:flex;flex-direction:column;gap:8px;width:420px;flex:none}
+.sel{display:flex;justify-content:space-between;align-items:center;padding:11px 16px;border:1px solid var(--line2);background:var(--surface);border-radius:10px;font-size:20px;color:var(--text)}
+.sel span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sel::after{content:"";width:9px;height:9px;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:rotate(45deg) translateY(-3px);margin-left:12px;flex:none}
+.chipbox{display:flex;flex-direction:column;gap:11px}
+.chiprow{display:flex;align-items:flex-start;gap:8px 8px;flex-wrap:wrap}
+.chiprow .lab{width:92px;flex:none;padding-top:9px}
+.chp{padding:6px 14px;border-radius:8px;border:1px solid var(--line2);background:transparent;font-size:19px;font-weight:500;color:#c9d1d5;font-family:inherit;line-height:1.35}
+.chp .cnt{margin-left:8px;color:var(--dim);font-weight:400}
+.chp.on{background:var(--acc-soft);border-color:var(--acc-line);color:#fff;font-weight:600}.chp.on .cnt{color:#9fd9bf}
+.chp.w{border-color:rgba(230,185,85,.45);color:var(--warn)}
+.chp.w i{font-style:normal;margin-right:5px}
+.searchrow{display:flex;align-items:center;gap:8px}
+.searchrow .lab{width:92px}
+.search{width:520px;padding:10px 16px;border:1px solid var(--line2);background:var(--surface);border-radius:10px;font-size:20px;color:var(--dim)}
+.sub{font-size:20px;color:var(--mute)}
+.note{padding:12px 18px;border-radius:10px;font-size:20px;border:1px solid}
+.note.warn{background:var(--warn-soft);border-color:rgba(230,185,85,.35);color:var(--warn)}
+/* collapsible filters (owner request 15 Dec 2026): a native <details>, no script */
+details.filters{border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+details.filters>summary{list-style:none;display:flex;align-items:center;gap:22px;padding:12px 18px;cursor:pointer}
+details.filters>summary::-webkit-details-marker{display:none}
+.fold{display:inline-flex;align-items:center;gap:10px;font-size:20px;font-weight:600;color:#fff;white-space:nowrap}
+.fold::before{content:"";width:9px;height:9px;border-right:2px solid var(--acc);border-bottom:2px solid var(--acc);transform:rotate(-45deg);transition:transform .15s}
+details.filters[open] .fold::before{transform:rotate(45deg)}
+.fold .when::after{content:"Show filters"}details.filters[open] .fold .when::after{content:"Hide filters"}
+.active{display:flex;gap:8px;flex-wrap:wrap;flex:1;font-size:19px;color:var(--mute)}
+.active .chp{border-color:var(--line2);color:#c9d1d5;cursor:default}
+.active .chp b{color:var(--dim);font-weight:500;margin-right:6px}
+.filters .chipbox{padding:4px 18px 16px;border-top:1px solid var(--line);padding-top:14px}
+.searchbar{display:flex;align-items:center;gap:12px}
+/* table */
+.card{border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.table-card{flex:1;min-height:0;overflow:hidden;position:relative}
+.table-card::after{content:"";position:absolute;left:0;right:0;bottom:0;height:56px;background:linear-gradient(transparent,var(--surface));pointer-events:none}
+table{width:100%;border-collapse:collapse;font-size:21px}
+th{text-align:left;font-size:15px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);padding:14px 20px;border-bottom:1px solid var(--line2);background:var(--surface)}
+td{padding:13px 20px;border-bottom:1px solid var(--line);vertical-align:top}
+tr.sect td{padding:11px 20px;background:var(--raise);color:var(--mute);font-size:19px;border-bottom:1px solid var(--line2)}
+tr.sect b{color:var(--text);font-size:20px;letter-spacing:.02em}
+tr.pick td{background:rgba(70,194,143,.06)}
+tr.pick td:first-child{box-shadow:inset 4px 0 0 var(--acc)}
+.fl{font-size:20px;color:#dfe6e9;background:none;border:0;padding:0;text-align:left}
+.itemnote{font-size:18px;line-height:1.4;color:var(--mute);margin-top:7px;max-width:560px}
+.warntext{color:var(--warn)}.badtext{color:var(--bad)}
+.pill{display:inline-block;padding:2px 12px;border-radius:6px;font-size:17px;font-weight:600;white-space:nowrap}
+.pill.info{background:var(--info-soft);color:var(--info)}
+.num{width:112px;padding:8px 12px;border:1px solid var(--line2);background:#0a0d0f;border-radius:8px;font-size:23px;color:var(--text);font-variant-numeric:tabular-nums;font-family:inherit}
+.num.ed{border-color:var(--acc-line);box-shadow:0 0 0 3px var(--acc-soft)}
+.tags{display:flex;flex-wrap:wrap;gap:5px}
+.tags .pill{background:#1a2025;color:#b4bec3;font-weight:500;font-size:17px;padding:2px 10px}
+.none{color:var(--dim);font-size:20px}
+.link{color:var(--acc);text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
+/* footer */
+.foot{flex:none;display:flex;align-items:center;justify-content:space-between;padding:16px 20px 16px 28px}
+.selected-line{font-size:22px;color:#c3ccd1}
+.btn{display:inline-flex;align-items:center;padding:15px 30px;border-radius:10px;font-size:22px;font-weight:600;border:1px solid var(--acc-line);background:var(--acc-solid);color:#fff}
+.btn.off{background:transparent;color:var(--dim);border-color:var(--line2)}
+/* right panel */
+.adv{width:560px;flex:none;border-left:1px solid var(--line);background:#0f1316;padding:30px 28px;display:flex;flex-direction:column;gap:18px}
+.card.tight{padding:20px 22px}
+.adv .lab{margin-bottom:10px}
+.what{font-size:20px;line-height:1.5;color:#c3ccd1;overflow-wrap:anywhere}
+.adv .what+.what{margin-top:6px}
+.dark{background:var(--nav)}
+.state-tag{position:absolute;right:40px;top:122px;font-size:14px;color:var(--dim);letter-spacing:.1em;text-transform:uppercase}
+
+.tabs{display:flex;gap:10px}.tab{padding:12px 24px;border:1px solid var(--line2);border-radius:10px;font-size:21px;color:#c9d1d5;background:transparent}.tab small{display:block;font-size:16px;color:var(--dim);margin-top:2px}.tab.on{background:var(--acc-soft);border-color:var(--acc-line);color:#fff;font-weight:600}.tab.on small{color:#9fd9bf}
+.tiles{display:flex;gap:14px}.tile{flex:1;padding:14px 18px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}.tile .k{font-size:16px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}.tile .v{font-size:32px;font-weight:700;margin-top:4px}.tile .s{font-size:17px;color:var(--mute)}
+.panel{padding:18px 22px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.row2{display:flex;gap:18px}.grow{flex:1;min-width:0}
+.sl{display:flex;align-items:center;gap:16px;padding:7px 0;font-size:21px}.sl .n{width:230px}.sl .t{flex:1;height:8px;border-radius:5px;background:var(--line2);position:relative}.sl .t i{position:absolute;left:0;top:0;bottom:0;border-radius:5px;background:var(--acc-solid)}.sl .t b{position:absolute;top:-8px;width:22px;height:22px;border-radius:50%;background:var(--acc);margin-left:-11px}.sl .p{width:110px;text-align:right;font-weight:600}.sl .r{width:260px;color:var(--mute);font-size:19px}
+.pill{display:inline-block;padding:3px 12px;border-radius:999px;font-size:17px;border:1px solid var(--line2);color:#c9d1d5;margin-right:6px}.pill.g{border-color:var(--acc-line);color:#9fd9bf;background:var(--acc-soft)}.pill.w{border-color:rgba(230,185,85,.45);color:var(--warn)}.pill.b{border-color:rgba(143,180,234,.45);color:var(--info)}.pill.r{border-color:rgba(239,154,138,.45);color:var(--bad)}
+.foot{height:96px;flex:none;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 40px;background:var(--nav);font-size:21px;color:var(--mute)}
+.btn{padding:14px 30px;border-radius:10px;background:var(--acc-solid);color:#fff;font-weight:600;font-size:22px;border:1px solid var(--acc-line)}.btn.o{background:transparent;color:#cfe;}
+td,th{padding:11px 14px}th{text-align:left;font-size:16px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);font-weight:600;border-bottom:1px solid var(--line)}tr+tr td{border-top:1px solid var(--line)}
+.tree .z{padding:10px 14px;font-size:22px;font-weight:600;display:flex;justify-content:space-between}.tree .t{padding:9px 14px 9px 40px;font-size:21px;color:#c9d1d5;border-radius:8px}.tree .t.on{background:var(--acc-soft);color:#fff;font-weight:600}
+.cat{display:flex;align-items:center;gap:18px;padding:12px 14px;border-top:1px solid var(--line);font-size:21px}.cat .nm{width:330px;font-weight:600}.cat .ct{width:110px;color:var(--mute)}.cat .md{width:200px}.cat .pr{flex:1;color:var(--mute);display:flex;align-items:center;gap:10px;white-space:nowrap}
+.box{display:inline-block;min-width:92px;padding:6px 12px;border:1px solid var(--line2);border-radius:8px;background:#0c0f11;text-align:right}.box.ed{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc-soft)}
+.cb{display:inline-block;width:22px;height:22px;border:2px solid var(--acc);border-radius:5px;vertical-align:middle;margin-right:10px}.cb.on{background:var(--acc)}
+.mock{position:absolute;top:14px;right:24px;font-size:16px;color:var(--warn);border:1px dashed rgba(230,185,85,.5);padding:4px 12px;border-radius:8px}
+
+/* v2 additions */
+.tier{display:inline-block;padding:2px 11px;border-radius:6px;font-size:17px;font-weight:600;margin-right:6px;border:1px solid;white-space:nowrap}
+.t1{color:#6fd6a4;background:rgba(111,214,164,.12);border-color:rgba(111,214,164,.5)}
+.t2{color:#a3d96a;background:rgba(163,217,106,.12);border-color:rgba(163,217,106,.5)}
+.t3{color:#d9d35f;background:rgba(217,211,95,.12);border-color:rgba(217,211,95,.5)}
+.t4{color:#eab254;background:rgba(234,178,84,.13);border-color:rgba(234,178,84,.5)}
+.t5{color:#ee8c58;background:rgba(238,140,88,.13);border-color:rgba(238,140,88,.5)}
+.t6{color:#ef7272;background:rgba(239,114,114,.13);border-color:rgba(239,114,114,.5)}
+.t7{color:#e072b8;background:rgba(224,114,184,.13);border-color:rgba(224,114,184,.5)}
+.t8{color:#a98cf0;background:rgba(169,140,240,.13);border-color:rgba(169,140,240,.5)}
+.t9{color:#6fa6ee;background:rgba(111,166,238,.13);border-color:rgba(111,166,238,.5)}
+.tu{color:#f3f0e4;background:rgba(243,240,228,.10);border-color:#f3f0e4;border-style:dashed}
+.legend{display:flex;align-items:center;gap:6px;font-size:18px;color:var(--mute)}
+.catbar{display:flex;align-items:center;gap:10px;flex-wrap:nowrap}
+.cc{padding:9px 18px;border-radius:10px;border:1px solid var(--line2);font-size:21px;color:#c9d1d5;white-space:nowrap}
+.cc small{font-size:16px;color:var(--dim);margin-left:8px}
+.cc.on{background:var(--acc-soft);border-color:var(--acc-line);color:#fff;font-weight:600}.cc.on small{color:#9fd9bf}
+.cc.ed small{color:var(--acc)}
+.tbl{width:100%;border-collapse:collapse}
+.tbl th{padding:12px 18px}.tbl td{padding:13px 18px;vertical-align:middle;border-top:1px solid var(--line)}
+.tbl tr.catrow td{font-size:22px}
+.r{text-align:right}
+.chev{display:inline-block;width:10px;height:10px;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);margin-right:16px}
+.chev.c{transform:rotate(-45deg)}.chev.o{transform:rotate(45deg) translate(-3px,-3px)}
+.sub2{font-size:18px;color:var(--dim)}
+.edmark{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--acc);margin-right:10px}
+.dash{border:1px dashed var(--line2);border-radius:10px;color:var(--dim)}
+.sticky{position:absolute}
+.cb.off{border-color:var(--dim)}
+.list{display:flex;flex-direction:column;gap:2px;font-size:21px}
+.list .li{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border-radius:8px}
+.list .li.on{background:var(--acc-soft)}
+.list .li .l{display:flex;align-items:center}
+.list .gh{font-size:17px;color:var(--dim);letter-spacing:.1em;text-transform:uppercase;padding:14px 10px 4px}
+.list .in{padding-left:34px}
+.list .n{color:var(--mute);font-size:19px}
+.tbl td,.tbl th{white-space:nowrap}
+.tile{padding:12px 18px}.tile .v{font-size:28px}
+.sl{padding:4px 0}.sl .r{white-space:nowrap}
+.xt td{padding:10px 18px}
+</style></head><body><div class="app" style="position:relative"><div class="nav"><div class="brand">DayZ Server<br>Studio</div><div class="brand-sub">Deer Isle Hardcore PvE</div><ul><li class="item off">Home</li><li class="item off">Mods</li><li class="item off">Mod settings</li><li class="item ">Review and History<span class="badge">3</span></li><li class="item on">Economy</li><li class="item ">Traders</li><li class="item off">Export and Validate</li></ul><div class="spend">AI spend this month<b>£0.00 of £20.00</b><div class="bar"><i></i></div></div></div><div class="main" style="position:relative"><div class="top"><h1 class="h1">Economy: how much spawns</h1></div><div class="mock">MOCK-UP · sample numbers · Intermediate mode · v2</div><div class="body" style="flex-direction:column"><div style="display:flex;flex:1;min-height:0"><div class="pmain" style="gap:16px">
+<div class="tabs"><div class="tab">Simple<small>Percent per group</small></div><div class="tab on">Intermediate<small>Percent per category and subcategory</small></div><div class="tab">Advanced<small>Every item: nominal and min</small></div><div style="flex:1"></div><div class="filebox"><div class="lab">Types file</div><div class="sel"><span>server-copy/mpmissions/empty.deerisle/db/types.xml</span></div></div></div>
+<div class="tiles"><div class="tile"><div class="k">Items in this file</div><div class="v">2,083</div><div class="s">read from the types file</div></div><div class="tile"><div class="k">Locked</div><div class="v">41</div><div class="s">cannot be edited</div></div><div class="tile"><div class="k">Tiers used</div><div class="v">9 + Unique</div><div class="s">from cfglimitsdefinition</div></div><div class="tile"><div class="k">Unsent changes</div><div class="v" style="color:var(--acc)">42</div><div class="s">nothing written until approved</div></div><div class="tile"><div class="k">Nominal total</div><div class="v">18,420 → 19,380</div><div class="s">after rounding up</div></div></div>
+<div><div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px"><div class="lab">Category: pick one to edit</div><div class="sub">"Set every category to" <span class="box" style="min-width:80px">+0 %</span> fills all sliders; it does not stack on top of them.</div></div><div class="catbar"><span class="cc on ed">Weapons<small>5 edited</small></span><span class="cc  ">Ammunition<small>1,204</small></span><span class="cc  ">Attachments<small>2,311</small></span><span class="cc  ">Clothing<small>2,186</small></span><span class="cc  ">Containers<small>412</small></span><span class="cc  ">Food and drink<small>688</small></span><span class="cc  ">Medical<small>297</small></span><span class="cc" style="border-style:dashed;color:var(--mute)">More ▾<small>7</small></span></div></div>
+<div class="panel"><div class="lab">Weapons: percent of today's nominal (100% = unchanged)</div><div style="margin-top:8px"><div class="sl"><div class="n">Assault rifles</div><div class="t"><i style="width:70.0%"></i><b style="left:70.0%"></b></div><div class="p num-t">+25%</div><div class="r">12 items: 3 → 4 each</div></div><div class="sl"><div class="n">Carbines</div><div class="t"><i style="width:62.0%"></i><b style="left:62.0%"></b></div><div class="p num-t">+15%</div><div class="r">8 items</div></div><div class="sl"><div class="n">SMGs</div><div class="t"><i style="width:58.0%"></i><b style="left:58.0%"></b></div><div class="p num-t">+10%</div><div class="r">11 items</div></div><div class="sl"><div class="n">Shotguns</div><div class="t"><i style="width:50.0%"></i><b style="left:50.0%"></b></div><div class="p num-t">+0%</div><div class="r">8 items, unchanged</div></div><div class="sl"><div class="n">Sniper rifles</div><div class="t"><i style="width:82.0%"></i><b style="left:82.0%"></b></div><div class="p num-t">+40%</div><div class="r">8 items</div></div></div><div class="sub" style="margin-top:8px">Subcategories are Studio-only groups; they never change a types file. Each category stands on its own (D-009). A zero nominal stays zero and is listed, never skipped.</div></div>
+<div class="card" style="flex:1;min-height:0;overflow:hidden"><div style="display:flex;justify-content:space-between;align-items:center;padding:14px 18px 8px"><div class="lab">Items in Weapons</div><div class="legend"><span class="tier t1">Tier1</span><span class="tier t2">Tier2</span><span class="tier t3">Tier3</span><span class="tier t4">Tier4</span><span class="tier t5">Tier5</span><span class="tier t6">Tier6</span><span class="tier t7">Tier7</span><span class="tier t8">Tier8</span><span class="tier t9">Tier9</span><span class="tier tu">Unique</span></div></div>
+<table class="tbl"><tr><th>Item</th><th>Subcategory</th><th>Tiers</th><th>Nominal now</th><th>New nominal</th><th>Min (computed)</th><th>Status</th></tr><tr><td class="mono">M4A1</td><td>Assault rifles</td><td><span class="tier t5">Tier5</span><span class="tier t6">Tier6</span><span class="tier t7">Tier7</span></td><td class="num-t">3</td><td class="num-t"><span class="box ed">4</span> <span class="sub">3.75 rounded up</span></td><td class="num-t">3</td><td><span class="pill g">Ready to send</span></td></tr><tr><td class="mono">AK74</td><td>Assault rifles</td><td><span class="tier t5">Tier5</span><span class="tier t6">Tier6</span></td><td class="num-t">3</td><td class="num-t"><span class="box ed">4</span> </td><td class="num-t">3</td><td><span class="pill g">Ready to send</span></td></tr><tr><td class="mono">FAL</td><td>Assault rifles</td><td><span class="tier t6">Tier6</span><span class="tier t7">Tier7</span></td><td class="num-t">2</td><td class="num-t"><span class="box ed">3</span> <span class="sub">2.5 rounded up</span></td><td class="num-t">2</td><td><span class="pill g">Ready to send</span></td></tr><tr><td class="mono">SVD</td><td>Sniper rifles</td><td><span class="tier t7">Tier7</span><span class="tier t8">Tier8</span></td><td class="num-t">2</td><td class="num-t"><span class="box ed">3</span> <span class="sub">2.8 rounded up</span></td><td class="num-t">2</td><td><span class="pill g">Ready to send</span></td></tr><tr><td class="mono">Mosin9130</td><td>Sniper rifles</td><td><span class="tier t2">Tier2</span><span class="tier t3">Tier3</span></td><td class="num-t">0</td><td class="num-t"><span class="box">0</span> <span class="sub">0 stays 0</span></td><td class="num-t">0</td><td><span class="pill">No change</span></td></tr><tr><td class="mono">Expansion_Vintorez</td><td>Sniper rifles</td><td><span class="tier t8">Tier8</span></td><td class="num-t">2</td><td class="num-t"><span class="box ed">3</span> </td><td class="num-t">2</td><td><span class="pill w">Locked</span></td></tr></table></div></div>
+<div style="width:640px;border-left:1px solid var(--line);padding:26px 28px;display:flex;flex-direction:column;gap:16px"><div class="h1" style="font-size:28px">How this works</div><div class="panel"><div class="lab">Choosing a category</div><div class="sub" style="margin-top:8px;line-height:1.5">Click a category in the row above. Its sliders and items replace the ones shown. A green count means you have edits waiting in it. "More" holds the rest, with a search box.</div></div><div class="panel"><div class="lab">Arithmetic, not advice</div><div class="sub" style="margin-top:8px;line-height:1.5">New nominal = today's nominal × (100 + percent) ÷ 100, always rounded up to a whole number. The min keeps today's ratio to nominal, rounded up, never above nominal. You can change every number.</div></div><div class="panel"><div class="lab">Check before sending</div><div class="sub" style="margin-top:8px;line-height:1.6"><span class="pill g">OK</span> no item above 999<br><span class="pill g">OK</span> no zero nominal skipped<br><span class="pill w">Note</span> 3 items are locked and not changed</div></div><div class="panel"><div class="lab">Why? (when AI arrives)</div><div class="sub" style="margin-top:8px;line-height:1.5">Sources, confidence and the cost against £20 will show here. No AI in this version.</div></div></div></div><div class="foot"><span>42 changes ready to send. Nothing is written until you approve them.</span><span class="btn">Send 42 changes to Proposals</span></div></div></div></div></body></html>

@@ -1,0 +1,248 @@
+// Append-only ledger: one JSON file per batch (B-0001.json) and per rollback (R-0001.json) under studio/ledger/.
+// Old files are never rewritten; statuses (in effect / replaced by / rolled back) are computed on read.
+import { readdirSync, readFileSync, existsSync, mkdirSync, writeFileSync, renameSync, rmSync, openSync, closeSync } from 'node:fs';
+import { join, dirname, resolve } from 'node:path';
+import { gitTextSync, gitCodeSync } from './git';
+import { BatchError } from './errors';
+
+export const LEDGER_DIR = 'studio/ledger';
+
+export interface ProposedEntry {
+  item: string; field: string; oldValue: string; newValue: string;
+  proposal: string; source: 'arithmetic' | 'manual' | 'ai' | 'rule';
+}
+export interface LedgerEntry extends ProposedEntry { batch: string; path: string }
+export interface BatchRecord {
+  batch: string; createdAt: string; summary: string;
+  files: { path: string; sha256Before: string; sha256After: string }[];
+  entries: LedgerEntry[];
+  tags: { before: string; after: string };
+}
+export interface RollbackRecord {
+  id: string; createdAt: string; target: string; targetCommit: string; undone: string[];
+  tags: { before: string; after: string };
+}
+export interface Ledger {
+  batches: BatchRecord[]; rollbacks: RollbackRecord[];
+  /** F-169: the batches whose changes are in the files right now, worked out from Git history when the ledger is read. Absent when Git could not be asked. */
+  inEffect?: string[];
+  /** F-204: set when a snapshot tag the ancestry needs is missing and its commit cannot be found again from history. Statuses are then "unavailable", never a guess. */
+  unavailable?: string;
+}
+
+/** F-225: "no Git repository" is established only when there is no `.git` entry here or in any folder above (and no GIT_DIR): any other failure to ask Git is not an absence. */
+function repositoryMayExist(dir: string): boolean {
+  if (process.env.GIT_DIR) return true;
+  for (let d = resolve(dir); ; ) {
+    if (existsSync(join(d, '.git'))) return true;
+    const up = dirname(d);
+    if (up === d) return false;
+    d = up;
+  }
+}
+
+export const canonicalJson = (v: unknown): string => JSON.stringify(v, null, 2) + '\n';
+const pad = (n: number) => String(n).padStart(4, '0');
+
+/** The ledger files only (no Git question): what the next batch or rollback id needs. */
+export function readLedgerRecords(repoRoot: string): Ledger {
+  const dir = join(repoRoot, LEDGER_DIR);
+  const ledger: Ledger = { batches: [], rollbacks: [] };
+  if (!existsSync(dir)) return ledger;
+  for (const f of readdirSync(dir).sort()) {
+    const m = /^([BR])-(\d{4,})\.json$/.exec(f);
+    if (!m) continue;
+    const rec = JSON.parse(readFileSync(join(dir, f), 'utf8'));
+    (m[1] === 'B' ? ledger.batches : ledger.rollbacks).push(rec);
+  }
+  return ledger;
+}
+
+/**
+ * F-198: the ledger and the Git ancestry read ONCE. `inEffectAt` answers for any commit from the same tag list and the same caches, so a caller that needs the batches
+ * in effect at HEAD and at another commit (the rollback plan) does not ask Git for the same things again. The answer for a commit never changes within one reading.
+ */
+export function readLedgerWithHistory(repoRoot: string, at = 'HEAD'): { ledger: Ledger; inEffectAt: (commit: string) => Set<string> | null } {
+  const ledger = readLedgerRecords(repoRoot);
+  const inEffectAt = ancestryReader(repoRoot, ledger, at);
+  try {
+    const now = inEffectAt(at); // FR4 (X-37): a caller that has pinned HEAD to one commit asks for that commit, not for the moving name
+    if (now) ledger.inEffect = [...now];
+    // F-219: the old accumulated lists are for a ledger with no Git repository at all; an existing repository whose history cannot be read is "unavailable", never guessed
+    else if (repositoryMayExist(repoRoot)) ledger.unavailable = 'The status of the changes is unavailable: Studio could not read the history of this Git repository.';
+  } catch (e) {
+    if (e instanceof BatchError && e.code === 'history-unavailable') ledger.unavailable = e.message; else throw e;
+  }
+  return { ledger, inEffectAt };
+}
+
+export function readLedger(repoRoot: string): Ledger {
+  return readLedgerWithHistory(repoRoot).ledger;
+}
+
+/**
+ * F-169: which batches are in effect at `commit`, from Git ancestry instead of accumulated "undone" lists.
+ * A rollback puts the files back exactly as they were at its target, so the state after a rollback is the state at its target;
+ * batches made after the rollback are then added on top. Without any rollback behind `commit`, the batches are the ones whose "after" snapshot is behind it.
+ * F-204: a snapshot whose tag has been deleted is found again from the commit that added its ledger record (every batch and rollback commit holds its own record);
+ * when even that fails, this throws a "history-unavailable" error instead of guessing.
+ * Returns null when Git cannot be asked (not a repository).
+ */
+export function batchesInEffectAt(repoRoot: string, ledger: Ledger, commit: string): Set<string> | null {
+  return ancestryReader(repoRoot, ledger)(commit);
+}
+
+/** F-198: the body of `batchesInEffectAt`, kept as a reader so that several commits can be asked about with one tag list and shared caches. A commit's answer (a set, null or the error) is kept. */
+function ancestryReader(repoRoot: string, ledger: Ledger, pinned = 'HEAD'): (commit: string) => Set<string> | null {
+  type Outcome = { set: Set<string> | null } | { error: unknown };
+  const outcomes = new Map<string, Outcome>();
+  let ctx: ((commit: string) => Set<string> | null) | null | undefined;
+  return (commit) => {
+    let o = outcomes.get(commit);
+    if (!o) {
+      try {
+        if (ctx === undefined) ctx = ancestryContext(repoRoot, ledger, pinned);
+        o = { set: ctx ? ctx(commit) : null };
+      } catch (e) { o = { error: e }; }
+      outcomes.set(commit, o);
+    }
+    if ('error' in o) throw o.error;
+    return o.set;
+  };
+}
+
+function ancestryContext(repoRoot: string, ledger: Ledger, pinned = 'HEAD'): ((commit: string) => Set<string> | null) | null {
+  const all = gitTextSync(repoRoot, ['tag', '--list', 'studio/*']);
+  if (all === null) return null;
+  const known = new Set(all.split('\n').map((t) => t.trim()).filter(Boolean));
+  const mergedCache = new Map<string, Set<string>>();
+  const merged = (c: string): Set<string> => {
+    let m = mergedCache.get(c);
+    if (!m) {
+      const out = gitTextSync(repoRoot, ['tag', '--merged', c, '--list', 'studio/*']);
+      if (out === null) throw new Error('git');
+      m = new Set(out.split('\n').map((t) => t.trim()).filter(Boolean));
+      mergedCache.set(c, m);
+    }
+    return m;
+  };
+  const unavailable = (what: string): never => {
+    throw new BatchError('history-unavailable', `The status of the changes is unavailable: Studio cannot tell which changes are in effect, because the snapshot tag for ${what} is missing and its commit could not be found again in Git history.`);
+  };
+  /** The commit of a snapshot: its tag when the tag exists, otherwise the commit that added the record's ledger file. */
+  const recovered = new Map<string, string>();
+  const refOf = (id: string, tag: string): string => {
+    if (known.has(tag)) return tag;
+    let c = recovered.get(id);
+    if (!c) {
+      // F-216: in a shallow repository the commit that "added" a file may only be the edge of the history, not the real commit, so it is not trusted
+      if (gitTextSync(repoRoot, ['rev-parse', '--is-shallow-repository'])?.trim() === 'true') return unavailable(`${id} (${tag}), and this repository's history is shallow`);
+      const log = gitTextSync(repoRoot, ['log', '--diff-filter=A', '--format=%H', pinned, '--', `${LEDGER_DIR}/${id}.json`]); // FR5 (X-48): searched from the commit the caller pinned, not the moving name
+      c = log?.split('\n').map((l) => l.trim()).filter(Boolean).pop();
+      if (!c) return unavailable(`${id} (${tag})`);
+      recovered.set(id, c);
+    }
+    return c;
+  };
+  /** Is the snapshot of `id` (tag `tag`) behind `c`? */
+  const behindOf = (c: string, id: string, tag: string): boolean => {
+    if (known.has(tag)) return merged(c).has(tag);
+    const code = gitCodeSync(repoRoot, ['merge-base', '--is-ancestor', refOf(id, tag), c]);
+    if (code === null) throw new Error('git');
+    return code === 0;
+  };
+  const cache = new Map<string, Set<string>>();
+  const at = (c: string): Set<string> => {
+    const hit = cache.get(c);
+    if (hit) return hit;
+    const behind = (b: BatchRecord, from = c) => behindOf(from, b.batch, b.tags.after);
+    const last = ledger.rollbacks.filter((r) => behindOf(c, r.id, r.tags.after)).sort((a, b) => (a.id < b.id ? -1 : 1)).pop();
+    let out: Set<string>;
+    if (!last) out = new Set(ledger.batches.filter((b) => behind(b)).map((b) => b.batch));
+    else {
+      out = new Set(at(last.targetCommit));
+      const rollbackRef = refOf(last.id, last.tags.after);
+      for (const b of ledger.batches) if (behind(b) && !behind(b, rollbackRef)) out.add(b.batch);
+    }
+    cache.set(c, out);
+    return out;
+  };
+  return (commit) => {
+    try {
+      return at(commit);
+    } catch (e) {
+      if (e instanceof BatchError) throw e;
+      return null;
+    }
+  };
+}
+export const nextId = (ledger: Ledger, kind: 'B' | 'R'): string => {
+  const ids = (kind === 'B' ? ledger.batches.map((b) => b.batch) : ledger.rollbacks.map((r) => r.id)).map((s) => Number(s.slice(2)));
+  return `${kind}-${pad(Math.max(0, ...ids) + 1)}`;
+};
+/**
+ * FR1 (X-7): the temp file is created exclusively (flag wx). A file that already has that name is not Studio's: it is never overwritten and never deleted, and the record is not written.
+ * Only a temp file this call created is removed when the write fails.
+ */
+export function writeLedgerFile(repoRoot: string, id: string, rec: unknown): string {
+  const rel = `${LEDGER_DIR}/${id}.json`;
+  const full = join(repoRoot, rel);
+  mkdirSync(join(repoRoot, LEDGER_DIR), { recursive: true });
+  const tmp = full + '.tmp';
+  let created = false;
+  try {
+    let fd: number;
+    try { fd = openSync(tmp, 'wx'); } // the file counts as this call's own only once the exclusive create has succeeded; any create error leaves the name alone
+    catch (e) {
+      if ((e as { code?: string }).code === 'EEXIST') throw Object.assign(new BatchError('external-change', `A file named ${LEDGER_DIR}/${id}.json.tmp is already there and Studio cannot tell whose it is, so it did not write the record of ${id} and did not touch that file. What to do: move or delete ${LEDGER_DIR}/${id}.json.tmp yourself (look at it first if you are not sure what it is).`), { ledgerTmp: true });
+      throw e;
+    }
+    created = true;
+    try { writeFileSync(fd, canonicalJson(rec)); } finally { closeSync(fd); }
+    renameSync(tmp, full);
+  } catch (e) {
+    if (created) { try { rmSync(tmp, { force: true }); } catch { /* the real error is the one to show */ } }
+    throw e;
+  }
+  return rel;
+}
+
+/** The batches whose changes are not in the files now. From Git ancestry when known (F-169); otherwise the union of the rollback records' lists. */
+export const undoneBatches = (l: Ledger): Set<string> => {
+  if (l.inEffect) { const on = new Set(l.inEffect); return new Set(l.batches.map((b) => b.batch).filter((id) => !on.has(id))); }
+  return new Set(l.rollbacks.flatMap((r) => r.undone));
+};
+
+export interface StatusRow { entry: LedgerEntry; status: string }
+export function computeStatuses(l: Ledger): StatusRow[] {
+  if (l.unavailable) return l.batches.flatMap((b) => b.entries.map((entry) => ({ entry, status: 'unavailable' })));
+  const undone = undoneBatches(l);
+  const rows: StatusRow[] = [];
+  const key = (e: LedgerEntry) => `${e.path}\0${e.item}\0${e.field}`;
+  // F-173: for each value (path, item, field) the batches that are in effect and set it, in ledger order; found once, not by searching every batch for every entry
+  const setBy = new Map<string, string[]>();
+  for (const b of l.batches) {
+    if (undone.has(b.batch)) continue;
+    for (const k of new Set(b.entries.map(key))) { const list = setBy.get(k); if (list) list.push(b.batch); else setBy.set(k, [b.batch]); }
+  }
+  for (const b of l.batches) {
+    for (const e of b.entries) {
+      if (undone.has(b.batch)) { rows.push({ entry: e, status: 'rolled back' }); continue; }
+      // the first batch in ledger order that comes after this one, is in effect and sets the same value
+      const later = setBy.get(key(e))!.find((id) => id > b.batch);
+      rows.push({ entry: e, status: later ? `replaced by ${later}` : 'in effect' });
+    }
+  }
+  return rows;
+}
+/** The value Studio last set and that is still in effect, or undefined when the file still holds its own value. */
+export function effectiveValue(l: Ledger, path: string, item: string, field: string): string | undefined {
+  if (l.unavailable) throw new BatchError('history-unavailable', l.unavailable);
+  const undone = undoneBatches(l);
+  let v: string | undefined;
+  for (const b of l.batches) {
+    if (undone.has(b.batch)) continue;
+    for (const e of b.entries) if (e.path === path && e.item === item && e.field === field) v = e.newValue;
+  }
+  return v;
+}

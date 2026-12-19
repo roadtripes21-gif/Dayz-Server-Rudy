@@ -1,0 +1,17 @@
+{
+  "input": {
+    "file": "server-copy/mods/DayZ-Expansion-Bundle/traderzones/World.json",
+    "bytes": 233,
+    "sha256": "2d59b9d72cb44858d48138f40e53626e04fa6f6ed3f84fc3b90715898e3bf507"
+  },
+  "ok": true,
+  "issues": [],
+  "position": [
+    7500,
+    0,
+    7500
+  ],
+  "radius": 15000,
+  "buyPercent": 100,
+  "sellPercent": -1
+}

@@ -1,0 +1,279 @@
+// @vitest-environment jsdom
+import { describe, it, expect, afterEach } from 'vitest';
+import { render, screen, within, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import './wait';
+import { ProposalsScreen } from '../src/proposals/ProposalsScreen';
+import { fakeProposalApi, openSet, typesProposal, priceProposal } from './proposal-fixtures';
+
+afterEach(cleanup);
+const show = (api = fakeProposalApi()) => { render(<ProposalsScreen api={api} />); return api; };
+const row = (id: string) => screen.getByTestId(`proposal-${id}`);
+const box = (id: string) => within(row(id)).getByRole('checkbox') as HTMLInputElement;
+const approveBtn = () => screen.getByRole('button', { name: /^Approve \d+ selected$/ }) as HTMLButtonElement;
+const focus = (id: string) => fireEvent.click(within(row(id)).getByTestId('focus-' + id));
+async function ready() { await screen.findByTestId('proposal-P-0001'); }
+
+describe('S-03 Proposals: the list', () => {
+  it('shows every open proposal (and no applied or rejected ones) with item, type, change, basis and status', async () => {
+    show(); await ready();
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Review proposals');
+    const ids = screen.getAllByTestId(/^proposal-P/).map((n) => n.getAttribute('data-testid'));
+    expect(ids).toEqual(['P-0001', 'P-0002', 'P-0003', 'P-0004', 'P-0005', 'P-0006', 'P-0007'].map((i) => `proposal-${i}`));
+    const r = within(row('P-0001'));
+    expect(r.getByText('Ratio')).toBeTruthy();
+    expect(r.getByText('Economy')).toBeTruthy();
+    expect(r.getByText('Nominal: 15 → 30, Min: 10 → 20')).toBeTruthy();
+    expect(r.getByText('Arithmetic')).toBeTruthy();
+    expect(r.getByText('Ready')).toBeTruthy();
+    expect(within(row('P-0002')).getByText('Manual')).toBeTruthy();
+  });
+  it('filters with chips that show counts, and hides kinds with none', async () => {
+    show(); await ready();
+    const chips = screen.getByRole('group', { name: /Filter/ });
+    expect(within(chips).getAllByRole('button').map((b) => b.textContent)).toEqual(['All7', 'Economy3', 'Pricing4', 'Needs attention4']);
+    fireEvent.click(within(chips).getByRole('button', { name: /Pricing/ }));
+    expect(screen.getAllByTestId(/^proposal-P/)).toHaveLength(4);
+    fireEvent.click(within(chips).getByRole('button', { name: /Needs attention/ }));
+    expect(screen.getAllByTestId(/^proposal-P/).map((n) => n.getAttribute('data-testid'))).toEqual(['proposal-P-0003', 'proposal-P-0004', 'proposal-P-0005', 'proposal-P-0006']);
+  });
+  it('says plainly when there is nothing to review, and when the service cannot be reached', async () => {
+    show(fakeProposalApi([]));
+    expect(await screen.findByText(/No open proposals/)).toBeTruthy();
+    cleanup();
+    show(fakeProposalApi(openSet(), { listProposals: async () => { throw new Error('Studio could not be reached.'); } }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/could not be reached/);
+  });
+  it('has no demo labels, no mock-up version stamp, no invented AI spend or confidence, and no placeholder sources', async () => {
+    show(); await ready();
+    const t = document.body.textContent ?? '';
+    expect(t).not.toMatch(/DEMO DATA/i);
+    expect(t).not.toMatch(/v0\.\d/);
+    expect(t).not.toMatch(/£3\.20/);
+    expect(t).not.toMatch(/Confidence/);
+    expect(t).not.toMatch(/SOURCE LINK/);
+    expect(t).toMatch(/£0\.00 of £20\.00/);
+  });
+});
+
+describe('S-03 Proposals: selection and what can be approved', () => {
+  it('selects ready and approved rows by default; conflict and stale rows cannot be selected at all', async () => {
+    show(); await ready();
+    expect(box('P-0001').checked).toBe(true);
+    expect(box('P-0002').checked).toBe(true);
+    expect(box('P-0007').checked).toBe(true);
+    expect(box('P-0003').checked).toBe(false); // needs the owner's confirmation first
+    for (const id of ['P-0004', 'P-0005', 'P-0006']) { expect(box(id).disabled).toBe(true); expect(box(id).checked).toBe(false); }
+    expect(approveBtn().textContent).toBe('Approve 3 selected');
+    expect(screen.getByTestId('selected-line').textContent).toMatch(/3 selected\. A backup is taken before anything is written\./);
+  });
+  it('the count follows the checkboxes and the button is off when nothing is selected', async () => {
+    show(); await ready();
+    fireEvent.click(box('P-0001')); fireEvent.click(box('P-0002')); fireEvent.click(box('P-0007'));
+    expect(approveBtn().textContent).toBe('Approve 0 selected');
+    expect(approveBtn().disabled).toBe(true);
+    fireEvent.click(box('P-0001'));
+    expect(approveBtn().disabled).toBe(false);
+  });
+  it('shows conflicts clearly: the other proposal is named, and the owner can reject one to resolve it', async () => {
+    const api = show(); await ready();
+    expect(within(row('P-0004')).getByText('Conflict')).toBeTruthy();
+    focus('P-0004');
+    const adv = screen.getByRole('complementary', { name: 'Advisor' });
+    expect(adv.textContent).toMatch(/same value as P-0005/);
+    expect(adv.textContent).toMatch(/Reject one before approving/);
+    fireEvent.click(within(adv).getByRole('button', { name: 'Reject this proposal' }));
+    await waitFor(() => expect(api.calls).toContain('reject P-0004'));
+    await waitFor(() => expect(screen.queryByTestId('proposal-P-0004')).toBeNull());
+    expect(within(row('P-0005')).queryByText('Conflict')).toBeNull(); // resolved
+  });
+  it('shows stale proposals clearly and lets the owner make them again or discard them', async () => {
+    const api = show(); await ready();
+    expect(within(row('P-0006')).getByText('Stale')).toBeTruthy();
+    focus('P-0006');
+    const adv = screen.getByRole('complementary', { name: 'Advisor' });
+    expect(adv.textContent).toMatch(/files changed after this was made/i);
+    fireEvent.click(within(adv).getByRole('button', { name: 'Make it again' }));
+    await waitFor(() => expect(api.calls).toContain('reject P-0006'));
+    expect(api.calls.find((c) => c.startsWith('create '))).toContain('"className":"demo_smg_01"');
+    expect(api.calls.indexOf(api.calls.find((c) => c.startsWith('create '))!)).toBeLessThan(api.calls.indexOf('reject P-0006')); // new one first, then the old one is dropped
+  });
+  it('FR7 (X-75): a proposal whose save is not confirmed says so, points to History, offers no "Make it again", and cannot be selected or sent', async () => {
+    const api = show(fakeProposalApi([...openSet(), priceProposal('P-0010', 'demo_smg_02', 400, 520, { status: 'unconfirmed' })])); await ready();
+    expect(within(row('P-0010')).getByText('Save not confirmed')).toBeTruthy();
+    expect(within(row('P-0010')).queryByText('Stale')).toBeNull();
+    focus('P-0010');
+    const adv = screen.getByRole('complementary', { name: 'Advisor' });
+    expect(adv.textContent).toMatch(/did not record that the save finished/i);
+    expect(adv.textContent).toMatch(/History/);
+    expect(within(adv).queryByRole('button', { name: 'Make it again' })).toBeNull();
+    expect(within(adv).getByRole('button', { name: 'Discard' })).toBeTruthy();
+    expect(box('P-0010').disabled).toBe(true);
+    expect(api.calls.filter((c) => c.includes('P-0010'))).toEqual([]);
+  });
+  it('never sends a conflicting or stale proposal to approve or apply, whatever is clicked', async () => {
+    const api = show(); await ready();
+    for (const id of ['P-0004', 'P-0005', 'P-0006']) fireEvent.click(box(id));
+    fireEvent.click(approveBtn());
+    await screen.findByTestId('batch-banner');
+    const sent = api.calls.filter((c) => c.startsWith('approve') || c.startsWith('apply')).join(' ');
+    expect(sent).not.toMatch(/P-000[456]/);
+  });
+});
+
+describe('S-03 Proposals: explicit confirmation for a sell percentage bfloat16 cannot hold', () => {
+  it('needs a ticked confirmation before the proposal can be approved, and sends confirm only then', async () => {
+    const api = show(); await ready();
+    expect(within(row('P-0003')).getByText('Needs confirmation')).toBeTruthy();
+    fireEvent.click(box('P-0003'));
+    expect(approveBtn().disabled).toBe(true);
+    expect(screen.getByTestId('selected-line').textContent).toMatch(/1 needs? your confirmation/i);
+    focus('P-0003');
+    const adv = screen.getByRole('complementary', { name: 'Advisor' });
+    expect(adv.textContent).toMatch(/257 would become 256 in the game/);
+    fireEvent.click(within(adv).getByRole('checkbox', { name: /I confirm/ }));
+    expect(approveBtn().disabled).toBe(false);
+    fireEvent.click(approveBtn());
+    await screen.findByTestId('batch-banner');
+    expect(api.calls).toContain('approve P-0003 confirm');
+    expect(api.calls.filter((c) => c.startsWith('approve P-0001'))).toEqual(['approve P-0001']); // others do not get a confirmation they never gave
+  });
+  it('ticking the confirmation does not select the row by itself', async () => {
+    show(); await ready();
+    focus('P-0003');
+    fireEvent.click(within(screen.getByRole('complementary', { name: 'Advisor' })).getByRole('checkbox', { name: /I confirm/ }));
+    expect(box('P-0003').checked).toBe(false);
+  });
+});
+
+describe('S-03 Proposals: the min that comes with a nominal change', () => {
+  it('shows nominal and min, the computed min, and the rule in plain words', async () => {
+    show(); await ready();
+    focus('P-0001');
+    const adv = screen.getByRole('complementary', { name: 'Advisor' });
+    expect((within(adv).getByLabelText('Nominal') as HTMLInputElement).value).toBe('30');
+    expect((within(adv).getByLabelText('Min') as HTMLInputElement).value).toBe('20');
+    expect(adv.textContent).toMatch(/computed min is 20/i);
+    expect(adv.textContent).toMatch(/same ratio.*rounded up/i);
+    expect(adv.textContent).toMatch(/was 15/);
+    expect(adv.textContent).toMatch(/was 10/);
+  });
+  it('lets the owner change the min; only the min is sent', async () => {
+    const api = show(); await ready();
+    focus('P-0001');
+    const adv = screen.getByRole('complementary', { name: 'Advisor' });
+    fireEvent.change(within(adv).getByLabelText('Min'), { target: { value: '25' } });
+    fireEvent.click(within(adv).getByRole('button', { name: 'Save change' }));
+    await waitFor(() => expect(api.calls).toContain('change P-0001 {"min":25}'));
+    await waitFor(() => expect(screen.getByRole('complementary', { name: 'Advisor' }).textContent).toMatch(/your own min/i));
+  });
+  it('a new nominal alone asks the service to recompute the min; both changed sends both', async () => {
+    const api = show(); await ready();
+    focus('P-0001');
+    let adv = screen.getByRole('complementary', { name: 'Advisor' });
+    fireEvent.change(within(adv).getByLabelText('Nominal'), { target: { value: '40' } });
+    fireEvent.click(within(adv).getByRole('button', { name: 'Save change' }));
+    await waitFor(() => expect(api.calls).toContain('change P-0001 {"nominal":40}'));
+    adv = screen.getByRole('complementary', { name: 'Advisor' });
+    fireEvent.change(within(adv).getByLabelText('Nominal'), { target: { value: '50' } });
+    fireEvent.change(within(adv).getByLabelText('Min'), { target: { value: '33' } });
+    fireEvent.click(within(adv).getByRole('button', { name: 'Save change' }));
+    await waitFor(() => expect(api.calls).toContain('change P-0001 {"nominal":50,"min":33}'));
+  });
+  it('"Use the computed min" resends the nominal alone', async () => {
+    const api = show(fakeProposalApi([typesProposal('P-0001', 'Ratio', [15, 30], [10, 20], {})])); await ready();
+    api.list[0]!.preview.minInfo = { ...api.list[0]!.preview.minInfo!, minProposed: 25, overridden: true };
+    cleanup(); render(<ProposalsScreen api={api} />); await ready();
+    focus('P-0001');
+    fireEvent.click(screen.getByRole('button', { name: 'Use the computed min' }));
+    await waitFor(() => expect(api.calls).toContain('change P-0001 {"nominal":30}'));
+  });
+  it('rejects values that are not whole numbers from 0 up, in plain words, without calling the service', async () => {
+    const api = show(); await ready();
+    focus('P-0001');
+    const adv = screen.getByRole('complementary', { name: 'Advisor' });
+    for (const bad of ['1.5', '-1', '', 'abc']) {
+      fireEvent.change(within(adv).getByLabelText('Min'), { target: { value: bad } });
+      fireEvent.click(within(adv).getByRole('button', { name: 'Save change' }));
+      expect((await within(adv).findByRole('alert')).textContent).toMatch(/whole number from 0 up/);
+    }
+    expect(api.calls.some((c) => c.startsWith('change'))).toBe(false);
+  });
+  it('shows no min editor for proposals that are not nominal changes', async () => {
+    show(); await ready();
+    focus('P-0002');
+    expect(within(screen.getByRole('complementary', { name: 'Advisor' })).queryByLabelText('Min')).toBeNull();
+  });
+});
+
+describe('S-03 Proposals: the exact change', () => {
+  it('shows the file, each field with old and new value, and the exact bytes with their surroundings', async () => {
+    show(); await ready();
+    focus('P-0001');
+    const exact = screen.getByTestId('exact-change');
+    expect(exact.textContent).toContain('server-copy/db/types.xml');
+    expect(exact.textContent).toMatch(/nominal/);
+    expect(exact.textContent).toMatch(/old: 15/);
+    expect(exact.textContent).toMatch(/new: 30/);
+    expect(exact.textContent).toContain('bytes 120 to 122');
+    expect(exact.textContent).toContain('<nominal>[15 → 30]</nominal>');
+  });
+  it('shows notes such as how many variants follow a price', async () => {
+    show(); await ready();
+    focus('P-0002');
+    expect(screen.getByRole('complementary', { name: 'Advisor' }).textContent).toMatch(/1 variant without an entry of their own follow this price/);
+  });
+  it('is honest about the basis: no AI in M1, no sources to show', async () => {
+    show(); await ready();
+    focus('P-0002');
+    const adv = screen.getByRole('complementary', { name: 'Advisor' });
+    expect(adv.textContent).toMatch(/Made by hand/i);
+    expect(adv.textContent).toMatch(/no AI/i);
+  });
+});
+
+describe('S-03 Proposals: approve and apply as one batch', () => {
+  it('approves what is not yet approved, applies all selected in ONE batch, shows the batch id and a link to History', async () => {
+    const api = show(); await ready();
+    fireEvent.click(approveBtn());
+    const banner = await screen.findByTestId('batch-banner');
+    expect(api.calls.filter((c) => c.startsWith('apply'))).toEqual(['apply P-0001,P-0002,P-0007']);
+    expect(api.calls).toContain('approve P-0001');
+    expect(api.calls).toContain('approve P-0002');
+    expect(api.calls.some((c) => c === 'approve P-0007')).toBe(false); // already approved
+    expect(banner.textContent).toMatch(/Batch B-0004/);
+    expect(banner.textContent).toMatch(/3 proposals applied/);
+    expect(banner.textContent).toMatch(/backup taken and verified/i);
+    const link = within(banner.parentElement!).getByRole('link', { name: 'See in history' });
+    expect(link.getAttribute('href')).toBe('#/history');
+    await waitFor(() => expect(screen.queryByTestId('proposal-P-0001')).toBeNull()); // applied proposals leave the open list
+  });
+  it('FR7 (X-78): when Studio could not finish updating Git\'s staging area, the banner says so in plain words', async () => {
+    const api = fakeProposalApi(openSet(), { applyBatch: async () => ({ batch: 'B-0004', commit: 'abc', tags: { before: 'b', after: 'a' }, snapshotsVerified: true, stagingNote: 'Studio could not finish updating Git\'s staging area.' }) });
+    show(api); await ready();
+    fireEvent.click(approveBtn());
+    expect((await screen.findByTestId('batch-banner')).textContent).toMatch(/could not finish updating Git's staging area/);
+  });
+  it('shows the service\'s plain message when applying fails, keeps the proposals, and shows no success banner', async () => {
+    const api = fakeProposalApi(openSet(), { applyBatch: async () => { throw new Error('Files in the working copy were changed outside Studio and not committed.'); } });
+    show(api); await ready();
+    fireEvent.click(approveBtn());
+    expect((await screen.findByRole('alert')).textContent).toMatch(/outside Studio/);
+    expect(screen.queryByTestId('batch-banner')).toBeNull();
+    expect(screen.getByTestId('proposal-P-0001')).toBeTruthy();
+    expect(approveBtn().disabled).toBe(false); // can be tried again
+  });
+  it('stops before applying anything if an approval is refused', async () => {
+    const base = fakeProposalApi();
+    const api = fakeProposalApi(openSet(), { approveProposal: async (id, c) => { if (id === 'P-0002') throw new Error('P-0002 is stale.'); return base.approveProposal(id, c); } });
+    show(api); await ready();
+    fireEvent.click(approveBtn());
+    expect((await screen.findByRole('alert')).textContent).toMatch(/P-0002 is stale/);
+    expect(api.calls.some((c) => c.startsWith('apply'))).toBe(false);
+  });
+  it('cannot be double-submitted', async () => {
+    const api = show(); await ready();
+    fireEvent.click(approveBtn()); fireEvent.click(approveBtn());
+    await screen.findByTestId('batch-banner');
+    expect(api.calls.filter((c) => c.startsWith('apply'))).toHaveLength(1);
+  });
+});

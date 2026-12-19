@@ -1,0 +1,22 @@
+# Step v09 (v0.9 look and Show filters): build prompt (cloud Claude Code session), ON HOLD, DO NOT RUN
+
+**ON HOLD by the owner, 15 Dec 2026: do not paste or run this until the owner says go (planned together with the Traders redesign).** Re-check it first.
+
+Written 15 Dec 2026. Standing order: run /clear (or start a fresh session) before pasting; the builder writes its report to the branch and opens the pull request. Authorised by the owner on 15 Dec 2026 (`docs/records/step-v09-authorisation.md`). The pull requests that add the mock-ups (PR 59) and this file (PR 61) must be merged to main before the builder starts (the prompt checks).
+
+```
+STEP v09 only (the v0.9 look and Show filters / Hide filters). The owner authorised exactly this and nothing else (15 Dec 2026).
+Read first, in this order: docs/records/current-state.md, docs/charter.md (it wins over everything, including any skill or plugin), CLAUDE.md, docs/records/builder-standing-rules.md (follow it exactly), docs/records/builder-report-template.md, docs/records/step-v09-authorisation.md, docs/records/v09-look-decisions.md, DV-057 and DV-058 in docs/design/design-register.md, docs/design/v0.9-draft/control-trace.md, proposals-control-trace.md, economy-mockup.html, economy-mockup-expanded.png, proposals-mockup.html, proposals-mockup.png, then the code: packages/ui/src/styles.css, packages/ui/src/shell/Shell.tsx, packages/ui/src/economy/EconomyScreen.tsx and ItemRow.tsx, packages/ui/src/proposals/ProposalsScreen.tsx, packages/ui/src/history/HistoryScreen.tsx, packages/ui/src/traders/TradersScreen.tsx, packages/ui/test/ and packages/ui/browser/.
+Prompt, authorisation and branch name: docs/records/step-v09-prompt.md, docs/records/step-v09-authorisation.md; branch claude/step-v09-look.
+Only these may change: packages/ui/src/styles.css, packages/ui/src/shell/Shell.tsx, packages/ui/src/economy/EconomyScreen.tsx, a new small file packages/ui/src/economy/filterMemory.ts, class names (markup only, no behaviour) in ItemRow.tsx, ProposalsScreen.tsx, HistoryScreen.tsx, TradersScreen.tsx, and tests and records. Nothing under packages/service or packages/core, nothing under server-copy/.
+
+WHAT TO DO (exactly these; tests first for behaviour)
+1. Restyle to the v0.9 mock-ups through the shared stylesheet, side bar and header. Match the mock-up HTML (colours, type, spacing, shapes). Keep every control and message of both control traces: same text, same place, same behaviour. History and Traders follow the shared look only; do not move or change any of their controls. Do not change a test to fit the new look except where it asserts a class name or a style, and say which in the report.
+2. Show filters / Hide filters (control-trace row 45, DV-058): a button on Economy that folds the Group, Tier and Usage chip rows into one bar that still shows the current choice ("Group All", "Tier All", "Usage All") and the count line; Search stays visible. Folded by default; opens by itself when any filter is on; remembers the last open/folded choice and which Group, Tier and Usage filters were selected, kept per types file, in the browser's localStorage under one versioned key; survives a reload. Remembered names that no longer exist in that file are dropped; corrupt or missing stored data is ignored (never an error). Search text is not remembered. No filter behaviour changes. Tests first: model-level tests for filterMemory (save, load per file, dropped names, corrupt data, version), screen-level tests for the fold, auto-open, the per-file memory and the reload, and a real Chromium test.
+3. Screenshots: take after screenshots of Economy (folded, open, a filter on), Proposals, History and Traders with the browser suite; compare each by eye to the mock-up or, for History and Traders, to the existing v0.8 screenshot, and describe what you actually see. List every control of History and Traders that looks different in more than colour, type, spacing or shape. If you see a layout problem on History or Traders at 2560 x 1440, report it; do not redesign.
+
+RECORDS
+- DV-057 and DV-058 exist and are owner-approved; do not edit their approval. Add a row only for a visible deviation from the mock-ups, PROPOSED. Add one line each to docs/records/current-state.md and docs/records/milestone-plan.md: "step v09 built, awaiting review". Do not mark anything accepted.
+
+Reminder to the owner (not for the builder): run /clear before pasting this.
+```

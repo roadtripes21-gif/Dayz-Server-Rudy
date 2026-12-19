@@ -1,0 +1,10 @@
+{
+  "input": {
+    "file": "server-copy/mods/DayZ-Expansion-Bundle/settings/MarketSettings.json",
+    "bytes": 2772,
+    "sha256": "db61228534d0097808b546970112300d77f64a05e5aee1dadc64586f8fc50f05"
+  },
+  "ok": true,
+  "issues": [],
+  "sellPercent": 75
+}

@@ -1,0 +1,17 @@
+H1 stack before {"hash":"#/economy","idx":3,"len":5,"h1":"Economy: how much sp","dlg":false}
+H1 after go(-3) {"hash":"#/economy","idx":1,"len":5,"h1":"Economy: how much sp","dlg":true} edit still shown? 77
+H2 after double back {"hash":"#/economy","idx":1,"len":5,"h1":"Economy: how much sp","dlg":false} edit? 77
+H2 third back (guard still on?) {"hash":"#/economy","idx":1,"len":5,"h1":"Economy: how much sp","dlg":true}
+H3 dialog after back {"hash":"#/economy","idx":3,"len":5,"h1":"Economy: how much sp","dlg":true}
+H3 after leave {"hash":"#/history","idx":2,"len":5,"h1":"History and backups","dlg":false}
+H3 forward {"hash":"#/economy","idx":3,"len":5,"h1":"Economy: how much sp","dlg":false}
+S1 send text/enabled Send 1 change to Proposals true
+S1 after send body: Min must be a whole number from 0 to 999. proposals: 0
+S2 send enabled true
+S2 ctrl-click {"hash":"#/economy","idx":0,"len":2,"h1":"Economy: how much sp","dlg":true} pages 1
+S2 middle-click {"hash":"#/economy","idx":0,"len":2,"h1":"Economy: how much sp","dlg":false} pages 2
+S2 after Space on Send, proposals 1
+S3 dialog during send A send is still running | A send is still in progress. Some proposals may already exist. Leaving does not stop it. The rest are still made. Check Proposals afterwards. | Cancel | Leave anyway
+S3 dialog after send ends Leave this screen and lose your edits? | The send has finished and nothing is left to lose. | Cancel | Leave and discard the edits
+S3 hand-typed hash, no edits {"hash":"#/history","idx":1,"len":3,"h1":"History and backups","dlg":false}
+S3 typed hash with edit {"hash":"#/economy","idx":0,"len":3,"h1":"Economy: how much sp","dlg":true}

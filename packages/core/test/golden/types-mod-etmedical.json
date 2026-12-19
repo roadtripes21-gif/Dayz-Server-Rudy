@@ -1,0 +1,29 @@
+{
+  "input": {
+    "file": "server-copy/mods/ETMedical/types.xml",
+    "bytes": 486,
+    "sha256": "b5447738284e75015459f3e4ab8724bebf277e69fe787ba5c9f818974e695c53"
+  },
+  "ok": true,
+  "issues": [],
+  "entries": 1,
+  "locked": {},
+  "nominalZero": 0,
+  "categories": {
+    "tools": 1
+  },
+  "tiers": {},
+  "usages": {
+    "Medic": 1,
+    "Military": 1
+  },
+  "names": {
+    "first": [
+      "ETMedical_Pacemaker"
+    ],
+    "last": [
+      "ETMedical_Pacemaker"
+    ]
+  },
+  "canonicalSha256": "12f54e4377c4537544b22bc7ec1f96443ba47a160f8711edbc0dd77b111fc257"
+}

@@ -1,0 +1,11 @@
+{
+  "inputBytes": 554,
+  "inputSha256": "35c26e41ebb2cbeb4a2c5f3902f620e0f1829e82d96ff166c8d7f38ea07ab83f",
+  "classes": 9,
+  "warnings": [],
+  "topLevel": [
+    "CfgPatches",
+    "CfgWeapons"
+  ],
+  "canonicalSha256": "dbdd67eb50f1d8880d5a67edab0e45effd4aac12e86395c485b5006aded18845"
+}

@@ -1,0 +1,252 @@
+// @vitest-environment jsdom
+// Step R1 (rebuilt after the Codex review, X-9 to X-12): the "Fix this for me" button after a failed apply or restore that could not put the files back.
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { render, screen, within, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import './wait';
+import { ProposalsScreen } from '../src/proposals/ProposalsScreen';
+import { FixPanel } from '../src/shell/FixThisForMe';
+import { HistoryScreen } from '../src/history/HistoryScreen';
+import { ApiFailure, httpApi, type FixOpen, type FixPreview, type FixResult } from '../src/api';
+import { fakeProposalApi, openSet } from './proposal-fixtures';
+import { fakeApi } from './fixtures';
+
+afterEach(cleanup);
+const FULL = 'Batch B-0001 failed (stop) and Studio could not put everything back as it was. What to do: close it. Then in a terminal run: git restore ...';
+const OPEN: FixOpen = { id: 'B-0001', uid: 'uid-1', kind: 'batch', plain: 'Batch B-0001 failed (stop What to do: earlier) and Studio could not put everything back as it was. What is left: types.xml.', createdAt: 'x' };
+const PREVIEW: FixPreview = { id: 'B-0001', uid: 'uid-1', kind: 'batch', snapshot: 'studio/B-0001-before', restore: ['server-copy/db/types.xml'], remove: [], takesBackCommit: null, conflicts: [], cleanup: [], willLeave: [], token: 'tok-1' };
+const FIXED: FixResult = { id: 'B-0001', uid: 'uid-1', kind: 'batch', restored: ['server-copy/db/types.xml'], removed: [], commitTakenBack: false, untracked: [], leftovers: [], staged: [] };
+
+/** A fake service that keeps the failure list the way the real one does: a failed apply adds one; a good fix removes it. */
+function stateful(over: Record<string, unknown> = {}, opts: { startOpen?: boolean; failApply?: boolean } = {}) {
+  let list: FixOpen[] = opts.startOpen ? [OPEN] : [];
+  const fix = vi.fn(async (_id: string, _t: string) => { list = []; return FIXED; });
+  const previewFix = vi.fn(async (_id: string) => PREVIEW);
+  const api = fakeProposalApi(openSet(), {
+    applyBatch: async () => { if (opts.failApply === false) throw new Error('Something else failed.'); list = [OPEN]; throw new ApiFailure(FULL, 'uid-1'); },
+    listFailures: async () => list, previewFix, fix, ...over,
+  } as never);
+  return { api, fix, previewFix };
+}
+const approve = async () => { await screen.findByTestId('proposal-P-0001'); fireEvent.click(screen.getByRole('button', { name: /^Approve \d+ selected$/ })); };
+
+describe('R1: the button', () => {
+  it('after a failed apply the panel shows the recorded plain message (not the commands) and the button', async () => {
+    const { api } = stateful(); render(<ProposalsScreen api={api} />); await approve();
+    const f = await screen.findByTestId('failure-B-0001');
+    expect(f.textContent).toContain('What is left: types.xml.');
+    expect(f.textContent).toContain('stop What to do: earlier'); // X-12: nothing is cut out of the message
+    expect(document.body.textContent).not.toMatch(/terminal|git restore/);
+    expect(within(f).getByRole('button', { name: 'Fix this for me' })).toBeTruthy();
+  });
+  it('X-9: the button is there after a reload, with no failure on this screen at all', async () => {
+    const { api } = stateful({}, { startOpen: true }); render(<ProposalsScreen api={api} />);
+    expect(await screen.findByTestId('failure-B-0001')).toBeTruthy();
+  });
+  it('a failure without a record shows its message as before and no button', async () => {
+    const { api } = stateful({}, { failApply: false }); render(<ProposalsScreen api={api} />); await approve();
+    expect((await screen.findByRole('alert')).textContent).toContain('Something else failed.');
+    expect(screen.queryByRole('button', { name: 'Fix this for me' })).toBeNull();
+  });
+  it('the confirmation lists the files; Cancel and Escape fix nothing', async () => {
+    const { api, fix, previewFix } = stateful({}, { startOpen: true }); render(<ProposalsScreen api={api} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Fix this for me' }));
+    const dlg = await screen.findByRole('dialog');
+    await within(dlg).findByText(/server-copy\/db\/types\.xml/);
+    expect(previewFix).toHaveBeenCalledWith('uid-1');
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Fix this for me' })); await screen.findByRole('dialog');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(fix).not.toHaveBeenCalled();
+  });
+  it('X-2: files somebody changed after the failure are named, and "Fix now" stays off', async () => {
+    const { api, fix } = stateful({ previewFix: vi.fn(async () => ({ ...PREVIEW, conflicts: [{ path: 'server-copy/db/types.xml', why: 'it was changed after the failure' }] })) }, { startOpen: true });
+    render(<ProposalsScreen api={api} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Fix this for me' }));
+    const dlg = await screen.findByRole('dialog');
+    expect((await within(dlg).findByRole('alert')).textContent).toMatch(/changed after the failure.*Nothing was changed/);
+    expect(within(dlg).getByRole('button', { name: 'Fix now' }).hasAttribute('disabled')).toBe(true);
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Fix now' }));
+    expect(fix).not.toHaveBeenCalled();
+  });
+  it('"Fix now" sends the preview\'s token once (a second press does nothing), is busy while it runs, then says fixed and the alert is gone', async () => {
+    let release: (v: FixResult) => void = () => {};
+    let done = false;
+    const fix = vi.fn((_id: string, _t: string) => new Promise<FixResult>((r) => { release = (v) => { done = true; r(v); }; }));
+    const { api } = stateful({ fix, listFailures: async () => (done ? [] : [OPEN]) }, { startOpen: true }); render(<ProposalsScreen api={api} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Fix this for me' }));
+    const dlg = await screen.findByRole('dialog'); await within(dlg).findByText(/types\.xml/);
+    const go = within(dlg).getByRole('button', { name: 'Fix now' });
+    fireEvent.click(go); fireEvent.click(go);
+    await waitFor(() => expect(fix).toHaveBeenCalledTimes(1));
+    expect(fix).toHaveBeenCalledWith('uid-1', 'tok-1');
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }).hasAttribute('disabled')).toBe(true);
+    release(FIXED);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByTestId('fix-result').textContent).toMatch(/Fixed\. 1 file was put back.*Studio can work again/);
+    expect(screen.queryByRole('button', { name: 'Fix this for me' })).toBeNull();
+  });
+  it('X-10: leftover files that are not Studio\'s are named, and it does not say Studio can work again', async () => {
+    const { api } = stateful({ fix: vi.fn(async () => ({ ...FIXED, untracked: ['server-copy/mine'], leftovers: ['server-copy/.types.xml.studio-tmp'] })) }, { startOpen: true });
+    render(<ProposalsScreen api={api} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Fix this for me' }));
+    const dlg = await screen.findByRole('dialog'); await within(dlg).findByText(/types\.xml/);
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Fix now' }));
+    const note = await screen.findByTestId('fix-result');
+    expect(note.textContent).toContain('server-copy/mine');
+    expect(note.textContent).toMatch(/next change will be refused/);
+    expect(note.textContent).not.toMatch(/can work again/);
+  });
+  it('if the fix itself fails, its message shows in the dialog and the button can be pressed again', async () => {
+    const fix = vi.fn().mockRejectedValueOnce(new ApiFailure('The files could not be put back (Git is busy).', 'uid-1')).mockResolvedValue(FIXED);
+    const { api } = stateful({ fix }, { startOpen: true }); render(<ProposalsScreen api={api} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Fix this for me' }));
+    const dlg = await screen.findByRole('dialog'); await within(dlg).findByText(/types\.xml/);
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Fix now' }));
+    expect((await within(screen.getByRole('dialog')).findByRole('alert')).textContent).toContain('Git is busy');
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Fix now' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(fix).toHaveBeenCalledTimes(2);
+  });
+  it('when the preview cannot be made, the dialog says so and "Fix now" stays off', async () => {
+    const { api } = stateful({ previewFix: vi.fn(async () => { throw new Error('There is nothing to fix.'); }) }, { startOpen: true }); render(<ProposalsScreen api={api} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Fix this for me' }));
+    const dlg = await screen.findByRole('dialog');
+    expect((await within(dlg).findByRole('alert')).textContent).toContain('nothing to fix');
+    expect(within(dlg).getByRole('button', { name: 'Fix now' }).hasAttribute('disabled')).toBe(true);
+  });
+});
+
+describe('R1: after a restore that could not put the files back', () => {
+  it('the restore dialog closes, the recorded failure shows with the button, and fixing reloads History', async () => {
+    let list: FixOpen[] = [];
+    const fix = vi.fn(async () => { list = []; return { ...FIXED, id: 'R-0001', uid: 'uid-2', kind: 'rollback' as const }; });
+    const api = fakeApi({
+      rollback: async () => { list = [{ ...OPEN, id: 'R-0001', uid: 'uid-2', kind: 'rollback' }]; throw new ApiFailure(FULL, 'uid-2'); },
+      listFailures: async () => list, previewFix: vi.fn(async () => ({ ...PREVIEW, id: 'R-0001', uid: 'uid-2', kind: 'rollback' as const })), fix,
+    } as never);
+    render(<HistoryScreen api={api} now={() => new Date(2026, 11, 9, 15, 0)} />);
+    await screen.findByTestId('batch-B-0003');
+    fireEvent.click(await screen.findByRole('button', { name: /Review restore/ }));
+    const dlg = await screen.findByRole('dialog'); await within(dlg).findByText(/files? change/);
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Restore now' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const f = await screen.findByTestId('failure-R-0001');
+    expect(document.body.textContent).not.toMatch(/terminal|git restore/);
+    const before = api.calls.filter((c) => c === 'history').length;
+    fireEvent.click(within(f).getByRole('button', { name: 'Fix this for me' }));
+    const d2 = await screen.findByRole('dialog'); await within(d2).findByText(/types\.xml/);
+    fireEvent.click(within(d2).getByRole('button', { name: 'Fix now' }));
+    await waitFor(() => expect(fix).toHaveBeenCalledWith('uid-2', 'tok-1'));
+    await waitFor(() => expect(api.calls.filter((c) => c === 'history').length).toBeGreaterThan(before));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Fix this for me' })).toBeNull());
+  });
+  it('a restore failure without a record stays in the restore dialog as before', async () => {
+    const api = fakeApi({ rollback: async () => { throw new Error('Something else failed.'); } });
+    render(<HistoryScreen api={api} now={() => new Date(2026, 11, 9, 15, 0)} />);
+    await screen.findByTestId('batch-B-0003');
+    fireEvent.click(await screen.findByRole('button', { name: /Review restore/ }));
+    const dlg = await screen.findByRole('dialog'); await within(dlg).findByText(/files? change/);
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Restore now' }));
+    expect((await within(await screen.findByRole('dialog')).findByRole('alert')).textContent).toContain('Something else failed');
+    expect(screen.queryByRole('button', { name: 'Fix this for me' })).toBeNull();
+  });
+});
+
+describe('R1 hardening: the button stays, the lists are complete, a retry is on what is true now', () => {
+  const open = async (api: unknown) => { render(<ProposalsScreen api={api as never} />); fireEvent.click(await screen.findByRole('button', { name: 'Fix this for me' })); return screen.findByRole('dialog'); };
+  it('X-24: a failed apply whose list request then fails still shows the message and the button, and says the check failed', async () => {
+    const { api } = stateful({ listFailures: async () => { throw new Error('Studio could not be reached.'); } }); render(<ProposalsScreen api={api} />); await approve();
+    const f = await screen.findByTestId('failure-B-0001'.replace('B-0001', 'uid-1'));
+    expect(within(f).getByRole('button', { name: 'Fix this for me' })).toBeTruthy();
+    expect((await screen.findByTestId('fix-list-error')).textContent).toMatch(/could not check.*Studio could not be reached/);
+  });
+  it('X-24: "Check again" asks again and the warning goes when the list comes back', async () => {
+    let fail = true;
+    const { api } = stateful({ listFailures: async () => { if (fail) throw new Error('down'); return [OPEN]; } }); render(<ProposalsScreen api={api} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Check again' }));
+    fail = false; fireEvent.click(await screen.findByRole('button', { name: 'Check again' }));
+    expect(await screen.findByTestId('failure-B-0001')).toBeTruthy();
+    expect(screen.queryByTestId('fix-list-error')).toBeNull();
+  });
+  it('X-24: a late answer from an older list request never replaces a newer one', async () => {
+    const answers: ((l: FixOpen[]) => void)[] = [];
+    const api = { listFailures: () => new Promise<FixOpen[]>((r) => answers.push(r)) } as never;
+    const { rerender } = render(<FixPanel api={api} refresh={0} onFixed={() => {}} />);
+    await waitFor(() => expect(answers.length).toBe(1));
+    rerender(<FixPanel api={api} refresh={1} onFixed={() => {}} />);
+    await waitFor(() => expect(answers.length).toBe(2));
+    answers[1]!([]);                 // the newer request: nothing is waiting
+    answers[0]!([OPEN]);             // the older request answers late
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByTestId('failure-B-0001')).toBeNull();
+  });
+  it('X-24: once the service says it has no such failure (retired), the fallback button goes and is not shown again', async () => {
+    let asked = 0;
+    const { api } = stateful({ listFailures: async () => { asked += 1; return []; } });
+    render(<ProposalsScreen api={api} />); await approve();
+    await waitFor(() => expect(asked).toBeGreaterThanOrEqual(2)); // the list was asked again after the failure, and it knows nothing of it
+    await new Promise((r) => setTimeout(r, 30));
+    expect(screen.queryByRole('button', { name: 'Fix this for me' })).toBeNull();
+    expect(screen.queryByTestId('failure-uid-1')).toBeNull();
+  });
+  it('X-19, X-25: the confirmation names the snapshot, Studio\'s own leftovers it deletes, and the ones it leaves', async () => {
+    const { api } = stateful({ previewFix: vi.fn(async () => ({ ...PREVIEW, cleanup: ['studio/ledger/B-0001.json'], willLeave: ['server-copy/db/.types.xml.studio-tmp'] })) }, { startOpen: true });
+    const dlg = await open(api);
+    await within(dlg).findByText(/studio\/B-0001-before/);
+    expect(dlg.textContent).toContain('studio/ledger/B-0001.json');
+    expect(dlg.textContent).toMatch(/not provably Studio's.*\.types\.xml\.studio-tmp/s);
+  });
+  it('X-25: after a fix every leftover and every staged file is named, none cut off, and Studio is not said to be usable', async () => {
+    const many = Array.from({ length: 9 }, (_, i) => `server-copy/extra-${i}.txt`);
+    const { api } = stateful({ fix: vi.fn(async () => ({ ...FIXED, untracked: many.slice(0, 4), leftovers: many.slice(4), staged: ['server-copy/staged-1.xml'], noteKept: true })) }, { startOpen: true });
+    const dlg = await open(api); await within(dlg).findByText(/types\.xml/);
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Fix now' }));
+    const note = (await screen.findByTestId('fix-result')).textContent!;
+    for (const f of [...many, 'server-copy/staged-1.xml']) expect(note).toContain(f);
+    expect(note).not.toMatch(/and \d+ more/); expect(note).not.toMatch(/can work again/);
+    expect(note).toMatch(/could not clear its own note/);
+  });
+  it('X-26: after a fix that only partly worked the list is looked at again and the next "Fix now" sends the NEW token', async () => {
+    const previewFix = vi.fn().mockResolvedValueOnce(PREVIEW).mockResolvedValue({ ...PREVIEW, restore: [], token: 'tok-2' });
+    const fix = vi.fn().mockRejectedValueOnce(new ApiFailure('Studio could not put everything back. These files are still not as they were: a.', 'uid-1')).mockResolvedValue(FIXED);
+    const { api } = stateful({ previewFix, fix }, { startOpen: true });
+    const dlg = await open(api); await within(dlg).findByText(/types\.xml/);
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Fix now' }));
+    await waitFor(() => expect(previewFix).toHaveBeenCalledTimes(2));
+    await within(screen.getByRole('dialog')).findByText(/No file needs changing/);
+    expect(screen.getByRole('dialog').textContent).toContain('still not as they were'); // the reason stays visible
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Fix now' }));
+    await waitFor(() => expect(fix).toHaveBeenLastCalledWith('uid-1', 'tok-2'));
+  });
+  it('X-26: while the new preview is not there yet, "Fix now" is off (no press on the old list)', async () => {
+    let release: (p: FixPreview) => void = () => {};
+    const previewFix = vi.fn().mockResolvedValueOnce(PREVIEW).mockImplementationOnce(() => new Promise<FixPreview>((r) => { release = r; }));
+    const fix = vi.fn().mockRejectedValue(new ApiFailure('stopped', 'uid-1'));
+    const { api } = stateful({ previewFix, fix }, { startOpen: true });
+    const dlg = await open(api); await within(dlg).findByText(/types\.xml/);
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Fix now' }));
+    await waitFor(() => expect(previewFix).toHaveBeenCalledTimes(2));
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Fix now' }).hasAttribute('disabled')).toBe(true);
+    release({ ...PREVIEW, token: 'tok-3' });
+    await waitFor(() => expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Fix now' }).hasAttribute('disabled')).toBe(false));
+  });
+});
+
+describe('R1 hardening: the real HTTP adapter (not a fake)', () => {
+  const realFetch = globalThis.fetch;
+  afterEach(() => { globalThis.fetch = realFetch; });
+  it('X-11: an error answer with fixId becomes an ApiFailure carrying it; preview and fix send the failure\'s uid', async () => {
+    const sent: { url: string; body: unknown }[] = [];
+    globalThis.fetch = (async (url: string, init?: { body?: string }) => {
+      sent.push({ url, body: init?.body ? JSON.parse(init.body) : undefined });
+      if (url === '/api/batches') return new Response(JSON.stringify({ error: { code: 'restore-failed', message: 'stuck', fixId: 'uid-9' } }), { status: 409 });
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    }) as never;
+    const e = await httpApi.applyBatch(['P-1']).catch((x: unknown) => x) as ApiFailure;
+    expect(e).toBeInstanceOf(ApiFailure); expect(e.fixId).toBe('uid-9');
+    await httpApi.previewFix('uid-9'); await httpApi.fix('uid-9', 'tok');
+    expect(sent.slice(1)).toEqual([{ url: '/api/fixes/preview', body: { uid: 'uid-9' } }, { url: '/api/fixes', body: { uid: 'uid-9', token: 'tok' } }]);
+  });
+});

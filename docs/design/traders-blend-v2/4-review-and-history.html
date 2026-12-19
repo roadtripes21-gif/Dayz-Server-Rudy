@@ -1,0 +1,127 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Review and History</title><style>:root{color-scheme:dark;
+  --bg:#0c0f11;--nav:#090b0d;--surface:#12161a;--raise:#171c20;--line:#222a2f;--line2:#2b343a;
+  --text:#e8ecee;--mute:#98a3a9;--dim:#6b767c;
+  --acc:#46c28f;--acc-soft:rgba(70,194,143,.12);--acc-line:rgba(70,194,143,.45);--acc-solid:#2f8f6a;
+  --warn:#e6b955;--warn-soft:rgba(230,185,85,.10);--bad:#ef9a8a;--info:#8fb4ea;--info-soft:rgba(143,180,234,.12)}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg)}
+body{font-family:'Inter','Segoe UI',system-ui,sans-serif;color:var(--text);font-size:22px;-webkit-font-smoothing:antialiased}
+.app{width:2560px;height:1440px;display:flex;overflow:hidden}
+.mono{font-family:'IBM Plex Mono','Cascadia Mono',ui-monospace,Consolas,monospace}
+.num-t{font-variant-numeric:tabular-nums}
+/* side bar */
+.nav{width:300px;flex:none;background:var(--nav);border-right:1px solid var(--line);padding:40px 20px 28px;display:flex;flex-direction:column}
+.brand{font-size:26px;font-weight:700;letter-spacing:-.01em;padding:0 16px}
+.brand-sub{font-size:19px;color:var(--mute);padding:6px 16px 36px}
+.nav ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.item{display:flex;justify-content:space-between;align-items:center;padding:15px 16px;border-radius:10px;font-size:23px;color:#c9d1d5;position:relative}
+.item.off{color:var(--dim)}
+.item.on{background:var(--acc-soft);color:#fff;font-weight:600}
+.item.on::before{content:"";position:absolute;left:0;top:12px;bottom:12px;width:4px;border-radius:0 4px 4px 0;background:var(--acc)}
+.badge{min-width:34px;text-align:center;background:var(--warn-soft);color:var(--warn);border:1px solid rgba(230,185,85,.4);border-radius:999px;font-size:18px;font-weight:700;padding:1px 10px}
+.spend{margin-top:auto;padding:18px;border:1px solid var(--line);border-radius:12px;background:var(--surface);font-size:19px;color:var(--mute);line-height:1.5}
+.spend b{display:block;font-size:25px;color:var(--text);margin-top:2px}
+.bar{height:6px;border-radius:4px;background:var(--line2);margin-top:12px}.bar i{display:block;height:6px;width:0;border-radius:4px;background:var(--acc)}
+/* main */
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.top{height:104px;flex:none;display:flex;align-items:center;padding:0 48px;border-bottom:1px solid var(--line)}
+.h1{margin:0;font-size:38px;font-weight:700;letter-spacing:-.015em}
+.body{flex:1;min-height:0;display:flex}
+.pmain{flex:1;min-width:0;padding:30px 40px 28px;display:flex;flex-direction:column;gap:18px;min-height:0}
+.eco-head{display:flex;gap:48px;align-items:flex-start;justify-content:space-between}
+.eco-intro{max-width:1180px;font-size:22px;line-height:1.5;color:#c3ccd1}
+.eco-intro b{color:var(--text)}
+.lab{font-size:16px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+.filebox{display:flex;flex-direction:column;gap:8px;width:420px;flex:none}
+.sel{display:flex;justify-content:space-between;align-items:center;padding:11px 16px;border:1px solid var(--line2);background:var(--surface);border-radius:10px;font-size:20px;color:var(--text)}
+.sel span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sel::after{content:"";width:9px;height:9px;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:rotate(45deg) translateY(-3px);margin-left:12px;flex:none}
+.chipbox{display:flex;flex-direction:column;gap:11px}
+.chiprow{display:flex;align-items:flex-start;gap:8px 8px;flex-wrap:wrap}
+.chiprow .lab{width:92px;flex:none;padding-top:9px}
+.chp{padding:6px 14px;border-radius:8px;border:1px solid var(--line2);background:transparent;font-size:19px;font-weight:500;color:#c9d1d5;font-family:inherit;line-height:1.35}
+.chp .cnt{margin-left:8px;color:var(--dim);font-weight:400}
+.chp.on{background:var(--acc-soft);border-color:var(--acc-line);color:#fff;font-weight:600}.chp.on .cnt{color:#9fd9bf}
+.chp.w{border-color:rgba(230,185,85,.45);color:var(--warn)}
+.chp.w i{font-style:normal;margin-right:5px}
+.searchrow{display:flex;align-items:center;gap:8px}
+.searchrow .lab{width:92px}
+.search{width:520px;padding:10px 16px;border:1px solid var(--line2);background:var(--surface);border-radius:10px;font-size:20px;color:var(--dim)}
+.sub{font-size:20px;color:var(--mute)}
+.note{padding:12px 18px;border-radius:10px;font-size:20px;border:1px solid}
+.note.warn{background:var(--warn-soft);border-color:rgba(230,185,85,.35);color:var(--warn)}
+/* collapsible filters (owner request 15 Dec 2026): a native <details>, no script */
+details.filters{border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+details.filters>summary{list-style:none;display:flex;align-items:center;gap:22px;padding:12px 18px;cursor:pointer}
+details.filters>summary::-webkit-details-marker{display:none}
+.fold{display:inline-flex;align-items:center;gap:10px;font-size:20px;font-weight:600;color:#fff;white-space:nowrap}
+.fold::before{content:"";width:9px;height:9px;border-right:2px solid var(--acc);border-bottom:2px solid var(--acc);transform:rotate(-45deg);transition:transform .15s}
+details.filters[open] .fold::before{transform:rotate(45deg)}
+.fold .when::after{content:"Show filters"}details.filters[open] .fold .when::after{content:"Hide filters"}
+.active{display:flex;gap:8px;flex-wrap:wrap;flex:1;font-size:19px;color:var(--mute)}
+.active .chp{border-color:var(--line2);color:#c9d1d5;cursor:default}
+.active .chp b{color:var(--dim);font-weight:500;margin-right:6px}
+.filters .chipbox{padding:4px 18px 16px;border-top:1px solid var(--line);padding-top:14px}
+.searchbar{display:flex;align-items:center;gap:12px}
+/* table */
+.card{border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.table-card{flex:1;min-height:0;overflow:hidden;position:relative}
+.table-card::after{content:"";position:absolute;left:0;right:0;bottom:0;height:56px;background:linear-gradient(transparent,var(--surface));pointer-events:none}
+table{width:100%;border-collapse:collapse;font-size:21px}
+th{text-align:left;font-size:15px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);padding:14px 20px;border-bottom:1px solid var(--line2);background:var(--surface)}
+td{padding:13px 20px;border-bottom:1px solid var(--line);vertical-align:top}
+tr.sect td{padding:11px 20px;background:var(--raise);color:var(--mute);font-size:19px;border-bottom:1px solid var(--line2)}
+tr.sect b{color:var(--text);font-size:20px;letter-spacing:.02em}
+tr.pick td{background:rgba(70,194,143,.06)}
+tr.pick td:first-child{box-shadow:inset 4px 0 0 var(--acc)}
+.fl{font-size:20px;color:#dfe6e9;background:none;border:0;padding:0;text-align:left}
+.itemnote{font-size:18px;line-height:1.4;color:var(--mute);margin-top:7px;max-width:560px}
+.warntext{color:var(--warn)}.badtext{color:var(--bad)}
+.pill{display:inline-block;padding:2px 12px;border-radius:6px;font-size:17px;font-weight:600;white-space:nowrap}
+.pill.info{background:var(--info-soft);color:var(--info)}
+.num{width:112px;padding:8px 12px;border:1px solid var(--line2);background:#0a0d0f;border-radius:8px;font-size:23px;color:var(--text);font-variant-numeric:tabular-nums;font-family:inherit}
+.num.ed{border-color:var(--acc-line);box-shadow:0 0 0 3px var(--acc-soft)}
+.tags{display:flex;flex-wrap:wrap;gap:5px}
+.tags .pill{background:#1a2025;color:#b4bec3;font-weight:500;font-size:17px;padding:2px 10px}
+.none{color:var(--dim);font-size:20px}
+.link{color:var(--acc);text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
+/* footer */
+.foot{flex:none;display:flex;align-items:center;justify-content:space-between;padding:16px 20px 16px 28px}
+.selected-line{font-size:22px;color:#c3ccd1}
+.btn{display:inline-flex;align-items:center;padding:15px 30px;border-radius:10px;font-size:22px;font-weight:600;border:1px solid var(--acc-line);background:var(--acc-solid);color:#fff}
+.btn.off{background:transparent;color:var(--dim);border-color:var(--line2)}
+/* right panel */
+.adv{width:560px;flex:none;border-left:1px solid var(--line);background:#0f1316;padding:30px 28px;display:flex;flex-direction:column;gap:18px}
+.card.tight{padding:20px 22px}
+.adv .lab{margin-bottom:10px}
+.what{font-size:20px;line-height:1.5;color:#c3ccd1;overflow-wrap:anywhere}
+.adv .what+.what{margin-top:6px}
+.dark{background:var(--nav)}
+.state-tag{position:absolute;right:40px;top:122px;font-size:14px;color:var(--dim);letter-spacing:.1em;text-transform:uppercase}
+
+.tabs{display:flex;gap:10px}.tab{padding:12px 24px;border:1px solid var(--line2);border-radius:10px;font-size:21px;color:#c9d1d5;background:transparent}.tab small{display:block;font-size:16px;color:var(--dim);margin-top:2px}.tab.on{background:var(--acc-soft);border-color:var(--acc-line);color:#fff;font-weight:600}.tab.on small{color:#9fd9bf}
+.tiles{display:flex;gap:14px}.tile{flex:1;padding:14px 18px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}.tile .k{font-size:16px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}.tile .v{font-size:32px;font-weight:700;margin-top:4px}.tile .s{font-size:17px;color:var(--mute)}
+.panel{padding:18px 22px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.row2{display:flex;gap:18px}.grow{flex:1;min-width:0}
+.sl{display:flex;align-items:center;gap:16px;padding:7px 0;font-size:21px}.sl .n{width:230px}.sl .t{flex:1;height:8px;border-radius:5px;background:var(--line2);position:relative}.sl .t i{position:absolute;left:0;top:0;bottom:0;border-radius:5px;background:var(--acc-solid)}.sl .t b{position:absolute;top:-8px;width:22px;height:22px;border-radius:50%;background:var(--acc);margin-left:-11px}.sl .p{width:110px;text-align:right;font-weight:600}.sl .r{width:260px;color:var(--mute);font-size:19px}
+.pill{display:inline-block;padding:3px 12px;border-radius:999px;font-size:17px;border:1px solid var(--line2);color:#c9d1d5;margin-right:6px}.pill.g{border-color:var(--acc-line);color:#9fd9bf;background:var(--acc-soft)}.pill.w{border-color:rgba(230,185,85,.45);color:var(--warn)}.pill.b{border-color:rgba(143,180,234,.45);color:var(--info)}.pill.r{border-color:rgba(239,154,138,.45);color:var(--bad)}
+.foot{height:96px;flex:none;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 40px;background:var(--nav);font-size:21px;color:var(--mute)}
+.btn{padding:14px 30px;border-radius:10px;background:var(--acc-solid);color:#fff;font-weight:600;font-size:22px;border:1px solid var(--acc-line)}.btn.o{background:transparent;color:#cfe;}
+td,th{padding:11px 14px}th{text-align:left;font-size:16px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);font-weight:600;border-bottom:1px solid var(--line)}tr+tr td{border-top:1px solid var(--line)}
+.tree .z{padding:10px 14px;font-size:22px;font-weight:600;display:flex;justify-content:space-between}.tree .t{padding:9px 14px 9px 40px;font-size:21px;color:#c9d1d5;border-radius:8px}.tree .t.on{background:var(--acc-soft);color:#fff;font-weight:600}
+.cat{display:flex;align-items:center;gap:18px;padding:12px 14px;border-top:1px solid var(--line);font-size:21px}.cat .nm{width:330px;font-weight:600}.cat .ct{width:110px;color:var(--mute)}.cat .md{width:200px}.cat .pr{flex:1;color:var(--mute);display:flex;align-items:center;gap:10px;white-space:nowrap}
+.box{display:inline-block;min-width:92px;padding:6px 12px;border:1px solid var(--line2);border-radius:8px;background:#0c0f11;text-align:right}.box.ed{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc-soft)}
+.cb{display:inline-block;width:22px;height:22px;border:2px solid var(--acc);border-radius:5px;vertical-align:middle;margin-right:10px}.cb.on{background:var(--acc)}
+.mock{position:absolute;top:14px;right:24px;font-size:16px;color:var(--warn);border:1px dashed rgba(230,185,85,.5);padding:4px 12px;border-radius:8px}
+</style></head><body><div class="app" style="position:relative"><div class="nav"><div class="brand">DayZ Server<br>Studio</div><div class="brand-sub">Deer Isle Hardcore PvE</div><ul>
+<li class="item off">Home</li><li class="item off">Mods</li><li class="item off">Mod settings</li><li class="item on">Review and History<span class="badge">3</span></li><li class="item ">Economy</li><li class="item ">Traders</li><li class="item off">Export and Validate</li></ul>
+<div class="spend">AI spend this month<b>£0.00 of £20.00</b><div class="bar"><i></i></div></div></div><div class="main" style="position:relative"><div class="top"><h1 class="h1">Review and History</h1></div><div class="mock">MOCK-UP · grouped approval; no Deploy or Stage · v2 (unchanged)</div><div class="body" style="flex-direction:column"><div style="display:flex;flex:1;min-height:0"><div class="pmain">
+<div class="tiles"><div class="tile"><div class="k">Economy</div><div class="v">6 <span style="font-size:20px;color:var(--warn)">1 needs attention</span></div><div class="s"><span class="pill w">Needs review</span></div></div><div class="tile"><div class="k">Traders</div><div class="v">5</div><div class="s"><span class="pill g">Ready</span></div></div><div class="tile"><div class="k">Stale</div><div class="v">1</div><div class="s">file changed since it was made</div></div><div class="tile"><div class="k">Conflicts</div><div class="v">0</div></div><div class="tile"><div class="k">Locked items touched</div><div class="v">0</div></div></div>
+<div class="row2" style="flex:1;min-height:0"><div class="panel grow"><div class="lab">Proposals and history</div><table style="margin-top:8px"><tr><th></th><th>#</th><th>Group</th><th>Summary</th><th>Items</th><th>Status</th><th>When</th></tr>
+<tr><td><span class="cb on"></span></td><td>P-0014</td><td>Economy</td><td>Rifles +25%</td><td>12</td><td><span class="pill g">Ready</span></td><td>Today 13:21</td></tr>
+<tr><td><span class="cb on"></span></td><td>P-0013</td><td>Traders</td><td>Sniper rifles added, Weapons trader</td><td>3</td><td><span class="pill g">Ready</span></td><td>Today 12:47</td></tr>
+<tr><td><span class="cb"></span></td><td>P-0012</td><td>Economy</td><td>Carbines +15%</td><td>8</td><td><span class="pill w">Stale</span></td><td>Yesterday</td></tr>
+<tr><td></td><td>B-0007</td><td>Economy</td><td>Price change</td><td>6</td><td><span class="pill b">Applied</span></td><td>Yesterday 18:20</td></tr>
+<tr><td></td><td>B-0006</td><td>Traders</td><td>Restore (rolled back)</td><td>5</td><td><span class="pill">Restored</span></td><td>14 Dec</td></tr></table></div>
+<div class="panel" style="width:760px"><div class="lab">Exact file change (selected: P-0014)</div><div class="mono" style="font-size:19px;line-height:1.6;margin-top:10px;color:var(--mute)">server-copy/mpmissions/…/db/types.xml<br>M4A1: nominal 3 → 4 · min 2 → 3<br>bytes 120 to 122: &lt;nominal&gt;[3 → 4]&lt;/nominal&gt;</div><div class="lab" style="margin-top:16px">Cross-system effect (advice, unproven)</div><div class="sub" style="margin-top:8px;line-height:1.5">Raising rifle nominals raises how often rifles are found; Weapons trader prices are not changed by this.</div></div></div>
+<div class="panel" style="display:flex;align-items:center;gap:26px;font-size:21px"><b>Review</b> → <b>Approve</b> → <b>Apply</b> (write to the working copy, Git commit and snapshot) → <b>Export</b> (copy by hand; stop the server first)</div></div></div></div><div class="foot"><span>2 selected. A backup is taken before anything is written.</span><span class="btn">Approve 2 selected</span></div></div></div></body></html>

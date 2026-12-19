@@ -1,0 +1,134 @@
+import { describe, it, beforeAll, afterAll } from 'vitest';
+import { createRequire } from 'node:module';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { makeRepo } from '../../service/test/helpers';
+import { startService } from '../../service/src/index';
+const { chromium } = createRequire(import.meta.url)('playwright');
+const root = fileURLToPath(new URL('../../../', import.meta.url));
+const dist = fileURLToPath(new URL('../dist', import.meta.url));
+const M = 'server-copy/mpmissions/empty.deerisle';
+const R = { types: `${M}/db/types.xml`, limits: `${M}/cfglimitsdefinition.xml`, user: `${M}/cfglimitsdefinitionuser.xml`, expansion: 'server-copy/mods/DayZ-Expansion-Bundle/expansion_types.xml' };
+const log = (...a: any[]) => console.log('RV>', ...a);
+let repo: any, svc: any, browser: any, page: any;
+const rd = (p: string) => new Uint8Array(readFileSync(join(root, p)));
+describe('review', () => {
+  beforeAll(async () => {
+    const files: Record<string, Uint8Array> = {};
+    for (const p of Object.values(R)) files[p] = rd(p);
+    // plant a row above 999 (first editable type's nominal -> 1200)
+    let t = new TextDecoder().decode(files[R.types]);
+    const m = t.match(/<type name="([^"]+)">\s*<nominal>(\d+)<\/nominal>\s*<lifetime>\d+<\/lifetime>\s*<restock>\d+<\/restock>\s*<min>(\d+)<\/min>/);
+    log('planted target', m?.[1], m?.[2], m?.[3]);
+    (globalThis as any).PL = m?.[1];
+    t = t.replace(m![0], m![0].replace(/<nominal>\d+/, '<nominal>1200'));
+    files[R.types] = new TextEncoder().encode(t);
+    const mx = [...t.matchAll(/<nominal>(\d+)<\/nominal>/g)].map((x) => +x[1]);
+    log('largest nominal in real types.xml (unplanted):', Math.max(...[...new TextDecoder().decode(rd(R.types)).matchAll(/<nominal>(\d+)<\/nominal>/g)].map((x) => +x[1])));
+    repo = makeRepo({ attributes: true, files });
+    svc = await startService({ repoRoot: repo.root, workDir: 'server-copy', dbPath: ':memory:', port: 0, staticDir: dist });
+    browser = await chromium.launch();
+    page = await browser.newPage({ viewport: { width: 2560, height: 1440 } });
+  });
+  afterAll(async () => { await browser?.close(); await svc?.close(); repo?.cleanup(); });
+  const url = () => `http://127.0.0.1:${svc.port}/`;
+  const nb = (n: string) => page.getByLabel(`Nominal for ${n}`, { exact: true });
+  const mb = (n: string) => page.getByLabel(`Min for ${n}`, { exact: true });
+  const names = async () => (await page.getByTestId(/^item-/).evaluateAll((els: any[]) => els.slice(0, 40).map((e) => e.getAttribute('data-testid').slice(5))));
+  const proposals = async () => (await (await fetch(url() + 'api/proposals')).json());
+
+  it('M-12 send in progress: switch file mid-send', async () => {
+    await page.route('**/api/proposals', async (r: any) => { if (r.request().method() === 'POST') await new Promise((s) => setTimeout(s, 1200)); await r.continue(); });
+    await page.goto(url() + '#/economy');
+    await page.getByTestId(/^item-/).first().waitFor();
+    const ns = (await names()).filter(async () => true);
+    let c = 0;
+    for (const n of ns) { const b = nb(n); if (await b.isEnabled()) { const v = +(await b.inputValue()); await b.fill(String(Math.min(999, v + 3))); if (++c === 4) break; } }
+    await page.getByRole('button', { name: /^Send 4 changes to Proposals$/ }).click();
+    await page.waitForTimeout(300);
+    const dis = { select: await page.getByLabel('Types file').isDisabled(), input: await nb(ns[0]).isDisabled() };
+    log('during send: file select disabled?', dis.select, 'first nominal box disabled?', dis.input);
+    if (!dis.select) {
+      await page.getByLabel('Types file').selectOption(R.expansion);
+      await page.waitForTimeout(200);
+      log('dialogs visible after switching file mid-send:', await page.getByRole('dialog').count(), JSON.stringify(await page.getByRole('dialog').allTextContents()));
+      const btn = page.getByRole('dialog').getByRole('button').last(); if (await page.getByRole('dialog').count()) await btn.click();
+    }
+    await page.waitForTimeout(5500);
+    const p: any = await proposals();
+    log('proposals after mid-send switch:', p.proposals.length, JSON.stringify(p.proposals.map((x:any)=>x.summary)));
+    log('file select now:', await page.getByLabel('Types file').inputValue(), 'banner:', JSON.stringify(await page.getByTestId('sent-banner').allTextContents()));
+    await page.unroute('**/api/proposals');
+  });
+  it('M-12b typing during send is lost', async () => {
+    await page.route('**/api/proposals', async (r: any) => { if (r.request().method() === 'POST') await new Promise((s) => setTimeout(s, 1500)); await r.continue(); });
+    await page.goto(url() + '#/economy'); await page.reload();
+    await page.getByLabel('Types file').selectOption(R.types);
+    await page.getByTestId(/^item-/).first().waitFor();
+    const ns = await names(); const a = ns[5], b = ns[6];
+    const va = +(await nb(a).inputValue()), vb = +(await nb(b).inputValue());
+    await nb(a).fill(String(Math.min(999, va + 2))); await nb(b).fill(String(Math.min(999, vb + 2)));
+    await page.getByRole('button', { name: /^Send 2 changes to Proposals$/ }).click();
+    await page.waitForTimeout(200);
+    log('input b disabled during send?', await nb(b).isDisabled());
+    await mb(b).fill('1').catch(() => {});
+    await page.waitForTimeout(4500);
+    log('after send: min box b shows', await mb(b).inputValue(), 'banner', JSON.stringify(await page.getByTestId('sent-banner').allTextContents()), 'proposals', JSON.stringify((await proposals()).proposals.map((x:any)=>x.summary)));
+    await page.unroute('**/api/proposals');
+  });
+  it('M-16 history Back/Cancel/Back/Forward', async () => {
+    const p2 = await browser.newPage(); 
+    await p2.goto(url() + '#/proposals'); await p2.getByRole('link', { name: 'Economy' }).click();
+    await p2.getByTestId(/^item-/).first().waitFor();
+    const first = (await p2.getByTestId(/^item-/).first().getAttribute('data-testid')).slice(5);
+    const hist = async (l: string) => log('history', l, await p2.evaluate(() => `${location.hash} len=${history.length}`));
+    await hist('start');
+    await p2.getByLabel(`Nominal for ${first}`, { exact: true }).fill('5');
+    await p2.goBack(); await p2.waitForTimeout(300); await hist('after Back'); log('dialog?', await p2.getByRole('dialog').count());
+    await p2.getByRole('dialog').getByRole('button', { name: /cancel|stay|keep/i }).first().click().catch(async () => log('buttons', await p2.getByRole('dialog').getByRole('button').allTextContents()));
+    await hist('after Cancel');
+    await p2.goBack(); await p2.waitForTimeout(300); await hist('after Back #2'); log('dialog #2?', await p2.getByRole('dialog').count(), 'url', p2.url());
+    await p2.close();
+  });
+  it('M-13 planted >999 row', async () => {
+    await page.goto(url() + '#/economy'); await page.reload(); await page.getByLabel('Types file').selectOption(R.types);
+    const n = (globalThis as any).PL; await page.getByLabel('Search').first().fill(n).catch(() => {});
+    await mb(n).waitFor();
+    await mb(n).fill('7');
+    log('planted row min-only edit: send buttons', await page.getByRole('button', { name: /Send/ }).allTextContents(), 'disabled', await page.getByRole('button', { name: /Send/ }).first().isDisabled(), 'text:', (await page.getByTestId(`item-${n}`).textContent())?.slice(-200));
+  });
+  it('input variety, double click, keyboard, middle click', async () => {
+    await page.goto(url() + '#/economy'); await page.reload(); await page.getByLabel('Types file').selectOption(R.types);
+    await page.getByTestId(/^item-/).first().waitFor();
+    const ns = await names(); const n = ns[10]; const orig = await nb(n).inputValue();
+    for (const v of ['', '-1', '1.5', 'abc', '1e2', '999', '1000', '2147483647', '2147483648', ' 12 ', '1 2', 'x'.repeat(300), '١٢', '0'+orig, '००']) {
+      await nb(n).fill(v);
+      const label = (await page.getByRole('button', { name: /Send/ }).first().textContent()); const dis = await page.getByRole('button', { name: /Send/ }).first().isDisabled();
+      const err = await page.getByTestId(`item-${n}`).locator('.err, [role=alert]').allTextContents();
+      log(`value ${JSON.stringify(v.slice(0,12))} -> sendDisabled=${dis} label="${label}" err=${JSON.stringify(err).slice(0,90)}`);
+    }
+    await nb(n).fill(''); await nb(n).focus();
+    await page.evaluate(() => navigator.clipboard?.writeText?.('12\n34').catch(() => {})).catch(() => {});
+    await nb(n).fill(orig);
+    // middle/ctrl click on sidebar with edits
+    await nb(n).fill(String(+orig + 1));
+    const ctx = page.context(); let opened = 0; ctx.on('page', () => opened++);
+    await page.getByRole('link', { name: 'Proposals' }).click({ button: 'middle' }); await page.waitForTimeout(300);
+    log('middle-click: new tabs', opened, 'dialogs', await page.getByRole('dialog').count(), 'hash', await page.evaluate(() => location.hash));
+    await page.getByRole('link', { name: 'Proposals' }).click({ modifiers: ['Control'] }); await page.waitForTimeout(300);
+    log('ctrl-click: new tabs', opened, 'dialogs', await page.getByRole('dialog').count(), 'hash', await page.evaluate(() => location.hash));
+    if (await page.getByRole('dialog').count()) {
+      log('focus in dialog:', await page.evaluate(() => document.activeElement?.textContent));
+      for (let i = 0; i < 6; i++) { await page.keyboard.press('Tab'); log('tab', i, await page.evaluate(() => document.activeElement?.textContent?.slice(0, 30))); }
+      await page.keyboard.press('Shift+Tab'); log('shift-tab', await page.evaluate(() => document.activeElement?.textContent?.slice(0, 30)));
+      await page.getByRole('link', { name: 'Proposals' }).click({ force: true }).catch(() => {}); log('sidebar link while dialog open -> hash', await page.evaluate(() => location.hash));
+      await page.keyboard.press('Escape'); await page.waitForTimeout(200); log('dialog after Esc', await page.getByRole('dialog').count());
+    }
+    // double click send
+    await page.route('**/api/proposals', async (r: any) => { if (r.request().method() === 'POST') await new Promise((s) => setTimeout(s, 600)); await r.continue(); });
+    await page.getByRole('button', { name: /^Send 1 change to Proposals$/ }).dblclick(); await page.waitForTimeout(2500);
+    const posts = await (await fetch(url() + 'api/proposals')).json();
+    log('after dblclick send, proposals total', posts.proposals.length, JSON.stringify(posts.proposals.map((x:any)=>x.summary)));
+  });
+});

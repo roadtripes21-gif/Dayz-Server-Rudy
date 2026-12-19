@@ -1,0 +1,53 @@
+id       design-reg requiremen plan       continuity fix-report 7c-report  parked     findings  
+DV-030   yes        -          yes        yes        yes        yes        yes        yes       
+DV-031   yes        yes        yes        yes        yes        -          -          -         
+DV-032   yes        yes        -          -          -          -          -          -         
+DV-033   yes        yes        yes        yes        yes        yes        -          -         
+DV-034   yes        -          yes        yes        yes        yes        yes        yes       
+DV-035   yes        yes        yes        yes        yes        -          -          yes       
+R-039    yes        yes        yes        -          yes        yes        yes        -         
+M-12     yes        -          yes        -          yes        -          yes        yes       
+M-13     yes        -          yes        -          yes        -          yes        yes       
+M-14     -          -          yes        -          yes        -          yes        yes       
+M-15     -          -          -          -          yes        -          -          -         
+M-16     -          -          yes        -          yes        -          yes        yes       
+F-001    yes        -          yes        -          yes        -          yes        yes       
+F-002    yes        -          yes        -          yes        -          yes        yes       
+F-003    -          -          yes        -          yes        -          yes        yes       
+F-004    yes        -          yes        -          yes        -          yes        yes       
+F-007    -          -          yes        -          yes        -          yes        yes       
+P-01     -          -          yes        -          yes        yes        yes        yes       
+A-01     -          -          yes        -          -          yes        yes        -         
+L-01     yes        -          yes        -          -          yes        yes        -         
+
+Status words per DV row in design register:
+  | DV-030 | S-04, all dialogs | DV-029: a confirmation over the main area, with Cancel focused and Escape cancelling. The sidebar still worked and Tab left the dialog (M-06, M-08). | One dialog used everywhere. It covers the whole 
+  | DV-031 | S-04 | Leaving the screen with unsent edits lost them silently (M-01). | With unsent edits, a sidebar link or the browser's back button shows the same dialog: "You have N unsent changes. Leave and lose them?" with "Canc
+  | DV-032 | S-04 | Boxes accepted whole numbers from 0 up to 15 digits. | Nominal and min take whole numbers 0 to 999 only. Anything else shows "Use a whole number from 0 to 999 in both boxes." under the row and cannot be sent. Nom
+  | DV-033 | S-04 | An item with unsent edits stayed visible when the search hid it, but not when a Group, Tier or Usage chip hid it; the count line gave the search note "(N with unsent edits is shown although it does not match the 
+  | DV-034 | S-04 | n/a | No visible change: typing in a nominal or min box redraws only that row (measured before and after in the step 7c report). | Typing speed. Listed so nothing in step 7c is missing from this register. Owner-a
+  | DV-035 | S-04 | While a send ran, the boxes and Types file stayed live, the leave dialog said "Nothing has been written or proposed", and an existing value above 999 blocked the row (F-001, F-002, F-004). | PROPOSED. While a sen
+
+Lines saying approved/accepted near 7c or DV-03x in the other registers:
+  requirements 48 | R-039 | Economy number limit (interim): the nominal and min boxes on S-04 accept whole numbers 0 to 999 only (up to 3 digits). Nominal 0 stays valid. Anything else is refused on screen and cannot be sent. Interim limit
+  plan 85 Owner decisions on step 7b, 10 Dec 2026: DV-027 to DV-029 approved. Search stays name-only for now (category, tier and usage search not wanted yet). Step 7c **authorised by the owner, 10 Dec 2026**, three things only: (1
+  plan 87 **Step 7c rewritten by the owner, 10 Dec 2026** (the first 7c prompt was never run in Claude Code). The second review of 7b found a HIGH flaw (while the switch-file dialog is open the sidebar still works and Tab leaves t
+  plan 91 **Step 7c review, 10 Dec 2026.** Independent review found: send-time problem (P-01 reproduced, M-12), over-999 existing values blocked (M-13), small oddities (M-14), Back/Forward history fault (M-16, found by the owner a
+  plan 93 **Step 7c follow-up fix built, 10 Dec 2026, awaiting owner review.** Five fixes only: send lock and leave dialog during a send (F-001, F-002, M-12), Back/Forward history kept intact (F-003, M-14, M-16), existing values a
+  continuity 69 Built on the dev branch: search box, mod file notice, discard confirmation on S-04. Reviewed, approved and merged 10 Dec 2026; step 7c (typing fix, edits stay visible under chips, leave-screen warning) authorised. Known 
+  continuity 72 Built on the dev branch, awaiting owner review: one reusable ModalDialog (`packages/ui/src/shell/ModalDialog.tsx`), a leave guard (`shell/leaveGuard.ts`, used by the sidebar link click and by App for hashchange), 0 to 99
+  fix-report 32 - DV-030 to DV-034 marked owner-approved, heading fixed.
+  fix-report 106 - Whether step 7c can be accepted after the review and the Windows click-through.
+
+Screenshots named in design register for s04-12..16 and whether file exists:
+  s04-15-send-in-progress.png True
+  s04-16-over-999-note.png True
+
+Findings log status of F-001..F-007:
+  | F-001 | 10 ... Open. Fix not on the build branch.
+  | F-002 | 10 ... Open.
+  | F-003 | 10 ... Open. Fix not on branch.
+  | F-004 | 10 ... Open. Fix not on branch.
+  | F-005 | 10 ... Open, known, owner left it.
+  | F-006 | 10 ... Open, known, owner left it.
+  | F-007 | 10 ... Open, unconfirmed.

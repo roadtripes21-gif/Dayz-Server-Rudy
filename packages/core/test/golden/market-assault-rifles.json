@@ -1,0 +1,27 @@
+{
+  "input": {
+    "file": "server-copy/mods/DayZ-Expansion-Bundle/Market/Assault_Rifles.json",
+    "bytes": 5213,
+    "sha256": "54d6b519c5aaa9e2c421298536d294bbb63ca80108c6a981e041f811a1cdff97"
+  },
+  "ok": true,
+  "issues": [],
+  "items": 12,
+  "locked": {},
+  "withItemSellPercent": 12,
+  "fixedPrice": 0,
+  "variants": 0,
+  "names": {
+    "first": [
+      "fal",
+      "akm",
+      "ak101"
+    ],
+    "last": [
+      "augshort",
+      "expansion_m16",
+      "expansion_g36"
+    ]
+  },
+  "canonicalSha256": "9c899c20748ea299578dc36212870389d5d64fe9a87419fd6a3a029a75574d2b"
+}

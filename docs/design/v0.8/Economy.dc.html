@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>S-04 Economy targets</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;font-family:'Inter',system-ui,sans-serif;color:#E6ECE8;background:#0F1412}
+a{color:inherit;text-decoration:none}
+button{font-family:inherit}
+.app{width:2560px;height:1440px;display:flex;overflow:hidden;background:#0F1412}
+.nav{width:320px;flex:none;background:#0B100E;padding:36px 24px;display:flex;flex-direction:column;gap:8px}
+.item{display:flex;align-items:center;justify-content:space-between;padding:18px 20px;border-radius:12px;font-size:25px;color:#D5DDD8}
+.item.on{background:#2F6F4E;color:#fff;font-weight:600}
+.badge{background:#8A5A00;color:#fff;border-radius:999px;font-size:20px;font-weight:700;padding:2px 12px}
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.top{height:112px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 48px;background:#161C19;border-bottom:2px solid #2E3833}
+.h1{margin:0;font-size:42px;font-weight:700}
+.sub{font-size:22px;color:#9AA8A0}
+.pill{display:inline-block;padding:6px 16px;border-radius:999px;font-size:20px;font-weight:600;white-space:nowrap}
+.ok{background:#1D3A2B;color:#8FD1AB}.warn{background:#3A2F12;color:#E8C677}.bad{background:#3F1F1B;color:#F0A89B}.info{background:#1E2C42;color:#9DBBE8}.mute{background:#26302B;color:#C3CEC8}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;padding:18px 32px;border-radius:12px;font-size:24px;font-weight:600;border:2px solid #2F6F4E;color:#8FD1AB;background:#1B2320;white-space:nowrap;cursor:pointer}
+.btn.pri{background:#2F6F4E;color:#fff}
+.card{background:#1B2320;border:2px solid #2E3833;border-radius:16px;padding:32px}
+.h2{margin:0 0 20px;font-size:30px;font-weight:700}
+.mono{font-family:'IBM Plex Mono',monospace}
+.adv{width:640px;flex:none;background:#1A2A22;border-left:2px solid #2E3833;padding:36px;display:flex;flex-direction:column;gap:22px;overflow:hidden}
+.lab{font-size:19px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:#9AA8A0;margin-bottom:6px}
+table{width:100%;border-collapse:collapse;font-size:22px}
+th{text-align:left;font-size:19px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:#9AA8A0;padding:14px 16px;border-bottom:2px solid #2E3833;background:#161C19}
+td{padding:8px 16px;border-bottom:1px solid #27302B;vertical-align:middle}
+.stp{width:46px;height:46px;border-radius:10px;border:2px solid #2F6F4E;background:#1B2320;color:#8FD1AB;font-size:30px;font-weight:700;cursor:pointer;line-height:1}
+.track{height:24px;border-radius:7px;background:#26302B;width:260px;overflow:hidden}
+.chp{padding:10px 18px;border-radius:999px;border:2px solid #2E3833;background:#1B2320;font-size:21px;font-weight:600;cursor:pointer;font-family:inherit;color:#E6ECE8}.chp.on{background:#2F6F4E;border-color:#2F6F4E;color:#fff}.lock{display:inline-flex;align-items:center;gap:14px;padding:12px 22px;border-radius:12px;border:2px solid #2F6F4E;background:#1B2320;color:#8FD1AB;font-size:23px;font-weight:600;cursor:pointer}
+.lock[aria-pressed="true"]{background:#2F6F4E;color:#fff}
+</style>
+</helmet>
+<div class="app">
+<aside class="nav">
+<div style="font-size:28px;font-weight:700;color:#fff;padding:8px 20px 4px">DayZ Server Studio</div>
+<div style="font-size:20px;color:#A9B8AF;padding:0 20px 28px">Deer Isle Hardcore PvE</div>
+<a class="item" href="Main.dc.html">Home</a>
+<a class="item" href="Mods.dc.html">Mods</a>
+<a class="item" href="Settings.dc.html">Mod settings</a>
+<a class="item" href="Proposals.dc.html">Proposals <span class="badge">{{ pend }}</span></a>
+<a class="item on" href="Economy.dc.html">Economy</a>
+<a class="item" href="Traders.dc.html">Traders</a>
+<a class="item" href="History.dc.html">History and backups</a>
+<div style="flex:1"></div>
+<div style="padding:20px;border-radius:12px;background:#18211D;color:#D5DDD8;font-size:21px;line-height:1.5">AI spend this month<br><b style="font-size:26px;color:#fff">£3.20 of £20.00</b>
+<div style="height:10px;border-radius:6px;background:#2E3C35;margin-top:10px"><div style="width:16%;height:10px;border-radius:6px;background:#7FBF9B"></div></div></div>
+</aside>
+<div class="main">
+<header class="top">
+<h1 class="h1">Economy: how much spawns</h1>
+<div style="display:flex;gap:16px;align-items:center"><span class="pill warn">DEMO DATA</span><span class="pill mute mono">S-04 · v0.6</span></div>
+</header>
+<div style="flex:1;display:flex;min-height:0">
+<div style="flex:1;min-width:0;padding:32px 40px;display:flex;flex-direction:column;gap:22px">
+<div style="display:flex;align-items:center;justify-content:space-between;gap:24px">
+<div style="font-size:24px;line-height:1.4"><b>Weapons.</b> 100% is the amount your vanilla files give. 120% means 20% more than vanilla. Each group is set on its own. Results round up to a whole number.</div>
+<button class="lock" aria-pressed="{{ lockOn }}" onClick="{{ toggleLock }}">Keep the total the same</button>
+</div>
+<div style="display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><span class="lab" style="width:90px;margin:0">Group</span><sc-for list="{{ gChips }}" as="c" hint-placeholder-count="8"><button class="{{ c.cls }}" onClick="{{ c.pick }}">{{ c.label }}</button></sc-for></div>
+<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><span class="lab" style="width:90px;margin:0">Tier</span><sc-for list="{{ tChips }}" as="c" hint-placeholder-count="5"><button class="{{ c.cls }}" onClick="{{ c.pick }}">{{ c.label }}</button></sc-for><span class="lab" style="margin:0 0 0 24px">Usage</span><sc-for list="{{ uChips }}" as="c" hint-placeholder-count="5"><button class="{{ c.cls }}" onClick="{{ c.pick }}">{{ c.label }}</button></sc-for><span class="lab" style="margin:0 0 0 24px">Source</span><sc-for list="{{ sChips }}" as="c" hint-placeholder-count="3"><button class="{{ c.cls }}" onClick="{{ c.pick }}">{{ c.label }}</button></sc-for></div>
+<div class="sub">Showing {{ shown }} of 12 groups. Totals below always count every group. With a full server economy this becomes a searchable list of every item.</div>
+</div>
+<div class="card" style="flex:1;padding:8px 8px 0;overflow:auto;min-height:0">
+<table>
+<tr><th>Group</th><th>Type</th><th>Tier</th><th>Usage</th><th>Items</th><th>Amount at 100%</th><th>Target</th><th></th><th>Result</th></tr>
+<sc-for list="{{ rows }}" as="r" hint-placeholder-count="7">
+<tr style="background:{{ r.bg }}">
+<td class="sub">{{ r.group }}</td>
+<td style="font-size:23px;font-weight:600">{{ r.name }} <span class="{{ r.tag }}">{{ r.tagText }}</span></td>
+<td>{{ r.tier }}</td><td>{{ r.usage }}</td><td>{{ r.items }}</td><td class="sub">{{ r.desc }}</td>
+<td><div style="display:flex;align-items:center;gap:14px"><button class="stp" aria-label="Lower {{ r.name }} target" onClick="{{ r.dec }}">−</button><b style="width:110px;text-align:center;font-size:28px">{{ r.pct }}%</b><button class="stp" aria-label="Raise {{ r.name }} target" onClick="{{ r.inc }}">+</button></div></td>
+<td><div class="track"><div style="height:24px;width:{{ r.barW }};background:{{ r.barC }}"></div></div></td>
+<td style="font-size:26px"><b>{{ r.res }}</b> <span class="sub">({{ r.delta }})</span></td>
+</tr>
+</sc-for>
+</table>
+</div>
+<div class="card" style="padding:22px 32px;display:flex;align-items:center;justify-content:space-between;gap:24px">
+<div style="font-size:26px"><b>Total weapons: {{ total }}</b> <span class="sub">· {{ totalNote }}</span></div>
+<div style="display:flex;gap:16px"><a class="btn pri" href="Proposals.dc.html" onClick="{{ queue }}">Send these targets as a proposal</a></div>
+</div>
+</div>
+<aside class="adv">
+<div style="font-size:26px;font-weight:700">Demo Mod: Field Carbines</div>
+<div class="card" style="padding:24px">
+<div class="lab">12 new items</div>
+<div style="font-size:23px;line-height:1.5">Studio balanced each new item against a similar vanilla item, so it spawns about as often as that item does.</div>
+</div>
+<div class="card" style="padding:24px;background:#161C19">
+<div class="lab">Balanced against</div>
+<table style="font-size:21px">
+<tr><td>8 items</td><td class="mono">Demo_Vanilla_Carbine_A</td><td><b>{{ repA }}</b> each</td></tr>
+<tr><td>4 items</td><td class="mono">Demo_Vanilla_Carbine_B</td><td><b>{{ repB }}</b> each</td></tr>
+</table>
+<div class="sub" style="margin-top:10px">Wrong match? You can change which item a new one is balanced against, as a proposal.</div>
+</div>
+<div class="card" style="padding:24px;background:#2E2610;border-color:#6B5420">
+<div class="lab">Advisor suggestion</div>
+<div style="font-size:23px;line-height:1.45;margin-bottom:12px">At 100% this mod doubles the carbine target, from 36 to 76. Other economy limits stop the map flooding, but these items would take a large share of carbine spawns. At 60% the mod adds about 24, close to vanilla.</div>
+<div class="sub" style="margin-bottom:16px">Confidence: medium · Sources: [SOURCE LINK: demo]</div>
+<button class="btn pri" onClick="{{ setSixty }}">Set Field Carbines to 60%</button>
+</div>
+<div class="sub">Nothing is written until you approve the proposal.</div>
+</aside>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":2560,"height":1440}}'>
+class Component extends DCLogic {
+ld() { try { return JSON.parse(localStorage.getItem('dzs_v02')) || {}; } catch (e) { return {}; } }
+sv(p) { try { localStorage.setItem('dzs_v02', JSON.stringify({ ...this.ld(), ...p })); } catch (e) {} }
+pend() { const d = this.ld(); return Math.max(0, 9 - (d.ab || 0)) + (d.plist || []).filter((p) => !p.done).length; }
+constructor(props) {
+super(props);
+const d = this.ld();
+this.state = { pct: { assault: 100, battle: 100, sniper: 100, carbines: 100, modcarb: 100, smgs: 100, bolt: 100, semi: 100, pistols: 100, revolvers: 100, shotguns: 100, melee: 100, ...(d.pct || {}) }, lock: false, fg: 'All', ft: 'All', fu: 'All', fs: 'All' };
+}
+renderVals() {
+const G = [
+{ k: 'assault', group: 'Rifles', name: 'Assault rifles', base: 44, tier: 'Tier 3-4', usage: 'Military', items: 14 },
+{ k: 'battle', group: 'Rifles', name: 'Battle rifles', base: 30, tier: 'Tier 3-4', usage: 'Military', items: 9 },
+{ k: 'sniper', group: 'Rifles', name: 'Sniper rifles', base: 14, tier: 'Tier 4', usage: 'Military', items: 5 },
+{ k: 'carbines', group: 'Carbines', name: 'Vanilla carbines', base: 36, tier: 'Tier 2-3', usage: 'Police', items: 21 },
+{ k: 'modcarb', group: 'Carbines', name: 'Demo Mod: Field Carbines', base: 40, mod: true, tier: 'Tier 2-3', usage: 'Police', items: 12, desc: '12 items, balanced against vanilla' },
+{ k: 'smgs', group: 'SMGs', name: 'SMGs', base: 48, tier: 'Tier 2-3', usage: 'Police', items: 18 },
+{ k: 'bolt', group: 'Hunting rifles', name: 'Bolt-action', base: 44, tier: 'Tier 1-2', usage: 'Hunting', items: 16 },
+{ k: 'semi', group: 'Hunting rifles', name: 'Semi-auto', base: 28, tier: 'Tier 1-2', usage: 'Hunting', items: 10 },
+{ k: 'pistols', group: 'Pistols', name: 'Semi-auto pistols', base: 40, tier: 'Tier 1-3', usage: 'Police', items: 16 },
+{ k: 'revolvers', group: 'Pistols', name: 'Revolvers', base: 16, tier: 'Tier 1-2', usage: 'Civilian', items: 6 },
+{ k: 'shotguns', group: 'Shotguns', name: 'Shotguns', base: 48, tier: 'Tier 1-3', usage: 'Hunting', items: 12 },
+{ k: 'melee', group: 'Melee', name: 'Melee', base: 24, tier: 'Tier 1-2', usage: 'Civilian', items: 20 }
+];
+const T0 = 412;
+const s = this.state;
+const set = (k, v) => {
+v = Math.max(0, Math.min(300, v));
+const cur = this.state.pct;
+const pct = { ...cur, [k]: v };
+if (this.state.lock) {
+const g = G.find((x) => x.k === k);
+const rest = T0 - Math.round(g.base * v / 100);
+const old = G.filter((x) => x.k !== k).reduce((a, x) => a + x.base * cur[x.k] / 100, 0);
+G.forEach((x) => { if (x.k !== k) { pct[x.k] = old > 0 ? Math.max(0, Math.min(300, Math.round(cur[x.k] * rest / old))) : 0; } });
+}
+this.setState({ pct });
+this.sv({ pct });
+};
+const fOk = (g) => (s.fg === 'All' || g.group === s.fg) && (s.ft === 'All' || g.tier === s.ft) && (s.fu === 'All' || g.usage === s.fu) && (s.fs === 'All' || (s.fs === 'Mod' ? !!g.mod : !g.mod));
+const mk = (key, opts) => ['All', ...opts].map((o) => ({ label: o, cls: s[key] === o ? 'chp on' : 'chp', pick: () => this.setState({ [key]: o }) }));
+const uniq = (f) => [...new Set(G.map(f))];
+const allRows = G.map((g) => {
+const p = s.pct[g.k];
+const res = Math.ceil(g.base * p / 100);
+const d = res - g.base;
+return {
+name: g.name, group: g.group, tag: g.mod ? 'pill info' : 'pill mute', tagText: g.mod ? 'Mod' : 'Vanilla', desc: g.desc || ('vanilla ' + g.base), pct: p, res,
+delta: d === 0 ? 'no change' : (d > 0 ? '+' + d : String(d)),
+barW: Math.min(100, p / 2) + '%',
+barC: p === 100 ? '#2F6F4E' : (p > 100 ? '#D69E2E' : '#9DBBE8'),
+bg: g.k === 'modcarb' ? '#1A2A22' : '#1B2320',
+dec: () => set(g.k, this.state.pct[g.k] - 5),
+inc: () => set(g.k, this.state.pct[g.k] + 5),
+tier: g.tier, usage: g.usage, items: g.items, show: fOk(g)
+};
+});
+const rows = allRows.filter((r) => r.show);
+const total = allRows.reduce((a, r) => a + r.res, 0);
+const diff = total - T0;
+const c = s.pct.modcarb;
+return {
+pend: this.pend(), rows, total, shown: rows.length, gChips: mk('fg', uniq((g) => g.group)), tChips: mk('ft', uniq((g) => g.tier)), uChips: mk('fu', uniq((g) => g.usage)), sChips: mk('fs', ['Vanilla', 'Mod']),
+totalNote: diff === 0 ? 'same as at 100% for every group' : ((diff > 0 ? '+' : '') + diff + ' compared with 100% everywhere'),
+lockOn: s.lock ? 'true' : 'false',
+toggleLock: () => this.setState({ lock: !this.state.lock }),
+repA: Math.ceil(4 * c / 100),
+repB: Math.ceil(2 * c / 100),
+setSixty: () => set('modcarb', 60),
+queue: () => { const dd = this.ld(); const keep = (dd.plist || []).filter((x) => x.id !== 'eco-targets'); const ch = G.filter((g) => this.state.pct[g.k] !== 100).map((g) => g.name + ' ' + this.state.pct[g.k] + '%'); this.sv({ plist: [...keep, { id: 'eco-targets', kind: 'Economy', item: 'Weapon targets', change: ch.length ? ch.join(', ') : 'All groups at 100%', conf: 'Medium', status: 'Ready', done: false, fromList: true, why: 'You set these targets against your vanilla amounts. Each group is set on its own.', effect: 'Spawn amounts rise or fall from the vanilla amount; results round up to a whole number.', src: '[SOURCE LINK: demo]', file: 'types.xml', field: 'nominal and min', oldv: '100% of vanilla', newv: ch.length ? 'see change' : '100%' }] }); }
+};
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,24 @@
+{
+  "input": {
+    "file": "reference/expansion-deerisle/mpmissions/Expansion.deerisle/expansion/traders/traders.map",
+    "bytes": 4501,
+    "sha256": "31662f9e16fd54cdaaaf5755141fd3f61da7d158606daf8af037e6abf690c850"
+  },
+  "ok": true,
+  "issues": [],
+  "entries": 26,
+  "locked": 0,
+  "names": {
+    "first": [
+      "ExpansionTraderMirek.Weapons",
+      "ExpansionTraderMirek.Weapons",
+      "ExpansionTraderHelga.Medicals"
+    ],
+    "last": [
+      "ExpansionTraderSeth.Attachments",
+      "ExpansionTraderMaria.Clothing_Accessories",
+      "ExpansionTraderSeth.Attachments"
+    ]
+  },
+  "canonicalSha256": "ac635a6a566941a40046c3a0c4920c47a57a5bb5000f353f5fd971b07a4e6996"
+}

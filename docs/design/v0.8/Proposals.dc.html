@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>S-03 Review proposals</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;font-family:'Inter',system-ui,sans-serif;color:#E6ECE8;background:#0F1412}
+a{color:inherit;text-decoration:none}
+button{font-family:inherit}
+.app{width:2560px;height:1440px;display:flex;overflow:hidden;background:#0F1412}
+.nav{width:320px;flex:none;background:#0B100E;padding:36px 24px;display:flex;flex-direction:column;gap:8px}
+.item{display:flex;align-items:center;justify-content:space-between;padding:18px 20px;border-radius:12px;font-size:25px;color:#D5DDD8}
+.item.on{background:#2F6F4E;color:#fff;font-weight:600}
+.badge{background:#8A5A00;color:#fff;border-radius:999px;font-size:20px;font-weight:700;padding:2px 12px}
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.top{height:112px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 48px;background:#161C19;border-bottom:2px solid #2E3833}
+.h1{margin:0;font-size:42px;font-weight:700}
+.sub{font-size:22px;color:#9AA8A0}
+.pill{display:inline-block;padding:6px 16px;border-radius:999px;font-size:20px;font-weight:600;white-space:nowrap}
+.ok{background:#1D3A2B;color:#8FD1AB}.warn{background:#3A2F12;color:#E8C677}.bad{background:#3F1F1B;color:#F0A89B}.info{background:#1E2C42;color:#9DBBE8}.mute{background:#26302B;color:#C3CEC8}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;padding:18px 32px;border-radius:12px;font-size:24px;font-weight:600;border:2px solid #2F6F4E;color:#8FD1AB;background:#1B2320;white-space:nowrap;cursor:pointer}
+.btn.pri{background:#2F6F4E;color:#fff}
+.btn:disabled{background:#26302B;border-color:#3A4640;color:#9AA8A0;cursor:default}
+.card{background:#1B2320;border:2px solid #2E3833;border-radius:16px;padding:32px}
+.h2{margin:0 0 20px;font-size:30px;font-weight:700}
+.mono{font-family:'IBM Plex Mono',monospace}
+.adv{width:600px;flex:none;background:#1A2A22;border-left:2px solid #2E3833;padding:36px;display:flex;flex-direction:column;gap:22px;overflow:hidden}
+.banner{display:flex;gap:16px;align-items:center;padding:20px 28px;border-radius:14px;background:#1E2C42;color:#9DBBE8;font-size:23px}
+table{width:100%;border-collapse:collapse;font-size:22px}
+th{text-align:left;font-size:19px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:#9AA8A0;padding:14px 16px;border-bottom:2px solid #2E3833;background:#161C19}
+td{padding:14px 16px;border-bottom:1px solid #27302B;vertical-align:middle}
+.chk{width:40px;height:40px;border-radius:8px;border:2px solid #2F6F4E;background:#1B2320;color:#fff;font-size:26px;font-weight:700;cursor:pointer;line-height:1}
+.chk[aria-pressed="true"]{background:#2F6F4E}
+.chk:disabled{border-color:#3A4640;background:#0F1412;cursor:default}
+.fl{display:block;width:100%;text-align:left;background:none;border:none;font-size:22px;cursor:pointer;padding:0;color:#E6ECE8}
+.lab{font-size:19px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:#9AA8A0;margin-bottom:6px}
+.filter{display:flex;justify-content:space-between;gap:24px;padding:14px 20px;border-radius:12px;font-size:23px;background:#1B2320;border:2px solid #2E3833;cursor:pointer;font-family:inherit;color:#E6ECE8}.filter.on{background:#2F6F4E;color:#fff;font-weight:600;border-color:#2F6F4E}
+</style>
+</helmet>
+<div class="app">
+<aside class="nav">
+<div style="font-size:28px;font-weight:700;color:#fff;padding:8px 20px 4px">DayZ Server Studio</div>
+<div style="font-size:20px;color:#A9B8AF;padding:0 20px 28px">Deer Isle Hardcore PvE</div>
+<a class="item" href="Main.dc.html">Home</a>
+<a class="item" href="Mods.dc.html">Mods</a>
+<a class="item" href="Settings.dc.html">Mod settings</a>
+<a class="item on" href="Proposals.dc.html">Proposals <span class="badge">{{ pend }}</span></a>
+<a class="item" href="Economy.dc.html">Economy</a>
+<a class="item" href="Traders.dc.html">Traders</a>
+<a class="item" href="History.dc.html">History and backups</a>
+<div style="flex:1"></div>
+<div style="padding:20px;border-radius:12px;background:#18211D;color:#D5DDD8;font-size:21px;line-height:1.5">AI spend this month<br><b style="font-size:26px;color:#fff">£3.20 of £20.00</b>
+<div style="height:10px;border-radius:6px;background:#2E3C35;margin-top:10px"><div style="width:16%;height:10px;border-radius:6px;background:#7FBF9B"></div></div></div>
+</aside>
+<div class="main">
+<header class="top">
+<h1 class="h1">Review proposals</h1>
+<div style="display:flex;gap:16px;align-items:center"><span class="pill warn">DEMO DATA</span><span class="pill mute mono">S-03 · v0.6</span></div>
+</header>
+<div style="flex:1;display:flex;min-height:0">
+<div style="flex:1;min-width:0;padding:36px 40px 32px;display:flex;flex-direction:column;gap:24px">
+<div style="display:flex;gap:16px;flex-wrap:wrap">
+<sc-for list="{{ chips }}" as="c" hint-placeholder-count="6">
+<button class="{{ c.cls }}" onClick="{{ c.pick }}"><span>{{ c.label }}</span><span>{{ c.n }}</span></button>
+</sc-for>
+</div>
+<div class="card" style="flex:1;padding:8px 8px 0;overflow:auto;min-height:0">
+<table>
+<tr><th style="width:80px"></th><th>Item</th><th>Type</th><th>Change</th><th>Confidence</th><th>Status</th></tr>
+<sc-for list="{{ rows }}" as="r" hint-placeholder-count="9">
+<tr style="background:{{ r.rowBg }}">
+<td><button class="chk" aria-pressed="{{ r.pressed }}" aria-label="Select {{ r.item }}" disabled="{{ r.disabled }}" onClick="{{ r.toggle }}">{{ r.mark }}</button></td>
+<td><button class="fl mono" onClick="{{ r.setFocus }}">{{ r.item }}</button></td>
+<td><span class="pill mute">{{ r.kind }}</span></td>
+<td>{{ r.change }}</td>
+<td>{{ r.conf }}</td>
+<td><span class="{{ r.pillClass }}">{{ r.status }}</span></td>
+</tr>
+</sc-for>
+</table>
+</div>
+<sc-if value="{{ approved }}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;align-items:center;gap:24px"><div class="banner" style="flex:1">Batch approved. Backup taken and verified, {{ applied }} changes applied and read back (demo).</div><a class="btn" href="History.dc.html">See in history</a></div>
+</sc-if>
+<div style="display:flex;align-items:center;justify-content:space-between;gap:24px">
+<div style="font-size:26px"><b>{{ count }}</b> selected. A backup is taken before anything is written.</div>
+<button class="btn pri" disabled="{{ noneSel }}" onClick="{{ approve }}">Approve {{ count }} selected</button>
+</div>
+</div>
+<aside class="adv">
+<div style="font-size:26px;font-weight:700">Advisor</div>
+<div class="card" style="padding:24px">
+<div class="lab">Proposal</div>
+<div class="mono" style="font-size:24px;font-weight:500">{{ f.item }}</div>
+<div style="font-size:23px;margin-top:6px">{{ f.change }}</div>
+</div>
+<div><div class="lab">Why</div><div style="font-size:23px;line-height:1.45">{{ f.why }}</div></div>
+<div><div class="lab">Effect in game</div><div style="font-size:23px;line-height:1.45">{{ f.effect }}</div></div>
+<div><div class="lab">Sources</div><div style="font-size:23px;line-height:1.45">{{ f.src }}</div></div>
+<div class="card" style="padding:24px;background:#161C19">
+<div class="lab">Exact file change</div>
+<div class="mono" style="font-size:20px;line-height:1.6">{{ f.file }}<br>field: {{ f.field }}<br>old: {{ f.oldv }}<br>new: {{ f.newv }}</div>
+</div>
+</aside>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":2560,"height":1440}}'>
+class Component extends DCLogic {
+ld() { try { return JSON.parse(localStorage.getItem('dzs_v02')) || {}; } catch (e) { return {}; } }
+sv(p) { try { localStorage.setItem('dzs_v02', JSON.stringify({ ...this.ld(), ...p })); } catch (e) {} }
+pend() { const d = this.ld(); return Math.max(0, 9 - (d.ab || 0)) + (d.plist || []).filter((p) => !p.done).length; }
+constructor(props) {
+super(props);
+const d = this.ld();
+this.state = { sel: { r1: true, r2: true, r3: true, r4: true, r5: true }, focus: 'r1', applied: 0, filter: 'All', sess: [] };
+}
+renderVals() {
+const s = this.state;
+const R = [
+{ id: 'r1', kind: 'Sorting', item: 'Demo_Carbine_01', change: 'Category: Unassigned → Carbines', conf: 'High', status: 'Ready', why: 'Name and stats match your Carbines group. Same magazine and calibre as 3 existing carbines.', effect: 'Counts toward the 6% mod share of Carbines.', src: '[SOURCE LINK: demo]', file: 'Demo_types.xml', field: 'category', oldv: '(none)', newv: 'Carbines' },
+{ id: 'r2', kind: 'Sorting', item: 'Demo_Carbine_02', change: 'Category: Unassigned → Carbines', conf: 'High', status: 'Ready', why: 'Matches Carbines on size and ammo type.', effect: 'Counts toward the 6% mod share of Carbines.', src: '[SOURCE LINK: demo]', file: 'Demo_types.xml', field: 'category', oldv: '(none)', newv: 'Carbines' },
+{ id: 'r3', kind: 'Sorting', item: 'Demo_Carbine_03', change: 'Category: Unassigned → Carbines', conf: 'Medium', status: 'Ready', why: 'Closer to a rifle by barrel length, but the ammo matches Carbines. Check this one.', effect: 'Counts toward the 6% mod share of Carbines.', src: '[SOURCE LINK: demo]', file: 'Demo_types.xml', field: 'category', oldv: '(none)', newv: 'Carbines' },
+{ id: 'r4', kind: 'Sorting', item: 'Demo_Rifle_01', change: 'Category: Unassigned → Rifles', conf: 'High', status: 'Ready', why: 'Full-length rifle with the same ammo as your Rifles group.', effect: 'Adds one item to the Rifles share.', src: '[SOURCE LINK: demo]', file: 'Demo_types.xml', field: 'category', oldv: '(none)', newv: 'Rifles' },
+{ id: 'r5', kind: 'Sorting', item: 'Demo_Smg_01', change: 'Category: Unassigned → SMGs', conf: 'Medium', status: 'Ready', why: 'Pistol-calibre automatic. Could also be a carbine.', effect: 'Adds one item to the SMGs share.', src: '[SOURCE LINK: demo]', file: 'Demo_types.xml', field: 'category', oldv: '(none)', newv: 'SMGs' },
+{ id: 'r6', kind: 'Pricing', item: 'Demo_Carbine_01', change: 'Max price: 900 → 1,150', conf: 'High', status: 'Ready', why: 'Priced from your approved Carbines baseline, mid-range feel.', effect: 'Costs a little more than the cheapest carbine.', src: '[SOURCE LINK: demo]', file: 'Demo_Market.json', field: 'MaxPriceThreshold', oldv: '900', newv: '1150' },
+{ id: 'r7', kind: 'Pricing', item: 'Demo_Carbine_02', change: 'Max price: 900 → 1,090', conf: 'Medium', status: 'Ready', why: 'Full-size version, priced just under the compact one.', effect: 'Costs a little less than Demo_Carbine_01.', src: '[SOURCE LINK: demo]', file: 'Demo_Market.json', field: 'MaxPriceThreshold', oldv: '900', newv: '1090' },
+{ id: 'r8', kind: 'Economy', item: 'Demo_Rifle_01', change: 'Spawn count: 4 → 6', conf: 'Medium', status: 'Conflict', why: 'Another pending proposal changes the same value. Resolve one before approving.', effect: 'Unclear until the conflict is resolved.', src: '[SOURCE LINK: demo]', file: 'Demo_types.xml', field: 'nominal', oldv: '4', newv: '6' },
+{ id: 'r9', kind: 'Pricing', item: 'Demo_Smg_01', change: 'Min price: 400 → 520', conf: 'Medium', status: 'Stale', why: 'The market file changed after this was made. Regenerate it first.', effect: 'None until regenerated.', src: '[SOURCE LINK: demo]', file: 'Demo_Market.json', field: 'MinPriceThreshold', oldv: '400', newv: '520' }
+];
+const d = this.ld();
+const R0 = R; const Rv = R0.filter((r) => !(d.abIds || []).includes(r.id) || s.sess.includes(r.id));
+const L = (d.plist || []).filter((p) => !p.done || s.sess.includes(p.id)).map((p) => ({ ...p, fromList: true }));
+const all = [...Rv, ...L];
+const ready = (r) => r.status === 'Ready';
+const isOn = (r) => (s.sel[r.id] === undefined ? !!r.fromList : !!s.sel[r.id]);
+const inF = (r) => s.filter === 'All' || (s.filter === 'Needs attention' ? !ready(r) : r.kind === s.filter);
+const kinds = ['All', 'Sorting', 'Pricing', 'Traders', 'Economy', 'Mod settings', 'Needs attention'];
+const cnt = (k) => all.filter((r) => k === 'All' ? true : (k === 'Needs attention' ? !ready(r) : r.kind === k)).length;
+const chips = kinds.filter((k) => k === 'All' || cnt(k) > 0).map((k) => ({ label: k, n: cnt(k), cls: s.filter === k ? 'filter on' : 'filter', pick: () => this.setState({ filter: k }) }));
+const rows = all.filter(inF).map((r) => {
+const on = isOn(r);
+const lock = !ready(r) || s.sess.includes(r.id);
+return {
+...r,
+disabled: lock,
+pressed: on ? 'true' : 'false',
+mark: on ? '✓' : '',
+rowBg: s.focus === r.id ? '#1A2A22' : '#1B2320',
+pillClass: 'pill ' + (ready(r) ? 'ok' : (r.status === 'Stale' ? 'warn' : 'bad')),
+toggle: () => { if (lock) return; this.setState({ sel: { ...this.state.sel, [r.id]: !isOn(r) } }); },
+setFocus: () => this.setState({ focus: r.id })
+};
+});
+const selected = all.filter((r) => ready(r) && isOn(r) && !s.sess.includes(r.id));
+const count = selected.length;
+const f = all.find((r) => r.id === s.focus) || all[0] || R[0];
+return {
+pend: this.pend(), chips,
+rows, count, f,
+approved: s.applied > 0, applied: s.applied, notApproved: true,
+noneSel: count === 0,
+approve: () => {
+if (count === 0) return;
+const baseIds = selected.filter((r) => !r.fromList).map((r) => r.id);
+const ids = selected.filter((r) => r.fromList).map((r) => r.id);
+const dd = this.ld();
+const abIds = [...(dd.abIds || []), ...baseIds];
+const plist = (dd.plist || []).map((p) => ids.includes(p.id) ? { ...p, done: true } : p);
+this.sv({ approved: (dd.approved || 0) + count, ab: abIds.length, abIds, plist });
+this.setState({ applied: count, sess: [...this.state.sess, ...baseIds, ...ids] });
+}
+};
+}
+}
+</script>
+</body>
+</html>

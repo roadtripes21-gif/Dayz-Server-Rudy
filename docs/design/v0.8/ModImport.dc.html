@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>S-02b Import a mod</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;font-family:'Inter',system-ui,sans-serif;color:#E6ECE8;background:#0F1412}
+a{color:inherit;text-decoration:none}
+.app{width:2560px;height:1440px;display:flex;overflow:hidden;background:#0F1412}
+.nav{width:320px;flex:none;background:#0B100E;padding:36px 24px;display:flex;flex-direction:column;gap:8px}
+.item{display:flex;align-items:center;justify-content:space-between;padding:18px 20px;border-radius:12px;font-size:25px;color:#D5DDD8}
+.item.on{background:#2F6F4E;color:#fff;font-weight:600}
+.badge{background:#8A5A00;color:#fff;border-radius:999px;font-size:20px;font-weight:700;padding:2px 12px}
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.top{height:112px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 48px;background:#161C19;border-bottom:2px solid #2E3833}
+.h1{margin:0;font-size:42px;font-weight:700}
+.sub{font-size:22px;color:#9AA8A0}
+.pill{display:inline-block;padding:6px 16px;border-radius:999px;font-size:20px;font-weight:600;white-space:nowrap}
+.ok{background:#1D3A2B;color:#8FD1AB}.warn{background:#3A2F12;color:#E8C677}.bad{background:#3F1F1B;color:#F0A89B}.info{background:#1E2C42;color:#9DBBE8}.mute{background:#26302B;color:#C3CEC8}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;padding:18px 32px;border-radius:12px;font-size:24px;font-weight:600;border:2px solid #2F6F4E;color:#8FD1AB;background:#1B2320;white-space:nowrap}
+.btn.pri{background:#2F6F4E;color:#fff}
+.card{background:#1B2320;border:2px solid #2E3833;border-radius:16px;padding:32px}
+.h2{margin:0 0 20px;font-size:30px;font-weight:700}
+.mono{font-family:'IBM Plex Mono',monospace}
+.banner{display:flex;gap:16px;align-items:center;padding:20px 28px;border-radius:14px;background:#1E2C42;color:#9DBBE8;font-size:23px}
+table{width:100%;border-collapse:collapse;font-size:22px}
+th{text-align:left;font-size:19px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:#9AA8A0;padding:14px 16px;border-bottom:2px solid #2E3833;background:#161C19}
+td{padding:16px;border-bottom:1px solid #27302B;vertical-align:middle}
+.stp{display:flex;align-items:center;gap:14px;font-size:24px;font-weight:600;color:#C3CEC8}
+.dot{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700;background:#26302B;color:#C3CEC8}
+.dot.done{background:#2F6F4E;color:#fff}.dot.cur{background:#0B100E;color:#fff}
+.bar{height:28px;border-radius:8px;background:#26302B}
+</style>
+</helmet>
+<div class="app">
+<aside class="nav">
+<div style="font-size:28px;font-weight:700;color:#fff;padding:8px 20px 4px">DayZ Server Studio</div>
+<div style="font-size:20px;color:#A9B8AF;padding:0 20px 28px">Deer Isle Hardcore PvE</div>
+<a class="item" href="Main.dc.html">Home</a>
+<a class="item on" href="Mods.dc.html">Mods</a>
+<a class="item" href="Settings.dc.html">Mod settings</a>
+<a class="item" href="Proposals.dc.html">Proposals <span class="badge">{{ pend }}</span></a>
+<a class="item" href="Economy.dc.html">Economy</a>
+<a class="item" href="Traders.dc.html">Traders</a>
+<a class="item" href="History.dc.html">History and backups</a>
+<div style="flex:1"></div>
+<div style="padding:20px;border-radius:12px;background:#18211D;color:#D5DDD8;font-size:21px;line-height:1.5">AI spend this month<br><b style="font-size:26px;color:#fff">£3.20 of £20.00</b>
+<div style="height:10px;border-radius:6px;background:#2E3C35;margin-top:10px"><div style="width:16%;height:10px;border-radius:6px;background:#7FBF9B"></div></div></div>
+</aside>
+<div class="main">
+<header class="top">
+<h1 class="h1">Import a mod (step 3 of 4)</h1>
+<div style="display:flex;gap:16px;align-items:center"><span class="pill warn">DEMO DATA</span><span class="pill mute mono">S-02b · v0.6</span></div>
+</header>
+<div style="flex:1;padding:40px 48px;display:flex;flex-direction:column;gap:28px;min-height:0">
+<div style="display:flex;gap:56px;align-items:center">
+<div class="stp"><span class="dot done">✓</span>Choose mod folder</div>
+<div class="stp"><span class="dot done">✓</span>Scan files</div>
+<div class="stp" style="color:#E6ECE8"><span class="dot cur">3</span>Sort items</div>
+<div class="stp"><span class="dot">4</span>Create proposals</div>
+</div>
+<div class="banner">This step only reads and sorts. Nothing has been written to your server or mod files.</div>
+<div style="display:flex;gap:32px;flex:1;min-height:0">
+<div class="card" style="flex:1.25;overflow:auto;min-height:0">
+<h2 class="h2">Demo Mod: Field Carbines · what Studio found</h2>
+<table>
+<tr><th>File</th><th>Where it is</th><th>What it is</th><th>How Studio will treat it</th><th>Next step</th></tr>
+<tr><td class="mono">Demo_types.xml</td><td class="mono" style="font-size:19px;line-height:1.4">mpmissions\empty.deerisle\db</td><td>Item spawn rules</td><td><span class="pill ok">Safe to edit</span></td></tr>
+<tr><td class="mono">Demo_Market.json</td><td class="mono" style="font-size:19px;line-height:1.4">profiles\ExpansionMod\Market</td><td>Trader categories</td><td><span class="pill ok">Safe to edit</span></td></tr>
+<tr><td class="mono">Demo_Loadouts.json</td><td class="mono" style="font-size:19px;line-height:1.4">profiles\FieldCarbines</td><td>Start gear</td><td><span class="pill ok">Safe to edit</span></td></tr>
+<tr><td class="mono">Demo_Settings.cfg</td><td class="mono" style="font-size:19px;line-height:1.4">profiles\FieldCarbines</td><td>Custom text format</td><td><span class="pill warn">Not editable yet</span></td><td style="font-size:21px;line-height:1.4"><button class="btn" style="padding:10px 18px;font-size:20px" onClick="{{ toggleView }}">{{ viewLabel }}</button><br><span class="sub" style="font-size:20px">or add a reader (Studio drafts one for your approval), or skip</span></td></tr>
+<tr><td class="mono">Demo_areaflags.map</td><td class="mono" style="font-size:19px;line-height:1.4">@FieldCarbines\data</td><td>Large binary file</td><td><span class="pill mute">Checksum only</span></td><td style="font-size:21px">Nothing to do</td></tr>
+</table>
+<sc-if value="{{ view }}" hint-placeholder-val="{{ false }}">
+<div class="card" style="margin-top:20px;padding:18px 22px;background:#161C19"><div class="lab">Demo_Settings.cfg &middot; read-only view</div><div class="mono" style="font-size:20px;line-height:1.6;white-space:pre">profiles\FieldCarbines\Demo_Settings.cfg
+[recoil]  scale = 0.8
+[spawn]   chance = 0.35
+[audio]   suppressed = true</div><div class="sub" style="margin-top:8px">You can read and copy this file. Studio will not change it until it has a reader you approve.</div></div>
+</sc-if>
+<p class="sub" style="margin:24px 0 0">Studio never guesses at a file it cannot read safely. A custom format needs a reader before its settings can be edited and linked to other mods.</p>
+</div>
+<div style="flex:1;display:flex;flex-direction:column;gap:32px">
+<div class="card">
+<h2 class="h2">312 items sorted into your categories</h2>
+<div style="display:flex;align-items:center;gap:20px;margin-bottom:18px"><span style="width:240px;font-size:23px">High confidence</span><div class="bar" style="flex:1"><div style="width:86%;height:28px;border-radius:8px;background:#2F6F4E"></div></div><b style="width:70px;font-size:26px">270</b></div>
+<div style="display:flex;align-items:center;gap:20px;margin-bottom:18px"><span style="width:240px;font-size:23px">Medium</span><div class="bar" style="flex:1"><div style="width:10%;height:28px;border-radius:8px;background:#D69E2E"></div></div><b style="width:70px;font-size:26px">31</b></div>
+<div style="display:flex;align-items:center;gap:20px"><span style="width:240px;font-size:23px">Needs you</span><div class="bar" style="flex:1"><div style="width:4%;height:28px;border-radius:8px;background:#E07A68"></div></div><b style="width:70px;font-size:26px">11</b></div>
+</div>
+<div class="card" style="flex:1">
+<h2 class="h2">Items that need your eye</h2>
+<table>
+<tr><th>Item</th><th>Best guess</th><th>Why unsure</th></tr>
+<tr><td class="mono">Demo_Item_X1</td><td>Carbines</td><td class="sub">Could be a rifle</td></tr>
+<tr><td class="mono">Demo_Item_X2</td><td>SMGs</td><td class="sub">Name is generic</td></tr>
+<tr><td class="mono">Demo_Item_X3</td><td>Unknown</td><td class="sub">No match found</td></tr>
+</table>
+</div>
+</div>
+</div>
+<div style="display:flex;justify-content:flex-end;gap:20px"><a class="btn" href="Mods.dc.html">Back to Mods</a><a class="btn pri" href="Proposals.dc.html">Create 9 proposals for review</a></div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":2560,"height":1440}}'>
+class Component extends DCLogic {
+ld() { try { return JSON.parse(localStorage.getItem('dzs_v02')) || {}; } catch (e) { return {}; } }
+pend() { const d = this.ld(); return Math.max(0, 9 - (d.ab || 0)) + (d.plist || []).filter((p) => !p.done).length; }
+constructor(props) { super(props); this.state = { view: false }; }
+renderVals() {
+return { pend: this.pend(), view: this.state.view, viewLabel: this.state.view ? 'Hide file' : 'View file (read-only)', toggleView: () => this.setState({ view: !this.state.view }) };
+}
+}
+</script>
+</body>
+</html>

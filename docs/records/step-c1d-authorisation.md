@@ -1,0 +1,3 @@
+# Step C1d (final small fix round for step C1): authorisation record
+
+Status: **AUTHORISED by the owner, 16 Dec 2026** (decision card 22:22 UTC: "Yes: C1d, accept X-10"). Scope: X-11, X-12, X-13, X-14 from `docs/reviews/2026-12-16-step-c1/c1c-final.md` (findings F-223 to F-226). X-10 (F-227) is an owner-accepted risk (GR-095 exception), not built. Adds commits to the C1 branch (PR 83). Review tier: DEEP. Firm end: after C1d one short Codex check (the four items plus a regression look); anything new that is not data loss without an outside program is a note, not a round. Prompt: `docs/records/step-c1d-prompt.md`.

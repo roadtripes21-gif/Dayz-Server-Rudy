@@ -1,0 +1,446 @@
+// The Studio service: a small HTTP API on 127.0.0.1 over the working copy, the pending-proposal store and the batch library.
+import { createServer, type IncomingMessage, type ServerResponse, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { join } from 'node:path';
+import { readdirSync } from 'node:fs';
+import { checkTypesNames, isExchangeCategory, zoneDisplayName, type TypesDoc, type TraderEntry } from '@studio/core';
+import { Store, type StoredProposal } from './store';
+import { Workspace, classify } from './workspace';
+import { build, fromStored, previewMin, type Built } from './proposals';
+import { ApiError, bad, conflict, notFound, rangeErrorToApi } from './errors';
+import { applyBatch, type ProposedFileChange } from '../batch/batch';
+import { rollbackTo, previewRollback } from '../batch/rollback';
+import { verifySnapshotRestores } from '../batch/verify';
+import { serveStatic } from './static';
+import { readLedger, readLedgerRecords, computeStatuses, LEDGER_DIR } from '../batch/ledger';
+import { batchSummary } from '../batch/summary';
+import { BatchError } from '../batch/errors';
+import { previewFix, fixFromSnapshot } from '../batch/fix';
+import { FIX_TAIL, NO_FIX_TAIL } from '../batch/failure';
+import { git, gitText } from '../batch/git';
+
+export interface ServiceOptions { repoRoot: string; workDir: string; dbPath?: string; port?: number; host?: string; now?: () => Date; /** Folder with the built screens to serve at / (same origin as the API). */ staticDir?: string }
+export interface RunningService { port: number; address: string; close(): Promise<void> }
+
+const MAX_BODY = 1_000_000;
+const LOCK_REASON: Record<string, string> = {
+  'duplicate-name': 'This item appears twice in the file, so it is not edited.',
+  'partial-entry': 'This entry has only some of its fields, so it is not edited.',
+  'unparseable-value': 'This entry has a value Studio cannot read safely.',
+  'duplicate-field': 'This entry has a repeated field.',
+  'odd-structure': 'This entry has an unusual layout.',
+};
+const BATCH_STATUS: Record<string, number> = {
+  'bad-path': 400, 'bad-target': 400, 'empty-batch': 400, 'staged-changes': 409, 'external-change': 409, 'stale-proposal': 409, 'nothing-to-roll-back': 409, 'plan-changed': 409, 'unsafe-result': 422,
+  // F-212: a clean-up that left something behind is a state the owner has to resolve with the printed commands (a conflict with the state of the working copy, 409);
+  // history that cannot be read is a service that cannot answer right now (503). The wording of both messages is unchanged.
+  'restore-failed': 409, 'history-unavailable': 503,
+  // R1: nothing kept to fix, or history moved since: both are the state of the working copy, so 409
+  'nothing-to-fix': 409, 'history-moved': 409, 'fix-conflict': 409, 'fix-stale': 409,
+};
+
+type Handler = (ctx: { q: URLSearchParams; body: any; params: string[] }) => Promise<{ status?: number; body: unknown }>;
+
+export async function startService(opts: ServiceOptions): Promise<RunningService> {
+  const ws = new Workspace(opts.repoRoot, opts.workDir);
+  const roots = [opts.workDir];
+  const store = new Store(opts.dbPath ?? join(opts.repoRoot, 'studio', 'pending.sqlite'));
+  const now = () => (opts.now?.() ?? new Date()).toISOString();
+  let chain: Promise<unknown> = Promise.resolve();
+  const exclusive = <T>(fn: () => Promise<T>): Promise<T> => { const r = chain.then(fn, fn); chain = r.catch(() => {}); return r; };
+
+  // ---- proposals as shown to the client
+  const keys = (b: Built) => b.files.flatMap((f) => f.entries.map((e) => `${f.path}\0${e.item}\0${e.field}`));
+  /**
+   * F-172: one request reads and hashes each file ONCE (the answer, or the failure, is kept for the rest of that request), however many proposals point at it.
+   * It is made per request and never kept between requests, so the "has the file changed" check still looks at the file as it is when the request starts.
+   */
+  const UNCONFIRMED_TEXT = (id: string) => `Studio started saving ${id} but did not record that the save finished, so it will not be applied again. Open History to see whether it was saved; do not make it again before you have looked. You can discard this proposal.`;
+  type ShaOf = (path: string) => Promise<string>;
+  const shaReader = (): ShaOf => { const seen = new Map<string, Promise<string>>(); return (path) => { let r = seen.get(path); if (!r) { r = ws.sha(path); seen.set(path, r); } return r; }; };
+  async function currentStatus(p: StoredProposal, shaOf: ShaOf): Promise<string> {
+    if (p.status === 'applying') return 'unconfirmed'; // FR6 (X-59), FR7 (X-75): never approvable or applicable again; the owner can discard it. Its own status: it is NOT "the files changed", and "make it again" is the wrong advice
+    if (p.status !== 'pending' && p.status !== 'approved') return p.status;
+    for (const f of (p.payload as Built).files) {
+      let sha: string;
+      try { sha = await shaOf(f.path); } catch { return 'stale'; }
+      if (sha !== f.baseSha256) return 'stale';
+    }
+    return p.status;
+  }
+  type Row = { p: StoredProposal; status: string };
+  /**
+   * F-172: the proposals that change the same value, found through an index (value -> the pending or approved proposals that change it), built once per list
+   * instead of comparing every proposal with every other one. The answer is the same ids in the same order (the order of the list).
+   */
+  const conflictIndexes = new WeakMap<Row[], Map<string, number[]>>();
+  function conflictsOf(p: StoredProposal, all: Row[]): string[] {
+    let index = conflictIndexes.get(all);
+    if (!index) {
+      index = new Map();
+      all.forEach((o, i) => {
+        if (o.status !== 'pending' && o.status !== 'approved') return;
+        for (const k of new Set(keys(o.p.payload as Built))) { const at = index!.get(k); if (at) at.push(i); else index!.set(k, [i]); }
+      });
+      conflictIndexes.set(all, index);
+    }
+    const hit = new Set<number>();
+    for (const k of new Set(keys(p.payload as Built))) for (const i of index.get(k) ?? []) hit.add(i);
+    return [...hit].filter((i) => all[i]!.p.id !== p.id).sort((a, b) => a - b).map((i) => all[i]!.p.id);
+  }
+  async function view(p: StoredProposal, all: Row[] | undefined, shaOf: ShaOf) {
+    const b = p.payload as Built;
+    const status = await currentStatus(p, shaOf);
+    const conflictsWith = conflictsOf(p, all ?? []);
+    return { id: p.id, kind: p.kind, status, summary: b.summary, request: p.request, preview: b.preview, requiresConfirmation: p.requiresConfirmation,
+      confirmed: p.confirmed, batch: p.batch, conflictsWith: status === 'pending' || status === 'approved' ? conflictsWith : [], createdAt: p.createdAt, updatedAt: p.updatedAt };
+  }
+  async function statusesOfAll(shaOf: ShaOf): Promise<Row[]> { return Promise.all(store.list().map(async (p) => ({ p, status: await currentStatus(p, shaOf) }))); }
+  async function viewOne(id: string, shaOf: ShaOf) { return view(store.get(id)!, await statusesOfAll(shaOf), shaOf); }
+  async function viewAll(shaOf: ShaOf) { const all = await statusesOfAll(shaOf); return Promise.all(all.map((x) => view(x.p, all, shaOf))); }
+  const need = (id: string): StoredProposal => store.get(id) ?? (() => { throw notFound(`There is no proposal ${id}.`); })();
+
+  const routes: { method: string; re: RegExp; fn: Handler }[] = [];
+  const route = (method: string, path: string, fn: Handler) => routes.push({ method, re: new RegExp(`^${path.replace(/:[a-z]+/g, '([^/]+)')}$`), fn });
+
+  route('GET', '/api/health', async () => ({ body: { ok: true } }));
+  route('GET', '/api/ai-spend', async () => ({ body: { spent: 0, cap: 20, currency: 'GBP' } })); // no AI in M1 (owner, 8 Dec 2026)
+  route('GET', '/api/workspace', async () => ({ body: { workDir: opts.workDir, files: await ws.scan() } }));
+
+  route('GET', '/api/types', async ({ q }) => {
+    const path = ws.path(q.get('file'), 'types');
+    const { doc } = await ws.types(path);
+    const lim = doc.ok ? await ws.limitsFor(path) : null;
+    const warnings = !doc.ok ? [] : !lim
+      ? ['No cfglimitsdefinition.xml was found in the working copy, so category, usage and tier names are not checked (warning only).']
+      : !lim.doc.ok
+        ? [`${lim.path} could not be read (${lim.doc.issues[0]?.message ?? 'unreadable'}), so category, usage and tier names are not checked (warning only).`]
+        : checkTypesNames(doc, lim.doc).map((w) => w.message);
+    const found = doc.ok && lim?.doc.ok ? checkTypesNames(doc, lim.doc) : [];
+    const limits = lim ? {
+      path: lim.path, userPath: lim.userPath, ok: lim.doc.ok,
+      ...(lim.doc.ok ? { categories: [...lim.doc.categories], usages: [...lim.doc.usages], tiers: [...lim.doc.values], userUsages: [...lim.doc.userUsages], userTiers: [...lim.doc.userValues] } : {}),
+    } : null;
+    const nameWarnings = found.map(({ entry, kind, name, caseOf, message }) => ({ entry, kind, name, ...(caseOf ? { caseOf } : {}), message }));
+    return { body: { path, ok: doc.ok, issues: doc.issues.map((i) => i.message), limits, warnings, nameWarnings, entries: typesRows(doc) } };
+  });
+  route('POST', '/api/types/min-preview', async ({ body }) => ({ body: await previewMin(ws, body as Record<string, unknown>) }));
+  const typesRows = (doc: TypesDoc) => doc.entries.map((e) => ({
+    name: e.name, nominal: e.nominal?.value ?? null, min: e.min?.value ?? null,
+    category: e.category, blankCategory: e.blankCategory, extraCategories: e.extraCategories, tiers: e.tiers, usages: e.usages, userTiers: e.userTiers, userUsages: e.userUsages,
+    locked: e.locked ?? null, lockedReason: e.locked ? LOCK_REASON[e.locked] ?? 'This entry is not edited.' : null,
+  }));
+
+  route('GET', '/api/market', async () => {
+    const m = await ws.marketDocs();
+    const s = await ws.settings();
+    const { names: typeNames, duplicates: typesDuplicates } = await ws.allTypesNames();
+    const have = new Set(m.docs.flatMap((d) => (d.ok ? d.items.map((i) => i.className.toLowerCase()) : [])));
+    const exchange = m.bufs.map((b) => isExchangeCategory(b));
+    const items = m.docs.flatMap((d, i) => (d.ok ? d.items.map((it) => {
+      const own = it.variants.filter((v) => have.has(v.toLowerCase()));
+      return {
+        className: it.className, file: m.paths[i]!, minPrice: it.min?.value ?? null, maxPrice: it.max?.value ?? null, itemSellPercent: it.sellPercent?.value ?? null,
+        locked: it.locked ?? null, typesMatch: typeNames.has(it.className.toLowerCase()), exchange: exchange[i]!,
+        variants: { following: it.variants.length - own.length, own: own.length },
+      };
+    }) : []));
+    const warnings = [
+      ...items.filter((i) => !i.typesMatch).map((i) => `"${i.className}" has no entry in any types file (warning only).`),
+      ...m.docs.flatMap((d, i) => (d.ok ? [] : [`${m.paths[i]} is read-only: ${d.issues.map((x) => x.message).join(' ')}`])),
+    ];
+    return { body: { globalSellPercent: s?.doc.sellPercent?.value ?? null, settingsOk: s?.doc.ok ?? null, items, warnings, typesDuplicates, categoryFiles: m.paths } };
+  });
+
+  // Trader files are only read (step 8): changing what a trader sells is a later step.
+  const traderEntry = (e: TraderEntry) => ({ raw: e.raw, name: e.name, mode: e.mode, locked: !!e.locked, reason: e.reason ?? null });
+  route('GET', '/api/traders', async () => ({
+    body: {
+      traders: (await ws.traderDocs()).map(({ path, doc }) => ({
+        path, file: path.split('/').pop()!.replace(/\.json$/i, ''), ok: doc.ok, issues: doc.issues.map((i) => i.message),
+        displayName: doc.displayName, categories: doc.categories.map(traderEntry), items: doc.items.map(traderEntry),
+      })),
+    },
+  }));
+
+  route('GET', '/api/zones', async () => {
+    const out = [];
+    for (const p of (await ws.list()).filter((f) => classify(f) === 'trader-zone')) {
+      const { buf, doc } = await ws.zone(p);
+      out.push({ path: p, name: zoneDisplayName(buf), ok: doc.ok, issues: doc.issues.map((i) => i.message), position: doc.position?.map((x) => x.value) ?? null, radius: doc.radius?.value ?? null, buyPercent: doc.buyPercent?.value ?? null, sellPercent: doc.sellPercent?.value ?? null });
+    }
+    return { body: { zones: out } };
+  });
+  route('GET', '/api/traders-map', async ({ q }) => {
+    const path = ws.path(q.get('file'), 'traders-map');
+    const { doc } = await ws.tradersMap(path);
+    return { body: { path, ok: doc.ok, issues: doc.issues.map((i) => i.message), entries: doc.entries.map((e) => ({ index: e.index, name: e.name, position: e.position, locked: e.locked ?? null })) } };
+  });
+
+  // ---- proposals
+  route('POST', '/api/proposals', async ({ body }) => {
+    if (!body || typeof body !== 'object') throw bad('A proposal request is needed.');
+    const built = await build(ws, body);
+    return exclusive(async () => {
+      const id = store.nextId();
+      for (const f of built.files) for (const e of f.entries) e.proposal = id;
+      store.insert({ id, kind: body.kind, status: 'pending', request: body, payload: built, requiresConfirmation: built.requiresConfirmation }, now());
+      return { status: 201, body: await viewOne(id, shaReader()) };
+    });
+  });
+  route('GET', '/api/proposals', async () => ({ body: { proposals: await viewAll(shaReader()) } }));
+  route('GET', '/api/proposals/:id', async ({ params }) => {
+    return { body: await viewOne(need(params[0]!).id, shaReader()) };
+  });
+  route('PATCH', '/api/proposals/:id', async ({ params, body }) => exclusive(async () => {
+    const p = need(params[0]!);
+    const shaOf = shaReader();
+    const was = await currentStatus(p, shaOf);
+    if (was !== 'pending') throw conflict('not-pending', `${p.id} is ${was} and can no longer be changed.`);
+    if (!body || typeof body !== 'object') throw bad('The changes are needed.');
+    const { kind: _k, file: _f, ...changes } = body as Record<string, unknown>;
+    const req = { ...(p.request as Record<string, unknown>), ...changes };
+    if ('nominal' in changes && !('min' in changes)) delete req.min; // a new nominal gets a freshly computed min
+    const built = await build(ws, req);
+    for (const f of built.files) for (const e of f.entries) e.proposal = p.id;
+    store.update(p.id, { request: req, payload: built, requiresConfirmation: built.requiresConfirmation, confirmed: false }, now());
+    return { body: await viewOne(p.id, shaReader()) };
+  }));
+  route('POST', '/api/proposals/:id/approve', async ({ params, body }) => exclusive(async () => {
+    const p = need(params[0]!);
+    const shaOf = shaReader();
+    const st = await currentStatus(p, shaOf);
+    if (st === 'stale') throw conflict('stale-proposal', `${p.id} was made against files that have changed since. Make the proposal again.`);
+    if (st === 'unconfirmed') throw conflict('save-unconfirmed', UNCONFIRMED_TEXT(p.id));
+    if (st !== 'pending') throw conflict('not-pending', `${p.id} is ${st} and cannot be approved.`);
+    const clash = (await viewOne(p.id, shaOf)).conflictsWith;
+    if (clash.length) throw conflict('conflict', `${p.id} changes the same value as ${clash.join(', ')}. Reject one of them before approving.`);
+    if (p.requiresConfirmation && !(body && body.confirm === true)) {
+      throw conflict('confirmation-needed', `${p.id} needs your confirmation: ${(p.payload as Built).preview.notes.join(' ')}`);
+    }
+    store.update(p.id, { status: 'approved', confirmed: p.requiresConfirmation }, now());
+    return { body: await viewOne(p.id, shaOf) };
+  }));
+  route('POST', '/api/proposals/:id/reject', async ({ params }) => exclusive(async () => {
+    const p = need(params[0]!);
+    if (p.status !== 'pending' && p.status !== 'approved' && p.status !== 'applying') throw conflict('not-pending', `${p.id} is ${p.status} and cannot be rejected.`);
+    store.update(p.id, { status: 'rejected' }, now());
+    return { body: await viewOne(p.id, shaReader()) };
+  }));
+
+  // ---- batches, history, rollback
+  // FR5 (X-20, X-30, X-43, X-44), FR6 (X-62, X-59): there is no repair at start-up. A batch that was committed but could not be recorded in the database (see the apply route) leaves its proposal locked ('applying', stored BEFORE the save started); the
+  // proposal then shows as stale and the owner reads the History. Studio never marks a proposal applied from files it has to guess are a committed batch.
+  /** Everything an apply could touch: the commit, Studio's tags, anything uncommitted, the ledger folder and the batch's files. */
+  async function repoState(paths: string[]): Promise<string> {
+    const read = (args: string[]) => gitText(opts.repoRoot, args).catch(() => 'unreadable');
+    let ledger: string[] = [];
+    try { ledger = readdirSync(join(opts.repoRoot, LEDGER_DIR)).sort(); } catch { /* no batch yet */ }
+    return JSON.stringify([
+      await read(['rev-parse', 'HEAD']), await read(['tag', '--list', 'studio/*']),
+      await read(['status', '--porcelain', '--untracked-files=all', '--', ...roots, LEDGER_DIR]),
+      ledger, await Promise.all(paths.map((p) => ws.sha(p).catch(() => 'unreadable'))),
+    ]);
+  }
+  /** F-131: a Git or system failure is said plainly, but only when it is seen that nothing was written (GR-093). */
+  async function applyFailure(e: unknown, paths: string[], was: string): Promise<unknown> {
+    const technical = e instanceof BatchError ? e.code === 'git-failed' || e.code === 'read-back-failed' : !(e instanceof RangeError);
+    if (!technical) return e; // the other reasons are already plain and say what to do
+    console.error('Studio: applying a batch failed.', e);
+    if ((await repoState(paths)) !== was) return e;
+    return new ApiError(500, 'apply-failed', 'The changes could not be saved to Git. Nothing was written or changed.');
+  }
+  route('POST', '/api/batches', async ({ body }) => exclusive(async () => {
+    const ids = body?.proposalIds;
+    if (!Array.isArray(ids) || !ids.length || !ids.every((x) => typeof x === 'string')) throw bad('Give the ids of the approved proposals to apply.');
+    if (new Set(ids).size !== ids.length) throw bad('A proposal is listed twice.');
+    const ps = ids.map(need);
+    const shaOf = shaReader(); // F-172: each file is read once for the checks below; applyBatch reads and checks the files again itself
+    for (const p of ps) {
+      const st = await currentStatus(p, shaOf);
+      if (st === 'stale') throw conflict('stale-proposal', `${p.id} was made against files that have changed since. Make the proposal again.`);
+      if (st === 'unconfirmed') throw conflict('save-unconfirmed', UNCONFIRMED_TEXT(p.id));
+      if (st !== 'approved') throw conflict('not-approved', `${p.id} is ${st}; only approved proposals can be applied.`);
+    }
+    const everything = await statusesOfAll(shaOf);
+    for (const p of ps) {
+      const clash = (await view(p, everything, shaOf)).conflictsWith;
+      if (clash.length) throw conflict('conflict', `${p.id} changes the same value as ${clash.join(', ')}. Reject one of them before applying.`);
+    }
+    const seen = new Map<string, string>();
+    for (const p of ps) for (const k of keys(p.payload as Built)) {
+      if (seen.has(k)) throw conflict('conflict', `${seen.get(k)} and ${p.id} both change ${k.split('\0').slice(1).join(' / ')}. Apply only one of them.`);
+      seen.set(k, p.id);
+    }
+    const byPath = new Map<string, ProposedFileChange>();
+    for (const p of ps) for (const f of (p.payload as Built).files) {
+      const cur = byPath.get(f.path);
+      if (cur) { cur.edits.push(...fromStored(f.edits)); cur.entries.push(...f.entries.map((e) => ({ ...e, proposal: p.id }))); }
+      else byPath.set(f.path, { path: f.path, baseSha256: f.baseSha256, edits: fromStored(f.edits), entries: f.entries.map((e) => ({ ...e, proposal: p.id })) });
+    }
+    const changes = [...byPath.values()];
+    const summary = typeof body.summary === 'string' && body.summary ? body.summary : batchSummary(ps.map((p) => (p.payload as Built).summary), changes.length);
+    const paths = changes.map((c) => c.path);
+    const was = await repoState(paths);
+    let r: Awaited<ReturnType<typeof applyBatch>>;
+    const pids = ps.map((p) => p.id);
+    // FR6 (X-59): the proposals are marked 'applying' on disk BEFORE anything is saved. If Studio stops, the database fails or the outcome is unclear they stay that way and can never be applied again
+    store.reserve(pids, now());
+    try { r = await applyBatch({ repoRoot: opts.repoRoot, managedRoots: roots, changes, summary, now: opts.now }); }
+    catch (e) {
+      const out = await applyFailure(e, paths, was);
+      // back to 'approved' only when the repository is seen to be exactly as it was before the run (nothing committed, nothing written, nothing left)
+      if ((await repoState(paths)) === was) { try { store.release(pids, now()); } catch { /* stays 'applying': safe */ } }
+      throw out;
+    }
+    try { store.markApplied(ps.map((p) => p.id), r.batch, now()); } // F-183: one transaction, not one disk commit per proposal
+    catch (e) {
+      // FR1 (X-8): the files are changed and committed, so this is not "nothing was changed". Say exactly that, with the batch id and what to do (nothing is repaired at the next start: Studio never marks a proposal applied from files it has to guess are a committed batch)
+      console.error(`Studio: batch ${r.batch} was committed but could not be recorded.`, e);
+      throw new ApiError(500, 'committed-not-recorded', `Batch ${r.batch} was saved: its files were changed and committed to Git (snapshots "${r.tags.before}" and "${r.tags.after}"), but it was not recorded as applied: Studio could not update its own database, so the proposals still show as not applied. Do not apply them again. What to do: look at the History, where ${r.batch} is listed. The files and the history are correct. These proposals now show as "Save not confirmed" because Studio did not record the save: that is expected, so make no new proposal for them; you can discard them.`);
+    }
+    return { status: 201, body: r };
+  }));
+
+  /**
+   * F-183: every Studio snapshot tag with its commit, from ONE `git for-each-ref` (it was one `git rev-parse` per tag). F-232: the ORDER is the one of `git tag --list`
+   * (which follows a configured tag.sort), as before. A tag that is not a plain commit tag or a tag object pointing straight at a commit, or that the list names but
+   * the lookup does not return, is asked the old way, so it gives the same answer or failure as before.
+   */
+  async function snapshotCommits(): Promise<{ tag: string; commit: string }[]> {
+    const names = (await gitText(opts.repoRoot, ['tag', '--list', 'studio/*'])).split('\n').filter(Boolean);
+    const out = await gitText(opts.repoRoot, ['for-each-ref', '--format=%(refname)%09%(objecttype)%09%(objectname)%09%(*objecttype)%09%(*objectname)', 'refs/tags/studio/']);
+    const known = new Map<string, string>();
+    for (const line of out.split('\n').filter(Boolean)) {
+      const [ref, type, oid, peeledType, peeled] = line.split('\t') as [string, string, string, string, string];
+      if (type === 'commit') known.set(ref.slice('refs/tags/'.length), oid);
+      else if (type === 'tag' && peeledType === 'commit') known.set(ref.slice('refs/tags/'.length), peeled);
+    }
+    return Promise.all(names.map(async (tag) => ({ tag, commit: known.get(tag) ?? (await gitText(opts.repoRoot, ['rev-parse', `${tag}^{commit}`])).trim() })));
+  }
+  route('GET', '/api/history', async () => {
+    const l = readLedger(opts.repoRoot);
+    const snapshots = await snapshotCommits();
+    return { body: { batches: l.batches, rollbacks: l.rollbacks, entries: computeStatuses(l).map((r) => ({ ...r.entry, status: r.status })), snapshots } };
+  });
+  route('POST', '/api/rollbacks', async ({ body }) => exclusive(async () => {
+    if (typeof body?.target !== 'string' || !body.target) throw bad('Give the snapshot to roll back to.');
+    if (body.target.includes('\0') || body.target.length > 500) throw bad('That is not a snapshot name.');
+    if (typeof body.token !== 'string' || !body.token) throw bad('Look at the restore first: the request must carry the token from its preview.');
+    const r = await rollbackTo({ repoRoot: opts.repoRoot, managedRoots: roots, target: body.target, token: body.token, now: opts.now });
+    return { status: 201, body: r };
+  }));
+
+  route('POST', '/api/rollbacks/preview', async ({ body }) => {
+    if (typeof body?.target !== 'string' || !body.target) throw bad('Give the snapshot to preview.');
+    if (body.target.includes('\0') || body.target.length > 500) throw bad('That is not a snapshot name.');
+    return { body: await previewRollback({ repoRoot: opts.repoRoot, managedRoots: roots, target: body.target }) };
+  });
+  // R1: "Fix this for me" after a failed apply or rollback. It works only from the record Studio made of the failed run (never from a guess), the preview changes
+  // nothing, and the fix is a data write, so it runs one at a time like every other write. A fix needs the token its preview returned.
+  const fixOpts = { repoRoot: opts.repoRoot, managedRoots: roots };
+  const recordOf = (uid: unknown) => {
+    if (typeof uid !== 'string' || !/^[0-9a-f-]{36}$/.test(uid)) throw bad('Give the failure to fix (the fixId the error came with).');
+    const rec = store.getFailure(uid);
+    if (!rec) throw new BatchError('nothing-to-fix', 'There is nothing to fix here: Studio has no record of this failure (it may already have been fixed).');
+    return rec;
+  };
+  // X-16: a note whose snapshot now belongs to something else is Studio's own stale note: it is dropped, and nothing else is touched
+  const retiring = async <T,>(rec: { uid: string }, run: () => Promise<T>): Promise<T> => {
+    try { return await run(); }
+    catch (e) { if ((e as { retire?: boolean }).retire) { try { store.deleteFailure(rec.uid); } catch { /* the note stays; the message is the same */ } } throw e; }
+  };
+  route('GET', '/api/fixes/open', async () => ({ body: { failures: store.listFailures().map((r) => ({ id: r.id, uid: r.uid, kind: r.kind, plain: r.plain, createdAt: r.createdAt })) } }));
+  route('POST', '/api/fixes/preview', async ({ body }) => { const rec = recordOf(body?.uid); return { body: await retiring(rec, () => previewFix(fixOpts, rec)) }; });
+  route('POST', '/api/fixes', async ({ body }) => exclusive(async () => {
+    const rec = recordOf(body?.uid);
+    if (typeof body?.token !== 'string') throw bad('Open the fix preview first: the fix needs the token it gives.');
+    const r = await retiring(rec, () => fixFromSnapshot(fixOpts, rec, body.token));
+    // X-23: the files are back; if only Studio's own note cannot be cleared, say so (pressing the button again finishes it: nothing is left to change)
+    try { store.deleteFailure(rec.uid); } catch { return { body: { ...r, noteKept: true } }; }
+    return { body: r };
+  }));
+  route('GET', '/api/snapshots/verify', async ({ q }) => {
+    const id = q.get('batch') ?? '';
+    if (!/^B-\d{4,}$/.test(id)) throw bad('Give a batch id such as B-0001.');
+    const b = readLedgerRecords(opts.repoRoot).batches.find((x) => x.batch === id); // F-198: the batch's record only, no Git ancestry question
+    if (!b) throw notFound(`There is no batch ${id}.`);
+    const files = Object.fromEntries(b.files.map((f) => [f.path, f.sha256Before]));
+    const after = Object.fromEntries(b.files.map((f) => [f.path, f.sha256After]));
+    const before = await verifySnapshotRestores({ repoRoot: opts.repoRoot, ref: b.tags.before, managedRoots: roots, expected: files });
+    const aft = await verifySnapshotRestores({ repoRoot: opts.repoRoot, ref: b.tags.after, managedRoots: roots, expected: after });
+    return { body: { batch: id, ok: before.ok && aft.ok, before, after: aft } };
+  });
+
+  // ---- HTTP plumbing
+  const send = (res: ServerResponse, status: number, body: unknown) => {
+    const data = JSON.stringify(body);
+    res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'content-length': Buffer.byteLength(data) });
+    res.end(data);
+  };
+  const fail = (res: ServerResponse, status: number, code: string, message: string, fixId?: string, plain?: string) => send(res, status, { error: { code, message, ...(fixId ? { fixId } : {}), ...(fixId && plain ? { plain } : {}) } }); // FR2 (X-10): the plain text (no terminal commands) travels with the fixId, so a screen that cannot load the failure list still shows no commands
+
+  let port = 0;
+  const server: Server = createServer((req, res) => { void handle(req, res); });
+  async function handle(req: IncomingMessage, res: ServerResponse) {
+    try {
+      const host = (req.headers.host ?? '').toLowerCase();
+      const okHosts = [`127.0.0.1:${port}`, `localhost:${port}`];
+      if (!okHosts.includes(host)) return fail(res, 403, 'bad-host', 'Studio only answers requests addressed to this computer.');
+      const origin = req.headers.origin;
+      if (origin && !okHosts.some((h) => origin === `http://${h}`)) return fail(res, 403, 'bad-origin', 'Studio does not accept requests from other websites.');
+      const url = new URL(req.url ?? '/', `http://${host}`);
+      let body: any;
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        if (!String(req.headers['content-type'] ?? '').toLowerCase().startsWith('application/json')) {
+          req.resume(); return fail(res, 415, 'bad-content-type', 'Send JSON (content-type application/json).');
+        }
+        let size = 0; const chunks: Buffer[] = [];
+        for await (const c of req) { size += c.length; if (size <= MAX_BODY) chunks.push(c as Buffer); }
+        if (size > MAX_BODY) return fail(res, 413, 'too-large', 'That request is too large.');
+        const t = Buffer.concat(chunks).toString('utf8');
+        try { body = t ? JSON.parse(t) : {}; } catch { return fail(res, 400, 'bad-json', 'The request was not valid JSON.'); }
+        // F-015 / F-191: the body of every write is one JSON object (null, a list, a number or a string is a plain 400, not a crash)
+        if (body === null || typeof body !== 'object' || Array.isArray(body)) return fail(res, 400, 'bad-json', 'The request must be one JSON object.');
+      }
+      for (const r of routes) {
+        if (r.method !== req.method) continue;
+        const m = r.re.exec(url.pathname);
+        if (!m) continue;
+        let params: string[];
+        try { params = m.slice(1).map(decodeURIComponent); } catch { return fail(res, 400, 'bad-path', 'That address is not valid.'); } // F-178
+        const out = await r.fn({ q: url.searchParams, body, params });
+        return send(res, out.status ?? 200, out.body);
+      }
+      if (opts.staticDir && (req.method === 'GET' || req.method === 'HEAD') && !url.pathname.startsWith('/api/')) {
+        const hit = await serveStatic(opts.staticDir, url.pathname);
+        if (hit === 'bad') return fail(res, 400, 'bad-path', 'That address is not valid.');
+        if (hit) { res.writeHead(200, { 'content-type': hit.type, 'content-length': hit.data.length, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }); return res.end(req.method === 'HEAD' ? undefined : hit.data); }
+      }
+      return fail(res, 404, 'not-found', `There is no such address: ${url.pathname}`);
+    } catch (e) {
+      if (e instanceof ApiError) return fail(res, e.status, e.code, e.message);
+      if (e instanceof BatchError) {
+        // R1: a failed run that left a record can be fixed with the button: the record is kept here until the fix succeeds
+        let fixId: string | undefined;
+        let message = e.message;
+        // FR7 (X-74): the button is promised only after the database has stored the record; when it could not, the message says there is no button
+        if (e.recovery) { try { store.saveFailure(e.recovery); fixId = e.recovery.uid; message += FIX_TAIL; } catch { message += NO_FIX_TAIL; } }
+        return fail(res, BATCH_STATUS[e.code] ?? 500, e.code, message, fixId, fixId ? (e.recovery?.plain ?? '') + FIX_TAIL : undefined);
+      }
+      if (e instanceof RangeError) { const a = rangeErrorToApi(e); return fail(res, a.status, a.code, a.message); }
+      return fail(res, 500, 'internal', 'Something went wrong inside Studio. Nothing was changed by this request unless it says otherwise.');
+    }
+  }
+
+  try {
+    await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(opts.port ?? 4180, opts.host ?? '127.0.0.1', resolve); });
+  } catch (e) { store.close(); throw e; } // F-076: a failed start (port in use) must not leave the database open
+  let closing: Promise<void> | undefined;
+  const addr = server.address() as AddressInfo;
+  port = addr.port;
+  return {
+    port, address: addr.address,
+    close: () => (closing ??= new Promise<void>((resolve) => { server.close(() => { store.close(); resolve(); }); server.closeAllConnections(); })), // F-077: safe to call twice
+  };
+}

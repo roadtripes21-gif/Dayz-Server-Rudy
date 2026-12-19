@@ -1,0 +1,63 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import type { AiSpend, StudioApi } from '../api';
+import { getLeaveGuard } from './leaveGuard';
+import { modalIsOpen } from './ModalDialog';
+
+const NAV = ['Home', 'Mods', 'Mod settings', 'Proposals', 'Economy', 'Traders', 'History and backups'] as const;
+/** The screens that exist. Everything else in the navigation is shown but not clickable. */
+const BUILT: Record<string, { key: 'proposals' | 'history' | 'economy' | 'traders'; href: string }> = {
+  Proposals: { key: 'proposals', href: '#/proposals' },
+  Economy: { key: 'economy', href: '#/economy' },
+  Traders: { key: 'traders', href: '#/traders' },
+  'History and backups': { key: 'history', href: '#/history' },
+};
+const gbp = (n: number) => `£${n.toFixed(2)}`;
+
+/** Navigation, header and AI-spend widget, as in the v0.8 mock-ups. Screens that are not built yet are shown but not clickable. */
+export function Shell({ api, title, children, current = 'history', openCount }: { api: StudioApi; title: string; children: ReactNode; current?: 'proposals' | 'history' | 'economy' | 'traders'; /** When the screen knows the open-proposal count it passes it, so the badge follows what the screen shows. */ openCount?: number }) {
+  const [open, setOpen] = useState<number | null>(null);
+  const [spend, setSpend] = useState<AiSpend | null>(null);
+  useEffect(() => {
+    let live = true;
+    api.getOpenProposalCount().then((n) => live && setOpen(n)).catch(() => {});
+    api.getAiSpend().then((s) => live && setSpend(s)).catch(() => {});
+    return () => { live = false; };
+  }, [api]);
+  return (
+    <div className="app">
+      <aside className="nav">
+        <div className="brand">DayZ Server Studio</div>
+        <div className="brand-sub">Deer Isle Hardcore PvE</div>
+        <nav aria-label="Main">
+          <ul>
+            {NAV.map((n) => {
+              const built = BUILT[n];
+              const on = built?.key === current;
+              const badge = n === 'Proposals' ? openCount ?? open : null;
+              const inner = (<><span>{n}</span>{badge ? <span className="badge" data-testid="proposal-badge">{badge}</span> : null}</>);
+              return (
+                <li key={n} className={`item${on ? ' on' : ''}`} aria-current={on ? 'page' : undefined} aria-disabled={built ? undefined : true} title={built ? undefined : 'Not built yet'}>
+                  {built ? <a href={built.href} className="navlink" onClick={(e) => {
+                    if (modalIsOpen()) { e.preventDefault(); return; } // a dialog is open: nothing behind it works
+                    const g = getLeaveGuard();
+                    if (!on && g?.dirty()) { e.preventDefault(); g.ask(built.href, 'push'); } // unsent edits: ask first
+                  }}>{inner}</a> : inner}
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
+        <div style={{ flex: 1 }} />
+        <div className="spend">
+          AI spend this month<br />
+          <b>{spend ? `${gbp(spend.spent)} of ${gbp(spend.cap)}` : '…'}</b>
+          <div className="bar"><div style={{ width: `${spend ? Math.min(100, (spend.spent / spend.cap) * 100) : 0}%` }} /></div>
+        </div>
+      </aside>
+      <div className="main">
+        <header className="top"><h1 className="h1">{title}</h1></header>
+        {children}
+      </div>
+    </div>
+  );
+}
