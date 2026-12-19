@@ -12,22 +12,22 @@ One line per item: `- [ ] <what in plain words> (<source>, <date>)`. The Session
 - [ ] Step P2: fix the Git Bash `/c/...` path handling in git-rules (windows-premortem item 5) in a later step? yes/no (2026-12-16-step-p2, 16 Dec 2026)
 - [ ] Step P2: add a retry for file locks in the no-write snapshot (premortem item 3)? yes/no (2026-12-16-step-p2, 16 Dec 2026)
 - [ ] Step P2b: plan a fix for the flaky UI test send-lock.test.tsx (failed in 2 of 5 full runs, never alone)? yes/no (2026-12-16-step-p2b, 16 Dec 2026)
-- [ ] Step C2: premortem items not fixed (path case mismatch, very large batches, `*.snap` line endings): fix later or leave? (2026-12-17-step-c2, 17 Dec 2026)
-- [ ] Step C2b: premortem items not fixed (measure.ts removal chain, very large batches, case-only path difference): fix later or leave? (2026-12-17-step-c2b, 17 Dec 2026)
 - [ ] Step C2b: is the new wording of the "something else was staged while saving" message plain enough? DV row proposed in the report; it replaces the C2 row (2026-12-17-step-c2b, 17 Dec 2026)
 - [ ] Step FR1: confirm a file changed by someone else during a run is kept and named, never overwritten by clean-up (X-2, X-3); several old tests were changed to say this (2026-12-17-step-fr1, 17 Dec 2026)
 - [ ] Step FR1: confirm Studio's own run record and its index entry are always removed on a failed run? yes/no (2026-12-17-step-fr1, 17 Dec 2026)
 - [ ] Step FR1: add step-fr1-prompt.md and step-fr1-authorisation.md, or accept the prompt as the record (2026-12-17-step-fr1, 17 Dec 2026)
 - [ ] Step FR1: plan the premortem items: retry on EPERM/EBUSY, and listing the ledger .json.tmp in the Fix preview (2026-12-17-step-fr1, 17 Dec 2026)
-- [ ] Step FR4: approve DV-071 as widened in FR5 (stop-and-point text, committed-not-recorded text without the restart repair, "no file was changed" only after Studio has checked)? yes/no (2026-12-18-step-fr4, 18 Dec 2026)
-- [ ] Step FR6: approve DV-072 (no printed Git commands; "committed, not verified" text; locked proposal after a save started)? yes/no (2026-12-18-step-fr6, 18 Dec 2026)
-- [ ] Step FR6: approve the new write site in scripts/checks/approved-write-sites.json (Studio's own private index file inside .git is deleted by Studio; never the owner's .git/index)? yes/no (2026-12-18-step-fr6, 18 Dec 2026)
-- [ ] Step FR6: decide whether the refusal texts that tell you how to switch off sparse-checkout or a skip-worktree flag (before anything is changed, git.ts) keep their command or lose it too (2026-12-18-step-fr6, 18 Dec 2026)
-- [ ] Step FR7: decide whether X-65 to X-68 (see docs/reviews/2026-12-18-fr6-recheck/residual-notes.md) stay as notes, as you said on 18 Dec 2026, once you have seen the Codex re-check (2026-12-18-step-fr7, 18 Dec 2026)
-- [ ] After the short Codex re-check of FR8: are the stated residuals acceptable as notes? (2026-12-18-step-fr8, 18 Dec 2026)
-- [ ] A damaged staging note blocks saves until removed ("ask for help"): enough for now, or a later step with a Studio button? (2026-12-18-step-fr9, 18 Dec 2026)
 
 ## Done or superseded
+- [x] Step C2: premortem items not fixed (path case mismatch, very large batches, `*.snap` line endings): fix later or leave? (2026-12-17-step-c2, 17 Dec 2026) — decided by Ed, 19 Dec 2026: leave until after Traders
+- [x] Step C2b: premortem items not fixed (measure.ts removal chain, very large batches, case-only path difference): fix later or leave? (2026-12-17-step-c2b, 17 Dec 2026) — decided by Ed, 19 Dec 2026: leave until after Traders
+- [x] Step FR4: approve DV-071 as widened in FR5 (stop-and-point text, committed-not-recorded text without the restart repair, "no file was changed" only after Studio has checked)? yes/no (2026-12-18-step-fr4, 18 Dec 2026) — approved by Ed, 19 Dec 2026
+- [x] Step FR6: approve DV-072 (no printed Git commands; "committed, not verified" text; locked proposal after a save started)? yes/no (2026-12-18-step-fr6, 18 Dec 2026) — approved by Ed, 19 Dec 2026
+- [x] Step FR6: approve the new write site in scripts/checks/approved-write-sites.json (Studio's own private index file inside .git is deleted by Studio; never the owner's .git/index)? yes/no (2026-12-18-step-fr6, 18 Dec 2026) — approved by Ed, 19 Dec 2026 (recommended yes)
+- [x] Step FR6: decide whether the refusal texts that tell you how to switch off sparse-checkout or a skip-worktree flag (before anything is changed, git.ts) keep their command or lose it too (2026-12-18-step-fr6, 18 Dec 2026) — decided by Ed, 19 Dec 2026: lose the command too (never print a command)
+- [x] Step FR7: decide whether X-65 to X-68 (see docs/reviews/2026-12-18-fr6-recheck/residual-notes.md) stay as notes, as you said on 18 Dec 2026, once you have seen the Codex re-check (2026-12-18-step-fr7, 18 Dec 2026) — confirmed by Ed, 19 Dec 2026: they stay notes
+- [x] After the short Codex re-check of FR8: are the stated residuals acceptable as notes? (2026-12-18-step-fr8, 18 Dec 2026) — confirmed by Ed, 19 Dec 2026: acceptable as notes
+- [x] A damaged staging note blocks saves until removed ("ask for help"): enough for now, or a later step with a Studio button? (2026-12-18-step-fr9, 18 Dec 2026) — decided by Ed, 19 Dec 2026: enough for now
 - [x] D-034 realistic-use rule approved by Ed, 19 Dec 2026 ("Yes perfect") and recorded in the charter, review-routine, AGENTS.md and the Codex prompt and checklist (review-routine, 19 Dec 2026)
 - [x] Codex exit rule RETIRED by Ed, 19 Dec 2026: keep Codex; reviews stick to realistic scenarios, freak timing cases are D-033 notes (review-routine, 19 Dec 2026)
 - [x] Step FR4: CLAUDE.md and current-state.md now say D-001 to D-032 (the coordinator asked for this fix): confirm? yes/no (2026-12-18-step-fr4, 18 Dec 2026) — superseded: both now say D-033 and the automatic records check enforces the range
