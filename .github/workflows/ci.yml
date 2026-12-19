@@ -4,22 +4,13 @@
 # No secrets are used and the token can only read. Actions are pinned to a full commit SHA; see docs/records/dependency-licences.md.
 name: CI
 
-# Cost cuts (15 Dec 2026, owner approved; see docs/records/tooling-setup-decision.md):
+# Public repo (19 Dec 2026, owner: "CI can run every time"): CI is free here, so every pull request runs everything, docs-only ones included.
+# This matters because the "Protect main" ruleset REQUIRES the three checks below (Ubuntu, Windows, gitleaks); a pull request that starts no run could never merge.
 #  - pull requests only (no push trigger, so one run per update, not two)
-#  - a PR that changes only docs/** or root *.md does not start a run (except docs/records/dependency-licences.md, which a test reads). NOTE: a skipped workflow leaves no checks at all; nothing
-#    may be set to "require" these checks, or docs-only PRs could never merge. Other tests that read docs/ (none found on 16 Dec 2026) are NOT run for such PRs.
-#  - draft PRs are skipped until marked ready for review
-#  - the Windows job (double cost) runs only when code changes: packages/**, scripts/**, package*.json or this workflow
+#  - draft PRs are skipped until marked ready for review (so a draft cannot be merged either)
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    # Runs unless only docs or top-level .md files changed. One docs file is a test input (launch.test.ts checks every dev tool is
-    # listed in it), so a change to it still runs CI. Patterns are applied in order; the last matching one wins.
-    paths:
-      - '**'
-      - '!docs/**'
-      - '!*.md'
-      - 'docs/records/dependency-licences.md'
 
 permissions:
   contents: read
@@ -49,14 +40,10 @@ jobs:
           set -euo pipefail
           files=$(gh api "repos/$REPO/pulls/$PR/files" --paginate --jq '.[].filename')
           echo "$files"
-          # Windows only when code changed. If the list cannot be read, the step fails (and so does CI) rather than skipping Windows.
-          if echo "$files" | grep -Eq '^(packages/|scripts/|package[^/]*\.json$|\.github/workflows/)'; then
-            echo 'os=["ubuntu-latest","windows-latest"]' >> "$GITHUB_OUTPUT"
-          else
-            echo 'os=["ubuntu-latest"]' >> "$GITHUB_OUTPUT"
-          fi
+          # Both systems every time: the ruleset requires both checks to report on every pull request.
+          echo 'os=["ubuntu-latest","windows-latest"]' >> "$GITHUB_OUTPUT"
       # Step P2, automatic check 4: approved screenshots (docs/reports/screenshots/) must not change unless the pull request has the label "restyle" (add the label, then push again).
-      # Reads the pull request's own file list from GitHub, so it needs no history. A pull request that changes only docs/ never reaches this workflow (see the paths filter above).
+      # Reads the pull request's own file list from GitHub, so it needs no history. Every pull request, docs-only ones included, reaches this workflow.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
