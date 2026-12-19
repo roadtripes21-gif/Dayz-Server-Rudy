@@ -1,4 +1,4 @@
-# Build blocks: how steps run on their own (decision D-032, DRAFT until the owner merges this pull request)
+# Build blocks: how steps run on their own (decision D-032, in force)
 
 Owner answers of 18 Dec 2026 are recorded in the pull request that adds this file. **This rule is for the build process only, not for the app.** The charter and the decision register win over it. Nothing here changes what the app does, what the review checks, or who accepts a step.
 

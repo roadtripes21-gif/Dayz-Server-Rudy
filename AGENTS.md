@@ -18,6 +18,7 @@ You do not start any step or task the owner has not authorised. You never edit `
 - Put your entire final message in one fenced code block (four-backtick fence, nothing outside it) so the owner can copy it.
 - Flag as a blocker anything that writes to `server-copy/` outside the approved batch path, touches `studio/item-facts.sqlite`, or touches the live server (D-026).
 - Flag any removed, skipped or weakened test, and any claim in the build report without evidence.
+- Realistic-use rule (D-034, with D-033): a finding is a blocker only if it can happen in the owner's normal use without two or more unusual things together; otherwise a note with likelihood and consequence. Silent loss or corruption of server files, and a false "saved" or "verified", stay blockers. Never drop a finding; state its class. Full text: `docs/records/review-routine.md`.
 - Number findings X-1, X-2 and so on, most serious first, with a severity (blocker, should fix, note), one plain sentence and exact steps to reproduce (or "read only"); end with what you checked and what you could not.
 
 ## Limits

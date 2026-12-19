@@ -26,9 +26,10 @@ One line per item: `- [ ] <what in plain words> (<source>, <date>)`. The Session
 - [ ] Step FR7: decide whether X-65 to X-68 (see docs/reviews/2026-12-18-fr6-recheck/residual-notes.md) stay as notes, as you said on 18 Dec 2026, once you have seen the Codex re-check (2026-12-18-step-fr7, 18 Dec 2026)
 - [ ] After the short Codex re-check of FR8: are the stated residuals acceptable as notes? (2026-12-18-step-fr8, 18 Dec 2026)
 - [ ] A damaged staging note blocks saves until removed ("ask for help"): enough for now, or a later step with a Studio button? (2026-12-18-step-fr9, 18 Dec 2026)
-- [ ] Codex exit rule (drop Codex if it misses a blocker that Claude finds): the 8b trial is long over and Codex is used for every deep step; is the rule retired or does it still apply? (review-routine, 19 Dec 2026)
 
 ## Done or superseded
+- [x] D-034 realistic-use rule approved by Ed, 19 Dec 2026 ("Yes perfect") and recorded in the charter, review-routine, AGENTS.md and the Codex prompt and checklist (review-routine, 19 Dec 2026)
+- [x] Codex exit rule RETIRED by Ed, 19 Dec 2026: keep Codex; reviews stick to realistic scenarios, freak timing cases are D-033 notes (review-routine, 19 Dec 2026)
 - [x] Step FR4: CLAUDE.md and current-state.md now say D-001 to D-032 (the coordinator asked for this fix): confirm? yes/no (2026-12-18-step-fr4, 18 Dec 2026) — superseded: both now say D-033 and the automatic records check enforces the range
 - [x] C1c run and Codex re-checked (FIX BEFORE MERGE, X-10 to X-14).
 - [x] C1d run and Codex re-checked: ACCEPT.

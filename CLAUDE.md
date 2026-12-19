@@ -1,6 +1,6 @@
 # DayZ Server Studio - rules for Claude Code
 
-The Golden Rules Charter (`docs/charter.md`, v1.1 + decision register D-001 to D-033) applies to you in full. If anything here conflicts with the charter, the charter wins; if a request conflicts with it, stop and ask the owner.
+The Golden Rules Charter (`docs/charter.md`, v1.1 + decision register D-001 to D-034) applies to you in full. If anything here conflicts with the charter, the charter wins; if a request conflicts with it, stop and ask the owner.
 
 ## Read order for builders
 1. `docs/records/current-state.md`.
