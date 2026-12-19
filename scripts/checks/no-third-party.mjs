@@ -1,4 +1,5 @@
 // Public repo guard: other people's server and mod files live in the private fixtures repo (docs/records/public-repo-ci.md).
+// (CI first run on the public repo, 19 Dec 2026.)
 // Fails if Git tracks any path that has a folder named server-copy or reference at ANY depth (e.g. golden-test input copies), or any mod/game binary.
 // Plain Node (runs on Windows too).
 import { execFileSync } from 'node:child_process';
