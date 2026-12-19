@@ -13,7 +13,7 @@ For Codex, review only (D-028, D-029). **The charter (`docs/charter.md`) wins ov
 8. Anything that looks like it belongs to an unauthorised step (GR-007), or that the owner has not decided (11).
 9. From the Non-negotiables: nothing hard coded about mods or the map, nominal 0 never skipped, `min` never above `nominal`, nothing written without the owner's approval, no paid or outside connectors (11).
 
-10. Classify each finding by the realistic-use rule (D-034, read with D-033): blocker only if it can happen in the owner's normal use without two or more unusual things together; otherwise a note with likelihood and consequence. Silent loss or corruption of server files, and a false "saved" or "verified", stay blockers. Details: routine, "Realistic-use rule (D-034)".
+10. Classify each finding by the realistic-use rule (D-034, read with D-033): blocker only if it can happen in the owner's normal use without two or more unusual things together; otherwise a note with likelihood and consequence. Silent loss or corruption of server files, and a false "saved" or "verified", stay blockers; so does a single crash, Git lock failure or antivirus interference (D-033). Details: routine, "Realistic-use rule (D-034)".
 
 ## What to end with
 Two lists: what you checked (commands and what happened) and what you could not check (and why). If you find nothing, say what you tried. The final message is the review; the owner posts it. Do not post to GitHub, approve, request changes, resolve threads, push or merge.
