@@ -88,6 +88,7 @@ Added so reviews stop going round in circles on freak cases. It is read together
 - **Two exceptions stay blockers:** anything that could silently lose or corrupt the owner's server files, and anything that shows "saved" or "verified" when it is not.
 - **Stop going round in circles:** after two re-checks on the same area, any narrower variant of the same finding goes to the owner as a note by default.
 - Findings are never dropped or downgraded by the builder: the reviewer states the class, the owner decides.
+- **Clarification (owner, 19 Dec 2026):** a **single** crash, Git lock failure or antivirus interference is NOT covered by this rule. It stays a full blocker under D-033. This rule applies only where two or more unusual events happen together.
 
 ## Build blocks and the block-end Codex review (D-032, 18 Dec 2026)
 In a build block (`docs/records/build-block-rule.md`) several steps stack on one block branch with no merge between them. The owner runs ONE full Codex deep review of the block's head commit with the block-end template in that file. Claude then does the short verification pass above. If Codex found blockers, the fixes get a short Codex re-check before the merge; if only smaller items, the branch merges after Claude's fixes and the next block's Codex prompt lists them for re-checking. Review tiers and the cross-check are unchanged.
