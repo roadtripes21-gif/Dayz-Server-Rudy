@@ -52,6 +52,7 @@ export function fakeTradersApi(over: Partial<FakeApi> = {}, opts: { empty?: bool
     getZones: async () => (opts.empty ? zones().slice(1) : zones()),
     listTradersMaps: async () => (opts.empty ? [] : [MAP]),
     getTradersMap: async () => tradersMap(),
+    checkTraderOffer: async (file) => ({ file, ok: true, issues: [], lines: [] }),
     listProposals: async () => made,
     createProposal: async (request) => {
       sent.push(request);
