@@ -1,6 +1,6 @@
 # DayZ Server Studio - Continuity file (charter section N, record 7)
 
-**Status (19 Dec 2026): the verified state below is from 8 Dec 2026 and is out of date; for the present state read `docs/records/current-state.md`, `docs/records/plan.md` and `docs/records/owner-actions.md`.** Originally: Current. Prepared by Claude; records approved by the owner 8 Dec 2026 except as noted.
+**Status (19 Dec 2026): the verified state below is from 8 Dec 2026 and is out of date. The record of the present state is now `docs/records/current-state.md` (owner agreed 19 Dec 2026); read `docs/records/current-state.md`, `docs/records/plan.md` and `docs/records/owner-actions.md`.** Originally: Current. Prepared by Claude; records approved by the owner 8 Dec 2026 except as noted.
 **Rule (GR-060):** update this file at the end of every working session so another developer or AI can resume without the conversation history.
 
 ## Verified state as of 2026-12-08 (updated after M1 authorisation)

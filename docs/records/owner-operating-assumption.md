@@ -1,6 +1,6 @@
 # Decision D-033: owner operating assumption (Ed, 18 Dec 2026)
 
-Status: APPROVED by Ed on 18 Dec 2026 (his message at 17:30 UTC stating the assumption, and "Yes approved" at 17:32 UTC). Recorded as D-033; the review-queue proposal in PR 109 will be renumbered D-034.
+Status: APPROVED by Ed on 18 Dec 2026 (his message at 17:30 UTC stating the assumption, and "Yes approved" at 17:32 UTC). Recorded as D-033; the review-queue proposal in PR 109 will be renumbered D-035 (D-034 is the realistic-use rule, 19 Dec 2026).
 
 ## The assumption (Ed's words, tidied)
 While Studio is running, the owner never deliberately uses another program to edit a file Studio manages, and never edits such a file by hand. The owner does not use OneDrive, Dropbox or any other third-party file-sync or cloud-drive tool on the project folder. Only GitHub (with Git) and normal Windows Explorer are used.
