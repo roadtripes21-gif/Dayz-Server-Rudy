@@ -10,8 +10,9 @@ Codex reviewed head 498505e (no blockers). This round answers findings X-1 to X-
   trader file that share no field are each shown as conflicting with the other. Approve
   and apply are both refused with 409 "conflict", and apply creates no tags.
   When the key is removed (mutation), the test fails.
-- X-2: the line-ending and BOM tests now compare the bytes of the Git before/after
-  snapshot blobs with the file on disk, not just their length.
+- X-2: the line-ending tests compare the bytes of the Git before and after snapshot blobs
+  with the files. The BOM tests at first checked only the after blob (Codex re-check found
+  this overstated). They now check the before blob too.
 - X-3: an open trader-offer proposal now shows warnings from the current Market re-plan.
   Before, it kept the warnings from when it was made. The service change is in
   packages/service/src/api/service.ts (replans map and view()). The test failed first.
@@ -52,7 +53,12 @@ Codex reviewed head 498505e (no blockers). This round answers findings X-1 to X-
 
 - The Windows click-through, including F-163, is still owed by the owner.
 - The r1 browser timing flake has not been fixed. It is in a test outside this block.
-- Note (not a blocker under D-034): this only happens in a Git working copy that has no
+- Codex re-check of 8248913 (NOT YET only for X-2): the BOM before-blob check was added.
+  X-15 (note): the X-3 test now also changes the price after approval and checks that the
+  approved proposal shows the warning. When the fix was limited to pending proposals as a
+  mutation, the test failed, and service.ts was restored afterwards.
+  X-16 (note, Codex agrees): the no-.gitattributes behaviour below.
+- Note X-16 (not a blocker under D-034): this only happens in a Git working copy that has no
   "-text" rule in .gitattributes while Git's autocrlf is on (the Windows default). This repo's
   .gitattributes has "server-copy/** -text". It is existing engine behaviour, not new in this block.
   Recommendation: the coming Studio data-folder step should create the same .gitattributes

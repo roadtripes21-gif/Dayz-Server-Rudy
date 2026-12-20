@@ -137,6 +137,7 @@ describe('T14 (2): a trader file that starts with a UTF-8 BOM', () => {
       expect(Array.from(out.slice(0, 3))).toEqual([0xef, 0xbb, 0xbf]);
       expect(text(out)).toBe(expected(eol, BOM));
       expect(sha(blob(rig.repo, 'studio/B-0001-after', path))).toBe(sha(out)); // X-2: Git holds the same bytes, BOM included
+      expect(sha(blob(rig.repo, 'studio/B-0001-before', path))).toBe(sha(before)); // X-2 (re-check): and the before snapshot holds the original bytes
       const back = await rollBack(rig.post, applied.body.tags.before);
       expect(back.status).toBe(201);
       expect(sha(rig.repo.read(path))).toBe(sha(before));
@@ -230,5 +231,10 @@ describe('X-3 (Codex, block 1): warnings that depend on the Market are shown as 
     const ap = await rig.post(`/api/proposals/${made.body.id}/approve`, {});
     expect(ap.status).toBe(200);
     expect(ap.body.preview.warnings.join(' ')).not.toMatch(/differ/);
+    // X-15 (Codex re-check): an APPROVED proposal also shows the warning when the Market changes after approval
+    rig.repo.write(`${M}/Fishing.json`, pricey(10, 91)); rig.repo.git('commit', '-qam', 'price after approval');
+    w = await warningsOf(rig, made.body.id);
+    expect(w.status).toBe('approved');
+    expect(w.warnings.join(' ')).toMatch(/Min price 10 and Max price 91 differ/);
   });
 });
