@@ -1,6 +1,6 @@
 # DayZ Server Studio - rules for Claude Code
 
-The Golden Rules Charter (`docs/charter.md`, v1.1 + decision register D-001 to D-034) applies to you in full. If anything here conflicts with the charter, the charter wins; if a request conflicts with it, stop and ask the owner.
+The Golden Rules Charter (`docs/charter.md`, v1.1 + decision register D-001 to D-035) applies to you in full. If anything here conflicts with the charter, the charter wins; if a request conflicts with it, stop and ask the owner.
 
 ## Read order for builders
 1. `docs/records/current-state.md`.
@@ -44,12 +44,13 @@ At every checkpoint or end of a build step, write a report the owner can copy ac
 - Be plain about what you could not run or verify. Do not start the next step.
 
 ## Build blocks (D-032)
-When the owner authorises a block (a list of up to 4 complete steps), run it as set out in `docs/records/build-block-rule.md`: build, review and fix each step in turn, fixing everything you would recommend; stack the steps on the one block branch; merge nothing until the owner's block-end Codex review has run; write the block handover. Stop and ask for a design choice, a scope change, anything touching `studio/item-facts.sqlite` or a live server, or a fix loop (same finding back twice, or 6 rounds). The block rule applies only to the build process, not the app.
+When the owner authorises a block (a list of up to 4 complete steps), run it as set out in `docs/records/build-block-rule.md`: build, review and fix each step in turn, fixing everything you would recommend; stack the steps on the one block branch; at block end write the handover, then a fresh Claude block reviewer reviews it and its findings are fixed automatically (D-035); the block may merge on that review and the owner's typed yes, without waiting for Codex, which reviews everything built since its last run about every 24 hours. Stop and ask for a design choice, a scope change, anything touching `studio/item-facts.sqlite` or a live server, or a fix loop (same finding back twice, or 6 rounds). The block rule applies only to the build process, not the app.
 
 ## Approved subagents
-Only two are approved (owner, 16 Dec 2026):
+Only three are approved (owner, 16 Dec 2026; third added 20 Dec 2026, D-035):
 - `windows-premortem`: may run automatically, without the owner's approval, when the code changes touch files or paths (it is read-only);
-- the second reviewer: Codex, run outside Claude Code (D-028, D-029; `docs/records/review-routine.md`).
+- the second reviewer: Codex, run outside Claude Code about every 24 hours (D-028, D-029, D-035; `docs/records/review-routine.md`);
+- the fresh block reviewer: a review-only Claude subagent with no build context, run after every build block (D-035; `docs/records/review-routine.md`, section "Block review by a fresh Claude reviewer"). It may be started by the builder at block end without further approval; it never edits, commits or pushes.
 Any new subagent needs a review first, and the owner's approval.
 
 ## Skills, plugins and other tools
