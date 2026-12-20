@@ -10,7 +10,8 @@ import {
   parsePercentOfPrice, parseSellPercent, percentNote, placeTraders, positionJob, priceJob, todayLines, traderFileOf, zoneJob, zoneOf,
   type Job, type OfferCheckState, type OfferPlanUi,
 } from './model';
-import { priceKey, TraderPanel } from './TraderPanel';
+import { AddItems } from './AddItems';
+import { priceKey, SINGLES, TraderPanel } from './TraderPanel';
 
 interface Data { market: MarketData; traders: TraderFile[]; zones: TraderZoneRow[]; maps: TradersMapData[] }
 type Edits = Record<string, string[]>;
@@ -64,6 +65,9 @@ export function TradersScreen({ api }: { api: StudioApi }) {
   const asked = useRef(new Map<string, { sig: string; id: number }>());
   const askedCount = useRef(0);
   const [sent, setSent] = useState<Proposal[] | null>(null);
+  /** T4: the Add items flow is open (started from this trader's card); null when the main screen shows. */
+  const [adding, setAdding] = useState<{ start: string | null } | null>(null);
+  const [added, setAdded] = useState<{ skipped: number; traders: number; pairs: number } | null>(null);
   /** "Undo last": the edits as they were before each step. Typing in one box is one step until another box or button is used. */
   const history = useRef<{ edits: Edits; key: string | null }[]>([]);
   const [undoCount, setUndoCount] = useState(0);
@@ -196,6 +200,12 @@ export function TradersScreen({ api }: { api: StudioApi }) {
   const world = data?.zones.find((z) => isWorldZone(z.path)) ?? null;
   const placement = useMemo(() => placeTraders(data?.traders ?? [], data?.maps ?? [], tradingZones), [data, tradingZones]);
   const zoneLabel = (z: TraderZoneRow) => z.name ?? categoryName(z.path);
+  const addPlaces = useMemo(() => {
+    const byPath = new Map((data?.traders ?? []).map((t) => [t.path, t]));
+    const out = tradingZones.map((z) => ({ label: z.name ?? categoryName(z.path), traders: (placement.byZone.get(z.path) ?? []).map((p) => byPath.get(p)!).filter(Boolean) })).filter((p) => p.traders.length);
+    const none = placement.unplaced.map((p) => byPath.get(p)!).filter(Boolean);
+    return none.length ? [...out, { label: 'Not in a zone', traders: none }] : out;
+  }, [data, tradingZones, placement]);
   const firstPlaced = tradingZones.flatMap((z) => placement.byZone.get(z.path) ?? [])[0];
   const trader = data?.traders.find((t) => t.path === traderPath) ?? data?.traders.find((t) => t.path === firstPlaced) ?? data?.traders[0] ?? null;
   const traderZone = trader ? tradingZones.find((z) => placement.byZone.get(z.path)?.includes(trader.path)) ?? null : null;
@@ -379,6 +389,34 @@ export function TradersScreen({ api }: { api: StudioApi }) {
     </div>
   );
 
+  /** T4: does a trader already offer an item: its own single items, one of its categories, or an unsent add? */
+  const offers = useCallback((t: TraderFile, className: string) => {
+    const c = className.toLowerCase();
+    if (t.items.some((i) => i.name.toLowerCase() === c)) return true;
+    if (edits[offerKey(t.path, 'add-item', className)] || Object.keys(edits).some((k) => k.toLowerCase() === offerKey(t.path, 'add-item', className).toLowerCase())) return true;
+    const item = marketItems.get(c);
+    if (!item) return false;
+    const cat = categoryName(item.file).toLowerCase();
+    return t.categories.some((x) => !x.locked && x.name.toLowerCase() === cat);
+  }, [edits, marketItems]);
+  function addItems(chosen: TraderFile[], names: string[], mode: number) {
+    if (busyRef.current) return;
+    let pairs = 0;
+    const next = { ...edits };
+    const changed: TraderFile[] = [];
+    for (const t of chosen) {
+      let any = false;
+      for (const n of names) if (!offers(t, n)) { next[offerKey(t.path, 'add-item', n)] = ['mode', String(mode)]; pairs++; any = true; }
+      if (any) changed.push(t);
+    }
+    if (pairs === 0) return;
+    setEditMany(() => next);
+    setAdding(null);
+    setAdded({ skipped: names.length * chosen.length - pairs, traders: changed.length, pairs });
+    // show the trader the flow started from if it changed, otherwise the first chosen trader that changed, with its single items open
+    setTraderPath((changed.find((t) => t.path === adding?.start) ?? changed[0]!).path); setView({ kind: 'trader' }); setExpanded((cur) => new Set(cur).add(SINGLES));
+  }
+
   const traderView = () => {
     if (!trader) return <div className="card empty">No trader file was found in the working copy.</div>;
     const plan = offerPlans.find((x) => x.t.path === trader.path)?.plan ?? { changes: [], keys: [], sig: '[]' };
@@ -390,7 +428,8 @@ export function TradersScreen({ api }: { api: StudioApi }) {
         onRetry={() => askCheck(trader.path, plan, edits)}
         expanded={expanded} toggle={(k) => setExpanded((cur) => { const next = new Set(cur); if (!next.delete(k)) next.add(k); return next; })}
         showAll={showAll} onShowAll={(k) => setShowAll((cur) => new Set(cur).add(k))}
-        notesAbove={marketNotes()} foot={percentTool} preview={preview} />
+        notesAbove={marketNotes()} foot={percentTool} preview={preview}
+        addButton={<button type="button" className="btn pri" disabled={busy} onClick={() => { setAdded(null); setAdding({ start: trader.path }); }}>+ Add items</button>} />
     );
   };
 
@@ -428,12 +467,16 @@ export function TradersScreen({ api }: { api: StudioApi }) {
   const g = data?.market.globalSellPercent;
 
   return (
-    <Shell api={api} title="Traders" current="traders">
+    <Shell api={api} title={adding ? 'Add items to traders' : 'Traders'} current="traders">
       <div className="body trd-body">
         <div className="trd-main">
           {error ? <div role="alert" className="alert flat">{error}</div> : null}
-          {!data ? (!error ? <div className="card empty">Reading the trader files…</div> : null) : (
+          {!data ? (!error ? <div className="card empty">Reading the trader files…</div> : null) : adding ? (
+            <AddItems places={addPlaces} emptyZones={tradingZones.filter((z) => !(placement.byZone.get(z.path) ?? []).length).map(zoneLabel)}
+              categories={[...categories.values()]} marketItems={items} offers={offers} itemCount={itemCount} start={adding.start} busy={busy} onAdd={addItems} />
+          ) : (
             <>
+              {added ? <div role="status" className="note" data-testid="added-note">{added.pairs} item{added.pairs === 1 ? '' : 's'} added to {added.traders} trader{added.traders === 1 ? '' : 's'} as unsent changes{added.skipped ? `; ${added.skipped} already offered, skipped` : ''}. Set their prices below if you want, then send them to Proposals. Nothing is written until you approve them.</div> : null}
               <div className="tiles">
                 {tile('zones', 'Zones', tradingZones.length, world ? 'the World zone is a note, not counted' : 'trading zones')}
                 {tile('traders', 'Traders', data.traders.length, data.maps.length ? `${data.traders.length - placement.unplaced.length} placed by traders.map` : 'trader files; no traders.map yet')}
@@ -478,15 +521,20 @@ export function TradersScreen({ api }: { api: StudioApi }) {
             </>
           )}
         </div>
-        <aside className="adv" aria-label="Advisor">
+        {adding ? null : <aside className="adv" aria-label="Advisor">
           <div className="adv-title">How this works</div>
           <div className="card tight"><div className="lab">Selling back</div><div className="what">Players get a percentage of the price when they sell to a trader. Studio uses the item's own percentage if it has one, then the zone's, then the global one. Item and zone values stay at -1 until you set them.</div></div>
           {trader ? <div className="card tight" data-testid="today"><div className="lab">This trader today</div>{todayLines(trader.today).map((l) => <div key={l} className="what">{l}</div>)}</div> : null}
           <div className="card tight"><div className="lab">Prices</div><div className="what">A price set here is fixed: Min and Max become the same number. A variant with no price of its own follows its base item; the count shows how many follow.</div></div>
           <div className="card tight"><div className="lab">Not in this version</div><div className="what">Stock levels and price suggestions. Adding zones and placing traders comes in a later step.</div></div>
-        </aside>
+        </aside>}
       </div>
-      {data ? (
+      {data && adding ? (
+        <div className="trd-foot">
+          <span className="selected-line">Nothing changes until you press Add, then Send.</span>
+          <button type="button" className="btn push" onClick={() => setAdding(null)}>Cancel</button>
+        </div>
+      ) : data ? (
         <div className="trd-foot">
           {sent ? <SentBanner made={sent} /> : <span className="selected-line">{unsent ? `${unsent} change${unsent === 1 ? '' : 's'} ready.` : 'No changes yet.'}</span>}
           <button type="button" className="chp static" disabled={busy || undoCount === 0} onClick={undo}>Undo last</button>

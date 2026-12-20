@@ -182,6 +182,47 @@ describe.skipIf(!existsSync(join(dist, 'index.html')) || !have)('S-05 Traders (T
     });
   });
 
+  describe('Add items (T4): the real server-copy files', () => {
+    let r: Rig;
+    const paths = [...list(`${BUNDLE}/Market`), ...list(`${BUNDLE}/traders`), ...list(`${BUNDLE}/traderzones`), `${BUNDLE}/settings/MarketSettings.json`,
+      ...typesFiles('server-copy')];
+    beforeAll(async () => { r = await rig(Object.fromEntries(paths.map((p) => [p, bytes(p)]))); await open(r); });
+    afterAll(async () => { await done(r); });
+
+    it('adds two Assault_Rifles items to Fishing and Boats in four steps; approving writes them as single items and nothing else', async () => {
+      const [a, b] = (json(`${BUNDLE}/Market/Assault_Rifles.json`).Items as { ClassName: string }[]).map((i) => i.ClassName);
+      await toTrader(r.page, 'Fishing');
+      await r.page.getByRole('button', { name: '+ Add items' }).click();
+      expect(await r.page.getByRole('heading', { level: 1 }).textContent()).toBe('Add items to traders');
+      const s1 = r.page.getByRole('region', { name: '1 Add to these traders' });
+      expect(await s1.getByRole('checkbox', { name: /^Fishing/ }).isChecked()).toBe(true);
+      await s1.getByRole('checkbox', { name: /^Boats/ }).check();
+      await r.page.getByRole('region', { name: '2 Category' }).getByRole('button', { name: /^Assault_Rifles\s*\d/ }).click();
+      await r.page.getByRole('checkbox', { name: `Tick ${a}` }).check();
+      await r.page.getByRole('checkbox', { name: `Tick ${b}` }).check();
+      const review = r.page.getByTestId('add-review');
+      expect(await review.textContent()).toContain('Ticked 2 items');
+      expect(await review.textContent()).toContain('To 2 traders');
+      expect(await fits(r.page)).toEqual({ w: 2560, h: 1440 });
+      await r.page.screenshot({ path: join(shots, 't4-1-add-items.png') });
+      await r.page.getByRole('button', { name: 'Add 2 items to 2 traders' }).click();
+      expect(await r.page.getByTestId('added-note').textContent()).toContain('4 items added to 2 traders as unsent changes');
+      await r.page.screenshot({ path: join(shots, 't4-2-added.png') });
+      for (const p of paths) expect(Buffer.from(r.repo.read(p)).equals(Buffer.from(bytes(p))), p).toBe(true);
+      await r.page.getByRole('button', { name: 'Send 4 changes to Proposals' }).click();
+      await r.page.getByTestId('sent-banner').waitFor();
+      await r.page.getByRole('link', { name: 'Open Proposals' }).click();
+      await r.page.getByRole('button', { name: /^Approve 2 selected$/ }).click();
+      await r.page.getByTestId('batch-banner').waitFor();
+      for (const f of ['Fishing', 'Boats']) {
+        const path = `${BUNDLE}/traders/${f}.json`;
+        const want = json(path); want.Items = { ...want.Items, [a!]: 1, [b!]: 1 };
+        expect(JSON.parse(new TextDecoder().decode(r.repo.read(path)).replace(/^\uFEFF/, '')), f).toEqual(want);
+      }
+      for (const p of paths.filter((p) => !/traders\/(Fishing|Boats)\.json$/.test(p))) expect(Buffer.from(r.repo.read(p)).equals(Buffer.from(bytes(p))), p).toBe(true);
+    });
+  });
+
   describe('populated state: copies of the reference files', () => {
     let r: Rig;
     const EXP = 'mpmissions/Expansion.deerisle/expansion';

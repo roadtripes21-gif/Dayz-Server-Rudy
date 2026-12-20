@@ -156,6 +156,17 @@ describe('review and Add', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Undo last' })); // the first Add
     expect(screen.getByText('No changes yet.')).toBeTruthy();
   });
+  it('after Add the trader the flow started from is shown when it changed, even if another chosen trader comes first', async () => {
+    const FOOD = 'server-copy/mods/Demo/Market/Demo_Food.json';
+    const m = market(); m.items.push(marketItem('demo_bread', 5, 5, { file: FOOD })); m.categoryFiles.push(FOOD);
+    await open(fakeTradersApi({ getMarket: async () => m }), 'Medic');
+    pickTrader('Armourer');
+    pickSource('Demo_Food');
+    tick('demo_bread');
+    click('Add 1 item to 2 traders');
+    expect(screen.getByTestId('trader-title').textContent).toBe('Demo Medic');
+    expect(screen.getByTestId('added-note').textContent).toContain('2 items added to 2 traders as unsent changes.');
+  });
   it('Add is off until something new would be added', async () => {
     await open(fakeTradersApi());
     expect((screen.getByRole('button', { name: /^Add 0 items/ }) as HTMLButtonElement).disabled).toBe(true);

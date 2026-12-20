@@ -287,3 +287,21 @@ tr.going .name,tr.going td:first-child .mono{text-decoration:line-through;opacit
 .trd-foot .selected-line{font-size:21px}
 .trd-foot .btn.pri{margin-left:auto}
 .trd-foot .chp:disabled{opacity:.5;cursor:not-allowed}
+/* T4: "Add items to traders" in four steps (blend v2 mock-up 3). */
+.trd-foot .btn.push{margin-left:auto}
+.add-cols{flex:1;min-height:0;display:grid;grid-template-columns:440px 400px 1fr 420px;gap:20px}
+.add-col{padding:20px 20px;display:flex;flex-direction:column;gap:10px;overflow:auto;min-height:0}
+.add-col .lab.sublab{margin-top:10px;font-size:14px}
+.add-group{display:flex;flex-direction:column;gap:2px}
+.add-list{display:flex;flex-direction:column;gap:2px}
+.add-pick{display:flex;align-items:center;gap:12px;padding:8px 12px;border-radius:8px;background:none;border:0;font:inherit;font-size:21px;color:var(--soft2);cursor:pointer;text-align:left}
+.add-pick .cnt{margin-left:auto;font-size:18px}
+.add-pick.on{background:var(--acc-soft);color:#fff;font-weight:600}
+.add-pick:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.add-pick .chk,.add-items-table .chk{width:24px;height:24px;flex:none;accent-color:var(--acc)}
+.add-items-table{font-size:20px}
+.add-items-table td{padding:8px 12px}
+.add-items-table .pill{font-size:16px}
+.review-line{font-size:22px;color:var(--soft2)}
+.review-line b{color:var(--text)}
+.items-table td.modcell{white-space:nowrap}

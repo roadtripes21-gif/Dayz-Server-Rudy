@@ -297,7 +297,7 @@ const ItemRow = memo(function ItemRow({ item: i, text, proposals, back, locked, 
         {proposals ? <div className="itemnote"><Pill tone="info">In Proposals: {proposals.join(', ')}</Pill></div> : null}
         {preview !== undefined ? <div className="itemnote preview" data-testid={`preview-${i.className}`}>{preview}</div> : null}
       </td>
-      <td>{mod ?? '–'}</td>
+      <td className="modcell">{mod ?? '–'}</td>
       <td className="mono">{onFile}</td>
       <td>
         <input className="num wide-num" inputMode="numeric" aria-label={`New price for ${i.className}`} disabled={!!i.locked || locked} value={text ?? ''} placeholder={i.minPrice !== null && i.minPrice === i.maxPrice ? String(i.minPrice) : ''}
