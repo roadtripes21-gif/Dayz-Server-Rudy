@@ -27,7 +27,8 @@ interface Props {
 type Source = { kind: 'cat'; name: string } | { kind: 'mod'; name: string };
 
 export function AddItems({ places, emptyZones, categories, marketItems, offers, itemCount, start, busy, onAdd }: Props) {
-  const all = useMemo(() => places.flatMap((p) => p.traders), [places]);
+  // one entry per trader file, even when the file stands in several zones (X-7)
+  const all = useMemo(() => [...new Map(places.flatMap((p) => p.traders).map((t) => [t.path, t])).values()], [places]);
   const [chosen, setChosen] = useState<Set<string>>(() => new Set(start && all.some((t) => t.path === start && t.ok) ? [start] : []));
   const [query, setQuery] = useState('');
   const [source, setSource] = useState<Source | null>(null);
@@ -66,6 +67,7 @@ export function AddItems({ places, emptyZones, categories, marketItems, offers, 
   }
   const pairs = [...after.values()].reduce((a, b) => a + b, 0);
   const addable = usable.filter((i) => traders.some((t) => !offers(t, i.className)));
+  const receiving = traders.filter((t) => (after.get(t.path) ?? 0) > 0).length;
 
   const toggle = (set: Set<string>, key: string) => { const next = new Set(set); if (!next.delete(key)) next.add(key); return next; };
   const result = (i: MarketItemRow) => {
@@ -145,7 +147,7 @@ export function AddItems({ places, emptyZones, categories, marketItems, offers, 
             {filtered.length > visible.length ? <div className="sub">Showing {visible.length} of {filtered.length}. <button type="button" className="link" onClick={() => setShowAll(true)}>show all {filtered.length}</button></div> : null}
             <div className="actions-row">
               <button type="button" className="chp static" disabled={busy} onClick={() => setTicked(new Set(items.filter((i) => !i.locked).map((i) => i.className)))}>Tick all {items.filter((i) => !i.locked).length}</button>
-              <button type="button" className="chp static" disabled={busy || !iq} onClick={() => setTicked((cur) => new Set([...cur, ...filtered.filter((i) => !i.locked).map((i) => i.className)]))}>Tick shown</button>
+              <button type="button" className="chp static" disabled={busy || !iq} onClick={() => setTicked((cur) => new Set([...cur, ...visible.filter((i) => !i.locked).map((i) => i.className)]))}>Tick shown</button>
               <button type="button" className="chp static" disabled={busy} onClick={() => setTicked(new Set())}>Clear</button>
             </div>
           </>
@@ -163,8 +165,8 @@ export function AddItems({ places, emptyZones, categories, marketItems, offers, 
           {MODE_VALUES.map((m) => <option key={m} value={m} title={modeText(Number(m))}>{modeShort(Number(m))}</option>)}
         </select>
         <div className="sub">Each item goes in as a single item on each trader. Prices are set afterwards on the Traders screen.</div>
-        <button type="button" className="btn pri" disabled={busy || pairs === 0} onClick={() => onAdd(traders, addable.map((i) => i.className), Number(mode))}>
-          Add {addable.length} item{addable.length === 1 ? '' : 's'} to {traders.length} trader{traders.length === 1 ? '' : 's'}
+        <button type="button" className="btn pri" disabled={busy || pairs === 0} onClick={() => onAdd(traders, usable.map((i) => i.className), Number(mode))}>
+          Add {addable.length} item{addable.length === 1 ? '' : 's'} to {receiving} trader{receiving === 1 ? '' : 's'}
         </button>
       </section>
     </div>

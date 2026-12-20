@@ -74,7 +74,7 @@ export function useLeaveProtection({ unsent, busy, otherDialogOpen = false }: { 
   ) : (
     <ModalDialog title="Leave this screen and lose your edits?" confirmLabel="Leave and discard the edits" onCancel={() => setLeaveTo(null)} onConfirm={leave}>
       {unsent
-        ? <>You have {unsent} unsent change{unsent === 1 ? '' : 's'}. Leave and lose {unsent === 1 ? 'it' : 'them'}? Nothing has been written or proposed.</>
+        ? <>You have {unsent} unsent change{unsent === 1 ? '' : 's'}. Leave and lose {unsent === 1 ? 'it' : 'them'}? {unsent === 1 ? 'It has' : 'They have'} not been written or proposed.</>
         : <>The send has finished and nothing is left to lose.</>}
     </ModalDialog>
   );

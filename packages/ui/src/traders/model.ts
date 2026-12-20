@@ -122,14 +122,18 @@ export function priceJob(item: MarketItemRow, text: string | undefined): Job | n
 export function globalSellJob(current: number | null, text: string | undefined): Job | null {
   if (text === undefined || current === null) return null;
   const n = parseSellPercent(text);
-  if (n === null) return BAD;
+  if (n === null || n > SELL_MAX) return BAD; // the F-177 cap the service enforces (X-11)
   return n === current ? null : { valid: true, request: { kind: 'market-global-sell', value: n } };
 }
+/** F-177 caps (owner, 16 Dec 2026), the same numbers the service checks, so Send is never offered for a value it refuses (X-11). */
+export const SELL_MAX = 100;
+export const RADIUS_MIN = 1;
+export const RADIUS_MAX = 2000;
 /** `texts` = x, y, z, radius. */
 export function zoneJob(z: TraderZoneRow, texts: string[] | undefined): Job | null {
   if (!texts || !z.position || z.radius === null) return null;
   const nums = texts.map(parseCoordinate);
-  if (nums.some((n) => n === null) || nums[3]! < 0) return BAD;
+  if (nums.some((n) => n === null) || (nums[3] !== z.radius && (nums[3]! < RADIUS_MIN || nums[3]! > RADIUS_MAX))) return BAD; // F-177 caps (X-11)
   const request: Record<string, unknown> = { kind: 'zone', file: z.path };
   if (z.position.some((v, i) => nums[i] !== v)) request.position = nums.slice(0, 3);
   if (nums[3] !== z.radius) request.radius = nums[3];
@@ -293,8 +297,9 @@ export const NO_LIMIT = 2_147_483_647;
 export function todayLines(t: { currencies: string[] | null; minReputation: number | null; maxReputation: number | null; faction: string | null; questId: number | null }): string[] {
   const out: string[] = [];
   out.push(t.currencies === null ? 'Currency: not stated in the file' : t.currencies.length ? `Currency: ${t.currencies.join(', ')}` : 'Currency: none listed');
-  if (t.minReputation === null) out.push('Reputation needed: not stated in the file');
-  else out.push(`Reputation needed: ${t.minReputation.toLocaleString('en-GB')}${t.maxReputation === null || t.maxReputation >= NO_LIMIT ? ' (no upper limit)' : ` to ${t.maxReputation.toLocaleString('en-GB')}`}`);
+  // X-9: a maximum the file does not state (or states in the wrong form) is said so; only the game's own largest number means "no upper limit"
+  const upper = t.maxReputation === null ? 'upper limit not stated in the file' : t.maxReputation >= NO_LIMIT ? 'no upper limit' : `up to ${t.maxReputation.toLocaleString('en-GB')}`;
+  out.push(t.minReputation === null ? `Reputation needed: not stated in the file (${upper})` : `Reputation needed: ${t.minReputation.toLocaleString('en-GB')} (${upper})`);
   out.push(t.faction === null ? 'Faction: not stated in the file' : t.faction === '' ? 'Faction: none' : `Faction: ${t.faction}`);
   out.push(t.questId === null ? 'Quest: not stated in the file' : t.questId === -1 ? 'Quest: none' : `Quest: number ${t.questId} must be done first`);
   return out;

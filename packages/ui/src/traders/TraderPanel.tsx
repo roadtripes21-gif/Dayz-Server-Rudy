@@ -33,6 +33,10 @@ export interface PanelProps {
   positions: number;
   onPositions: () => void;
   globalSell: number | null;
+  /** X-12: globalSell is the owner's unsent global sell-back, not the one on file. */
+  globalUnsent?: boolean;
+  /** X-1: take out an unsent added item (the screen also takes out its price when no other trader would still offer it). */
+  onTakeOutNew: (key: string, className: string) => void;
   /** Market category files by lower-case name. */
   categories: Map<string, { path: string; name: string; items: MarketItemRow[] }>;
   marketItems: Map<string, MarketItemRow>;
@@ -68,7 +72,10 @@ export function TraderPanel(p: PanelProps) {
   const addedCats = Object.keys(edits).filter((k) => k.startsWith(`offer|${trader.path}|add-cat|`)).map((k) => k.slice(`offer|${trader.path}|add-cat|`.length));
   const singleNames = [...trader.items.map((i) => i.name), ...addedItems];
   const singleItems = singleNames.map((n) => p.marketItems.get(n.toLowerCase())).filter((x): x is MarketItemRow => !!x);
-  const back = (i: MarketItemRow) => sellBack(i.itemSellPercent, p.zone?.sellPercent, p.globalSell);
+  const back = (i: MarketItemRow) => {
+    const b = sellBack(i.itemSellPercent, p.zone?.sellPercent, p.globalSell);
+    return b && b.level === 'global' && p.globalUnsent ? { ...b, level: 'global, unsent' } : b;
+  };
   const title = trader.displayName && !trader.displayName.startsWith('#') ? trader.displayName : trader.file;
 
   const itemRows = (key: string, items: MarketItemRow[], extra?: (i: MarketItemRow) => ReactNode) => {
@@ -169,7 +176,7 @@ export function TraderPanel(p: PanelProps) {
         <>
           <td><ModeSelect label={`Players may, new item ${name}`} value={edits[key]?.[1] ?? '1'} allowNone={false} disabled={busy} onChange={(v) => p.setEdit(key, ['mode', v])} />
             <div className="itemnote"><Pill tone="ok">New</Pill></div><Notes notes={notes.byKey.get(key)} /></td>
-          <td className="actcell"><button type="button" className="btn small" disabled={busy} aria-label={`Take out new item ${name}`} onClick={() => p.setEdit(key, null)}>Take out</button></td>
+          <td className="actcell"><button type="button" className="btn small" disabled={busy} aria-label={`Take out new item ${name}`} onClick={() => p.onTakeOutNew(key, name)}>Take out</button></td>
         </>
       );
     }

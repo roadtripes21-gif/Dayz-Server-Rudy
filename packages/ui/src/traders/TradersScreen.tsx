@@ -6,7 +6,7 @@ import type { MarketData, MarketItemRow, Proposal, StudioApi, TraderFile, Trader
 import { Shell } from '../shell/Shell';
 import { errorText, SentBanner, useLeaveProtection, useSender, type SendJob } from '../shell/unsent';
 import {
-  ABOVE_100_TEXT, bulkAdjust, categoryName, globalSellJob, isWorldZone, needsOfferCheck, offerFileKey, offerJob, offerKey, offerPlanFor,
+  ABOVE_100_TEXT, bulkAdjust, RADIUS_MAX, RADIUS_MIN, SELL_MAX, categoryName, globalSellJob, isWorldZone, needsOfferCheck, offerFileKey, offerJob, offerKey, offerPlanFor,
   parsePercentOfPrice, parseSellPercent, percentNote, placeTraders, positionJob, priceJob, todayLines, traderFileOf, zoneJob, zoneOf,
   type Job, type OfferCheckState, type OfferPlanUi,
 } from './model';
@@ -49,10 +49,13 @@ export function TradersScreen({ api }: { api: StudioApi }) {
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<View>({ kind: 'trader' });
   const [traderPath, setTraderPath] = useState<string | null>(null);
+  /** X-3: the zone the chosen trader was picked under (a trader file can stand in several zones); null = not in a zone. */
+  const [traderZonePath, setTraderZonePath] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [showAll, setShowAll] = useState<Set<string>>(new Set());
   const [percent, setPercent] = useState('100');
-  const [bulkDone, setBulkDone] = useState<{ trader: string; count: number } | null>(null);
+  /** The "new prices are in the boxes" note; shown only while the edits are exactly what the action left (X-10). */
+  const [bulkDone, setBulkDone] = useState<{ trader: string; count: number; at: Edits } | null>(null);
   /** "Preview" pressed for this trader: each item shows what the percentage would do; the boxes are filled only on request. */
   const [previewFor, setPreviewFor] = useState<string | null>(null);
   const [edits, setEdits] = useState<Edits>({});
@@ -67,7 +70,8 @@ export function TradersScreen({ api }: { api: StudioApi }) {
   const [sent, setSent] = useState<Proposal[] | null>(null);
   /** T4: the Add items flow is open (started from this trader's card); null when the main screen shows. */
   const [adding, setAdding] = useState<{ start: string | null } | null>(null);
-  const [added, setAdded] = useState<{ skipped: number; traders: number; pairs: number } | null>(null);
+  /** The "added as unsent changes" note; shown only while the edits are exactly what Add left (X-10). */
+  const [added, setAdded] = useState<{ skipped: number; traders: number; pairs: number; items: number; at: Edits } | null>(null);
   /** "Undo last": the edits as they were before each step. Typing in one box is one step until another box or button is used. */
   const history = useRef<{ edits: Edits; key: string | null }[]>([]);
   const [undoCount, setUndoCount] = useState(0);
@@ -106,9 +110,10 @@ export function TradersScreen({ api }: { api: StudioApi }) {
     h.push({ edits: editsNow.current, key });
     setUndoCount(h.length);
   }, []);
-  const setEdit = useCallback((key: string, texts: string[] | null) => {
+  /** `box` (X-4): which box of a several-box edit (zone x, y, z, radius) is typed in; each box is its own typing step for Undo. */
+  const setEdit = useCallback((key: string, texts: string[] | null, box?: number) => {
     if (busyRef.current) return; // nothing can be typed while a send runs
-    remember(key.startsWith('price|') || key.startsWith('zone|') || key.startsWith('pos|') || key === SELL ? key : null);
+    remember(key.startsWith('price|') || key.startsWith('zone|') || key.startsWith('pos|') || key === SELL ? `${key}#${box ?? 0}` : null);
     setEdits((cur) => {
       if (texts) return { ...cur, [key]: texts };
       const { [key]: _gone, ...rest } = cur;
@@ -124,13 +129,17 @@ export function TradersScreen({ api }: { api: StudioApi }) {
     if (busyRef.current) return;
     const last = history.current.pop();
     setUndoCount(history.current.length);
-    if (last) { setEdits(last.edits); setBulkDone(null); }
+    if (!last) return;
+    setEdits(last.edits);
+    // X-5: an earlier edits object can come back; a failed check remembered against it must not stop a fresh check (F-145)
+    setChecks((cur) => (Object.values(cur).some((c) => c.failed) ? Object.fromEntries(Object.entries(cur).filter(([, c]) => !c.failed)) : cur));
   }
   const onPrice = useCallback((className: string, text: string) => setEdit(priceKey(className), text === '' ? null : [text]), [setEdit]);
 
   const items = data?.market.items ?? [];
   const byPrice = useMemo(() => new Map(items.map((i, at) => [priceKey(i.className), { i, at }])), [items]);
   const marketItems = useMemo(() => new Map(items.map((i) => [i.className.toLowerCase(), i])), [items]);
+  const byLower = marketItems;
   const categories = useMemo(() => new Map((data?.market.categoryFiles ?? []).map((path) => [categoryName(path).toLowerCase(), { path, name: categoryName(path), items: items.filter((i) => i.file === path) }])), [data, items]);
 
   const offerPlans = useMemo(() => (data?.traders ?? []).filter((t) => t.ok).map((t) => ({ t, plan: offerPlanFor(t, edits) })).filter((x) => x.plan.changes.length), [data, edits]);
@@ -186,7 +195,7 @@ export function TradersScreen({ api }: { api: StudioApi }) {
         }),
       };
     });
-    history.current = []; setUndoCount(0); setBulkDone(null); // what was sent cannot be undone here: reject it in Proposals
+    history.current = []; setUndoCount(0); setBulkDone(null); setAdded(null); // what was sent cannot be undone here: reject it in Proposals
     await sendJobs(list, {
       start: () => { setError(null); setSent(null); },
       error: setError,
@@ -208,8 +217,26 @@ export function TradersScreen({ api }: { api: StudioApi }) {
   }, [data, tradingZones, placement]);
   const firstPlaced = tradingZones.flatMap((z) => placement.byZone.get(z.path) ?? [])[0];
   const trader = data?.traders.find((t) => t.path === traderPath) ?? data?.traders.find((t) => t.path === firstPlaced) ?? data?.traders[0] ?? null;
-  const traderZone = trader ? tradingZones.find((z) => placement.byZone.get(z.path)?.includes(trader.path)) ?? null : null;
-  const itemCount = (t: TraderFile) => t.categories.reduce((n, c) => n + (categories.get(c.name.toLowerCase())?.items.length ?? 0), 0) + t.items.length;
+  const zonesOf = (path: string) => tradingZones.filter((z) => placement.byZone.get(z.path)?.includes(path));
+  const traderZone = trader ? zonesOf(trader.path).find((z) => z.path === traderZonePath) ?? zonesOf(trader.path)[0] ?? null : null;
+  const pickTrader = (path: string, zone: string | null) => { setTraderPath(path); setTraderZonePath(zone); setView({ kind: 'trader' }); };
+  /**
+   * What a trader file offers once its unsent edits are applied (lower-case class names): every Market entry of each category it lists,
+   * in every Market file of that name (X-2: a class name can be in two files), its own single items, minus removals, plus unsent adds.
+   */
+  const offeredBy = useCallback((t: TraderFile, e: Edits): Set<string> => {
+    const out = new Set<string>();
+    for (const c of t.categories) if (e[offerKey(t.path, 'cat', c.name)]?.[0] !== 'remove') for (const i of categories.get(c.name.toLowerCase())?.items ?? []) out.add(i.className.toLowerCase());
+    for (const s of t.items) if (e[offerKey(t.path, 'item', s.name)]?.[0] !== 'remove') out.add(s.name.toLowerCase());
+    const prefix = `offer|${t.path}|add-item|`;
+    for (const k of Object.keys(e)) if (k.startsWith(prefix)) out.add(k.slice(prefix.length).toLowerCase());
+    return out;
+  }, [categories]);
+  const offeredNow = useMemo(() => new Map((data?.traders ?? []).map((t) => [t.path, offeredBy(t, edits)])), [data, edits, offeredBy]);
+  /** T4: does a trader already offer an item, counting its unsent edits (X-2, X-7)? */
+  const offers = useCallback((t: TraderFile, className: string) => (offeredNow.get(t.path) ?? offeredBy(t, edits)).has(className.toLowerCase()), [offeredNow, offeredBy, edits]);
+  /** How many different items a trader offers, counting its unsent edits (X-7). */
+  const itemCount = (t: TraderFile) => (offeredNow.get(t.path) ?? offeredBy(t, edits)).size;
   const unknownLines = useMemo(() => (data?.maps ?? []).flatMap((m) => m.entries.filter((e) => !data!.traders.some((t) => t.file.toLowerCase() === traderFileOf(e.name)?.toLowerCase())).map((e) => ({ map: m.path, e }))), [data]);
 
   // ---- the percentage tool: the items this trader offers (its categories and single items with a Market entry)
@@ -230,11 +257,12 @@ export function TradersScreen({ api }: { api: StudioApi }) {
   const preview = useMemo(() => {
     if (!previewOn || !bulk) return null;
     const m = new Map<string, string>();
-    for (const c of bulk.changes) m.set(c.className, `At ${pct}%: ${c.min} to ${c.max}, base ${c.base}, new ${c.to}`);
-    for (const c of bulk.cannot) m.set(c.className, `At ${pct}%: not changed. ${c.reason}`);
-    for (const n of bulk.unchanged) m.set(n, `At ${pct}%: stays the same`);
+    const typed = (n: string) => edits[priceKey(n)]?.[0];
+    for (const c of bulk.changes) m.set(c.className, `At ${pct}%: ${c.min} to ${c.max}, base ${c.base}, new ${c.to}${typed(c.className) !== undefined && typed(c.className) !== String(c.to) ? `; replaces the price you typed (${typed(c.className)})` : ''}`);
+    for (const c of bulk.cannot) m.set(c.className, `At ${pct}%: not changed. ${c.reason}${typed(c.className) !== undefined ? `; the price you typed (${typed(c.className)}) is kept` : ''}`);
+    for (const n of bulk.unchanged) m.set(n, `At ${pct}%: stays the same${typed(n) !== undefined ? `; the price you typed (${typed(n)}) is kept` : ''}`);
     return m;
-  }, [previewOn, bulk, pct]);
+  }, [previewOn, bulk, pct, edits]);
   function showPreview() {
     if (!trader || !bulk) return;
     setPreviewFor(trader.path);
@@ -242,20 +270,18 @@ export function TradersScreen({ api }: { api: StudioApi }) {
   }
   function applyBulk() {
     if (busyRef.current || !bulk || !trader) return;
-    setEditMany((cur) => {
-      const next = { ...cur };
-      for (const n of bulk.unchanged) delete next[priceKey(n)];
-      for (const c of bulk.changes) next[priceKey(c.className)] = [String(c.to)];
-      return next;
-    });
-    setBulkDone({ trader: trader.path, count: bulk.changes.length });
+    // X-6: only the prices the preview says will change are put in; a price typed for an item that stays the same is left as it is
+    const next = { ...edits };
+    for (const c of bulk.changes) next[priceKey(c.className)] = [String(c.to)];
+    setEditMany(() => next);
+    setBulkDone({ trader: trader.path, count: bulk.changes.length, at: next });
   }
 
   const boxes = (key: string, start: string[], labels: string[], disabled: boolean) => {
     const texts = edits[key] ?? start;
     return labels.map((label, i) => (
       <input key={label} className="num wide-num" inputMode="decimal" aria-label={label} disabled={disabled || busy} value={texts[i] ?? ''}
-        onChange={(ev) => setEdit(key, texts.map((t, j) => (j === i ? ev.target.value : t)))} />
+        onChange={(ev) => setEdit(key, texts.map((t, j) => (j === i ? ev.target.value : t)), i)} />
     ));
   };
   const badNumber = (key: string, text: string) => (jobs.some((j) => j.key === key && !j.job.valid) ? <div className="itemnote badtext">{text}</div> : null);
@@ -310,7 +336,7 @@ export function TradersScreen({ api }: { api: StudioApi }) {
           <div><div className="lab">Sell price</div><div className="mono big">{z.sellPercent === -1 ? 'global' : `${z.sellPercent ?? '?'}%`}</div></div>
         </div>
         <InProposals ids={open[zoneKey(z.path)]} />
-        {badNumber(zoneKey(z.path), 'Use plain numbers in all four boxes. The radius cannot be below 0.')}
+        {badNumber(zoneKey(z.path), `Use plain numbers in all four boxes. The radius must be from ${RADIUS_MIN} to ${RADIUS_MAX} metres.`)}
         <div className="sub">The zone's buy and sell percentages are shown, not changed, in this version.</div>
       </div>
       {mapNotes()}
@@ -331,7 +357,7 @@ export function TradersScreen({ api }: { api: StudioApi }) {
         )}
         {aboveCost ? <div className="itemnote warntext">{ABOVE_100_TEXT}</div> : null}
         <InProposals ids={open[SELL]} />
-        {badNumber(SELL, 'Use a plain number from 0 up.')}
+        {badNumber(SELL, `Use a plain number from 0 to ${SELL_MAX}.`)}
         <div className="sub">Sell price: the item's own value if it is not -1, then the zone's if it is not -1, then this global percentage. Buy price: the zone only.</div>
         <button type="button" className="btn" onClick={() => setView({ kind: 'trader' })}>Back to the trader</button>
       </div>
@@ -378,7 +404,7 @@ export function TradersScreen({ api }: { api: StudioApi }) {
         {pctNote ? <div className={`itemnote ${pctNote.refused ? 'badtext' : 'warntext'}`}>{pctNote.text}</div> : null}
         <div className="itemnote">For every item this trader offers. 100 leaves prices as they are. The base is the middle of Min and Max, rounded up (the price itself when they are equal); the new price is that percentage of the base, rounded up, and sets both Min and Max. Preview shows the result under each item; nothing goes in the boxes until you ask.</div>
         {previewOn && bulk ? <div className="itemnote" data-testid="bulk-summary">At {pct}%: {bulk.changes.length} price{bulk.changes.length === 1 ? '' : 's'} would change, {bulk.unchanged.length} stay{bulk.unchanged.length === 1 ? 's' : ''} the same, {bulk.cannot.length} cannot change.</div> : null}
-        {bulkDone && trader && bulkDone.trader === trader.path ? <div className="itemnote" data-testid="bulk-done">{bulkDone.count} new price{bulkDone.count === 1 ? ' is' : 's are'} in the boxes. Nothing is sent yet; "Undo last" takes {bulkDone.count === 1 ? 'it' : 'them'} out.</div> : null}
+        {bulkDone && trader && bulkDone.trader === trader.path && bulkDone.at === edits ? <div className="itemnote" data-testid="bulk-done">{bulkDone.count} new price{bulkDone.count === 1 ? ' is' : 's are'} in the boxes. Nothing is sent yet; "Undo last" takes {bulkDone.count === 1 ? 'it' : 'them'} out.</div> : null}
         {bulk?.cannot.length ? (
           <details className="cannot" data-testid="bulk-cannot">
             <summary>{bulk.cannot.length} item{bulk.cannot.length === 1 ? '' : 's'} this cannot change</summary>
@@ -389,30 +415,30 @@ export function TradersScreen({ api }: { api: StudioApi }) {
     </div>
   );
 
-  /** T4: does a trader already offer an item: its own single items, one of its categories, or an unsent add? */
-  const offers = useCallback((t: TraderFile, className: string) => {
-    const c = className.toLowerCase();
-    if (t.items.some((i) => i.name.toLowerCase() === c)) return true;
-    if (edits[offerKey(t.path, 'add-item', className)] || Object.keys(edits).some((k) => k.toLowerCase() === offerKey(t.path, 'add-item', className).toLowerCase())) return true;
-    const item = marketItems.get(c);
-    if (!item) return false;
-    const cat = categoryName(item.file).toLowerCase();
-    return t.categories.some((x) => !x.locked && x.name.toLowerCase() === cat);
-  }, [edits, marketItems]);
+  function takeOutNew(key: string, className: string) {
+    if (busyRef.current) return;
+    const next = { ...edits };
+    delete next[key];
+    // X-1: a price typed for the new item goes with it when no trader would still offer the item, so no hidden price is left to send
+    const pk = priceKey(byLower.get(className.toLowerCase())?.className ?? className);
+    if (next[pk] && !(data?.traders ?? []).some((t) => offeredBy(t, next).has(className.toLowerCase()))) delete next[pk];
+    setEditMany(() => next);
+  }
   function addItems(chosen: TraderFile[], names: string[], mode: number) {
     if (busyRef.current) return;
     let pairs = 0;
     const next = { ...edits };
     const changed: TraderFile[] = [];
+    const items = new Set<string>();
     for (const t of chosen) {
       let any = false;
-      for (const n of names) if (!offers(t, n)) { next[offerKey(t.path, 'add-item', n)] = ['mode', String(mode)]; pairs++; any = true; }
+      for (const n of names) if (!offers(t, n)) { next[offerKey(t.path, 'add-item', n)] = ['mode', String(mode)]; pairs++; any = true; items.add(n.toLowerCase()); }
       if (any) changed.push(t);
     }
     if (pairs === 0) return;
     setEditMany(() => next);
     setAdding(null);
-    setAdded({ skipped: names.length * chosen.length - pairs, traders: changed.length, pairs });
+    setAdded({ skipped: names.length * chosen.length - pairs, traders: changed.length, pairs, items: items.size, at: next });
     // show the trader the flow started from if it changed, otherwise the first chosen trader that changed, with its single items open
     setTraderPath((changed.find((t) => t.path === adding?.start) ?? changed[0]!).path); setView({ kind: 'trader' }); setExpanded((cur) => new Set(cur).add(SINGLES));
   }
@@ -423,7 +449,7 @@ export function TradersScreen({ api }: { api: StudioApi }) {
     return (
       <TraderPanel trader={trader} zone={traderZone ? { name: zoneLabel(traderZone), sellPercent: traderZone.sellPercent } : null}
         positions={placement.positions.get(trader.path)?.length ?? 0} onPositions={() => setView({ kind: 'positions', trader: trader.path })}
-        globalSell={data!.market.globalSellPercent} categories={categories} marketItems={marketItems} edits={edits} setEdit={setEdit} onPrice={onPrice}
+        globalSell={globalNow} globalUnsent={globalNow !== data!.market.globalSellPercent} onTakeOutNew={takeOutNew} categories={categories} marketItems={marketItems} edits={edits} setEdit={setEdit} onPrice={onPrice}
         busy={busy} open={open} blocking={blocking[trader.path]} plan={plan} check={checks[trader.path]}
         onRetry={() => askCheck(trader.path, plan, edits)}
         expanded={expanded} toggle={(k) => setExpanded((cur) => { const next = new Set(cur); if (!next.delete(k)) next.add(k); return next; })}
@@ -445,12 +471,12 @@ export function TradersScreen({ api }: { api: StudioApi }) {
     );
   };
 
-  const traderButton = (path: string) => {
+  const traderButton = (zone: string | null) => (path: string) => {
     const t = data!.traders.find((x) => x.path === path);
     if (!t) return null;
-    const on = view.kind === 'trader' && trader === t;
+    const on = view.kind === 'trader' && trader === t && (traderZone?.path ?? null) === zone;
     return (
-      <button key={`${path}`} type="button" className={`place-trader${on ? ' sel' : ''}`} aria-pressed={on} onClick={() => { setTraderPath(t.path); setView({ kind: 'trader' }); }}>
+      <button key={`${path}`} type="button" className={`place-trader${on ? ' sel' : ''}`} aria-pressed={on} onClick={() => pickTrader(t.path, zone)}>
         <span>{t.file}</span><span className="cnt">{t.ok ? itemCount(t) : 'read-only'}</span>
       </button>
     );
@@ -463,6 +489,9 @@ export function TradersScreen({ api }: { api: StudioApi }) {
       : <div key={id} className="card tile" data-testid={`tile-${id}`}>{inner}</div>;
   };
 
+  // X-12: "Players get back" uses the owner's unsent global sell-back when it is a value that can be sent
+  const sellJob = data ? globalSellJob(data.market.globalSellPercent, edits[SELL]?.[0]) : null;
+  const globalNow = sellJob?.valid ? (sellJob.request.value as number) : data?.market.globalSellPercent ?? null;
   const zoneView = view.kind === 'zone' ? tradingZones.find((z) => z.path === view.path) ?? null : null;
   const g = data?.market.globalSellPercent;
 
@@ -476,7 +505,7 @@ export function TradersScreen({ api }: { api: StudioApi }) {
               categories={[...categories.values()]} marketItems={items} offers={offers} itemCount={itemCount} start={adding.start} busy={busy} onAdd={addItems} />
           ) : (
             <>
-              {added ? <div role="status" className="note" data-testid="added-note">{added.pairs} item{added.pairs === 1 ? '' : 's'} added to {added.traders} trader{added.traders === 1 ? '' : 's'} as unsent changes{added.skipped ? `; ${added.skipped} already offered, skipped` : ''}. Set their prices below if you want, then send them to Proposals. Nothing is written until you approve them.</div> : null}
+              {added && added.at === edits ? <div role="status" className="note" data-testid="added-note">{added.items} item{added.items === 1 ? '' : 's'} added to {added.traders} trader{added.traders === 1 ? '' : 's'} as unsent changes ({added.pairs} addition{added.pairs === 1 ? '' : 's'}){added.skipped ? `; ${added.skipped} already offered, skipped` : ''}. Set their prices below if you want, then send them to Proposals. Nothing is written until you approve them.</div> : null}
               <div className="tiles">
                 {tile('zones', 'Zones', tradingZones.length, world ? 'the World zone is a note, not counted' : 'trading zones')}
                 {tile('traders', 'Traders', data.traders.length, data.maps.length ? `${data.traders.length - placement.unplaced.length} placed by traders.map` : 'trader files; no traders.map yet')}
@@ -493,7 +522,7 @@ export function TradersScreen({ api }: { api: StudioApi }) {
                         <button type="button" className={`place-zone-name${zoneView === z ? ' sel' : ''}`} aria-pressed={zoneView === z} aria-label={`Zone settings, ${zoneLabel(z)}`} onClick={() => setView({ kind: 'zone', path: z.path })}>{zoneLabel(z)}</button>
                         <button type="button" className="chp static" disabled title={LATER} aria-label={`Add a trader to ${zoneLabel(z)} (${LATER.toLowerCase()})`}>+ trader</button>
                       </div>
-                      {(placement.byZone.get(z.path) ?? []).map(traderButton)}
+                      {(placement.byZone.get(z.path) ?? []).map(traderButton(z.path))}
                       {(placement.byZone.get(z.path) ?? []).length ? null : <div className="sub place-none">No traders yet</div>}
                     </div>
                   ))}
@@ -503,7 +532,7 @@ export function TradersScreen({ api }: { api: StudioApi }) {
                   {placement.unplaced.length ? (
                     <div className="place-zone" role="group" aria-label="Not in a zone">
                       <div className="lab">Not in a zone</div>
-                      {placement.unplaced.map(traderButton)}
+                      {placement.unplaced.map(traderButton(null))}
                     </div>
                   ) : null}
                   {data.maps.length && (unknownLines.length || allLines.some(({ e }) => !e.locked && !zoneOf(e.position, tradingZones))) ? (
