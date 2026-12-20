@@ -28,6 +28,10 @@ Codex reviewed head 498505e (no blockers). This round answers findings X-1 to X-
   r1.browser.test.ts "Fix now shows the result" failed once on a timing check.
   That file was not changed in this round. Run alone 3 times, it passed 4/4 each time.
 - records.mjs ok; no-third-party.mjs ok.
+- CI on 00a6b61 (Ubuntu): send-lock.test.tsx failed once at line 190. The banner was drawn
+  just before the leave prompt was removed (an effect that runs right after). The test now
+  waits for the prompt to go. This is a test-only change and the app is unchanged.
+  Run 3 times locally: 18/18 passed each time.
 
 ## Commits (short hash and message)
 
