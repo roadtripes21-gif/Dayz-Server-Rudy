@@ -8,6 +8,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { startService, type RunningService } from '../src/index';
 import { makeRepo, type TestRepo } from './helpers';
 import { rollBack } from './api-helpers';
@@ -17,6 +18,8 @@ const T = `${BUNDLE}/traders`;
 const M = `${BUNDLE}/Market`;
 const BOM = '\uFEFF';
 const sha = (b: Uint8Array | string) => createHash('sha256').update(b).digest('hex');
+/** X-2 (Codex, block 1): the raw bytes Git holds for a file at a ref (never converted, never decoded). */
+const blob = (repo: TestRepo, ref: string, path: string) => new Uint8Array(execFileSync('git', ['cat-file', 'blob', `${ref}:${path}`], { cwd: repo.root, env: repo.env }));
 const text = (b: Uint8Array) => new TextDecoder('utf-8', { ignoreBOM: true }).decode(b);
 
 /** SYNTHETIC market category file. */
@@ -84,8 +87,9 @@ describe('T14 (1): Git line-ending settings never change trader bytes (GR-099)',
         expect(applied.status).toBe(201);
         const out = rig.repo.read(path);
         expect(text(out)).toBe(expected(eol));
-        // the blob in the after commit is the same bytes (no conversion on the way into Git)
-        expect(Number(rig.repo.git('cat-file', '-s', `studio/B-0001-after:${path}`).trim())).toBe(out.length);
+        // the blobs in the before and after snapshots are exactly the bytes on disk (no conversion on the way into Git)
+        expect(sha(blob(rig.repo, 'studio/B-0001-after', path))).toBe(sha(out));
+        expect(sha(blob(rig.repo, 'studio/B-0001-before', path))).toBe(sha(before));
         expect(rig.repo.git('status', '--porcelain', '--', 'server-copy').trim()).toBe('');
         const back = await rollBack(rig.post, applied.body.tags.before);
         expect(back.status).toBe(201);
@@ -124,6 +128,7 @@ describe('T14 (2): a trader file that starts with a UTF-8 BOM', () => {
       const out = rig.repo.read(path);
       expect(Array.from(out.slice(0, 3))).toEqual([0xef, 0xbb, 0xbf]);
       expect(text(out)).toBe(expected(eol, BOM));
+      expect(sha(blob(rig.repo, 'studio/B-0001-after', path))).toBe(sha(out)); // X-2: Git holds the same bytes, BOM included
       const back = await rollBack(rig.post, applied.body.tags.before);
       expect(back.status).toBe(201);
       expect(sha(rig.repo.read(path))).toBe(sha(before));
@@ -189,5 +194,33 @@ describe('T1 on today\'s main: the carried-over routes refuse bad requests plain
       expect(r.status, file).toBeLessThan(500);
     }
     expect(rig.repo.git('status', '--porcelain').trim()).toBe('');
+  });
+});
+
+describe('X-3 (Codex, block 1): warnings that depend on the Market are shown as they are now, not as they were when the proposal was made', () => {
+  const pricey = (lo: number, hi: number) => `{\n    "m_Version": 12,\n    "DisplayName": "#STR_Fishing",\n    "InitStockPercent": 75.0,\n    "Items": [\n        {\n            "ClassName": "worm",\n            "MaxPriceThreshold": ${hi},\n            "MinPriceThreshold": ${lo},\n            "SellPricePercent": -1.0,\n            "Variants": []\n        }\n    ]\n}`;
+  const boatsOnly = () => ({ [`${M}/Fishing.json`]: pricey(10, 10), [`${T}/Boats.json`]: trader([], []) });
+  const warningsOf = async (rig: Awaited<ReturnType<typeof boot>>, id: string) => {
+    const one = (await rig.get(`/api/proposals/${id}`)).body;
+    const inList = (await rig.get('/api/proposals')).body.proposals.find((p: any) => p.id === id);
+    expect(inList.preview.warnings).toEqual(one.preview.warnings);
+    return { status: one.status as string, warnings: one.preview.warnings as string[] };
+  };
+  it('a price change that makes Min and Max differ adds the warning; putting them equal again removes it; the proposal stays usable', async () => {
+    const rig = await boot(boatsOnly());
+    const made = await rig.post('/api/proposals', offer('Boats', [{ op: 'add-item', name: 'worm', mode: 1 }]));
+    expect(made.status).toBe(201);
+    expect(made.body.preview.warnings.join(' ')).not.toMatch(/differ/);
+    rig.repo.write(`${M}/Fishing.json`, pricey(10, 90)); rig.repo.git('commit', '-qam', 'price');
+    let w = await warningsOf(rig, made.body.id);
+    expect(w.status).toBe('pending'); // the trader edit is byte-identical, so it is not stale
+    expect(w.warnings.join(' ')).toMatch(/Min price 10 and Max price 90 differ/);
+    rig.repo.write(`${M}/Fishing.json`, pricey(10, 10)); rig.repo.git('commit', '-qam', 'price back');
+    w = await warningsOf(rig, made.body.id);
+    expect(w.warnings.join(' ')).not.toMatch(/differ/);
+    // approving shows the same current warnings
+    const ap = await rig.post(`/api/proposals/${made.body.id}/approve`, {});
+    expect(ap.status).toBe(200);
+    expect(ap.body.preview.warnings.join(' ')).not.toMatch(/differ/);
   });
 });

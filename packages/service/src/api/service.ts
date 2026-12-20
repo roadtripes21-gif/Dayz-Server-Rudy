@@ -87,19 +87,23 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
   // The answer of the last re-plan for each trader-offer proposal. A plan depends only on the trader file's bytes (already shown to be the
   // proposal's own by the hash check above) and on the Market, and `ws.marketIndex()` hands out the same object for as long as no Market
   // file has changed, so the same index means the same answer. Keyed by the proposal and its last update time.
-  const replans = new Map<string, { index: MarketIndex; same: boolean }>();
-  async function offerStillPlansTheSame(p: StoredProposal, rd: Reads): Promise<boolean> {
+  // X-3 (Codex, block 1): the re-plan's warnings are kept too, so the proposal shows the warnings as they are NOW (a Market price change can add
+  // or remove one, for example "Min and Max differ", without changing the trader edit). `null` when the re-plan failed.
+  const replans = new Map<string, { index: MarketIndex; same: boolean; warnings: string[] | null }>();
+  async function offerStillPlansTheSame(p: StoredProposal, rd: Reads): Promise<boolean> { return (await replanOffer(p, rd)).same; }
+  async function replanOffer(p: StoredProposal, rd: Reads): Promise<{ same: boolean; warnings: string[] | null }> {
     try {
       const index = await rd.market();
       const memoKey = `${p.id}|${p.updatedAt}`;
       const known = replans.get(memoKey);
-      if (known && known.index === index) return known.same;
+      if (known && known.index === index) return known;
       const { plan } = await planOffer(ws, p.request as Record<string, unknown>, index);
       const stored = (p.payload as Built).files[0]?.edits ?? [];
       const same = plan.ok && plan.edits.length === stored.length && plan.edits.every((e, i) => e.start === stored[i]!.start && e.end === stored[i]!.end && dec.decode(e.replacement) === stored[i]!.text);
-      replans.set(memoKey, { index, same });
-      return same;
-    } catch { return false; }
+      const r = { index, same, warnings: plan.ok ? plan.warnings : null };
+      replans.set(memoKey, r);
+      return r;
+    } catch { return { same: false, warnings: null }; }
   }
   type Row = { p: StoredProposal; status: string };
   /**
@@ -125,7 +129,13 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     const b = p.payload as Built;
     const status = await currentStatus(p, rd);
     const conflictsWith = conflictsOf(p, all ?? []);
-    return { id: p.id, kind: p.kind, status, summary: b.summary, request: p.request, preview: b.preview, requiresConfirmation: p.requiresConfirmation,
+    // X-3: an open trader-offer proposal shows the warnings of its current re-plan (the same Market read as its status), not the stored ones
+    let preview = b.preview;
+    if (p.kind === 'trader-offer' && (status === 'pending' || status === 'approved')) {
+      const { warnings } = await replanOffer(p, rd);
+      if (warnings) preview = { ...b.preview, warnings };
+    }
+    return { id: p.id, kind: p.kind, status, summary: b.summary, request: p.request, preview, requiresConfirmation: p.requiresConfirmation,
       confirmed: p.confirmed, batch: p.batch, conflictsWith: status === 'pending' || status === 'approved' ? conflictsWith : [], createdAt: p.createdAt, updatedAt: p.updatedAt };
   }
   async function statusesOfAll(rd: Reads): Promise<Row[]> { return Promise.all(store.list().map(async (p) => ({ p, status: await currentStatus(p, rd) }))); }
