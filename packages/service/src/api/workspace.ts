@@ -148,17 +148,20 @@ export class Workspace {
     return Promise.all(paths.map(async (path) => ({ path, doc: parseTrader(await this.read(path)) })));
   }
   /** Names found in any types file (lower case), and the names that appear twice in one of them (never edited). */
-  async allTypesNames(): Promise<{ names: Set<string>; duplicates: string[] }> {
+  /** Every types entry name (lower case), the names listed twice, and (T3) the first types file, in listing order, that lists each name. */
+  async allTypesNames(): Promise<{ names: Set<string>; duplicates: string[]; fileOf: Map<string, string> }> {
     const names = new Set<string>();
     const duplicates = new Set<string>();
+    const fileOf = new Map<string, string>();
     for (const p of (await this.list()).filter((f) => classify(f) === 'types')) {
       const d = parseTypes(await this.read(p));
       if (!d.ok) continue;
       for (const e of d.entries) {
         names.add(e.name.toLowerCase());
+        if (!fileOf.has(e.name.toLowerCase())) fileOf.set(e.name.toLowerCase(), p);
         if (e.locked === 'duplicate-name') duplicates.add(e.name);
       }
     }
-    return { names, duplicates: [...duplicates].sort() };
+    return { names, duplicates: [...duplicates].sort(), fileOf };
   }
 }

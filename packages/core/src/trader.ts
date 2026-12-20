@@ -29,13 +29,17 @@ export interface TraderDoc {
   displayName: string | null;
   categories: TraderEntry[];
   items: TraderEntry[];
+  /** T3, read only: what the file asks of players. A field that is missing or of an unexpected kind is null, never guessed. */
+  today: TraderToday;
 }
+export interface TraderToday { currencies: string[] | null; minReputation: number | null; maxReputation: number | null; faction: string | null; questId: number | null }
+const NO_TODAY = (): TraderToday => ({ currencies: null, minReputation: null, maxReputation: null, faction: null, questId: null });
 
 const locked = (raw: string, name: string, span: Span, reason: string): TraderEntry => ({ raw, name, mode: null, span, locked: 'bad-entry', reason });
 
 export function parseTrader(buf: Uint8Array): TraderDoc {
   const r = parseVersioned(buf, TRADER_VERSION, 'Trader');
-  const doc: TraderDoc = { ok: false, issues: r.issues, profile: r.profile, displayName: null, categories: [], items: [] };
+  const doc: TraderDoc = { ok: false, issues: r.issues, profile: r.profile, displayName: null, categories: [], items: [], today: NO_TODAY() };
   if (!r.ok || !r.root) return doc;
   const odd = (message: string): TraderDoc => {
     doc.issues.push({ code: 'unsupported-schema', message: `Trader: ${message}` });
@@ -63,6 +67,21 @@ export function parseTrader(buf: Uint8Array): TraderDoc {
     if (!m.key || m.value.kind !== 'number' || !/^[0-3]$/.test(value)) return locked(m.key, m.key, span, `The value ${value} is not 0, 1, 2 or 3.`);
     return { raw: m.key, name: m.key, mode: Number(value), span };
   });
+  const whole = (key: string): number | null => {
+    const v = member(r.root!, key)?.value;
+    if (v?.kind !== 'number') return null;
+    const t = dec(buf, v.start, v.end);
+    return /^-?\d+$/.test(t) && Number.isSafeInteger(Number(t)) ? Number(t) : null;
+  };
+  const text = (key: string): string | null => {
+    const v = member(r.root!, key)?.value;
+    return v?.kind === 'string' ? (JSON.parse(dec(buf, v.start, v.end)) as string) : null;
+  };
+  const cur = member(r.root, 'Currencies')?.value;
+  doc.today = {
+    currencies: cur?.kind === 'array' && cur.items!.every((n) => n.kind === 'string') ? cur.items!.map((n) => JSON.parse(dec(buf, n.start, n.end)) as string) : null,
+    minReputation: whole('MinRequiredReputation'), maxReputation: whole('MaxRequiredReputation'), faction: text('RequiredFaction'), questId: whole('RequiredCompletedQuestID'),
+  };
   doc.ok = true;
   return doc;
 }
