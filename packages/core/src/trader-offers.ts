@@ -282,13 +282,8 @@ export function planTraderOffers(buf: Uint8Array, changes: TraderChange[], marke
     categories: finalCats.map((s) => (s.orig !== null && s.mode === s.origMode ? s.raw : `${s.name}${suffix(s)}`)),
     items: finalItems.map((s): [string, number | null] => [s.name, s.mode]),
   };
+  // X-14 (Codex, block 1): built once, in the order the changes were asked for
   const planned: PlannedChange[] = [];
-  for (const s of slots) {
-    if (s.orig === null) { if (s.alive) planned.push({ action: 'add', kind: s.kind, name: s.name, before: null, after: s.mode }); }
-    else if (!s.alive) planned.push({ action: 'remove', kind: s.kind, name: s.name, before: s.origMode, after: null });
-    else if (s.mode !== s.origMode) planned.push({ action: 'set', kind: s.kind, name: s.name, before: s.origMode, after: s.mode });
-  }
-  planned.length = 0;
   for (const s of [...slots].sort((a, b) => a.at - b.at)) {
     if (s.orig === null) { if (s.alive) planned.push({ action: 'add', kind: s.kind, name: s.name, before: null, after: s.mode }); }
     else if (!s.alive) planned.push({ action: 'remove', kind: s.kind, name: s.name, before: s.origMode, after: null });
