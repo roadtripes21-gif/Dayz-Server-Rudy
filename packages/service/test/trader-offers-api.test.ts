@@ -164,17 +164,33 @@ describe('conflicts, stale previews, refusals', () => {
   });
 
   it('if two proposals for one trader file ever exist (a store edited by hand), they conflict in the list, approve and apply', async () => {
+    // X-1 (Codex, block 1): two DIFFERENT changes to one trader file share no field key, so only the whole-trader-file key can make them
+    // conflict. The second is planned as its own proposal on a free copy of the store, then put into this store by hand.
     const rig = await boot(synthetic());
     const a = await rig.post('/api/proposals', offer('Fishing', [{ op: 'remove-item', name: 'carp' }]));
+    expect(a.status).toBe(201);
+    await rig.post(`/api/proposals/${a.body.id}/reject`, {});
+    const b = await rig.post('/api/proposals', offer('Fishing', [{ op: 'set-category-mode', name: 'Cars', mode: 1 }]));
+    expect(b.status).toBe(201);
     const db = new DatabaseSync(rig.db);
     try {
-      db.exec(`INSERT INTO proposals (id, kind, status, request, payload, requires_confirmation, confirmed, batch, created_at, updated_at)
-        SELECT 'P-0099', kind, 'pending', request, payload, 0, 0, NULL, created_at, updated_at FROM proposals WHERE id = '${a.body.id}'`);
+      db.exec(`UPDATE proposals SET status = 'pending' WHERE id = '${a.body.id}'`); // both open now: a state the screen cannot make
+      const keys = db.prepare('SELECT id, payload FROM proposals').all() as { id: string; payload: string }[];
+      const fields = keys.map((k) => (JSON.parse(k.payload).files[0].entries as { field: string }[]).map((e) => e.field));
+      expect(fields[0]!.some((f) => fields[1]!.includes(f))).toBe(false); // no shared field: only the whole-file key joins them
     } finally { db.close(); }
     const list = (await rig.get('/api/proposals')).body.proposals;
-    expect(list.find((p: any) => p.id === a.body.id).conflictsWith).toEqual(['P-0099']);
-    expect((await rig.post(`/api/proposals/${a.body.id}/approve`, {})).status).toBe(409);
-    expect((await rig.post('/api/batches', { proposalIds: [a.body.id, 'P-0099'] })).status).toBe(409);
+    expect(list.find((p: any) => p.id === a.body.id).conflictsWith).toEqual([b.body.id]);
+    expect(list.find((p: any) => p.id === b.body.id).conflictsWith).toEqual([a.body.id]);
+    const ap = await rig.post(`/api/proposals/${a.body.id}/approve`, {});
+    expect(ap.status).toBe(409);
+    expect(ap.body.error.code).toBe('conflict');
+    // both approved (by hand again): apply must refuse them as a conflict, not for another reason
+    const db2 = new DatabaseSync(rig.db);
+    try { db2.exec(`UPDATE proposals SET status = 'approved' WHERE id IN ('${a.body.id}', '${b.body.id}')`); } finally { db2.close(); }
+    const r = await rig.post('/api/batches', { proposalIds: [a.body.id, b.body.id] });
+    expect(r.status).toBe(409);
+    expect(r.body.error.code).toBe('conflict');
     expect(rig.repo.git('tag', '--list', 'studio/*').trim()).toBe('');
   });
 
