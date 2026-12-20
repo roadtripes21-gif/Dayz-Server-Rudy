@@ -38,11 +38,18 @@ describe.skipIf(!existsSync(join(dist, 'index.html')) || !haveReal)('Economy fil
   const summary = () => page.getByTestId('filter-summary');
   const count = async () => Number(/Showing (\d+) of/.exec((await summary().textContent()) ?? '')![1]);
   const loaded = async () => { await page.getByText(/^Showing \d+ of \d+ items/).waitFor(); await page.waitForTimeout(150); };
+  /** X-6 (Codex, block 1): every case sets up its own state (nothing remembered, or the choice it needs), so each one runs on its own. */
+  const fresh = async (remembered?: Record<string, unknown>) => {
+    await page.goto(`http://127.0.0.1:${svc.port}/#/economy`);
+    await page.evaluate((m: unknown) => { localStorage.clear(); if (m) localStorage.setItem('studio.economy.filters.v1', JSON.stringify(m)); }, remembered ?? null);
+    await page.reload();
+    await loaded();
+  };
+  const tier3Remembered = (open: boolean) => ({ files: { [REAL.types]: { open, group: 'all', tier: 'Tier3', usage: 'All' } } });
   const fits = () => page.evaluate(() => ({ w: document.documentElement.scrollWidth, h: document.documentElement.scrollHeight }));
 
   it('starts folded: the bar shows Group All, Tier All, Usage All and the count line; Search is visible; the page fits 2560 x 1440', async () => {
-    await page.goto(`http://127.0.0.1:${svc.port}/#/economy`);
-    await loaded();
+    await fresh();
     expect(await toggle().textContent()).toBe('Show filters');
     expect(await toggle().getAttribute('aria-expanded')).toBe('false');
     expect(await page.getByRole('group', { name: 'Tier', exact: true }).count()).toBe(0);
@@ -53,6 +60,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')) || !haveReal)('Economy fil
     await page.screenshot({ path: join(shots, 't2-economy-folded.png') });
   });
   it('Show filters opens the rows; a Tier filter narrows the list; after a real reload the choice and the open rows come back', async () => {
+    await fresh();
     await toggle().click();
     expect(await toggle().textContent()).toBe('Hide filters');
     await page.screenshot({ path: join(shots, 't2-economy-open.png') });
@@ -68,6 +76,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')) || !haveReal)('Economy fil
     expect(await count()).toBe(tier3);
   });
   it('folded with a filter on: after a reload it opens by itself', async () => {
+    await fresh(tier3Remembered(true));
     await toggle().click();
     expect(await toggle().textContent()).toBe('Show filters');
     expect((await summary().textContent()) ?? '').toContain('TierTier3');
@@ -76,6 +85,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')) || !haveReal)('Economy fil
     expect(await toggle().textContent()).toBe('Hide filters');
   });
   it('each types file keeps its own choice', async () => {
+    await fresh(tier3Remembered(false));
     await page.getByLabel('Types file').selectOption(REAL.expansion);
     await page.waitForFunction(() => /Showing \d+ of \d+ items/.test(document.body.textContent ?? '') && !document.body.textContent!.includes('TierTier3'));
     await page.waitForTimeout(150);
@@ -83,8 +93,6 @@ describe.skipIf(!existsSync(join(dist, 'index.html')) || !haveReal)('Economy fil
     await page.getByLabel('Types file').selectOption(REAL.types);
     await page.waitForFunction(() => document.body.textContent!.includes('TierTier3'));
     expect(await toggle().textContent()).toBe('Hide filters');
-    // back to nothing on, for any later run on this page
-    await page.getByRole('group', { name: 'Tier', exact: true }).getByRole('button', { name: 'All', exact: true }).click();
     expect(problems).toEqual([]);
   });
 });

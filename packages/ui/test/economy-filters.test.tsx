@@ -2,7 +2,7 @@
 // Step T2 (DV-058, control-trace row 45): "Show filters / Hide filters" on Economy. Folded by default; remembers open or folded and the
 // Group, Tier and Usage choice per types file (also after a reload); opens by itself when a filter is on; names that are gone are dropped.
 import { describe, it, expect, afterEach, beforeEach } from 'vitest';
-import { render, screen, within, fireEvent, cleanup, act } from '@testing-library/react';
+import { render, screen, within, fireEvent, cleanup, act, waitFor } from '@testing-library/react';
 import './wait';
 import { EconomyScreen } from '../src/economy/EconomyScreen';
 import { fakeEcoApi, typesData, FILE } from './eco-fixtures';
@@ -125,5 +125,28 @@ describe('Economy: Show filters / Hide filters (DV-058)', () => {
     await reload();
     expect((screen.getByRole('searchbox', { name: 'Search items by name' }) as HTMLInputElement).value).toBe('');
     expect(localStorage.getItem(FILTER_MEMORY_KEY) ?? '').not.toContain('Rifle');
+  });
+});
+
+describe('X-7 (Codex, block 1): a restored filter, an unsent edit and a filter that would hide it, then Send', () => {
+  it('the edited row stays on screen with the note through fold and reopen, and Send sends exactly that edit for that file', async () => {
+    await show();
+    fireEvent.click(toggle());
+    fireEvent.click(chip('Group', /^food/));
+    const api = two();
+    await reload(api); // the food filter comes back
+    expect(chip('Group', /^food/).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.change(within(screen.getByTestId('item-Demo_Bread')).getByLabelText('Min for Demo_Bread'), { target: { value: '25' } });
+    fireEvent.click(chip('Group', /^weapons/));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search items by name' }), { target: { value: 'Rifle' } });
+    fireEvent.click(toggle()); // fold
+    fireEvent.click(toggle()); // reopen
+    expect(shown()).toContain('Demo_Bread');
+    expect(screen.getByTestId('kept-note').textContent).toBe('1 shown only because of unsent edits.');
+    const send = screen.getByRole('button', { name: 'Send 1 change to Proposals' }) as HTMLButtonElement;
+    expect(send.disabled).toBe(false);
+    fireEvent.click(send);
+    await waitFor(() => expect(api.made).toHaveLength(1));
+    expect(api.made).toEqual([{ kind: 'types', file: FILE, name: 'Demo_Bread', min: 25 }]);
   });
 });
