@@ -32,6 +32,13 @@ Codex reviewed head 498505e (no blockers). This round answers findings X-1 to X-
   just before the leave prompt was removed (an effect that runs right after). The test now
   waits for the prompt to go. This is a test-only change and the app is unchanged.
   Run 3 times locally: 18/18 passed each time.
+- CI on a22d47d (Windows): the T1 test "autocrlf=true with NO .gitattributes" got 500, not 409.
+  Reproduced on Linux: it depends on Git's file-time cache. The block 1 report was wrong to
+  say Studio always refuses with 409 and writes nothing. With a settled cache, the existing
+  batch engine writes the file (CRLF kept, never converted), commits it, then finds that the
+  "before" snapshot cannot hold the true bytes. It stops with "snapshot-verify-failed" and
+  says the batch is not verified. The test now settles the cache and checks exactly that.
+  Run 3 times: 11/11 passed each time.
 
 ## Commits (short hash and message)
 
@@ -45,10 +52,16 @@ Codex reviewed head 498505e (no blockers). This round answers findings X-1 to X-
 
 - The Windows click-through, including F-163, is still owed by the owner.
 - The r1 browser timing flake has not been fixed. It is in a test outside this block.
+- Note (not a blocker under D-034): this only happens in a Git working copy that has no
+  "-text" rule in .gitattributes while Git's autocrlf is on (the Windows default). This repo's
+  .gitattributes has "server-copy/** -text". It is existing engine behaviour, not new in this block.
+  Recommendation: the coming Studio data-folder step should create the same .gitattributes
+  rule, and Studio could warn when it is missing. That is a design choice for the owner.
 
 ## Decisions needed from the owner
 
 - Accept the fix round (a short Codex re-check of X-3 is recommended).
+- Whether the Studio data-folder step must create the "-text" .gitattributes rule (recommended).
 - Confirm the T1/T2 authorisation records and the notes X-4, X-5 and X-8 to X-13.
 
 ## Next step (not started until authorised)

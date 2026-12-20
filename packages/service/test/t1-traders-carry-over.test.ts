@@ -4,7 +4,7 @@
 // to Git (the owner's 14 Dec click-through failed at this step on Windows; this is the cloud retest, the Windows retest stays with the owner).
 // Throw-away Git repos with SYNTHETIC files (GR-033); the real server-copy/ is never touched.
 import { describe, it, expect, afterEach } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -98,21 +98,29 @@ describe('T14 (1): Git line-ending settings never change trader bytes (GR-099)',
     }
   }
 
-  it('autocrlf=true with NO .gitattributes on a CRLF trader file: Studio refuses plainly and writes nothing (never a converted file)', async () => {
+  it('autocrlf=true with NO .gitattributes on a CRLF trader file: never a converted file and never reported as verified', async () => {
+    // Without "-text", Git stored these CRLF files converted when the repo was first committed, so no snapshot can hold
+    // their true bytes. What Studio sees depends on Git's file-time cache, so the cache is made settled here (as on a PC
+    // where the files have not just been written): files dated an hour ago, then a plain `git status` refreshes it.
+    // (Fix round, 20 Dec: with an unsettled cache Git reported the files as changed and Studio refused with 409 before
+    // writing; the old test relied on that and failed on Windows CI when the cache was settled.)
     const rig = await boot(files('\r\n'), { autocrlf: true });
     const path = `${T}/Fishing.json`;
-    const before = rig.repo.read(path);
-    const head = rig.repo.git('rev-parse', 'HEAD').trim();
+    const hourAgo = new Date(Date.now() - 3600e3);
+    const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)]));
+    for (const f of walk(join(rig.repo.root, 'server-copy'))) utimesSync(f, hourAgo, hourAgo);
+    rig.repo.git('status');
     const made = await rig.post('/api/proposals', offer('Fishing', CHANGES));
     expect(made.status).toBe(201);
     expect((await rig.post(`/api/proposals/${made.body.id}/approve`, {})).status).toBe(200);
     const applied = await rig.post('/api/batches', { proposalIds: [made.body.id] });
-    // Git would convert these CRLF files, so it reports them as changed: the existing external-change refusal (continuity note, steps 1 to 3)
-    expect(applied.status).toBe(409);
-    expect(applied.body.error.code).toBe('external-change');
+    // the existing batch engine (main) finds the before snapshot cannot restore the true bytes: plainly NOT verified
+    expect(applied.status).toBe(500);
+    expect(applied.body.error.code).toBe('snapshot-verify-failed');
     expect(applied.body.error.message).toContain(`${T}/Fishing.json`);
-    expect(sha(rig.repo.read(path))).toBe(sha(before));
-    expect(rig.repo.git('rev-parse', 'HEAD').trim()).toBe(head);
+    expect(applied.body.snapshotsVerified).toBeUndefined();
+    // the file on disk is exactly what the planner meant, CRLF kept: never a converted file
+    expect(text(rig.repo.read(path))).toBe(expected('\r\n'));
   });
 });
 
