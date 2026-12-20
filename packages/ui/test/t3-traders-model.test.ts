@@ -41,9 +41,15 @@ describe('words', () => {
   });
   it('"This trader today" lines', () => {
     expect(todayLines({ currencies: ['a', 'b'], minReputation: 5, maxReputation: 100, faction: 'West', questId: 12 }))
-      .toEqual(['Currency: a, b', 'Reputation needed: 5 to 100', 'Faction: West', 'Quest: number 12 must be done first']);
+      .toEqual(['Currency: a, b', 'Reputation needed: 5 (up to 100)', 'Faction: West', 'Quest: number 12 must be done first']);
     expect(todayLines({ currencies: [], minReputation: 0, maxReputation: 2147483647, faction: '', questId: -1 }))
       .toEqual(['Currency: none listed', 'Reputation needed: 0 (no upper limit)', 'Faction: none', 'Quest: none']);
+  });
+  it('X-9: a maximum the file does not state is not called "no upper limit", and a maximum without a minimum is shown', () => {
+    const base = { currencies: null, faction: null, questId: null };
+    expect(todayLines({ ...base, minReputation: 5, maxReputation: null })[1]).toBe('Reputation needed: 5 (upper limit not stated in the file)');
+    expect(todayLines({ ...base, minReputation: null, maxReputation: 300 })[1]).toBe('Reputation needed: not stated in the file (up to 300)');
+    expect(todayLines({ ...base, minReputation: null, maxReputation: null })[1]).toBe('Reputation needed: not stated in the file (upper limit not stated in the file)');
   });
 });
 

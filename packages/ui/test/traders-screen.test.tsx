@@ -499,20 +499,21 @@ describe('plain warnings, never blocks (F-119, F-120)', () => {
     set('New price for demo_note', '');
     expect(row('demo_note').textContent).not.toContain(CURRENCY);
   });
-  it('a global sell percentage above 100 warns on the box and is not blocked here (the service applies the owner\'s limits)', async () => {
+  it('a global sell percentage above 100 warns and keeps Send off: the service refuses it (F-177 caps, X-11)', async () => {
     const api = fakeTradersApi(); await open(api); toSell();
     const card = () => screen.getByTestId('sell-card').textContent;
     expect(card()).not.toContain(ABOVE);
     set('Global sell percentage', '100');
     expect(card()).not.toContain(ABOVE);
+    expect(sendBtn().disabled).toBe(false);
     set('Global sell percentage', '100.5');
     expect(card()).toContain(ABOVE);
-    set('Global sell percentage', '750');
-    expect(card()).toContain(ABOVE);
-    expect(sendBtn().disabled).toBe(false);
+    expect(card()).toContain('Use a plain number from 0 to 100.');
+    expect(sendBtn().disabled).toBe(true);
+    set('Global sell percentage', '65');
     fireEvent.click(sendBtn());
     await screen.findByTestId('sent-banner');
-    expect(api.sent).toEqual([{ kind: 'market-global-sell', value: 750 }]);
+    expect(api.sent).toEqual([{ kind: 'market-global-sell', value: 65 }]);
   });
   it('a value already above 100 in the file warns before anything is typed', async () => {
     await open(fakeTradersApi({ getMarket: async () => ({ ...market(), globalSellPercent: 120 }) })); toSell();

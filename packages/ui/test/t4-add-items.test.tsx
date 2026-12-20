@@ -116,7 +116,7 @@ describe('review and Add', () => {
     expect(review()).toContain('Protected 0');
     expect(screen.getByTestId('review-Armourer').textContent).toBe('Armourer 5 → 5');
     expect(screen.getByTestId('review-Medic').textContent).toBe('Medic 1 → 3');
-    expect(screen.getByRole('button', { name: 'Add 2 items to 2 traders' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Add 2 items to 1 trader' })).toBeTruthy(); // only Medic gets anything (X-7)
   });
   it('Add puts unsent single-item adds on each trader that lacks them, goes back to the main screen, and Send makes one proposal per file', async () => {
     const api = fakeTradersApi(); await open(api);
@@ -124,9 +124,9 @@ describe('review and Add', () => {
     pickSource('Demo_Rifles');
     tick('demo_fixed'); tick('demo_range');
     fireEvent.change(screen.getByLabelText('Players may, items to add'), { target: { value: '2' } });
-    click('Add 2 items to 2 traders');
+    click('Add 2 items to 1 trader');
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Traders');
-    expect(screen.getByTestId('added-note').textContent).toBe('2 items added to 1 trader as unsent changes; 2 already offered, skipped. Set their prices below if you want, then send them to Proposals. Nothing is written until you approve them.');
+    expect(screen.getByTestId('added-note').textContent).toBe('2 items added to 1 trader as unsent changes (2 additions); 2 already offered, skipped. Set their prices below if you want, then send them to Proposals. Nothing is written until you approve them.');
     expect(screen.getByTestId('trader-title').textContent).toBe('Demo Medic'); // the first chosen trader that changed is shown
     expect((screen.getByLabelText('Players may, new item demo_fixed') as HTMLSelectElement).value).toBe('2');
     expect(screen.getByTestId('price-demo_range').textContent).toContain('New');
@@ -165,14 +165,14 @@ describe('review and Add', () => {
     tick('demo_bread');
     click('Add 1 item to 2 traders');
     expect(screen.getByTestId('trader-title').textContent).toBe('Demo Medic');
-    expect(screen.getByTestId('added-note').textContent).toContain('2 items added to 2 traders as unsent changes.');
+    expect(screen.getByTestId('added-note').textContent).toContain('1 item added to 2 traders as unsent changes (2 additions).');
   });
   it('Add is off until something new would be added', async () => {
     await open(fakeTradersApi());
     expect((screen.getByRole('button', { name: /^Add 0 items/ }) as HTMLButtonElement).disabled).toBe(true);
     pickSource('Demo_Rifles');
     tick('demo_fixed'); // already on Armourer through its category
-    expect((screen.getByRole('button', { name: /^Add 0 items to 1 trader/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Add 0 items to 0 traders' }) as HTMLButtonElement).disabled).toBe(true);
   });
   it('while a send runs, "+ Add items" is off', async () => {
     const api = fakeTradersApi();

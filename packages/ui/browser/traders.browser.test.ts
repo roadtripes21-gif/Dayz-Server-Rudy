@@ -206,7 +206,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')) || !have)('S-05 Traders (T
       expect(await fits(r.page)).toEqual({ w: 2560, h: 1440 });
       await r.page.screenshot({ path: join(shots, 't4-1-add-items.png') });
       await r.page.getByRole('button', { name: 'Add 2 items to 2 traders' }).click();
-      expect(await r.page.getByTestId('added-note').textContent()).toContain('4 items added to 2 traders as unsent changes');
+      expect(await r.page.getByTestId('added-note').textContent()).toContain('2 items added to 2 traders as unsent changes (4 additions)');
       await r.page.screenshot({ path: join(shots, 't4-2-added.png') });
       for (const p of paths) expect(Buffer.from(r.repo.read(p)).equals(Buffer.from(bytes(p))), p).toBe(true);
       await r.page.getByRole('button', { name: 'Send 4 changes to Proposals' }).click();
