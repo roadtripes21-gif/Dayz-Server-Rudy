@@ -1,14 +1,17 @@
 // Reads the working copy (server-copy/). Read-only: nothing here writes. Files are classified by folder and file
 // name conventions of the Expansion layout, then parsed by the core parsers, which decide from the content whether
 // a file is safe to edit (GR-099).
-import { readdir, readFile } from 'node:fs/promises';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import { join, posix } from 'node:path';
 import {
-  parseTypes, parseLimits, checkTypesNames, parseMarketCategory, parseMarketSettings, parseTraderZone, parseTradersMap, parseTrader, profileBytes, sha256Hex,
+  parseTypes, parseLimits, checkTypesNames, parseMarketCategory, parseMarketSettings, parseTraderZone, parseTradersMap, parseTrader, profileBytes, sha256Hex, isExchangeCategory, marketIndexOf, type MarketIndex,
   type TypesDoc, type LimitsDoc, type MarketCategoryDoc, type MarketSettingsDoc, type TraderZoneDoc, type TradersMapDoc, type TraderDoc, type Issue,
 } from '@studio/core';
 import { checkManagedPath } from '../batch/paths';
 import { bad, notFound } from './errors';
+
+/** A file modified less than this long before the index was built could still change without its size or time changing (file times are coarse: a few milliseconds on ext4, about 16 on NTFS, so this is a wide margin). */
+const RACY_MS = 500;
 
 export type FileKind = 'types' | 'market-category' | 'market-settings' | 'trader-zone' | 'traders-map' | 'trader' | 'other';
 export interface FileInfo {
@@ -113,6 +116,32 @@ export class Workspace {
     const bufs = await Promise.all(paths.map((p) => this.read(p)));
     return { paths, bufs, docs: bufs.map((b) => parseMarketCategory(b)) };
   }
+  /** What the trader-offer planner needs to know about the Market: category file names, class names, prices and the currency flag. */
+  async marketIndex(opts: { verify?: boolean } = {}): Promise<MarketIndex> {
+    // Statuses are worked out on every list call and replan each open trader-offer proposal (F-141), so the parsed index is kept.
+    // It is reused only while it can be shown to be the same: first by the files' size and modified time, but only when every file
+    // was already older than RACY_MS when the index was built (a rewrite inside one timestamp tick could keep size and time);
+    // otherwise by the path and SHA-256 of every Market file. The size/time shortcut is for the cheap list view only: with
+    // `verify: true` (approve, apply; F-141 round 2) the files are always read and their hashes compared, never the shortcut.
+    const builtAt = Date.now();
+    const paths = (await this.list()).filter((f) => classify(f) === 'market-category');
+    const stats = await Promise.all(paths.map((p) => stat(join(this.repoRoot, p)).catch(() => null)));
+    const sig = JSON.stringify(paths.map((p, i) => [p, stats[i]?.size ?? -1, stats[i]?.mtimeMs ?? -1, stats[i]?.ino ?? -1]));
+    const memo = this.indexMemo;
+    if (!opts.verify && memo && memo.sig === sig && memo.settled) return memo.index;
+    const bufs = await Promise.all(paths.map((p) => this.read(p)));
+    const key = JSON.stringify(paths.map((p, i) => [p, sha256Hex(bufs[i]!)]));
+    const settled = stats.every((st) => st !== null && builtAt - st.mtimeMs > RACY_MS);
+    if (memo?.key === key) { this.indexMemo = { ...memo, sig, settled }; return memo.index; }
+    const docs = bufs.map((b) => parseMarketCategory(b));
+    const index = marketIndexOf(docs.flatMap((d, i) => (d.ok ? [{
+      name: posix.basename(paths[i]!).replace(/\.json$/i, ''), path: paths[i]!, exchange: isExchangeCategory(bufs[i]!),
+      items: d.items.map((it) => ({ className: it.className, min: it.min?.value ?? null, max: it.max?.value ?? null })),
+    }] : [])));
+    this.indexMemo = { sig, key, settled, index };
+    return index;
+  }
+  private indexMemo: { sig: string; key: string; settled: boolean; index: MarketIndex } | null = null;
   /** Every trader file, read only. */
   async traderDocs(): Promise<{ path: string; doc: TraderDoc }[]> {
     const paths = (await this.list()).filter((f) => classify(f) === 'trader');

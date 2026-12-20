@@ -5,6 +5,7 @@ import { ModalDialog } from '../shell/ModalDialog';
 import { errorText as msg, SEND_RUNNING, SentBanner, useLeaveProtection, useSender, type SendJob } from '../shell/unsent';
 import { ItemRow, editState, sameEditText, type Edit } from './ItemRow';
 import { ruleText } from '../proposals/model';
+import { loadFilters, saveFilters } from './filterMemory';
 import { ALL, applyFilters, buildFilters, buildGroups, buildRows, isVanillaFile, keptOnlyByEdit, parseWhole, sectionsOf, warningSummary, type EcoRow } from './model';
 
 const Pill = ({ tone, children, title }: { tone: string; children: React.ReactNode; title?: string }) => <span className={`pill ${tone}`} title={title}>{children}</span>;
@@ -20,6 +21,9 @@ export function EconomyScreen({ api }: { api: StudioApi }) {
   const [tier, setTier] = useState('All');
   const [usage, setUsage] = useState('All');
   const [query, setQuery] = useState('');
+  // T2 (DV-058): whether the Group, Tier and Usage rows are showing, and the types file whose remembered choice has been put back.
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [restoredFor, setRestoredFor] = useState<string | null>(null);
   const [pendingFile, setPendingFile] = useState<string | null>(null);
   const [edits, setEdits] = useState<Record<string, Edit>>({});
   const [focusName, setFocusName] = useState<string | null>(null);
@@ -59,7 +63,7 @@ export function EconomyScreen({ api }: { api: StudioApi }) {
     if (!file) return;
     let live = true;
     seqs.current = {}; // a price preview still on its way for the old file must be ignored (F-007)
-    setData(null); setEdits({}); setQuery(''); setGroup(ALL); setTier('All'); setUsage('All'); setFocusName(null); setSent(null);
+    setData(null); setEdits({}); setQuery(''); setGroup(ALL); setTier('All'); setUsage('All'); setFiltersOpen(false); setRestoredFor(null); setFocusName(null); setSent(null);
     api.getTypes(file).then((d) => live && setData(d)).catch((e) => live && setError(msg(e)));
     void loadOpen(file);
     return () => { live = false; };
@@ -70,6 +74,20 @@ export function EconomyScreen({ api }: { api: StudioApi }) {
   const filters = useMemo(() => (data ? buildFilters(rows, data) : { tiers: [], usages: [] }), [rows, data]);
   const warnings = useMemo(() => (data ? warningSummary(data) : []), [data]);
   const current = groups.find((g) => g.key === group);
+
+  // T2 (DV-058): once a file's items are read, put back what was remembered for that file (names it no longer has are dropped), and open the
+  // filters by themselves when any of them is on. From then on every change is remembered for that file. Search text is never remembered.
+  useEffect(() => {
+    if (!file || !data?.ok || data.path !== file || restoredFor === file) return;
+    const c = loadFilters(file, { groups: [ALL, ...groups.map((g) => g.key)], tiers: ['All', ...filters.tiers.map((t) => t.key)], usages: ['All', ...filters.usages.map((u) => u.key)] });
+    setGroup(c.group); setTier(c.tier); setUsage(c.usage);
+    setFiltersOpen(c.open || c.group !== ALL || c.tier !== 'All' || c.usage !== 'All');
+    setRestoredFor(file);
+  }, [file, data, groups, filters, restoredFor]);
+  useEffect(() => {
+    if (!file || restoredFor !== file) return;
+    saveFilters(file, { open: filtersOpen, group, tier, usage });
+  }, [file, restoredFor, filtersOpen, group, tier, usage]);
 
   const byName = useMemo(() => new Map(rows.map((r) => [r.name, r])), [rows]);
   const state = (r: EcoRow) => editState(r, edits[r.name]);
@@ -164,6 +182,18 @@ export function EconomyScreen({ api }: { api: StudioApi }) {
               {data?.ok ? (
                 <>
                   <div className="chipbox">
+                    <div className={`filters${filtersOpen ? ' open' : ''}`}>
+                      <div className="filterbar" data-testid="filter-summary">
+                        <button type="button" className="fold" aria-expanded={filtersOpen} aria-controls="eco-filter-rows" onClick={() => setFiltersOpen((o) => !o)}>{filtersOpen ? 'Hide filters' : 'Show filters'}</button>
+                        <span className="active">
+                          <span className="chp static"><b>Group</b>{group === ALL ? 'All' : current?.label ?? group}</span>
+                          <span className="chp static"><b>Tier</b>{filters.tiers.find((t) => t.key === tier)?.label ?? tier}</span>
+                          <span className="chp static"><b>Usage</b>{filters.usages.find((u) => u.key === usage)?.label ?? usage}</span>
+                        </span>
+                        <span className="sub">Showing {visible.length} of {rows.length} items. An item with several tiers or usages shows under each of them.</span>
+                      </div>
+                      {filtersOpen ? (
+                    <div className="filterrows" id="eco-filter-rows">
                     <div className="chiprow" role="group" aria-label="Group">
                       <span className="lab chiplab">Group</span>
                       {[{ key: ALL, label: 'All', count: rows.length, warning: undefined as string | undefined }, ...groups].map((g) => (
@@ -174,13 +204,15 @@ export function EconomyScreen({ api }: { api: StudioApi }) {
                     </div>
                     {chips('Tier', filters.tiers, tier, setTier)}
                     {chips('Usage', filters.usages, usage, setUsage)}
+                    </div>
+                      ) : null}
+                    </div>
                     <div className="searchrow">
                       <span className="lab chiplab">Search</span>
                       <input type="search" className="searchbox" aria-label="Search items by name" placeholder="Part of an item name" value={query} autoComplete="off" spellCheck={false}
                         onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.preventDefault(); setQuery(''); } }} />
                       {query ? <button type="button" className="btn" aria-label="Clear search" onClick={() => setQuery('')}>Clear</button> : null}
                     </div>
-                    <div className="sub">Showing {visible.length} of {rows.length} items. An item with several tiers or usages shows under each of them.</div>
                     {keptByEdit ? <div role="note" className="note warn" data-testid="kept-note">{keptByEdit} shown only because of unsent edits.</div> : null}
                     {current?.warning ? <div role="note" className="note warn">{current.warning}</div> : null}
                   </div>

@@ -70,6 +70,9 @@ export class ApiFailure extends Error {
   code?: string;
   constructor(message: string, fixId?: string, plain?: string, code?: string) { super(message); this.name = 'ApiFailure'; if (fixId) this.fixId = fixId; if (plain) this.plain = plain; if (code) this.code = code; }
 }
+export interface OfferIssueRow { change: number | null; level: 'error' | 'warning'; message: string }
+/** What the service says a set of changes to one trader file would do, without making a proposal. */
+export interface OfferCheck { file: string; ok: boolean; issues: OfferIssueRow[]; lines: string[] }
 
 export interface StudioApi {
   getHistory(): Promise<HistoryData>;
@@ -96,6 +99,7 @@ export interface StudioApi {
   getZones(): Promise<TraderZoneRow[]>;
   listTradersMaps(): Promise<string[]>;
   getTradersMap(file: string): Promise<TradersMapData>;
+  checkTraderOffer(file: string, changes: Record<string, unknown>[]): Promise<OfferCheck>;
 }
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -139,4 +143,5 @@ export const httpApi: StudioApi = {
   getZones: async () => (await call<{ zones: TraderZoneRow[] }>('GET', '/api/zones')).zones,
   listTradersMaps: async () => (await call<{ files: TypesFile[] }>('GET', '/api/workspace')).files.filter((f) => f.kind === 'traders-map').map((f) => f.path),
   getTradersMap: (file) => call('GET', `/api/traders-map?file=${encodeURIComponent(file)}`),
+  checkTraderOffer: (file, changes) => call('POST', '/api/traders/offers/check', { file, changes }),
 };

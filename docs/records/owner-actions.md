@@ -81,3 +81,6 @@ One line per item: `- [ ] <what in plain words> (<source>, <date>)`. The Session
 - [x] PRs 106 and 107 merged 19 Dec 2026 on your yes (107 without CI: billing). Was: Merge PR 106 then 107 only after a clean Codex verdict and your yes (2026-12-18-step-fr8, 18 Dec 2026)
 - [x] Manual Windows checks on 4b5d9a2 DONE 18 Dec 2026: save with the types file open (saved and verified, no studio-index-* left in .git) and restore with an unsaved edit (the edit survived; Notepad++ offered a reload, declined). Details: docs/reports/2026-12-18-fr7-windows-checks.md
 - [x] DV-074 APPROVED 19 Dec 2026 (wording, items 1 to 6) (2026-12-18-step-fr9, 18 Dec 2026)
+- [ ] Block 1 (T1, T2): Windows click-through: Economy folded and open, a filter kept after closing and reopening Studio, Proposals, History and Traders in the v0.9 look (2026-12-19-block1-t1-t2, 19 Dec 2026)
+- [ ] Block 1: Windows pre-mortem points 1 to 5 in the report: keep as notes (recommended) or fix (2026-12-19-block1-t1-t2, 19 Dec 2026)
+- [ ] Block 1: confirm the T1 and T2 authorisation records written from your chat words (2026-12-19-block1-t1-t2, 19 Dec 2026)

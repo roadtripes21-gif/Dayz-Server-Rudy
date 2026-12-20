@@ -44,7 +44,10 @@ describe.skipIf(!existsSync(join(dist, 'index.html')) || !haveReal)('S-04 Econom
   });
   afterAll(async () => { await browser?.close(); await svc?.close(); repo?.cleanup(); });
   const shown = () => page.getByTestId(/^item-/).count();
-  const chip = (group: string, name: RegExp) => page.getByRole('group', { name: group, exact: true }).getByRole('button', { name });
+  // T2 (DV-058): the Group, Tier and Usage rows are folded by default; open them first (opening changes no filter).
+  const openFilters = async () => { const b = page.getByRole('button', { name: 'Show filters' }); if (await b.count()) await b.click(); };
+  const filterRow = async (group: string) => { await openFilters(); return page.getByRole('group', { name: group, exact: true }); };
+  const chip = (group: string, name: RegExp) => ({ click: async () => (await filterRow(group)).getByRole('button', { name }).click() });
 
   it('opens at #/economy, fits 2560 x 1440 with no page scroll, lists every item, and makes no outside requests', async () => {
     await page.goto(`http://127.0.0.1:${svc.port}/#/economy`);
@@ -57,7 +60,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')) || !haveReal)('S-04 Econom
     await page.screenshot({ path: join(shots, 's04-1-overview.png') });
   });
   it('the group chips carry the real category counts, in the order cfglimitsdefinition gives', async () => {
-    const chips: string[] = await page.getByRole('group', { name: 'Group', exact: true }).getByRole('button').allTextContents();
+    const chips: string[] = await (await filterRow('Group')).getByRole('button').allTextContents();
     const expected = ['All' + items.length, ...[...limits.categories].map((c) => ({ c, n: count((e) => e.category === c) })).filter((x) => x.n).map((x) => x.c + x.n)];
     const none = count((e) => e.category === null);
     if (none) expected.push('No category' + none);
@@ -260,7 +263,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')) || !haveReal)('S-04 Econom
   });
 
   // ---- step 7c: real Tab key, real mouse clicks, real reload ----
-  const ready = async () => { await page.goto(`http://127.0.0.1:${svc.port}/#/economy`); await page.reload(); await page.getByText(new RegExp(`Showing ${items.length} of ${items.length} items`)).waitFor(); };
+  const ready = async () => { await page.goto(`http://127.0.0.1:${svc.port}/#/economy`); await page.evaluate(() => localStorage.clear()); /* T2: no remembered filters */ await page.reload(); await page.getByText(new RegExp(`Showing ${items.length} of ${items.length} items`)).waitFor(); };
   const editable = items.filter((x) => !x.locked && x.nominal!.value > 0 && x.min!.value > 0 && x.nominal!.value < 900);
   const active = () => page.evaluate(() => (document.activeElement as HTMLElement | null)?.textContent?.trim() ?? '');
   const route = () => page.evaluate(() => ({ hash: location.hash, h1: document.querySelector('h1')!.textContent }));
@@ -355,7 +358,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')) || !haveReal)('S-04 Econom
     await ready();
     const [a, b, c] = [editable[2]!, editable[3]!, editable[4]!];
     for (const [x, v] of [[a, 1], [b, 2], [c, 3]] as const) await page.getByLabel(`Min for ${x.name}`, { exact: true }).fill(String((await liveMin(x)) + v));
-    const groups = page.getByRole('group', { name: 'Group', exact: true }).getByRole('button');
+    const groups = (await filterRow('Group')).getByRole('button');
     const names: string[] = await groups.allTextContents();
     const other = names.findIndex((n, i) => i > 0 && ![a, b, c].some((x) => n.startsWith(x.category ?? '\u0000')));
     await groups.nth(other).click();
@@ -365,8 +368,8 @@ describe.skipIf(!existsSync(join(dist, 'index.html')) || !haveReal)('S-04 Econom
     expect(await page.getByRole('button', { name: 'Send 3 changes to Proposals' }).isEnabled()).toBe(true);
     await page.getByTestId(`item-${a.name}`).first().scrollIntoViewIfNeeded();
     await page.screenshot({ path: join(shots, 's04-14-kept-by-edit.png') });
-    await page.getByRole('group', { name: 'Tier', exact: true }).getByRole('button', { name: 'No tier' }).click();
-    await page.getByRole('group', { name: 'Usage', exact: true }).getByRole('button', { name: 'No usage' }).click();
+    await (await filterRow('Tier')).getByRole('button', { name: 'No tier' }).click();
+    await (await filterRow('Usage')).getByRole('button', { name: 'No usage' }).click();
     await search().fill('zzzz-no-such-item');
     expect(await page.getByTestId(/^item-/).count()).toBe(3);
     expect(await note.textContent()).toBe('3 shown only because of unsent edits.');
