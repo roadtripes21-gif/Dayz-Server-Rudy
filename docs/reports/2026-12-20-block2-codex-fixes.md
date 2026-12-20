@@ -100,3 +100,21 @@ built (pictures approved 20 Dec); 4 agreed.
 ## Next step (not started until authorised)
 
 A short Codex re-check of these fixes, then the owner's yes to merge PR 6.
+
+## Re-check round (Codex re-check of 78e46da, 20 Dec, 22:25 UK)
+
+Codex found X-1 to X-6 and X-8 to X-14 fixed. It found one new blocker and one test note:
+
+- X-18 (blocker, fixed): an existing single item with an unsent Remove could
+  be added back. That showed two "Undo remove" rows, while Send turned
+  remove + add into a mode change. Now an item in the file's own single items
+  always counts as already offered for Add, even while it is being removed.
+  Add says "Already on <trader>" and skips it; "Undo remove" is the way to
+  keep it. Two tests (same mode, different mode) fail on 78e46da and pass now.
+- X-19 (note, fixed): the X-7 "skipped" test changed category, which cleared
+  its ticks. It is replaced by a same-category test that catches Codex's M7
+  mutation (passing only addable names to Add).
+
+Tests after this round: `npx tsc --noEmit -p .` passed; `npx vitest run`
+3307 passed, 2 skipped; Traders browser file 11 of 11; records and
+no-third-party checks ok.

@@ -4,7 +4,7 @@ import { describe, it, expect, afterEach, beforeEach } from 'vitest';
 import { render, screen, within, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import './wait';
 import { App } from '../src/App';
-import { fakeTradersApi, market, marketItem, tradersMap, zoneRow, zones, type TradersApi } from './traders-fixtures';
+import { fakeTradersApi, market, marketItem, traders, tradersMap, zoneRow, zones, type TradersApi } from './traders-fixtures';
 
 const BASE = 'server-copy/mods/Demo';
 const MED = `${BASE}/traders/Medic.json`;
@@ -176,17 +176,39 @@ describe('X-7: Add counts each trader file once and counts unsent edits', () => 
     tickItem('demo_range');
     expect(screen.getByTestId('review-Medic').textContent).toBe('Medic 2 → 3');
   });
-  it('an item on every chosen trader counts as skipped in the note', async () => {
+  it('X-19: an item already added counts as skipped when it is ticked again with a new one (same category)', async () => {
     await open(fakeTradersApi(), 'Medic');
-    click('+ Add items');
-    within(step('1 Add to these traders')).getAllByRole('checkbox', { name: /^Armourer/ }).forEach((c) => fireEvent.click(c));
-    pickSource('Demo_Medical');
-    tickItem('demo_orphan'); // on both through Demo_Medical
-    pickSource('Demo_Rifles'); // choosing another source clears the ticks
-    tickItem('demo_fixed'); tickItem('demo_range');
-    click('Add 2 items to 1 trader');
-    expect(screen.getByTestId('added-note').textContent).toContain('2 items added to 1 trader as unsent changes (2 additions); 2 already offered, skipped.');
+    addFrom('Demo_Rifles', ['demo_fixed']);
+    addFrom('Demo_Rifles', ['demo_fixed', 'demo_range']);
+    expect(screen.getByTestId('added-note').textContent).toContain('1 item added to 1 trader as unsent changes (1 addition); 1 already offered, skipped.');
   });
+});
+
+describe('X-18: an existing single item that is being removed cannot be added back as a second row', () => {
+  const withSingle = () => { const ts = traders(); ts[1]!.items.push({ raw: 'demo_fixed', name: 'demo_fixed', mode: 0, locked: false, reason: null }); return fakeTradersApi({ getTraders: async () => ts }); };
+  for (const mode of ['0', '1']) {
+    it(`Remove, then Add in mode ${mode}: Add says it is already there, one row stays, Send sends only the removal`, async () => {
+      const api = withSingle(); await open(api, 'Medic');
+      if (screen.queryByRole('button', { name: 'Open Single items' })) click('Open Single items');
+      click('Remove item demo_fixed');
+      click('+ Add items');
+      pickSource('Demo_Rifles');
+      expect(result('demo_fixed')).toBe('Already on Medic');
+      tickItem('demo_fixed');
+      fireEvent.change(screen.getByLabelText('Players may, items to add'), { target: { value: mode } });
+      expect(review()).toContain('Already there 1 (skipped)');
+      const add = screen.getByRole('button', { name: /^Add 0 items/ }) as HTMLButtonElement;
+      expect(add.disabled).toBe(true);
+      click('Cancel');
+      if (screen.queryByRole('button', { name: 'Open Single items' })) click('Open Single items');
+      expect(screen.getAllByRole('button', { name: 'Undo remove item demo_fixed' })).toHaveLength(1);
+      expect(screen.queryByRole('button', { name: 'Take out new item demo_fixed' })).toBeNull();
+      await waitFor(() => expect(sendBtn().disabled).toBe(false));
+      fireEvent.click(sendBtn());
+      await screen.findByTestId('sent-banner');
+      expect(api.sent).toEqual([{ kind: 'trader-offer', file: MED, changes: [{ op: 'remove-item', name: 'demo_fixed' }] }]);
+    });
+  }
 });
 
 describe('X-8: Tick shown ticks only the rows on screen', () => {

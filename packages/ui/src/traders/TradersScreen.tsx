@@ -234,7 +234,10 @@ export function TradersScreen({ api }: { api: StudioApi }) {
   }, [categories]);
   const offeredNow = useMemo(() => new Map((data?.traders ?? []).map((t) => [t.path, offeredBy(t, edits)])), [data, edits, offeredBy]);
   /** T4: does a trader already offer an item, counting its unsent edits (X-2, X-7)? */
-  const offers = useCallback((t: TraderFile, className: string) => (offeredNow.get(t.path) ?? offeredBy(t, edits)).has(className.toLowerCase()), [offeredNow, offeredBy, edits]);
+  // X-18: an item already in the file's own single items counts as offered even while an unsent Remove is on it, so Add never puts a second
+  // row for it (the planner would turn remove + add into a mode change the screen does not show). "Undo remove" is the way to keep it.
+  const offers = useCallback((t: TraderFile, className: string) => (offeredNow.get(t.path) ?? offeredBy(t, edits)).has(className.toLowerCase())
+    || t.items.some((i) => i.name.toLowerCase() === className.toLowerCase()), [offeredNow, offeredBy, edits]);
   /** How many different items a trader offers, counting its unsent edits (X-7). */
   const itemCount = (t: TraderFile) => (offeredNow.get(t.path) ?? offeredBy(t, edits)).size;
   const unknownLines = useMemo(() => (data?.maps ?? []).flatMap((m) => m.entries.filter((e) => !data!.traders.some((t) => t.file.toLowerCase() === traderFileOf(e.name)?.toLowerCase())).map((e) => ({ map: m.path, e }))), [data]);
