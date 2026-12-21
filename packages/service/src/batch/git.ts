@@ -8,7 +8,12 @@ import { BatchError } from './errors';
 
 // Block 4 re-check R-26: the data folder's first-start commit runs no hooks at all (a hook could rewrite Studio's commit message or change files straight after
 // the save). Pass these options first. Hooks are looked up in a folder that does not exist: a fresh random name per run, never made (no null device, F-073).
-export const NO_HOOKS = ['-c', `core.hooksPath=${join(tmpdir(), `dayz-studio-no-hooks-${randomUUID()}`)}`];
+export const NO_HOOKS = ['-c', `core.hooksPath=${join(tmpdir(), `dayz-studio-no-hooks-${randomUUID()}`)}`, '-c', 'core.fsmonitor=false'];
+/**
+ * Re-check R-33: Git settings left in this PC's environment (GIT_DIR, GIT_OBJECT_DIRECTORY, GIT_INDEX_FILE and the like) would make Git work outside the data
+ * folder. The first-start calls clear every GIT_ variable except Studio's own.
+ */
+export const cleanGitEnv = (): Record<string, undefined> => Object.fromEntries(Object.keys(process.env).filter((k) => /^GIT_/i.test(k) && k.toUpperCase() !== 'GIT_OPTIONAL_LOCKS').map((k) => [k, undefined]));
 
 const BASE = [
   '-c', 'core.autocrlf=false', '-c', 'core.safecrlf=false', '-c', 'core.quotepath=false',
@@ -21,7 +26,7 @@ const BASE = [
 
 export interface GitResult { code: number; stdout: Buffer; stderr: string }
 
-export function git(repoRoot: string, args: string[], opts: { allowFail?: boolean; /** FR6: extra environment, used to point Git at Studio's own private index file (GIT_INDEX_FILE) */ env?: Record<string, string> } = {}): Promise<GitResult> {
+export function git(repoRoot: string, args: string[], opts: { allowFail?: boolean; /** FR6: extra environment, used to point Git at Studio's own private index file (GIT_INDEX_FILE) */ env?: Record<string, string | undefined> } = {}): Promise<GitResult> {
   return new Promise((resolve, reject) => {
     execFile('git', [...BASE, ...args], { cwd: repoRoot, encoding: 'buffer', maxBuffer: 256 * 1024 * 1024, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', ...(opts.env ?? {}) } }, (err, stdout, stderr) => {
       // FR8 (pre-mortem): Git that could not start or was killed (antivirus, a busy file) gave NO answer: it is 255, never 1, because 1 is an answer for some commands ("no such ref", "not an ancestor")

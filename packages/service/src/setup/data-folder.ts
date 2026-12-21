@@ -6,7 +6,10 @@ import { existsSync, readFileSync, readdirSync, lstatSync, realpathSync } from '
 import { mkdir, open, rename, rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, win32 } from 'node:path';
-import { git, NO_HOOKS } from '../batch/git';
+import { git as rawGit, NO_HOOKS, cleanGitEnv } from '../batch/git';
+
+/** Every Git call of the first start: no hooks, no fsmonitor, and none of the PC's own GIT_ variables (re-checks R-26, R-33, R-35). */
+const git = (folder: string, args: string[], opts: { allowFail?: boolean } = {}) => rawGit(folder, [...NO_HOOKS, ...args], { ...opts, env: cleanGitEnv() });
 import { chunks, lit } from '../batch/fixstate';
 import { gitBlobOid } from '../batch/verify';
 
@@ -62,14 +65,14 @@ function within(outer: string, inner: string, win: boolean): boolean {
   return rel === '' || (!rel.startsWith('..') && !(win ? win32.isAbsolute : isAbsolute)(rel));
 }
 async function hasCommit(folder: string): Promise<boolean> {
-  return (await git(folder, [...NO_HOOKS, 'rev-parse', '--verify', '--quiet', 'HEAD^{commit}'], { allowFail: true })).code === 0;
+  return (await git(folder, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'], { allowFail: true })).code === 0;
 }
 /** Block 4 Codex X-4: a Studio data folder's first commit is Studio's own starting point. Any other history is someone else's. */
 const STARTING_POINT = 'Studio starting point:';
 async function isStudioHistory(folder: string): Promise<boolean> {
-  const roots = (await git(folder, [...NO_HOOKS, 'rev-list', '--max-parents=0', 'HEAD'], { allowFail: true })).stdout.toString('utf8').trim().split('\n').filter(Boolean);
+  const roots = (await git(folder, ['rev-list', '--max-parents=0', 'HEAD'], { allowFail: true })).stdout.toString('utf8').trim().split('\n').filter(Boolean);
   if (roots.length !== 1) return false;
-  const subject = (await git(folder, [...NO_HOOKS, 'log', '-1', '--format=%s', roots[0]!], { allowFail: true })).stdout.toString('utf8').trim();
+  const subject = (await git(folder, ['log', '-1', '--format=%s', roots[0]!], { allowFail: true })).stdout.toString('utf8').trim();
   return subject.startsWith(STARTING_POINT);
 }
 const exactText = (file: string, text: string) => { try { return readFileSync(file, 'utf8') === text; } catch { return false; } };
@@ -111,7 +114,7 @@ async function isOwnRepo(folder: string): Promise<boolean> {
   // re-check R-25: the history must live inside the folder. A .git file pointing elsewhere, or a .git link, would make Git write outside it
   const g = lstatSync(join(folder, '.git'));
   if (g.isSymbolicLink() || !g.isDirectory()) throw new Error(`${join(folder, '.git')} is not a normal Git folder (it is a link, or a file pointing somewhere else), so Git would write outside ${folder}. Choose an empty or new folder.`);
-  const r = await git(folder, [...NO_HOOKS, 'rev-parse', '--show-toplevel'], { allowFail: true });
+  const r = await git(folder, ['rev-parse', '--show-toplevel'], { allowFail: true });
   // Git for Windows refuses a repository on a drive it thinks belongs to someone else (often a USB drive formatted exFAT or FAT32)
   if (/dubious ownership/i.test(r.stderr)) throw new Error(`Git will not work in ${folder} because Windows does not record you as its owner (this happens on USB drives formatted exFAT or FAT32). Choose a folder on an NTFS drive, such as D:\\DayZ-Studio-Data.`);
   const top = r.stdout.toString('utf8').trim();
@@ -205,7 +208,7 @@ export async function makeDataFolder(projectRoot: string, typed: unknown, platfo
     throw new Error(`Studio could not make ${full} (${code ?? 'no reason given'}).`);
   }
   if (!existsSync(join(full, '.git'))) {
-    const r = await git(full, [...NO_HOOKS, 'init', '-q'], { allowFail: true });
+    const r = await git(full, ['init', '-q'], { allowFail: true });
     if (r.code !== 0) throw new Error(`Git could not start the history in ${full}: ${r.stderr.trim() || 'no reason given'}. Is Git for Windows installed?`);
   }
   await writeNew(join(full, '.gitattributes'), GITATTRIBUTES);
@@ -282,10 +285,10 @@ export async function saveStartingPoint(dataFolder: string): Promise<{ found: Fo
   const want = new Map<string, string>();
   for (const p of paths) want.set(`server-copy/${p}`, gitBlobOid(readFileSync(join(dataFolder, 'server-copy', ...p.split('/')))));
   for (const f of ['.gitattributes', '.gitignore']) if (existsSync(join(dataFolder, f))) want.set(f, gitBlobOid(readFileSync(join(dataFolder, f))));
-  const clear = () => git(dataFolder, [...NO_HOOKS, 'read-tree', '--empty'], { allowFail: true });
+  const clear = () => git(dataFolder, ['read-tree', '--empty'], { allowFail: true });
   await clear(); // an earlier try may have left something staged
   for (const part of chunks([...want.keys()], 50)) {
-    const add = await git(dataFolder, [...NO_HOOKS, 'add', '-f', '--', ...lit(part)], { allowFail: true });
+    const add = await git(dataFolder, ['add', '-f', '--', ...lit(part)], { allowFail: true });
     if (add.code !== 0) { await clear(); throw new Error(`Git could not add the files: ${add.stderr.trim() || 'no reason given'}. Nothing was saved.`); }
   }
   const differ = (listed: string, entry: RegExp): string[] => {
@@ -301,20 +304,20 @@ export async function saveStartingPoint(dataFolder: string): Promise<{ found: Fo
     return out;
   };
   const refuse = (what: string[]) => new Error(`The starting point was NOT saved: ${what.slice(0, 5).join('; ')}${what.length > 5 ? ` (and ${what.length - 5} more)` : ''}. Your copied files are unchanged. Check the files named, then press I've copied them again.`);
-  const stagedWrong = differ((await git(dataFolder, [...NO_HOOKS, 'ls-files', '-s', '-z'])).stdout.toString('utf8'), /^(\d+) ([0-9a-f]{40,64}) 0\t(.*)$/s);
+  const stagedWrong = differ((await git(dataFolder, ['ls-files', '-s', '-z'])).stdout.toString('utf8'), /^(\d+) ([0-9a-f]{40,64}) 0\t(.*)$/s);
   if (stagedWrong.length) { await clear(); throw refuse(stagedWrong); }
   const n = paths.length;
-  const c = await git(dataFolder, [...NO_HOOKS, 'commit', '-q', '--no-verify', '-m', `${STARTING_POINT} ${n} server file${n === 1 ? '' : 's'} copied in by hand`], { allowFail: true });
+  const c = await git(dataFolder, ['commit', '-q', '--no-verify', '-m', `${STARTING_POINT} ${n} server file${n === 1 ? '' : 's'} copied in by hand`], { allowFail: true });
   if (c.code !== 0) { await clear(); throw new Error(`Git could not save the starting point: ${c.stderr.trim() || 'no reason given'}. Nothing was saved.`); }
-  const subject = (await git(dataFolder, [...NO_HOOKS, 'log', '-1', '--format=%s', 'HEAD'], { allowFail: true })).stdout.toString('utf8').trim();
-  const parents = (await git(dataFolder, [...NO_HOOKS, 'rev-list', '--count', 'HEAD'], { allowFail: true })).stdout.toString('utf8').trim();
-  const committedWrong = differ((await git(dataFolder, [...NO_HOOKS, 'ls-tree', '-r', '-z', '--full-tree', 'HEAD'])).stdout.toString('utf8'), /^(\d+) blob ([0-9a-f]{40,64})\t(.*)$/s);
+  const subject = (await git(dataFolder, ['log', '-1', '--format=%s', 'HEAD'], { allowFail: true })).stdout.toString('utf8').trim();
+  const parents = (await git(dataFolder, ['rev-list', '--count', 'HEAD'], { allowFail: true })).stdout.toString('utf8').trim();
+  const committedWrong = differ((await git(dataFolder, ['ls-tree', '-r', '-z', '--full-tree', 'HEAD'])).stdout.toString('utf8'), /^(\d+) blob ([0-9a-f]{40,64})\t(.*)$/s);
   if (!subject.startsWith(STARTING_POINT) || parents !== '1') committedWrong.push(`Git did not record Studio's own first commit (it holds "${subject.slice(0, 60)}")`);
   if (committedWrong.length) {
     // take the commit back, so the folder is not taken as ready on the next start (the first commit: the branch goes back to having none)
-    await git(dataFolder, [...NO_HOOKS, 'update-ref', '-d', 'HEAD'], { allowFail: true }); await clear();
+    await git(dataFolder, ['update-ref', '-d', 'HEAD'], { allowFail: true }); await clear();
     throw refuse(committedWrong);
   }
-  return { found, saved: true, commit: (await git(dataFolder, [...NO_HOOKS, 'rev-parse', 'HEAD'])).stdout.toString('utf8').trim() };
+  return { found, saved: true, commit: (await git(dataFolder, ['rev-parse', 'HEAD'])).stdout.toString('utf8').trim() };
 }
 
