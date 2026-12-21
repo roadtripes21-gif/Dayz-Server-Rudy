@@ -50,6 +50,7 @@ export function SetupScreen({ setup, api, onReady }: { setup: SetupApi; api: Stu
   return (
     <Shell api={api} title="Set up your Studio data folder" current="setup">
       <div className="body setup-body">
+        {!state ? (error ? <div role="alert" className="alert flat">{error}</div> : <div className="card empty">Reading the setup…</div>) : (
         <div className="card setup-card" data-testid="setup">
           <div className="lab">First start only</div>
           <h2 className="setup-q">Where should Studio keep its working copy and history?</h2>
@@ -77,6 +78,7 @@ export function SetupScreen({ setup, api, onReady }: { setup: SetupApi; api: Stu
             </div>
           )}
         </div>
+        )}
       </div>
     </Shell>
   );

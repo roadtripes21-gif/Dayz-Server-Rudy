@@ -140,7 +140,9 @@ try {
   console.log('\n| Step | ms |\n|---|---|\n' + Object.entries(times).map(([k, v]) => `| ${k} | ${v} |`).join('\n'));
 } finally {
   await svc?.close();
-  rmSync(dbDir, { recursive: true, force: true }); // F-237: the pending-proposals database folder, after the service has closed it
-  rmSync(root, { recursive: true, force: true });
-  rmSync(gitcfg.dir, { recursive: true, force: true });
+  // block 4 W1 (C2b pre-mortem 1): each folder is removed on its own, with retries, so one that Windows holds (a scanner) neither stops the others nor hides the real error
+  const gone = (dir: string) => { try { rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch (e) { console.warn(`Could not remove ${dir}: ${(e as Error).message}`); } };
+  gone(dbDir); // F-237: the pending-proposals database folder, after the service has closed it
+  gone(root);
+  gone(gitcfg.dir);
 }

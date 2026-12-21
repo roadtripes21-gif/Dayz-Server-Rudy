@@ -386,7 +386,7 @@ export function TradersScreen({ api }: { api: StudioApi }) {
     <div className="card table-card pos-table">
       <div className="lab cardlab">{title}</div>
       <table>
-        <thead><tr><th>Trader (NPC and trader file)</th><th>x</th><th>y (height)</th><th>z</th><th><span className="sr-only">Remove</span></th></tr></thead>
+        <thead><tr><th>Trader (NPC and trader file)</th><th>x</th><th>y (height)</th><th>z</th></tr></thead>
         <tbody>
           {rows.map(({ map, e }) => {
             const key = posKey(map, e.index);
@@ -404,17 +404,16 @@ export function TradersScreen({ api }: { api: StudioApi }) {
                   {gone ? <div className="itemnote"><Pill tone="mute">Going</Pill>{gone === 'zone' ? <span className="sub"> with its zone</span> : null}</div> : null}
                   <InProposals ids={open[key]} />
                   {gone ? null : badNumber(key, 'Use plain numbers in all three boxes.')}
+                  {/* the button sits under the name: the three boxes keep their room for a full 17-digit coordinate */}
+                  {e.locked || gone === 'zone' ? null : <div className="rowbtn">{gone
+                    ? <button type="button" className="chp" disabled={busy} aria-label={`Undo remove ${e.name}, line ${e.index + 1}`} onClick={() => setEdit(delKey, null)}>Undo remove</button>
+                    : <button type="button" className="chp danger" disabled={busy} aria-label={`Remove ${e.name}, line ${e.index + 1}`} onClick={() => setEdit(delKey, ['remove'])}>Remove</button>}</div>}
                 </td>
                 <td>{x}</td><td>{y}</td><td>{z}</td>
-                <td className="rowbtn">
-                  {e.locked || gone === 'zone' ? null : gone
-                    ? <button type="button" className="chp" disabled={busy} aria-label={`Undo remove ${e.name}, line ${e.index + 1}`} onClick={() => setEdit(delKey, null)}>Undo remove</button>
-                    : <button type="button" className="chp danger" disabled={busy} aria-label={`Remove ${e.name}, line ${e.index + 1}`} onClick={() => setEdit(delKey, ['remove'])}>Remove</button>}
-                </td>
               </tr>
             );
           })}
-          {rows.length === 0 ? <tr><td colSpan={5} className="sub">None.</td></tr> : null}
+          {rows.length === 0 ? <tr><td colSpan={4} className="sub">None.</td></tr> : null}
         </tbody>
       </table>
     </div>

@@ -96,6 +96,21 @@ export async function assertRepo(repoRoot: string): Promise<void> {
   if (h.code !== 0) throw new BatchError('not-a-repo', 'The repository has no commits yet.');
 }
 
+/**
+ * Block 4 W1 (Windows pre-mortem, C2/C2b): Windows file names ignore capitals, Git's names do not. When Git records a file under other capitals than Studio is
+ * about to save (the file was renamed on disk by capitals only), Git and Windows disagree about which file it is: the save would be refused late, or report
+ * "staged" or "changed outside Studio" for no visible reason. Studio refuses first, before anything is written, and says which name Git has.
+ */
+export async function assertCaseMatches(repoRoot: string, paths: string[], managedRoots: string[]): Promise<void> {
+  const tracked = (await git(repoRoot, ['ls-files', '-z', '--', ...managedRoots.map((r) => `:(literal)${r}`)])).stdout.toString('utf8').split('\0').filter(Boolean);
+  const byLower = new Map<string, string>();
+  for (const t of tracked) byLower.set(t.toLowerCase(), t);
+  const wrong = paths.flatMap((p) => { const t = byLower.get(p.toLowerCase()); return t !== undefined && t !== p ? [[p, t] as const] : []; });
+  if (wrong.length) {
+    throw new BatchError('bad-path', `${wrong.map(([p, t]) => `Git records ${p} as ${t}`).join('; ')}: only capital letters differ, which Windows treats as the same file. Rename the file back to the name Git has (or commit the rename yourself), then try again. Nothing was changed.`);
+  }
+}
+
 /** Refuse when anything at all is staged: the commit must contain only what Studio stages itself. */
 export async function assertNothingStaged(repoRoot: string): Promise<void> {
   const r = await git(repoRoot, ['diff', '--cached', '--quiet'], { allowFail: true });

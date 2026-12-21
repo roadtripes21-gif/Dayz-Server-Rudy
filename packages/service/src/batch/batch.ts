@@ -2,14 +2,14 @@ import { readFile, open, rename, rm, mkdir, lstat, rmdir } from 'node:fs/promise
 import { join, dirname, basename, relative } from 'node:path';
 import { applyEdits, verifyEdits, profileBytes, detectFormat, tokenizeXml, parseJson, tokenizeLines, sha256Hex, parseTradersMap, parseTraderZone, type ByteEdit } from '@studio/core';
 import { BatchError } from './errors';
-import { git, gitText, assertRepo, assertNothingStaged, assertManagedClean, assertFullWorkingCopy } from './git';
+import { git, gitText, assertRepo, assertNothingStaged, assertManagedClean, assertFullWorkingCopy, assertCaseMatches } from './git';
 import { checkManagedPath, checkRoots } from './paths';
 import { readLedgerRecords, nextId, writeLedgerFile, canonicalJson, type BatchRecord, type ProposedEntry } from './ledger';
 import { verifySnapshotRestores, gitBlobOid } from './verify';
 import { withRecovery, ledgerPathOf } from './failure';
 import { finishCleanup, nothingChanged, ownCommitIsNewest, headIsWhereRunLeftIt, withUntracked, withKept, withRetryAdvice, withEmptyFolders } from './recovery';
 import { PrivateIndex, commitFromPrivate, finishStaging, healOrRefuse, clearPending, STAGING_PENDING_NOTE } from './commit';
-import { workingOid, MISSING } from './fixstate';
+import { workingOid, MISSING, chunks, lit } from './fixstate';
 import { cutText, COMMIT_SUMMARY_MAX } from './summary';
 
 /**
@@ -51,8 +51,11 @@ async function assertCommitIsBatch(repoRoot: string, preHead: string, made: stri
   const other = changed.filter((p) => !expected.has(p));
   if (other.length) refuse(`it also changes ${shown(other)}`);
   const found = new Map<string, string>();
-  for (const rec of (await git(repoRoot, ['ls-tree', '-r', '-z', made, '--', ...expected.keys()])).stdout.toString('utf8').split('\0').filter(Boolean)) {
-    const tab = rec.indexOf('\t'); found.set(rec.slice(tab + 1), rec.slice(0, tab).split(' ')[2]!);
+  // block 4 W1: a few paths per Git call, so a very large batch never passes Windows' command-line limit (about 32,767 characters)
+  for (const part of chunks([...expected.keys()], 50)) {
+    for (const rec of (await git(repoRoot, ['ls-tree', '-r', '-z', made, '--', ...part])).stdout.toString('utf8').split('\0').filter(Boolean)) {
+      const tab = rec.indexOf('\t'); found.set(rec.slice(tab + 1), rec.slice(0, tab).split(' ')[2]!);
+    }
   }
   // T6: null = a file the batch deleted, which the commit must not hold
   const wrong = [...expected].filter(([path, oid]) => (oid === null ? found.has(path) : found.get(path) !== oid)).map(([path]) => path);
@@ -158,9 +161,11 @@ export async function applyBatch(o: ApplyBatchOptions): Promise<ApplyBatchResult
   const roots = checkRoots(o.managedRoots);
   if (!o.changes.length) throw new BatchError('empty-batch', 'No changes to apply.');
   const paths = o.changes.map((c) => checkManagedPath(c.path, roots));
-  if (new Set(paths).size !== paths.length) throw new BatchError('bad-path', 'The same file appears twice in one batch.');
+  // block 4 W1: two names that differ only in capitals are one file on Windows
+  if (new Set(paths.map((p) => p.toLowerCase())).size !== paths.length) throw new BatchError('bad-path', 'The same file appears twice in one batch (names that differ only in capital letters are one file on Windows).');
   await assertRepo(o.repoRoot);
   await healOrRefuse(o.repoRoot); // FR6, FR7: an update of the owner's staging area that Studio recorded as unfinished is finished first; when it cannot be, nothing new is saved on top of it
+  await assertCaseMatches(o.repoRoot, paths, roots); // block 4 W1: before the staging and clean checks, so a capitals-only rename gets its own plain message
   await assertNothingStaged(o.repoRoot);
   await assertManagedClean(o.repoRoot, roots);
   await assertFullWorkingCopy(o.repoRoot, roots); // F-223
@@ -262,7 +267,7 @@ export async function applyBatch(o: ApplyBatchOptions): Promise<ApplyBatchResult
     ledgerText = canonicalJson(record); // the exact bytes writeLedgerFile writes
     ledgerRel = writeLedgerFile(o.repoRoot, id, record);
     pi = await PrivateIndex.create(o.repoRoot, preHead);
-    await pi.git(['add', '-A', '--', ...[...paths, ledgerRel].map((x) => `:(literal)${x}`)]);
+    for (const part of chunks([...paths, ledgerRel], 50)) await pi.git(['add', '-A', '--', ...lit(part)]); // block 4 W1: Windows' command-line limit
     await assertStagedIsBatch(pi, preHead, paths, ledgerRel); // F-222
     await o.testHooks?.beforeCommit?.({ indexFile: pi.file });
     // FR6: the commit is made from Studio's private index and HEAD moves in one compare-and-swap from the starting commit; the owner's own index is not touched

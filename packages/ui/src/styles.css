@@ -334,11 +334,9 @@ tr.going .name,tr.going td:first-child .mono{text-decoration:line-through;opacit
 .del-confirm label{display:flex;gap:12px;align-items:flex-start;margin:8px 0;cursor:pointer}
 .del-confirm input{width:22px;height:22px;margin-top:4px;accent-color:#46c28f}
 .del-acts{display:flex;gap:14px;margin-top:14px;justify-content:flex-end}
-.pos-table td.rowbtn{white-space:nowrap;width:1%}
+.pos-table .rowbtn{margin-top:8px}
 .pos-table tr.going{background:rgba(70,194,143,.06);box-shadow:inset 4px 0 0 #46c28f}
 .place-trader .pill,.place-zone-head .pill{margin-left:10px}
-.pos-table td:first-child{min-width:280px}
-.pos-table .num.wide-num{width:calc(13ch + 20px);min-width:calc(13ch + 20px)}
 /* Block 4 D1 (mock-up 9): the first-start page */
 .setup-body{padding:32px 48px}
 .setup-card{align-self:flex-start;height:auto;max-width:1400px;padding:30px 36px;font-size:21px;line-height:1.55}

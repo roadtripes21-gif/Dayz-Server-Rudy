@@ -2,3 +2,5 @@
 # no line-ending conversion, no text normalisation.
 server-copy/** -text
 reference/** -text
+# Block 4 W1: vitest snapshot files are compared byte for byte; LF on every PC (Windows checkouts with core.autocrlf would otherwise rewrite them to CRLF)
+*.snap text eol=lf
