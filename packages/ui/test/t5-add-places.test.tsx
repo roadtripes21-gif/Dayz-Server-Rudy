@@ -5,6 +5,7 @@ import { describe, it, expect, afterEach, beforeEach } from 'vitest';
 import { render, screen, within, fireEvent, waitFor, cleanup, act } from '@testing-library/react';
 import './wait';
 import { App } from '../src/App';
+import { PlaceTraderForm } from '../src/traders/PlaceForms';
 import { fakeTradersApi, traders, tradersMap, MAP, type TradersApi } from './traders-fixtures';
 import { characterNames, checkNewTrader, checkNewZone, clothesSources, lineText, numberText, placeJob, zoneDistance, zoneFileStem, type NewTraderTexts, type NewZoneTexts } from '../src/traders/places';
 import { zoneFileStem as serviceStem, numberText as serviceNumber } from '../../service/src/api/places';
@@ -300,5 +301,19 @@ describe('Codex X-3 and X-4: the screen refuses what the service refuses', () =>
   it('World, in any capitals, is refused as a new zone name', () => {
     for (const n of ['World', 'world', 'WORLD']) expect(zn({ 0: n }).problems).toEqual(['World.json is the special file for the whole map, not a trading zone. Choose another name.']);
     expect(zn({ 0: 'World Harbour' }).request).not.toBeNull();
+  });
+});
+
+describe('review R-9: the Place trader form says when 50 new traders already wait', () => {
+  const zone = { path: 'z.json', name: 'Demo Harbour', ok: true, issues: [], position: [100, 2, 300], radius: 150, buyPercent: 100, sellPercent: -1 };
+  const form = (unsentTraders: number) => render(<PlaceTraderForm zone={zone} traders={traders()} maps={[]} places={null} busy={false} unsentTraders={unsentTraders} onCancel={() => {}} onAdd={() => {}} />);
+  const fill = () => { set('Character', 'Demo'); set('Trader x', '100'); set('Trader y', '2'); set('Trader z', '300'); };
+  it('at 49 the trader can be placed; at 50 Place trader is off and the note says to send first', () => {
+    form(49); fill();
+    expect(btn('Place trader').disabled).toBe(false);
+    cleanup();
+    form(50); fill();
+    expect(btn('Place trader').disabled).toBe(true);
+    expect(screen.getByText(/50 new traders are already waiting to be sent/)).toBeTruthy();
   });
 });

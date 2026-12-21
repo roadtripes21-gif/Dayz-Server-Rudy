@@ -64,11 +64,13 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
   const UNCONFIRMED_TEXT = (id: string) => `Studio started saving ${id} but did not record that the save finished, so it will not be applied again. Open History to see whether it was saved; do not make it again before you have looked. You can discard this proposal.`;
   // Step 8b (T1): the same request also reads the Market ONCE (each status of a trader-offer proposal re-plans against it). `verifiedMarket`
   // reads the Market files and compares their hashes (no size/time shortcut): used by approve and apply (F-141 round 2).
-  interface Reads { sha(path: string): Promise<string>; market(): Promise<MarketIndex> }
+  interface Reads { sha(path: string): Promise<string>; market(): Promise<MarketIndex>; once<T>(key: string, fn: () => Promise<T>): Promise<T> }
   const reads = (verifiedMarket = false): Reads => {
     const seen = new Map<string, Promise<string>>();
     let m: Promise<MarketIndex> | undefined;
+    const done = new Map<string, Promise<unknown>>(); // review R-10: a proposal's rebuild is made once per request, not once for its status and again for its view
     return {
+      once: <T,>(key: string, fn: () => Promise<T>) => { let r = done.get(key) as Promise<T> | undefined; if (!r) { r = fn(); done.set(key, r); } return r; },
       sha: (path) => { let r = seen.get(path); if (!r) { r = ws.sha(path); seen.set(path, r); } return r; },
       market: () => (m ??= ws.marketIndex({ verify: verifiedMarket })),
     };
@@ -88,7 +90,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     if (p.kind === 'trader-offer' && !(await offerStillPlansTheSame(p, rd))) return 'stale';
     // Codex X-1 (block 3; GR-041, GR-100): a proposal that MAKES a file was built from other files too (the zone file it copies, the trader file a line names,
     // the mission folder, whether a traders.map exists). It is built again from its request, read only: if that fails, or gives other bytes or another file, it is stale.
-    if ((p.kind === 'zone-new' || p.kind === 'trader-place') && !(await placeStillBuildsTheSame(p))) return 'stale';
+    if ((p.kind === 'zone-new' || p.kind === 'trader-place') && !(await rd.once(`rebuild|${p.id}|${p.updatedAt}`, () => placeStillBuildsTheSame(p)))) return 'stale';
     return p.status;
   }
   async function placeStillBuildsTheSame(p: StoredProposal): Promise<boolean> {

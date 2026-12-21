@@ -280,6 +280,14 @@ describe('Codex X-1: a proposal that makes a file is stale when the files it was
     expect(b.body.error.code).toBe('stale-proposal');
     expect(r.repo.exists(NEW_ZONE)).toBe(false);
   });
+  it('a new zone whose template zone file keeps its version but changes its layout (re-saved with CRLF) is stale: the new file would differ', async () => {
+    const r = await rig();
+    const id = await approve(r, zoneReq());
+    r.repo.write(ZONE, text(r, ZONE).replace(/\r?\n/g, '\r\n'));
+    commitAll(r, 're-copied zone files');
+    expect(await statusOf(r, id)).toBe('stale');
+    expect((await r.post('/api/batches', { proposalIds: [id] })).status).toBe(409);
+  });
   it('a new zone whose only template zone file is gone is stale', async () => {
     const r = await rig();
     const id = await approve(r, zoneReq());
