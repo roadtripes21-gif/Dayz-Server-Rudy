@@ -209,6 +209,8 @@ describe('D1: the first-start service', () => {
     expect((await call('POST', '/api/setup/folder', { path: data })).body).toEqual({ state: 'needs-files', dataFolder: data });
     const early = await call('POST', '/api/setup/finish', {});
     expect(early.body).toMatchObject({ saved: false, found: { problems: ['Nothing has been copied into server-copy yet.'] } });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(ready).toBeNull(); // nothing saved: Studio stays on the first-start page (re-check R-24)
     put(data, 'server-copy/mpmissions/m/db/types.xml', TYPES);
     const done = await call('POST', '/api/setup/finish', {});
     expect(done.body).toMatchObject({ saved: true, dataFolder: data });
