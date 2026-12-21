@@ -251,7 +251,9 @@ describe('T5 review fixes', () => {
   });
   it('Windows pre-mortem 2: mission and Expansion folders are found whatever their capitals, and used with their own spelling', async () => {
     const r = await rig({ noMap: true });
-    r.repo.git('mv', 'server-copy/mpmissions', 'server-copy/MPMissions');
+    // Two steps: Windows file names ignore case, so a one-step rename that only changes capitals fails there.
+    r.repo.git('mv', 'server-copy/mpmissions', 'server-copy/mpmissions-tmp');
+    r.repo.git('mv', 'server-copy/mpmissions-tmp', 'server-copy/MPMissions');
     r.repo.write('server-copy/MPMissions/empty.deerisle/Expansion/settings/x.json', '{}');
     commitAll(r, 'odd capitals');
     expect((await r.get('/api/traders/new-places')).body.tradersMapNew).toBe('server-copy/MPMissions/empty.deerisle/Expansion/traders/traders.map');

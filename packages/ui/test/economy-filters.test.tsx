@@ -73,6 +73,18 @@ describe('Economy: Show filters / Hide filters (DV-058)', () => {
     expect(chip('Usage', /^Town$/).getAttribute('aria-pressed')).toBe('true');
     expect(shown()).toEqual(before);
   });
+  it('the remembered choice is already in place when the items first appear, so a click straight after loading is never undone', async () => {
+    localStorage.setItem(FILTER_MEMORY_KEY, JSON.stringify({ files: { [FILE]: { open: true, group: 'All', tier: 'All', usage: 'All' } } }));
+    let seen: string | null = null;
+    const watch = new MutationObserver(() => {
+      if (seen === null && document.querySelector('[data-testid^="item-"]')) seen = toggle().textContent;
+    });
+    watch.observe(document.body, { childList: true, subtree: true, characterData: true });
+    render(<EconomyScreen api={two()} />);
+    await screen.findAllByTestId(/^item-/);
+    watch.disconnect();
+    expect(seen).toBe('Hide filters');
+  });
   it('a folded choice is remembered too (no filter on)', async () => {
     await show();
     fireEvent.click(toggle());
