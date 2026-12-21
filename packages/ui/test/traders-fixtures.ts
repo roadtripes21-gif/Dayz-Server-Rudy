@@ -37,8 +37,8 @@ export const zones = (): TraderZoneRow[] => [
 ];
 export const tradersMap = (): TradersMapData => ({
   path: MAP, ok: true, issues: [], entries: [
-    { index: 0, name: 'ExpansionTraderDemo.Armourer', position: [110.5, 2, 310], locked: null },
-    { index: 1, name: 'ExpansionTraderDemo.Medic', position: [9000, 2, 9000], locked: null },
+    { index: 0, name: 'ExpansionTraderDemo.Armourer', position: [110.5, 2, 310], locked: null, clothes: ['GorkaEJacket_Flat', 'HikingBoots_Black'] },
+    { index: 1, name: 'ExpansionTraderDemo.Medic', position: [9000, 2, 9000], locked: null, clothes: [] },
   ],
 });
 
@@ -53,6 +53,8 @@ export function fakeTradersApi(over: Partial<FakeApi> = {}, opts: { empty?: bool
     getZones: async () => (opts.empty ? zones().slice(1) : zones()),
     listTradersMaps: async () => (opts.empty ? [] : [MAP]),
     getTradersMap: async () => tradersMap(),
+    getNewPlaces: async () => (opts.empty ? { zoneFolder: `${BASE}/traderzones`, zoneProblem: null, tradersMap: null, tradersMapNew: 'server-copy/mpmissions/demo.map/expansion/traders/traders.map', tradersMapProblem: null }
+      : { zoneFolder: `${BASE}/traderzones`, zoneProblem: null, tradersMap: MAP, tradersMapNew: null, tradersMapProblem: null }),
     checkTraderOffer: async (file) => ({ file, ok: true, issues: [], lines: [] }),
     listProposals: async () => made,
     createProposal: async (request) => {

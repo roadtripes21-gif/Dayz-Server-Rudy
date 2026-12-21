@@ -56,7 +56,9 @@ export interface TraderZoneRow {
   path: string; name: string | null; ok: boolean; issues: string[];
   position: number[] | null; radius: number | null; buyPercent: number | null; sellPercent: number | null;
 }
-export interface TradersMapData { path: string; ok: boolean; issues: string[]; entries: { index: number; name: string; position: [number, number, number]; locked: string | null }[] }
+export interface TradersMapData { path: string; ok: boolean; issues: string[]; entries: { index: number; name: string; position: [number, number, number]; locked: string | null; /** T5: the line's clothes list */ clothes?: string[] }[] }
+/** T5: where a new zone file and a new traders.map would go, or why they cannot be made. */
+export interface NewPlaces { zoneFolder: string | null; zoneProblem: string | null; tradersMap: string | null; tradersMapNew: string | null; tradersMapProblem: string | null }
 
 /** R1: a failed run Studio kept a record of, what "Fix this for me" would do, and what it did. */
 export interface FixOpen { id: string; uid: string; kind: 'batch' | 'rollback'; plain: string; createdAt: string }
@@ -103,6 +105,7 @@ export interface StudioApi {
   getZones(): Promise<TraderZoneRow[]>;
   listTradersMaps(): Promise<string[]>;
   getTradersMap(file: string): Promise<TradersMapData>;
+  getNewPlaces(): Promise<NewPlaces>;
   checkTraderOffer(file: string, changes: Record<string, unknown>[]): Promise<OfferCheck>;
 }
 
@@ -147,5 +150,6 @@ export const httpApi: StudioApi = {
   getZones: async () => (await call<{ zones: TraderZoneRow[] }>('GET', '/api/zones')).zones,
   listTradersMaps: async () => (await call<{ files: TypesFile[] }>('GET', '/api/workspace')).files.filter((f) => f.kind === 'traders-map').map((f) => f.path),
   getTradersMap: (file) => call('GET', `/api/traders-map?file=${encodeURIComponent(file)}`),
+  getNewPlaces: () => call('GET', '/api/traders/new-places'),
   checkTraderOffer: (file, changes) => call('POST', '/api/traders/offers/check', { file, changes }),
 };
