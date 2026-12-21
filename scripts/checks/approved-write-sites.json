@@ -62,5 +62,15 @@
     "calls": {
       "rm": 3
     }
+  },
+  "packages/service/src/setup/data-folder.ts": {
+    "reason": "Block 4 D1 (owner-approved, 21 Dec 2026, mock-up 9: the Studio data folder, D:\\DayZ-Studio-Data by default). Only on the first-start page, and only when the owner presses Make the folder: two mkdir calls make the chosen data folder with server-copy\\mpmissions and server-copy\\mods (recursive; a folder already there is left as it is); the folder must be new, empty or already a Studio data folder, never inside the program folder or inside Steam's folders. Two exclusive opens (flag wx) with their writeFile calls write .gitattributes (\"* -text\") and .gitignore (mod binaries, runtime data, Studio's database) into the data folder only when no file of that name is there (never overwritten). The settings file studio-data-folder.json in the program folder (git-ignored) remembers the chosen folder: written to its own temp name with an exclusive open, then renamed over it; the one rm removes only that temp name (studio-data-folder.json.studio-tmp). The server files themselves are copied in by the owner by hand; this file never writes them.",
+    "calls": {
+      "mkdir": 2,
+      "open(write)": 2,
+      "writeFile": 2,
+      "rename": 1,
+      "rm": 1
+    }
   }
 }

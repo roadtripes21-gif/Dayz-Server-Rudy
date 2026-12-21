@@ -1,0 +1,82 @@
+// Block 4 step D1: the small service Studio runs on its first start, before it has a data folder (mock-up 9). It serves the screens and only these answers:
+//   GET  /api/setup            where things stand (needs-folder, needs-files or ready)
+//   POST /api/setup/folder     { path }: make the data folder (or take an existing Studio data folder)
+//   POST /api/setup/finish     "I've copied them": list what is in server-copy and, when nothing is wrong, save it as the starting point
+// Every other /api address answers 503 "setup-needed". The same host, origin and JSON checks as the main service: only this computer, never other websites.
+import { createServer, type IncomingMessage, type ServerResponse, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { serveStatic } from '../api/static';
+import { folderState, makeDataFolder, saveStartingPoint, type FolderState } from './data-folder';
+
+export interface SetupOptions { projectRoot: string; staticDir?: string; port?: number; host?: string; env?: Record<string, string | undefined>; platform?: NodeJS.Platform;
+  /** Called once the starting point is saved, after the answer has gone: the launcher then swaps this service for the main one on the same port. */
+  onReady?: (dataFolder: string) => void }
+export interface RunningSetup { port: number; close(): Promise<void> }
+const MAX_BODY = 64 * 1024;
+
+export async function startSetupService(opts: SetupOptions): Promise<RunningSetup> {
+  let port = 0;
+  let busy = false; // one setup step at a time
+  const send = (res: ServerResponse, status: number, body: unknown) => {
+    const data = JSON.stringify(body);
+    res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'content-length': Buffer.byteLength(data) });
+    res.end(data);
+  };
+  const fail = (res: ServerResponse, status: number, code: string, message: string) => send(res, status, { error: { code, message } });
+  const state = (): Promise<FolderState> => folderState(opts.projectRoot, opts.env ?? process.env);
+  const server: Server = createServer((req, res) => { void handle(req, res); });
+  async function handle(req: IncomingMessage, res: ServerResponse) {
+    try {
+      const host = (req.headers.host ?? '').toLowerCase();
+      const okHosts = [`127.0.0.1:${port}`, `localhost:${port}`];
+      if (!okHosts.includes(host)) return fail(res, 403, 'bad-host', 'Studio only answers requests addressed to this computer.');
+      const origin = req.headers.origin;
+      if (origin && !okHosts.some((h) => origin === `http://${h}`)) return fail(res, 403, 'bad-origin', 'Studio does not accept requests from other websites.');
+      const url = new URL(req.url ?? '/', `http://${host}`);
+      let body: Record<string, unknown> = {};
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        if (!String(req.headers['content-type'] ?? '').toLowerCase().startsWith('application/json')) { req.resume(); return fail(res, 415, 'bad-content-type', 'Send JSON (content-type application/json).'); }
+        let size = 0; const chunks: Buffer[] = [];
+        for await (const c of req) { size += c.length; if (size <= MAX_BODY) chunks.push(c as Buffer); }
+        if (size > MAX_BODY) return fail(res, 413, 'too-large', 'That request is too large.');
+        try { const v = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); if (v === null || typeof v !== 'object' || Array.isArray(v)) throw new Error(); body = v; }
+        catch { return fail(res, 400, 'bad-json', 'The request must be one JSON object.'); }
+      }
+      const at = `${req.method} ${url.pathname}`;
+      if (at === 'GET /api/setup') return send(res, 200, await state());
+      if (at === 'GET /api/health') return send(res, 200, { ok: true, setup: true });
+      if (at === 'GET /api/ai-spend') return send(res, 200, { spent: 0, cap: 20, currency: 'GBP' });
+      if (at === 'POST /api/setup/folder' || at === 'POST /api/setup/finish') {
+        if (busy) return fail(res, 409, 'busy', 'Studio is still working on the last step. Wait a moment.');
+        busy = true;
+        try {
+          if (at === 'POST /api/setup/folder') {
+            const now = await state();
+            if (now.state === 'ready') return fail(res, 409, 'already-set-up', 'Studio already has its data folder. Nothing was changed.');
+            try { return send(res, 200, await makeDataFolder(opts.projectRoot, body.path, opts.platform)); }
+            catch (e) { return fail(res, 422, 'bad-folder', (e as Error).message); }
+          }
+          const now = await state();
+          if (now.state !== 'needs-files') return fail(res, 409, now.state === 'ready' ? 'already-set-up' : 'no-folder', now.state === 'ready' ? 'Studio already has its starting point. Nothing was changed.' : 'Make the data folder first.');
+          let r;
+          try { r = await saveStartingPoint(now.dataFolder); } catch (e) { return fail(res, 422, 'not-saved', (e as Error).message); }
+          send(res, 200, { ...r, dataFolder: now.dataFolder });
+          if (r.saved) setImmediate(() => opts.onReady?.(now.dataFolder));
+          return;
+        } finally { busy = false; }
+      }
+      if (url.pathname.startsWith('/api/')) return fail(res, 503, 'setup-needed', 'Studio has no data folder yet. Finish the first-start page.');
+      if (opts.staticDir && (req.method === 'GET' || req.method === 'HEAD')) {
+        const hit = await serveStatic(opts.staticDir, url.pathname);
+        if (hit === 'bad') return fail(res, 400, 'bad-path', 'That address is not valid.');
+        if (hit) { res.writeHead(200, { 'content-type': hit.type, 'content-length': hit.data.length, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }); return res.end(req.method === 'HEAD' ? undefined : hit.data); }
+      }
+      return fail(res, 404, 'not-found', `There is no such address: ${url.pathname}`);
+    } catch {
+      return fail(res, 500, 'internal', 'Something went wrong inside Studio. Nothing was changed by this request unless it says otherwise.');
+    }
+  }
+  await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(opts.port ?? 0, opts.host ?? '127.0.0.1', () => resolve()); });
+  port = (server.address() as AddressInfo).port;
+  return { port, close: () => new Promise<void>((resolve) => { server.closeAllConnections?.(); server.close(() => resolve()); }) };
+}

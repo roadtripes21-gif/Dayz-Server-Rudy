@@ -153,3 +153,26 @@ export const httpApi: StudioApi = {
   getNewPlaces: () => call('GET', '/api/traders/new-places'),
   checkTraderOffer: (file, changes) => call('POST', '/api/traders/offers/check', { file, changes }),
 };
+
+// ---- Block 4 D1: the first-start page (the Studio data folder). Not part of StudioApi: only the start of the app and the setup page use it.
+export type SetupState =
+  | { state: 'needs-folder'; suggested: string; problem?: string }
+  | { state: 'needs-files'; dataFolder: string }
+  | { state: 'ready'; dataFolder: string };
+export interface FoundFiles {
+  missions: { name: string; files: number; hasTypes: boolean }[]; mods: { name: string; files: number }[]; other: string[];
+  files: number; skipped: number; problems: string[]; warnings: string[];
+}
+export interface SetupApi {
+  getSetup(): Promise<SetupState>;
+  makeFolder(path: string): Promise<SetupState>;
+  finish(): Promise<{ found: FoundFiles; saved: boolean; commit: string | null; dataFolder: string }>;
+  /** True once the main service answers (after the starting point is saved, it takes over on the same port). */
+  mainIsUp(): Promise<boolean>;
+}
+export const httpSetupApi: SetupApi = {
+  getSetup: () => call('GET', '/api/setup'),
+  makeFolder: (path) => call('POST', '/api/setup/folder', { path }),
+  finish: () => call('POST', '/api/setup/finish', {}),
+  mainIsUp: async () => { try { return !(await call<{ setup?: boolean }>('GET', '/api/health')).setup; } catch { return false; } },
+};

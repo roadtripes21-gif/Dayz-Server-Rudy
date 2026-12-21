@@ -1,0 +1,74 @@
+// @vitest-environment jsdom
+// Block 4 D1 (owner-approved mock-up 9): the first-start page. A fake setup service; SYNTHETIC folder names. The real one is checked in the browser test.
+import { describe, it, expect, afterEach } from 'vitest';
+import { render, screen, fireEvent, waitFor, cleanup, act } from '@testing-library/react';
+import './wait';
+import { Root } from '../src/setup/Root';
+import type { FoundFiles, SetupApi, SetupState } from '../src/api';
+import { fakeApi } from './fixtures';
+
+afterEach(() => cleanup());
+const tick = (ms = 30) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+const found = (o: Partial<FoundFiles> = {}): FoundFiles => ({ missions: [{ name: 'empty.deerisle', files: 120, hasTypes: true }], mods: [{ name: 'DayZ-Expansion-Bundle', files: 300 }], other: [], files: 420, skipped: 3, problems: [], warnings: [], ...o });
+function fakeSetup(start: SetupState, o: { make?: (p: string) => Promise<SetupState>; finish?: SetupApi['finish'] } = {}) {
+  const calls: string[] = [];
+  let up = false;
+  const api: SetupApi & { calls: string[] } = {
+    calls,
+    getSetup: async () => start,
+    makeFolder: async (p) => { calls.push(`make ${p}`); return o.make ? o.make(p) : { state: 'needs-files', dataFolder: p }; },
+    finish: async () => { calls.push('finish'); const r = o.finish ? await o.finish() : { found: found(), saved: true, commit: 'abc', dataFolder: 'D:\\DayZ-Studio-Data' }; up = r.saved; return r; },
+    mainIsUp: async () => up,
+  };
+  return api;
+}
+
+describe('D1: the first-start page', () => {
+  it('with a data folder ready, the screens show as before', async () => {
+    render(<Root api={fakeApi()} setup={fakeSetup({ state: 'ready', dataFolder: 'D:\\x' })} />);
+    await tick();
+    expect(screen.queryByTestId('setup')).toBeNull();
+  });
+  it('suggests D:\\DayZ-Studio-Data; Make the folder, then I\'ve copied them lists what was found and opens Studio', async () => {
+    const setup = fakeSetup({ state: 'needs-folder', suggested: 'D:\\DayZ-Studio-Data' });
+    let opened = false;
+    render(<Root api={fakeApi()} setup={setup} onReady={() => { opened = true; }} />);
+    await screen.findByTestId('setup');
+    expect(screen.getByRole('heading', { name: 'Set up your Studio data folder' })).toBeTruthy();
+    const box = screen.getByLabelText('Data folder') as HTMLInputElement;
+    expect(box.value).toBe('D:\\DayZ-Studio-Data');
+    expect(box.readOnly).toBe(true);
+    expect(screen.getByTestId('setup').textContent).toContain('D:\\DayZ-Studio-Data\\server-copy\\mpmissions\\');
+    expect((screen.getByRole('button', { name: "I've copied them" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Make the folder' }));
+    await screen.findByTestId('setup-made');
+    expect(setup.calls).toEqual(['make D:\\DayZ-Studio-Data']);
+    fireEvent.click(screen.getByRole('button', { name: "I've copied them" }));
+    await screen.findByTestId('setup-ready');
+    expect(screen.getByTestId('setup-found').textContent).toMatch(/Mission empty\.deerisle: 120 files, with db\\types\.xml/);
+    expect(screen.getByTestId('setup-found').textContent).toMatch(/3 mod binaries or runtime files left out/);
+    await waitFor(() => expect(opened).toBe(true), { timeout: 3000 });
+  });
+  it('Use another folder lets the owner type one; a refusal is shown and nothing moves on', async () => {
+    const setup = fakeSetup({ state: 'needs-folder', suggested: 'D:\\DayZ-Studio-Data' }, { make: async () => { throw new Error('E:\\Stuff already has files in it.'); } });
+    render(<Root api={fakeApi()} setup={setup} />);
+    await screen.findByTestId('setup');
+    fireEvent.click(screen.getByRole('button', { name: 'Use another folder' }));
+    const box = screen.getByLabelText('Data folder') as HTMLInputElement;
+    expect(box.readOnly).toBe(false);
+    fireEvent.change(box, { target: { value: 'E:\\Stuff' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Make the folder' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('E:\\Stuff already has files in it.');
+    expect(setup.calls).toEqual(['make E:\\Stuff']);
+    expect(screen.queryByTestId('setup-made')).toBeNull();
+  });
+  it('nothing usable copied yet: says why, saves nothing, and I\'ve copied them can be pressed again', async () => {
+    const setup = fakeSetup({ state: 'needs-files', dataFolder: 'D:\\DayZ-Studio-Data' }, { finish: async () => ({ found: found({ missions: [], mods: [], files: 0, skipped: 0, problems: ['Nothing has been copied into server-copy yet.'] }), saved: false, commit: null, dataFolder: 'D:\\DayZ-Studio-Data' }) });
+    render(<Root api={fakeApi()} setup={setup} />);
+    await screen.findByTestId('setup-made');
+    fireEvent.click(screen.getByRole('button', { name: "I've copied them" }));
+    expect((await screen.findByTestId('setup-found')).textContent).toMatch(/Nothing has been copied into server-copy yet\. Nothing was saved yet/);
+    expect(screen.queryByTestId('setup-ready')).toBeNull();
+    expect((screen.getByRole('button', { name: "I've copied them" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+});

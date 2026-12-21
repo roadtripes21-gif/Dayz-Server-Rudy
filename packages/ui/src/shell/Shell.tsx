@@ -14,7 +14,7 @@ const BUILT: Record<string, { key: 'proposals' | 'history' | 'economy' | 'trader
 const gbp = (n: number) => `£${n.toFixed(2)}`;
 
 /** Navigation, header and AI-spend widget, as in the v0.8 mock-ups. Screens that are not built yet are shown but not clickable. */
-export function Shell({ api, title, children, current = 'history', openCount }: { api: StudioApi; title: string; children: ReactNode; current?: 'proposals' | 'history' | 'economy' | 'traders'; /** When the screen knows the open-proposal count it passes it, so the badge follows what the screen shows. */ openCount?: number }) {
+export function Shell({ api, title, children, current = 'history', openCount }: { api: StudioApi; title: string; children: ReactNode; current?: 'proposals' | 'history' | 'economy' | 'traders' | 'setup'; /** When the screen knows the open-proposal count it passes it, so the badge follows what the screen shows. */ openCount?: number }) {
   const [open, setOpen] = useState<number | null>(null);
   const [spend, setSpend] = useState<AiSpend | null>(null);
   useEffect(() => {

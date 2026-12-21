@@ -55,3 +55,7 @@ desktop.ini
 
 # Frozen golden-test inputs are other people's files; they come from the private fixtures repo and are never committed here.
 /packages/core/test/golden/inputs/server-copy/
+
+# Block 4 D1: which Studio data folder this PC uses (written by the first-start page; machine-specific)
+/studio-data-folder.json
+/studio-data-folder.json.studio-tmp

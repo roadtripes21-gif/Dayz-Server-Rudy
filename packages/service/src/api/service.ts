@@ -180,6 +180,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
   const route = (method: string, path: string, fn: Handler) => routes.push({ method, re: new RegExp(`^${path.replace(/:[a-z]+/g, '([^/]+)')}$`), fn });
 
   route('GET', '/api/health', async () => ({ body: { ok: true } }));
+  route('GET', '/api/setup', async () => ({ body: { state: 'ready', dataFolder: opts.repoRoot } })); // block 4 D1: the first-start page is done (or was never needed)
   route('GET', '/api/ai-spend', async () => ({ body: { spent: 0, cap: 20, currency: 'GBP' } })); // no AI in M1 (owner, 8 Dec 2026)
   route('GET', '/api/workspace', async () => ({ body: { workDir: opts.workDir, files: await ws.scan() } }));
 
