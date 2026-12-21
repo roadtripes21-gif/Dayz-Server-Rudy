@@ -32,6 +32,18 @@ describe('applyEdits / verifyEdits (synthetic)', () => {
     const orig = enc('<a>10</a>');
     expect(verifyEdits(orig, enc('<a>10</a>x'), [e(3, 5, '10')])).not.toBeNull();
   });
+  it('a deletion whose text starts like the text after it passes; a change after it is still caught (block 4 review, R-11)', () => {
+    // every traders.map line starts "ExpansionTrader": taking out a middle line leaves a common prefix that runs on past the edit
+    const orig = enc('ExpansionTraderA.W|1|\nExpansionTraderB.W|2|\nExpansionTraderC.W|3|\n');
+    const del = [e(22, 44, '')];
+    const out = applyEdits(orig, del);
+    expect(dec(out)).toBe('ExpansionTraderA.W|1|\nExpansionTraderC.W|3|\n');
+    expect(verifyEdits(orig, out, del)).toBeNull();
+    const tampered = enc('ExpansionTraderA.W|1|\nExpansionTraderC.W|4|\n');
+    expect(verifyEdits(orig, tampered, del)).toMatch(/after the last approved edit|outside the approved ranges/);
+    const before = enc('ExpansionTraderX.W|1|\nExpansionTraderC.W|3|\n');
+    expect(verifyEdits(orig, before, del)).not.toBeNull();
+  });
   it('an empty edit list returns identical bytes', () => {
     const orig = enc('anything \r\n at all');
     const out = applyEdits(orig, []);

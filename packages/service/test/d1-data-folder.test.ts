@@ -35,6 +35,8 @@ describe('D1: the folder name the owner types', () => {
       ['', /Type the folder/], ['DayZ-Studio-Data', /not a full folder path/], ['\\\\server\\share\\x', /drive of this PC/],
       ['c:\\users\\ed\\dayz-server-rudy\\data', /inside the Studio program folder/], ['C:\\Users', /program folder is inside that folder/],
       ['D:\\SteamLibrary\\steamapps\\common\\Thing', /Steam's game folders/], ['D:\\a|b', /cannot contain/],
+      ['D:\\', /not the whole drive/], ['D:', /not a full folder path|not the whole drive/], ['D:\\x:stream', /cannot use "x:stream"/], ['D:\\CON', /cannot use "CON"/],
+      ['D:\\data\\nul.txt', /cannot use/], ['D:\\x.', /cannot use/],
     ] as const) expect(() => checkFolderName(typed, p, 'win32'), typed).toThrow(why);
   });
 });

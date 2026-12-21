@@ -63,8 +63,11 @@ export function verifyEdits(original: Uint8Array, edited: Uint8Array, edits: Byt
     let p = 0;
     while (p < original.length && p < edited.length && original[p] === edited[p]) p++;
     if (p < s[0]!.start) return `A change was found at byte ${p}, before the first approved edit`;
+    // the suffix scan stops at the first approved edit, not at p: with a pure deletion whose text starts like the text after it (every traders.map
+    // line starts "ExpansionTrader"), the common prefix runs on past the edit, and stopping the suffix at p gave a false alarm (block 4 review, R-11)
+    const stop = Math.min(p, s[0]!.start);
     let q = 0;
-    while (q < original.length - p && q < edited.length - p && original[original.length - 1 - q] === edited[edited.length - 1 - q]) q++;
+    while (q < original.length - stop && q < edited.length - stop && original[original.length - 1 - q] === edited[edited.length - 1 - q]) q++;
     if (q < original.length - s[s.length - 1]!.end) return 'A change was found after the last approved edit';
   } else if (original.length !== edited.length || original.some((b, i) => b !== edited[i])) return 'Bytes differ although no edit was approved';
   return null;

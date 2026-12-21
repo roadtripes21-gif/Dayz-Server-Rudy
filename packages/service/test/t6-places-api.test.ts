@@ -117,6 +117,24 @@ describe('T6: remove a placed trader (trader-remove)', () => {
     expect((await r.get(`/api/snapshots/verify?batch=${batch.batch}`)).body.ok).toBe(true);
   });
 
+  it('real-like lines that all start "ExpansionTrader": any one line can be removed, in LF and CRLF files (block 4 review, R-11)', async () => {
+    const lines = ['ExpansionTraderAIMariaBlack.Weapons|7510.0 0.0 7500.0|0.0 0.0 0.0|', 'ExpansionTraderAIMariaBlack.Medicals|7505.0 0.0 7500.0|0.0 0.0 0.0|',
+      'ExpansionTraderAIMariaBlack.Clothing|100.0 0.0 100.0|0.0 0.0 0.0|', 'ExpansionTraderAIMarkus.Weapons|7490.0 0.0 7520.0|0.0 0.0 0.0|'];
+    for (const eol of ['\n', '\r\n']) {
+      for (let i = 0; i < lines.length; i++) {
+        const r = await rig(lines.join(eol) + eol);
+        const { batch } = await applyOne(r, { kind: 'trader-remove', file: MAP, lines: [i] });
+        expect(text(r, MAP)).toBe(lines.filter((_, k) => k !== i).join(eol) + eol);
+        expect((await r.get(`/api/snapshots/verify?batch=${batch.batch}`)).body.ok).toBe(true);
+        await rigs.pop()!.cleanup();
+      }
+    }
+    // a zone delete with its traders, none of them the last line
+    const r = await rig(lines.join('\r\n'));
+    await applyOne(r, { kind: 'zone-delete', path: ZONE, removeTraders: true });
+    expect(text(r, MAP)).toBe(lines[2]);
+  });
+
   it('the last line of a file with no final newline goes with the line break before it, so the file keeps its layout', async () => {
     const r = await rig(`${IN1}\r\n${OUT}\r\n${IN2}`);
     await applyOne(r, { kind: 'trader-remove', file: MAP, lines: [1, 2] });

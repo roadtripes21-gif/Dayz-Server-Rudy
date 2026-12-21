@@ -84,6 +84,12 @@ export function checkFolderName(typed: unknown, projectRoot: string, platform: N
   if (win && !/^[A-Za-z]:\\/.test(t.replace(/\//g, '\\'))) throw new Error('Use a folder on a drive of this PC, such as D:\\DayZ-Studio-Data (not a network path).');
   const full = win ? win32.resolve(t) : resolve(t);
   if (/[<>"|?*]/.test(win ? full.slice(2) : full)) throw new Error('A folder name cannot contain < > " | ? or *.');
+  if (win) {
+    // block 4 review R-13: a whole drive, and names Windows keeps for itself or cannot make, are refused here with a plain sentence
+    if (/^[A-Za-z]:\\?$/.test(full)) throw new Error('Choose a folder on the drive, not the whole drive, such as D:\\DayZ-Studio-Data.');
+    const bad = full.slice(3).split('\\').find((seg) => seg.includes(':') || /[. ]$/.test(seg) || /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i.test(seg));
+    if (bad !== undefined) throw new Error(`Windows cannot use "${bad}" as a folder name. Choose another name, such as DayZ-Studio-Data.`);
+  }
   // Studio never works in the game's own folders (D-026): no folder inside Steam's library is accepted
   if (full.split(/[\\/]/).some((s) => s.toLowerCase() === 'steamapps')) throw new Error('That folder is inside Steam\'s game folders. Choose a folder of your own: Studio never works in the live server\'s folders.');
   const root = win ? win32.resolve(projectRoot) : resolve(projectRoot);
