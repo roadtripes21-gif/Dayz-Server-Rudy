@@ -184,3 +184,22 @@ describe('T5: the engine creates a new file', () => {
     expect(text(r, P)).toBe('{"a": 1}');
   });
 });
+
+// Codex block 3 review X-6 (21 Dec 2026): a new traders.map or zone file is also read as what it is, not only as lines or JSON
+describe('Codex X-6: the engine reads a new file as a trader map or zone', () => {
+  it('a new traders.map that is not whole trader lines is refused, and nothing is left', async () => {
+    const r = fresh();
+    const e = await caught(apply(r, [create(MAP_PATH, 'x|y')]));
+    expect(e.code).toBe('unsafe-result');
+    expect(e.message).toMatch(/whole trader lines/);
+    expect(existsSync(join(r.root, MAP_PATH))).toBe(false);
+    clean(r);
+  });
+  it('a new zone file that is JSON but not a trader zone is refused', async () => {
+    const r = fresh();
+    const e = await caught(apply(r, [create(ZONE_PATH, '{"m_Version": 6}')]));
+    expect(e.code).toBe('unsafe-result');
+    expect(e.message).toMatch(/read as a trader zone/);
+    clean(r);
+  });
+});

@@ -82,6 +82,9 @@ export function TradersScreen({ api }: { api: StudioApi }) {
   const { busy, busyRef, send: sendJobs } = useSender(api);
   /** T5: where a new zone file and traders.map would go (null while unread, or when it could not be read: the service checks again on Send). */
   const [places, setPlaces] = useState<NewPlaces | null>(null);
+  // Codex X-2 (block 3): a new zone already sent to Proposals, kept for the new traders placed in it that are not sent yet (a Send that stopped part way):
+  // they stay listed with Take out, and keep the zone's name, position and radius for the service's warning when they are sent again
+  const [sentZones, setSentZones] = useState<Record<string, { name: string; position: number[]; radius: number }>>({});
   const added5 = useRef(0); // T5: numbers the new zones and traders
 
   const loadOpen = useCallback(async () => {
@@ -183,6 +186,11 @@ export function TradersScreen({ api }: { api: StudioApi }) {
     return out;
   }, [data, places, newZoneKeys, edits]);
   const newTradersIn = (zoneRef: string) => newTraderKeys.filter((k) => (edits[k] as NewTraderTexts)[7] === zoneRef);
+  // Codex X-2: new traders whose zone is no longer listed here (a new zone sent to Proposals while they were not): shown on their own, never hidden
+  const waitingTraders = useMemo(() => newTraderKeys.filter((k) => {
+    const ref = (edits[k] as NewTraderTexts)[7];
+    return isNewZoneKey(ref) ? !newZoneKeys.includes(ref) : !(data?.zones ?? []).some((z) => z.path === ref && !isWorldZone(z.path));
+  }), [newTraderKeys, newZoneKeys, edits, data]);
   function addZone(texts: NewZoneTexts) {
     if (busyRef.current) return;
     const key = `${NEW_ZONE}${++added5.current}`;
@@ -220,31 +228,35 @@ export function TradersScreen({ api }: { api: StudioApi }) {
       const lines = newTraderKeys.map((k) => {
         const line = checkNewTrader(edits[k] as NewTraderTexts, data.traders).line;
         const ref = (edits[k] as NewTraderTexts)[7];
-        const z = isNewZoneKey(ref) ? newZones.find((n) => n.key === ref) : undefined;
-        return line && z?.position && z.radius !== null ? { ...line, newZone: { name: z.name ?? "", position: z.position, radius: z.radius } } : line;
+        const z = isNewZoneKey(ref) ? newZones.find((n) => n.key === ref) ?? sentZones[ref] : undefined;
+        return line && z?.position && z.radius !== null && z.radius !== undefined ? { ...line, newZone: { name: z.name ?? "", position: z.position, radius: z.radius } } : line;
       });
       const job = data.maps.length > 1 ? { valid: false as const } : placeJob(lines, data.maps[0]?.path ?? null);
       if (job) out.push({ key: 'newtraders', keys: newTraderKeys, job, count: newTraderKeys.length });
     }
     return out;
-  }, [data, edits, byPrice, offerPlans, checks, blocking, newZoneKeys, newTraderKeys, newZones, takenBy]);
+  }, [data, edits, byPrice, offerPlans, checks, blocking, newZoneKeys, newTraderKeys, newZones, takenBy, sentZones]);
   const unsent = jobs.reduce((n, j) => n + j.count, 0);
   const canSend = !busy && jobs.length > 0 && jobs.every((j) => j.job.valid);
   const leaveDialog = useLeaveProtection({ unsent, busy });
 
   async function send() {
     if (!canSend) return;
-    const list: SendJob[] = jobs.map(({ keys, job }) => {
+    const list: SendJob[] = jobs.map(({ key, keys, job }) => {
       const snaps = keys.map((k) => [k, edits[k]?.join('|')] as const);
+      const zone = isNewZoneKey(key) ? newZones.find((n) => n.key === key) : undefined;
       return {
         request: job.request!,
         // only these edits go, and each only if it is still what was sent
-        onSent: () => setEdits((cur) => {
+        onSent: () => {
+          if (zone?.position && zone.radius !== null) setSentZones((cur) => ({ ...cur, [key]: { name: zone.name ?? '', position: zone.position!, radius: zone.radius! } }));
+          setEdits((cur) => {
           const next = { ...cur };
           let changed = false;
           for (const [k, snap] of snaps) if (cur[k]?.join('|') === snap) { delete next[k]; changed = true; }
           return changed ? next : cur;
-        }),
+          });
+        },
       };
     });
     history.current = []; setUndoCount(0); setBulkDone(null); setAdded(null); // what was sent cannot be undone here: reject it in Proposals
@@ -631,6 +643,22 @@ export function TradersScreen({ api }: { api: StudioApi }) {
                       {newTraderRows(z.key, z.name ?? '')}
                     </div>
                   ))}
+                  {waitingTraders.length ? (
+                    <div className="place-zone" role="group" aria-label="New traders whose zone was sent" data-testid="waiting-traders">
+                      <div className="lab">New traders, unsent</div>
+                      {waitingTraders.map((k) => {
+                        const ref = (edits[k] as NewTraderTexts)[7];
+                        const zn = sentZones[ref]?.name ?? (isNewZoneKey(ref) ? 'a new zone' : categoryName(ref));
+                        return (
+                          <div key={k} className="place-trader place-new-trader" data-testid="new-trader">
+                            <span className="mono">{newTraderName(k)}</span>
+                            <span className="sub">new, unsent; placed in {zn}{sentZones[ref] ? ', already in Proposals' : ''}</span>
+                            <button type="button" className="link" disabled={busy} aria-label={`Take out ${newTraderName(k)} from ${zn}`} onClick={() => takeOutPlace(k)}>Take out</button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : null}
                   {tradingZones.length === 0 && newZones.length === 0 ? <div className="sub" data-testid="no-zones">No trader zones yet. A zone is a place on the map where traders stand, with its own position and radius.</div> : null}
                   <button type="button" className={`chp place-add${view.kind === 'add-zone' ? ' on' : ''}`} disabled={busy} aria-pressed={view.kind === 'add-zone'} onClick={() => setView({ kind: 'add-zone' })}>+ Add zone</button>
                   {places?.zoneProblem ? <div className="sub warntext">{places.zoneProblem}</div> : null}
@@ -651,7 +679,7 @@ export function TradersScreen({ api }: { api: StudioApi }) {
                 <section className="trd-panel" aria-label="Chosen place">
                   {view.kind === 'zone' && zoneView ? zonePanel(zoneView) : view.kind === 'sell' ? sellPanel() : view.kind === 'positions' ? positionsView(view.trader)
                     : view.kind === 'add-zone' ? <AddZoneForm places={places} taken={takenBy(null)} busy={busy} onCancel={() => setView({ kind: 'trader' })} onAdd={addZone} />
-                    : view.kind === 'add-trader' && formZone ? <PlaceTraderForm key={view.zone} zone={formZone} traders={data.traders} maps={data.maps} places={places} busy={busy}
+                    : view.kind === 'add-trader' && formZone ? <PlaceTraderForm key={view.zone} zone={formZone} traders={data.traders} maps={data.maps} places={places} busy={busy} unsentTraders={newTraderKeys.length}
                       onCancel={() => setView(isNewZoneKey(view.zone) ? { kind: 'new-zone', key: view.zone } : { kind: 'zone', path: view.zone })} onAdd={placeTrader} />
                     : view.kind === 'new-zone' && shownNewZone ? newZonePanel(shownNewZone) : traderView()}
                 </section>

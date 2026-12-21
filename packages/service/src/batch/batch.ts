@@ -1,13 +1,13 @@
 import { readFile, open, rename, rm, mkdir, lstat, rmdir } from 'node:fs/promises';
-import { join, dirname, basename } from 'node:path';
-import { applyEdits, verifyEdits, profileBytes, detectFormat, tokenizeXml, parseJson, tokenizeLines, sha256Hex, type ByteEdit } from '@studio/core';
+import { join, dirname, basename, relative } from 'node:path';
+import { applyEdits, verifyEdits, profileBytes, detectFormat, tokenizeXml, parseJson, tokenizeLines, sha256Hex, parseTradersMap, parseTraderZone, type ByteEdit } from '@studio/core';
 import { BatchError } from './errors';
 import { git, gitText, assertRepo, assertNothingStaged, assertManagedClean, assertFullWorkingCopy } from './git';
 import { checkManagedPath, checkRoots } from './paths';
 import { readLedgerRecords, nextId, writeLedgerFile, canonicalJson, type BatchRecord, type ProposedEntry } from './ledger';
 import { verifySnapshotRestores, gitBlobOid } from './verify';
 import { withRecovery, ledgerPathOf } from './failure';
-import { finishCleanup, nothingChanged, ownCommitIsNewest, headIsWhereRunLeftIt, withUntracked, withKept, withRetryAdvice } from './recovery';
+import { finishCleanup, nothingChanged, ownCommitIsNewest, headIsWhereRunLeftIt, withUntracked, withKept, withRetryAdvice, withEmptyFolders } from './recovery';
 import { PrivateIndex, commitFromPrivate, finishStaging, healOrRefuse, clearPending, STAGING_PENDING_NOTE } from './commit';
 import { workingOid, MISSING } from './fixstate';
 import { cutText, COMMIT_SUMMARY_MAX } from './summary';
@@ -70,17 +70,23 @@ async function missingFolders(repoRoot: string, rel: string): Promise<string[]> 
   return out;
 }
 /** T5: the safety net for a NEW file: not empty, clean text, and it parses as JSON or as traders.map-style lines. */
-function checkNewFile(path: string, after: Uint8Array): void {
+export function checkNewFile(path: string, after: Uint8Array): void {
   const bad = (m: string): never => { throw new BatchError('unsafe-result', `${path}: ${m}`); };
   if (!after.length) bad('the new file would be empty.');
   if (!profileBytes(after).encodingOk) bad('the new file would not be clean text.');
   const fmt = detectFormat(after);
   const ok = fmt === 'json' ? parseJson(after).ok : fmt === 'pipe-lines' ? tokenizeLines(after).ok : false;
   if (!ok) bad('the new file would not parse cleanly.');
+  // Codex X-6 (block 3): the two kinds of file Studio makes are also read as what they are, not only as JSON or lines
+  const name = basename(path).toLowerCase();
+  if (name === 'traders.map') {
+    const doc = parseTradersMap(after);
+    if (!doc.ok || !doc.entries.length || doc.entries.some((e) => e.locked)) bad('the new traders.map would not hold only whole trader lines.');
+  } else if (/(^|\/)traderzones\/[^/]+\.json$/i.test(path) && !parseTraderZone(after).ok) bad('the new zone file would not read as a trader zone.');
 }
 
 /** Safety net on the result of the edits: format profile unchanged and the file still parses cleanly. */
-function checkResult(path: string, before: Uint8Array, after: Uint8Array): void {
+export function checkResult(path: string, before: Uint8Array, after: Uint8Array): void {
   const bad = (m: string): never => { throw new BatchError('unsafe-result', `${path}: ${m}`); };
   const pb = profileBytes(before), pa = profileBytes(after);
   // T5: a file with no line break yet (one traders.map line) has no line-ending style to keep; the first one added sets it (never a mix)
@@ -169,6 +175,7 @@ export async function applyBatch(o: ApplyBatchOptions): Promise<ApplyBatchResult
   }
   const createdPaths = planned.filter((p) => p.c.create).map((p) => p.c.path);
   const madeFolders: string[] = []; // T5: folders this run made for a new file, deepest first
+  const foldersLeft: string[] = []; // Codex X-7: empty folders this run made whose removal was refused every time (named in the failure)
 
   const ledger = readLedgerRecords(o.repoRoot); // F-198: the next id needs the record files only, not the Git ancestry
   const id = nextId(ledger, 'B');
@@ -266,17 +273,26 @@ export async function applyBatch(o: ApplyBatchOptions): Promise<ApplyBatchResult
             else if (now !== gitBlobOid(p.before)) kept.add(p.c.path);
           }
           // a folder just emptied can stay held for a moment on Windows (antivirus, the search indexer): a few tries. Never recursive: a folder with anything in it stays
+          let refused = false;
           for (const d of madeFolders) {
             for (let i = 0; i < 4; i++) {
-              try { await rmdir(d); break; } catch (e) { const c = (e as NodeJS.ErrnoException).code; if (c === 'ENOENT' || c === 'ENOTEMPTY' || c === 'EEXIST' || i === 3) break; await new Promise((r) => setTimeout(r, 100 * 2 ** i)); }
+              try { await rmdir(d); break; } catch (e) {
+                const c = (e as NodeJS.ErrnoException).code;
+                if (c === 'ENOENT' || c === 'ENOTEMPTY' || c === 'EEXIST') break; // gone, or something is in it (not Studio's to remove)
+                if (i === 3) { refused = true; break; }
+                await new Promise((r) => setTimeout(r, 100 * 2 ** i));
+              }
             }
           }
+          // Codex X-7: when a removal was refused every time, the folders this run made that are still there are named in the message, never left silently
+          if (refused) for (const d of madeFolders) if (await present(d)) foldersLeft.push(relative(o.repoRoot, d).replaceAll('\\', '/'));
           if (ledgerRel) await rm(join(o.repoRoot, ledgerRel), { force: true }).catch(() => {}); // History reads this file: it goes whatever Git says
         }
         // reads back what is left: throws "restore-failed" naming what is left (no command is printed), or returns the untracked files it found (F-221) when everything is back and the tags are gone
         const scope = { repoRoot: o.repoRoot, kind: 'batch' as const, id, tags, created: { before: tagged, after: afterMade }, paths, kept: [...kept], introduced: createdPaths, scanRoots: roots, ledgerRel, preHead, made };
-        const untrackedLeft = await finishCleanup(scope, e, moved); // throws "restore-failed" unless everything is verified back
-        throw withKept(withUntracked(kept.size ? e : withRetryAdvice(e), untrackedLeft), [...kept]); // X-47: "nothing was changed" only when no file was deliberately left as somebody else's version
+        let untrackedLeft: string[];
+        try { untrackedLeft = await finishCleanup(scope, e, moved); } catch (left) { throw withEmptyFolders(left, foldersLeft); } // throws "restore-failed" unless everything is verified back
+        throw withEmptyFolders(withKept(withUntracked(kept.size ? e : withRetryAdvice(e), untrackedLeft), [...kept]), foldersLeft); // X-47: "nothing was changed" only when no file was deliberately left as somebody else's version
       } catch (failure) {
         // R1: what this run touched, recorded so "Fix this for me" can undo exactly that (and nothing else)
         throw await withRecovery(failure, o.repoRoot, async () => ({ id, kind: 'batch' as const, preHead, made, tags, ledgerRel: ledgerPathOf(id), ledgerOid: ledgerText ? gitBlobOid(Buffer.from(ledgerText)) : null,

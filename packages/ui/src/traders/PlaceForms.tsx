@@ -51,8 +51,8 @@ export function AddZoneForm({ places, taken, busy, onCancel, onAdd }: {
   );
 }
 
-export function PlaceTraderForm({ zone, traders, maps, places, busy, onCancel, onAdd }: {
-  zone: TraderZoneRow & { key?: string }; traders: TraderFile[]; maps: TradersMapData[]; places: NewPlaces | null; busy: boolean;
+export function PlaceTraderForm({ zone, traders, maps, places, busy, onCancel, onAdd, unsentTraders = 0 }: {
+  zone: TraderZoneRow & { key?: string }; traders: TraderFile[]; maps: TradersMapData[]; places: NewPlaces | null; busy: boolean; /** Codex X-3: new traders already waiting to be sent */ unsentTraders?: number;
   onCancel: () => void; onAdd: (texts: NewTraderTexts) => void;
 }) {
   const names = useMemo(() => characterNames(maps), [maps]);
@@ -62,6 +62,7 @@ export function PlaceTraderForm({ zone, traders, maps, places, busy, onCancel, o
   const [from, setFrom] = useState('');
   const set = (i: number) => (v: string) => setT((cur) => cur.map((x, j) => (j === i ? v : x)) as NewTraderTexts);
   const check = useMemo(() => checkNewTrader(t, traders), [t, traders]);
+  const full = unsentTraders >= PLACE.linesMax; // Codex X-3: the service takes at most 50 new traders in one proposal
   const touched = t.slice(2, 5).some((x) => x.trim() !== '');
   const pos = [t[2], t[3], t[4]].map(parseCoordinate);
   const where = pos.every((v) => v !== null) && zone.position && zone.radius !== null ? zoneDistance(pos as [number, number, number], { position: zone.position, radius: zone.radius }) : null;
@@ -102,10 +103,11 @@ export function PlaceTraderForm({ zone, traders, maps, places, busy, onCancel, o
         ? `The position is ${Math.round(where.metres)} m from the zone centre, inside its ${zone.radius} m radius.`
         : `The position is ${Math.round(where.metres)} m from the zone centre, outside its ${zone.radius} m radius: the trader would not be in ${zoneName}. You can still place it (warning only).`}</div> : null}
       {touched ? <Problems list={check.problems} /> : null}
+      {full ? <div role="note" className="note warn">{PLACE.linesMax} new traders are already waiting to be sent, the most one proposal can hold. Send them to Proposals first, then place more.</div> : null}
       {preview ? <div className="note mono" data-testid="line-preview">{preview}</div> : null}
       <div className="place-actions">
         <button type="button" className="chp" onClick={onCancel}>Cancel</button>
-        <button type="button" className="btn pri" disabled={busy || !check.line || !!places?.tradersMapProblem} onClick={() => onAdd(t)}>Place trader</button>
+        <button type="button" className="btn pri" disabled={busy || full || !check.line || !!places?.tradersMapProblem} onClick={() => onAdd(t)}>Place trader</button>
       </div>
     </div>
   );

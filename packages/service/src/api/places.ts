@@ -4,7 +4,7 @@
 // or the trader names is hard coded (D-016): the folder, the zone file layout and m_Version come from the zone files already in the working copy.
 import { posix } from 'node:path';
 import { parseTraderZone, parseTradersMap, profileBytes, sha256Hex, zoneDisplayName } from '@studio/core';
-import { EMPTY_SHA256 } from '../batch/batch';
+import { EMPTY_SHA256, checkNewFile, checkResult } from '../batch/batch';
 import { bad, notFound, unprocessable } from './errors';
 import { classify, type Workspace } from './workspace';
 import type { Built, FileChangeData, Preview, PreviewField } from './proposals';
@@ -28,6 +28,11 @@ const triple = (v: unknown, what: string): [number, number, number] => {
   within(p[0], 0, PLACE_CAPS.xzMax, `${what} x`); within(p[1], 0, PLACE_CAPS.yMax, `${what} y`); within(p[2], 0, PLACE_CAPS.xzMax, `${what} z`);
   return p;
 };
+/** Codex X-5 (block 3): the same checks the engine makes when it writes, made now, so the owner is never asked to approve work the engine would refuse. */
+function engineAccepts(path: string, before: Uint8Array | null, after: Uint8Array): void {
+  try { if (before) checkResult(path, before, after); else checkNewFile(path, after); }
+  catch (e) { throw unprocessable('read-only-file', `${path}: Studio could not save this change safely (${(e as Error).message.replace(`${path}: `, '')}).`); }
+}
 /** A number as the zone files write it: always with a decimal point (150 -> 150.0), otherwise exactly as given. Never an exponent. */
 export function numberText(n: number): string {
   const t = Number.isInteger(n) ? `${Object.is(n, -0) ? 0 : n}.0` : String(n);
@@ -70,6 +75,8 @@ export async function buildZoneNew(ws: Workspace, req: Req): Promise<Built> {
   const stem = zoneFileStem(name);
   if (!/[A-Za-z0-9]/.test(stem)) throw unprocessable('invalid', 'The zone name needs at least one letter or number from A to Z or 0 to 9, for its file name.');
   if (WINDOWS_RESERVED.test(stem)) throw unprocessable('invalid', `"${stem}" cannot be used as a file name on Windows. Choose another name.`);
+  // Codex X-4 (block 3): World.json is Expansion's own file for the whole map, never a trading zone, even when the working copy has none
+  if (stem.toLowerCase() === 'world') throw unprocessable('invalid', 'World.json is the special file for the whole map, not a trading zone. Choose another name.');
   const position = triple(req.position, 'Position');
   const radius = within(num(req.radius, 'Radius'), PLACE_CAPS.radiusMin, PLACE_CAPS.radiusMax, 'Radius');
   const { folder, files } = await zoneFolder(ws);
@@ -111,6 +118,7 @@ export async function buildZoneNew(ws: Workspace, req: Req): Promise<Built> {
   if (!doc.ok || doc.position!.some((c, i) => c.value !== position[i]) || doc.radius!.value !== radius || zoneDisplayName(bytes) !== name) {
     throw unprocessable('invalid', `Studio could not make a zone file that reads back as asked: ${doc.issues.map((i) => i.message).join(' ')}`.trim());
   }
+  engineAccepts(path, null, bytes);
   const fields: PreviewField[] = [
     { path, item: name, field: 'New zone file', before: null, after: posix.basename(path) },
     ...position.map((v, i) => ({ path, item: name, field: `Position[${i}]`, before: null, after: v })),
@@ -217,6 +225,7 @@ export async function buildTraderPlace(ws: Workspace, req: Req): Promise<Built> 
   if (!doc.ok || fresh.length !== lines.length || fresh.some((e, i) => e.locked || e.name !== lines[i]!.name || e.position.some((c, k) => c !== lines[i]!.position[k]))) {
     throw unprocessable('invalid', 'Studio could not make traders.map lines that read back as asked.');
   }
+  engineAccepts(path, buf, next);
   const zones: { name: string; at: number[]; r: number }[] = [];
   for (const z of all.filter((f) => classify(f) === 'trader-zone' && posix.basename(f).toLowerCase() !== 'world.json')) {
     const { buf: zb, doc: zd } = await ws.zone(z);

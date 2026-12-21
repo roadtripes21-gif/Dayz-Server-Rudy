@@ -125,6 +125,15 @@ export function withUntracked(e: unknown, untracked: string[]): unknown {
   return Object.assign(new Error((e instanceof Error ? e.message : String(e)) + note), { cause: e });
 }
 
+/** Codex X-7 (block 3): empty folders this run made for a new file and could not remove (held by another program, say) are named, never left silently. */
+export function withEmptyFolders(e: unknown, folders: string[]): unknown {
+  if (!folders.length) return e;
+  const note = ` Studio also made ${folders.length === 1 ? 'the folder' : 'these folders'} ${folders.join(', ')} for the new file and could not remove ${folders.length === 1 ? 'it' : 'them'} afterwards (another program may have held ${folders.length === 1 ? 'it' : 'them'}). Studio left nothing of its own in ${folders.length === 1 ? 'it' : 'them'}: ${folders.length === 1 ? 'it' : 'they'} can be deleted when empty.`;
+  if (e instanceof BatchError) return Object.assign(new BatchError(e.code, e.message + note), { cause: e.cause ?? e, ...pickFlags(e) }, e.plain ? { plain: e.plain + note } : {});
+  return Object.assign(new Error((e instanceof Error ? e.message : String(e)) + note), { cause: e });
+}
+const pickFlags = (e: object) => Object.fromEntries(Object.entries(e).filter(([k]) => k !== 'message' && k !== 'cause' && k !== 'stack'));
+
 /** FR4 (X-33): the one sentence that may say "nothing was changed" is added here, by the code that has just verified the put-back, to a failure that is only about an occupied ledger temp name. */
 export function withRetryAdvice(e: unknown): unknown {
   if (!(e instanceof BatchError) || !(e as { ledgerTmp?: boolean }).ledgerTmp) return e;

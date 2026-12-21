@@ -5,7 +5,7 @@ import type { TraderFile, TraderZoneRow, TradersMapData } from '../api';
 import { parseCoordinate, type Job } from './model';
 
 /** The same limits the service checks (F-177 caps; facing 0 to 360, owner 21 Dec 2026). */
-export const PLACE = { radiusMin: 1, radiusMax: 2000, xzMax: 16384, yMax: 1000, facingMax: 360, nameMax: 64, radiusDefault: '150' };
+export const PLACE = { radiusMin: 1, radiusMax: 2000, xzMax: 16384, yMax: 1000, facingMax: 360, nameMax: 64, linesMax: 50, clothesMax: 40, radiusDefault: '150' };
 const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/i;
 const CLASS_NAME = /^[A-Za-z0-9_]+$/;
 const DISPLAY_NAME = /^[\p{L}\p{N} _\-'.()&]+$/u;
@@ -22,9 +22,16 @@ export type NewTraderTexts = [string, string, string, string, string, string, st
 /** "North Harbour" -> "North_Harbour": spaces become _, other marks are left out (the service does the same; a test keeps the two equal). */
 export const zoneFileStem = (name: string) => name.trim().replace(/\s+/g, '_').replace(/[^A-Za-z0-9_-]/g, '');
 
+/**
+ * Codex X-3 (block 3): a number the service can write plainly. The service refuses a number it would have to write with an exponent
+ * (0.0000001 becomes 1e-7), and a typed value so small that it turns into 0 would be written as 0.0: both are refused here too.
+ */
+export const writable = (text: string, n: number | null): n is number => n !== null && !/e/i.test(numberText(n)) && !(n === 0 && /[1-9]/.test(text));
+const TOO_FINE = 'is too close to 0 to be written plainly in the file: use 0, or a value from 0.000001 up.';
 const coord = (text: string, max: number, what: string, problems: string[]): number | null => {
   const n = parseCoordinate(text);
   if (n === null) { problems.push(`${what}: use a plain number.`); return null; }
+  if (!writable(text, n)) { problems.push(`${what} ${TOO_FINE}`); return null; }
   if (n < 0 || n > max) { problems.push(`${what} must be from 0 to ${max}.`); return null; }
   return n;
 };
@@ -44,10 +51,12 @@ export function checkNewZone(t: NewZoneTexts, taken: Set<string>): { request: Re
   else if (!DISPLAY_NAME.test(name)) problems.push("The name can have letters, numbers, spaces and these marks only: - _ ' . ( ) &");
   else if (!/[A-Za-z0-9]/.test(stem)) problems.push('The name needs at least one letter or number from A to Z or 0 to 9, for its file name.');
   else if (WINDOWS_RESERVED.test(stem)) problems.push(`"${stem}" cannot be used as a file name on Windows.`);
+  else if (stem.toLowerCase() === 'world') problems.push('World.json is the special file for the whole map, not a trading zone. Choose another name.'); // Codex X-4
   else { file = `${stem}.json`; if (taken.has(file.toLowerCase())) problems.push(`${file} already exists (or is already being added). Choose another name.`); }
   const position = positionOf(t[1], t[2], t[3], problems);
   const radius = parseCoordinate(t[4]);
   if (radius === null || radius < PLACE.radiusMin || radius > PLACE.radiusMax) problems.push(`The radius must be from ${PLACE.radiusMin} to ${PLACE.radiusMax} metres.`);
+  else if (!writable(t[4], radius)) problems.push(`The radius ${TOO_FINE}`);
   return { request: problems.length ? null : { kind: 'zone-new', name, position, radius }, problems, file };
 }
 
@@ -64,8 +73,11 @@ export function checkNewTrader(t: NewTraderTexts, traders: TraderFile[]): { line
   const position = positionOf(t[2], t[3], t[4], problems);
   const facing = parseCoordinate(t[5]);
   if (facing === null || facing < 0 || facing > PLACE.facingMax) problems.push(`Facing must be from 0 to ${PLACE.facingMax} degrees.`);
+  else if (!writable(t[5], facing)) problems.push(`Facing ${TOO_FINE}`);
   const clothes = t[6].split(',').map((c) => c.trim()).filter(Boolean);
   if (!clothes.every((c) => CLASS_NAME.test(c))) problems.push('The clothes list holds a name that is not a class name.');
+  else if (clothes.length > PLACE.clothesMax) problems.push(`The clothes list can hold at most ${PLACE.clothesMax} names (it has ${clothes.length}).`);
+  else if (clothes.some((c) => c.length > PLACE.nameMax)) problems.push(`Each clothes name can have at most ${PLACE.nameMax} characters.`);
   const name = file && character ? `${character}.${file.file}` : null;
   return { line: problems.length ? null : { trader: file!.path, character, position: position!, facing: facing!, clothes }, problems, name };
 }
@@ -78,7 +90,7 @@ export const lineText = (name: string, l: NewTraderLine) => `${name}|${l.positio
 /** One 'trader-place' proposal for every unsent new trader: lines added to traders.map, or traders.map made when there is none. */
 export function placeJob(lines: (NewTraderLine | null)[], tradersMap: string | null): Job | null {
   if (!lines.length) return null;
-  if (lines.some((l) => l === null)) return { valid: false };
+  if (lines.some((l) => l === null) || lines.length > PLACE.linesMax) return { valid: false }; // Codex X-3: the service takes at most 50 at once
   return { valid: true, request: { kind: 'trader-place', ...(tradersMap ? { file: tradersMap } : {}), lines } };
 }
 

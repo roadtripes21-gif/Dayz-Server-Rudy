@@ -86,7 +86,21 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     // Plan the stored request again against the current files, read only: if it no longer plans, or plans other bytes, it is stale.
     // A Market change that leaves the planned edits identical (a price change, say) does not make it stale.
     if (p.kind === 'trader-offer' && !(await offerStillPlansTheSame(p, rd))) return 'stale';
+    // Codex X-1 (block 3; GR-041, GR-100): a proposal that MAKES a file was built from other files too (the zone file it copies, the trader file a line names,
+    // the mission folder, whether a traders.map exists). It is built again from its request, read only: if that fails, or gives other bytes or another file, it is stale.
+    if ((p.kind === 'zone-new' || p.kind === 'trader-place') && !(await placeStillBuildsTheSame(p))) return 'stale';
     return p.status;
+  }
+  async function placeStillBuildsTheSame(p: StoredProposal): Promise<boolean> {
+    try {
+      const now = await build(ws, p.request as Record<string, unknown>);
+      const was = (p.payload as Built).files;
+      return now.files.length === was.length && now.files.every((f, i) => {
+        const w = was[i]!;
+        return f.path === w.path && !!f.create === !!w.create && f.baseSha256 === w.baseSha256 && f.edits.length === w.edits.length
+          && f.edits.every((e, k) => e.start === w.edits[k]!.start && e.end === w.edits[k]!.end && e.text === w.edits[k]!.text);
+      });
+    } catch { return false; }
   }
   // The answer of the last re-plan for each trader-offer proposal. A plan depends only on the trader file's bytes (already shown to be the
   // proposal's own by the hash check above) and on the Market, and `ws.marketIndex()` hands out the same object for as long as no Market

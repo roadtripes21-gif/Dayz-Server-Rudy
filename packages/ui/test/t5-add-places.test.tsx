@@ -238,3 +238,67 @@ describe('T5 on the screen', () => {
     expect(btn('Add zone').disabled).toBe(true);
   });
 });
+
+// Codex block 3 review (21 Dec 2026): the reviewer's failure cases, kept as regression tests
+describe('Codex X-2: a Send that stops after the new zone went keeps its traders listed', () => {
+  it('the trader stays listed with Take out, the zone is not sent again, and the retry still names the zone for its warning', async () => {
+    const api = fakeTradersApi({}, { empty: true });
+    const save = api.createProposal;
+    let refuse = true;
+    api.createProposal = async (q) => { if (q.kind === 'trader-place' && refuse) throw new Error('stop'); return save(q); };
+    await open(api);
+    fillZone(); click('Add zone');
+    fillTrader('North Harbour', { x: '7600', y: '2.5', z: '7400', character: 'Typed_Name' }); click('Place trader');
+    click('Send 2 changes to Proposals');
+    await waitFor(() => expect(sendBtn().textContent).toBe('Send 1 change to Proposals'));
+    expect(screen.queryByRole('group', { name: 'New zone North Harbour' })).toBeNull(); // the zone is in Proposals now
+    const waiting = within(places()).getByTestId('waiting-traders');
+    expect(within(waiting).getByTestId('new-trader').textContent).toContain('Typed_Name.Armourer');
+    expect(within(waiting).getByTestId('new-trader').textContent).toContain('placed in North Harbour, already in Proposals');
+    refuse = false;
+    click('Send 1 change to Proposals');
+    await waitFor(() => expect(api.sent.filter((q) => q.kind === 'trader-place')).toHaveLength(1));
+    expect(api.sent.filter((q) => q.kind === 'zone-new')).toHaveLength(1); // not sent twice
+    expect(api.sent.at(-1)).toEqual({ kind: 'trader-place', lines: [{ trader: ARMOURER, character: 'Typed_Name', position: [7600, 2.5, 7400], facing: 0, clothes: [], newZone: { name: 'North Harbour', position: [7600, 2.5, 7400.25], radius: 150 } }] });
+    await waitFor(() => expect(screen.queryByTestId('waiting-traders')).toBeNull());
+  });
+  it('after such a stop the waiting trader can be taken out, and then nothing is left unsent', async () => {
+    const api = fakeTradersApi({}, { empty: true });
+    const save = api.createProposal;
+    api.createProposal = async (q) => { if (q.kind === 'trader-place') throw new Error('stop'); return save(q); };
+    await open(api);
+    fillZone(); click('Add zone');
+    fillTrader('North Harbour', { x: '7600', y: '2.5', z: '7400', character: 'Typed_Name' }); click('Place trader');
+    click('Send 2 changes to Proposals');
+    await waitFor(() => expect(screen.getByTestId('waiting-traders')).toBeTruthy());
+    click(/^Take out .* from North Harbour$/);
+    expect(tile('unsent').textContent).toContain('0');
+    expect(screen.queryByTestId('waiting-traders')).toBeNull();
+  });
+});
+
+describe('Codex X-3 and X-4: the screen refuses what the service refuses', () => {
+  const tr = (o: Record<number, string>) => checkNewTrader(Object.assign([ARMOURER, 'Demo', '1', '2', '3', '0', '', 'z'], o) as NewTraderTexts, traders());
+  const zn = (o: Record<number, string>) => checkNewZone(Object.assign(['Port', '1', '2', '3', '150'], o) as NewZoneTexts, new Set());
+  it('a number the service would have to write with an exponent, or that turns into 0, is refused', () => {
+    expect(tr({ 5: '0.0000001' }).problems).toEqual(['Facing is too close to 0 to be written plainly in the file: use 0, or a value from 0.000001 up.']);
+    expect(tr({ 2: '0.0000001' }).line).toBeNull();
+    expect(zn({ 1: `0.${'0'.repeat(400)}1` }).request).toBeNull();
+    expect(zn({ 4: '150.0000000000000000001' }).request).not.toBeNull(); // rounds to 150, written plainly
+    expect(tr({ 5: '0.000001' }).line?.facing).toBe(0.000001);
+  });
+  it('at most 40 clothes names, each at most 64 characters', () => {
+    expect(tr({ 6: Array(41).fill('Hat').join(',') }).problems).toEqual(['The clothes list can hold at most 40 names (it has 41).']);
+    expect(tr({ 6: Array(40).fill('Hat').join(',') }).line).not.toBeNull();
+    expect(tr({ 6: 'A'.repeat(65) }).problems).toEqual(['Each clothes name can have at most 64 characters.']);
+  });
+  it('one proposal holds at most 50 new traders', () => {
+    const l = tr({}).line!;
+    expect(placeJob(Array(50).fill(l), MAP)!.valid).toBe(true);
+    expect(placeJob(Array(51).fill(l), MAP)!.valid).toBe(false);
+  });
+  it('World, in any capitals, is refused as a new zone name', () => {
+    for (const n of ['World', 'world', 'WORLD']) expect(zn({ 0: n }).problems).toEqual(['World.json is the special file for the whole map, not a trading zone. Choose another name.']);
+    expect(zn({ 0: 'World Harbour' }).request).not.toBeNull();
+  });
+});

@@ -259,3 +259,87 @@ describe('T5 review fixes', () => {
     expect((await r.get('/api/traders/new-places')).body.tradersMapNew).toBe('server-copy/MPMissions/empty.deerisle/Expansion/traders/traders.map');
   });
 });
+
+// Codex block 3 review (21 Dec 2026): the reviewer's failure cases, kept as regression tests
+describe('Codex X-1: a proposal that makes a file is stale when the files it was built from change', () => {
+  const approve = async (r: Rig, req: unknown) => {
+    const p = await r.post('/api/proposals', req);
+    expect(p.status, JSON.stringify(p.body)).toBe(201);
+    expect((await r.post(`/api/proposals/${p.body.id}/approve`, {})).status).toBe(200);
+    return p.body.id as string;
+  };
+  const statusOf = async (r: Rig, id: string) => (await r.get(`/api/proposals/${id}`)).body.status;
+  it('a new zone whose template zone file changed version is stale and cannot be applied (nothing is made)', async () => {
+    const r = await rig();
+    const id = await approve(r, zoneReq());
+    r.repo.write(ZONE, text(r, ZONE).replace(/"m_Version": 6/, '"m_Version": 7'));
+    commitAll(r, 'updated copy');
+    expect(await statusOf(r, id)).toBe('stale');
+    const b = await r.post('/api/batches', { proposalIds: [id] });
+    expect(b.status).toBe(409);
+    expect(b.body.error.code).toBe('stale-proposal');
+    expect(r.repo.exists(NEW_ZONE)).toBe(false);
+  });
+  it('a new zone whose only template zone file is gone is stale', async () => {
+    const r = await rig();
+    const id = await approve(r, zoneReq());
+    r.repo.git('rm', '-q', ZONE);
+    commitAll(r, 'zone gone');
+    expect(await statusOf(r, id)).toBe('stale');
+  });
+  it('a placed trader whose trader file is gone is stale, and no traders.map is made', async () => {
+    const r = await rig({ noMap: true });
+    const id = await approve(r, { kind: 'trader-place', lines: [line()] });
+    r.repo.git('rm', '-q', WEAPONS);
+    commitAll(r, 'trader gone');
+    expect(await statusOf(r, id)).toBe('stale');
+    expect((await r.post('/api/batches', { proposalIds: [id] })).status).toBe(409);
+    expect(r.repo.exists(NEW_MAP)).toBe(false);
+  });
+  it('a new traders.map is stale once a traders.map appears in the working copy, or the mission folder changes', async () => {
+    const r = await rig({ noMap: true });
+    const a = await approve(r, { kind: 'trader-place', lines: [line()] });
+    r.repo.write(MAP, 'ExpansionTraderMirek.Weapons|1.0 1.0 1.0|0.0 0.0 0.0|');
+    commitAll(r, 'a map appeared');
+    expect(await statusOf(r, a)).toBe('stale');
+    const q = await rig({ noMap: true });
+    const b = await approve(q, { kind: 'trader-place', lines: [line()] });
+    q.repo.write('server-copy/mpmissions/second.map/db/types.xml', '<types></types>');
+    commitAll(q, 'second mission');
+    expect(await statusOf(q, b)).toBe('stale');
+  });
+  it('an unchanged proposal stays approved and applies, also after an unrelated file changed', async () => {
+    const r = await rig({ noMap: true });
+    const z = await approve(r, zoneReq());
+    const t = await approve(r, { kind: 'trader-place', lines: [line()] });
+    r.repo.write(TYPES, text(r, TYPES) + '\n');
+    commitAll(r, 'unrelated');
+    expect(await statusOf(r, z)).toBe('approved');
+    expect(await statusOf(r, t)).toBe('approved');
+    expect((await r.post('/api/batches', { proposalIds: [z, t] })).status).toBe(201);
+    expect(text(r, NEW_ZONE)).toBe(ZONE_BYTES);
+    expect(r.repo.exists(NEW_MAP)).toBe(true);
+  });
+});
+
+describe('Codex X-4: World.json is never made as a trading zone', () => {
+  it('World, world and WORLD are refused even with no World.json in the working copy; a name that only contains the word is fine', async () => {
+    const r = await rig();
+    for (const name of ['World', 'world', 'WORLD', ' World ']) {
+      const x = await r.post('/api/proposals', zoneReq({ name }));
+      expect(x.status, name).toBe(422);
+      expect(x.body.error.message).toMatch(/special file for the whole map/);
+    }
+    expect((await r.post('/api/proposals', zoneReq({ name: 'World Harbour' }))).status).toBe(201);
+  });
+});
+
+describe('Codex X-5: a traders.map the engine would refuse gets no proposal', () => {
+  it('a map holding just "X", or a NUL byte, is refused when the proposal is made', async () => {
+    for (const s of ['X', '\0']) {
+      const r = await rig({ mapText: s });
+      const x = await r.post('/api/proposals', { kind: 'trader-place', file: MAP, lines: [line()] });
+      expect(x.status, JSON.stringify(s)).toBe(422);
+    }
+  });
+});
