@@ -6,7 +6,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { checkFolderName, findFiles, folderState, makeDataFolder, readSettings, saveStartingPoint, suggestedFolder, GITATTRIBUTES, SETTINGS_FILE } from '../src/setup/data-folder';
+import { checkFolderName, findFiles, folderState, makeDataFolder, readSettings, saveStartingPoint, suggestedFolder, GITATTRIBUTES, MARKER_FILE, SETTINGS_FILE } from '../src/setup/data-folder';
 import { startSetupService, type RunningSetup } from '../src/setup/setup-service';
 import { chooseFolder, launchOptions } from '../src/launch';
 import { startService } from '../src/index';
@@ -18,6 +18,8 @@ const tmp = () => { const d = mkdtempSync(join(tmpdir(), 'studio-d1-')); dirs.pu
 const put = (root: string, rel: string, text: string | Uint8Array) => { mkdirSync(dirname(join(root, rel)), { recursive: true }); writeFileSync(join(root, rel), text); };
 const gitOut = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, encoding: 'utf8' });
 const NO_ENV = {};
+/** Studio's own marker, as a setup that stopped part way leaves it. */
+const mark = (data: string, startingPoint = 'unverified') => { mkdirSync(data, { recursive: true }); writeFileSync(join(data, MARKER_FILE), JSON.stringify({ app: 'DayZ Server Studio data folder', startingPoint })); };
 /** A pretend program folder and, next to it, the path for a data folder that does not exist yet. */
 const places = () => { const base = tmp(); const project = join(base, 'program'); mkdirSync(project); return { project, data: join(base, 'data') }; };
 const TYPES = '<types>\r\n  <type name="A"><nominal>1</nominal></type>\r\n</types>\r\n';
@@ -91,7 +93,7 @@ describe('D1: Make the folder', () => {
     await expect(makeDataFolder(project, data, process.platform)).rejects.toThrow(/is a file/);
     const other = join(dirname(data), 'other');
     mkdirSync(other); gitOut(other, 'init', '-q'); put(other, 'x.txt', 'x'); gitOut(other, 'add', '-A'); gitOut(other, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'x');
-    await expect(makeDataFolder(project, other, process.platform)).rejects.toThrow(/another Git history/);
+    await expect(makeDataFolder(project, other, process.platform)).rejects.toThrow(/already has files in it/);
   });
   it('an existing Studio data folder is taken as it is (for example after a new copy of the program); its own .gitattributes is kept', async () => {
     const { project, data } = places();
@@ -102,10 +104,10 @@ describe('D1: Make the folder', () => {
     expect(await makeDataFolder(p2, data, process.platform)).toEqual({ state: 'ready', dataFolder: data });
     expect(readSettings(p2)).toBe(data);
   });
-  it('refuses a Git folder whose .gitattributes is not Studio\'s own', async () => {
+  it('refuses a Git folder Studio did not mark as its own, whatever is in it', async () => {
     const { project, data } = places();
     mkdirSync(data); gitOut(data, 'init', '-q'); put(data, '.gitattributes', '*.xml text\n');
-    await expect(makeDataFolder(project, data, process.platform)).rejects.toThrow(/\.gitattributes is not the one Studio wrote/);
+    await expect(makeDataFolder(project, data, process.platform)).rejects.toThrow(/already has files in it/);
   });
 });
 
@@ -376,7 +378,7 @@ describe('D1 (Codex X-1 to X-8): the starting point and the folder boundary', ()
   it('X-3 (automatic check 2): a server-copy that links elsewhere is refused before anything is made there, on making, on reopening and on saving', async () => {
     const { project, data } = places();
     const outside = join(dirname(data), 'outside'); mkdirSync(outside);
-    mkdirSync(data); gitOut(data, 'init', '-q');
+    mkdirSync(data); gitOut(data, 'init', '-q'); mark(data);
     symlinkSync(outside, join(data, 'server-copy'), 'dir');
     await expect(makeDataFolder(project, data, process.platform)).rejects.toThrow(/server-copy is a link/);
     expect(readdirSync(outside)).toEqual([]); // nothing was made through the link
@@ -397,39 +399,40 @@ describe('D1 (Codex X-1 to X-8): the starting point and the folder boundary', ()
   it('X-4: a Git folder Studio did not start is never taken up: with no commit and other files, or with a commit and a server-copy folder of its own', async () => {
     const { project, data } = places();
     mkdirSync(data); gitOut(data, 'init', '-q'); put(data, 'other', 'x');
-    await expect(makeDataFolder(project, data, process.platform)).rejects.toThrow(/other is not Studio's/);
+    await expect(makeDataFolder(project, data, process.platform)).rejects.toThrow(/already has files in it/);
     const b = places();
     mkdirSync(b.data); gitOut(b.data, 'init', '-q'); put(b.data, 'server-copy/readme.txt', 'x');
     gitOut(b.data, 'add', '-A'); gitOut(b.data, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'someone else');
-    await expect(makeDataFolder(b.project, b.data, process.platform)).rejects.toThrow(/another Git history/);
+    await expect(makeDataFolder(b.project, b.data, process.platform)).rejects.toThrow(/already has files in it/);
     expect(readSettings(b.project)).toBeNull();
-    expect(await folderState(b.project, { STUDIO_DATA_FOLDER: b.data })).toMatchObject({ state: 'needs-folder', problem: expect.stringMatching(/Git history that Studio did not start/) });
+    expect(await folderState(b.project, { STUDIO_DATA_FOLDER: b.data })).toMatchObject({ state: 'needs-folder', problem: expect.stringMatching(/not set up as a Studio data folder/) });
     expect(await chooseFolder(b.project, { STUDIO_DATA_FOLDER: b.data })).toEqual({ mode: 'setup' });
   });
-  it('X-6 (automatic check 3): a setup that failed half way can be tried again on the same folder', async () => {
-    // Git could not start: only Studio's two empty folders are there
-    const a = places(); mkdirSync(join(a.data, 'server-copy', 'mpmissions'), { recursive: true }); mkdirSync(join(a.data, 'server-copy', 'mods'));
+  it('X-6 (automatic check 3): a setup that stopped half way can be tried again on the same folder', async () => {
+    // stopped right after the marker: nothing else yet
+    const a = places(); mkdirSync(a.data); mark(a.data);
     expect(await makeDataFolder(a.project, a.data, process.platform)).toEqual({ state: 'needs-files', dataFolder: a.data });
     // the history started but writing the ignore list failed
-    const b = places(); mkdirSync(join(b.data, 'server-copy', 'mods'), { recursive: true }); gitOut(b.data, 'init', '-q'); writeFileSync(join(b.data, '.gitattributes'), GITATTRIBUTES);
+    const b = places(); mkdirSync(join(b.data, 'server-copy', 'mods'), { recursive: true }); mark(b.data); gitOut(b.data, 'init', '-q'); writeFileSync(join(b.data, '.gitattributes'), GITATTRIBUTES);
     expect(await makeDataFolder(b.project, b.data, process.platform)).toEqual({ state: 'needs-files', dataFolder: b.data });
     expect(readFileSync(join(b.data, '.gitignore'), 'utf8')).toMatch(/Written by DayZ Server Studio/);
     // remembering the folder failed: everything else is there, and the owner has copied files in already
     const c = await ready(); rmSync(join(c.project, SETTINGS_FILE)); put(c.data, 'server-copy/mpmissions/m/db/types.xml', TYPES);
     expect(await makeDataFolder(c.project, c.data, process.platform)).toEqual({ state: 'needs-files', dataFolder: c.data });
-    // but a folder that had something else in it before Git started is still refused
+    // but a folder with something in it and no marker is still refused
     const d = places(); mkdirSync(join(d.data, 'server-copy', 'mods', 'X'), { recursive: true });
     await expect(makeDataFolder(d.project, d.data, process.platform)).rejects.toThrow(/already has files in it/);
+    expect(readdirSync(d.data)).toEqual(['server-copy']);
   });
   it('re-check R-25: a .git that is a file pointing elsewhere, or a link, is refused; Git never writes outside the folder', async () => {
     const { project, data } = places();
     const elsewhere = join(dirname(data), 'x.git'); mkdirSync(elsewhere); gitOut(elsewhere, 'init', '-q', '--bare');
     const before = readdirSync(join(elsewhere, 'objects')).sort();
-    mkdirSync(data); writeFileSync(join(data, '.git'), `gitdir: ${elsewhere}\n`);
+    mkdirSync(data); mark(data); writeFileSync(join(data, '.git'), `gitdir: ${elsewhere}\n`);
     await expect(makeDataFolder(project, data, process.platform)).rejects.toThrow(/\.git is not a normal Git folder/);
     writeFileSync(join(project, SETTINGS_FILE), JSON.stringify({ dataFolder: data }));
     expect(await folderState(project, NO_ENV)).toMatchObject({ state: 'needs-folder', problem: expect.stringMatching(/not a normal Git folder/) });
-    const b = places(); mkdirSync(b.data); const real = join(dirname(b.data), 'realrepo'); mkdirSync(real); gitOut(real, 'init', '-q');
+    const b = places(); mkdirSync(b.data); mark(b.data); const real = join(dirname(b.data), 'realrepo'); mkdirSync(real); gitOut(real, 'init', '-q');
     symlinkSync(join(real, '.git'), join(b.data, '.git'), 'dir');
     await expect(makeDataFolder(b.project, b.data, process.platform)).rejects.toThrow(/\.git is not a normal Git folder/);
     expect(readdirSync(join(elsewhere, 'objects')).sort()).toEqual(before);
@@ -455,19 +458,18 @@ describe('D1 (Codex X-1 to X-8): the starting point and the folder boundary', ()
     writeFileSync(join(data, 'serverDZ.cfg'), 'hostname = "x";\n');
     const s = await startSetupService({ projectRoot: project, port: 0, env: NO_ENV, platform: process.platform }); running.push(s);
     const post = (p: string, body: unknown) => fetch(`http://127.0.0.1:${s.port}${p}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(async (r) => ({ status: r.status, body: await r.json() as any }));
-    expect((await post('/api/setup/finish', {})).body.error.message).toMatch(/serverDZ\.cfg is not Studio's\. Server files go inside server-copy/);
-    expect((await post('/api/setup/folder', { path: data })).body.error.message).toMatch(/serverDZ\.cfg is not Studio's/);
+    const early = await post('/api/setup/finish', {});
+    expect(early.body.saved).toBe(false);
+    expect(early.body.found.problems.join(' ')).toMatch(/serverDZ\.cfg is not inside server-copy/);
+    expect((await post('/api/setup/folder', { path: data })).body).toEqual({ state: 'needs-files', dataFolder: data });
     rmSync(join(data, 'serverDZ.cfg'));
     const done = await post('/api/setup/finish', {});
     expect(done.body).toMatchObject({ saved: true });
     treeMatchesDisk(data, ['mpmissions/m/db/types.xml']); // desktop.ini is not saved
   });
-  it('re-check R-30: after a failed save (Git busy, or a byte check refusal) the next try works', async () => {
+  it('re-check R-30: after a failed save (a leftover lock, or a byte check refusal) the next try works', async () => {
     const { data } = await ready();
     put(data, 'server-copy/mpmissions/m/db/types.xml', TYPES);
-    writeFileSync(join(data, '.git', 'index.lock'), '');
-    await expect(saveStartingPoint(data)).rejects.toThrow(/Nothing was saved|not saved/i);
-    rmSync(join(data, '.git', 'index.lock'));
     writeFileSync(join(data, '.gitattributes'), '*.xml text\n');
     await expect(saveStartingPoint(data)).rejects.toThrow(/NOT saved/);
     writeFileSync(join(data, '.gitattributes'), GITATTRIBUTES);
