@@ -56,7 +56,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
   // same bytes and cannot both be applied, so they always conflict (step 8b).
   // T5: two proposals that make the same new file, or that both add lines at the end of traders.map, always conflict (only one can be applied as made)
   const keys = (b: Built) => b.files.flatMap((f) => [...f.entries.map((e) => `${f.path}\0${e.item}\0${e.field}`), ...(classify(f.path) === 'trader' ? [`${f.path}\0\0the whole trader file`] : []),
-    ...(f.create ? [`${f.path}\0\0the new file`] : []), ...(classify(f.path) === 'traders-map' && f.edits.some((e) => e.start === e.end && e.text.length) ? [`${f.path}\0\0new lines at the end`] : [])]);
+    ...(f.create ? [`${f.path.toLowerCase()}\0\0the new file (Windows file names ignore case)`] : []), ...(classify(f.path) === 'traders-map' && f.edits.some((e) => e.start === e.end && e.text.length) ? [`${f.path}\0\0new lines at the end`] : [])]);
   /**
    * F-172: one request reads and hashes each file ONCE (the answer, or the failure, is kept for the rest of that request), however many proposals point at it.
    * It is made per request and never kept between requests, so the "has the file changed" check still looks at the file as it is when the request starts.
@@ -348,6 +348,8 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     const byPath = new Map<string, ProposedFileChange>();
     for (const p of ps) for (const f of (p.payload as Built).files) {
       const cur = byPath.get(f.path);
+      // T5 (review R-3): on Windows two new files whose names differ only in capitals are the same file
+      if (f.create && [...byPath.keys()].some((k) => k !== f.path && k.toLowerCase() === f.path.toLowerCase())) throw conflict('conflict', `${p.id} makes ${f.path}, and another proposal in this batch makes a file of the same name in different capitals (one file on Windows). Apply only one of them.`);
       if (cur && (cur.create || f.create)) throw conflict('conflict', `${p.id} and another proposal both make or change the new file ${f.path}. Apply only one of them.`);
       if (cur) { cur.edits.push(...fromStored(f.edits)); cur.entries.push(...f.entries.map((e) => ({ ...e, proposal: p.id }))); }
       else byPath.set(f.path, { path: f.path, baseSha256: f.baseSha256, edits: fromStored(f.edits), entries: f.entries.map((e) => ({ ...e, proposal: p.id })), ...(f.create ? { create: true } : {}) });

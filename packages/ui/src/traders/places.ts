@@ -6,7 +6,7 @@ import { parseCoordinate, type Job } from './model';
 
 /** The same limits the service checks (F-177 caps; facing 0 to 360, owner 21 Dec 2026). */
 export const PLACE = { radiusMin: 1, radiusMax: 2000, xzMax: 16384, yMax: 1000, facingMax: 360, nameMax: 64, radiusDefault: '150' };
-const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
+const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/i;
 const CLASS_NAME = /^[A-Za-z0-9_]+$/;
 const DISPLAY_NAME = /^[\p{L}\p{N} _\-'.()&]+$/u;
 
@@ -51,7 +51,7 @@ export function checkNewZone(t: NewZoneTexts, taken: Set<string>): { request: Re
   return { request: problems.length ? null : { kind: 'zone-new', name, position, radius }, problems, file };
 }
 
-export interface NewTraderLine { trader: string; character: string; position: [number, number, number]; facing: number; clothes: string[] }
+export interface NewTraderLine { trader: string; character: string; position: [number, number, number]; facing: number; clothes: string[]; /** review R-1: the new, unsent zone it was placed in */ newZone?: { name: string; position: number[]; radius: number } }
 /** What a new trader line would send, or what is wrong with it. */
 export function checkNewTrader(t: NewTraderTexts, traders: TraderFile[]): { line: NewTraderLine | null; problems: string[]; name: string | null } {
   const problems: string[] = [];

@@ -226,4 +226,33 @@ describe('T5: placing traders (trader-place)', () => {
     r.repo.write(NEW_MAP, 'Y.Weapons|1.0 1.0 1.0|0.0 0.0 0.0|'); commitAll(r, 'owner');
     expect((await r.get(`/api/proposals/${p.body.id}`)).body.status).toBe('stale');
   });
+
+  it('review R-1: a trader placed in a new, unsent zone is judged against that zone, not "outside every zone"', async () => {
+    const r = await rig();
+    const nz = { name: 'North Harbour', position: [7600, 2.5, 7400], radius: 150 };
+    const inZone = await r.post('/api/proposals', { kind: 'trader-place', file: MAP, lines: [line({ position: [7610, 2.5, 7405], newZone: nz })] });
+    expect(inZone.status).toBe(201);
+    expect(inZone.body.preview.warnings).toEqual([]);
+    expect(inZone.body.preview.notes).toContain('Placed in the new zone North Harbour, which is its own proposal: approve and apply both.');
+    const out = await r.post('/api/proposals', { kind: 'trader-place', file: MAP, lines: [line({ position: [9000, 2.5, 9000], newZone: nz })] });
+    expect(out.body.preview.warnings).toEqual(['ExpansionTraderMirek.Weapons stands outside the new zone North Harbour it was placed in (warning only: it is still placed).']);
+    expect((await r.post('/api/proposals', { kind: 'trader-place', file: MAP, lines: [line({ newZone: { name: '', position: [1, 1, 1], radius: 5 } })] })).status).toBe(400);
+    expect((await r.post('/api/proposals', { kind: 'trader-place', file: MAP, lines: [line({ newZone: { ...nz, radius: 0 } })] })).status).toBe(422);
+  });
+});
+
+describe('T5 review fixes', () => {
+  it('R-3: two new zones whose names differ only in capitals conflict (one file on Windows)', async () => {
+    const r = await rig();
+    const a = await r.post('/api/proposals', zoneReq());
+    const b = await r.post('/api/proposals', zoneReq({ name: 'north harbour' }));
+    expect(b.body.conflictsWith).toEqual([a.body.id]);
+  });
+  it('Windows pre-mortem 2: mission and Expansion folders are found whatever their capitals, and used with their own spelling', async () => {
+    const r = await rig({ noMap: true });
+    r.repo.git('mv', 'server-copy/mpmissions', 'server-copy/MPMissions');
+    r.repo.write('server-copy/MPMissions/empty.deerisle/Expansion/settings/x.json', '{}');
+    commitAll(r, 'odd capitals');
+    expect((await r.get('/api/traders/new-places')).body.tradersMapNew).toBe('server-copy/MPMissions/empty.deerisle/Expansion/traders/traders.map');
+  });
 });

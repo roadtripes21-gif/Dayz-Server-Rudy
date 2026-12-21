@@ -163,4 +163,14 @@ describe('T5: the engine creates a new file', () => {
     expect(a.ok).toBe(false);
     expect(a.mismatches).toContain(ZONE_PATH);
   });
+
+  it('review R-4: a file with no line break may gain one line-ending style, never a mix of two', async () => {
+    const r = fresh();
+    r.write(MAP_PATH, MAP_TEXT); r.git('add', '-A'); r.git('commit', '-qm', 'one line');
+    const buf = r.read(MAP_PATH);
+    const edit = (text: string): ProposedFileChange => ({ path: MAP_PATH, baseSha256: sha256Hex(buf), edits: [{ start: buf.length, end: buf.length, replacement: enc.encode(text) }], entries: [] });
+    expect((await caught(apply(r, [edit('\nA.B|1.0 1.0 1.0|0.0 0.0 0.0|\r\nC.D|1.0 1.0 1.0|0.0 0.0 0.0|')]))).code).toBe('unsafe-result');
+    await apply(r, [edit('\nA.B|1.0 1.0 1.0|0.0 0.0 0.0|')]);
+    expect(text(r, MAP_PATH)).toBe(`${MAP_TEXT}\nA.B|1.0 1.0 1.0|0.0 0.0 0.0|`);
+  });
 });

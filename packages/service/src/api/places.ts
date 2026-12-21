@@ -12,7 +12,7 @@ import type { Built, FileChangeData, Preview, PreviewField } from './proposals';
 type Req = Record<string, unknown>;
 /** The same caps the zone and position edits use (F-177, owner 16 Dec 2026); facing 0 to 360 (owner, 21 Dec 2026). */
 export const PLACE_CAPS = { radiusMin: 1, radiusMax: 2000, xzMax: 16384, yMax: 1000, facingMax: 360, nameMax: 64, linesMax: 50, clothesMax: 40 };
-const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
+const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/i;
 const CLASS_NAME = /^[A-Za-z0-9_]+$/;
 /** Shown in the game; letters (any language), digits, spaces and a few marks. No quotes, backslashes or control characters. */
 const DISPLAY_NAME = /^[\p{L}\p{N} _\-'.()&]+$/u;
@@ -131,17 +131,26 @@ export async function buildZoneNew(ws: Workspace, req: Req): Promise<Built> {
  * mpmissions/<mission>/expansion/traders/traders.map, in the one mission folder of the working copy (the one with db/types.xml).
  */
 async function newMapPath(ws: Workspace): Promise<string> {
-  const root = `${ws.workDir.replace(/\/+$/, '')}/mpmissions/`;
-  const missions = [...new Set((await ws.list()).filter((f) => f.startsWith(root) && /^[^/]+\/db\/types\.xml$/i.test(f.slice(root.length))).map((f) => f.slice(0, root.length + f.slice(root.length).indexOf('/'))))];
+  // Windows folder names ignore case (review, Windows pre-mortem 2): folders are matched whatever their capitals, and a folder that is already there is used
+  // with its own spelling, so Git never records one folder under two spellings
+  const all = await ws.list();
+  const root = `${ws.workDir.replace(/\/+$/, '')}/`;
+  const missions = [...new Set(all.filter((f) => f.startsWith(root) && /^mpmissions\/[^/]+\/db\/types\.xml$/i.test(f.slice(root.length)))
+    .map((f) => f.split('/').slice(0, root.split('/').length + 1).join('/')))];
   if (missions.length !== 1) throw unprocessable('no-mission-folder', missions.length
     ? `The working copy has more than one mission folder with db/types.xml (${missions.join(', ')}), so Studio does not know where traders.map goes.`
     : 'The working copy has no mission folder with db/types.xml, so Studio does not know where traders.map goes.');
-  const path = `${missions[0]}/expansion/traders/traders.map`;
+  const spelled = (base: string, name: string) => {
+    const seen = all.find((f) => f.toLowerCase().startsWith(`${base}/${name}/`.toLowerCase()));
+    return seen ? seen.slice(0, base.length + 1 + name.length) : `${base}/${name}`;
+  };
+  const expansion = spelled(missions[0]!, 'expansion');
+  const path = `${spelled(expansion, 'traders')}/traders.map`;
   ws.path(path, 'traders-map');
   return path;
 }
 
-interface Line { name: string; text: string; position: [number, number, number] }
+interface Line { name: string; text: string; position: [number, number, number]; newZone?: { name: string; at: number[]; r: number } }
 async function lineOf(ws: Workspace, v: unknown, n: number, traders: Set<string>): Promise<Line> {
   const at = `Trader ${n}`;
   if (!v || typeof v !== 'object' || Array.isArray(v)) throw bad(`${at}: the trader details are needed.`);
@@ -160,8 +169,15 @@ async function lineOf(ws: Workspace, v: unknown, n: number, traders: Set<string>
   if (!Array.isArray(clothes) || clothes.length > PLACE_CAPS.clothesMax || !clothes.every((c) => typeof c === 'string' && c.length <= PLACE_CAPS.nameMax && CLASS_NAME.test(c))) {
     throw unprocessable('invalid', `${at}: the clothes must be class names (letters, numbers and _ only), at most ${PLACE_CAPS.clothesMax}.`);
   }
+  // review R-1: a trader placed in a new zone that is not written yet names that zone (its own proposal), so the warning can speak of it
+  let newZone: Line['newZone'];
+  if (o.newZone !== undefined) {
+    const z = o.newZone as Record<string, unknown> | null;
+    if (!z || typeof z !== 'object' || typeof z.name !== 'string' || !z.name.trim()) throw bad(`${at}: the new zone needs its name, position and radius.`);
+    newZone = { name: z.name.trim().slice(0, PLACE_CAPS.nameMax), at: triple(z.position, `${at}: new zone position`), r: within(num(z.radius, `${at}: new zone radius`), PLACE_CAPS.radiusMin, PLACE_CAPS.radiusMax, `${at}: new zone radius`) };
+  }
   const name = `${character}.${stem}`;
-  return { name, position, text: `${name}|${position.map(numberText).join(' ')}|${numberText(facing)} 0.0 0.0|${(clothes as string[]).join(',')}` };
+  return { name, position, newZone, text: `${name}|${position.map(numberText).join(' ')}|${numberText(facing)} 0.0 0.0|${(clothes as string[]).join(',')}` };
 }
 
 export async function buildTraderPlace(ws: Workspace, req: Req): Promise<Built> {
@@ -206,8 +222,12 @@ export async function buildTraderPlace(ws: Workspace, req: Req): Promise<Built> 
     const { buf: zb, doc: zd } = await ws.zone(z);
     if (zd.ok) zones.push({ name: zoneDisplayName(zb) ?? stemOf(z), at: zd.position!.map((c) => c.value), r: zd.radius!.value });
   }
-  const warnings = lines.flatMap((l) => (zones.some((z) => Math.hypot(l.position[0] - z.at[0]!, l.position[1] - z.at[1]!, l.position[2] - z.at[2]!) <= z.r)
-    ? [] : [`${l.name} stands outside every trading zone in the working copy (warning only: it is still placed).`]));
+  const inside = (l: Line, z: { at: number[]; r: number }) => Math.hypot(l.position[0] - z.at[0]!, l.position[1] - z.at[1]!, l.position[2] - z.at[2]!) <= z.r;
+  const warnings = lines.flatMap((l) => {
+    if (l.newZone) return inside(l, l.newZone) ? [] : [`${l.name} stands outside the new zone ${l.newZone.name} it was placed in (warning only: it is still placed).`];
+    return zones.some((z) => inside(l, z)) ? [] : [`${l.name} stands outside every trading zone in the working copy (warning only: it is still placed).`];
+  });
+  const notesNew = [...new Set(lines.filter((l) => l.newZone).map((l) => l.newZone!.name))].map((n) => `Placed in the new zone ${n}, which is its own proposal: approve and apply both.`);
   const fields: PreviewField[] = lines.map((l, i) => ({ path, item: l.name, field: `New traders.map line ${before + i + 1}`, before: null, after: l.text }));
   const file: FileChangeData = {
     path, baseSha256: buf ? sha256Hex(buf) : EMPTY_SHA256, ...(buf ? {} : { create: true as const }), edits: [{ start: insertAt, end: insertAt, text: inserted }],
@@ -215,6 +235,7 @@ export async function buildTraderPlace(ws: Workspace, req: Req): Promise<Built> 
   };
   const notes = buf ? [`Adds ${lines.length} line${lines.length === 1 ? '' : 's'} at the end of ${path}; the lines already there are not changed.`]
     : [`The working copy has no traders.map yet, so Studio makes it at ${path}, where the reference server keeps it (to be confirmed on install day).`];
+  notes.push(...notesNew);
   return {
     files: [file],
     preview: { fields, bytes: [{ path, start: insertAt, end: insertAt, before: '', after: inserted, contextBefore: '', contextAfter: '' }], notes, warnings },

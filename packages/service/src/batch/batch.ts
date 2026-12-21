@@ -265,7 +265,12 @@ export async function applyBatch(o: ApplyBatchOptions): Promise<ApplyBatchResult
             if (now === gitBlobOid(p.after)) { try { await atomicWrite(join(o.repoRoot, p.c.path), p.before); } catch { /* read back below */ } }
             else if (now !== gitBlobOid(p.before)) kept.add(p.c.path);
           }
-          for (const d of madeFolders) await rmdir(d).catch(() => { /* not empty (something else is in it) or held: left as it is */ });
+          // a folder just emptied can stay held for a moment on Windows (antivirus, the search indexer): a few tries. Never recursive: a folder with anything in it stays
+          for (const d of madeFolders) {
+            for (let i = 0; i < 4; i++) {
+              try { await rmdir(d); break; } catch (e) { const c = (e as NodeJS.ErrnoException).code; if (c === 'ENOENT' || c === 'ENOTEMPTY' || c === 'EEXIST' || i === 3) break; await new Promise((r) => setTimeout(r, 100 * 2 ** i)); }
+            }
+          }
           if (ledgerRel) await rm(join(o.repoRoot, ledgerRel), { force: true }).catch(() => {}); // History reads this file: it goes whatever Git says
         }
         // reads back what is left: throws "restore-failed" naming what is left (no command is printed), or returns the untracked files it found (F-221) when everything is back and the tags are gone

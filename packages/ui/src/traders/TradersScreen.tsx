@@ -216,12 +216,18 @@ export function TradersScreen({ api }: { api: StudioApi }) {
     // T5: each new zone is one proposal; every new trader goes in one proposal for traders.map (added at its end, or traders.map made when there is none)
     for (const k of newZoneKeys) { const c = checkNewZone(edits[k] as NewZoneTexts, takenBy(k)); add(k, c.request ? { valid: true, request: c.request } : { valid: false }); }
     if (newTraderKeys.length) {
-      const lines = newTraderKeys.map((k) => checkNewTrader(edits[k] as NewTraderTexts, data.traders).line);
+      // review R-1: a trader placed in a new, unsent zone names that zone, so the service's "outside the zone" warning speaks of the right zone
+      const lines = newTraderKeys.map((k) => {
+        const line = checkNewTrader(edits[k] as NewTraderTexts, data.traders).line;
+        const ref = (edits[k] as NewTraderTexts)[7];
+        const z = isNewZoneKey(ref) ? newZones.find((n) => n.key === ref) : undefined;
+        return line && z?.position && z.radius !== null ? { ...line, newZone: { name: z.name ?? "", position: z.position, radius: z.radius } } : line;
+      });
       const job = data.maps.length > 1 ? { valid: false as const } : placeJob(lines, data.maps[0]?.path ?? null);
       if (job) out.push({ key: 'newtraders', keys: newTraderKeys, job, count: newTraderKeys.length });
     }
     return out;
-  }, [data, edits, byPrice, offerPlans, checks, blocking, newZoneKeys, newTraderKeys, takenBy]);
+  }, [data, edits, byPrice, offerPlans, checks, blocking, newZoneKeys, newTraderKeys, newZones, takenBy]);
   const unsent = jobs.reduce((n, j) => n + j.count, 0);
   const canSend = !busy && jobs.length > 0 && jobs.every((j) => j.job.valid);
   const leaveDialog = useLeaveProtection({ unsent, busy });

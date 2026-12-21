@@ -177,7 +177,8 @@ describe('T5 on the screen', () => {
     click('Place trader');
     click('Send 2 changes to Proposals');
     await waitFor(() => expect(api.sent).toHaveLength(2));
-    expect(api.sent[1]).toEqual({ kind: 'trader-place', lines: [{ trader: ARMOURER, character: 'ExpansionTraderMirek', position: [7600, 2.5, 7400], facing: 0, clothes: [] }] });
+    // review R-1: the line names the new zone it was placed in, so the service judges "outside the zone" against it
+    expect(api.sent[1]).toEqual({ kind: 'trader-place', lines: [{ trader: ARMOURER, character: 'ExpansionTraderMirek', position: [7600, 2.5, 7400], facing: 0, clothes: [], newZone: { name: 'North Harbour', position: [7600, 2.5, 7400.25], radius: 150 } }] });
   });
 
   it('Take out a new trader; take out a new zone takes its new traders with it (no hidden unsent change is left); Undo brings them back', async () => {
