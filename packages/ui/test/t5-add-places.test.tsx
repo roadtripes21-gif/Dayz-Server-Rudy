@@ -51,6 +51,7 @@ describe('T5 logic (pure)', () => {
     expect(z({}).file).toBe('North_Harbour.json');
     expect(z({ 0: '' }).problems).toEqual(['Give the zone a name.']);
     expect(z({ 0: 'con' }).problems[0]).toMatch(/cannot be used as a file name on Windows/);
+    for (const n of ['com0', 'LPT0', 'com9']) expect(z({ 0: n }).problems[0]).toMatch(/cannot be used as a file name on Windows/);
     expect(z({ 0: '!!!' }).problems[0]).toMatch(/letters, numbers, spaces/);
     expect(z({ 0: 'ÜÏ' }).problems[0]).toMatch(/at least one letter or number from A to Z/);
     expect(z({}, new Set(['north_harbour.json'])).problems[0]).toMatch(/already exists/);

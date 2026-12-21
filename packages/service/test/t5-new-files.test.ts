@@ -173,4 +173,14 @@ describe('T5: the engine creates a new file', () => {
     await apply(r, [edit('\nA.B|1.0 1.0 1.0|0.0 0.0 0.0|')]);
     expect(text(r, MAP_PATH)).toBe(`${MAP_TEXT}\nA.B|1.0 1.0 1.0|0.0 0.0 0.0|`);
   });
+  it('re-check R-5: the line-ending guard itself refuses a mix, in a one-line JSON file the parser would accept', async () => {
+    const r = fresh();
+    const P = 'server-copy/mods/DayZ-Expansion-Bundle/settings/One.json';
+    r.write(P, '{"a": 1}'); r.git('add', '-A'); r.git('commit', '-qm', 'one-line json');
+    const buf = r.read(P);
+    const err = await caught(apply(r, [{ path: P, baseSha256: sha256Hex(buf), edits: [{ start: 1, end: 1, replacement: enc.encode('\n    "b": 2,\r\n    ') }], entries: [] }]));
+    expect(err.code).toBe('unsafe-result');
+    expect(err.message).toMatch(/line endings/);
+    expect(text(r, P)).toBe('{"a": 1}');
+  });
 });

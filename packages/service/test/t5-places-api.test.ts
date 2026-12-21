@@ -108,6 +108,7 @@ describe('T5: a new zone (zone-new)', () => {
     expect(await msg({ name: '!!!' })).toMatch(/letters, numbers, spaces/);
     expect(await msg({ name: 'ÜÏ É' })).toMatch(/at least one letter or number from A to Z/);
     expect(await msg({ name: 'con' })).toMatch(/cannot be used as a file name on Windows/);
+    for (const n of ['com0', 'LPT0', 'com9', 'nul']) expect(await msg({ name: n })).toMatch(/cannot be used as a file name on Windows/);
     expect(await msg({ name: 'x'.repeat(65) })).toMatch(/at most 64/);
     expect(await msg({ radius: 0 })).toMatch(/Radius must be from 1 to 2000/);
     expect(await msg({ radius: 2001 })).toMatch(/Radius must be from 1 to 2000/);
