@@ -3,8 +3,8 @@
 // none. Nothing here writes: the engine creates or edits the file only after the owner approves and applies. Nothing about the map, the mods
 // or the trader names is hard coded (D-016): the folder, the zone file layout and m_Version come from the zone files already in the working copy.
 import { posix } from 'node:path';
-import { parseTraderZone, parseTradersMap, profileBytes, sha256Hex, zoneDisplayName } from '@studio/core';
-import { EMPTY_SHA256, checkNewFile, checkResult } from '../batch/batch';
+import { parseTraderZone, parseTradersMap, profileBytes, sha256Hex, tokenizeLines, zoneDisplayName } from '@studio/core';
+import { EMPTY_SHA256, checkNewFile, checkRemovable, checkResult } from '../batch/batch';
 import { bad, notFound, unprocessable } from './errors';
 import { classify, type Workspace } from './workspace';
 import type { Built, FileChangeData, Preview, PreviewField } from './proposals';
@@ -250,4 +250,146 @@ export async function buildTraderPlace(ws: Workspace, req: Req): Promise<Built> 
     preview: { fields, bytes: [{ path, start: insertAt, end: insertAt, before: '', after: inserted, contextBefore: '', contextAfter: '' }], notes, warnings },
     requiresConfirmation: false, summary: `Place ${lines.length === 1 ? 'trader' : `${lines.length} traders`}: ${lines.map((l) => l.name).join(', ')}`,
   };
+}
+
+// ---- Step T6 (owner-approved design, 21 Dec 2026, mock-ups 7 and 8): proposals that REMOVE places. 'zone-delete' deletes a trader zone file
+// (World.json never), and when the owner chooses so, also the traders.map lines of the traders standing in that zone. 'trader-remove' takes chosen
+// lines out of traders.map. When no trader line is left, traders.map itself is deleted (owner, 21 Dec 2026). Nothing here writes.
+
+const isWorld = (path: string) => posix.basename(path).toLowerCase() === 'world.json';
+/** The zone a trader stands in: the smallest trading zone whose circle holds it (the same rule the Traders screen uses to group traders). */
+function zoneAt(pos: readonly number[], zones: { path: string; at: number[]; r: number }[]): string | null {
+  let best: { path: string; r: number } | null = null;
+  for (const z of zones) if (Math.hypot(pos[0]! - z.at[0]!, pos[1]! - z.at[1]!, pos[2]! - z.at[2]!) <= z.r && (!best || z.r < best.r)) best = z;
+  return best?.path ?? null;
+}
+async function tradingZones(ws: Workspace, all: string[]): Promise<{ path: string; name: string; at: number[]; r: number }[]> {
+  const out: { path: string; name: string; at: number[]; r: number }[] = [];
+  for (const z of all.filter((f) => classify(f) === 'trader-zone' && !isWorld(f))) {
+    const { buf, doc } = await ws.zone(z);
+    if (doc.ok) out.push({ path: z, name: zoneDisplayName(buf) ?? stemOf(z), at: doc.position!.map((c) => c.value), r: doc.radius!.value });
+  }
+  return out;
+}
+/** The one traders.map of the working copy, read and checked, or null when there is none. */
+async function theMap(ws: Workspace, all: string[]): Promise<{ path: string; buf: Uint8Array; doc: ReturnType<typeof parseTradersMap> } | null> {
+  const maps = all.filter((f) => classify(f) === 'traders-map');
+  if (!maps.length) return null;
+  if (maps.length > 1) throw unprocessable('invalid', `There is more than one traders.map in the working copy (${maps.join(', ')}), so Studio does not know which one the game reads.`);
+  const path = maps[0]!;
+  const buf = await ws.read(path);
+  const doc = parseTradersMap(buf);
+  if (!doc.ok) throw unprocessable('read-only-file', `${path} is read-only: ${doc.issues.map((i) => i.message).join(' ')}`);
+  return { path, buf, doc };
+}
+
+/**
+ * The change that takes the given lines (0-based entry indexes) out of traders.map. Each line goes with its own line ending; the last line of a file with
+ * no final newline goes with the line ending before it, so the file keeps its layout. When every trader line goes, the file is deleted instead.
+ */
+export function removeMapLines(path: string, buf: Uint8Array, doc: ReturnType<typeof parseTradersMap>, indexes: number[]): { file: FileChangeData; removed: string[]; deletesFile: boolean } {
+  const want = [...new Set(indexes)].sort((a, b) => a - b);
+  for (const i of want) if (!doc.entries[i]) throw notFound(`There is no trader on line ${i + 1} of ${path}.`);
+  const dec = new TextDecoder();
+  const lines = tokenizeLines(buf);
+  const text = (i: number) => dec.decode(buf.subarray(lines.lines[i]!.start, lines.lines[i]!.end));
+  const removed = want.map((i) => doc.entries[i]!.locked ? text(i) : doc.entries[i]!.name);
+  const entries = want.map((i) => ({ item: removed[want.indexOf(i)]!, field: `traders.map line ${i + 1}`, oldValue: text(i), newValue: 'removed', proposal: '', source: 'manual' as const }));
+  if (want.length === doc.entries.length) {
+    return { file: { path, baseSha256: sha256Hex(buf), remove: true, edits: [], entries, removesLines: want }, removed, deletesFile: true };
+  }
+  // each line with the line ending that follows it
+  const toks = lines.tokens;
+  const spans: { start: number; end: number }[] = [];
+  for (const i of want) {
+    const span = lines.lines[i]!;
+    const at = toks.findIndex((t) => t.kind === 'line' && t.start === span.start);
+    const next = toks[at + 1];
+    spans.push({ start: span.start, end: next?.kind === 'eol' ? next.end : span.end });
+  }
+  // a file with no final newline whose last line goes: everything after the last line that stays goes (its line ending included), so the file
+  // still ends without one. Lines can be blank (no entry): the last line that stays is the last line not taken out.
+  const last = lines.lines.length - 1;
+  if (!lines.profile.finalNewline && want.includes(last)) {
+    let k = last; while (k >= 0 && want.includes(k)) k--;
+    const kept = lines.lines[k]!; // there is one: not every line goes (that case deletes the file above)
+    spans.push({ start: kept.end, end: buf.length });
+  }
+  // spans can touch (a last line taking the line ending of the line before, which also goes): join them so no edit overlaps another
+  spans.sort((a, b) => a.start - b.start);
+  const joined: { start: number; end: number }[] = [];
+  for (const s of spans) { const last = joined[joined.length - 1]; if (last && s.start <= last.end) last.end = Math.max(last.end, s.end); else joined.push({ ...s }); }
+  const edits = joined.map((s) => ({ start: s.start, end: s.end, text: '' }));
+  return { file: { path, baseSha256: sha256Hex(buf), edits, entries, removesLines: want }, removed, deletesFile: false };
+}
+function applyStored(buf: Uint8Array, edits: { start: number; end: number; text: string }[]): Uint8Array {
+  const enc = new TextEncoder();
+  const parts: Uint8Array[] = []; let at = 0;
+  for (const e of [...edits].sort((a, b) => a.start - b.start)) { parts.push(buf.subarray(at, e.start), enc.encode(e.text)); at = e.end; }
+  parts.push(buf.subarray(at));
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0)); let o = 0;
+  for (const p of parts) { out.set(p, o); o += p.length; }
+  return out;
+}
+/** Read back: the file as it would be holds every other line unchanged, in order, and none of the removed ones. */
+function checkLinesGone(path: string, buf: Uint8Array, doc: ReturnType<typeof parseTradersMap>, file: FileChangeData, gone: number[]): void {
+  if (file.remove) return;
+  const next = applyStored(buf, file.edits);
+  const dec = new TextDecoder();
+  const before = tokenizeLines(buf); const after = tokenizeLines(next);
+  const keep = before.lines.map((s, i) => (gone.includes(i) ? null : dec.decode(buf.subarray(s.start, s.end)))).filter((t): t is string => t !== null);
+  const now = after.lines.map((s) => dec.decode(next.subarray(s.start, s.end)));
+  if (!after.ok || keep.length !== now.length || keep.some((t, i) => t !== now[i]) || parseTradersMap(next).entries.length !== doc.entries.length - gone.length) {
+    throw unprocessable('invalid', 'Studio could not take the lines out of traders.map so that the rest reads back unchanged.');
+  }
+  engineAccepts(path, buf, next);
+}
+
+export async function buildZoneDelete(ws: Workspace, req: Req): Promise<Built> {
+  const path = ws.path(req.path, 'trader-zone');
+  if (isWorld(path)) throw unprocessable('invalid', 'World.json is the special file for the whole map, not a trading zone, so it cannot be deleted.');
+  const all = await ws.list();
+  if (!all.includes(path)) throw notFound(`The zone file ${path} was not found in the working copy.`);
+  if (req.removeTraders !== undefined && typeof req.removeTraders !== 'boolean') throw bad('Say whether the traders in this zone are removed too (true or false).');
+  const removeTraders = req.removeTraders === true;
+  const buf = await ws.read(path);
+  const name = zoneDisplayName(buf) ?? stemOf(path);
+  try { checkRemovable(path); } catch (e) { throw unprocessable('invalid', (e as Error).message); }
+  const files: FileChangeData[] = [{ path, baseSha256: sha256Hex(buf), remove: true, edits: [],
+    entries: [{ item: name, field: 'Zone file', oldValue: posix.basename(path), newValue: 'deleted', proposal: '', source: 'manual' }] }];
+  const fields: PreviewField[] = [{ path, item: name, field: 'Zone file', before: posix.basename(path), after: 'deleted' }];
+  const notes = [`Deletes the zone file ${path}. Rollback in History brings it back.`];
+  // the traders standing in this zone (it is the smallest zone around them): kept by default, removed only when the owner chose so
+  const map = await theMap(ws, all);
+  const zones = await tradingZones(ws, all);
+  const inZone = map ? map.doc.entries.filter((e) => !e.locked && zoneAt(e.position, zones) === path).map((e) => e.index) : [];
+  if (map && inZone.length && removeTraders) {
+    const r = removeMapLines(map.path, map.buf, map.doc, inZone);
+    checkLinesGone(map.path, map.buf, map.doc, r.file, inZone);
+    files.push(r.file);
+    fields.push(...r.removed.map((n, k) => ({ path: map.path, item: n, field: `traders.map line ${inZone[k]! + 1}`, before: n, after: 'removed' })));
+    notes.push(r.deletesFile ? `Also removes the ${inZone.length === 1 ? 'trader' : `${inZone.length} traders`} standing in this zone. They are the last lines of ${map.path}, so that file is deleted too.`
+      : `Also removes the ${inZone.length === 1 ? 'trader' : `${inZone.length} traders`} standing in this zone from ${map.path}; the other lines are not changed.`);
+  } else if (inZone.length) {
+    notes.push(`The ${inZone.length === 1 ? 'trader' : `${inZone.length} traders`} standing in this zone stay in ${map!.path}${zones.length > 1 ? ' (they show under another zone they stand in, or under "Not in a zone")' : ' and show under "Not in a zone"'}.`);
+  }
+  return { files, preview: { fields, bytes: [], notes, warnings: [] }, requiresConfirmation: false,
+    summary: `Delete zone ${name} (${posix.basename(path)})${removeTraders && inZone.length ? ` and its ${inZone.length === 1 ? 'trader' : `${inZone.length} traders`}` : ''}` };
+}
+
+export async function buildTraderRemove(ws: Workspace, req: Req): Promise<Built> {
+  const path = ws.path(req.file, 'traders-map');
+  const all = await ws.list();
+  if (!all.includes(path)) throw notFound(`The file ${path} was not found in the working copy.`);
+  if (!Array.isArray(req.lines) || !req.lines.length || !req.lines.every((n) => Number.isSafeInteger(n) && (n as number) >= 0)) throw bad('Give the traders.map lines to remove.');
+  const map = await theMap(ws, all);
+  if (!map || map.path !== path) throw notFound(`The file ${path} was not found in the working copy.`);
+  const lines = [...new Set(req.lines as number[])].sort((a, b) => a - b);
+  const r = removeMapLines(path, map.buf, map.doc, lines);
+  checkLinesGone(path, map.buf, map.doc, r.file, lines);
+  const fields: PreviewField[] = r.removed.map((n, k) => ({ path, item: n, field: `traders.map line ${lines[k]! + 1}`, before: n, after: 'removed' }));
+  const notes = [r.deletesFile ? `These are the last trader lines in ${path}, so the file is deleted. Rollback in History brings it back.`
+    : `Takes ${lines.length === 1 ? 'this line' : `these ${lines.length} lines`} out of ${path}; the other lines are not changed. The trader files themselves are kept.`];
+  return { files: [r.file], preview: { fields, bytes: [], notes, warnings: [] }, requiresConfirmation: false,
+    summary: `Remove placed ${lines.length === 1 ? 'trader' : `${lines.length} traders`}: ${r.removed.join(', ')}` };
 }

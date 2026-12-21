@@ -24,6 +24,9 @@ const keyNumber = (k: string) => Number(k.slice(k.indexOf('|') + 1)) || 0;
 
 const zoneKey = (path: string) => `zone|${path}`;
 const posKey = (map: string, index: number) => `pos|${map}|${index}`;
+// T6 (owner-approved mock-ups 7 and 8): a zone marked for deletion ([keep|remove] its traders) and a traders.map line marked for removal
+const zoneDelKey = (path: string) => `zdel|${path}`;
+const lineDelKey = (map: string, index: number) => `tdel|${map}|${index}`;
 const SELL = 'sell';
 const zoneTexts = (z: TraderZoneRow) => [...(z.position ?? []), z.radius].map((n) => String(n ?? ''));
 
@@ -34,6 +37,8 @@ function openKeys(p: Proposal): string[] {
   if (p.kind === 'market-global-sell') return [SELL];
   if (p.kind === 'zone') return [zoneKey(String(r.file))];
   if (p.kind === 'trader-position') return [posKey(String(r.file), Number(r.index))];
+  if (p.kind === 'zone-delete') return [zoneKey(String(r.path))];
+  if (p.kind === 'trader-remove') return (Array.isArray(r.lines) ? r.lines : []).map((i) => posKey(String(r.file), Number(i)));
   if (p.kind === 'trader-offer') {
     const file = String(r.file);
     const rows = (Array.isArray(r.changes) ? r.changes : []).flatMap((c: { op?: string; name?: string }) => {
@@ -86,6 +91,8 @@ export function TradersScreen({ api }: { api: StudioApi }) {
   // they stay listed with Take out, and keep the zone's name, position and radius for the service's warning when they are sent again
   const [sentZones, setSentZones] = useState<Record<string, { name: string; position: number[]; radius: number }>>({});
   const added5 = useRef(0); // T5: numbers the new zones and traders
+  /** T6: the zone whose "Delete the zone?" question is open, and the choice in it ("keep" its traders in traders.map is the default). */
+  const [confirmDel, setConfirmDel] = useState<{ path: string; choice: 'keep' | 'remove' } | null>(null);
 
   const loadOpen = useCallback(async () => {
     try {
@@ -210,14 +217,25 @@ export function TradersScreen({ api }: { api: StudioApi }) {
     setEditMany((cur) => Object.fromEntries(Object.entries(cur).filter(([k]) => !gone.has(k))));
   }
 
+  // ---- T6: what is marked to go. A line goes on its own ("own"), or with the zone it stands in when the owner chose to remove its traders ("zone").
+  const tradingZonesNow = useMemo(() => (data?.zones ?? []).filter((z) => !isWorldZone(z.path)), [data]);
+  const linesIn = useCallback((z: TraderZoneRow) => (data?.maps ?? []).flatMap((m) => m.entries.filter((e) => !e.locked && zoneOf(e.position, tradingZonesNow) === z).map((e) => ({ map: m.path, e }))), [data, tradingZonesNow]);
+  const going = useCallback((map: string, index: number): 'zone' | 'own' | null => {
+    const e = data?.maps.find((m) => m.path === map)?.entries[index];
+    const z = e && !e.locked ? zoneOf(e.position, tradingZonesNow) : null;
+    if (z && edits[zoneDelKey(z.path)]?.[0] === 'remove') return 'zone';
+    return edits[lineDelKey(map, index)] ? 'own' : null;
+  }, [data, edits, tradingZonesNow]);
+
   // Every edit that would change something, in a steady order: global sell, zones, trader positions, prices as listed, then trader files.
   const jobs = useMemo(() => {
     if (!data) return [] as { key: string; keys: string[]; job: Job; count: number }[];
     const out: { key: string; keys: string[]; job: Job; count: number }[] = [];
     const add = (key: string, job: Job | null) => { if (job) out.push({ key, keys: [key], job, count: 1 }); };
     add(SELL, globalSellJob(data.market.globalSellPercent, edits[SELL]?.[0]));
-    for (const z of data.zones) add(zoneKey(z.path), zoneJob(z, edits[zoneKey(z.path)]));
-    for (const m of data.maps) for (const e of m.entries) add(posKey(m.path, e.index), positionJob(m.path, e, edits[posKey(m.path, e.index)]));
+    // T6: a zone or line marked to go is not also edited (the service would refuse the two together)
+    for (const z of data.zones) if (!edits[zoneDelKey(z.path)]) add(zoneKey(z.path), zoneJob(z, edits[zoneKey(z.path)]));
+    for (const m of data.maps) for (const e of m.entries) if (!going(m.path, e.index)) add(posKey(m.path, e.index), positionJob(m.path, e, edits[posKey(m.path, e.index)]));
     const prices = Object.keys(edits).map((k) => byPrice.get(k)).filter((x): x is { i: MarketItemRow; at: number } => !!x).sort((a, b) => a.at - b.at);
     for (const { i } of prices) add(priceKey(i.className), priceJob(i, edits[priceKey(i.className)]?.[0]));
     for (const { t, plan } of offerPlans) out.push({ key: offerFileKey(t.path), keys: plan.keys, job: offerJob(plan, t.path, checks[t.path], blocking[t.path]), count: plan.changes.length });
@@ -234,8 +252,19 @@ export function TradersScreen({ api }: { api: StudioApi }) {
       const job = data.maps.length > 1 ? { valid: false as const } : placeJob(lines, data.maps[0]?.path ?? null);
       if (job) out.push({ key: 'newtraders', keys: newTraderKeys, job, count: newTraderKeys.length });
     }
+    // T6: each zone marked to go is one proposal (with its traders when the owner chose so); the lines marked on their own, one proposal per traders.map
+    for (const z of data.zones) {
+      const choice = edits[zoneDelKey(z.path)]?.[0];
+      if (!choice) continue;
+      const lines = choice === 'remove' ? linesIn(z) : [];
+      out.push({ key: zoneDelKey(z.path), keys: [zoneDelKey(z.path), ...lines.map(({ map, e }) => lineDelKey(map, e.index)).filter((k) => edits[k])], job: { valid: true, request: { kind: 'zone-delete', path: z.path, removeTraders: choice === 'remove' } }, count: 1 + lines.length });
+    }
+    for (const m of data.maps) {
+      const own = m.entries.filter((e) => edits[lineDelKey(m.path, e.index)] && going(m.path, e.index) === 'own');
+      if (own.length) out.push({ key: `tdel|${m.path}`, keys: own.map((e) => lineDelKey(m.path, e.index)), job: { valid: true, request: { kind: 'trader-remove', file: m.path, lines: own.map((e) => e.index) } }, count: own.length });
+    }
     return out;
-  }, [data, edits, byPrice, offerPlans, checks, blocking, newZoneKeys, newTraderKeys, newZones, takenBy, sentZones]);
+  }, [data, edits, byPrice, offerPlans, checks, blocking, newZoneKeys, newTraderKeys, newZones, takenBy, sentZones, going, linesIn]);
   const unsent = jobs.reduce((n, j) => n + j.count, 0);
   const canSend = !busy && jobs.length > 0 && jobs.every((j) => j.job.valid);
   const leaveDialog = useLeaveProtection({ unsent, busy });
@@ -357,27 +386,35 @@ export function TradersScreen({ api }: { api: StudioApi }) {
     <div className="card table-card pos-table">
       <div className="lab cardlab">{title}</div>
       <table>
-        <thead><tr><th>Trader (NPC and trader file)</th><th>x</th><th>y (height)</th><th>z</th></tr></thead>
+        <thead><tr><th>Trader (NPC and trader file)</th><th>x</th><th>y (height)</th><th>z</th><th><span className="sr-only">Remove</span></th></tr></thead>
         <tbody>
           {rows.map(({ map, e }) => {
             const key = posKey(map, e.index);
             const file = traderFileOf(e.name);
             const known = data!.traders.some((t) => t.file.toLowerCase() === file?.toLowerCase());
-            const [x, y, z] = boxes(key, e.position.map(String), ['x', 'y', 'z'].map((a) => `${a} for line ${e.index + 1}, ${e.name}`), !!e.locked);
+            const gone = going(map, e.index);
+            const [x, y, z] = boxes(key, e.position.map(String), ['x', 'y', 'z'].map((a) => `${a} for line ${e.index + 1}, ${e.name}`), !!e.locked || !!gone);
+            const delKey = lineDelKey(map, e.index);
             return (
-              <tr key={key} data-testid={`pos-${e.index}`}>
+              <tr key={key} data-testid={`pos-${e.index}`} className={gone ? 'going' : undefined}>
                 <td>
                   <span className="mono">{e.locked ? `Line ${e.index + 1}` : <>{e.name.split('.')[0]}<wbr />{e.name.slice(e.name.split('.')[0]!.length)}</>}</span>
                   {e.locked ? <div className="itemnote">This line is not in the expected format and is not edited.</div>
                     : !known ? <div className="itemnote warntext">There is no trader file named {file ?? '(none)'}.json (warning only).</div> : null}
+                  {gone ? <div className="itemnote"><Pill tone="mute">Going</Pill>{gone === 'zone' ? <span className="sub"> with its zone</span> : null}</div> : null}
                   <InProposals ids={open[key]} />
-                  {badNumber(key, 'Use plain numbers in all three boxes.')}
+                  {gone ? null : badNumber(key, 'Use plain numbers in all three boxes.')}
                 </td>
                 <td>{x}</td><td>{y}</td><td>{z}</td>
+                <td className="rowbtn">
+                  {e.locked || gone === 'zone' ? null : gone
+                    ? <button type="button" className="chp" disabled={busy} aria-label={`Undo remove ${e.name}, line ${e.index + 1}`} onClick={() => setEdit(delKey, null)}>Undo remove</button>
+                    : <button type="button" className="chp danger" disabled={busy} aria-label={`Remove ${e.name}, line ${e.index + 1}`} onClick={() => setEdit(delKey, ['remove'])}>Remove</button>}
+                </td>
               </tr>
             );
           })}
-          {rows.length === 0 ? <tr><td colSpan={4} className="sub">None.</td></tr> : null}
+          {rows.length === 0 ? <tr><td colSpan={5} className="sub">None.</td></tr> : null}
         </tbody>
       </table>
     </div>
@@ -390,13 +427,46 @@ export function TradersScreen({ api }: { api: StudioApi }) {
     </>
   );
 
-  const zonePanel = (z: TraderZoneRow) => (
+  const fileName = (path: string) => path.split('/').pop() ?? path;
+  /** T6 (mock-up 7): the question asked each time a zone is deleted; "keep its traders" is chosen first. */
+  const deleteQuestion = (z: TraderZoneRow, choice: 'keep' | 'remove') => {
+    const inside = linesIn(z);
+    const pick = (c: 'keep' | 'remove') => setConfirmDel({ path: z.path, choice: c });
+    return (
+      <div className="del-confirm" role="group" aria-label={`Delete the zone ${zoneLabel(z)}?`} data-testid="delete-zone-question">
+        <h4>Delete the zone {zoneLabel(z)}?</h4>
+        <div>Its file <span className="mono">{fileName(z.path)}</span> is deleted when you approve and apply this in Proposals. Nothing changes before that.</div>
+        {inside.length ? (
+          <>
+            <div className="del-q">{inside.length === 1 ? '1 placed trader stands' : `${inside.length} placed traders stand`} inside it ({inside.map(({ e }) => e.name).join(', ')}):</div>
+            <label><input type="radio" name={`del-${z.path}`} checked={choice === 'keep'} onChange={() => pick('keep')} /> <span><b>Keep {inside.length === 1 ? 'it' : 'them'} in traders.map.</b> {inside.length === 1 ? 'It stays where it stands and shows' : 'They stay where they stand and show'} under "Not in a zone".</span></label>
+            <label><input type="radio" name={`del-${z.path}`} checked={choice === 'remove'} onChange={() => pick('remove')} /> <span><b>Remove {inside.length === 1 ? 'it' : 'them'} from traders.map too.</b> {inside.length === 1 ? 'Its trader file (the item list) is' : 'Their trader files (the item lists) are'} kept.</span></label>
+          </>
+        ) : <div className="del-q">No placed trader stands inside it.</div>}
+        <div className="del-acts">
+          <button type="button" className="chp" onClick={() => setConfirmDel(null)}>Cancel</button>
+          <button type="button" className="btn danger" disabled={busy} onClick={() => { setEdit(zoneDelKey(z.path), [inside.length ? choice : 'keep']); setConfirmDel(null); }}>Delete zone</button>
+        </div>
+      </div>
+    );
+  };
+  const zonePanel = (z: TraderZoneRow) => {
+    const del = edits[zoneDelKey(z.path)]?.[0];
+    const removing = del === 'remove' ? linesIn(z).length : 0;
+    return (
     <>
       <div className="card zonecard" data-testid="zone-panel">
-        <div className="zonehead"><div><div className="lab">Zone</div><div className="zonename">{zoneLabel(z)}</div></div><Pill tone="info">Coordinates supplied by you</Pill></div>
+        <div className="zonehead">
+          <div><div className="lab">Zone</div><div className={`zonename${del ? ' struck' : ''}`}>{zoneLabel(z)}</div></div>
+          <div className="zonehead-acts">
+            <Pill tone="info">Coordinates supplied by you</Pill>
+            {del ? <button type="button" className="chp" disabled={busy} onClick={() => setEdit(zoneDelKey(z.path), null)}>Undo delete</button>
+              : <button type="button" className="chp danger" disabled={busy} aria-pressed={confirmDel?.path === z.path} onClick={() => setConfirmDel(confirmDel?.path === z.path ? null : { path: z.path, choice: 'keep' })}>Delete zone</button>}
+          </div>
+        </div>
         {!z.ok || !z.position ? <div role="note" className="note warn">{z.issues.join(' ')}</div> : null}
         <div className="zonefields">
-          {boxes(zoneKey(z.path), zoneTexts(z), ['Zone x', 'Zone y', 'Zone z', 'Zone radius'], !z.ok).map((input, i) => (
+          {boxes(zoneKey(z.path), zoneTexts(z), ['Zone x', 'Zone y', 'Zone z', 'Zone radius'], !z.ok || !!del).map((input, i) => (
             <label key={i}><span className="lab">{['x', 'y (height)', 'z', 'Radius (m)'][i]}</span>{input}</label>
           ))}
           <div><div className="lab">Buy price</div><div className="mono big">{z.buyPercent ?? '?'}%</div></div>
@@ -405,11 +475,14 @@ export function TradersScreen({ api }: { api: StudioApi }) {
         <InProposals ids={open[zoneKey(z.path)]} />
         {badNumber(zoneKey(z.path), `Use plain numbers in all four boxes. The radius must be from ${RADIUS_MIN} to ${RADIUS_MAX} metres.`)}
         <div className="sub">The zone's buy and sell percentages are shown, not changed, in this version.</div>
+        {del ? <div role="note" className="note warn" data-testid="zone-going">Going: {fileName(z.path)} will be deleted when you approve and apply this in Proposals. {removing ? `You chose to remove its ${removing === 1 ? 'trader' : `${removing} traders`} from traders.map too.` : linesIn(z).length ? `You chose to keep its ${linesIn(z).length === 1 ? 'trader' : 'traders'} in traders.map; ${linesIn(z).length === 1 ? 'it shows' : 'they show'} under "Not in a zone" once the zone is gone.` : ''}</div>
+          : confirmDel?.path === z.path ? deleteQuestion(z, confirmDel.choice) : null}
       </div>
       {mapNotes()}
-      {data!.maps.length ? positionsTable(`Trader positions inside ${zoneLabel(z)}`, allLines.filter(({ e }) => !e.locked && zoneOf(e.position, tradingZones) === z)) : null}
+      {data!.maps.length ? positionsTable(`Trader positions inside ${zoneLabel(z)}`, linesIn(z)) : null}
     </>
-  );
+    );
+  };
 
   const sellPanel = () => {
     const { globalSellPercent } = data!.market;
@@ -542,9 +615,12 @@ export function TradersScreen({ api }: { api: StudioApi }) {
     const t = data!.traders.find((x) => x.path === path);
     if (!t) return null;
     const on = view.kind === 'trader' && trader === t && (traderZone?.path ?? null) === zone;
+    // T6: a trader file under a zone is going from there when every one of its lines in that zone is marked to go
+    const mine = zone ? linesIn(tradingZones.find((z) => z.path === zone)!).filter(({ e }) => traderFileOf(e.name)?.toLowerCase() === t.file.toLowerCase()) : [];
+    const gone = mine.length > 0 && mine.every(({ map, e }) => going(map, e.index));
     return (
       <button key={`${path}`} type="button" className={`place-trader${on ? ' sel' : ''}`} aria-pressed={on} onClick={() => pickTrader(t.path, zone)}>
-        <span>{t.file}</span><span className="cnt">{t.ok ? itemCount(t) : 'read-only'}</span>
+        <span className={gone ? 'struck' : undefined}>{t.file}</span>{gone ? <Pill tone="mute">Going</Pill> : null}<span className="cnt">{t.ok ? itemCount(t) : 'read-only'}</span>
       </button>
     );
   };
@@ -625,7 +701,8 @@ export function TradersScreen({ api }: { api: StudioApi }) {
                   {tradingZones.map((z) => (
                     <div key={z.path} className="place-zone" role="group" aria-label={`Zone ${zoneLabel(z)}`}>
                       <div className="place-zone-head">
-                        <button type="button" className={`place-zone-name${zoneView === z ? ' sel' : ''}`} aria-pressed={zoneView === z} aria-label={`Zone settings, ${zoneLabel(z)}`} onClick={() => setView({ kind: 'zone', path: z.path })}>{zoneLabel(z)}</button>
+                        <button type="button" className={`place-zone-name${zoneView === z ? ' sel' : ''}`} aria-pressed={zoneView === z} aria-label={`Zone settings, ${zoneLabel(z)}`} onClick={() => setView({ kind: 'zone', path: z.path })}><span className={edits[zoneDelKey(z.path)] ? 'struck' : undefined}>{zoneLabel(z)}</span></button>
+                        {edits[zoneDelKey(z.path)] ? <Pill tone="mute">Going</Pill> : null}
                         {plusTrader(z.path, zoneLabel(z))}
                       </div>
                       {(placement.byZone.get(z.path) ?? []).map(traderButton(z.path))}
@@ -693,7 +770,8 @@ export function TradersScreen({ api }: { api: StudioApi }) {
           {trader ? <div className="card tight" data-testid="today"><div className="lab">This trader today</div>{todayLines(trader.today).map((l) => <div key={l} className="what">{l}</div>)}</div> : null}
           <div className="card tight"><div className="lab">Prices</div><div className="what">A price set here is fixed: Min and Max become the same number. A variant with no price of its own follows its base item; the count shows how many follow.</div></div>
           <div className="card tight"><div className="lab">Adding places</div><div className="what">+ Add zone makes a new zone file in the trader zones folder, in the same layout as the zone files there. + trader adds a line to traders.map. Nothing on the live server changes; you copy files across yourself.</div></div>
-          <div className="card tight"><div className="lab">Not in this version</div><div className="what">Stock levels and price suggestions. Deleting zones and placed traders, and changing a zone's buy and sell percentages.</div></div>
+          <div className="card tight"><div className="lab">Removing places</div><div className="what">Delete zone deletes the zone file; you choose each time whether the traders standing in it stay in traders.map. Remove takes one placed trader (one traders.map line) out; its trader file stays. When the last line goes, traders.map is deleted. Rollback in History brings any of them back.</div></div>
+          <div className="card tight"><div className="lab">Not in this version</div><div className="what">Stock levels and price suggestions, and changing a zone's buy and sell percentages.</div></div>
         </aside>}
       </div>
       {data && adding ? (

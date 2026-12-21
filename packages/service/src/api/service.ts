@@ -3,11 +3,11 @@ import { createServer, type IncomingMessage, type ServerResponse, type Server } 
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { readdirSync } from 'node:fs';
-import { checkTypesNames, isExchangeCategory, zoneDisplayName, offerLine, tokenizeLines, type TypesDoc, type TraderEntry, type MarketIndex } from '@studio/core';
+import { checkTypesNames, isExchangeCategory, zoneDisplayName, offerLine, tokenizeLines, parseTradersMap, sha256Hex, type ByteEdit, type TypesDoc, type TraderEntry, type MarketIndex } from '@studio/core';
 import { Store, type StoredProposal } from './store';
 import { Workspace, classify } from './workspace';
 import { build, fromStored, previewMin, planOffer, type Built } from './proposals';
-import { newPlaces } from './places';
+import { newPlaces, removeMapLines } from './places';
 import { ApiError, bad, conflict, notFound, rangeErrorToApi } from './errors';
 import { applyBatch, type ProposedFileChange } from '../batch/batch';
 import { rollbackTo, previewRollback } from '../batch/rollback';
@@ -55,8 +55,15 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
   // A trader file also gets one key for the whole file: two proposals that change the same trader file are planned against the
   // same bytes and cannot both be applied, so they always conflict (step 8b).
   // T5: two proposals that make the same new file, or that both add lines at the end of traders.map, always conflict (only one can be applied as made)
+  // T6: so do two that delete the same file. Two that take traders.map lines out can go together: the batch takes out all their lines at once (see POST /api/batches)
   const keys = (b: Built) => b.files.flatMap((f) => [...f.entries.map((e) => `${f.path}\0${e.item}\0${e.field}`), ...(classify(f.path) === 'trader' ? [`${f.path}\0\0the whole trader file`] : []),
-    ...(f.create ? [`${f.path.toLowerCase()}\0\0the new file (Windows file names ignore case)`] : []), ...(classify(f.path) === 'traders-map' && f.edits.some((e) => e.start === e.end && e.text.length) ? [`${f.path}\0\0new lines at the end`] : [])]);
+    ...(f.create ? [`${f.path.toLowerCase()}\0\0the new file (Windows file names ignore case)`] : []), ...(f.remove ? [`${f.path.toLowerCase()}\0\0the file it deletes`] : []), ...(classify(f.path) === 'traders-map' && f.edits.some((e) => e.start === e.end && e.text.length) ? [`${f.path}\0\0new lines at the end`] : []),
+]);
+  // T6: a proposal that deletes a file clashes with every other proposal that changes, makes or deletes that file (whatever value it changes)
+  const touched = (b: Built) => [...new Set(b.files.map((f) => f.path.toLowerCase()))];
+  const deleted = (b: Built) => [...new Set(b.files.filter((f) => f.remove).map((f) => f.path.toLowerCase()))];
+  /** The file a proposal deletes that another proposal also changes (or the other way round), or null. */
+  const deleteClash = (a: Built, b: Built): string | null => deleted(a).find((x) => touched(b).includes(x)) ?? deleted(b).find((x) => touched(a).includes(x)) ?? null;
   /**
    * F-172: one request reads and hashes each file ONCE (the answer, or the failure, is kept for the rest of that request), however many proposals point at it.
    * It is made per request and never kept between requests, so the "has the file changed" check still looks at the file as it is when the request starts.
@@ -90,7 +97,8 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     if (p.kind === 'trader-offer' && !(await offerStillPlansTheSame(p, rd))) return 'stale';
     // Codex X-1 (block 3; GR-041, GR-100): a proposal that MAKES a file was built from other files too (the zone file it copies, the trader file a line names,
     // the mission folder, whether a traders.map exists). It is built again from its request, read only: if that fails, or gives other bytes or another file, it is stale.
-    if ((p.kind === 'zone-new' || p.kind === 'trader-place') && !(await rd.once(`rebuild|${p.id}|${p.updatedAt}`, () => placeStillBuildsTheSame(p)))) return 'stale';
+    // T6: a delete was built from other files too (which traders stand in the zone, whether those are the last traders.map lines): built again the same way
+    if ((p.kind === 'zone-new' || p.kind === 'trader-place' || p.kind === 'zone-delete' || p.kind === 'trader-remove') && !(await rd.once(`rebuild|${p.id}|${p.updatedAt}`, () => placeStillBuildsTheSame(p)))) return 'stale';
     return p.status;
   }
   async function placeStillBuildsTheSame(p: StoredProposal): Promise<boolean> {
@@ -99,7 +107,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
       const was = (p.payload as Built).files;
       return now.files.length === was.length && now.files.every((f, i) => {
         const w = was[i]!;
-        return f.path === w.path && !!f.create === !!w.create && f.baseSha256 === w.baseSha256 && f.edits.length === w.edits.length
+        return f.path === w.path && !!f.create === !!w.create && !!f.remove === !!w.remove && f.baseSha256 === w.baseSha256 && f.edits.length === w.edits.length
           && f.edits.every((e, k) => e.start === w.edits[k]!.start && e.end === w.edits[k]!.end && e.text === w.edits[k]!.text);
       });
     } catch { return false; }
@@ -130,19 +138,24 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
    * F-172: the proposals that change the same value, found through an index (value -> the pending or approved proposals that change it), built once per list
    * instead of comparing every proposal with every other one. The answer is the same ids in the same order (the order of the list).
    */
-  const conflictIndexes = new WeakMap<Row[], Map<string, number[]>>();
+  const conflictIndexes = new WeakMap<Row[], { keys: Map<string, number[]>; touches: Map<string, number[]>; deletes: Map<string, number[]> }>();
   function conflictsOf(p: StoredProposal, all: Row[]): string[] {
     let index = conflictIndexes.get(all);
     if (!index) {
-      index = new Map();
+      index = { keys: new Map(), touches: new Map(), deletes: new Map() };
+      const put = (m: Map<string, number[]>, k: string, i: number) => { const at = m.get(k); if (at) at.push(i); else m.set(k, [i]); };
       all.forEach((o, i) => {
         if (o.status !== 'pending' && o.status !== 'approved') return;
-        for (const k of new Set(keys(o.p.payload as Built))) { const at = index!.get(k); if (at) at.push(i); else index!.set(k, [i]); }
+        for (const k of new Set(keys(o.p.payload as Built))) put(index!.keys, k, i);
+        for (const f of touched(o.p.payload as Built)) put(index!.touches, f, i);
+        for (const f of deleted(o.p.payload as Built)) put(index!.deletes, f, i);
       });
       conflictIndexes.set(all, index);
     }
     const hit = new Set<number>();
-    for (const k of new Set(keys(p.payload as Built))) for (const i of index.get(k) ?? []) hit.add(i);
+    for (const k of new Set(keys(p.payload as Built))) for (const i of index.keys.get(k) ?? []) hit.add(i);
+    for (const f of touched(p.payload as Built)) for (const i of index.deletes.get(f) ?? []) hit.add(i); // T6
+    for (const f of deleted(p.payload as Built)) for (const i of index.touches.get(f) ?? []) hit.add(i);
     return [...hit].filter((i) => all[i]!.p.id !== p.id).sort((a, b) => a - b).map((i) => all[i]!.p.id);
   }
   async function view(p: StoredProposal, all: Row[] | undefined, rd: Reads) {
@@ -361,14 +374,36 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
       if (seen.has(k)) throw conflict('conflict', `${seen.get(k)} and ${p.id} both change ${k.split('\0').slice(1).join(' / ')}. Apply only one of them.`);
       seen.set(k, p.id);
     }
+    for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) {
+      const f = deleteClash(ps[i]!.payload as Built, ps[j]!.payload as Built);
+      if (f) throw conflict('conflict', `${ps[i]!.id} and ${ps[j]!.id} both change ${f}, and one of them deletes it. Apply only one of them.`);
+    }
     const byPath = new Map<string, ProposedFileChange>();
+    // T6: the traders.map lines each proposal takes out, and the other edits of that file (a moved trader, lines added at the end)
+    const lineCuts = new Map<string, { lines: Set<number>; others: ByteEdit[] }>();
     for (const p of ps) for (const f of (p.payload as Built).files) {
+      if (f.removesLines && !f.remove) { const c = lineCuts.get(f.path) ?? { lines: new Set(), others: [] }; for (const i of f.removesLines) c.lines.add(i); lineCuts.set(f.path, c); }
       const cur = byPath.get(f.path);
       // T5 (review R-3): on Windows two new files whose names differ only in capitals are the same file
       if (f.create && [...byPath.keys()].some((k) => k !== f.path && k.toLowerCase() === f.path.toLowerCase())) throw conflict('conflict', `${p.id} makes ${f.path}, and another proposal in this batch makes a file of the same name in different capitals (one file on Windows). Apply only one of them.`);
+      if (cur && (cur.remove || f.remove)) throw conflict('conflict', `${p.id} and another proposal both change ${f.path}, and one of them deletes it. Apply only one of them.`);
       if (cur && (cur.create || f.create)) throw conflict('conflict', `${p.id} and another proposal both make or change the new file ${f.path}. Apply only one of them.`);
       if (cur) { cur.edits.push(...fromStored(f.edits)); cur.entries.push(...f.entries.map((e) => ({ ...e, proposal: p.id }))); }
-      else byPath.set(f.path, { path: f.path, baseSha256: f.baseSha256, edits: fromStored(f.edits), entries: f.entries.map((e) => ({ ...e, proposal: p.id })), ...(f.create ? { create: true } : {}) });
+      else byPath.set(f.path, { path: f.path, baseSha256: f.baseSha256, edits: fromStored(f.edits), entries: f.entries.map((e) => ({ ...e, proposal: p.id })), ...(f.create ? { create: true } : {}), ...(f.remove ? { remove: true } : {}) });
+    }
+    for (const p of ps) for (const f of (p.payload as Built).files) if (lineCuts.has(f.path) && !f.removesLines) lineCuts.get(f.path)!.others.push(...fromStored(f.edits));
+    // T6: every line the proposals take out goes at once, planned again on the file as it is (its hash is each proposal's base, checked above). When no
+    // trader line is left, the file is deleted, as one proposal taking them all out would do. Another change on a line that goes cannot go with it.
+    for (const [path, cut] of lineCuts) {
+      const ch = byPath.get(path)!;
+      const buf = await ws.read(path);
+      if (sha256Hex(buf) !== ch.baseSha256) throw conflict('stale-proposal', `${path} has changed since these proposals were made. Make them again.`);
+      const plan = removeMapLines(path, buf, parseTradersMap(buf), [...cut.lines]);
+      const cuts = fromStored(plan.file.edits);
+      if (cut.others.length && (plan.deletesFile || cut.others.some((o) => cuts.some((c) => o.start < c.end && c.start < o.end)))) {
+        throw conflict('conflict', `Proposals in this batch change a line of ${path} that another of them takes out${plan.deletesFile ? ' (with it, no trader line is left, so the file would be deleted)' : ''}. Apply only one of them.`);
+      }
+      if (plan.deletesFile) { ch.remove = true; ch.edits = []; } else ch.edits = [...cut.others, ...cuts];
     }
     const changes = [...byPath.values()];
     const summary = typeof body.summary === 'string' && body.summary ? body.summary : batchSummary(ps.map((p) => (p.payload as Built).summary), changes.length);
@@ -458,9 +493,9 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     const b = readLedgerRecords(opts.repoRoot).batches.find((x) => x.batch === id); // F-198: the batch's record only, no Git ancestry question
     if (!b) throw notFound(`There is no batch ${id}.`);
     const files = Object.fromEntries(b.files.filter((f) => !f.created).map((f) => [f.path, f.sha256Before])); // T5: a file the batch made is not in its "before" snapshot
-    const after = Object.fromEntries(b.files.map((f) => [f.path, f.sha256After]));
+    const after = Object.fromEntries(b.files.filter((f) => !f.deleted).map((f) => [f.path, f.sha256After])); // T6: a file the batch deleted is not in its "after" snapshot
     const before = await verifySnapshotRestores({ repoRoot: opts.repoRoot, ref: b.tags.before, managedRoots: roots, expected: files, absent: b.files.filter((f) => f.created).map((f) => f.path) });
-    const aft = await verifySnapshotRestores({ repoRoot: opts.repoRoot, ref: b.tags.after, managedRoots: roots, expected: after });
+    const aft = await verifySnapshotRestores({ repoRoot: opts.repoRoot, ref: b.tags.after, managedRoots: roots, expected: after, absent: b.files.filter((f) => f.deleted).map((f) => f.path) });
     return { body: { batch: id, ok: before.ok && aft.ok, before, after: aft } };
   });
 

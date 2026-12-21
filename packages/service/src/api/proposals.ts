@@ -6,11 +6,14 @@ import {
 import type { ProposedEntry } from '../batch/ledger';
 import { bad, notFound, unprocessable } from './errors';
 import type { Workspace } from './workspace';
-import { buildZoneNew, buildTraderPlace } from './places';
+import { buildZoneNew, buildTraderPlace, buildZoneDelete, buildTraderRemove } from './places';
 
 export interface StoredEdit { start: number; end: number; text: string }
-/** `create` (T5): the file does not exist yet and the change makes it (its base is the empty file). */
-export interface FileChangeData { path: string; baseSha256: string; edits: StoredEdit[]; entries: ProposedEntry[]; create?: true }
+/**
+ * `create` (T5): the file does not exist yet and the change makes it (its base is the empty file). `remove` (T6): the change deletes the file (no edits).
+ * `removesLines` (T6): the traders.map lines (0-based) the change takes out, so that two proposals taking out lines of one traders.map can be applied together.
+ */
+export interface FileChangeData { path: string; baseSha256: string; edits: StoredEdit[]; entries: ProposedEntry[]; create?: true; remove?: true; removesLines?: number[] }
 export interface PreviewField { path: string; item: string; field: string; before: number | string | null; after: number | string; overridden?: boolean }
 export interface Preview {
   fields: PreviewField[];
@@ -101,6 +104,8 @@ export async function build(ws: Workspace, req: Req): Promise<Built> {
     case 'trader-offer': return buildTraderOffer(ws, req);
     case 'zone-new': return buildZoneNew(ws, req);
     case 'trader-place': return buildTraderPlace(ws, req);
+    case 'zone-delete': return buildZoneDelete(ws, req);
+    case 'trader-remove': return buildTraderRemove(ws, req);
     default: throw bad('Unknown proposal kind.', 'unknown-kind');
   }
 }
