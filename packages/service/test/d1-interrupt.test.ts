@@ -9,6 +9,15 @@ import { dirname, join } from 'node:path';
 
 type Fault = (args: string[], call: number, run: () => Promise<any>, opts: any, root: string) => Promise<any> | null;
 let fault: Fault | null = null;
+/** Makes one read of a file fail as an antivirus or another program would: returns true for the read to refuse. */
+let deny: ((path: string) => boolean) | null = null;
+vi.mock('node:fs', async (orig) => {
+  const real = await orig<typeof import('node:fs')>();
+  return { ...real, default: real, readFileSync: ((p: any, ...a: any[]) => {
+    if (deny?.(String(p).replace(/\\/g, '/'))) throw Object.assign(new Error('busy'), { code: 'EACCES' });
+    return (real.readFileSync as any)(p, ...a);
+  }) as typeof real.readFileSync };
+});
 let calls = 0;
 vi.mock('../src/batch/git', async (orig) => {
   const real = await orig<typeof import('../src/batch/git')>();
@@ -23,7 +32,7 @@ const { startSetupService } = await import('../src/setup/setup-service');
 
 const dirs: string[] = [];
 const running: { close(): Promise<void> }[] = [];
-afterEach(async () => { fault = null; calls = 0; vi.unstubAllEnvs(); for (const r of running.splice(0)) await r.close(); for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
+afterEach(async () => { deny = null; fault = null; calls = 0; vi.unstubAllEnvs(); for (const r of running.splice(0)) await r.close(); for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
 const places = () => { const base = mkdtempSync(join(tmpdir(), 'studio-d1i-')); dirs.push(base); const project = join(base, 'program'); mkdirSync(project); return { base, project, data: join(base, 'data') }; };
 const put = (root: string, rel: string, text: string) => { mkdirSync(dirname(join(root, rel)), { recursive: true }); writeFileSync(join(root, rel), text); };
 const gitOut = (cwd: string, ...a: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd, encoding: 'utf8' });
@@ -79,6 +88,116 @@ describe('D1: every Git call of the first start, stopped one at a time', () => {
   }
 });
 
+/** Every file's bytes under `dir`, to show that nothing at all changed. */
+const snapshot = (dir: string, rel = ''): string[] => readdirSync(join(dir, rel), { withFileTypes: true }).flatMap((e) => {
+  const r = rel ? `${rel}/${e.name}` : e.name;
+  return e.isDirectory() ? snapshot(dir, r) : [`${r} ${createHash('sha256').update(readFileSync(join(dir, r))).digest('hex')}`];
+}).sort();
+/** Refuses the n-th read that matches. */
+const denyNth = (match: RegExp, n: number) => { let seen = 0; deny = (p) => match.test(p) && ++seen === n; return () => seen; };
+const history = (data: string) => gitOut(data, 'rev-parse', 'HEAD').trim();
+
+describe('D1: "could not tell" changes nothing (Codex re-check of 016c2e6, X-1 and X-2)', () => {
+  const saved = async () => { const p = await made(); expect((await saveStartingPoint(p.data)).saved).toBe(true); return p; };
+  for (const n of [1, 2, 3]) {
+    it(`X-1: read ${n} of a saved folder's note is refused while it is chosen again: the note, the history and the files stay`, async () => {
+      const { data } = await saved();
+      const before = snapshot(data); const head = history(data);
+      const call = await service(places().project);
+      const seen = denyNth(/studio-folder\.json$/, n);
+      const r = await call('/folder', { path: data });
+      deny = null;
+      if (r.status !== 200) expect(r.body.error.message).toMatch(/could not read/);
+      expect(r.body.state ?? r.status).toBe(seen() >= n && r.status !== 200 ? 422 : 'ready');
+      put(data, TYPES_AT, 'different');
+      expect((await call('/finish', {})).body.saved).not.toBe(true);
+      expect(history(data)).toBe(head);
+      put(data, TYPES_AT, TYPES);
+      expect(snapshot(data)).toEqual(before);
+    });
+  }
+  it('X-1: every Git call stopped while a saved folder is opened and chosen again: nothing in it changes', async () => {
+    const { project, data } = await saved();
+    const before = snapshot(data);
+    for (const ran of [false, true]) {
+      for (let n = 1; n <= 12; n++) {
+        calls = 0;
+        fault = (_a, call, run, opts) => (call !== n ? null : ran ? run().catch(() => {}).then(() => fail(opts)) : fail(opts));
+        const call = await service(project);
+        await call(''); await call('/folder', { path: data }); await call('/finish', {});
+        fault = null;
+        expect(await folderState(project, {}), `call ${n}`).toEqual({ state: 'ready', dataFolder: data });
+        expect(snapshot(data), `call ${n}`).toEqual(before);
+      }
+    }
+  }, 240_000);
+  /** An unfinished save: the commit exists, the check after it was interrupted. */
+  const unfinished = async () => {
+    const p = await made();
+    fault = (a, _c, _r, opts) => (a.includes('ls-tree') ? fail(opts) : null);
+    await expect(saveStartingPoint(p.data)).rejects.toThrow();
+    fault = null;
+    return p;
+  };
+  const stayed = (data: string, head: string) => {
+    expect(readdirSync(data).filter((f) => f.startsWith('.git-unfinished'))).toEqual([]);
+    expect(history(data)).toBe(head);
+  };
+  for (const [what, match, nth] of [['the repository location', '--show-toplevel', 1], ['the repository location (second time)', '--show-toplevel', 2], ['the history lookup', 'HEAD^{commit}', 1]] as const) {
+    it(`X-2: ${what} fails before the save: the healthy history stays where it is`, async () => {
+      const { project, data } = await unfinished();
+      const head = history(data);
+      let seen = 0;
+      fault = (a, _c, _r, opts) => (a.includes(match) && ++seen === nth ? fail(opts) : null);
+      const call = await service(project);
+      expect((await call('/finish', {})).body.saved).not.toBe(true);
+      if (nth === 1) {
+        seen = 0;
+        await expect(saveStartingPoint(data)).rejects.toThrow(/could not|interrupted/i);
+        seen = 0;
+        if (match === '--show-toplevel') expect((await folderState(project, {}) as { problem?: string }).problem).toMatch(/could not check/);
+      }
+      fault = null;
+      stayed(data, head);
+      expect((await call('/finish', {})).body).toMatchObject({ saved: true });
+    });
+  }
+  it('X-2: the read-back fails once: the save is refused, the history is not moved, and the next press saves', async () => {
+    const { data } = await unfinished();
+    fault = (a, _c, _r, opts) => (a.includes('fsck') ? fail(opts) : null);
+    await expect(saveStartingPoint(data)).rejects.toThrow(/NOT saved/);
+    fault = null;
+    expect(readdirSync(data).filter((f) => f.startsWith('.git-unfinished'))).toEqual([]);
+    expect((await saveStartingPoint(data)).saved).toBe(true);
+  });
+  for (const file of [/\.git\/HEAD$/, /\.git\/config$/, /\.git\/index$/, /\.git\/objects\/[0-9a-f]{2}\/[0-9a-f]+$/, /\.git\/refs\/heads\/\w+$/, /studio-folder\.json$/]) {
+    it(`X-2: ${file.source} cannot be read before the save: nothing is moved, and the next press saves`, async () => {
+      const { project, data } = await unfinished();
+      const head = history(data);
+      gitOut(data, 'read-tree', 'HEAD'); // so there is an index to refuse too
+      const call = await service(project);
+      deny = (p) => file.test(p);
+      const r = await call('/finish', {});
+      await expect(saveStartingPoint(data)).rejects.toThrow(/could not read/);
+      expect((await folderState(project, {}) as { problem?: string }).problem).toMatch(/could not read/);
+      deny = null;
+      expect(r.body.saved).not.toBe(true);
+      stayed(data, head);
+      expect((await call('/finish', {})).body).toMatchObject({ saved: true });
+    });
+  }
+  it('a history made with another program\'s preferred settings is still not mistaken for damage', async () => {
+    const { base, data } = places();
+    vi.stubEnv('HOME', base); vi.stubEnv('XDG_CONFIG_HOME', base);
+    writeFileSync(join(base, '.gitconfig'), '[init]\n\tdefaultObjectFormat = sha256\n\tdefaultRefFormat = reftable\n[index]\n\tskipHash = true\n');
+    const project = join(base, 'program');
+    await makeDataFolder(project, data); put(data, TYPES_AT, TYPES);
+    expect((await saveStartingPoint(data)).saved).toBe(true);
+    expect(await folderState(project, {})).toEqual({ state: 'ready', dataFolder: data });
+    expect(readdirSync(data).filter((f) => f.startsWith('.git-unfinished'))).toEqual([]);
+  });
+});
+
 describe('D1: damage a power cut can leave (fresh re-check R-1 to R-6)', () => {
   const objectFile = (data: string, oid: string) => join(data, '.git', 'objects', oid.slice(0, 2), oid.slice(2));
   const damage = (file: string, bytes = 0) => { chmodSync(file, 0o644); writeFileSync(file, readFileSync(file).subarray(0, bytes)); };
@@ -101,9 +220,21 @@ describe('D1: damage a power cut can leave (fresh re-check R-1 to R-6)', () => {
     fault = (a, _c, run) => (!a.includes('commit') ? null : run().then((v) => { damage(objectFile(data, gitOut(data, 'rev-parse', `HEAD:${TYPES_AT}`).trim())); return v; }));
     await expect(saveStartingPoint(data)).rejects.toThrow(/NOT saved/);
     fault = null;
-    expect((await folderState(project, {})).state).toBe('needs-files');
+    // after a refresh the page sees the damage and offers "Make the folder" again, which repairs it
+    expect((await folderState(project, {})).state).toBe('needs-folder');
+    expect((await makeDataFolder(project, data)).state).toBe('needs-files');
     expect((await saveStartingPoint(data)).saved).toBe(true);
     await soundAndSaved(project, data);
+  });
+  it('R-2: an unfinished save with a stored object gone altogether is started again', async () => {
+    const { project, data } = await made();
+    fault = (a, _c, _r, opts) => (a.includes('ls-tree') ? fail(opts) : null);
+    await expect(saveStartingPoint(data)).rejects.toThrow();
+    fault = null;
+    rmSync(objectFile(data, gitOut(data, 'rev-parse', 'HEAD^{tree}').trim()), { force: true });
+    expect((await saveStartingPoint(data)).saved).toBe(true);
+    await soundAndSaved(project, data);
+    expect(readdirSync(data)).toContain('.git-unfinished-1');
   });
   for (const what of ['HEAD^{tree}', 'HEAD', 'branch file'] as const) {
     it(`R-2: an unfinished save whose ${what} is empty can still be finished with the same buttons`, async () => {

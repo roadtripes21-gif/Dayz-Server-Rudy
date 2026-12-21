@@ -2,7 +2,7 @@
 // the owner's choosing, D:\DayZ-Studio-Data by default, outside the project folder. The first start shows a one-time page: Studio makes the folder, starts its
 // history with a "-text" rule (Git never changes line endings), and the owner copies the server files in BY HAND. "I've copied them" makes Studio look at what is
 // there, list it, and save it as the starting point (the first commit). Studio never reads or writes the live server (D-026): it only ever looks inside this folder.
-import { existsSync, readFileSync, readdirSync, lstatSync, realpathSync } from 'node:fs';
+import { readFileSync, readdirSync, lstatSync, realpathSync } from 'node:fs';
 import { mkdir, open, rename, rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, win32 } from 'node:path';
@@ -10,6 +10,7 @@ import { git as rawGit, NO_HOOKS, cleanGitEnv } from '../batch/git';
 
 import { chunks, lit } from '../batch/fixstate';
 import { gitBlobOid } from '../batch/verify';
+import { couldNotRead, findDamage, lookAt, readWhole } from './look';
 
 /** Git forces what it writes to the disk before going on, so a power cut does not leave half-written files in the history (re-check R-1, R-2). */
 const DURABLE = ['-c', 'core.fsync=all', '-c', 'core.fsyncMethod=fsync'];
@@ -45,19 +46,23 @@ export type FolderState =
 export const MARKER_FILE = 'studio-folder.json';
 const MARKER_APP = 'DayZ Server Studio data folder';
 type StartingPoint = 'unverified' | 'verified';
-function readMarker(folder: string): StartingPoint | null {
+/** 'none' only when there is no such file, 'blank' when a power cut left it empty, 'damaged' when it holds something else. A read that fails throws. */
+type Marker = StartingPoint | 'none' | 'blank' | 'damaged';
+function readMarker(folder: string): Marker {
+  const file = join(folder, MARKER_FILE);
+  const st = lookAt(file);
+  if (!st) return 'none';
+  if (!st.isFile()) return 'damaged';
+  const bytes = readWhole(file);
+  if (bytes.every((b) => b === 0)) return 'blank';
   try {
-    if (!lstatSync(join(folder, MARKER_FILE)).isFile()) return null;
-    const v = JSON.parse(readFileSync(join(folder, MARKER_FILE), 'utf8')) as { app?: unknown; startingPoint?: unknown };
-    return v.app === MARKER_APP && (v.startingPoint === 'verified' || v.startingPoint === 'unverified') ? v.startingPoint : null;
-  } catch { return null; }
+    const v = JSON.parse(bytes.toString('utf8')) as { app?: unknown; startingPoint?: unknown };
+    return v.app === MARKER_APP && (v.startingPoint === 'verified' || v.startingPoint === 'unverified') ? v.startingPoint : 'damaged';
+  } catch { return 'damaged'; }
 }
+const isStudios = (m: Marker): m is StartingPoint => m === 'verified' || m === 'unverified';
 async function writeMarker(folder: string, startingPoint: StartingPoint): Promise<void> {
   await writeOver(join(folder, MARKER_FILE), `${JSON.stringify({ app: MARKER_APP, startingPoint }, null, 2)}\n`);
-}
-/** True when a power cut left the marker as an empty (or all-zero) file. */
-function markerIsBlank(folder: string): boolean {
-  try { const f = join(folder, MARKER_FILE); return lstatSync(f).isFile() && readFileSync(f).every((b) => b === 0); } catch { return false; }
 }
 /** Files Windows Explorer makes by itself, and Studio's own temp name for the marker: a folder holding only these is still empty. */
 const IGNORABLE = /^(desktop\.ini|thumbs\.db|studio-folder\.json\.studio-tmp)$/i;
@@ -68,8 +73,11 @@ export function suggestedFolder(platform: NodeJS.Platform = process.platform): s
 }
 
 export function readSettings(projectRoot: string): string | null {
+  const file = join(projectRoot, SETTINGS_FILE);
+  if (!lookAt(file, true)) return null;
+  const text = readWhole(file).toString('utf8');
   try {
-    const v = (JSON.parse(readFileSync(join(projectRoot, SETTINGS_FILE), 'utf8')) as { dataFolder?: unknown }).dataFolder;
+    const v = (JSON.parse(text) as { dataFolder?: unknown }).dataFolder;
     return typeof v === 'string' && v ? v : null;
   } catch { return null; }
 }
@@ -100,14 +108,19 @@ function within(outer: string, inner: string, win: boolean): boolean {
 async function hasCommit(folder: string): Promise<boolean> {
   const r = await git(folder, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'], { allowFail: true });
   if (r.code === 0) return true;
-  if (r.code === 1) return false;
+  if (r.code === 1) {
+    // "no commit" is believed only while the branch HEAD names has no file of its own
+    const ref = /^ref: (refs\/\S+)/.exec(readWhole(join(folder, '.git', 'HEAD')).toString('utf8'))?.[1];
+    if (!ref || !lookAt(join(folder, '.git', ref))) return false;
+  }
   throw new Error(`Git could not read the history in ${folder} (${r.stderr.trim() || 'it stopped before answering'}). Nothing was changed. Try again.`);
 }
 const STARTING_POINT = 'Studio starting point:';
 /** Block 4 Codex X-3: server-copy and its two top folders must be real folders inside the data folder, never a link (shortcut or junction) to anywhere else. */
 function checkInsideFolders(full: string): void {
   for (const rel of ['server-copy', join('server-copy', 'mpmissions'), join('server-copy', 'mods')]) {
-    let st; try { st = lstatSync(join(full, rel)); } catch { continue; }
+    const st = lookAt(join(full, rel));
+    if (!st) continue;
     if (st.isSymbolicLink()) throw new Error(`${join(full, rel)} is a link (shortcut or junction) to another folder. Studio only works in real folders inside its data folder: replace it with a normal folder.`);
     if (!st.isDirectory()) throw new Error(`${join(full, rel)} is a file, not a folder. Remove it so Studio can make the folder.`);
   }
@@ -115,19 +128,24 @@ function checkInsideFolders(full: string): void {
 
 /** re-check R-25: the history must live inside the folder. A .git file pointing elsewhere, or a .git link, would make Git write outside it. */
 function checkDotGit(folder: string): void {
-  let g; try { g = lstatSync(join(folder, '.git')); } catch { return; }
+  const g = lookAt(join(folder, '.git'));
+  if (!g) return;
   if (g.isSymbolicLink() || !g.isDirectory()) throw new Error(`${join(folder, '.git')} is not a normal Git folder (it is a link, or a file pointing somewhere else), so Git would write outside ${folder}. Choose an empty or new folder.`);
 }
 /** The folder is the top of its own Git repository (not a folder inside another one). */
 async function isOwnRepo(folder: string): Promise<boolean> {
-  if (!existsSync(join(folder, '.git'))) return false;
+  if (!lookAt(join(folder, '.git'))) return false;
   checkDotGit(folder);
   const r = await git(folder, ['rev-parse', '--show-toplevel'], { allowFail: true });
   // Git for Windows refuses a repository on a drive it thinks belongs to someone else (often a USB drive formatted exFAT or FAT32)
   if (/dubious ownership/i.test(r.stderr)) throw new Error(`Git will not work in ${folder} because Windows does not record you as its owner (this happens on USB drives formatted exFAT or FAT32). Choose a folder on an NTFS drive, such as D:\\DayZ-Studio-Data.`);
+  if (r.code !== 0) {
+    if (findDamage(join(folder, '.git'))) return false;
+    throw new Error(`Git could not check the history in ${folder} (${r.stderr.trim() || 'it stopped before answering'}). Nothing was changed. Try again.`);
+  }
   const top = r.stdout.toString('utf8').trim();
   // compare real full names: a short 8.3 name, a subst drive or a junction must not make the same folder look like another one
-  const real = (p: string) => { try { return realpathSync.native(p); } catch { return resolve(p); } };
+  const real = (p: string) => { try { return realpathSync.native(p); } catch (e) { throw couldNotRead(p, e); } };
   return !!top && real(top).toLowerCase() === real(folder).toLowerCase();
 }
 
@@ -155,10 +173,10 @@ export function checkFolderName(typed: unknown, projectRoot: string, platform: N
   // block 4 re-check R-17: a folder on the way may be a link (junction) to somewhere else, such as Steam's folders: check where it really leads too
   if (platform === process.platform) {
     let at = full; const rest: string[] = [];
-    while (!existsSync(at)) { const up = (win ? win32.dirname : dirname)(at); if (up === at) break; rest.unshift((win ? win32.basename : basename)(at)); at = up; }
-    let real = at; try { real = realpathSync.native(at); } catch { /* not readable: the checks above stand */ }
+    while (!lookAt(at, true)) { const up = (win ? win32.dirname : dirname)(at); if (up === at) break; rest.unshift((win ? win32.basename : basename)(at)); at = up; }
+    let real = at; try { real = realpathSync.native(at); } catch (e) { if (lookAt(at, true)) throw couldNotRead(at, e); }
     const realFull = (win ? win32.join : join)(real, ...rest);
-    let realRoot = root; try { realRoot = realpathSync.native(root); } catch { /* keep the typed one */ }
+    let realRoot = root; try { realRoot = realpathSync.native(root); } catch (e) { if (lookAt(root, true)) throw couldNotRead(root, e); }
     // also when only the program folder is reached through a link (block 4 re-check R-20)
     if (realFull.toLowerCase() !== full.toLowerCase() || realRoot.toLowerCase() !== root.toLowerCase()) {
       if (realFull.split(/[\\/]/).some((s) => s.toLowerCase() === 'steamapps')) throw new Error('That folder leads (through a link) into Steam\'s game folders. Choose a folder of your own: Studio never works in the live server\'s folders.');
@@ -177,17 +195,23 @@ function checkFolderItself(full: string): void {
 
 /** Where things stand for this project folder. `env` may name the data folder (STUDIO_DATA_FOLDER), which wins over the saved setting. */
 export async function folderState(projectRoot: string, env: Record<string, string | undefined> = process.env): Promise<FolderState> {
-  const chosen = env.STUDIO_DATA_FOLDER || readSettings(projectRoot);
-  if (!chosen) return { state: 'needs-folder', suggested: suggestedFolder() };
+  let saved: string | null;
+  try { saved = env.STUDIO_DATA_FOLDER || readSettings(projectRoot); } catch (e) { return { state: 'needs-folder', suggested: suggestedFolder(), problem: (e as Error).message }; }
+  if (!saved) return { state: 'needs-folder', suggested: suggestedFolder() };
+  const chosen = saved;
   const no = (problem: string): FolderState => ({ state: 'needs-folder', suggested: chosen, problem });
-  if (!existsSync(chosen)) return no(`The data folder ${chosen} is not there any more (was the drive unplugged, or the folder moved?). Choose it again, or make a new one.`);
   try {
+    if (!lookAt(chosen, true)) return no(`The data folder ${chosen} is not there any more (was the drive unplugged, or the folder moved?). Choose it again, or make a new one.`);
     checkFolderItself(chosen);
     const marker = readMarker(chosen);
-    if (!marker && existsSync(join(chosen, MARKER_FILE))) return no(`Studio's own note ${MARKER_FILE} in ${chosen} is damaged, so Studio cannot tell what the folder is. Restore the folder from a copy, or choose an empty or new folder.`);
-    if (!marker) return no(`${chosen} is not set up as a Studio data folder (it has no ${MARKER_FILE} from Studio). Choose an empty or new folder.`);
+    if (marker === 'blank' || marker === 'damaged') return no(`Studio's own note ${MARKER_FILE} in ${chosen} is damaged, so Studio cannot tell what the folder is. Restore the folder from a copy, or choose an empty or new folder.`);
+    if (marker === 'none') return no(`${chosen} is not set up as a Studio data folder (it has no ${MARKER_FILE} from Studio). Choose an empty or new folder.`);
     checkInsideFolders(chosen);
-    if (!(await isOwnRepo(chosen))) return no(`Setting up ${chosen} did not finish. Choose the folder again so Studio can finish it.`);
+    checkDotGit(chosen);
+    const dot = join(chosen, '.git');
+    // only an unfinished history is read through for damage: a saved one is never judged by Studio's own reading of it, only by Git
+    const broken = !lookAt(dot) || (marker === 'unverified' && findDamage(dot) !== null) || !(await isOwnRepo(chosen));
+    if (broken) return no(marker === 'verified' ? cannotBeRead(chosen) : `Setting up ${chosen} did not finish. Choose the folder again so Studio can finish it.`);
     const has = await hasCommit(chosen);
     if (marker === 'unverified') {
       // a history someone else added cannot be saved over: say so here, where another folder can be chosen
@@ -196,6 +220,7 @@ export async function folderState(projectRoot: string, env: Record<string, strin
     return has ? { state: 'ready', dataFolder: chosen } : no(`The history in ${chosen} is missing, although its starting point was saved before. Restore the folder from a copy, or choose an empty or new folder.`);
   } catch (e) { return no((e as Error).message); }
 }
+const cannotBeRead = (folder: string) => `The history in ${folder} cannot be read, although its starting point was saved before. Restore the folder from a copy, or choose an empty or new folder.`;
 
 /**
  * "Make the folder": makes it (and server-copy\mpmissions, server-copy\mods), starts its history with the "-text" rule and the ignore list, and remembers it.
@@ -203,61 +228,58 @@ export async function folderState(projectRoot: string, env: Record<string, strin
  */
 export async function makeDataFolder(projectRoot: string, typed: unknown, platform: NodeJS.Platform = process.platform): Promise<FolderState> {
   const full = checkFolderName(typed, projectRoot, platform);
-  let marker: StartingPoint | null = null;
-  if (existsSync(full)) {
-    checkFolderItself(full);
-    marker = readMarker(full);
-    if (!marker) {
-      const blank = markerIsBlank(full);
-      const other = readdirSync(full).find((n) => !IGNORABLE.test(n) && !(blank && n === MARKER_FILE));
-      if (other !== undefined) throw new Error(`${full} already has files in it (${join(full, other)}). Choose an empty or new folder, so Studio's history holds only your server files.`);
-    } else { checkInsideFolders(full); checkDotGit(full); } // before anything is made
-  }
-  try {
-    await mkdir(full, { recursive: true });
-    marker = readMarker(full); // again: a drive that was slow to wake must not have a "verified" note written over
-    if (!marker) await writeMarker(full, 'unverified'); // first of all, so a setup that stops at any later point can be carried on
-    await mkdir(join(full, 'server-copy', 'mpmissions'), { recursive: true });
-    await mkdir(join(full, 'server-copy', 'mods'), { recursive: true });
-  } catch (e) {
-    const code = (e as NodeJS.ErrnoException).code;
-    if (!code) throw e;
-    if (code === 'ENOENT') throw new Error(`Studio could not make ${full}: the drive ${platform === 'win32' ? full.slice(0, 2) : ''} is not there. Check the drive letter.`);
-    if (code === 'EPERM' || code === 'EACCES') throw new Error(`Windows did not let Studio make ${full}. Choose a folder you can write to, such as D:\\DayZ-Studio-Data.`);
-    throw new Error(`Studio could not make ${full} (${code}).`);
-  }
+  const make = async (...paths: string[]) => {
+    try { for (const p of paths) await mkdir(p, { recursive: true }); } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code;
+      if (code === 'ENOENT') throw new Error(`Studio could not make ${full}: the drive ${platform === 'win32' ? full.slice(0, 2) : ''} is not there. Check the drive letter.`);
+      if (code === 'EPERM' || code === 'EACCES') throw new Error(`Windows did not let Studio make ${full}. Choose a folder you can write to, such as D:\\DayZ-Studio-Data.`);
+      throw new Error(`Studio could not make ${full} (${code}).`);
+    }
+  };
+  if (!lookAt(full, true)) await make(full);
+  checkFolderItself(full);
+  // the marker is read once: a saved ("verified") folder is never written back to "unverified" (Codex X-1)
+  const marker = readMarker(full);
+  if (!isStudios(marker)) {
+    const other = readdirSync(full).find((n) => !IGNORABLE.test(n) && !(marker === 'blank' && n === MARKER_FILE));
+    if (other !== undefined) throw new Error(`${full} already has files in it (${join(full, other)}). Choose an empty or new folder, so Studio's history holds only your server files.`);
+  } else { checkInsideFolders(full); checkDotGit(full); } // before anything is made
+  if (!isStudios(marker)) await writeMarker(full, 'unverified'); // first of all, so a setup that stops at any later point can be carried on
+  await make(join(full, 'server-copy', 'mpmissions'), join(full, 'server-copy', 'mods'));
   if (marker !== 'verified') await prepareHistory(full);
-  else if (!(await isOwnRepo(full))) throw new Error(`The history in ${full} cannot be read, although its starting point was saved before. Restore the folder from a copy, or choose an empty or new folder.`);
+  else if (!lookAt(join(full, '.git')) || !(await isOwnRepo(full))) throw new Error(cannotBeRead(full));
   if (marker !== 'verified') await ensureGitFiles(full);
   const has = await hasCommit(full);
   if (marker === 'verified' && !has) throw new Error(`The history in ${full} is missing, although its starting point was saved before. Restore the folder from a copy, or choose an empty or new folder.`);
   await writeSettings(projectRoot, full);
   return marker === 'verified' ? { state: 'ready', dataFolder: full } : { state: 'needs-files', dataFolder: full };
 }
-/** True when Git can read everything in the folder's history (it re-reads every stored file and checks it against its name). */
-async function historyIsSound(folder: string): Promise<boolean> {
-  return (await git(folder, ['fsck', '--full', '--no-dangling', '--no-progress'], { allowFail: true })).code === 0;
+/** Git reads every stored file back and checks it against its name. "No" means do not call it saved; it is never by itself a reason to move anything. */
+async function readBack(folder: string): Promise<{ sound: boolean; said: string }> {
+  const r = await git(folder, ['fsck', '--full', '--no-dangling', '--no-progress'], { allowFail: true });
+  return { sound: r.code === 0, said: r.stderr.trim().split('\n')[0] ?? '' };
 }
 /**
- * For a folder Studio is still setting up: makes sure it has a history Git can read. One that was only half made, or damaged by a power cut, is moved aside
- * (never deleted) and started again; the copied server files are not touched.
+ * For a folder Studio is still setting up: makes sure it has a history. One that was only half made, or damaged by a power cut, is moved aside (never deleted) and
+ * started again; the copied server files are not touched. It is moved only when its own files show the damage (look.ts), never because a Git command failed.
  */
 async function prepareHistory(folder: string): Promise<void> {
   checkDotGit(folder);
   await clearStaleLocks(folder);
   const dot = join(folder, '.git');
-  if (existsSync(dot) && !((await isOwnRepo(folder)) && (await historyIsSound(folder)))) {
+  if (lookAt(dot) && findDamage(dot) !== null) {
     let n = 1;
-    while (existsSync(join(folder, `.git-unfinished-${n}`))) n++;
+    while (lookAt(join(folder, `.git-unfinished-${n}`))) n++;
     try { await rename(dot, join(folder, `.git-unfinished-${n}`)); } catch (e) {
       throw new Error(`The history in ${folder} is damaged and Studio could not move it aside (${(e as NodeJS.ErrnoException).code ?? 'no reason given'}). Close anything that has the folder open and try again.`);
     }
   }
-  if (!existsSync(dot)) {
-    const r = await git(folder, ['init', '-q'], { allowFail: true });
+  if (!lookAt(dot)) {
+    // the plain kind of history, whatever this PC's Git is set to prefer
+    const r = await git(folder, ['-c', 'init.defaultObjectFormat=sha1', '-c', 'init.defaultRefFormat=files', 'init', '-q'], { allowFail: true });
     if (r.code !== 0) throw new Error(`Git could not start the history in ${folder}: ${r.stderr.trim() || 'no reason given'}. Is Git for Windows installed?`);
   }
-  if (!(await isOwnRepo(folder))) throw new Error(`The history in ${folder} cannot be read. Try again, or choose an empty or new folder.`);
+  if (!(await isOwnRepo(folder))) throw new Error(`The history in ${folder} cannot be read. Try again. If it keeps happening, delete the .git folder inside it, or choose an empty or new folder.`);
 }
 async function isStudioFirstCommit(folder: string): Promise<boolean> {
   const oneLine = async (...a: string[]) => (await git(folder, a)).stdout.toString('utf8').trim();
@@ -271,21 +293,20 @@ const notOurs = (folder: string) => `${folder} holds a Git history that is not S
  */
 async function clearStaleLocks(folder: string): Promise<void> {
   const dot = join(folder, '.git');
-  let st; try { st = lstatSync(dot); } catch { return; }
-  if (!st.isDirectory()) return; // a link or a file is refused elsewhere: nothing is removed through it
+  if (!lookAt(dot)?.isDirectory()) return; // a link or a file is refused elsewhere: nothing is removed through it
   const branches: string[] = [];
   const locks = (dir: string) => {
     let entries; try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return; }
     for (const e of entries) { if (e.isDirectory()) locks(join(dir, e.name)); else if (e.name.endsWith('.lock')) branches.push(join(dir, e.name)); }
   };
-  try { if (lstatSync(join(dot, 'refs')).isDirectory()) locks(join(dot, 'refs', 'heads')); } catch { /* none yet */ }
+  if (lookAt(join(dot, 'refs'))?.isDirectory()) locks(join(dot, 'refs', 'heads'));
   for (const f of [...['index.lock', 'HEAD.lock', 'config.lock', 'packed-refs.lock', 'studio-setup-index.lock'].map((n) => join(dot, n)), ...branches]) await rm(f, { force: true });
 }
 const GIT_FILES = [['.gitattributes', GITATTRIBUTES], ['.gitignore', GITIGNORE]] as const;
 /** .gitattributes and .gitignore, only where there is none of that name: a file already there is never overwritten. */
 async function ensureGitFiles(folder: string): Promise<void> {
   for (const [name, text] of GIT_FILES) {
-    if (!existsSync(join(folder, name))) await writeOver(join(folder, name), text);
+    if (!lookAt(join(folder, name), true)) await writeOver(join(folder, name), text);
   }
 }
 
@@ -329,9 +350,9 @@ function scan(dataFolder: string): { found: FoundFiles; paths: string[] } {
   const mods = sub('mods').map((name) => ({ name, files: count(`mods/${name}/`) }));
   const other = [...new Set(all.filter((f) => !/^(mpmissions|mods)\//i.test(f)).map((f) => f.split('/')[0]!))].sort();
   const problems: string[] = []; const warnings: string[] = [];
-  let rootLink = false; try { rootLink = lstatSync(base).isSymbolicLink(); } catch { /* no server-copy: nothing found */ }
+  const rootLink = lookAt(base)?.isSymbolicLink() ?? false;
   if (rootLink) problems.push('server-copy is a link (shortcut or junction) to another folder. Studio only works in a real server-copy folder inside its data folder.');
-  for (const u of unreadable) if (!(u === 'server-copy' && !existsSync(base))) problems.push(`Studio could not read the folder ${u.replace(/\//g, '\\')}. Check that it is not open or locked, then try again.`);
+  for (const u of unreadable) if (!(u === 'server-copy' && !lookAt(base, true))) problems.push(`Studio could not read the folder ${u.replace(/\//g, '\\')}. Check that it is not open or locked, then try again.`);
   for (const g of gitThings) problems.push(`${g.replace(/\//g, '\\')} is a Git file, not a server file. Remove it (it could make Git leave out or change your files), then try again.`);
   for (const n of readdirSync(dataFolder)) if (!AT_TOP.test(n)) problems.push(`${join(dataFolder, n)} is not inside server-copy, so it would not be saved. Move it into server-copy, or move it away.`);
   if (!all.length) problems.push('Nothing has been copied into server-copy yet.');
@@ -347,7 +368,7 @@ function scan(dataFolder: string): { found: FoundFiles; paths: string[] } {
 export async function saveStartingPoint(dataFolder: string): Promise<{ found: FoundFiles; saved: boolean; commit: string | null }> {
   checkFolderItself(dataFolder);
   const marker = readMarker(dataFolder);
-  if (!marker) throw new Error(`${dataFolder} is not set up as a Studio data folder. Nothing was changed.`);
+  if (!isStudios(marker)) throw new Error(`${dataFolder} is not set up as a Studio data folder. Nothing was changed.`);
   if (marker === 'verified') throw new Error('This data folder already has its starting point. Nothing was changed.');
   checkInsideFolders(dataFolder);
   await prepareHistory(dataFolder);
@@ -355,7 +376,7 @@ export async function saveStartingPoint(dataFolder: string): Promise<{ found: Fo
   // these two files keep Git from changing line endings or leaving files out, so they must be exactly Studio's (re-check R-3)
   for (const [name, text] of GIT_FILES) {
     const full = join(dataFolder, name);
-    if (existsSync(full) && readFileSync(full, 'utf8') !== text) found.problems.push(`${full} has been changed, or is not Studio's. Delete it (Studio writes it again), then try again.`);
+    if (lookAt(full, true) && readWhole(full).toString('utf8') !== text) found.problems.push(`${full} has been changed, or is not Studio's. Delete it (Studio writes it again), then try again.`);
   }
   if (found.problems.length) return { found, saved: false, commit: null };
   await ensureGitFiles(dataFolder);
@@ -403,7 +424,8 @@ export async function saveStartingPoint(dataFolder: string): Promise<{ found: Fo
     if (!(await isOurFirstCommit())) committedWrong.push(`Git did not record Studio's own first commit (it holds "${(await oneLine('log', '-1', '--format=%s', 'HEAD')).slice(0, 60)}")`);
     if (committedWrong.length) { await takeBack(); throw refuse(committedWrong); }
     // Git keeps a stored file it already has without looking inside it: read the whole history back before calling it saved (re-check R-1)
-    if (!(await historyIsSound(dataFolder))) { await takeBack(); throw new Error('The starting point was NOT saved: Git could not read back what it stored. Your copied files are unchanged. Press I\'ve copied them again.'); }
+    const back = await readBack(dataFolder);
+    if (!back.sound) { await takeBack(); throw new Error(`The starting point was NOT saved: Git could not read back what it stored${back.said ? ` (${back.said})` : ''}. Your copied files are unchanged. Press I've copied them again.`); }
     await git(dataFolder, ['read-tree', 'HEAD']); // the folder's own index now matches the starting point
     const commit = await oneLine('rev-parse', 'HEAD');
     await writeMarker(dataFolder, 'verified'); // last of all: only now may the folder be opened
