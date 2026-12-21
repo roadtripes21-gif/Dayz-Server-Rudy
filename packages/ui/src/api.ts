@@ -44,10 +44,14 @@ export interface AiSpend { spent: number; cap: number; currency: string }
 export interface MarketItemRow {
   className: string; file: string; minPrice: number | null; maxPrice: number | null; itemSellPercent: number | null;
   locked: string | null; typesMatch: boolean; exchange: boolean; variants: { following: number; own: number };
+  /** T3: the first types file that lists the item (the screen's "Mod" column comes from its folder), or null. */
+  typesFile: string | null;
 }
 export interface MarketData { globalSellPercent: number | null; settingsOk: boolean | null; items: MarketItemRow[]; warnings: string[]; typesDuplicates: string[]; categoryFiles: string[] }
 export interface TraderEntryRow { raw: string; name: string; mode: number | null; locked: boolean; reason: string | null }
-export interface TraderFile { path: string; file: string; ok: boolean; issues: string[]; displayName: string | null; categories: TraderEntryRow[]; items: TraderEntryRow[] }
+/** T3: what a trader file asks of players, read only; null where the file does not say (or says it in an unexpected form). */
+export interface TraderToday { currencies: string[] | null; minReputation: number | null; maxReputation: number | null; faction: string | null; questId: number | null }
+export interface TraderFile { path: string; file: string; ok: boolean; issues: string[]; displayName: string | null; categories: TraderEntryRow[]; items: TraderEntryRow[]; today: TraderToday }
 export interface TraderZoneRow {
   path: string; name: string | null; ok: boolean; issues: string[];
   position: number[] | null; radius: number | null; buyPercent: number | null; sellPercent: number | null;

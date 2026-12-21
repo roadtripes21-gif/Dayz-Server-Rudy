@@ -1,5 +1,5 @@
 // SYNTHETIC trader, zone and market data in the exact shape of the service (GR-033: labelled, not real server data).
-import type { MarketData, MarketItemRow, Proposal, TraderFile, TradersMapData, TraderZoneRow } from '../src/api';
+import type { MarketData, MarketItemRow, Proposal, TraderFile, TradersMapData, TraderToday, TraderZoneRow } from '../src/api';
 import { fakeApi, type FakeApi } from './fixtures';
 
 const BASE = 'server-copy/mods/Demo';
@@ -7,7 +7,7 @@ export const MAP = `${BASE}/traders/traders.map`;
 
 export const marketItem = (className: string, minPrice: number | null, maxPrice: number | null, o: Partial<MarketItemRow> = {}): MarketItemRow => ({
   className, file: `${BASE}/Market/Demo_Rifles.json`, minPrice, maxPrice, itemSellPercent: -1, locked: null, typesMatch: true, exchange: false,
-  variants: { following: 0, own: 0 }, ...o,
+  variants: { following: 0, own: 0 }, typesFile: 'server-copy/mods/Demo Guns/types.xml', ...o,
 });
 export const zoneRow = (o: Partial<TraderZoneRow> = {}): TraderZoneRow => ({
   path: `${BASE}/traderzones/Harbour.json`, name: 'Demo Harbour', ok: true, issues: [], position: [100, 2, 300], radius: 150, buyPercent: 100, sellPercent: -1, ...o,
@@ -20,15 +20,16 @@ export const market = (): MarketData => ({
     marketItem('demo_fixed', 500, 500, { variants: { following: 2, own: 1 } }),
     marketItem('demo_range', 600, 900),
     marketItem('demo_dup', 1, 1, { locked: 'duplicate-classname' }),
-    marketItem('demo_orphan', 40, 40, { typesMatch: false, file: `${BASE}/Market/Demo_Medical.json` }),
+    marketItem('demo_orphan', 40, 40, { typesMatch: false, typesFile: null, file: `${BASE}/Market/Demo_Medical.json` }),
   ],
 });
+export const TODAY: TraderToday = { currencies: ['expansionbanknotehryvnia'], minReputation: 0, maxReputation: 2147483647, faction: '', questId: -1 };
 const entry = (raw: string, name: string, mode: number | null) => ({ raw, name, mode, locked: false, reason: null });
 export const traders = (): TraderFile[] => [
   { path: `${BASE}/traders/Armourer.json`, file: 'Armourer', ok: true, issues: [], displayName: '#STR_DEMO_ARMOURER',
     categories: [entry('Demo_Rifles', 'Demo_Rifles', null), entry('Demo_Medical:3', 'Demo_Medical', 3), entry('Demo_Missing', 'Demo_Missing', null)],
-    items: [entry('demo_key', 'demo_key', 0)] },
-  { path: `${BASE}/traders/Medic.json`, file: 'Medic', ok: true, issues: [], displayName: 'Demo Medic', categories: [entry('Demo_Medical', 'Demo_Medical', 2)], items: [] },
+    items: [entry('demo_key', 'demo_key', 0)], today: TODAY },
+  { path: `${BASE}/traders/Medic.json`, file: 'Medic', ok: true, issues: [], displayName: 'Demo Medic', categories: [entry('Demo_Medical', 'Demo_Medical', 2)], items: [], today: { currencies: null, minReputation: null, maxReputation: null, faction: null, questId: null } },
 ];
 export const zones = (): TraderZoneRow[] => [
   zoneRow(),

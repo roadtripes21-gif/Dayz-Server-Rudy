@@ -177,14 +177,14 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
   route('GET', '/api/market', async () => {
     const m = await ws.marketDocs();
     const s = await ws.settings();
-    const { names: typeNames, duplicates: typesDuplicates } = await ws.allTypesNames();
+    const { names: typeNames, duplicates: typesDuplicates, fileOf } = await ws.allTypesNames();
     const have = new Set(m.docs.flatMap((d) => (d.ok ? d.items.map((i) => i.className.toLowerCase()) : [])));
     const exchange = m.bufs.map((b) => isExchangeCategory(b));
     const items = m.docs.flatMap((d, i) => (d.ok ? d.items.map((it) => {
       const own = it.variants.filter((v) => have.has(v.toLowerCase()));
       return {
         className: it.className, file: m.paths[i]!, minPrice: it.min?.value ?? null, maxPrice: it.max?.value ?? null, itemSellPercent: it.sellPercent?.value ?? null,
-        locked: it.locked ?? null, typesMatch: typeNames.has(it.className.toLowerCase()), exchange: exchange[i]!,
+        locked: it.locked ?? null, typesMatch: typeNames.has(it.className.toLowerCase()), typesFile: fileOf.get(it.className.toLowerCase()) ?? null, exchange: exchange[i]!,
         variants: { following: it.variants.length - own.length, own: own.length },
       };
     }) : []));
@@ -201,7 +201,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     body: {
       traders: (await ws.traderDocs()).map(({ path, doc }) => ({
         path, file: path.split('/').pop()!.replace(/\.json$/i, ''), ok: doc.ok, issues: doc.issues.map((i) => i.message),
-        displayName: doc.displayName, categories: doc.categories.map(traderEntry), items: doc.items.map(traderEntry),
+        displayName: doc.displayName, categories: doc.categories.map(traderEntry), items: doc.items.map(traderEntry), today: doc.today,
       })),
     },
   }));

@@ -39,6 +39,7 @@ export function Shell({ api, title, children, current = 'history', openCount }: 
                 <li key={n} className={`item${on ? ' on' : ''}`} aria-current={on ? 'page' : undefined} aria-disabled={built ? undefined : true} title={built ? undefined : 'Not built yet'}>
                   {built ? <a href={built.href} className="navlink" onClick={(e) => {
                     if (modalIsOpen()) { e.preventDefault(); return; } // a dialog is open: nothing behind it works
+                    if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button !== 0) return; // X-14: a new tab or window keeps this page and its edits as they are
                     const g = getLeaveGuard();
                     if (!on && g?.dirty()) { e.preventDefault(); g.ask(built.href, 'push'); } // unsent edits: ask first
                   }}>{inner}</a> : inner}

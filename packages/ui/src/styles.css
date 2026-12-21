@@ -221,3 +221,87 @@ tr.pick td:first-child{box-shadow:inset 4px 0 0 var(--acc)}
 .cannot ul{max-height:120px;overflow:auto;margin:8px 0 0;padding-left:26px;line-height:1.5}
 .trd .price-table th:nth-child(1){width:34%}.trd .price-table th:nth-child(2){width:11%}.trd .price-table th:nth-child(3){width:11%}.trd .price-table th:nth-child(4){width:18%}.trd .price-table th:nth-child(5){width:26%}
 .fixrow{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:10px;white-space:normal}
+
+/* T3: S-05 Traders rebuilt to the approved blend v2 main screen (docs/design/traders-blend-v2/, mock-ups 2 and 2b), in the v0.9 look. */
+.trd-body{min-height:0}
+.trd-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:20px;padding:28px 32px 20px;overflow:hidden}
+.tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:18px;flex:none}
+.tile{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:16px 20px;text-align:left;font:inherit;color:inherit}
+button.tile{cursor:pointer;border:1px solid var(--line)}
+button.tile:hover{border-color:var(--acc-line)}
+button.tile:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.tile .lab{margin:0}
+.tile-n{font-size:30px;font-weight:700;color:var(--text);font-variant-numeric:tabular-nums}
+.tile .sub{font-size:18px}
+[data-testid="tile-unsent"] .tile-n{color:var(--acc)}
+.trd-cols{flex:1;min-height:0;display:flex;gap:20px}
+.places{width:440px;flex:none;padding:22px 20px;display:flex;flex-direction:column;gap:10px;overflow:auto}
+.place-zone{display:flex;flex-direction:column;gap:2px;margin-bottom:8px}
+.place-zone-head{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.place-zone-name{background:none;border:0;padding:6px 4px;font:inherit;font-size:23px;font-weight:600;color:var(--text);cursor:pointer;text-align:left}
+.place-zone-name.sel{color:var(--acc-text)}
+.place-zone-name:focus-visible,.place-trader:focus-visible,.fold-row:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.place-trader{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 14px 9px 24px;border-radius:8px;background:none;border:0;font:inherit;font-size:21px;color:var(--soft2);cursor:pointer;text-align:left}
+.place-trader.sel{background:var(--acc-soft);color:#fff;font-weight:600}
+.place-trader .cnt{font-size:18px}
+.place-none{padding:4px 0 4px 24px}
+.places .chp:disabled{opacity:.55;cursor:not-allowed}
+.places .sub{font-size:18px;line-height:1.45}
+.trd-cols>.trd-panel{flex:1;min-width:0}
+.trader-card{padding:22px 24px 0;display:flex;flex-direction:column;gap:12px;min-height:100%}
+.trader-head{display:flex;justify-content:space-between;align-items:flex-start;gap:24px}
+.trader-head .sub{font-size:19px}
+.cats-table{table-layout:fixed;width:100%}
+.cats-table .col-count{width:96px}
+.cats-table .col-mode{width:300px}
+.cats-table .col-range{width:250px}
+.cats-table .col-act{width:170px}
+.cats-table td,.cats-table th{overflow-wrap:anywhere;padding-left:10px;padding-right:10px}
+.cats-table th{overflow-wrap:normal}
+.cats-table tbody.opened>tr:first-child td{border-bottom:0}
+.fold-row{background:none;border:0;padding:0 6px 0 0;cursor:pointer;color:var(--mute);font:inherit}
+.chev{display:inline-block;width:22px;text-align:center;font-size:24px;color:var(--mute)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--acc);margin:0 10px 2px 4px}
+tr.inner>td{padding:0 0 12px 24px;background:var(--raise)}
+.items-table{table-layout:auto;font-size:20px}
+.items-table th{background:var(--raise);font-size:14px}
+.items-table td{padding:9px 12px;vertical-align:top}
+.items-table .num.wide-num{width:150px;min-width:110px}
+.items-table .variants{font-family:ui-monospace,Consolas,monospace;font-size:17px}
+tr.subnote td{font-size:18px;color:var(--mute);border-bottom:0}
+.modesel{font:inherit;font-size:20px;padding:8px 10px;border-radius:10px;border:1px solid var(--line2);background:var(--surface);color:var(--text);width:100%;max-width:290px}
+.modesel:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.modesel:disabled{opacity:.5}
+tr.going .name,tr.going td:first-child .mono{text-decoration:line-through;opacity:.65}
+.actcell{text-align:right;white-space:nowrap}
+.btn.small{padding:6px 14px;font-size:18px;border-radius:8px}
+.card-foot{margin-top:auto;border-top:1px solid var(--line);padding:16px 0 18px}
+.pct-tool{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 24px}
+.pct-right{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.pct-right .num{width:120px}
+.pct-right .btn{padding:10px 22px;font-size:20px}
+.pct-notes{flex-basis:100%;display:flex;flex-direction:column;gap:6px}
+.pct-notes .itemnote{max-width:none;font-size:18px}
+.itemnote.preview{color:var(--info)}
+.trd-foot{flex:none;display:flex;align-items:center;gap:18px;padding:18px 40px;border-top:1px solid var(--line);background:var(--bg)}
+.trd-foot .selected-line{font-size:21px}
+.trd-foot .btn.pri{margin-left:auto}
+.trd-foot .chp:disabled{opacity:.5;cursor:not-allowed}
+/* T4: "Add items to traders" in four steps (blend v2 mock-up 3). */
+.trd-foot .btn.push{margin-left:auto}
+.add-cols{flex:1;min-height:0;display:grid;grid-template-columns:440px 400px 1fr 420px;gap:20px}
+.add-col{padding:20px 20px;display:flex;flex-direction:column;gap:10px;overflow:auto;min-height:0}
+.add-col .lab.sublab{margin-top:10px;font-size:14px}
+.add-group{display:flex;flex-direction:column;gap:2px}
+.add-list{display:flex;flex-direction:column;gap:2px}
+.add-pick{display:flex;align-items:center;gap:12px;padding:8px 12px;border-radius:8px;background:none;border:0;font:inherit;font-size:21px;color:var(--soft2);cursor:pointer;text-align:left}
+.add-pick .cnt{margin-left:auto;font-size:18px}
+.add-pick.on{background:var(--acc-soft);color:#fff;font-weight:600}
+.add-pick:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.add-pick .chk,.add-items-table .chk{width:24px;height:24px;flex:none;accent-color:var(--acc)}
+.add-items-table{font-size:20px}
+.add-items-table td{padding:8px 12px}
+.add-items-table .pill{font-size:16px}
+.review-line{font-size:22px;color:var(--soft2)}
+.review-line b{color:var(--text)}
+.items-table td.modcell{white-space:nowrap}
