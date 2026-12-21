@@ -11,9 +11,12 @@ import { git as rawGit, NO_HOOKS, cleanGitEnv } from '../batch/git';
 import { chunks, lit } from '../batch/fixstate';
 import { gitBlobOid } from '../batch/verify';
 
+/** Git forces what it writes to the disk before going on, so a power cut does not leave half-written files in the history (re-check R-1, R-2). */
+const DURABLE = ['-c', 'core.fsync=all', '-c', 'core.fsyncMethod=fsync'];
+
 /** Every Git call of the first start: no hooks, no fsmonitor, and none of the PC's own GIT_ variables (re-checks R-26, R-33, R-35). `index` names a private index. */
 const git = (folder: string, args: string[], opts: { allowFail?: boolean; index?: string } = {}) =>
-  rawGit(folder, [...NO_HOOKS, ...args], { allowFail: opts.allowFail, env: { ...cleanGitEnv(), ...(opts.index ? { GIT_INDEX_FILE: opts.index } : {}) } });
+  rawGit(folder, [...NO_HOOKS, ...DURABLE, ...args], { allowFail: opts.allowFail, env: { ...cleanGitEnv(), ...(opts.index ? { GIT_INDEX_FILE: opts.index } : {}) } });
 
 /** The file in the project folder that remembers the chosen data folder (machine-specific; git-ignored). */
 export const SETTINGS_FILE = 'studio-data-folder.json';
@@ -26,7 +29,8 @@ export const GITIGNORE = [
   'storage_*/', '**/storage_*/', 'battleye/', '**/BattlEye/',
   '# Studio\'s own local database (rebuilt; history is in the Git commits)', '*.sqlite', '*.sqlite3', '*.sqlite-journal', '*.sqlite-wal', '*.sqlite-shm',
   '# Windows and editors', 'Thumbs.db', 'desktop.ini', '*.tmp', '*.bak',
-  '# Studio\'s own note of what this folder is', '/studio-folder.json', '/studio-folder.json.studio-tmp', '',
+  '# Studio\'s own note of what this folder is', '/studio-folder.json', '/studio-folder.json.studio-tmp',
+  '# A history left damaged by an interrupted setup, kept aside', '/.git-unfinished-*/', '',
 ].join('\n');
 
 export type FolderState =
@@ -51,6 +55,10 @@ function readMarker(folder: string): StartingPoint | null {
 async function writeMarker(folder: string, startingPoint: StartingPoint): Promise<void> {
   await writeOver(join(folder, MARKER_FILE), `${JSON.stringify({ app: MARKER_APP, startingPoint }, null, 2)}\n`);
 }
+/** True when a power cut left the marker as an empty (or all-zero) file. */
+function markerIsBlank(folder: string): boolean {
+  try { const f = join(folder, MARKER_FILE); return lstatSync(f).isFile() && readFileSync(f).every((b) => b === 0); } catch { return false; }
+}
 /** Files Windows Explorer makes by itself, and Studio's own temp name for the marker: a folder holding only these is still empty. */
 const IGNORABLE = /^(desktop\.ini|thumbs\.db|studio-folder\.json\.studio-tmp)$/i;
 
@@ -70,7 +78,7 @@ async function writeOver(full: string, text: string): Promise<void> {
   const tmp = `${full}.studio-tmp`;
   await rm(tmp, { force: true }); // only Studio's own temp name next to its own file
   const fh = await open(tmp, 'wx');
-  try { await fh.writeFile(text); } finally { await fh.close(); }
+  try { await fh.writeFile(text); await fh.sync(); } finally { await fh.close(); }
   // Windows: a virus scanner may hold the new file for a moment; try the rename a few times before giving up
   for (let i = 0; ; i++) {
     try { await rename(tmp, full); return; } catch (e) {
@@ -162,7 +170,7 @@ export function checkFolderName(typed: unknown, projectRoot: string, platform: N
 
 /** The data folder itself must be a real folder, never a link (shortcut or junction), also when it is opened again (Codex re-check X-7). */
 function checkFolderItself(full: string): void {
-  const st = lstatSync(full);
+  const st = lstatSync(resolve(full)); // resolve() drops a trailing slash, which would look through a link
   if (st.isSymbolicLink()) throw new Error(`${full} is a link (shortcut or junction) to another folder. Choose a normal folder, such as D:\\DayZ-Studio-Data.`);
   if (!st.isDirectory()) throw new Error(`${full} is a file, not a folder. Choose another name.`);
 }
@@ -176,11 +184,15 @@ export async function folderState(projectRoot: string, env: Record<string, strin
   try {
     checkFolderItself(chosen);
     const marker = readMarker(chosen);
+    if (!marker && existsSync(join(chosen, MARKER_FILE))) return no(`Studio's own note ${MARKER_FILE} in ${chosen} is damaged, so Studio cannot tell what the folder is. Restore the folder from a copy, or choose an empty or new folder.`);
     if (!marker) return no(`${chosen} is not set up as a Studio data folder (it has no ${MARKER_FILE} from Studio). Choose an empty or new folder.`);
     checkInsideFolders(chosen);
     if (!(await isOwnRepo(chosen))) return no(`Setting up ${chosen} did not finish. Choose the folder again so Studio can finish it.`);
     const has = await hasCommit(chosen);
-    if (marker === 'unverified') return { state: 'needs-files', dataFolder: chosen };
+    if (marker === 'unverified') {
+      // a history someone else added cannot be saved over: say so here, where another folder can be chosen
+      return has && !(await isStudioFirstCommit(chosen)) ? no(notOurs(chosen)) : { state: 'needs-files', dataFolder: chosen };
+    }
     return has ? { state: 'ready', dataFolder: chosen } : no(`The history in ${chosen} is missing, although its starting point was saved before. Restore the folder from a copy, or choose an empty or new folder.`);
   } catch (e) { return no((e as Error).message); }
 }
@@ -196,12 +208,14 @@ export async function makeDataFolder(projectRoot: string, typed: unknown, platfo
     checkFolderItself(full);
     marker = readMarker(full);
     if (!marker) {
-      const other = readdirSync(full).find((n) => !IGNORABLE.test(n));
+      const blank = markerIsBlank(full);
+      const other = readdirSync(full).find((n) => !IGNORABLE.test(n) && !(blank && n === MARKER_FILE));
       if (other !== undefined) throw new Error(`${full} already has files in it (${join(full, other)}). Choose an empty or new folder, so Studio's history holds only your server files.`);
     } else { checkInsideFolders(full); checkDotGit(full); } // before anything is made
   }
   try {
     await mkdir(full, { recursive: true });
+    marker = readMarker(full); // again: a drive that was slow to wake must not have a "verified" note written over
     if (!marker) await writeMarker(full, 'unverified'); // first of all, so a setup that stops at any later point can be carried on
     await mkdir(join(full, 'server-copy', 'mpmissions'), { recursive: true });
     await mkdir(join(full, 'server-copy', 'mods'), { recursive: true });
@@ -212,22 +226,45 @@ export async function makeDataFolder(projectRoot: string, typed: unknown, platfo
     if (code === 'EPERM' || code === 'EACCES') throw new Error(`Windows did not let Studio make ${full}. Choose a folder you can write to, such as D:\\DayZ-Studio-Data.`);
     throw new Error(`Studio could not make ${full} (${code}).`);
   }
-  if (marker !== 'verified') await clearStaleLocks(full);
-  // also repairs a history that was only half made (Codex re-check X-3): "git init" adds what is missing and keeps what is there
-  if (marker !== 'verified' && !(await isOwnRepo(full))) {
-    const r = await git(full, ['init', '-q'], { allowFail: true });
-    if (r.code !== 0) throw new Error(`Git could not start the history in ${full}: ${r.stderr.trim() || 'no reason given'}. Is Git for Windows installed?`);
-  }
-  if (!(await isOwnRepo(full))) {
-    throw new Error(marker === 'verified' ? `The history in ${full} cannot be read, although its starting point was saved before. Restore the folder from a copy, or choose an empty or new folder.`
-      : `The history in ${full} cannot be read. Delete the .git folder inside it and try again, or choose an empty or new folder.`);
-  }
+  if (marker !== 'verified') await prepareHistory(full);
+  else if (!(await isOwnRepo(full))) throw new Error(`The history in ${full} cannot be read, although its starting point was saved before. Restore the folder from a copy, or choose an empty or new folder.`);
   if (marker !== 'verified') await ensureGitFiles(full);
   const has = await hasCommit(full);
   if (marker === 'verified' && !has) throw new Error(`The history in ${full} is missing, although its starting point was saved before. Restore the folder from a copy, or choose an empty or new folder.`);
   await writeSettings(projectRoot, full);
   return marker === 'verified' ? { state: 'ready', dataFolder: full } : { state: 'needs-files', dataFolder: full };
 }
+/** True when Git can read everything in the folder's history (it re-reads every stored file and checks it against its name). */
+async function historyIsSound(folder: string): Promise<boolean> {
+  return (await git(folder, ['fsck', '--full', '--no-dangling', '--no-progress'], { allowFail: true })).code === 0;
+}
+/**
+ * For a folder Studio is still setting up: makes sure it has a history Git can read. One that was only half made, or damaged by a power cut, is moved aside
+ * (never deleted) and started again; the copied server files are not touched.
+ */
+async function prepareHistory(folder: string): Promise<void> {
+  checkDotGit(folder);
+  await clearStaleLocks(folder);
+  const dot = join(folder, '.git');
+  if (existsSync(dot) && !((await isOwnRepo(folder)) && (await historyIsSound(folder)))) {
+    let n = 1;
+    while (existsSync(join(folder, `.git-unfinished-${n}`))) n++;
+    try { await rename(dot, join(folder, `.git-unfinished-${n}`)); } catch (e) {
+      throw new Error(`The history in ${folder} is damaged and Studio could not move it aside (${(e as NodeJS.ErrnoException).code ?? 'no reason given'}). Close anything that has the folder open and try again.`);
+    }
+  }
+  if (!existsSync(dot)) {
+    const r = await git(folder, ['init', '-q'], { allowFail: true });
+    if (r.code !== 0) throw new Error(`Git could not start the history in ${folder}: ${r.stderr.trim() || 'no reason given'}. Is Git for Windows installed?`);
+  }
+  if (!(await isOwnRepo(folder))) throw new Error(`The history in ${folder} cannot be read. Try again, or choose an empty or new folder.`);
+}
+async function isStudioFirstCommit(folder: string): Promise<boolean> {
+  const oneLine = async (...a: string[]) => (await git(folder, a)).stdout.toString('utf8').trim();
+  return (await oneLine('rev-list', '--count', 'HEAD')) === '1' && (await oneLine('log', '-1', '--format=%s', 'HEAD')).startsWith(STARTING_POINT);
+}
+const notOurs = (folder: string) => `${folder} holds a Git history that is not Studio's unfinished first save, so Studio will not change it. Choose an empty or new folder.`;
+
 /**
  * Git's lock files left by a setup step that was stopped part way (a crash, the power, a virus scanner) would make every later try fail. In a folder Studio is
  * still setting up, nothing else is using its history (one setup step at a time), so they are removed. Never in a folder whose starting point is saved.
@@ -236,14 +273,18 @@ async function clearStaleLocks(folder: string): Promise<void> {
   const dot = join(folder, '.git');
   let st; try { st = lstatSync(dot); } catch { return; }
   if (!st.isDirectory()) return; // a link or a file is refused elsewhere: nothing is removed through it
-  const heads = join(dot, 'refs', 'heads');
-  let branches: string[] = [];
-  try { if (lstatSync(join(dot, 'refs')).isDirectory() && lstatSync(heads).isDirectory()) branches = readdirSync(heads).filter((n) => n.endsWith('.lock')).map((n) => join(heads, n)); } catch { /* none yet */ }
+  const branches: string[] = [];
+  const locks = (dir: string) => {
+    let entries; try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) { if (e.isDirectory()) locks(join(dir, e.name)); else if (e.name.endsWith('.lock')) branches.push(join(dir, e.name)); }
+  };
+  try { if (lstatSync(join(dot, 'refs')).isDirectory()) locks(join(dot, 'refs', 'heads')); } catch { /* none yet */ }
   for (const f of [...['index.lock', 'HEAD.lock', 'config.lock', 'packed-refs.lock', 'studio-setup-index.lock'].map((n) => join(dot, n)), ...branches]) await rm(f, { force: true });
 }
+const GIT_FILES = [['.gitattributes', GITATTRIBUTES], ['.gitignore', GITIGNORE]] as const;
 /** .gitattributes and .gitignore, only where there is none of that name: a file already there is never overwritten. */
 async function ensureGitFiles(folder: string): Promise<void> {
-  for (const [name, text] of [['.gitattributes', GITATTRIBUTES], ['.gitignore', GITIGNORE]] as const) {
+  for (const [name, text] of GIT_FILES) {
     if (!existsSync(join(folder, name))) await writeOver(join(folder, name), text);
   }
 }
@@ -260,7 +301,7 @@ export interface FoundFiles {
 }
 const BINARY = /\.(pbo|ebo|bikey|bisign|dll|exe|so|rpt|mdmp|adm|log|sqlite\d?(-journal|-wal|-shm)?|tmp|bak)$/i; // keep in step with GITIGNORE (a test checks it)
 /** What may be at the top of the data folder. */
-const AT_TOP = /^(\.git|server-copy|desktop\.ini|thumbs\.db|(\.gitattributes|\.gitignore|studio-folder\.json)(\.studio-tmp)?)$/i;
+const AT_TOP = /^(\.git|\.git-unfinished-\d+|server-copy|desktop\.ini|thumbs\.db|(\.gitattributes|\.gitignore|studio-folder\.json)(\.studio-tmp)?)$/i;
 
 /** "I've copied them" part 1: what is in server-copy\ now. Reads only the data folder. */
 export function findFiles(dataFolder: string): FoundFiles { return scan(dataFolder).found; }
@@ -309,10 +350,13 @@ export async function saveStartingPoint(dataFolder: string): Promise<{ found: Fo
   if (!marker) throw new Error(`${dataFolder} is not set up as a Studio data folder. Nothing was changed.`);
   if (marker === 'verified') throw new Error('This data folder already has its starting point. Nothing was changed.');
   checkInsideFolders(dataFolder);
-  await clearStaleLocks(dataFolder);
-  // without its own history here, Git would look for one in the folders above
-  if (!(await isOwnRepo(dataFolder))) throw new Error(`Setting up ${dataFolder} did not finish. Choose the folder again. Nothing was changed.`);
+  await prepareHistory(dataFolder);
   const { found, paths } = scan(dataFolder);
+  // these two files keep Git from changing line endings or leaving files out, so they must be exactly Studio's (re-check R-3)
+  for (const [name, text] of GIT_FILES) {
+    const full = join(dataFolder, name);
+    if (existsSync(full) && readFileSync(full, 'utf8') !== text) found.problems.push(`${full} has been changed, or is not Studio's. Delete it (Studio writes it again), then try again.`);
+  }
   if (found.problems.length) return { found, saved: false, commit: null };
   await ensureGitFiles(dataFolder);
   // Codex X-1, X-2, X-5: the starting point must hold exactly the files the page listed, byte for byte, and nothing else. Studio works out each file's Git id
@@ -334,12 +378,12 @@ export async function saveStartingPoint(dataFolder: string): Promise<{ found: Fo
   };
   const refuse = (what: string[]) => new Error(`The starting point was NOT saved: ${what.slice(0, 5).join('; ')}${what.length > 5 ? ` (and ${what.length - 5} more)` : ''}. Your copied files are unchanged. Check the files named, then press I've copied them again.`);
   const oneLine = async (...a: string[]) => (await git(dataFolder, a)).stdout.toString('utf8').trim();
-  const isOurFirstCommit = async () => (await oneLine('rev-list', '--count', 'HEAD')) === '1' && (await oneLine('log', '-1', '--format=%s', 'HEAD')).startsWith(STARTING_POINT);
+  const isOurFirstCommit = () => isStudioFirstCommit(dataFolder);
   // the first commit only: the branch goes back to having none. The marker still says "unverified", so a failure here cannot make the folder look ready.
   const takeBack = () => git(dataFolder, ['update-ref', '-d', 'HEAD']);
   // an earlier save that stopped before its checks finished left a commit nobody was told was saved: make it again
   if (await hasCommit(dataFolder)) {
-    if (!(await isOurFirstCommit())) throw new Error(`${dataFolder} holds a Git history that is not Studio's unfinished first save, so Studio will not change it. Choose an empty or new folder.`);
+    if (!(await isOurFirstCommit())) throw new Error(notOurs(dataFolder));
     await takeBack();
   }
   // a private index, so nothing anyone staged is touched unless the save succeeds
@@ -358,6 +402,8 @@ export async function saveStartingPoint(dataFolder: string): Promise<{ found: Fo
     const committedWrong = differ((await git(dataFolder, ['ls-tree', '-r', '-z', '--full-tree', 'HEAD'])).stdout.toString('utf8'), /^(\d+) blob ([0-9a-f]{40,64})\t(.*)$/s);
     if (!(await isOurFirstCommit())) committedWrong.push(`Git did not record Studio's own first commit (it holds "${(await oneLine('log', '-1', '--format=%s', 'HEAD')).slice(0, 60)}")`);
     if (committedWrong.length) { await takeBack(); throw refuse(committedWrong); }
+    // Git keeps a stored file it already has without looking inside it: read the whole history back before calling it saved (re-check R-1)
+    if (!(await historyIsSound(dataFolder))) { await takeBack(); throw new Error('The starting point was NOT saved: Git could not read back what it stored. Your copied files are unchanged. Press I\'ve copied them again.'); }
     await git(dataFolder, ['read-tree', 'HEAD']); // the folder's own index now matches the starting point
     const commit = await oneLine('rev-parse', 'HEAD');
     await writeMarker(dataFolder, 'verified'); // last of all: only now may the folder be opened

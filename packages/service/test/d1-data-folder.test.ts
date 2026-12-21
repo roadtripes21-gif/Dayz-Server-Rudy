@@ -322,11 +322,10 @@ describe('D1 (Codex X-1 to X-8): the starting point and the folder boundary', ()
     expect(r.found.problems.join(' ')).toMatch(/\.gitignore is a Git file, not a server file/);
     expect(noHead(data)).toBe(true);
   });
-  it('X-1: Studio\'s own ignore list, or the folder\'s exclude list, never leaves out a listed file (the list is saved as shown)', async () => {
+  it('X-1: the folder\'s exclude list never leaves out a listed file (the list is saved as shown)', async () => {
     const { data } = await ready();
     put(data, 'server-copy/mpmissions/m/db/types.xml', TYPES);
-    writeFileSync(join(data, '.gitignore'), '*.xml\n'); // the owner edited the ignore list
-    writeFileSync(join(data, '.git', 'info', 'exclude'), 'mpmissions/\n');
+    writeFileSync(join(data, '.git', 'info', 'exclude'), 'mpmissions/\n*.xml\n');
     expect((await saveStartingPoint(data)).saved).toBe(true);
     treeMatchesDisk(data, ['mpmissions/m/db/types.xml']);
   });
@@ -342,7 +341,7 @@ describe('D1 (Codex X-1 to X-8): the starting point and the folder boundary', ()
   it('X-2: if Git would store other bytes than the copy (a changed attributes rule), the save is refused and nothing is committed', async () => {
     const { data } = await ready();
     put(data, 'server-copy/mpmissions/m/db/types.xml', TYPES); // CRLF
-    writeFileSync(join(data, '.gitattributes'), '*.xml text\n');
+    put(data, '.git/info/attributes', '*.xml text\n');
     await expect(saveStartingPoint(data)).rejects.toThrow(/NOT saved: server-copy\/mpmissions\/m\/db\/types\.xml was stored with different bytes/);
     expect(noHead(data)).toBe(true);
     expect(gitOut(data, 'ls-files').trim()).toBe(''); // nothing left staged
@@ -470,9 +469,9 @@ describe('D1 (Codex X-1 to X-8): the starting point and the folder boundary', ()
   it('re-check R-30: after a failed save (a leftover lock, or a byte check refusal) the next try works', async () => {
     const { data } = await ready();
     put(data, 'server-copy/mpmissions/m/db/types.xml', TYPES);
-    writeFileSync(join(data, '.gitattributes'), '*.xml text\n');
+    put(data, '.git/info/attributes', '*.xml text\n');
     await expect(saveStartingPoint(data)).rejects.toThrow(/NOT saved/);
-    writeFileSync(join(data, '.gitattributes'), GITATTRIBUTES);
+    rmSync(join(data, '.git/info/attributes'));
     expect((await saveStartingPoint(data)).saved).toBe(true);
     treeMatchesDisk(data, ['mpmissions/m/db/types.xml']);
   });

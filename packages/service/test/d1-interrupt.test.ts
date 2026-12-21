@@ -3,7 +3,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -77,6 +77,82 @@ describe('D1: every Git call of the first start, stopped one at a time', () => {
       }
     }, 240_000);
   }
+});
+
+describe('D1: damage a power cut can leave (fresh re-check R-1 to R-6)', () => {
+  const objectFile = (data: string, oid: string) => join(data, '.git', 'objects', oid.slice(0, 2), oid.slice(2));
+  const damage = (file: string, bytes = 0) => { chmodSync(file, 0o644); writeFileSync(file, readFileSync(file).subarray(0, bytes)); };
+  const soundAndSaved = async (project: string, data: string) => {
+    expect(await folderState(project, {})).toEqual({ state: 'ready', dataFolder: data });
+    treeMatchesDisk(data);
+    gitOut(data, 'fsck', '--full');
+  };
+  for (const bytes of [0, 10]) {
+    it(`R-1: a stored file cut to ${bytes} bytes is never reported saved; the next save stores it again`, async () => {
+      const { project, data } = await made();
+      damage(objectFile(data, gitOut(data, 'hash-object', '-w', TYPES_AT).trim()), bytes);
+      expect((await saveStartingPoint(data)).saved).toBe(true);
+      await soundAndSaved(project, data);
+      expect(readdirSync(data)).toContain('.git-unfinished-1');
+    });
+  }
+  it('R-1: damage that happens during the save itself is caught before "saved"', async () => {
+    const { project, data } = await made();
+    fault = (a, _c, run) => (!a.includes('commit') ? null : run().then((v) => { damage(objectFile(data, gitOut(data, 'rev-parse', `HEAD:${TYPES_AT}`).trim())); return v; }));
+    await expect(saveStartingPoint(data)).rejects.toThrow(/NOT saved/);
+    fault = null;
+    expect((await folderState(project, {})).state).toBe('needs-files');
+    expect((await saveStartingPoint(data)).saved).toBe(true);
+    await soundAndSaved(project, data);
+  });
+  for (const what of ['HEAD^{tree}', 'HEAD', 'branch file'] as const) {
+    it(`R-2: an unfinished save whose ${what} is empty can still be finished with the same buttons`, async () => {
+      const { project, data } = await made();
+      fault = (a, _c, _r, opts) => (a.includes('ls-tree') ? fail(opts) : null);
+      await expect(saveStartingPoint(data)).rejects.toThrow();
+      fault = null;
+      if (what === 'branch file') writeFileSync(join(data, '.git', gitOut(data, 'symbolic-ref', 'HEAD').trim()), '');
+      else damage(objectFile(data, gitOut(data, 'rev-parse', what).trim()));
+      if ((await folderState(project, {})).state !== 'needs-files') expect((await makeDataFolder(project, data)).state).toBe('needs-files');
+      expect((await saveStartingPoint(data)).saved).toBe(true);
+      await soundAndSaved(project, data);
+    });
+  }
+  it('R-2: an unfinished folder with a history Studio did not make offers another folder', async () => {
+    const { project, data } = await made();
+    gitOut(data, 'commit', '--allow-empty', '-qm', 'Mine');
+    expect(await folderState(project, {})).toMatchObject({ state: 'needs-folder', problem: expect.stringMatching(/will not change it/) });
+  });
+  for (const [name, text] of [['.gitattributes', '* text=auto eol=lf\n'], ['.gitattributes', ''], ['.gitignore', '*.xml\n']] as const) {
+    it(`R-3: a ${name} holding ${JSON.stringify(text)} is not accepted; deleting it lets the save go through`, async () => {
+      const { data } = await made();
+      writeFileSync(join(data, name), text);
+      const r = await saveStartingPoint(data);
+      expect(r.saved).toBe(false);
+      expect(r.found.problems.join()).toContain(`${name} has been changed`);
+      rmSync(join(data, name));
+      expect((await saveStartingPoint(data)).saved).toBe(true);
+      treeMatchesDisk(data);
+    });
+  }
+  it('R-4: a marker left blank by a power cut: a folder with nothing else is set up again, one with files says it is damaged', async () => {
+    const { project, data } = places();
+    mkdirSync(data); writeFileSync(join(data, MARKER_FILE), '');
+    expect((await makeDataFolder(project, data)).state).toBe('needs-files');
+    writeFileSync(join(data, MARKER_FILE), '');
+    expect(await folderState(project, {})).toMatchObject({ state: 'needs-folder', problem: expect.stringMatching(/is damaged/) });
+    await expect(makeDataFolder(project, data)).rejects.toThrow(/already has files in it/);
+  });
+  it('R-6: a link with a trailing slash is still refused, and a lock on a branch name with a slash is cleared', async () => {
+    const { base, project, data } = await made();
+    symlinkSync(data, join(base, 'ln'), 'dir');
+    expect((await folderState(project, { STUDIO_DATA_FOLDER: `${join(base, 'ln')}/` })).state).toBe('needs-folder');
+    gitOut(data, 'symbolic-ref', 'HEAD', 'refs/heads/feature/x');
+    mkdirSync(join(data, '.git', 'refs', 'heads', 'feature'), { recursive: true });
+    writeFileSync(join(data, '.git', 'refs', 'heads', 'feature', 'x.lock'), '');
+    expect((await saveStartingPoint(data)).saved).toBe(true);
+    treeMatchesDisk(data);
+  });
 });
 
 describe('D1: Codex re-check of 081850f', () => {

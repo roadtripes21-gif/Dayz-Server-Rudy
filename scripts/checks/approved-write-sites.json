@@ -64,12 +64,12 @@
     }
   },
   "packages/service/src/setup/data-folder.ts": {
-    "reason": "Block 4 D1 (owner-approved, 21 Dec 2026, mock-up 9: the Studio data folder, D:\\DayZ-Studio-Data by default). Only on the first-start page, on the owner's button presses, and only in the chosen data folder, which must be missing or empty, or already hold Studio's own marker file studio-folder.json; never inside the program folder or Steam's folders. Three mkdir calls make that folder with server-copy\\mpmissions and server-copy\\mods (recursive; a folder already there is left as it is). One exclusive open (flag wx) with its writeFile writes Studio's own small files whole, to a temp name then renamed over them: the marker studio-folder.json, .gitattributes and .gitignore (those two only when no file of that name is there), and the settings file studio-data-folder.json in the program folder (git-ignored). The three rm calls remove only: that temp name; Git's own lock files left by a setup step that was cut off, only while the starting point is not yet saved and only when .git is a real folder; and Studio's private temporary Git index inside .git. The server files themselves are copied in by the owner by hand; this file never writes them.",
+    "reason": "Block 4 D1 (owner-approved, 21 Dec 2026, mock-up 9: the Studio data folder, D:\\DayZ-Studio-Data by default). Only on the first-start page, on the owner's button presses, and only in the chosen data folder, which must be missing or empty, or already hold Studio's own marker file studio-folder.json; never inside the program folder or Steam's folders. Three mkdir calls make that folder with server-copy\\mpmissions and server-copy\\mods (recursive; a folder already there is left as it is). One exclusive open (flag wx) with its writeFile writes Studio's own small files whole, to a temp name then renamed over them: the marker studio-folder.json, .gitattributes and .gitignore (those two only when no file of that name is there), and the settings file studio-data-folder.json in the program folder (git-ignored). The three rm calls remove only: that temp name; Git's own lock files left by a setup step that was cut off, only while the starting point is not yet saved and only when .git is a real folder; and Studio's private temporary Git index inside .git. A second rename moves a history damaged by an interrupted first setup (the .git folder of a data folder whose starting point is not yet saved) aside to .git-unfinished-N inside the same folder; nothing is deleted. The server files themselves are copied in by the owner by hand; this file never writes them.",
     "calls": {
       "mkdir": 3,
       "open(write)": 1,
       "writeFile": 1,
-      "rename": 1,
+      "rename": 2,
       "rm": 4
     }
   }
