@@ -16,10 +16,20 @@ vi.mock('../src/batch/git', async (orig) => {
     return real.git(root, args, opts);
   } };
 });
+// A folder that cannot be read, made the same way on every system (chmod does nothing on Windows): only that one folder's listing fails.
+let locked = '';
+vi.mock('node:fs', async (orig) => {
+  const real = await orig<typeof import('node:fs')>();
+  const readdirSync = ((path: string, opts?: unknown) => {
+    if (locked && path === locked) throw Object.assign(new Error('EPERM: operation not permitted, scandir'), { code: 'EPERM' });
+    return (real.readdirSync as (p: string, o?: unknown) => unknown)(path, opts);
+  }) as typeof real.readdirSync;
+  return { ...real, readdirSync, default: { ...real, readdirSync } };
+});
 const { makeDataFolder, saveStartingPoint, folderState } = await import('../src/setup/data-folder');
 
 const dirs: string[] = [];
-afterEach(() => { rewrite = false; vi.unstubAllEnvs(); for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
+afterEach(() => { rewrite = false; locked = ''; vi.unstubAllEnvs(); for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
 const places = () => { const base = mkdtempSync(join(tmpdir(), 'studio-d1c-')); dirs.push(base); const project = join(base, 'program'); mkdirSync(project); return { project, data: join(base, 'data') }; };
 const put = (root: string, rel: string, text: string) => { mkdirSync(dirname(join(root, rel)), { recursive: true }); writeFileSync(join(root, rel), text); };
 const noHead = (data: string) => { try { execFileSync('git', ['rev-parse', '--verify', '--quiet', 'HEAD'], { cwd: data, stdio: 'ignore' }); return false; } catch { return true; } };
@@ -53,5 +63,21 @@ describe('D1: Git settings left in the PC\'s environment are ignored (re-check R
     vi.unstubAllEnvs();
     expect(execFileSync('git', ['log', '-1', '--format=%s'], { cwd: data, encoding: 'utf8' })).toMatch(/^Studio starting point: 1 server file/);
     expect(execFileSync('git', ['fsck', '--no-progress'], { cwd: data, encoding: 'utf8' })).toBe('');
+  });
+});
+
+describe('D1: a folder Studio cannot read (Codex X-1)', () => {
+  it('is a problem, not "nothing there": nothing is saved, and once it can be read the save works', async () => {
+    const { project, data } = places();
+    await makeDataFolder(project, data, process.platform);
+    put(data, 'server-copy/mpmissions/m/db/types.xml', '<types/>\r\n');
+    put(data, 'server-copy/mods/Locked/a.json', '{}');
+    locked = join(data, 'server-copy', 'mods', 'Locked');
+    const r = await saveStartingPoint(data);
+    expect(r.saved).toBe(false);
+    expect(r.found.problems.join(' ')).toMatch(/could not read the folder mods\\Locked/);
+    expect(noHead(data)).toBe(true);
+    locked = '';
+    expect((await saveStartingPoint(data)).saved).toBe(true);
   });
 });

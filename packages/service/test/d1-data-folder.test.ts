@@ -372,17 +372,6 @@ describe('D1 (Codex X-1 to X-8): the starting point and the folder boundary', ()
     expect(r.saved).toBe(false);
     expect(r.found.problems.join(' ')).toMatch(/mods\\Other\\\.git is a Git file/);
   });
-  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('a folder Studio cannot read is a problem, not "nothing there"', async () => {
-    const { data } = await ready();
-    put(data, 'server-copy/mpmissions/m/db/types.xml', TYPES);
-    put(data, 'server-copy/mods/Locked/a.json', '{}');
-    chmodSync(join(data, 'server-copy', 'mods', 'Locked'), 0o000);
-    try {
-      const r = await saveStartingPoint(data);
-      expect(r.saved).toBe(false);
-      expect(r.found.problems.join(' ')).toMatch(/could not read the folder mods\\Locked/);
-    } finally { chmodSync(join(data, 'server-copy', 'mods', 'Locked'), 0o755); }
-  });
 
   it('X-3 (automatic check 2): a server-copy that links elsewhere is refused before anything is made there, on making, on reopening and on saving', async () => {
     const { project, data } = places();
