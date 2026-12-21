@@ -1,7 +1,14 @@
 // Thin wrapper over the git command line. Every call forces core.autocrlf=false (GR-099: bytes are never converted),
 // a fixed Studio identity, and no hooks or signing, whatever the owner's own Git settings say.
 import { execFile, execFileSync, spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { BatchError } from './errors';
+
+// Block 4 re-check R-26: the data folder's first-start commit runs no hooks at all (a hook could rewrite Studio's commit message or change files straight after
+// the save). Pass these options first. Hooks are looked up in a folder that does not exist: a fresh random name per run, never made (no null device, F-073).
+export const NO_HOOKS = ['-c', `core.hooksPath=${join(tmpdir(), `dayz-studio-no-hooks-${randomUUID()}`)}`];
 
 const BASE = [
   '-c', 'core.autocrlf=false', '-c', 'core.safecrlf=false', '-c', 'core.quotepath=false',

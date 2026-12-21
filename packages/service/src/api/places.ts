@@ -371,7 +371,9 @@ export async function buildZoneDelete(ws: Workspace, req: Req): Promise<Built> {
     notes.push(r.deletesFile ? `Also removes the ${inZone.length === 1 ? 'trader' : `${inZone.length} traders`} standing in this zone. They are the last lines of ${map.path}, so that file is deleted too.`
       : `Also removes the ${inZone.length === 1 ? 'trader' : `${inZone.length} traders`} standing in this zone from ${map.path}; the other lines are not changed.`);
   } else if (inZone.length) {
-    notes.push(`The ${inZone.length === 1 ? 'trader' : `${inZone.length} traders`} standing in this zone stay in ${map!.path}${zones.length > 1 ? ' (they show under another zone they stand in, or under "Not in a zone")' : ' and show under "Not in a zone"'}.`);
+    // the same words however many other zones there are, so adding or deleting another zone does not make this proposal stale (re-check R-28, R-29)
+    notes.push(inZone.length === 1 ? `The trader standing in this zone stays in ${map!.path} and shows under another zone it stands in, or under "Not in a zone".`
+      : `The ${inZone.length} traders standing in this zone stay in ${map!.path} and show under another zone they stand in, or under "Not in a zone".`);
   }
   return { files, preview: { fields, bytes: [], notes, warnings: [] }, requiresConfirmation: false,
     summary: `Delete zone ${name} (${posix.basename(path)})${removeTraders && inZone.length ? ` and its ${inZone.length === 1 ? 'trader' : `${inZone.length} traders`}` : ''}` };

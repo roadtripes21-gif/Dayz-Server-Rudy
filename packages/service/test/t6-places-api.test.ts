@@ -42,7 +42,7 @@ describe('T6: delete a zone (zone-delete)', () => {
     const r = await rig(map);
     const { proposal, batch } = await applyOne(r, { kind: 'zone-delete', path: ZONE });
     expect(proposal.summary).toBe('Delete zone Test Zone (Test.json)');
-    expect(proposal.preview.notes.join(' ')).toMatch(/trader standing in this zone stays? in/);
+    expect(proposal.preview.notes.join(' ')).toMatch(/The trader standing in this zone stays in .* and shows under another zone it stands in, or under "Not in a zone"/);
     expect(gone(r, ZONE)).toBe(true);
     expect(text(r, MAP)).toBe(map);
     expect(r.repo.git('show', '--name-status', '--format=', 'HEAD').trim()).toContain(`D\t${ZONE}`);
@@ -95,6 +95,13 @@ describe('T6: delete a zone (zone-delete)', () => {
     const b = (await r.post('/api/proposals', { kind: 'zone-delete', path: ZONE })).body;
     r.repo.write(ZONE, zoneJson().replace('150.0', '160.0')); commitAll(r, 'owner edited the zone');
     expect((await r.get(`/api/proposals/${b.id}`)).body.status).toBe('stale');
+  });
+
+  it('re-check R-28: a pending "keep its traders" delete does NOT go stale when an unrelated zone is added elsewhere', async () => {
+    const r = await rig(`${IN1}\n${OUT}`);
+    const p = (await r.post('/api/proposals', { kind: 'zone-delete', path: ZONE })).body;
+    await applyOne(r, { kind: 'zone-new', name: 'Far Away', position: [2000, 0, 2000], radius: 50 });
+    expect((await r.get(`/api/proposals/${p.id}`)).body.status).toBe('pending');
   });
 
   it('Codex X-7 (automatic check 4): a pending "keep its traders" delete goes stale once another batch removes the trader it talks about', async () => {

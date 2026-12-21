@@ -80,7 +80,7 @@ export async function startSetupService(opts: SetupOptions): Promise<RunningSetu
           }
           const now = await state();
           if (now.state === 'ready') handOver(res, now.dataFolder);
-          if (now.state !== 'needs-files') return fail(res, 409, now.state === 'ready' ? 'already-set-up' : 'no-folder', now.state === 'ready' ? 'Studio already has its starting point. Nothing was changed.' : 'Make the data folder first.');
+          if (now.state !== 'needs-files') return fail(res, 409, now.state === 'ready' ? 'already-set-up' : 'no-folder', now.state === 'ready' ? 'Studio already has its starting point. Nothing was changed.' : (now.state === 'needs-folder' && now.problem) || 'Make the data folder first.');
           let r;
           try { r = await saveStartingPoint(now.dataFolder); } catch (e) { return fail(res, 422, 'not-saved', (e as Error).message); }
           // the main service takes over only once this answer has fully gone, so the page always sees "saved"

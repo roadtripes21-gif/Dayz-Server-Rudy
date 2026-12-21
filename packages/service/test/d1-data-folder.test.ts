@@ -105,7 +105,7 @@ describe('D1: Make the folder', () => {
   it('refuses a Git folder whose .gitattributes is not Studio\'s own', async () => {
     const { project, data } = places();
     mkdirSync(data); gitOut(data, 'init', '-q'); put(data, '.gitattributes', '*.xml text\n');
-    await expect(makeDataFolder(project, data, process.platform)).rejects.toThrow(/already has files in it/);
+    await expect(makeDataFolder(project, data, process.platform)).rejects.toThrow(/\.gitattributes is not the one Studio wrote/);
   });
 });
 
@@ -408,7 +408,7 @@ describe('D1 (Codex X-1 to X-8): the starting point and the folder boundary', ()
   it('X-4: a Git folder Studio did not start is never taken up: with no commit and other files, or with a commit and a server-copy folder of its own', async () => {
     const { project, data } = places();
     mkdirSync(data); gitOut(data, 'init', '-q'); put(data, 'other', 'x');
-    await expect(makeDataFolder(project, data, process.platform)).rejects.toThrow(/already has files in it/);
+    await expect(makeDataFolder(project, data, process.platform)).rejects.toThrow(/other is not Studio's/);
     const b = places();
     mkdirSync(b.data); gitOut(b.data, 'init', '-q'); put(b.data, 'server-copy/readme.txt', 'x');
     gitOut(b.data, 'add', '-A'); gitOut(b.data, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'someone else');
@@ -431,6 +431,59 @@ describe('D1 (Codex X-1 to X-8): the starting point and the folder boundary', ()
     // but a folder that had something else in it before Git started is still refused
     const d = places(); mkdirSync(join(d.data, 'server-copy', 'mods', 'X'), { recursive: true });
     await expect(makeDataFolder(d.project, d.data, process.platform)).rejects.toThrow(/already has files in it/);
+  });
+  it('re-check R-25: a .git that is a file pointing elsewhere, or a link, is refused; Git never writes outside the folder', async () => {
+    const { project, data } = places();
+    const elsewhere = join(dirname(data), 'x.git'); mkdirSync(elsewhere); gitOut(elsewhere, 'init', '-q', '--bare');
+    const before = readdirSync(join(elsewhere, 'objects')).sort();
+    mkdirSync(data); writeFileSync(join(data, '.git'), `gitdir: ${elsewhere}\n`);
+    await expect(makeDataFolder(project, data, process.platform)).rejects.toThrow(/\.git is not a normal Git folder/);
+    writeFileSync(join(project, SETTINGS_FILE), JSON.stringify({ dataFolder: data }));
+    expect(await folderState(project, NO_ENV)).toMatchObject({ state: 'needs-folder', problem: expect.stringMatching(/not a normal Git folder/) });
+    const b = places(); mkdirSync(b.data); const real = join(dirname(b.data), 'realrepo'); mkdirSync(real); gitOut(real, 'init', '-q');
+    symlinkSync(join(real, '.git'), join(b.data, '.git'), 'dir');
+    await expect(makeDataFolder(b.project, b.data, process.platform)).rejects.toThrow(/\.git is not a normal Git folder/);
+    expect(readdirSync(join(elsewhere, 'objects')).sort()).toEqual(before);
+    expect(existsSync(join(b.data, 'server-copy'))).toBe(false);
+  });
+  it('re-check R-26: Git hooks never run, so a hook cannot rewrite the starting point or change files after it', async () => {
+    const { project, data } = await ready();
+    put(data, 'server-copy/mpmissions/m/db/types.xml', TYPES);
+    mkdirSync(join(data, '.git', 'hooks'), { recursive: true });
+    for (const [hook, body] of [['prepare-commit-msg', 'echo WIP > "$1"'], ['commit-msg', 'echo WIP > "$1"'], ['post-commit', 'echo changed > server-copy/mpmissions/m/db/types.xml']] as const) {
+      writeFileSync(join(data, '.git', 'hooks', hook), `#!/bin/sh\n${body}\n`); chmodSync(join(data, '.git', 'hooks', hook), 0o755);
+    }
+    expect((await saveStartingPoint(data)).saved).toBe(true);
+    expect(gitOut(data, 'log', '-1', '--format=%s').trim()).toMatch(/^Studio starting point: 1 server file/);
+    expect(readFileSync(join(data, 'server-copy/mpmissions/m/db/types.xml'), 'utf8')).toBe(TYPES);
+    expect(await folderState(project, NO_ENV)).toEqual({ state: 'ready', dataFolder: data });
+  });
+  it('re-check R-27: Windows\' own desktop.ini is fine; any other stray file at the top is named, and once it is moved the setup carries on', async () => {
+    const { project, data } = await ready();
+    put(data, 'server-copy/mpmissions/m/db/types.xml', TYPES);
+    writeFileSync(join(data, 'desktop.ini'), '[.ShellClassInfo]\r\n');
+    expect(await folderState(project, NO_ENV)).toEqual({ state: 'needs-files', dataFolder: data });
+    writeFileSync(join(data, 'serverDZ.cfg'), 'hostname = "x";\n');
+    const s = await startSetupService({ projectRoot: project, port: 0, env: NO_ENV, platform: process.platform }); running.push(s);
+    const post = (p: string, body: unknown) => fetch(`http://127.0.0.1:${s.port}${p}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(async (r) => ({ status: r.status, body: await r.json() as any }));
+    expect((await post('/api/setup/finish', {})).body.error.message).toMatch(/serverDZ\.cfg is not Studio's\. Server files go inside server-copy/);
+    expect((await post('/api/setup/folder', { path: data })).body.error.message).toMatch(/serverDZ\.cfg is not Studio's/);
+    rmSync(join(data, 'serverDZ.cfg'));
+    const done = await post('/api/setup/finish', {});
+    expect(done.body).toMatchObject({ saved: true });
+    treeMatchesDisk(data, ['mpmissions/m/db/types.xml']); // desktop.ini is not saved
+  });
+  it('re-check R-30: after a failed save (Git busy, or a byte check refusal) the next try works', async () => {
+    const { data } = await ready();
+    put(data, 'server-copy/mpmissions/m/db/types.xml', TYPES);
+    writeFileSync(join(data, '.git', 'index.lock'), '');
+    await expect(saveStartingPoint(data)).rejects.toThrow(/Nothing was saved|not saved/i);
+    rmSync(join(data, '.git', 'index.lock'));
+    writeFileSync(join(data, '.gitattributes'), '*.xml text\n');
+    await expect(saveStartingPoint(data)).rejects.toThrow(/NOT saved/);
+    writeFileSync(join(data, '.gitattributes'), GITATTRIBUTES);
+    expect((await saveStartingPoint(data)).saved).toBe(true);
+    treeMatchesDisk(data, ['mpmissions/m/db/types.xml']);
   });
   it('X-8: with STUDIO_DATA_FOLDER set, the page only makes that folder', async () => {
     const { project, data } = places();
