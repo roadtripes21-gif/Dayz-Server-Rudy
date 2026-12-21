@@ -101,9 +101,10 @@ export function checkFolderName(typed: unknown, projectRoot: string, platform: N
     while (!existsSync(at)) { const up = (win ? win32.dirname : dirname)(at); if (up === at) break; rest.unshift((win ? win32.basename : basename)(at)); at = up; }
     let real = at; try { real = realpathSync.native(at); } catch { /* not readable: the checks above stand */ }
     const realFull = (win ? win32.join : join)(real, ...rest);
-    if (realFull.toLowerCase() !== full.toLowerCase()) {
+    let realRoot = root; try { realRoot = realpathSync.native(root); } catch { /* keep the typed one */ }
+    // also when only the program folder is reached through a link (block 4 re-check R-20)
+    if (realFull.toLowerCase() !== full.toLowerCase() || realRoot.toLowerCase() !== root.toLowerCase()) {
       if (realFull.split(/[\\/]/).some((s) => s.toLowerCase() === 'steamapps')) throw new Error('That folder leads (through a link) into Steam\'s game folders. Choose a folder of your own: Studio never works in the live server\'s folders.');
-      let realRoot = root; try { realRoot = realpathSync.native(root); } catch { /* keep the typed one */ }
       if (within(realRoot, realFull, win) || within(realFull, realRoot, win)) throw new Error('That folder leads (through a link) into or around the Studio program folder. Choose a folder of its own, such as D:\\DayZ-Studio-Data.');
     }
   }

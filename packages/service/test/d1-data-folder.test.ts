@@ -56,6 +56,12 @@ describe('D1: Make the folder', () => {
     await expect(makeDataFolder(project, join(base, 'alias'), process.platform)).rejects.toThrow(/is a link/);
     expect(existsSync(join(base, 'real', '.git'))).toBe(false);
   });
+  it('the program folder itself reached through a link: a folder inside its real place is still refused (re-check R-20)', () => {
+    const { project } = places();
+    const base = dirname(project);
+    symlinkSync(project, join(base, 'progLink'), 'dir');
+    expect(() => checkFolderName(join(project, 'data'), join(base, 'progLink'), process.platform)).toThrow(/program folder/);
+  });
 
   it('makes the folder with server-copy\\mpmissions and server-copy\\mods, starts its history with "* -text" and the ignore list, and remembers it', async () => {
     const { project, data } = places();
@@ -230,12 +236,18 @@ describe('D1: the first-start service', () => {
     await makeDataFolder(project, data, process.platform);
     put(data, 'server-copy/mpmissions/m/db/types.xml', TYPES);
     expect((await saveStartingPoint(data)).saved).toBe(true);
-    let ready: string[] = [];
-    const { call } = await boot(project, (d) => { ready.push(d); });
-    expect((await call('GET', '/api/setup')).body).toEqual({ state: 'ready', dataFolder: data });
-    expect((await call('POST', '/api/setup/finish', {})).status).toBe(409);
-    await new Promise((r) => setTimeout(r, 20));
-    expect(ready).toEqual([data]); // once only
+    // each way the page can look at the setup hands over on its own (re-check R-19), and only once
+    for (const look of [['GET', '/api/setup'], ['POST', '/api/setup/finish'], ['POST', '/api/setup/folder']] as const) {
+      const ready: string[] = [];
+      const { call } = await boot(project, (d) => { ready.push(d); });
+      const r = await call(look[0], look[1], look[0] === 'POST' ? { path: data } : undefined);
+      expect(r.status, look.join(' ')).toBe(look[0] === 'GET' ? 200 : 409);
+      await new Promise((r) => setTimeout(r, 20));
+      expect(ready, look.join(' ')).toEqual([data]);
+      await call(look[0], look[1], look[0] === 'POST' ? { path: data } : undefined);
+      await new Promise((r) => setTimeout(r, 20));
+      expect(ready, `${look.join(' ')} twice`).toEqual([data]);
+    }
   });
   it('the main service is asked to take over even when the page drops the finish request (re-check R-15)', async () => {
     const { project, data } = places();

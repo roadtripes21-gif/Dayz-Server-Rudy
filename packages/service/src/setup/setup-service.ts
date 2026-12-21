@@ -53,7 +53,8 @@ export async function startSetupService(opts: SetupOptions): Promise<RunningSetu
       if (at === 'GET /api/setup') {
         const st = await state();
         // already set up (an earlier answer never reached the page): hand over now, so a reload opens Studio
-        if (st.state === 'ready') handOver(res, st.dataFolder);
+        // (not while a save is still running: that save hands over itself when it answers; block 4 re-check R-21)
+        if (st.state === 'ready' && !busy) handOver(res, st.dataFolder);
         return send(res, 200, st);
       }
       if (at === 'GET /api/health') return send(res, 200, { ok: true, setup: true });
