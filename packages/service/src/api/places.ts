@@ -1,0 +1,253 @@
+// Step T5 (owner-approved design, 21 Dec 2026): proposals that ADD places. 'zone-new' makes a new trader zone file next to the zone files
+// already there; 'trader-place' adds lines to traders.map, or makes traders.map where the reference server keeps it when the working copy has
+// none. Nothing here writes: the engine creates or edits the file only after the owner approves and applies. Nothing about the map, the mods
+// or the trader names is hard coded (D-016): the folder, the zone file layout and m_Version come from the zone files already in the working copy.
+import { posix } from 'node:path';
+import { parseTraderZone, parseTradersMap, profileBytes, sha256Hex, zoneDisplayName } from '@studio/core';
+import { EMPTY_SHA256, checkNewFile, checkResult } from '../batch/batch';
+import { bad, notFound, unprocessable } from './errors';
+import { classify, type Workspace } from './workspace';
+import type { Built, FileChangeData, Preview, PreviewField } from './proposals';
+
+type Req = Record<string, unknown>;
+/** The same caps the zone and position edits use (F-177, owner 16 Dec 2026); facing 0 to 360 (owner, 21 Dec 2026). */
+export const PLACE_CAPS = { radiusMin: 1, radiusMax: 2000, xzMax: 16384, yMax: 1000, facingMax: 360, nameMax: 64, linesMax: 50, clothesMax: 40 };
+const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/i;
+const CLASS_NAME = /^[A-Za-z0-9_]+$/;
+/** Shown in the game; letters (any language), digits, spaces and a few marks. No quotes, backslashes or control characters. */
+const DISPLAY_NAME = /^[\p{L}\p{N} _\-'.()&]+$/u;
+
+const num = (v: unknown, what: string): number => { if (typeof v !== 'number' || !Number.isFinite(v)) throw bad(`${what} must be a number.`); return v; };
+const within = (v: number, lo: number, hi: number, what: string): number => {
+  if (!(v >= lo && v <= hi)) throw unprocessable('invalid', `${what} must be from ${lo} to ${hi}.`);
+  return v;
+};
+const triple = (v: unknown, what: string): [number, number, number] => {
+  if (!Array.isArray(v) || v.length !== 3) throw bad(`${what} needs three numbers.`);
+  const p = [num(v[0], `${what} x`), num(v[1], `${what} y`), num(v[2], `${what} z`)] as [number, number, number];
+  within(p[0], 0, PLACE_CAPS.xzMax, `${what} x`); within(p[1], 0, PLACE_CAPS.yMax, `${what} y`); within(p[2], 0, PLACE_CAPS.xzMax, `${what} z`);
+  return p;
+};
+/** Codex X-5 (block 3): the same checks the engine makes when it writes, made now, so the owner is never asked to approve work the engine would refuse. */
+function engineAccepts(path: string, before: Uint8Array | null, after: Uint8Array): void {
+  try { if (before) checkResult(path, before, after); else checkNewFile(path, after); }
+  catch (e) { throw unprocessable('read-only-file', `${path}: Studio could not save this change safely (${(e as Error).message.replace(`${path}: `, '')}).`); }
+}
+/** A number as the zone files write it: always with a decimal point (150 -> 150.0), otherwise exactly as given. Never an exponent. */
+export function numberText(n: number): string {
+  const t = Number.isInteger(n) ? `${Object.is(n, -0) ? 0 : n}.0` : String(n);
+  if (/e/i.test(t)) throw unprocessable('invalid', 'A number is too large or too small to write plainly.');
+  return t;
+}
+/** "North Harbour" -> "North_Harbour" (owner-approved, 21 Dec 2026): spaces become _, other marks are left out. Empty when nothing usable is left. */
+export function zoneFileStem(name: string): string {
+  return name.trim().replace(/\s+/g, '_').replace(/[^A-Za-z0-9_-]/g, '');
+}
+const stemOf = (path: string) => posix.basename(path).replace(/\.json$/i, '');
+const eolOf = (buf: Uint8Array) => (profileBytes(buf).eol === 'crlf' ? '\r\n' : '\n');
+
+/** Where new zone files go: the one folder that holds the zone files already there. */
+async function zoneFolder(ws: Workspace): Promise<{ folder: string; files: string[] }> {
+  const zones = (await ws.list()).filter((f) => classify(f) === 'trader-zone');
+  if (!zones.length) throw unprocessable('no-zone-folder', 'There is no trader zone file in the working copy, so Studio does not know where a new zone file goes. Copy the mod\'s trader zone folder (with World.json) into the working copy first.');
+  const folders = [...new Set(zones.map((z) => posix.dirname(z)))];
+  if (folders.length > 1) throw unprocessable('no-zone-folder', `Trader zone files are in more than one folder (${folders.join(', ')}), so Studio does not know where a new zone file goes.`);
+  return { folder: folders[0]!, files: zones };
+}
+
+/** What the screen needs before the owner fills in a form: where a new zone file and a new traders.map would go, or why they cannot be made. */
+export async function newPlaces(ws: Workspace): Promise<{ zoneFolder: string | null; zoneProblem: string | null; tradersMap: string | null; tradersMapNew: string | null; tradersMapProblem: string | null }> {
+  let folder: string | null = null; let zoneProblem: string | null = null;
+  try { folder = (await zoneFolder(ws)).folder; } catch (e) { zoneProblem = (e as Error).message; }
+  const maps = (await ws.list()).filter((f) => classify(f) === 'traders-map');
+  let tradersMapNew: string | null = null; let tradersMapProblem: string | null = null;
+  if (maps.length > 1) tradersMapProblem = `There is more than one traders.map in the working copy (${maps.join(', ')}), so Studio does not know which one to add to.`;
+  else if (!maps.length) { try { tradersMapNew = await newMapPath(ws); } catch (e) { tradersMapProblem = (e as Error).message; } }
+  return { zoneFolder: folder, zoneProblem, tradersMap: maps.length === 1 ? maps[0]! : null, tradersMapNew, tradersMapProblem };
+}
+
+export async function buildZoneNew(ws: Workspace, req: Req): Promise<Built> {
+  if (typeof req.name !== 'string') throw bad('The zone name is needed.');
+  const name = req.name.trim().replace(/\s+/g, ' ');
+  if (!name) throw bad('The zone name is needed.');
+  if (name.length > PLACE_CAPS.nameMax) throw unprocessable('invalid', `The zone name can have at most ${PLACE_CAPS.nameMax} characters.`);
+  if (!DISPLAY_NAME.test(name)) throw unprocessable('invalid', 'The zone name can have letters, numbers, spaces and these marks only: - _ \' . ( ) &');
+  const stem = zoneFileStem(name);
+  if (!/[A-Za-z0-9]/.test(stem)) throw unprocessable('invalid', 'The zone name needs at least one letter or number from A to Z or 0 to 9, for its file name.');
+  if (WINDOWS_RESERVED.test(stem)) throw unprocessable('invalid', `"${stem}" cannot be used as a file name on Windows. Choose another name.`);
+  // Codex X-4 (block 3): World.json is Expansion's own file for the whole map, never a trading zone, even when the working copy has none
+  if (stem.toLowerCase() === 'world') throw unprocessable('invalid', 'World.json is the special file for the whole map, not a trading zone. Choose another name.');
+  const position = triple(req.position, 'Position');
+  const radius = within(num(req.radius, 'Radius'), PLACE_CAPS.radiusMin, PLACE_CAPS.radiusMax, 'Radius');
+  const { folder, files } = await zoneFolder(ws);
+  const path = `${folder}/${stem}.json`;
+  // Windows file names ignore case: North_Harbour.json and north_harbour.json are the same file there
+  const clash = files.find((f) => posix.basename(f).toLowerCase() === `${stem}.json`.toLowerCase()) ?? (await ws.list()).find((f) => f.toLowerCase() === path.toLowerCase());
+  if (clash) throw unprocessable('zone-exists', `${posix.basename(clash)} already exists in ${folder}. Choose another name.`);
+  ws.path(path, 'trader-zone');
+  // the layout of the zone files already there: the first one that reads cleanly is the template (sorted, so it is always the same one)
+  let template: { path: string; buf: Uint8Array; version: number } | null = null;
+  const names: string[] = [];
+  for (const f of [...files].sort()) {
+    const { buf, doc } = await ws.zone(f);
+    const dn = zoneDisplayName(buf); if (dn) names.push(dn);
+    if (!doc.ok || template) continue;
+    try { const v = (JSON.parse(new TextDecoder().decode(buf).replace(/^\uFEFF/, '')) as { m_Version?: unknown }).m_Version; if (typeof v === 'number' && Number.isInteger(v)) template = { path: f, buf, version: v }; } catch { /* not this one */ }
+  }
+  if (!template) throw unprocessable('no-zone-folder', `No zone file in ${folder} reads cleanly, so Studio has no layout or version to copy for a new one.`);
+  const pr = profileBytes(template.buf);
+  const eol = eolOf(template.buf);
+  const indent = /\n([ \t]+)"/.exec(new TextDecoder().decode(template.buf))?.[1] ?? '    ';
+  const i2 = indent + indent;
+  const lines = [
+    '{',
+    `${indent}"m_Version": ${template.version},`,
+    `${indent}"m_DisplayName": ${JSON.stringify(name)},`,
+    `${indent}"Position": [`,
+    `${i2}${numberText(position[0])},`, `${i2}${numberText(position[1])},`, `${i2}${numberText(position[2])}`,
+    `${indent}],`,
+    `${indent}"Radius": ${numberText(radius)},`,
+    `${indent}"BuyPricePercent": 100.0,`,
+    `${indent}"SellPricePercent": -1.0,`,
+    `${indent}"Stock": {}`,
+    '}',
+  ];
+  const content = (pr.hasBom ? '\uFEFF' : '') + lines.join(eol) + (pr.finalNewline ? eol : '');
+  const bytes = new TextEncoder().encode(content);
+  const doc = parseTraderZone(bytes);
+  if (!doc.ok || doc.position!.some((c, i) => c.value !== position[i]) || doc.radius!.value !== radius || zoneDisplayName(bytes) !== name) {
+    throw unprocessable('invalid', `Studio could not make a zone file that reads back as asked: ${doc.issues.map((i) => i.message).join(' ')}`.trim());
+  }
+  engineAccepts(path, null, bytes);
+  const fields: PreviewField[] = [
+    { path, item: name, field: 'New zone file', before: null, after: posix.basename(path) },
+    ...position.map((v, i) => ({ path, item: name, field: `Position[${i}]`, before: null, after: v })),
+    { path, item: name, field: 'Radius', before: null, after: radius },
+    { path, item: name, field: 'BuyPricePercent', before: null, after: 100 },
+    { path, item: name, field: 'SellPricePercent', before: null, after: -1 },
+  ];
+  const warnings = names.some((n) => n.toLowerCase() === name.toLowerCase()) ? [`Another zone file already shows the name "${name}" in game.`] : [];
+  const file: FileChangeData = { path, baseSha256: EMPTY_SHA256, create: true, edits: [{ start: 0, end: 0, text: content }],
+    entries: fields.map((f) => ({ item: name, field: f.field, oldValue: '', newValue: String(f.after), proposal: '', source: 'manual' as const })) };
+  const preview: Preview = { fields, bytes: [{ path, start: 0, end: 0, before: '', after: content, contextBefore: '', contextAfter: '' }],
+    notes: [`New file ${path}, in the same layout as ${posix.basename(template.path)}. Buy price 100% and sell price -1 (the global sell-back), as agreed (R-034); the stock list starts empty.`], warnings };
+  return { files: [file], preview, requiresConfirmation: false, summary: `New zone ${name} (${posix.basename(path)})` };
+}
+
+/**
+ * Where traders.map goes when the working copy has none (owner-approved, 21 Dec 2026; to be confirmed on install day): where the reference server keeps it,
+ * mpmissions/<mission>/expansion/traders/traders.map, in the one mission folder of the working copy (the one with db/types.xml).
+ */
+async function newMapPath(ws: Workspace): Promise<string> {
+  // Windows folder names ignore case (review, Windows pre-mortem 2): folders are matched whatever their capitals, and a folder that is already there is used
+  // with its own spelling, so Git never records one folder under two spellings
+  const all = await ws.list();
+  const root = `${ws.workDir.replace(/\/+$/, '')}/`;
+  const missions = [...new Set(all.filter((f) => f.startsWith(root) && /^mpmissions\/[^/]+\/db\/types\.xml$/i.test(f.slice(root.length)))
+    .map((f) => f.split('/').slice(0, root.split('/').length + 1).join('/')))];
+  if (missions.length !== 1) throw unprocessable('no-mission-folder', missions.length
+    ? `The working copy has more than one mission folder with db/types.xml (${missions.join(', ')}), so Studio does not know where traders.map goes.`
+    : 'The working copy has no mission folder with db/types.xml, so Studio does not know where traders.map goes.');
+  const spelled = (base: string, name: string) => {
+    const seen = all.find((f) => f.toLowerCase().startsWith(`${base}/${name}/`.toLowerCase()));
+    return seen ? seen.slice(0, base.length + 1 + name.length) : `${base}/${name}`;
+  };
+  const expansion = spelled(missions[0]!, 'expansion');
+  const path = `${spelled(expansion, 'traders')}/traders.map`;
+  ws.path(path, 'traders-map');
+  return path;
+}
+
+interface Line { name: string; text: string; position: [number, number, number]; newZone?: { name: string; at: number[]; r: number } }
+async function lineOf(ws: Workspace, v: unknown, n: number, traders: Set<string>): Promise<Line> {
+  const at = `Trader ${n}`;
+  if (!v || typeof v !== 'object' || Array.isArray(v)) throw bad(`${at}: the trader details are needed.`);
+  const o = v as Record<string, unknown>;
+  const file = ws.path(o.trader, 'trader');
+  if (!traders.has(file)) throw notFound(`${at}: the trader file ${file} was not found in the working copy.`);
+  const stem = stemOf(file);
+  // traders.map names a trader file by what follows the last "." of <character>.<file>; | and , separate the fields and the clothes
+  if (!/^[A-Za-z0-9_-]+$/.test(stem)) throw unprocessable('invalid', `${at}: the trader file name "${stem}" has characters a traders.map line cannot hold (only letters, numbers, _ and -).`);
+  if (typeof o.character !== 'string' || !o.character.trim()) throw bad(`${at}: the character is needed.`);
+  const character = o.character.trim();
+  if (character.length > PLACE_CAPS.nameMax || !CLASS_NAME.test(character)) throw unprocessable('invalid', `${at}: the character must be a class name: letters, numbers and _ only, at most ${PLACE_CAPS.nameMax}.`);
+  const position = triple(o.position, `${at}: position`);
+  const facing = within(num(o.facing, `${at}: facing`), 0, PLACE_CAPS.facingMax, `${at}: facing (degrees)`);
+  const clothes = o.clothes === undefined ? [] : o.clothes;
+  if (!Array.isArray(clothes) || clothes.length > PLACE_CAPS.clothesMax || !clothes.every((c) => typeof c === 'string' && c.length <= PLACE_CAPS.nameMax && CLASS_NAME.test(c))) {
+    throw unprocessable('invalid', `${at}: the clothes must be class names (letters, numbers and _ only), at most ${PLACE_CAPS.clothesMax}.`);
+  }
+  // review R-1: a trader placed in a new zone that is not written yet names that zone (its own proposal), so the warning can speak of it
+  let newZone: Line['newZone'];
+  if (o.newZone !== undefined) {
+    const z = o.newZone as Record<string, unknown> | null;
+    if (!z || typeof z !== 'object' || typeof z.name !== 'string' || !z.name.trim()) throw bad(`${at}: the new zone needs its name, position and radius.`);
+    newZone = { name: z.name.trim().slice(0, PLACE_CAPS.nameMax), at: triple(z.position, `${at}: new zone position`), r: within(num(z.radius, `${at}: new zone radius`), PLACE_CAPS.radiusMin, PLACE_CAPS.radiusMax, `${at}: new zone radius`) };
+  }
+  const name = `${character}.${stem}`;
+  return { name, position, newZone, text: `${name}|${position.map(numberText).join(' ')}|${numberText(facing)} 0.0 0.0|${(clothes as string[]).join(',')}` };
+}
+
+export async function buildTraderPlace(ws: Workspace, req: Req): Promise<Built> {
+  if (!Array.isArray(req.lines) || !req.lines.length) throw bad('Give the traders to place.');
+  if (req.lines.length > PLACE_CAPS.linesMax) throw bad(`At most ${PLACE_CAPS.linesMax} traders can be placed at once.`);
+  const all = await ws.list();
+  const traders = new Set(all.filter((f) => classify(f) === 'trader'));
+  const lines: Line[] = [];
+  for (let i = 0; i < req.lines.length; i++) lines.push(await lineOf(ws, req.lines[i], i + 1, traders));
+  const maps = all.filter((f) => classify(f) === 'traders-map');
+  let path: string; let buf: Uint8Array | null = null; let insertAt = 0; let inserted: string; let before = 0;
+  if (req.file === undefined || req.file === null) {
+    if (maps.length) throw unprocessable('map-exists', `The working copy already has ${maps.length === 1 ? maps[0] : 'traders.map files'}, so a new one is not made. Open the Traders screen again to add to it.`);
+    path = await newMapPath(ws);
+    inserted = lines.map((l) => l.text).join('\n'); // like the reference server's traders.map: LF, no newline after the last line
+  } else {
+    path = ws.path(req.file, 'traders-map');
+    if (!maps.includes(path)) throw notFound(`The file ${path} was not found in the working copy.`);
+    if (maps.length > 1) throw unprocessable('invalid', `There is more than one traders.map in the working copy (${maps.join(', ')}), so Studio does not know which one the game reads.`);
+    buf = await ws.read(path);
+    const doc = parseTradersMap(buf);
+    if (!doc.ok) throw unprocessable('read-only-file', `${path} is read-only: ${doc.issues.map((i) => i.message).join(' ')}`);
+    if (!doc.entries.length) throw unprocessable('read-only-file', `${path} has no lines yet, so Studio cannot see which line endings it uses. Add one line by hand first.`);
+    if (profileBytes(buf).eol === 'mixed') throw unprocessable('read-only-file', `${path} mixes line-ending styles, so Studio does not add to it.`);
+    before = doc.entries.length;
+    const eol = eolOf(buf);
+    insertAt = buf.length;
+    inserted = profileBytes(buf).finalNewline ? lines.map((l) => l.text + eol).join('') : lines.map((l) => eol + l.text).join('');
+  }
+  // read back: the file as it would be must hold every old line unchanged and the new lines, in order, at the given positions
+  const enc = new TextEncoder();
+  const old = buf ?? new Uint8Array(0);
+  const add = enc.encode(inserted);
+  const next = new Uint8Array(old.length + add.length); next.set(old, 0); next.set(add, old.length);
+  const doc = parseTradersMap(next);
+  const fresh = doc.entries.slice(before);
+  if (!doc.ok || fresh.length !== lines.length || fresh.some((e, i) => e.locked || e.name !== lines[i]!.name || e.position.some((c, k) => c !== lines[i]!.position[k]))) {
+    throw unprocessable('invalid', 'Studio could not make traders.map lines that read back as asked.');
+  }
+  engineAccepts(path, buf, next);
+  const zones: { name: string; at: number[]; r: number }[] = [];
+  for (const z of all.filter((f) => classify(f) === 'trader-zone' && posix.basename(f).toLowerCase() !== 'world.json')) {
+    const { buf: zb, doc: zd } = await ws.zone(z);
+    if (zd.ok) zones.push({ name: zoneDisplayName(zb) ?? stemOf(z), at: zd.position!.map((c) => c.value), r: zd.radius!.value });
+  }
+  const inside = (l: Line, z: { at: number[]; r: number }) => Math.hypot(l.position[0] - z.at[0]!, l.position[1] - z.at[1]!, l.position[2] - z.at[2]!) <= z.r;
+  const warnings = lines.flatMap((l) => {
+    if (l.newZone) return inside(l, l.newZone) ? [] : [`${l.name} stands outside the new zone ${l.newZone.name} it was placed in (warning only: it is still placed).`];
+    return zones.some((z) => inside(l, z)) ? [] : [`${l.name} stands outside every trading zone in the working copy (warning only: it is still placed).`];
+  });
+  const notesNew = [...new Set(lines.filter((l) => l.newZone).map((l) => l.newZone!.name))].map((n) => `Placed in the new zone ${n}, which is its own proposal: approve and apply both.`);
+  const fields: PreviewField[] = lines.map((l, i) => ({ path, item: l.name, field: `New traders.map line ${before + i + 1}`, before: null, after: l.text }));
+  const file: FileChangeData = {
+    path, baseSha256: buf ? sha256Hex(buf) : EMPTY_SHA256, ...(buf ? {} : { create: true as const }), edits: [{ start: insertAt, end: insertAt, text: inserted }],
+    entries: fields.map((f) => ({ item: f.item, field: f.field, oldValue: '', newValue: String(f.after), proposal: '', source: 'manual' as const })),
+  };
+  const notes = buf ? [`Adds ${lines.length} line${lines.length === 1 ? '' : 's'} at the end of ${path}; the lines already there are not changed.`]
+    : [`The working copy has no traders.map yet, so Studio makes it at ${path}, where the reference server keeps it (to be confirmed on install day).`];
+  notes.push(...notesNew);
+  return {
+    files: [file],
+    preview: { fields, bytes: [{ path, start: insertAt, end: insertAt, before: '', after: inserted, contextBefore: '', contextAfter: '' }], notes, warnings },
+    requiresConfirmation: false, summary: `Place ${lines.length === 1 ? 'trader' : `${lines.length} traders`}: ${lines.map((l) => l.name).join(', ')}`,
+  };
+}

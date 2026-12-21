@@ -1,7 +1,7 @@
 // Reads the working copy (server-copy/). Read-only: nothing here writes. Files are classified by folder and file
 // name conventions of the Expansion layout, then parsed by the core parsers, which decide from the content whether
 // a file is safe to edit (GR-099).
-import { readdir, readFile, stat } from 'node:fs/promises';
+import { readdir, readFile, stat, lstat } from 'node:fs/promises';
 import { join, posix } from 'node:path';
 import {
   parseTypes, parseLimits, checkTypesNames, parseMarketCategory, parseMarketSettings, parseTraderZone, parseTradersMap, parseTrader, profileBytes, sha256Hex, isExchangeCategory, marketIndexOf, type MarketIndex,
@@ -58,6 +58,10 @@ export class Workspace {
     try { return new Uint8Array(await readFile(join(this.repoRoot, rel))); } catch { throw notFound(`The file ${rel} was not found in the working copy.`); }
   }
   async sha(rel: string): Promise<string> { return sha256Hex(await this.read(rel)); }
+  /** T5: is anything at this path? Only a proven absence (ENOENT) is "no": what cannot be looked at counts as there. */
+  async exists(rel: string): Promise<boolean> {
+    try { await lstat(join(this.repoRoot, rel)); return true; } catch (e) { return (e as NodeJS.ErrnoException).code !== 'ENOENT'; }
+  }
 
   async list(): Promise<string[]> {
     const out: string[] = [];

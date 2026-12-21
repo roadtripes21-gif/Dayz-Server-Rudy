@@ -14,7 +14,8 @@ export interface ProposedEntry {
 export interface LedgerEntry extends ProposedEntry { batch: string; path: string }
 export interface BatchRecord {
   batch: string; createdAt: string; summary: string;
-  files: { path: string; sha256Before: string; sha256After: string }[];
+  /** `created` (T5): the batch made this file (it is not in the "before" snapshot; sha256Before is then the empty file's). */
+  files: { path: string; created?: true; sha256Before: string; sha256After: string }[];
   entries: LedgerEntry[];
   tags: { before: string; after: string };
 }

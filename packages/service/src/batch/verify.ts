@@ -11,7 +11,8 @@ export interface RestoreCheck { ok: boolean; files: number; mismatches: string[]
 export const gitBlobOid = (b: Uint8Array) => createHash('sha1').update(`blob ${b.length}\0`).update(b).digest('hex');
 const sha256 = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
 
-export async function verifySnapshotRestores(o: { repoRoot: string; ref: string; managedRoots: string[]; expected?: Record<string, string> }): Promise<RestoreCheck> {
+/** `absent` (T5): paths the snapshot must NOT hold (a file a batch created is not in its "before" snapshot); one that is there is a mismatch. */
+export async function verifySnapshotRestores(o: { repoRoot: string; ref: string; managedRoots: string[]; expected?: Record<string, string>; absent?: string[] }): Promise<RestoreCheck> {
   const listing = await gitText(o.repoRoot, ['ls-tree', '-r', '-z', o.ref, '--', ...o.managedRoots]);
   const dir = await mkdtemp(join(tmpdir(), 'studio-verify-'));
   const mismatches: string[] = [];
@@ -37,6 +38,11 @@ export async function verifySnapshotRestores(o: { repoRoot: string; ref: string;
     });
     // F-230: an expected path that is not in the snapshot at all is a mismatch too (a snapshot that lacks a file must never pass), named after the others
     if (o.expected) { const met = new Set(blobs.map((b) => b.path)); for (const path of Object.keys(o.expected)) if (!met.has(path)) mismatches.push(path); }
+    if (o.absent?.length) {
+      // asked of Git directly, not only of the listing above: a path outside the managed roots would not be listed
+      const there = await gitText(o.repoRoot, ['ls-tree', '-r', '-z', '--name-only', o.ref, '--', ...o.absent]);
+      for (const path of there.split('\0').filter(Boolean)) if (o.absent.includes(path)) mismatches.push(path);
+    }
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

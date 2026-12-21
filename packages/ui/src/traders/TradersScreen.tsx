@@ -2,7 +2,7 @@
 // Manual and arithmetic only: no AI in M1. The screen never writes a file: every edit becomes a proposal, sent from the
 // bottom bar, and trader, zone and Market files are only read. Deviations and owner questions: the block 2 report.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { MarketData, MarketItemRow, Proposal, StudioApi, TraderFile, TradersMapData, TraderZoneRow } from '../api';
+import type { MarketData, MarketItemRow, NewPlaces, Proposal, StudioApi, TraderFile, TradersMapData, TraderZoneRow } from '../api';
 import { Shell } from '../shell/Shell';
 import { errorText, SentBanner, useLeaveProtection, useSender, type SendJob } from '../shell/unsent';
 import {
@@ -12,15 +12,19 @@ import {
 } from './model';
 import { AddItems } from './AddItems';
 import { priceKey, SINGLES, TraderPanel } from './TraderPanel';
+import { AddZoneForm, PlaceTraderForm } from './PlaceForms';
+import { checkNewTrader, checkNewZone, isNewTraderKey, isNewZoneKey, lineText, newZoneRow, NEW_TRADER, NEW_ZONE, placeJob, zoneFileStem, type NewTraderTexts, type NewZoneTexts } from './places';
 
 interface Data { market: MarketData; traders: TraderFile[]; zones: TraderZoneRow[]; maps: TradersMapData[] }
 type Edits = Record<string, string[]>;
-type View = { kind: 'trader' } | { kind: 'zone'; path: string } | { kind: 'positions'; trader: string | null } | { kind: 'sell' };
+type View = { kind: 'trader' } | { kind: 'zone'; path: string } | { kind: 'positions'; trader: string | null } | { kind: 'sell' }
+  | { kind: 'add-zone' } | { kind: 'add-trader'; zone: string } | { kind: 'new-zone'; key: string }; // T5
+/** T5: new zones and traders are numbered in the order they were added, so Places lists them in that order. */
+const keyNumber = (k: string) => Number(k.slice(k.indexOf('|') + 1)) || 0;
 
 const zoneKey = (path: string) => `zone|${path}`;
 const posKey = (map: string, index: number) => `pos|${map}|${index}`;
 const SELL = 'sell';
-const LATER = 'Coming in a later step';
 const zoneTexts = (z: TraderZoneRow) => [...(z.position ?? []), z.radius].map((n) => String(n ?? ''));
 
 /** The screen keys an open proposal puts a marker on. A trader-offer proposal marks its file and each existing row it changes. */
@@ -76,6 +80,12 @@ export function TradersScreen({ api }: { api: StudioApi }) {
   const history = useRef<{ edits: Edits; key: string | null }[]>([]);
   const [undoCount, setUndoCount] = useState(0);
   const { busy, busyRef, send: sendJobs } = useSender(api);
+  /** T5: where a new zone file and traders.map would go (null while unread, or when it could not be read: the service checks again on Send). */
+  const [places, setPlaces] = useState<NewPlaces | null>(null);
+  // Codex X-2 (block 3): a new zone already sent to Proposals, kept for the new traders placed in it that are not sent yet (a Send that stopped part way):
+  // they stay listed with Take out, and keep the zone's name, position and radius for the service's warning when they are sent again
+  const [sentZones, setSentZones] = useState<Record<string, { name: string; position: number[]; radius: number }>>({});
+  const added5 = useRef(0); // T5: numbers the new zones and traders
 
   const loadOpen = useCallback(async () => {
     try {
@@ -99,6 +109,7 @@ export function TradersScreen({ api }: { api: StudioApi }) {
       if (live) setData({ market, traders, zones, maps });
     })().catch((e) => live && setError(errorText(e)));
     void loadOpen();
+    api.getNewPlaces().then((p) => live && setPlaces(p), () => { /* only a hint: the service checks again when the proposal is made */ });
     return () => { live = false; };
   }, [api, loadOpen]);
 
@@ -163,6 +174,42 @@ export function TradersScreen({ api }: { api: StudioApi }) {
     }
   }, [offerPlans, checks, edits, askCheck]);
 
+  // ---- T5: new zones and traders, unsent
+  const newZoneKeys = useMemo(() => Object.keys(edits).filter(isNewZoneKey).sort((a, b) => keyNumber(a) - keyNumber(b)), [edits]);
+  const newTraderKeys = useMemo(() => Object.keys(edits).filter(isNewTraderKey).sort((a, b) => keyNumber(a) - keyNumber(b)), [edits]);
+  const newZones = useMemo(() => newZoneKeys.map((k) => newZoneRow(k, edits[k] as NewZoneTexts)), [newZoneKeys, edits]);
+  /** The zone file names a new zone may not take: those in the zone folder, and those of the OTHER unsent new zones (lower case). */
+  const takenBy = useCallback((own: string | null) => {
+    const folder = places?.zoneFolder ?? null;
+    const out = new Set((data?.zones ?? []).filter((z) => folder === null || z.path.startsWith(`${folder}/`)).map((z) => z.path.split('/').pop()!.toLowerCase()));
+    for (const k of newZoneKeys) if (k !== own) { const stem = zoneFileStem((edits[k] as NewZoneTexts)[0]); if (stem) out.add(`${stem}.json`.toLowerCase()); }
+    return out;
+  }, [data, places, newZoneKeys, edits]);
+  const newTradersIn = (zoneRef: string) => newTraderKeys.filter((k) => (edits[k] as NewTraderTexts)[7] === zoneRef);
+  // Codex X-2: new traders whose zone is no longer listed here (a new zone sent to Proposals while they were not): shown on their own, never hidden
+  const waitingTraders = useMemo(() => newTraderKeys.filter((k) => {
+    const ref = (edits[k] as NewTraderTexts)[7];
+    return isNewZoneKey(ref) ? !newZoneKeys.includes(ref) : !(data?.zones ?? []).some((z) => z.path === ref && !isWorldZone(z.path));
+  }), [newTraderKeys, newZoneKeys, edits, data]);
+  function addZone(texts: NewZoneTexts) {
+    if (busyRef.current) return;
+    const key = `${NEW_ZONE}${++added5.current}`;
+    setEditMany((cur) => ({ ...cur, [key]: texts }));
+    setView({ kind: 'new-zone', key });
+  }
+  function placeTrader(texts: NewTraderTexts) {
+    if (busyRef.current) return;
+    const key = `${NEW_TRADER}${++added5.current}`;
+    setEditMany((cur) => ({ ...cur, [key]: texts }));
+    setView(isNewZoneKey(texts[7]) ? { kind: 'new-zone', key: texts[7] } : { kind: 'zone', path: texts[7] });
+  }
+  /** Takes out an unsent new zone with the new traders placed in it (they would otherwise be unsent changes no list shows), or one new trader. */
+  function takeOutPlace(key: string) {
+    if (busyRef.current) return;
+    const gone = new Set([key, ...(isNewZoneKey(key) ? newTradersIn(key) : [])]);
+    setEditMany((cur) => Object.fromEntries(Object.entries(cur).filter(([k]) => !gone.has(k))));
+  }
+
   // Every edit that would change something, in a steady order: global sell, zones, trader positions, prices as listed, then trader files.
   const jobs = useMemo(() => {
     if (!data) return [] as { key: string; keys: string[]; job: Job; count: number }[];
@@ -174,25 +221,42 @@ export function TradersScreen({ api }: { api: StudioApi }) {
     const prices = Object.keys(edits).map((k) => byPrice.get(k)).filter((x): x is { i: MarketItemRow; at: number } => !!x).sort((a, b) => a.at - b.at);
     for (const { i } of prices) add(priceKey(i.className), priceJob(i, edits[priceKey(i.className)]?.[0]));
     for (const { t, plan } of offerPlans) out.push({ key: offerFileKey(t.path), keys: plan.keys, job: offerJob(plan, t.path, checks[t.path], blocking[t.path]), count: plan.changes.length });
+    // T5: each new zone is one proposal; every new trader goes in one proposal for traders.map (added at its end, or traders.map made when there is none)
+    for (const k of newZoneKeys) { const c = checkNewZone(edits[k] as NewZoneTexts, takenBy(k)); add(k, c.request ? { valid: true, request: c.request } : { valid: false }); }
+    if (newTraderKeys.length) {
+      // review R-1: a trader placed in a new, unsent zone names that zone, so the service's "outside the zone" warning speaks of the right zone
+      const lines = newTraderKeys.map((k) => {
+        const line = checkNewTrader(edits[k] as NewTraderTexts, data.traders).line;
+        const ref = (edits[k] as NewTraderTexts)[7];
+        const z = isNewZoneKey(ref) ? newZones.find((n) => n.key === ref) ?? sentZones[ref] : undefined;
+        return line && z?.position && z.radius !== null && z.radius !== undefined ? { ...line, newZone: { name: z.name ?? "", position: z.position, radius: z.radius } } : line;
+      });
+      const job = data.maps.length > 1 ? { valid: false as const } : placeJob(lines, data.maps[0]?.path ?? null);
+      if (job) out.push({ key: 'newtraders', keys: newTraderKeys, job, count: newTraderKeys.length });
+    }
     return out;
-  }, [data, edits, byPrice, offerPlans, checks, blocking]);
+  }, [data, edits, byPrice, offerPlans, checks, blocking, newZoneKeys, newTraderKeys, newZones, takenBy, sentZones]);
   const unsent = jobs.reduce((n, j) => n + j.count, 0);
   const canSend = !busy && jobs.length > 0 && jobs.every((j) => j.job.valid);
   const leaveDialog = useLeaveProtection({ unsent, busy });
 
   async function send() {
     if (!canSend) return;
-    const list: SendJob[] = jobs.map(({ keys, job }) => {
+    const list: SendJob[] = jobs.map(({ key, keys, job }) => {
       const snaps = keys.map((k) => [k, edits[k]?.join('|')] as const);
+      const zone = isNewZoneKey(key) ? newZones.find((n) => n.key === key) : undefined;
       return {
         request: job.request!,
         // only these edits go, and each only if it is still what was sent
-        onSent: () => setEdits((cur) => {
+        onSent: () => {
+          if (zone?.position && zone.radius !== null) setSentZones((cur) => ({ ...cur, [key]: { name: zone.name ?? '', position: zone.position!, radius: zone.radius! } }));
+          setEdits((cur) => {
           const next = { ...cur };
           let changed = false;
           for (const [k, snap] of snaps) if (cur[k]?.join('|') === snap) { delete next[k]; changed = true; }
           return changed ? next : cur;
-        }),
+          });
+        },
       };
     });
     history.current = []; setUndoCount(0); setBulkDone(null); setAdded(null); // what was sent cannot be undone here: reject it in Proposals
@@ -485,6 +549,45 @@ export function TradersScreen({ api }: { api: StudioApi }) {
     );
   };
 
+  // ---- T5: the "+ trader" button, the unsent new traders under a zone, and the panel of an unsent new zone
+  const plusTrader = (zoneRef: string, label: string, aria = `Add a trader to ${label}`) => {
+    const on = view.kind === 'add-trader' && view.zone === zoneRef;
+    return <button type="button" className={`chp${on ? ' on' : ''}`} disabled={busy || !data?.traders.length} aria-pressed={on} aria-label={aria} onClick={() => setView({ kind: 'add-trader', zone: zoneRef })}>+ trader</button>;
+  };
+  const newTraderName = (k: string) => checkNewTrader(edits[k] as NewTraderTexts, data?.traders ?? []).name ?? '(new trader)';
+  const newTraderRows = (zoneRef: string, zoneName: string) => newTradersIn(zoneRef).map((k) => (
+    <div key={k} className="place-trader place-new-trader" data-testid="new-trader">
+      <span className="mono">{newTraderName(k)}</span>
+      <span className="sub">new, unsent</span>
+      <button type="button" className="link" disabled={busy} aria-label={`Take out ${newTraderName(k)} from ${zoneName}`} onClick={() => takeOutPlace(k)}>Take out</button>
+    </div>
+  ));
+  const formZone = view.kind === 'add-trader' ? (isNewZoneKey(view.zone) ? newZones.find((z) => z.key === view.zone) : tradingZones.find((z) => z.path === view.zone)) ?? null : null;
+  const shownNewZone = view.kind === 'new-zone' ? newZones.find((z) => z.key === view.key) ?? null : null;
+  const newZonePanel = (z: TraderZoneRow & { key: string }) => {
+    const check = checkNewZone(edits[z.key] as NewZoneTexts, takenBy(z.key));
+    const inside = newTradersIn(z.key);
+    return (
+      <div className="card zonecard" data-testid="new-zone-panel">
+        <div className="zonehead"><div><div className="lab">New zone, unsent</div><div className="zonename">{z.name}</div></div><Pill tone="info">Coordinates supplied by you</Pill></div>
+        <div className="zonefields">
+          <div><div className="lab">File</div><div className="mono big">{check.file ?? '?'}</div></div>
+          {(['x', 'y (height)', 'z'] as const).map((l, i) => <div key={l}><div className="lab">{l}</div><div className="mono big">{z.position?.[i] ?? '?'}</div></div>)}
+          <div><div className="lab">Radius (m)</div><div className="mono big">{z.radius ?? '?'}</div></div>
+          <div><div className="lab">Buy price</div><div className="mono big">100%</div></div>
+          <div><div className="lab">Sell price</div><div className="mono big">global</div></div>
+        </div>
+        {check.problems.length ? <ul className="place-problems">{check.problems.map((p) => <li key={p} className="itemnote badtext">{p}</li>)}</ul> : null}
+        <div className="sub">Send puts this zone{inside.length ? ` and its ${inside.length} new trader${inside.length === 1 ? '' : 's'}` : ''} into Proposals. Nothing is written until you approve it.</div>
+        {inside.length ? <ul className="place-lines">{inside.map((k) => { const c = checkNewTrader(edits[k] as NewTraderTexts, data!.traders); return <li key={k} className="mono">{c.line && c.name ? lineText(c.name, c.line) : newTraderName(k)}</li>; })}</ul> : null}
+        <div className="place-actions">
+          <button type="button" className="chp" disabled={busy} onClick={() => { takeOutPlace(z.key); setView({ kind: 'trader' }); }}>{inside.length ? `Take out this zone and its ${inside.length} new trader${inside.length === 1 ? '' : 's'}` : 'Take out this zone'}</button>
+          {plusTrader(z.key, z.name ?? '', 'Place a trader in this new zone')}
+        </div>
+      </div>
+    );
+  };
+
   const tile = (id: string, label: string, value: React.ReactNode, sub: string, onClick?: () => void) => {
     const inner = <><div className="lab">{label}</div><div className="tile-n">{value}</div><div className="sub">{sub}</div></>;
     return onClick
@@ -523,15 +626,42 @@ export function TradersScreen({ api }: { api: StudioApi }) {
                     <div key={z.path} className="place-zone" role="group" aria-label={`Zone ${zoneLabel(z)}`}>
                       <div className="place-zone-head">
                         <button type="button" className={`place-zone-name${zoneView === z ? ' sel' : ''}`} aria-pressed={zoneView === z} aria-label={`Zone settings, ${zoneLabel(z)}`} onClick={() => setView({ kind: 'zone', path: z.path })}>{zoneLabel(z)}</button>
-                        <button type="button" className="chp static" disabled title={LATER} aria-label={`Add a trader to ${zoneLabel(z)} (${LATER.toLowerCase()})`}>+ trader</button>
+                        {plusTrader(z.path, zoneLabel(z))}
                       </div>
                       {(placement.byZone.get(z.path) ?? []).map(traderButton(z.path))}
-                      {(placement.byZone.get(z.path) ?? []).length ? null : <div className="sub place-none">No traders yet</div>}
+                      {newTraderRows(z.path, zoneLabel(z))}
+                      {(placement.byZone.get(z.path) ?? []).length || newTradersIn(z.path).length ? null : <div className="sub place-none">No traders yet</div>}
                     </div>
                   ))}
-                  {tradingZones.length === 0 ? <div className="sub" data-testid="no-zones">No trader zones yet. A zone is a place on the map where traders stand, with its own position and radius.</div> : null}
-                  <button type="button" className="chp static" disabled title={LATER} aria-label={`Add zone (${LATER.toLowerCase()})`}>+ Add zone</button>
-                  <div className="sub">{LATER}: adding zones and placing traders.</div>
+                  {newZones.map((z) => (
+                    <div key={z.key} className="place-zone" role="group" aria-label={`New zone ${z.name}`} data-testid="new-zone">
+                      <div className="place-zone-head">
+                        <button type="button" className={`place-zone-name${view.kind === 'new-zone' && view.key === z.key ? ' sel' : ''}`} aria-pressed={view.kind === 'new-zone' && view.key === z.key} aria-label={`New zone, ${z.name}`} onClick={() => setView({ kind: 'new-zone', key: z.key })}>{z.name}</button>
+                        {plusTrader(z.key, z.name ?? '')}
+                      </div>
+                      <div className="sub place-new"><span className="dot-new" aria-hidden="true" /> new zone, unsent</div>
+                      {newTraderRows(z.key, z.name ?? '')}
+                    </div>
+                  ))}
+                  {waitingTraders.length ? (
+                    <div className="place-zone" role="group" aria-label="New traders whose zone was sent" data-testid="waiting-traders">
+                      <div className="lab">New traders, unsent</div>
+                      {waitingTraders.map((k) => {
+                        const ref = (edits[k] as NewTraderTexts)[7];
+                        const zn = sentZones[ref]?.name ?? (isNewZoneKey(ref) ? 'a new zone' : categoryName(ref));
+                        return (
+                          <div key={k} className="place-trader place-new-trader" data-testid="new-trader">
+                            <span className="mono">{newTraderName(k)}</span>
+                            <span className="sub">new, unsent; placed in {zn}{sentZones[ref] ? ', already in Proposals' : ''}</span>
+                            <button type="button" className="link" disabled={busy} aria-label={`Take out ${newTraderName(k)} from ${zn}`} onClick={() => takeOutPlace(k)}>Take out</button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                  {tradingZones.length === 0 && newZones.length === 0 ? <div className="sub" data-testid="no-zones">No trader zones yet. A zone is a place on the map where traders stand, with its own position and radius.</div> : null}
+                  <button type="button" className={`chp place-add${view.kind === 'add-zone' ? ' on' : ''}`} disabled={busy} aria-pressed={view.kind === 'add-zone'} onClick={() => setView({ kind: 'add-zone' })}>+ Add zone</button>
+                  {places?.zoneProblem ? <div className="sub warntext">{places.zoneProblem}</div> : null}
                   {placement.unplaced.length ? (
                     <div className="place-zone" role="group" aria-label="Not in a zone">
                       <div className="lab">Not in a zone</div>
@@ -547,7 +677,11 @@ export function TradersScreen({ api }: { api: StudioApi }) {
                   </div>
                 </nav>
                 <section className="trd-panel" aria-label="Chosen place">
-                  {view.kind === 'zone' && zoneView ? zonePanel(zoneView) : view.kind === 'sell' ? sellPanel() : view.kind === 'positions' ? positionsView(view.trader) : traderView()}
+                  {view.kind === 'zone' && zoneView ? zonePanel(zoneView) : view.kind === 'sell' ? sellPanel() : view.kind === 'positions' ? positionsView(view.trader)
+                    : view.kind === 'add-zone' ? <AddZoneForm places={places} taken={takenBy(null)} busy={busy} onCancel={() => setView({ kind: 'trader' })} onAdd={addZone} />
+                    : view.kind === 'add-trader' && formZone ? <PlaceTraderForm key={view.zone} zone={formZone} traders={data.traders} maps={data.maps} places={places} busy={busy} unsentTraders={newTraderKeys.length}
+                      onCancel={() => setView(isNewZoneKey(view.zone) ? { kind: 'new-zone', key: view.zone } : { kind: 'zone', path: view.zone })} onAdd={placeTrader} />
+                    : view.kind === 'new-zone' && shownNewZone ? newZonePanel(shownNewZone) : traderView()}
                 </section>
               </div>
             </>
@@ -558,7 +692,8 @@ export function TradersScreen({ api }: { api: StudioApi }) {
           <div className="card tight"><div className="lab">Selling back</div><div className="what">Players get a percentage of the price when they sell to a trader. Studio uses the item's own percentage if it has one, then the zone's, then the global one. Item and zone values stay at -1 until you set them.</div></div>
           {trader ? <div className="card tight" data-testid="today"><div className="lab">This trader today</div>{todayLines(trader.today).map((l) => <div key={l} className="what">{l}</div>)}</div> : null}
           <div className="card tight"><div className="lab">Prices</div><div className="what">A price set here is fixed: Min and Max become the same number. A variant with no price of its own follows its base item; the count shows how many follow.</div></div>
-          <div className="card tight"><div className="lab">Not in this version</div><div className="what">Stock levels and price suggestions. Adding zones and placing traders comes in a later step.</div></div>
+          <div className="card tight"><div className="lab">Adding places</div><div className="what">+ Add zone makes a new zone file in the trader zones folder, in the same layout as the zone files there. + trader adds a line to traders.map. Nothing on the live server changes; you copy files across yourself.</div></div>
+          <div className="card tight"><div className="lab">Not in this version</div><div className="what">Stock levels and price suggestions. Deleting zones and placed traders, and changing a zone's buy and sell percentages.</div></div>
         </aside>}
       </div>
       {data && adding ? (

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Proposal, StudioApi, TypesData } from '../api';
 import { Shell } from '../shell/Shell';
 import { ModalDialog } from '../shell/ModalDialog';
@@ -77,7 +77,9 @@ export function EconomyScreen({ api }: { api: StudioApi }) {
 
   // T2 (DV-058): once a file's items are read, put back what was remembered for that file (names it no longer has are dropped), and open the
   // filters by themselves when any of them is on. From then on every change is remembered for that file. Search text is never remembered.
-  useEffect(() => {
+  // A layout effect, so the choice is in place before the items can be clicked: a plain effect could run after a quick "Show filters"
+  // click and fold the filters again (seen as a CI test failure on Windows, block 3).
+  useLayoutEffect(() => {
     if (!file || !data?.ok || data.path !== file || restoredFor === file) return;
     const c = loadFilters(file, { groups: [ALL, ...groups.map((g) => g.key)], tiers: ['All', ...filters.tiers.map((t) => t.key)], usages: ['All', ...filters.usages.map((u) => u.key)] });
     setGroup(c.group); setTier(c.tier); setUsage(c.usage);

@@ -8,7 +8,7 @@ export const openProposals = (all: Proposal[]) => all.filter((p) => OPEN.include
 export type Kind = 'Economy' | 'Pricing' | 'Traders';
 export function kindLabel(kind: string): Kind {
   if (kind === 'types') return 'Economy';
-  if (kind === 'zone' || kind === 'trader-position' || kind === 'trader-offer') return 'Traders';
+  if (kind === 'zone' || kind === 'trader-position' || kind === 'trader-offer' || kind === 'zone-new' || kind === 'trader-place') return 'Traders';
   return 'Pricing';
 }
 

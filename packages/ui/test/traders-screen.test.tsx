@@ -68,13 +68,10 @@ describe('the screen (mock-ups 2 and 2b)', () => {
     expect(screen.getByTestId('places-note').textContent).toBe('1 trader file is not placed in a zone. The World zone is a note, not a trading place; it carries the default buy percentage: 100%.');
     expect(within(places()).queryByText(/World Trader Zone/)).toBeNull();
   });
-  it('"+ trader" and "+ Add zone" are shown but off, and say they come in a later step (owner question 1)', async () => {
+  it('"+ trader" and "+ Add zone" are live (T5; they were shown off in block 2)', async () => {
     await open(fakeTradersApi());
-    for (const b of [screen.getByRole('button', { name: 'Add a trader to Demo Harbour (coming in a later step)' }), screen.getByRole('button', { name: 'Add zone (coming in a later step)' })]) {
-      expect((b as HTMLButtonElement).disabled).toBe(true);
-      expect(b.getAttribute('title')).toBe('Coming in a later step');
-    }
-    expect(places().textContent).toContain('Coming in a later step: adding zones and placing traders.');
+    for (const b of [screen.getByRole('button', { name: 'Add a trader to Demo Harbour' }), screen.getByRole('button', { name: '+ Add zone' })]) expect((b as HTMLButtonElement).disabled).toBe(false);
+    expect(places().textContent).not.toContain('later step');
   });
   it('with no trading zone and no traders.map, says so, lists every trader file under "Not in a zone", and nothing can be sent', async () => {
     await open(fakeTradersApi({}, { empty: true }));
