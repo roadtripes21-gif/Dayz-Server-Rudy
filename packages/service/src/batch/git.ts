@@ -107,7 +107,7 @@ export async function assertCaseMatches(repoRoot: string, paths: string[], manag
   for (const t of tracked) byLower.set(t.toLowerCase(), t);
   const wrong = paths.flatMap((p) => { const t = byLower.get(p.toLowerCase()); return t !== undefined && t !== p ? [[p, t] as const] : []; });
   if (wrong.length) {
-    throw new BatchError('bad-path', `${wrong.map(([p, t]) => `Git records ${p} as ${t}`).join('; ')}: only capital letters differ, which Windows treats as the same file. Rename the file back to the name Git has (or commit the rename yourself), then try again. Nothing was changed.`);
+    throw new BatchError('bad-path', `${wrong.map(([p, t]) => `Git records ${p} as ${t}`).join('; ')}: only capital letters differ, which Windows treats as the same file. Rename the file back to the name Git has, then try again. Nothing was changed.`);
   }
 }
 

@@ -29,6 +29,8 @@ describe('D1: the folder name the owner types', () => {
     const p = 'C:\\Users\\Ed\\DayZ-Server-Rudy';
     expect(checkFolderName('D:\\DayZ-Studio-Data', p, 'win32')).toBe('D:\\DayZ-Studio-Data');
     expect(checkFolderName('  d:/DayZ-Studio-Data ', p, 'win32')).toBe('d:\\DayZ-Studio-Data');
+    // Windows Explorer's "Copy as path" puts quotes round the path (Windows pre-mortem, block 4)
+    expect(checkFolderName('"D:\\DayZ-Studio-Data"', p, 'win32')).toBe('D:\\DayZ-Studio-Data');
     for (const [typed, why] of [
       ['', /Type the folder/], ['DayZ-Studio-Data', /not a full folder path/], ['\\\\server\\share\\x', /drive of this PC/],
       ['c:\\users\\ed\\dayz-server-rudy\\data', /inside the Studio program folder/], ['C:\\Users', /program folder is inside that folder/],
@@ -191,6 +193,20 @@ describe('D1: the first-start service', () => {
     expect(ready).toBe(data);
     expect((await call('POST', '/api/setup/finish', {})).status).toBe(409);
     expect((await call('POST', '/api/setup/folder', { path: data })).body.error.code).toBe('already-set-up');
+  });
+  it('choosing a data folder that already has its starting point (program reinstalled, setting lost) opens Studio straight away', async () => {
+    const { project, data } = places();
+    await makeDataFolder(project, data, process.platform);
+    put(data, 'server-copy/mpmissions/m/db/types.xml', TYPES);
+    expect((await saveStartingPoint(data)).saved).toBe(true);
+    rmSync(join(project, SETTINGS_FILE)); // the setting is lost; the data folder is still there
+    let ready: string | null = null;
+    const { call } = await boot(project, (d) => { ready = d; });
+    expect((await call('GET', '/api/setup')).body).toMatchObject({ state: 'needs-folder' });
+    expect((await call('POST', '/api/setup/folder', { path: data })).body).toEqual({ state: 'ready', dataFolder: data });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(ready).toBe(data);
+    expect(readSettings(project)).toBe(data);
   });
   it('answers nothing else (503), only this computer, never another website', async () => {
     const { project } = places();

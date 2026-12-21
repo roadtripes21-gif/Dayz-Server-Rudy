@@ -59,6 +59,6 @@ describe('W1 (b): a very large batch', () => {
 describe('W1 (c): snapshot files keep LF on every PC', () => {
   it('.gitattributes says *.snap text eol=lf', () => {
     const attrs = readFileSync(join(fileURLToPath(new URL('../../../', import.meta.url)), '.gitattributes'), 'utf8');
-    expect(attrs).toMatch(/^\*\.snap text eol=lf$/m);
+    expect(attrs).toMatch(/^\*\.snap text eol=lf\r?$/m);
   });
 });

@@ -2,7 +2,7 @@
 // the owner's choosing, D:\DayZ-Studio-Data by default, outside the project folder. The first start shows a one-time page: Studio makes the folder, starts its
 // history with a "-text" rule (Git never changes line endings), and the owner copies the server files in BY HAND. "I've copied them" makes Studio look at what is
 // there, list it, and save it as the starting point (the first commit). Studio never reads or writes the live server (D-026): it only ever looks inside this folder.
-import { existsSync, readFileSync, readdirSync, lstatSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, lstatSync, realpathSync } from 'node:fs';
 import { mkdir, open, rename, rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { isAbsolute, join, relative, resolve, win32 } from 'node:path';
@@ -43,7 +43,14 @@ async function writeSettings(projectRoot: string, dataFolder: string): Promise<v
   await rm(tmp, { force: true }); // only Studio's own temp name next to its own settings file
   const fh = await open(tmp, 'wx');
   try { await fh.writeFile(`${JSON.stringify({ dataFolder }, null, 2)}\n`); } finally { await fh.close(); }
-  await rename(tmp, full);
+  // Windows: a virus scanner may hold the new file for a moment; try the rename a few times before giving up
+  for (let i = 0; ; i++) {
+    try { await rename(tmp, full); return; } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code;
+      if (i >= 5 || !['EPERM', 'EBUSY', 'EACCES'].includes(code ?? '')) throw new Error(`Studio could not save its setting ${SETTINGS_FILE} in the program folder (${code ?? 'no reason given'}). Close anything that has it open and try again.`);
+      await new Promise((r) => setTimeout(r, 100 * (i + 1)));
+    }
+  }
 }
 
 const lower = (p: string, win: boolean) => (win ? p.toLowerCase() : p);
@@ -58,15 +65,21 @@ async function hasCommit(folder: string): Promise<boolean> {
 /** The folder is the top of its own Git repository (not a folder inside another one). */
 async function isOwnRepo(folder: string): Promise<boolean> {
   if (!existsSync(join(folder, '.git'))) return false;
-  const top = (await git(folder, ['rev-parse', '--show-toplevel'], { allowFail: true })).stdout.toString('utf8').trim();
-  return !!top && resolve(top).toLowerCase() === resolve(folder).toLowerCase();
+  const r = await git(folder, ['rev-parse', '--show-toplevel'], { allowFail: true });
+  // Git for Windows refuses a repository on a drive it thinks belongs to someone else (often a USB drive formatted exFAT or FAT32)
+  if (/dubious ownership/i.test(r.stderr)) throw new Error(`Git will not work in ${folder} because Windows does not record you as its owner (this happens on USB drives formatted exFAT or FAT32). Choose a folder on an NTFS drive, such as D:\\DayZ-Studio-Data.`);
+  const top = r.stdout.toString('utf8').trim();
+  // compare real full names: a short 8.3 name, a subst drive or a junction must not make the same folder look like another one
+  const real = (p: string) => { try { return realpathSync.native(p); } catch { return resolve(p); } };
+  return !!top && real(top).toLowerCase() === real(folder).toLowerCase();
 }
 
 /** Checks a folder the owner typed. Returns its full path, or throws an Error whose message is a plain sentence. */
 export function checkFolderName(typed: unknown, projectRoot: string, platform: NodeJS.Platform = process.platform): string {
   const win = platform === 'win32';
   if (typeof typed !== 'string' || !typed.trim()) throw new Error('Type the folder Studio should use, for example D:\\DayZ-Studio-Data.');
-  const t = typed.trim();
+  // Windows Explorer's "Copy as path" puts the path in double quotes
+  const t = typed.trim().replace(/^"(.*)"$/s, '$1').trim();
   if (!(win ? win32.isAbsolute(t) : isAbsolute(t))) throw new Error(`"${t}" is not a full folder path. Start it with a drive letter, for example D:\\DayZ-Studio-Data.`);
   if (win && !/^[A-Za-z]:\\/.test(t.replace(/\//g, '\\'))) throw new Error('Use a folder on a drive of this PC, such as D:\\DayZ-Studio-Data (not a network path).');
   const full = win ? win32.resolve(t) : resolve(t);
@@ -84,7 +97,9 @@ export async function folderState(projectRoot: string, env: Record<string, strin
   const chosen = env.STUDIO_DATA_FOLDER || readSettings(projectRoot);
   if (!chosen) return { state: 'needs-folder', suggested: suggestedFolder() };
   if (!existsSync(chosen)) return { state: 'needs-folder', suggested: chosen, problem: `The data folder ${chosen} is not there any more (was the drive unplugged, or the folder moved?). Choose it again, or make a new one.` };
-  if (!(await isOwnRepo(chosen))) return { state: 'needs-folder', suggested: chosen, problem: `${chosen} has no Studio history in it. Choose the folder again so Studio can set it up.` };
+  let own: boolean;
+  try { own = await isOwnRepo(chosen); } catch (e) { return { state: 'needs-folder', suggested: chosen, problem: (e as Error).message }; }
+  if (!own) return { state: 'needs-folder', suggested: chosen, problem: `${chosen} has no Studio history in it. Choose the folder again so Studio can set it up.` };
   return (await hasCommit(chosen)) ? { state: 'ready', dataFolder: chosen } : { state: 'needs-files', dataFolder: chosen };
 }
 
@@ -104,8 +119,15 @@ export async function makeDataFolder(projectRoot: string, typed: unknown, platfo
       if (attrs !== null && !/^\*\s+-text\s*$/m.test(attrs)) throw new Error(`${full} has a .gitattributes file without the "* -text" rule, so Git could change line endings in your server files. Choose an empty or new folder.`);
     }
   }
-  await mkdir(join(full, 'server-copy', 'mpmissions'), { recursive: true });
-  await mkdir(join(full, 'server-copy', 'mods'), { recursive: true });
+  try {
+    await mkdir(join(full, 'server-copy', 'mpmissions'), { recursive: true });
+    await mkdir(join(full, 'server-copy', 'mods'), { recursive: true });
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT') throw new Error(`Studio could not make ${full}: the drive ${platform === 'win32' ? full.slice(0, 2) : ''} is not there. Check the drive letter.`);
+    if (code === 'EPERM' || code === 'EACCES') throw new Error(`Windows did not let Studio make ${full}. Choose a folder you can write to, such as D:\\DayZ-Studio-Data.`);
+    throw new Error(`Studio could not make ${full} (${code ?? 'no reason given'}).`);
+  }
   if (!existsSync(join(full, '.git'))) {
     const r = await git(full, ['init', '-q'], { allowFail: true });
     if (r.code !== 0) throw new Error(`Git could not start the history in ${full}: ${r.stderr.trim() || 'no reason given'}. Is Git for Windows installed?`);

@@ -53,15 +53,20 @@ export async function startSetupService(opts: SetupOptions): Promise<RunningSetu
           if (at === 'POST /api/setup/folder') {
             const now = await state();
             if (now.state === 'ready') return fail(res, 409, 'already-set-up', 'Studio already has its data folder. Nothing was changed.');
-            try { return send(res, 200, await makeDataFolder(opts.projectRoot, body.path, opts.platform)); }
+            let st: FolderState;
+            try { st = await makeDataFolder(opts.projectRoot, body.path, opts.platform); }
             catch (e) { return fail(res, 422, 'bad-folder', (e as Error).message); }
+            // an existing Studio data folder that already has its starting point (Studio reinstalled, or its setting lost): open Studio straight away
+            if (st.state === 'ready') { const folder = st.dataFolder; res.once('finish', () => opts.onReady?.(folder)); }
+            return send(res, 200, st);
           }
           const now = await state();
           if (now.state !== 'needs-files') return fail(res, 409, now.state === 'ready' ? 'already-set-up' : 'no-folder', now.state === 'ready' ? 'Studio already has its starting point. Nothing was changed.' : 'Make the data folder first.');
           let r;
           try { r = await saveStartingPoint(now.dataFolder); } catch (e) { return fail(res, 422, 'not-saved', (e as Error).message); }
+          // the main service takes over only once this answer has fully gone, so the page always sees "saved"
+          if (r.saved) res.once('finish', () => opts.onReady?.(now.dataFolder));
           send(res, 200, { ...r, dataFolder: now.dataFolder });
-          if (r.saved) setImmediate(() => opts.onReady?.(now.dataFolder));
           return;
         } finally { busy = false; }
       }
