@@ -25,3 +25,7 @@ Stock, zone buy or sell percentages, deleting trader files, Economy percentages,
 
 ## Review (D-035)
 Steps 1 and 3 write server files and the data folder: the deepest Claude tier. A fresh Claude block reviewer at block end, findings fixed and re-checked. Push, CI green, merge nothing without the owner's typed yes.
+
+## Later confirmation
+
+- 21 Dec 2026, 16:45 UK, Ed (project chat, passed to this thread by the coordinator with his message attached), on the corrected description of the engine question (adding on its own an item a trader already offers through one of its categories is blocked): "Yeah that's fine".

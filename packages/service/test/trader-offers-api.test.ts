@@ -35,7 +35,9 @@ const trader = (cats: string[], items: [string, number][], eol = '\n') =>
 const T = `${BUNDLE}/traders`;
 const M = `${BUNDLE}/Market`;
 const synthetic = (extra: Record<string, string> = {}): Record<string, string> => ({
-  [`${M}/Fishing.json`]: market('Fishing', [['carp', 100, 100], ['worm', 5, 9]]),
+  // block 4 T7: worm is in its own Bait file (not a category of the Fishing trader), so tests can add it; mackerel is in Fishing and is refused
+  [`${M}/Fishing.json`]: market('Fishing', [['carp', 100, 100], ['mackerel', 50, 50]]),
+  [`${M}/Bait.json`]: market('Bait', [['worm', 5, 9]]),
   [`${M}/Cars.json`]: market('Cars', [['offroad_02', 9000, 9000]]),
   [`${M}/Medical.json`]: market('Medical', [['bandage', 10, 10]]),
   [`${T}/Fishing.json`]: trader(['Fishing', 'Cars:3'], [['carp', 1]]),
@@ -114,10 +116,10 @@ describe('the loop on synthetic trader files', () => {
   it('works the same on a CRLF copy: every inserted line ends in CRLF and rollback restores the bytes', async () => {
     const crlf = trader(['Fishing', 'Cars:3'], [['carp', 1]], '\r\n');
     const rig = await boot(synthetic({ [`${T}/Fishing.json`]: crlf }));
-    const made = await rig.post('/api/proposals', offer('Fishing', [{ op: 'add-item', name: 'bandage', mode: 2 }, { op: 'add-category', name: 'Medical' }]));
+    const made = await rig.post('/api/proposals', offer('Fishing', [{ op: 'add-item', name: 'worm', mode: 2 }, { op: 'add-category', name: 'Medical' }]));
     expect((await approveAndApply(rig, [made.body.id])).status).toBe(201);
     const out = new TextDecoder().decode(rig.repo.read(`${T}/Fishing.json`));
-    expect(out).toBe(trader(['Fishing', 'Cars:3', 'Medical'], [['carp', 1], ['bandage', 2]], '\r\n'));
+    expect(out).toBe(trader(['Fishing', 'Cars:3', 'Medical'], [['carp', 1], ['worm', 2]], '\r\n'));
     expect(out.split('\n').length).toBe(out.split('\r\n').length);
     await rollBack(rig.post, 'studio/B-0001-before');
     expect(new TextDecoder().decode(rig.repo.read(`${T}/Fishing.json`))).toBe(crlf);
@@ -249,12 +251,24 @@ describe('conflicts, stale previews, refusals', () => {
     expect((await rig.post('/api/proposals', { kind: 'trader-offer', file: `${T}/Missing.json`, changes: [{ op: 'remove-item', name: 'carp' }] })).status).toBe(404);
   });
 
+  it('block 4 T7: adding on its own an item a category of the trader already offers is refused (no proposal), and the check says so', async () => {
+    const rig = await boot(synthetic());
+    const r = await rig.post('/api/proposals', offer('Fishing', [{ op: 'add-item', name: 'mackerel', mode: 1 }]));
+    expect(r.status).toBe(422);
+    expect(JSON.stringify(r.body)).toMatch(/already offers mackerel through its category Fishing, so it is not added again/);
+    const c = await rig.post('/api/traders/offers/check', { file: `${T}/Fishing.json`, changes: [{ op: 'add-item', name: 'mackerel', mode: 1 }] });
+    expect(c.body.ok).toBe(false);
+    expect(c.body.issues).toEqual([expect.objectContaining({ change: 0, level: 'error' })]);
+    expect((await rig.get('/api/proposals')).body.proposals).toEqual([]);
+    expect(rig.repo.git('status', '--porcelain').trim()).toBe('');
+  });
+
   it('the live check says what each change would do without making a proposal', async () => {
     const rig = await boot(synthetic());
     const r = await rig.post('/api/traders/offers/check', { file: `${T}/Fishing.json`, changes: [{ op: 'add-item', name: 'worm', mode: 1 }, { op: 'add-item', name: 'nope', mode: 1 }] });
     expect(r.status).toBe(200);
     expect(r.body.ok).toBe(false);
-    expect(r.body.issues.map((i: any) => [i.change, i.level])).toEqual([[1, 'error'], [0, 'warning'], [0, 'warning']]); // worm: prices differ, and Fishing already sells it
+    expect(r.body.issues.map((i: any) => [i.change, i.level])).toEqual([[1, 'error'], [0, 'warning']]); // worm: its prices differ
     expect((await rig.get('/api/proposals')).body.proposals).toEqual([]);
     expect(rig.repo.git('status', '--porcelain').trim()).toBe('');
   });
