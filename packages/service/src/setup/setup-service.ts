@@ -7,6 +7,7 @@ import { createServer, type IncomingMessage, type ServerResponse, type Server } 
 import type { AddressInfo } from 'node:net';
 import { serveStatic } from '../api/static';
 import { folderState, makeDataFolder, saveStartingPoint, type FolderState } from './data-folder';
+import { plainError } from './look';
 
 export interface SetupOptions { projectRoot: string; staticDir?: string; port?: number; host?: string; env?: Record<string, string | undefined>; platform?: NodeJS.Platform;
   /** Called once the starting point is saved, after the answer has gone: the launcher then swaps this service for the main one on the same port. */
@@ -73,7 +74,7 @@ export async function startSetupService(opts: SetupOptions): Promise<RunningSetu
             }
             let st: FolderState;
             try { st = await makeDataFolder(opts.projectRoot, body.path, opts.platform); }
-            catch (e) { return fail(res, 422, 'bad-folder', (e as Error).message); }
+            catch (e) { return fail(res, 422, 'bad-folder', plainError(e)); }
             // an existing Studio data folder that already has its starting point (Studio reinstalled, or its setting lost): open Studio straight away
             if (st.state === 'ready') handOver(res, st.dataFolder);
             return send(res, 200, st);
@@ -82,7 +83,7 @@ export async function startSetupService(opts: SetupOptions): Promise<RunningSetu
           if (now.state === 'ready') handOver(res, now.dataFolder);
           if (now.state !== 'needs-files') return fail(res, 409, now.state === 'ready' ? 'already-set-up' : 'no-folder', now.state === 'ready' ? 'Studio already has its starting point. Nothing was changed.' : (now.state === 'needs-folder' && now.problem) || 'Make the data folder first.');
           let r;
-          try { r = await saveStartingPoint(now.dataFolder); } catch (e) { return fail(res, 422, 'not-saved', (e as Error).message); }
+          try { r = await saveStartingPoint(now.dataFolder); } catch (e) { return fail(res, 422, 'not-saved', plainError(e)); }
           // the main service takes over only once this answer has fully gone, so the page always sees "saved"
           if (r.saved) handOver(res, now.dataFolder);
           send(res, 200, { ...r, dataFolder: now.dataFolder });

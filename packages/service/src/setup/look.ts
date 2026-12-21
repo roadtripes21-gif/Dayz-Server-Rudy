@@ -8,6 +8,12 @@ import { inflateSync } from 'node:zlib';
 export const couldNotRead = (what: string, e: unknown) =>
   new Error(`Studio could not read ${what} (${(e as NodeJS.ErrnoException).code ?? 'no reason given'}). Nothing was changed. Close anything that has it open, then try again.`);
 
+/** A system error (a file another program holds, say) as a plain sentence; Studio's own messages pass through. */
+export function plainError(e: unknown): string {
+  const { code, path, message } = e as NodeJS.ErrnoException;
+  return code && /^E[A-Z]+$/.test(code) && path ? `Windows would not let Studio use ${path} (${code}). Close anything that has it open, then try again.` : message;
+}
+
 /** What is at `path`, or null only when the system says there is nothing there. `follow` looks through a link. */
 export function lookAt(path: string, follow = false): Stats | null {
   try { return follow ? statSync(path) : lstatSync(path); } catch (e) {
@@ -61,7 +67,11 @@ export function findDamage(dot: string): string | null {
       if (!/^[0-9a-f]+$/.test(rest) || rest.length !== 38) continue; // Git's temporary files
       const stored = readWhole(join(dot, 'objects', two, rest));
       let raw: Buffer;
-      try { raw = inflateSync(stored); } catch { return `the stored object ${two}${rest} is damaged`; }
+      try { raw = inflateSync(stored); } catch (e) {
+        // only the data itself being wrong is damage; running out of memory, say, is "could not tell"
+        if (!(e as NodeJS.ErrnoException).code?.startsWith('Z_')) throw e;
+        return `the stored object ${two}${rest} is damaged`;
+      }
       if (createHash('sha1').update(raw).digest('hex') !== two + rest) return `the stored object ${two}${rest} is damaged`;
       loose.set(two + rest, raw);
     }

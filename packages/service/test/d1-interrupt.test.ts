@@ -14,7 +14,7 @@ let deny: ((path: string) => boolean) | null = null;
 vi.mock('node:fs', async (orig) => {
   const real = await orig<typeof import('node:fs')>();
   return { ...real, default: real, readFileSync: ((p: any, ...a: any[]) => {
-    if (deny?.(String(p).replace(/\\/g, '/'))) throw Object.assign(new Error('busy'), { code: 'EACCES' });
+    if (deny?.(String(p).replace(/\\/g, '/'))) throw Object.assign(new Error('EACCES: busy'), { code: 'EACCES', path: String(p) });
     return (real.readFileSync as any)(p, ...a);
   }) as typeof real.readFileSync };
 });
@@ -235,6 +235,31 @@ describe('D1: damage a power cut can leave (fresh re-check R-1 to R-6)', () => {
     expect((await saveStartingPoint(data)).saved).toBe(true);
     await soundAndSaved(project, data);
     expect(readdirSync(data)).toContain('.git-unfinished-1');
+  });
+  for (const kind of ['commit', 'tree'] as const) {
+    it(`a ${kind} that vanishes before the read-back does not leave a loop: the next press, after an edit, saves`, async () => {
+      const { project, data } = await made();
+      let once = true;
+      fault = (a) => {
+        if (once && a.includes('fsck')) { once = false; rmSync(objectFile(data, gitOut(data, 'rev-parse', kind === 'commit' ? 'HEAD' : 'HEAD^{tree}').trim()), { force: true }); }
+        return null;
+      };
+      await expect(saveStartingPoint(data)).rejects.toThrow(/delete the \.git folder/);
+      fault = null;
+      await new Promise((r) => setTimeout(r, 1100)); // a later second, so the next commit is a different one
+      put(data, TYPES_AT, '<types></types>\r\n');
+      expect((await saveStartingPoint(data)).saved).toBe(true);
+      await soundAndSaved(project, data);
+    });
+  }
+  it('a file held by another program is reported as a plain sentence', async () => {
+    const { project, data } = await made();
+    const call = await service(project);
+    deny = (p) => p.endsWith('/db/types.xml');
+    const r = await call('/finish', {});
+    deny = null;
+    expect(r.status).toBe(422);
+    expect(r.body.error.message).toMatch(/would not let Studio use|could not read/);
   });
   for (const what of ['HEAD^{tree}', 'HEAD', 'branch file'] as const) {
     it(`R-2: an unfinished save whose ${what} is empty can still be finished with the same buttons`, async () => {

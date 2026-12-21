@@ -10,10 +10,10 @@ import { git as rawGit, NO_HOOKS, cleanGitEnv } from '../batch/git';
 
 import { chunks, lit } from '../batch/fixstate';
 import { gitBlobOid } from '../batch/verify';
-import { couldNotRead, findDamage, lookAt, readWhole } from './look';
+import { couldNotRead, findDamage, lookAt, plainError, readWhole } from './look';
 
 /** Git forces what it writes to the disk before going on, so a power cut does not leave half-written files in the history (re-check R-1, R-2). */
-const DURABLE = ['-c', 'core.fsync=all', '-c', 'core.fsyncMethod=fsync'];
+const DURABLE = ['-c', 'core.fsync=all', '-c', 'core.fsyncMethod=fsync', '-c', 'core.logAllRefUpdates=false']; // no reflog: a taken-back first commit leaves nothing pointing at it
 
 /** Every Git call of the first start: no hooks, no fsmonitor, and none of the PC's own GIT_ variables (re-checks R-26, R-33, R-35). `index` names a private index. */
 const git = (folder: string, args: string[], opts: { allowFail?: boolean; index?: string } = {}) =>
@@ -196,7 +196,7 @@ function checkFolderItself(full: string): void {
 /** Where things stand for this project folder. `env` may name the data folder (STUDIO_DATA_FOLDER), which wins over the saved setting. */
 export async function folderState(projectRoot: string, env: Record<string, string | undefined> = process.env): Promise<FolderState> {
   let saved: string | null;
-  try { saved = env.STUDIO_DATA_FOLDER || readSettings(projectRoot); } catch (e) { return { state: 'needs-folder', suggested: suggestedFolder(), problem: (e as Error).message }; }
+  try { saved = env.STUDIO_DATA_FOLDER || readSettings(projectRoot); } catch (e) { return { state: 'needs-folder', suggested: suggestedFolder(), problem: plainError(e) }; }
   if (!saved) return { state: 'needs-folder', suggested: suggestedFolder() };
   const chosen = saved;
   const no = (problem: string): FolderState => ({ state: 'needs-folder', suggested: chosen, problem });
@@ -218,7 +218,7 @@ export async function folderState(projectRoot: string, env: Record<string, strin
       return has && !(await isStudioFirstCommit(chosen)) ? no(notOurs(chosen)) : { state: 'needs-files', dataFolder: chosen };
     }
     return has ? { state: 'ready', dataFolder: chosen } : no(`The history in ${chosen} is missing, although its starting point was saved before. Restore the folder from a copy, or choose an empty or new folder.`);
-  } catch (e) { return no((e as Error).message); }
+  } catch (e) { return no(plainError(e)); }
 }
 const cannotBeRead = (folder: string) => `The history in ${folder} cannot be read, although its starting point was saved before. Restore the folder from a copy, or choose an empty or new folder.`;
 
@@ -256,7 +256,7 @@ export async function makeDataFolder(projectRoot: string, typed: unknown, platfo
 }
 /** Git reads every stored file back and checks it against its name. "No" means do not call it saved; it is never by itself a reason to move anything. */
 async function readBack(folder: string): Promise<{ sound: boolean; said: string }> {
-  const r = await git(folder, ['fsck', '--full', '--no-dangling', '--no-progress'], { allowFail: true });
+  const r = await git(folder, ['fsck', '--full', '--no-reflogs', '--no-dangling', '--no-progress'], { allowFail: true });
   return { sound: r.code === 0, said: r.stderr.trim().split('\n')[0] ?? '' };
 }
 /**
@@ -425,7 +425,7 @@ export async function saveStartingPoint(dataFolder: string): Promise<{ found: Fo
     if (committedWrong.length) { await takeBack(); throw refuse(committedWrong); }
     // Git keeps a stored file it already has without looking inside it: read the whole history back before calling it saved (re-check R-1)
     const back = await readBack(dataFolder);
-    if (!back.sound) { await takeBack(); throw new Error(`The starting point was NOT saved: Git could not read back what it stored${back.said ? ` (${back.said})` : ''}. Your copied files are unchanged. Press I've copied them again.`); }
+    if (!back.sound) { await takeBack(); throw new Error(`The starting point was NOT saved: Git could not read back what it stored${back.said ? ` (${back.said})` : ''}. Your copied files are unchanged. Press I've copied them again. If it keeps happening, delete the .git folder inside ${dataFolder} (your files are not in it), then press I've copied them once more.`); }
     await git(dataFolder, ['read-tree', 'HEAD']); // the folder's own index now matches the starting point
     const commit = await oneLine('rev-parse', 'HEAD');
     await writeMarker(dataFolder, 'verified'); // last of all: only now may the folder be opened

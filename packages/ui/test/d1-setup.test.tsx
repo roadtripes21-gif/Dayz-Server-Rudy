@@ -62,6 +62,17 @@ describe('D1: the first-start page', () => {
     expect(setup.calls).toEqual(['make E:\\Stuff']);
     expect(screen.queryByTestId('setup-made')).toBeNull();
   });
+  it('when I\'ve copied them finds the folder must be made again, the page offers the buttons for it', async () => {
+    let broken = false;
+    const setup = fakeSetup({ state: 'needs-files', dataFolder: 'D:\\DayZ-Studio-Data' }, { finish: async () => { broken = true; throw new Error('Setting up did not finish. Choose the folder again.'); } });
+    setup.getSetup = async () => (broken ? { state: 'needs-folder', suggested: 'D:\\DayZ-Studio-Data', problem: 'Setting up did not finish. Choose the folder again.' } : { state: 'needs-files', dataFolder: 'D:\\DayZ-Studio-Data' });
+    render(<Root api={fakeApi()} setup={setup} />);
+    await screen.findByTestId('setup-made');
+    fireEvent.click(screen.getByRole('button', { name: "I've copied them" }));
+    await screen.findByRole('button', { name: 'Use another folder' });
+    expect((screen.getByRole('button', { name: 'Make the folder' }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.getByRole('note').textContent).toMatch(/did not finish/);
+  });
   it('nothing usable copied yet: says why, saves nothing, and I\'ve copied them can be pressed again', async () => {
     const setup = fakeSetup({ state: 'needs-files', dataFolder: 'D:\\DayZ-Studio-Data' }, { finish: async () => ({ found: found({ missions: [], mods: [], files: 0, skipped: 0, problems: ['Nothing has been copied into server-copy yet.'] }), saved: false, commit: null, dataFolder: 'D:\\DayZ-Studio-Data' }) });
     render(<Root api={fakeApi()} setup={setup} />);

@@ -41,7 +41,14 @@ export function SetupScreen({ setup, api, onReady }: { setup: SetupApi; api: Stu
     if (busy) return;
     setBusy(true); setError(null);
     try { const r = await setup.finish(); setFound(r.found); if (r.saved) setSaved(true); }
-    catch (e) { setError(errText(e)); }
+    catch (e) {
+      setError(errText(e));
+      // the folder may need making again: look once more, so the page shows the buttons that the message asks for
+      try {
+        const st = await setup.getSetup();
+        if (st.state === 'needs-folder') { setState(st); setPath(st.suggested); if (st.problem) setError(null); }
+      } catch { /* the message above stays */ }
+    }
     finally { setBusy(false); }
   }
 
