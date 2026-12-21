@@ -5,7 +5,7 @@
 import { existsSync, readFileSync, readdirSync, lstatSync, realpathSync } from 'node:fs';
 import { mkdir, open, rename, rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { isAbsolute, join, relative, resolve, win32 } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, win32 } from 'node:path';
 import { git } from '../batch/git';
 
 /** The file in the project folder that remembers the chosen data folder (machine-specific; git-ignored). */
@@ -87,7 +87,7 @@ export function checkFolderName(typed: unknown, projectRoot: string, platform: N
   if (win) {
     // block 4 review R-13: a whole drive, and names Windows keeps for itself or cannot make, are refused here with a plain sentence
     if (/^[A-Za-z]:\\?$/.test(full)) throw new Error('Choose a folder on the drive, not the whole drive, such as D:\\DayZ-Studio-Data.');
-    const bad = full.slice(3).split('\\').find((seg) => seg.includes(':') || /[. ]$/.test(seg) || /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i.test(seg));
+    const bad = full.slice(3).split('\\').find((seg) => seg.includes(':') || /[. ]$/.test(seg) || /^(con|prn|aux|nul|conin\$|conout\$|com[1-9¹²³]|lpt[1-9¹²³])\s*(\..*)?$/i.test(seg) || /[\x00-\x1f]/.test(seg));
     if (bad !== undefined) throw new Error(`Windows cannot use "${bad}" as a folder name. Choose another name, such as DayZ-Studio-Data.`);
   }
   // Studio never works in the game's own folders (D-026): no folder inside Steam's library is accepted
@@ -95,6 +95,18 @@ export function checkFolderName(typed: unknown, projectRoot: string, platform: N
   const root = win ? win32.resolve(projectRoot) : resolve(projectRoot);
   if (within(root, full, win)) throw new Error('That folder is inside the Studio program folder. Choose a folder outside it, such as D:\\DayZ-Studio-Data.');
   if (within(full, root, win)) throw new Error('The Studio program folder is inside that folder. Choose a folder of its own, such as D:\\DayZ-Studio-Data.');
+  // block 4 re-check R-17: a folder on the way may be a link (junction) to somewhere else, such as Steam's folders: check where it really leads too
+  if (platform === process.platform) {
+    let at = full; const rest: string[] = [];
+    while (!existsSync(at)) { const up = (win ? win32.dirname : dirname)(at); if (up === at) break; rest.unshift((win ? win32.basename : basename)(at)); at = up; }
+    let real = at; try { real = realpathSync.native(at); } catch { /* not readable: the checks above stand */ }
+    const realFull = (win ? win32.join : join)(real, ...rest);
+    if (realFull.toLowerCase() !== full.toLowerCase()) {
+      if (realFull.split(/[\\/]/).some((s) => s.toLowerCase() === 'steamapps')) throw new Error('That folder leads (through a link) into Steam\'s game folders. Choose a folder of your own: Studio never works in the live server\'s folders.');
+      let realRoot = root; try { realRoot = realpathSync.native(root); } catch { /* keep the typed one */ }
+      if (within(realRoot, realFull, win) || within(realFull, realRoot, win)) throw new Error('That folder leads (through a link) into or around the Studio program folder. Choose a folder of its own, such as D:\\DayZ-Studio-Data.');
+    }
+  }
   return full;
 }
 
@@ -116,7 +128,9 @@ export async function folderState(projectRoot: string, env: Record<string, strin
 export async function makeDataFolder(projectRoot: string, typed: unknown, platform: NodeJS.Platform = process.platform): Promise<FolderState> {
   const full = checkFolderName(typed, projectRoot, platform);
   if (existsSync(full)) {
-    if (!lstatSync(full).isDirectory()) throw new Error(`${full} is a file, not a folder. Choose another name.`);
+    const st = lstatSync(full);
+    if (st.isSymbolicLink()) throw new Error(`${full} is a link (shortcut or junction) to another folder. Choose a normal folder, such as D:\\DayZ-Studio-Data.`);
+    if (!st.isDirectory()) throw new Error(`${full} is a file, not a folder. Choose another name.`);
     const own = await isOwnRepo(full);
     if (own && (await hasCommit(full)) && !existsSync(join(full, 'server-copy'))) throw new Error(`${full} already holds another Git history, not a Studio data folder. Choose an empty or new folder.`);
     if (!own && readdirSync(full).length) throw new Error(`${full} already has files in it. Choose an empty or new folder, so Studio's history holds only your server files.`);

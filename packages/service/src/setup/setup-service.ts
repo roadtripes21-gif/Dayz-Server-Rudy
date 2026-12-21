@@ -17,6 +17,13 @@ const MAX_BODY = 64 * 1024;
 export async function startSetupService(opts: SetupOptions): Promise<RunningSetup> {
   let port = 0;
   let busy = false; // one setup step at a time
+  // the main service takes over once, after the answer has gone or the page has gone away (block 4 re-check R-15: a refreshed tab must not leave Studio stuck)
+  let handed = false;
+  const handOver = (res: ServerResponse, dataFolder: string) => {
+    const go = () => { if (handed) return; handed = true; opts.onReady?.(dataFolder); };
+    // the page may already have gone (its 'close' came while Studio was still saving): then hand over straight away
+    if (res.closed || res.destroyed || res.socket?.destroyed) setImmediate(go); else res.once('close', go);
+  };
   const send = (res: ServerResponse, status: number, body: unknown) => {
     const data = JSON.stringify(body);
     res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'content-length': Buffer.byteLength(data) });
@@ -43,7 +50,12 @@ export async function startSetupService(opts: SetupOptions): Promise<RunningSetu
         catch { return fail(res, 400, 'bad-json', 'The request must be one JSON object.'); }
       }
       const at = `${req.method} ${url.pathname}`;
-      if (at === 'GET /api/setup') return send(res, 200, await state());
+      if (at === 'GET /api/setup') {
+        const st = await state();
+        // already set up (an earlier answer never reached the page): hand over now, so a reload opens Studio
+        if (st.state === 'ready') handOver(res, st.dataFolder);
+        return send(res, 200, st);
+      }
       if (at === 'GET /api/health') return send(res, 200, { ok: true, setup: true });
       if (at === 'GET /api/ai-spend') return send(res, 200, { spent: 0, cap: 20, currency: 'GBP' });
       if (at === 'POST /api/setup/folder' || at === 'POST /api/setup/finish') {
@@ -52,20 +64,21 @@ export async function startSetupService(opts: SetupOptions): Promise<RunningSetu
         try {
           if (at === 'POST /api/setup/folder') {
             const now = await state();
-            if (now.state === 'ready') return fail(res, 409, 'already-set-up', 'Studio already has its data folder. Nothing was changed.');
+            if (now.state === 'ready') { handOver(res, now.dataFolder); return fail(res, 409, 'already-set-up', 'Studio already has its data folder. Nothing was changed.'); }
             let st: FolderState;
             try { st = await makeDataFolder(opts.projectRoot, body.path, opts.platform); }
             catch (e) { return fail(res, 422, 'bad-folder', (e as Error).message); }
             // an existing Studio data folder that already has its starting point (Studio reinstalled, or its setting lost): open Studio straight away
-            if (st.state === 'ready') { const folder = st.dataFolder; res.once('finish', () => opts.onReady?.(folder)); }
+            if (st.state === 'ready') handOver(res, st.dataFolder);
             return send(res, 200, st);
           }
           const now = await state();
+          if (now.state === 'ready') handOver(res, now.dataFolder);
           if (now.state !== 'needs-files') return fail(res, 409, now.state === 'ready' ? 'already-set-up' : 'no-folder', now.state === 'ready' ? 'Studio already has its starting point. Nothing was changed.' : 'Make the data folder first.');
           let r;
           try { r = await saveStartingPoint(now.dataFolder); } catch (e) { return fail(res, 422, 'not-saved', (e as Error).message); }
           // the main service takes over only once this answer has fully gone, so the page always sees "saved"
-          if (r.saved) res.once('finish', () => opts.onReady?.(now.dataFolder));
+          if (r.saved) handOver(res, now.dataFolder);
           send(res, 200, { ...r, dataFolder: now.dataFolder });
           return;
         } finally { busy = false; }

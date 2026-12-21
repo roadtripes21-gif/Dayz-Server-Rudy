@@ -400,8 +400,8 @@ export function planTraderOffers(buf: Uint8Array, changes: TraderChange[], marke
   if (eI) return stop(eI, firstTouch.item ?? null);
 
   // A pure deletion can be written as several byte-identical ranges when the deleted text starts with the same bytes as the text after
-  // it (an indent and a quote). The batch's own check (verifyEdits) wrongly refuses such a range, so each deletion is slid right to the
-  // equivalent range where it does not. The bytes written are the same either way. See the step 8b report (finding on verifyEdits).
+  // it (an indent and a quote). verifyEdits used to refuse such a range (fixed in block 4, review R-11); each deletion is still slid right to
+  // the equivalent range, which is harmless: the bytes written are the same either way. See the step 8b report (finding on verifyEdits).
   const original = edits.map((e) => ({ ...e }));
   for (const e of edits) {
     if (e.replacement.length || e.end === e.start) continue;

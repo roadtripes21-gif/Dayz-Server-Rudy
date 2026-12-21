@@ -37,11 +37,26 @@ describe('D1: the folder name the owner types', () => {
       ['D:\\SteamLibrary\\steamapps\\common\\Thing', /Steam's game folders/], ['D:\\a|b', /cannot contain/],
       ['D:\\', /not the whole drive/], ['D:', /not a full folder path|not the whole drive/], ['D:\\x:stream', /cannot use "x:stream"/], ['D:\\CON', /cannot use "CON"/],
       ['D:\\data\\nul.txt', /cannot use/], ['D:\\x.', /cannot use/],
+      ['D:\\CONIN$', /cannot use/], ['D:\\COM¹', /cannot use/], ['D:\\nul .txt', /cannot use/], ['D:\\a\tb', /cannot use/],
     ] as const) expect(() => checkFolderName(typed, p, 'win32'), typed).toThrow(why);
   });
 });
 
 describe('D1: Make the folder', () => {
+  it('a folder reached through a link into Steam\'s folders or the program folder is refused; a link as the folder itself is refused (re-check R-17)', async () => {
+    const { project, data } = places();
+    const base = dirname(data);
+    mkdirSync(join(base, 'steamapps', 'common'), { recursive: true });
+    symlinkSync(join(base, 'steamapps', 'common'), join(base, 'lnk'), 'dir');
+    expect(() => checkFolderName(join(base, 'lnk', 'new'), project, process.platform)).toThrow(/through a link\) into Steam/);
+    symlinkSync(project, join(base, 'prog'), 'dir');
+    expect(() => checkFolderName(join(base, 'prog', 'data'), project, process.platform)).toThrow(/through a link\) into or around the Studio program folder/);
+    mkdirSync(join(base, 'real'));
+    symlinkSync(join(base, 'real'), join(base, 'alias'), 'dir');
+    await expect(makeDataFolder(project, join(base, 'alias'), process.platform)).rejects.toThrow(/is a link/);
+    expect(existsSync(join(base, 'real', '.git'))).toBe(false);
+  });
+
   it('makes the folder with server-copy\\mpmissions and server-copy\\mods, starts its history with "* -text" and the ignore list, and remembers it', async () => {
     const { project, data } = places();
     const st = await makeDataFolder(project, data, process.platform);
@@ -209,6 +224,34 @@ describe('D1: the first-start service', () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(ready).toBe(data);
     expect(readSettings(project)).toBe(data);
+  });
+  it('already set up but the answer never reached the page (tab refreshed mid-save): the next look at the setup opens Studio (re-check R-15)', async () => {
+    const { project, data } = places();
+    await makeDataFolder(project, data, process.platform);
+    put(data, 'server-copy/mpmissions/m/db/types.xml', TYPES);
+    expect((await saveStartingPoint(data)).saved).toBe(true);
+    let ready: string[] = [];
+    const { call } = await boot(project, (d) => { ready.push(d); });
+    expect((await call('GET', '/api/setup')).body).toEqual({ state: 'ready', dataFolder: data });
+    expect((await call('POST', '/api/setup/finish', {})).status).toBe(409);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(ready).toEqual([data]); // once only
+  });
+  it('the main service is asked to take over even when the page drops the finish request (re-check R-15)', async () => {
+    const { project, data } = places();
+    let ready: string | null = null;
+    const { s, call } = await boot(project, (d) => { ready = d; });
+    await call('POST', '/api/setup/folder', { path: data });
+    put(data, 'server-copy/mpmissions/m/db/types.xml', TYPES);
+    const ac = new AbortController();
+    const p = fetch(`http://127.0.0.1:${s.port}/api/setup/finish`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}', signal: ac.signal }).catch(() => null);
+    // drop the request once Studio has started saving (its git add is under way), before the answer comes
+    for (let i = 0; i < 400 && !existsSync(join(data, '.git', 'index')); i++) await new Promise((r) => setTimeout(r, 2));
+    ac.abort();
+    expect(await p).toBeNull();
+    for (let i = 0; i < 100 && ready === null; i++) await new Promise((r) => setTimeout(r, 20));
+    expect((await folderState(project, NO_ENV)).state).toBe('ready');
+    expect(ready).toBe(data);
   });
   it('answers nothing else (503), only this computer, never another website', async () => {
     const { project } = places();
