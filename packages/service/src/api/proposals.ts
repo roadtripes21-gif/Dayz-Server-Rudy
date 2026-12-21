@@ -6,9 +6,11 @@ import {
 import type { ProposedEntry } from '../batch/ledger';
 import { bad, notFound, unprocessable } from './errors';
 import type { Workspace } from './workspace';
+import { buildZoneNew, buildTraderPlace } from './places';
 
 export interface StoredEdit { start: number; end: number; text: string }
-export interface FileChangeData { path: string; baseSha256: string; edits: StoredEdit[]; entries: ProposedEntry[] }
+/** `create` (T5): the file does not exist yet and the change makes it (its base is the empty file). */
+export interface FileChangeData { path: string; baseSha256: string; edits: StoredEdit[]; entries: ProposedEntry[]; create?: true }
 export interface PreviewField { path: string; item: string; field: string; before: number | string | null; after: number | string; overridden?: boolean }
 export interface Preview {
   fields: PreviewField[];
@@ -97,6 +99,8 @@ export async function build(ws: Workspace, req: Req): Promise<Built> {
     case 'zone': return buildZone(ws, req);
     case 'trader-position': return buildTraderPosition(ws, req);
     case 'trader-offer': return buildTraderOffer(ws, req);
+    case 'zone-new': return buildZoneNew(ws, req);
+    case 'trader-place': return buildTraderPlace(ws, req);
     default: throw bad('Unknown proposal kind.', 'unknown-kind');
   }
 }

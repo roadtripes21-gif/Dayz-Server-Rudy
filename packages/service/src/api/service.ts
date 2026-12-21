@@ -3,10 +3,11 @@ import { createServer, type IncomingMessage, type ServerResponse, type Server } 
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { readdirSync } from 'node:fs';
-import { checkTypesNames, isExchangeCategory, zoneDisplayName, offerLine, type TypesDoc, type TraderEntry, type MarketIndex } from '@studio/core';
+import { checkTypesNames, isExchangeCategory, zoneDisplayName, offerLine, tokenizeLines, type TypesDoc, type TraderEntry, type MarketIndex } from '@studio/core';
 import { Store, type StoredProposal } from './store';
 import { Workspace, classify } from './workspace';
 import { build, fromStored, previewMin, planOffer, type Built } from './proposals';
+import { newPlaces } from './places';
 import { ApiError, bad, conflict, notFound, rangeErrorToApi } from './errors';
 import { applyBatch, type ProposedFileChange } from '../batch/batch';
 import { rollbackTo, previewRollback } from '../batch/rollback';
@@ -53,7 +54,9 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
   // ---- proposals as shown to the client
   // A trader file also gets one key for the whole file: two proposals that change the same trader file are planned against the
   // same bytes and cannot both be applied, so they always conflict (step 8b).
-  const keys = (b: Built) => b.files.flatMap((f) => [...f.entries.map((e) => `${f.path}\0${e.item}\0${e.field}`), ...(classify(f.path) === 'trader' ? [`${f.path}\0\0the whole trader file`] : [])]);
+  // T5: two proposals that make the same new file, or that both add lines at the end of traders.map, always conflict (only one can be applied as made)
+  const keys = (b: Built) => b.files.flatMap((f) => [...f.entries.map((e) => `${f.path}\0${e.item}\0${e.field}`), ...(classify(f.path) === 'trader' ? [`${f.path}\0\0the whole trader file`] : []),
+    ...(f.create ? [`${f.path}\0\0the new file`] : []), ...(classify(f.path) === 'traders-map' && f.edits.some((e) => e.start === e.end && e.text.length) ? [`${f.path}\0\0new lines at the end`] : [])]);
   /**
    * F-172: one request reads and hashes each file ONCE (the answer, or the failure, is kept for the rest of that request), however many proposals point at it.
    * It is made per request and never kept between requests, so the "has the file changed" check still looks at the file as it is when the request starts.
@@ -74,6 +77,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     if (p.status === 'applying') return 'unconfirmed'; // FR6 (X-59), FR7 (X-75): never approvable or applicable again; the owner can discard it. Its own status: it is NOT "the files changed", and "make it again" is the wrong advice
     if (p.status !== 'pending' && p.status !== 'approved') return p.status;
     for (const f of (p.payload as Built).files) {
+      if (f.create) { if (await ws.exists(f.path)) return 'stale'; continue; } // T5: a file the proposal makes must still be absent
       let sha: string;
       try { sha = await rd.sha(f.path); } catch { return 'stale'; }
       if (sha !== f.baseSha256) return 'stale';
@@ -214,10 +218,15 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     }
     return { body: { zones: out } };
   });
+  // T5: where a new zone file and a new traders.map would go (or why they cannot be made), for the Add zone and Place trader forms. Read only.
+  route('GET', '/api/traders/new-places', async () => ({ body: await newPlaces(ws) }));
   route('GET', '/api/traders-map', async ({ q }) => {
     const path = ws.path(q.get('file'), 'traders-map');
-    const { doc } = await ws.tradersMap(path);
-    return { body: { path, ok: doc.ok, issues: doc.issues.map((i) => i.message), entries: doc.entries.map((e) => ({ index: e.index, name: e.name, position: e.position, locked: e.locked ?? null })) } };
+    const { buf, doc } = await ws.tradersMap(path);
+    // T5: each line's clothes list (its fourth field), so "Place trader" can copy it; the lines are the same ones, in the same order, the parser read
+    const spans = doc.ok ? tokenizeLines(buf).lines : [];
+    const clothesOf = (i: number) => { const sp = spans[i]; if (!sp) return []; const f = new TextDecoder().decode(buf.subarray(sp.start, sp.end)).split('|'); return (f[3] ?? '').split(',').map((c) => c.trim()).filter(Boolean); };
+    return { body: { path, ok: doc.ok, issues: doc.issues.map((i) => i.message), entries: doc.entries.map((e) => ({ index: e.index, name: e.name, position: e.position, locked: e.locked ?? null, clothes: e.locked ? [] : clothesOf(e.index) })) } };
   });
 
   // What a set of offer changes would do, said plainly per change, without making a proposal (the screen shows it under each row).
@@ -339,8 +348,9 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     const byPath = new Map<string, ProposedFileChange>();
     for (const p of ps) for (const f of (p.payload as Built).files) {
       const cur = byPath.get(f.path);
+      if (cur && (cur.create || f.create)) throw conflict('conflict', `${p.id} and another proposal both make or change the new file ${f.path}. Apply only one of them.`);
       if (cur) { cur.edits.push(...fromStored(f.edits)); cur.entries.push(...f.entries.map((e) => ({ ...e, proposal: p.id }))); }
-      else byPath.set(f.path, { path: f.path, baseSha256: f.baseSha256, edits: fromStored(f.edits), entries: f.entries.map((e) => ({ ...e, proposal: p.id })) });
+      else byPath.set(f.path, { path: f.path, baseSha256: f.baseSha256, edits: fromStored(f.edits), entries: f.entries.map((e) => ({ ...e, proposal: p.id })), ...(f.create ? { create: true } : {}) });
     }
     const changes = [...byPath.values()];
     const summary = typeof body.summary === 'string' && body.summary ? body.summary : batchSummary(ps.map((p) => (p.payload as Built).summary), changes.length);
@@ -429,9 +439,9 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     if (!/^B-\d{4,}$/.test(id)) throw bad('Give a batch id such as B-0001.');
     const b = readLedgerRecords(opts.repoRoot).batches.find((x) => x.batch === id); // F-198: the batch's record only, no Git ancestry question
     if (!b) throw notFound(`There is no batch ${id}.`);
-    const files = Object.fromEntries(b.files.map((f) => [f.path, f.sha256Before]));
+    const files = Object.fromEntries(b.files.filter((f) => !f.created).map((f) => [f.path, f.sha256Before])); // T5: a file the batch made is not in its "before" snapshot
     const after = Object.fromEntries(b.files.map((f) => [f.path, f.sha256After]));
-    const before = await verifySnapshotRestores({ repoRoot: opts.repoRoot, ref: b.tags.before, managedRoots: roots, expected: files });
+    const before = await verifySnapshotRestores({ repoRoot: opts.repoRoot, ref: b.tags.before, managedRoots: roots, expected: files, absent: b.files.filter((f) => f.created).map((f) => f.path) });
     const aft = await verifySnapshotRestores({ repoRoot: opts.repoRoot, ref: b.tags.after, managedRoots: roots, expected: after });
     return { body: { batch: id, ok: before.ok && aft.ok, before, after: aft } };
   });

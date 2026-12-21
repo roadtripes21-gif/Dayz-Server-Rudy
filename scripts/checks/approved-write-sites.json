@@ -1,13 +1,14 @@
 {
   "note": "The only places in packages/*/src that call a Node file-writing function (automatic check 1, step P2). A new call, or one more call, fails packages/service/test/automatic-checks.test.ts until it is added here WITH a reason, in the same commit, where a reviewer sees it. The scan sees the call, not its target path: the reason says what the target is.",
   "packages/service/src/batch/batch.ts": {
-    "reason": "atomicWrite: creates the target's folder if it is missing (mkdir, recursive: it may have been removed with its last file by a git rm), writes the approved bytes of a batch to a temp file next to the target (.<name>.studio-tmp) and renames it over the target in the repo's working copy (server-copy/ by default), the approved batch path of D-026. FR1 (X-7): the temp file is created exclusively (flag wx): a file or folder that already has that name is never overwritten or deleted, and only a temp file this call created is removed when the write fails. The two rm calls: one removes that temp file (only when this call created it); the other removes the batch's own ledger file (studio/ledger/<id>.json) when a failed batch is undone, so History does not show it.",
+    "reason": "atomicWrite: creates the target's folder if it is missing (mkdir, recursive: it may have been removed with its last file by a git rm), writes the approved bytes of a batch to a temp file next to the target (.<name>.studio-tmp) and renames it over the target in the repo's working copy (server-copy/ by default), the approved batch path of D-026. FR1 (X-7): the temp file is created exclusively (flag wx): a file or folder that already has that name is never overwritten or deleted, and only a temp file this call created is removed when the write fails. The two rm calls: one removes that temp file (only when this call created it); the other removes the batch's own ledger file (studio/ledger/<id>.json) when a failed batch is undone, so History does not show it. T5 (owner-approved design, 21 Dec 2026: Studio makes a new trader zone file, or traders.map when the working copy has none): a third rm removes a NEW file this batch made, when the failed batch is put back, and only while it still holds the exact bytes the batch wrote (anything else there is someone else's and stays); one rmdir removes, if still empty, a folder the batch itself made for that new file (never a folder that was there before; rmdir is not recursive, so a folder with anything in it stays).",
     "calls": {
       "writeFile": 1,
       "rename": 1,
       "mkdir": 1,
-      "rm": 2,
-      "open(write)": 1
+      "rm": 3,
+      "open(write)": 1,
+      "rmdir": 1
     }
   },
   "packages/service/src/batch/rollback.ts": {
