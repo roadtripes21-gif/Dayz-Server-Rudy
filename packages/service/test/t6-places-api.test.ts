@@ -97,6 +97,19 @@ describe('T6: delete a zone (zone-delete)', () => {
     expect((await r.get(`/api/proposals/${b.id}`)).body.status).toBe('stale');
   });
 
+  it('Codex X-7 (automatic check 4): a pending "keep its traders" delete goes stale once another batch removes the trader it talks about', async () => {
+    const r = await rig(`${IN1}\n${OUT}`);
+    const p = (await r.post('/api/proposals', { kind: 'zone-delete', path: ZONE })).body;
+    expect(p.preview.notes.join(' ')).toMatch(/trader standing in this zone/);
+    await applyOne(r, { kind: 'trader-remove', file: MAP, lines: [0] });
+    const q = (await r.get(`/api/proposals/${p.id}`)).body;
+    expect(q.status).toBe('stale');
+    expect((await r.post(`/api/proposals/${p.id}/approve`, {})).status).not.toBe(200);
+    // made again now, it says nothing about traders, and applies
+    const again = await applyOne(r, { kind: 'zone-delete', path: ZONE });
+    expect(again.proposal.preview.notes.join(' ')).not.toMatch(/trader standing in this zone/);
+  });
+
   it('clashes with any other proposal that changes the same zone file, and they cannot be applied together', async () => {
     const r = await rig(`${OUT}\n`);
     const del = (await r.post('/api/proposals', { kind: 'zone-delete', path: ZONE })).body;

@@ -62,3 +62,16 @@ describe('W1 (c): snapshot files keep LF on every PC', () => {
     expect(attrs).toMatch(/^\*\.snap text eol=lf\r?$/m);
   });
 });
+
+describe('W1 (Codex X-10): command chunks keep to a length budget, not only a count', () => {
+  it('splits long paths by length, keeps every item once and in order', async () => {
+    const { chunks } = await import('../src/batch/fixstate');
+    const long = Array.from({ length: 120 }, (_, i) => `server-copy/mods/${'VeryLongModFolderName'.repeat(10)}/${i}.json`);
+    const parts = chunks(long, 50);
+    expect(parts.flat()).toEqual(long);
+    for (const part of parts) expect(part.reduce((n, p) => n + p.length + 16, 0)).toBeLessThanOrEqual(7000);
+    expect(parts.length).toBeGreaterThan(3);
+    expect(chunks(['a', 'b', 'c'], 2)).toEqual([['a', 'b'], ['c']]);
+    expect(chunks([], 2)).toEqual([]);
+  });
+});

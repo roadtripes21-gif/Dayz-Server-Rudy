@@ -66,6 +66,11 @@ export async function startSetupService(opts: SetupOptions): Promise<RunningSetu
           if (at === 'POST /api/setup/folder') {
             const now = await state();
             if (now.state === 'ready') { handOver(res, now.dataFolder); return fail(res, 409, 'already-set-up', 'Studio already has its data folder. Nothing was changed.'); }
+            // Codex X-8: when STUDIO_DATA_FOLDER names the folder, Studio uses that one; a different folder typed here would not be the one it opens
+            const env = (opts.env ?? process.env).STUDIO_DATA_FOLDER;
+            if (env && typeof body.path === 'string' && body.path.trim().replace(/^"(.*)"$/s, '$1').trim().toLowerCase() !== env.toLowerCase()) {
+              return fail(res, 422, 'bad-folder', `STUDIO_DATA_FOLDER is set to ${env}, so Studio uses that folder. Type that folder here, or remove the STUDIO_DATA_FOLDER setting and start Studio again.`);
+            }
             let st: FolderState;
             try { st = await makeDataFolder(opts.projectRoot, body.path, opts.platform); }
             catch (e) { return fail(res, 422, 'bad-folder', (e as Error).message); }

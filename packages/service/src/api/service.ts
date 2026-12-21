@@ -105,6 +105,8 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     try {
       const now = await build(ws, p.request as Record<string, unknown>);
       const was = (p.payload as Built).files;
+      // Codex X-7: what a zone delete says about the traders standing in it must still be true (another batch may have moved or removed them)
+      if (p.kind === 'zone-delete' && (now.summary !== (p.payload as Built).summary || JSON.stringify(now.preview.notes ?? []) !== JSON.stringify((p.payload as Built).preview.notes ?? []))) return false;
       return now.files.length === was.length && now.files.every((f, i) => {
         const w = was[i]!;
         return f.path === w.path && !!f.create === !!w.create && !!f.remove === !!w.remove && f.baseSha256 === w.baseSha256 && f.edits.length === w.edits.length

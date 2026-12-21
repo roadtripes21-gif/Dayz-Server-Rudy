@@ -2,7 +2,8 @@
 // (a pretend program folder and a pretend data folder under the system temp folder). Nothing touches the project's own folders or any game folder.
 import { describe, it, expect, afterEach } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, symlinkSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, symlinkSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { checkFolderName, findFiles, folderState, makeDataFolder, readSettings, saveStartingPoint, suggestedFolder, GITATTRIBUTES, SETTINGS_FILE } from '../src/setup/data-folder';
@@ -101,10 +102,10 @@ describe('D1: Make the folder', () => {
     expect(await makeDataFolder(p2, data, process.platform)).toEqual({ state: 'ready', dataFolder: data });
     expect(readSettings(p2)).toBe(data);
   });
-  it('refuses a Git folder whose .gitattributes lacks the "* -text" rule', async () => {
+  it('refuses a Git folder whose .gitattributes is not Studio\'s own', async () => {
     const { project, data } = places();
     mkdirSync(data); gitOut(data, 'init', '-q'); put(data, '.gitattributes', '*.xml text\n');
-    await expect(makeDataFolder(project, data, process.platform)).rejects.toThrow(/without the "\* -text" rule/);
+    await expect(makeDataFolder(project, data, process.platform)).rejects.toThrow(/already has files in it/);
   });
 });
 
@@ -276,5 +277,170 @@ describe('D1: the first-start service', () => {
     const r = await fetch(`http://127.0.0.1:${s.port}/api/setup/folder`, { method: 'POST', headers: { 'content-type': 'text/plain' }, body: '{}' });
     expect(r.status).toBe(415);
     expect(readSettings(project)).toBeNull();
+  });
+});
+
+// Block 4 Codex review (X-1 to X-8): the starting point holds exactly what the page listed, byte for byte; Studio never writes through a link; only a real
+// Studio data folder is taken up; a setup that failed half way can be tried again. Every check here was broken on purpose once to prove the test catches it.
+describe('D1 (Codex X-1 to X-8): the starting point and the folder boundary', () => {
+  const ready = async () => { const { project, data } = places(); await makeDataFolder(project, data, process.platform); return { project, data }; };
+  const head = (data: string) => gitOut(data, 'ls-tree', '-r', '-z', '--full-tree', 'HEAD').split('\0').filter(Boolean).map((l) => { const [meta, path] = l.split('\t'); const [mode, , oid] = meta!.split(' '); return { mode, oid, path: path! }; });
+  const noHead = (data: string) => { try { execFileSync('git', ['rev-parse', '--verify', '--quiet', 'HEAD'], { cwd: data, stdio: 'ignore' }); return false; } catch { return true; } };
+  /** Automatic check 1: the committed tree is exactly the listed files plus Studio's two Git files, each a plain file whose Git id is worked out from the bytes on disk. */
+  const treeMatchesDisk = (data: string, listed: string[]) => {
+    const want = [...listed.map((p) => `server-copy/${p}`), '.gitattributes', '.gitignore'].sort();
+    const got = head(data);
+    expect(got.map((e) => e.path).sort()).toEqual(want);
+    for (const e of got) {
+      expect(['100644', '100755']).toContain(e.mode);
+      const bytes = readFileSync(join(data, ...e.path.split('/')));
+      expect(e.oid, e.path).toBe(createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex'));
+    }
+  };
+
+  it('saves every listed file byte for byte: LF, CRLF, a BOM, no final newline, mixed line endings, other file types', async () => {
+    const { data } = await ready();
+    const files: Record<string, string | Uint8Array> = {
+      'mpmissions/m/db/types.xml': TYPES, 'mpmissions/m/db/events.xml': '<events>\n</events>', 'mpmissions/m/cfggameplay.json': new Uint8Array([0xef, 0xbb, 0xbf, 0x7b, 0x0d, 0x0a, 0x7d]),
+      'mpmissions/m/mixed.txt': 'a\r\nb\nc\r', 'mods/Expansion/traders.map': 'ExpansionTraderA.W|1|\nExpansionTraderB.W|2|',
+    };
+    for (const [p, t] of Object.entries(files)) put(data, `server-copy/${p}`, t);
+    const r = await saveStartingPoint(data);
+    expect(r.saved).toBe(true);
+    expect(r.found.files).toBe(5);
+    treeMatchesDisk(data, Object.keys(files));
+  });
+
+  it('X-1: a Git ignore file copied in with the server files is refused, not obeyed; nothing is saved', async () => {
+    const { data } = await ready();
+    put(data, 'server-copy/mpmissions/m/db/types.xml', TYPES);
+    put(data, 'server-copy/mpmissions/m/db/.gitignore', 'types.xml\n');
+    const r = await saveStartingPoint(data);
+    expect(r.saved).toBe(false);
+    expect(r.found.problems.join(' ')).toMatch(/\.gitignore is a Git file, not a server file/);
+    expect(noHead(data)).toBe(true);
+  });
+  it('X-1: Studio\'s own ignore list, or the folder\'s exclude list, never leaves out a listed file (the list is saved as shown)', async () => {
+    const { data } = await ready();
+    put(data, 'server-copy/mpmissions/m/db/types.xml', TYPES);
+    writeFileSync(join(data, '.gitignore'), '*.xml\n'); // the owner edited the ignore list
+    writeFileSync(join(data, '.git', 'info', 'exclude'), 'mpmissions/\n');
+    expect((await saveStartingPoint(data)).saved).toBe(true);
+    treeMatchesDisk(data, ['mpmissions/m/db/types.xml']);
+  });
+  it('X-2: a Git attributes file copied in with the server files is refused; nothing is saved', async () => {
+    const { data } = await ready();
+    put(data, 'server-copy/mpmissions/m/db/types.xml', TYPES);
+    put(data, 'server-copy/mpmissions/m/db/.gitattributes', '*.xml text\n');
+    const r = await saveStartingPoint(data);
+    expect(r.saved).toBe(false);
+    expect(r.found.problems.join(' ')).toMatch(/\.gitattributes is a Git file/);
+    expect(noHead(data)).toBe(true);
+  });
+  it('X-2: if Git would store other bytes than the copy (a changed attributes rule), the save is refused and nothing is committed', async () => {
+    const { data } = await ready();
+    put(data, 'server-copy/mpmissions/m/db/types.xml', TYPES); // CRLF
+    writeFileSync(join(data, '.gitattributes'), '*.xml text\n');
+    await expect(saveStartingPoint(data)).rejects.toThrow(/NOT saved: server-copy\/mpmissions\/m\/db\/types\.xml was stored with different bytes/);
+    expect(noHead(data)).toBe(true);
+    expect(gitOut(data, 'ls-files').trim()).toBe(''); // nothing left staged
+    expect(readFileSync(join(data, 'server-copy/mpmissions/m/db/types.xml'), 'utf8')).toBe(TYPES); // the copy is untouched
+  });
+  it('X-5: what the page counts is what Git stores: skipped binaries and links are not saved', async () => {
+    const { data } = await ready();
+    put(data, 'server-copy/mpmissions/m/db/types.xml', TYPES);
+    put(data, 'server-copy/mpmissions/m/x.sqlite2', 'not a database');
+    symlinkSync(join(data, 'server-copy', 'mpmissions', 'm', 'db'), join(data, 'server-copy', 'mpmissions', 'm', 'lnk'), 'dir');
+    const r = await saveStartingPoint(data);
+    expect(r).toMatchObject({ saved: true, found: { files: 1, skipped: 2 } });
+    treeMatchesDisk(data, ['mpmissions/m/db/types.xml']);
+  });
+  it('something staged earlier by hand (for example a skipped binary) is not saved with the starting point', async () => {
+    const { data } = await ready();
+    put(data, 'server-copy/mpmissions/m/db/types.xml', TYPES);
+    put(data, 'server-copy/mods/M/addons/m.pbo', 'binary');
+    gitOut(data, 'add', '-f', 'server-copy/mods/M/addons/m.pbo');
+    expect((await saveStartingPoint(data)).saved).toBe(true);
+    treeMatchesDisk(data, ['mpmissions/m/db/types.xml']);
+  });
+  it('a nested Git history inside the server files is refused', async () => {
+    const { data } = await ready();
+    put(data, 'server-copy/mpmissions/m/db/types.xml', TYPES);
+    put(data, 'server-copy/mods/Other/settings.json', '{}');
+    gitOut(join(data, 'server-copy', 'mods', 'Other'), 'init', '-q');
+    const r = await saveStartingPoint(data);
+    expect(r.saved).toBe(false);
+    expect(r.found.problems.join(' ')).toMatch(/mods\\Other\\\.git is a Git file/);
+  });
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('a folder Studio cannot read is a problem, not "nothing there"', async () => {
+    const { data } = await ready();
+    put(data, 'server-copy/mpmissions/m/db/types.xml', TYPES);
+    put(data, 'server-copy/mods/Locked/a.json', '{}');
+    chmodSync(join(data, 'server-copy', 'mods', 'Locked'), 0o000);
+    try {
+      const r = await saveStartingPoint(data);
+      expect(r.saved).toBe(false);
+      expect(r.found.problems.join(' ')).toMatch(/could not read the folder mods\\Locked/);
+    } finally { chmodSync(join(data, 'server-copy', 'mods', 'Locked'), 0o755); }
+  });
+
+  it('X-3 (automatic check 2): a server-copy that links elsewhere is refused before anything is made there, on making, on reopening and on saving', async () => {
+    const { project, data } = places();
+    const outside = join(dirname(data), 'outside'); mkdirSync(outside);
+    mkdirSync(data); gitOut(data, 'init', '-q');
+    symlinkSync(outside, join(data, 'server-copy'), 'dir');
+    await expect(makeDataFolder(project, data, process.platform)).rejects.toThrow(/server-copy is a link/);
+    expect(readdirSync(outside)).toEqual([]); // nothing was made through the link
+    writeFileSync(join(project, SETTINGS_FILE), JSON.stringify({ dataFolder: data }));
+    expect(await folderState(project, NO_ENV)).toMatchObject({ state: 'needs-folder', problem: expect.stringMatching(/server-copy is a link/) });
+    await expect(saveStartingPoint(data)).rejects.toThrow(/server-copy is a link/);
+    expect(readdirSync(outside)).toEqual([]);
+  });
+  it('X-3: a linked mpmissions or mods folder is refused too', async () => {
+    const { project, data } = await ready();
+    const outside = join(dirname(data), 'outside'); mkdirSync(outside);
+    rmSync(join(data, 'server-copy', 'mods'), { recursive: true });
+    symlinkSync(outside, join(data, 'server-copy', 'mods'), 'dir');
+    expect(await folderState(project, NO_ENV)).toMatchObject({ state: 'needs-folder', problem: expect.stringMatching(/mods is a link/) });
+    await expect(saveStartingPoint(data)).rejects.toThrow(/mods is a link/);
+  });
+
+  it('X-4: a Git folder Studio did not start is never taken up: with no commit and other files, or with a commit and a server-copy folder of its own', async () => {
+    const { project, data } = places();
+    mkdirSync(data); gitOut(data, 'init', '-q'); put(data, 'other', 'x');
+    await expect(makeDataFolder(project, data, process.platform)).rejects.toThrow(/already has files in it/);
+    const b = places();
+    mkdirSync(b.data); gitOut(b.data, 'init', '-q'); put(b.data, 'server-copy/readme.txt', 'x');
+    gitOut(b.data, 'add', '-A'); gitOut(b.data, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'someone else');
+    await expect(makeDataFolder(b.project, b.data, process.platform)).rejects.toThrow(/another Git history/);
+    expect(readSettings(b.project)).toBeNull();
+    expect(await folderState(b.project, { STUDIO_DATA_FOLDER: b.data })).toMatchObject({ state: 'needs-folder', problem: expect.stringMatching(/Git history that Studio did not start/) });
+    expect(await chooseFolder(b.project, { STUDIO_DATA_FOLDER: b.data })).toEqual({ mode: 'setup' });
+  });
+  it('X-6 (automatic check 3): a setup that failed half way can be tried again on the same folder', async () => {
+    // Git could not start: only Studio's two empty folders are there
+    const a = places(); mkdirSync(join(a.data, 'server-copy', 'mpmissions'), { recursive: true }); mkdirSync(join(a.data, 'server-copy', 'mods'));
+    expect(await makeDataFolder(a.project, a.data, process.platform)).toEqual({ state: 'needs-files', dataFolder: a.data });
+    // the history started but writing the ignore list failed
+    const b = places(); mkdirSync(join(b.data, 'server-copy', 'mods'), { recursive: true }); gitOut(b.data, 'init', '-q'); writeFileSync(join(b.data, '.gitattributes'), GITATTRIBUTES);
+    expect(await makeDataFolder(b.project, b.data, process.platform)).toEqual({ state: 'needs-files', dataFolder: b.data });
+    expect(readFileSync(join(b.data, '.gitignore'), 'utf8')).toMatch(/Written by DayZ Server Studio/);
+    // remembering the folder failed: everything else is there, and the owner has copied files in already
+    const c = await ready(); rmSync(join(c.project, SETTINGS_FILE)); put(c.data, 'server-copy/mpmissions/m/db/types.xml', TYPES);
+    expect(await makeDataFolder(c.project, c.data, process.platform)).toEqual({ state: 'needs-files', dataFolder: c.data });
+    // but a folder that had something else in it before Git started is still refused
+    const d = places(); mkdirSync(join(d.data, 'server-copy', 'mods', 'X'), { recursive: true });
+    await expect(makeDataFolder(d.project, d.data, process.platform)).rejects.toThrow(/already has files in it/);
+  });
+  it('X-8: with STUDIO_DATA_FOLDER set, the page only makes that folder', async () => {
+    const { project, data } = places();
+    const other = join(dirname(data), 'other');
+    const s = await startSetupService({ projectRoot: project, port: 0, env: { STUDIO_DATA_FOLDER: data }, platform: process.platform }); running.push(s);
+    const post = (path: string) => fetch(`http://127.0.0.1:${s.port}/api/setup/folder`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path }) }).then(async (r) => ({ status: r.status, body: await r.json() as any }));
+    const r = await post(other);
+    expect(r.status).toBe(422);
+    expect(r.body.error.message).toMatch(/STUDIO_DATA_FOLDER is set to/);
+    expect(existsSync(other)).toBe(false);
+    expect((await post(data)).body).toEqual({ state: 'needs-files', dataFolder: data });
   });
 });

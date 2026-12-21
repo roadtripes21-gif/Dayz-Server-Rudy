@@ -438,7 +438,7 @@ export function TradersScreen({ api }: { api: StudioApi }) {
         {inside.length ? (
           <>
             <div className="del-q">{inside.length === 1 ? '1 placed trader stands' : `${inside.length} placed traders stand`} inside it ({inside.map(({ e }) => e.name).join(', ')}):</div>
-            <label><input type="radio" name={`del-${z.path}`} checked={choice === 'keep'} onChange={() => pick('keep')} /> <span><b>Keep {inside.length === 1 ? 'it' : 'them'} in traders.map.</b> {inside.length === 1 ? 'It stays where it stands and shows' : 'They stay where they stand and show'} under "Not in a zone".</span></label>
+            <label><input type="radio" name={`del-${z.path}`} checked={choice === 'keep'} onChange={() => pick('keep')} /> <span><b>Keep {inside.length === 1 ? 'it' : 'them'} in traders.map.</b> {inside.length === 1 ? 'It stays where it stands and shows' : 'They stay where they stand and show'} under another zone that holds {inside.length === 1 ? 'it' : 'them'}, or under "Not in a zone".</span></label>
             <label><input type="radio" name={`del-${z.path}`} checked={choice === 'remove'} onChange={() => pick('remove')} /> <span><b>Remove {inside.length === 1 ? 'it' : 'them'} from traders.map too.</b> {inside.length === 1 ? 'Its trader file (the item list) is' : 'Their trader files (the item lists) are'} kept.</span></label>
           </>
         ) : <div className="del-q">No placed trader stands inside it.</div>}
@@ -474,7 +474,7 @@ export function TradersScreen({ api }: { api: StudioApi }) {
         <InProposals ids={open[zoneKey(z.path)]} />
         {badNumber(zoneKey(z.path), `Use plain numbers in all four boxes. The radius must be from ${RADIUS_MIN} to ${RADIUS_MAX} metres.`)}
         <div className="sub">The zone's buy and sell percentages are shown, not changed, in this version.</div>
-        {del ? <div role="note" className="note warn" data-testid="zone-going">Going: {fileName(z.path)} will be deleted when you approve and apply this in Proposals. {removing ? `You chose to remove its ${removing === 1 ? 'trader' : `${removing} traders`} from traders.map too.` : linesIn(z).length ? `You chose to keep its ${linesIn(z).length === 1 ? 'trader' : 'traders'} in traders.map; ${linesIn(z).length === 1 ? 'it shows' : 'they show'} under "Not in a zone" once the zone is gone.` : ''}</div>
+        {del ? <div role="note" className="note warn" data-testid="zone-going">Going: {fileName(z.path)} will be deleted when you approve and apply this in Proposals. {removing ? `You chose to remove its ${removing === 1 ? 'trader' : `${removing} traders`} from traders.map too.` : linesIn(z).length ? `You chose to keep its ${linesIn(z).length === 1 ? 'trader' : 'traders'} in traders.map; ${linesIn(z).length === 1 ? 'it shows' : 'they show'} under another zone that holds ${linesIn(z).length === 1 ? 'it' : 'them'}, or under "Not in a zone", once the zone is gone.` : ''}</div>
           : confirmDel?.path === z.path ? deleteQuestion(z, confirmDel.choice) : null}
       </div>
       {mapNotes()}

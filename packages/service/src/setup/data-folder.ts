@@ -7,6 +7,8 @@ import { mkdir, open, rename, rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, win32 } from 'node:path';
 import { git } from '../batch/git';
+import { chunks, lit } from '../batch/fixstate';
+import { gitBlobOid } from '../batch/verify';
 
 /** The file in the project folder that remembers the chosen data folder (machine-specific; git-ignored). */
 export const SETTINGS_FILE = 'studio-data-folder.json';
@@ -62,6 +64,43 @@ function within(outer: string, inner: string, win: boolean): boolean {
 async function hasCommit(folder: string): Promise<boolean> {
   return (await git(folder, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'], { allowFail: true })).code === 0;
 }
+/** Block 4 Codex X-4: a Studio data folder's first commit is Studio's own starting point. Any other history is someone else's. */
+const STARTING_POINT = 'Studio starting point:';
+async function isStudioHistory(folder: string): Promise<boolean> {
+  const roots = (await git(folder, ['rev-list', '--max-parents=0', 'HEAD'], { allowFail: true })).stdout.toString('utf8').trim().split('\n').filter(Boolean);
+  if (roots.length !== 1) return false;
+  const subject = (await git(folder, ['log', '-1', '--format=%s', roots[0]!], { allowFail: true })).stdout.toString('utf8').trim();
+  return subject.startsWith(STARTING_POINT);
+}
+const exactText = (file: string, text: string) => { try { return readFileSync(file, 'utf8') === text; } catch { return false; } };
+/**
+ * Block 4 Codex X-4 and X-6: a folder with nothing in it but what Studio itself makes (server-copy, .gitattributes and .gitignore with Studio's exact text, and
+ * its Git folder) is a Studio setup that did not finish, and may be taken up again. Anything else is someone else's. Without a Git history yet, server-copy must
+ * still hold only Studio's two empty folders (the owner copies files in only after the history has started).
+ */
+function onlyStudioMade(full: string, hasGit: boolean): boolean {
+  for (const name of readdirSync(full)) {
+    if (name === '.git' && hasGit) continue;
+    if (name === '.gitattributes' && exactText(join(full, name), GITATTRIBUTES)) continue;
+    if (name === '.gitignore' && exactText(join(full, name), GITIGNORE)) continue;
+    if (name === 'server-copy') continue;
+    return false;
+  }
+  if (!hasGit && existsSync(join(full, 'server-copy'))) {
+    const sc = join(full, 'server-copy');
+    for (const n of readdirSync(sc)) if (!['mpmissions', 'mods'].includes(n) || readdirSync(join(sc, n)).length) return false;
+  }
+  return true;
+}
+/** Block 4 Codex X-3: server-copy and its two top folders must be real folders inside the data folder, never a link (shortcut or junction) to anywhere else. */
+function checkInsideFolders(full: string): void {
+  for (const rel of ['server-copy', join('server-copy', 'mpmissions'), join('server-copy', 'mods')]) {
+    let st; try { st = lstatSync(join(full, rel)); } catch { continue; }
+    if (st.isSymbolicLink()) throw new Error(`${join(full, rel)} is a link (shortcut or junction) to another folder. Studio only works in real folders inside its data folder: replace it with a normal folder.`);
+    if (!st.isDirectory()) throw new Error(`${join(full, rel)} is a file, not a folder. Remove it so Studio can make the folder.`);
+  }
+}
+
 /** The folder is the top of its own Git repository (not a folder inside another one). */
 async function isOwnRepo(folder: string): Promise<boolean> {
   if (!existsSync(join(folder, '.git'))) return false;
@@ -119,7 +158,13 @@ export async function folderState(projectRoot: string, env: Record<string, strin
   let own: boolean;
   try { own = await isOwnRepo(chosen); } catch (e) { return { state: 'needs-folder', suggested: chosen, problem: (e as Error).message }; }
   if (!own) return { state: 'needs-folder', suggested: chosen, problem: `${chosen} has no Studio history in it. Choose the folder again so Studio can set it up.` };
-  return (await hasCommit(chosen)) ? { state: 'ready', dataFolder: chosen } : { state: 'needs-files', dataFolder: chosen };
+  try { checkInsideFolders(chosen); } catch (e) { return { state: 'needs-folder', suggested: chosen, problem: (e as Error).message }; }
+  if (await hasCommit(chosen)) {
+    if (!(await isStudioHistory(chosen))) return { state: 'needs-folder', suggested: chosen, problem: `${chosen} holds a Git history that Studio did not start, so Studio will not work in it. Choose an empty or new folder.` };
+    return { state: 'ready', dataFolder: chosen };
+  }
+  if (!onlyStudioMade(chosen, true)) return { state: 'needs-folder', suggested: chosen, problem: `${chosen} has other files in it besides Studio's own. Choose an empty or new folder.` };
+  return { state: 'needs-files', dataFolder: chosen };
 }
 
 /**
@@ -133,12 +178,13 @@ export async function makeDataFolder(projectRoot: string, typed: unknown, platfo
     if (st.isSymbolicLink()) throw new Error(`${full} is a link (shortcut or junction) to another folder. Choose a normal folder, such as D:\\DayZ-Studio-Data.`);
     if (!st.isDirectory()) throw new Error(`${full} is a file, not a folder. Choose another name.`);
     const own = await isOwnRepo(full);
-    if (own && (await hasCommit(full)) && !existsSync(join(full, 'server-copy'))) throw new Error(`${full} already holds another Git history, not a Studio data folder. Choose an empty or new folder.`);
-    if (!own && readdirSync(full).length) throw new Error(`${full} already has files in it. Choose an empty or new folder, so Studio's history holds only your server files.`);
-    if (own) {
-      const attrs = existsSync(join(full, '.gitattributes')) ? readFileSync(join(full, '.gitattributes'), 'utf8') : null;
-      if (attrs !== null && !/^\*\s+-text\s*$/m.test(attrs)) throw new Error(`${full} has a .gitattributes file without the "* -text" rule, so Git could change line endings in your server files. Choose an empty or new folder.`);
+    if (existsSync(join(full, '.git')) && !own) throw new Error(`${full} is inside another Git history, or its Git folder cannot be read. Choose an empty or new folder.`);
+    if (own && (await hasCommit(full))) {
+      if (!(await isStudioHistory(full))) throw new Error(`${full} already holds another Git history, not a Studio data folder. Choose an empty or new folder.`);
+    } else if (!onlyStudioMade(full, own)) {
+      throw new Error(`${full} already has files in it. Choose an empty or new folder, so Studio's history holds only your server files.`);
     }
+    checkInsideFolders(full);
   }
   try {
     await mkdir(join(full, 'server-copy', 'mpmissions'), { recursive: true });
@@ -178,14 +224,19 @@ export interface FoundFiles {
 const BINARY = /\.(pbo|ebo|bikey|bisign|dll|exe|so|rpt|mdmp|adm|log|sqlite\d?|tmp|bak)$/i;
 
 /** "I've copied them" part 1: what is in server-copy\ now. Reads only the data folder. */
-export function findFiles(dataFolder: string): FoundFiles {
+export function findFiles(dataFolder: string): FoundFiles { return scan(dataFolder).found; }
+/** The list of files Studio will save (relative to server-copy, '/'-separated), and what the page shows. The two always come from this one walk (Codex X-5). */
+function scan(dataFolder: string): { found: FoundFiles; paths: string[] } {
   const base = join(dataFolder, 'server-copy');
   const all: string[] = [];
   let skipped = 0;
+  const unreadable: string[] = []; const gitThings: string[] = [];
   const walk = (dir: string, rel: string) => {
-    let entries; try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    let entries; try { entries = readdirSync(dir, { withFileTypes: true }); } catch { unreadable.push(rel || 'server-copy'); return; }
     for (const e of entries) {
       const r = rel ? `${rel}/${e.name}` : e.name;
+      // Git's own files inside the server files would make Git leave out or change them (Codex X-1, X-2): they are never saved, and the owner is asked to remove them
+      if (/^\.git(attributes|ignore|modules)?$/i.test(e.name)) { gitThings.push(r); continue; }
       if (e.isSymbolicLink()) { skipped++; continue; } // a shortcut to somewhere else (perhaps the live server) is never followed
       if (e.isDirectory()) { if (/^storage_/i.test(e.name) || /^battleye$/i.test(e.name)) { skipped++; continue; } walk(join(dir, e.name), r); }
       else if (e.isFile()) { if (BINARY.test(e.name) || /^(thumbs\.db|desktop\.ini)$/i.test(e.name)) skipped++; else all.push(r); }
@@ -198,26 +249,60 @@ export function findFiles(dataFolder: string): FoundFiles {
   const mods = sub('mods').map((name) => ({ name, files: count(`mods/${name}/`) }));
   const other = [...new Set(all.filter((f) => !/^(mpmissions|mods)\//i.test(f)).map((f) => f.split('/')[0]!))].sort();
   const problems: string[] = []; const warnings: string[] = [];
+  let rootLink = false; try { rootLink = lstatSync(base).isSymbolicLink(); } catch { /* no server-copy: nothing found */ }
+  if (rootLink) problems.push('server-copy is a link (shortcut or junction) to another folder. Studio only works in a real server-copy folder inside its data folder.');
+  for (const u of unreadable) if (!(u === 'server-copy' && !existsSync(base))) problems.push(`Studio could not read the folder ${u.replace(/\//g, '\\')}. Check that it is not open or locked, then try again.`);
+  for (const g of gitThings) problems.push(`${g.replace(/\//g, '\\')} is a Git file, not a server file. Remove it (it could make Git leave out or change your files), then try again.`);
   if (!all.length) problems.push('Nothing has been copied into server-copy yet.');
   else if (!missions.some((m) => m.hasTypes)) problems.push('No mission folder with db\\types.xml was found in server-copy\\mpmissions. Copy your mission folder (for example empty.deerisle) there.');
   if (missions.filter((m) => m.hasTypes).length > 1) warnings.push(`There are ${missions.filter((m) => m.hasTypes).length} mission folders. Studio works best with the one your server uses; you can remove the others before saving.`);
   for (const m of missions.filter((x) => !x.hasTypes)) warnings.push(`The mission folder ${m.name} has no db\\types.xml.`);
   if (all.length && !mods.some((m) => m.files)) warnings.push('No mod config folder was found in server-copy\\mods. Traders need the Expansion folders (Market, traders, traderzones, settings); you can copy them in later.');
   if (other.length) warnings.push(`These are not in mpmissions or mods and are saved as they are: ${other.join(', ')}.`);
-  return { missions, mods, other, files: all.length, skipped, problems, warnings };
+  return { found: { missions, mods, other, files: all.length, skipped, problems, warnings }, paths: rootLink ? [] : all };
 }
 
 /** "I've copied them" part 2: when nothing is wrong, saves what is there as the starting point (the folder's first commit). Never a second time. */
 export async function saveStartingPoint(dataFolder: string): Promise<{ found: FoundFiles; saved: boolean; commit: string | null }> {
-  const found = findFiles(dataFolder);
+  checkInsideFolders(dataFolder);
+  const { found, paths } = scan(dataFolder);
   if (found.problems.length) return { found, saved: false, commit: null };
   if (await hasCommit(dataFolder)) throw new Error('This data folder already has its starting point. Nothing was changed.');
-  const add = await git(dataFolder, ['add', '-A', '--', 'server-copy', '.gitattributes', '.gitignore'], { allowFail: true });
-  if (add.code !== 0) throw new Error(`Git could not add the files: ${add.stderr.trim() || 'no reason given'}`);
-  const staged = (await git(dataFolder, ['diff', '--cached', '--name-only', '-z'])).stdout.toString('utf8').split('\0').filter((f: string) => f.startsWith('server-copy/'));
-  if (!staged.length) throw new Error('Git found no server files to save. Check that the files are inside server-copy and are not only mod binaries.');
-  const c = await git(dataFolder, ['commit', '-q', '--no-verify', '-m', `Studio starting point: ${staged.length} server file${staged.length === 1 ? '' : 's'} copied in by hand`], { allowFail: true });
-  if (c.code !== 0) throw new Error(`Git could not save the starting point: ${c.stderr.trim() || 'no reason given'}`);
+  // Codex X-1, X-2, X-5: the starting point must hold exactly the files the page listed, byte for byte, and nothing else. Studio works out each file's Git id
+  // from its bytes itself, stages exactly that list (whatever ignore rules say), and checks what Git staged and then committed against it.
+  const want = new Map<string, string>();
+  for (const p of paths) want.set(`server-copy/${p}`, gitBlobOid(readFileSync(join(dataFolder, 'server-copy', ...p.split('/')))));
+  for (const f of ['.gitattributes', '.gitignore']) if (existsSync(join(dataFolder, f))) want.set(f, gitBlobOid(readFileSync(join(dataFolder, f))));
+  const clear = () => git(dataFolder, ['read-tree', '--empty'], { allowFail: true });
+  await clear(); // an earlier try may have left something staged
+  for (const part of chunks([...want.keys()], 50)) {
+    const add = await git(dataFolder, ['add', '-f', '--', ...lit(part)], { allowFail: true });
+    if (add.code !== 0) { await clear(); throw new Error(`Git could not add the files: ${add.stderr.trim() || 'no reason given'}. Nothing was saved.`); }
+  }
+  const differ = (listed: string, entry: RegExp): string[] => {
+    const got = new Map<string, string>(); const out: string[] = [];
+    for (const line of listed.split('\0').filter(Boolean)) {
+      const m = entry.exec(line);
+      if (!m) { out.push(`Git holds an entry Studio did not expect (${line.slice(line.indexOf('\t') + 1)})`); continue; }
+      got.set(m[3]!, m[2]!);
+      if (m[1] !== '100644' && m[1] !== '100755') out.push(`${m[3]} is not stored as a plain file`);
+    }
+    for (const [p, oid] of want) { const g = got.get(p); if (g === undefined) out.push(`${p} is missing from what Git stored`); else if (g !== oid) out.push(`${p} was stored with different bytes from your copy`); }
+    for (const p of got.keys()) if (!want.has(p)) out.push(`${p} was stored although Studio did not list it`);
+    return out;
+  };
+  const refuse = (what: string[]) => new Error(`The starting point was NOT saved: ${what.slice(0, 5).join('; ')}${what.length > 5 ? ` (and ${what.length - 5} more)` : ''}. Your copied files are unchanged. Check the files named, then press I've copied them again.`);
+  const stagedWrong = differ((await git(dataFolder, ['ls-files', '-s', '-z'])).stdout.toString('utf8'), /^(\d+) ([0-9a-f]{40,64}) 0\t(.*)$/s);
+  if (stagedWrong.length) { await clear(); throw refuse(stagedWrong); }
+  const n = paths.length;
+  const c = await git(dataFolder, ['commit', '-q', '--no-verify', '-m', `${STARTING_POINT} ${n} server file${n === 1 ? '' : 's'} copied in by hand`], { allowFail: true });
+  if (c.code !== 0) { await clear(); throw new Error(`Git could not save the starting point: ${c.stderr.trim() || 'no reason given'}. Nothing was saved.`); }
+  const committedWrong = differ((await git(dataFolder, ['ls-tree', '-r', '-z', '--full-tree', 'HEAD'])).stdout.toString('utf8'), /^(\d+) blob ([0-9a-f]{40,64})\t(.*)$/s);
+  if (committedWrong.length) {
+    // take the commit back, so the folder is not taken as ready on the next start (the first commit: the branch goes back to having none)
+    await git(dataFolder, ['update-ref', '-d', 'HEAD'], { allowFail: true }); await clear();
+    throw refuse(committedWrong);
+  }
   return { found, saved: true, commit: (await git(dataFolder, ['rev-parse', 'HEAD'])).stdout.toString('utf8').trim() };
 }
 
