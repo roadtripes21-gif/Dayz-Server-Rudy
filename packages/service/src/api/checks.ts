@@ -1,7 +1,7 @@
 // X1: looks over the working copy before the owner copies files to the server. Read only, and only the files themselves are asked (D-016).
 // 'fix' = these files should not be copied as they are; 'look' = worth knowing, never a stop.
 import { posix } from 'node:path';
-import { checkTypesNames, parseJson, parseTrader, parseTradersMap, tokenizeXml, type Issue, type TypesDoc } from '@studio/core';
+import { checkTypesNames, parseJson, parseTrader, parseTradersMap, parseTypes, tokenizeXml, type Issue, type TypesDoc } from '@studio/core';
 import { Workspace, classify } from './workspace';
 import { strictXmlFaults } from './xml-strict';
 
@@ -25,8 +25,8 @@ export async function checkWorkingCopy(o: { repoRoot: string; workDir: string; f
     if (r.types) types.push({ path, doc: r.types });
     if (toCopy.has(path) && !isChecked(path)) unchecked.push({ path, detail: 'Studio does not check this kind of file.' });
     const said = r.issues.map((i) => i.message).join(' ');
-    // mixed line endings only stop Studio from editing; the readers go on past them, so any real fault is an issue of its own
-    if (!r.ok && !(r.issues.length && r.issues.every((i) => i.code === 'mixed-eol'))) { (toCopy.has(path) ? broken : notes).push({ path, detail: said || 'Studio cannot read this file.' }); continue; }
+    // mixed line endings only stop Studio from editing; any real fault is an issue of its own
+    if (!r.ok && !onlyMixedEndings(r)) { (toCopy.has(path) ? broken : notes).push({ path, detail: said || 'Studio cannot read this file.' }); continue; }
     // Studio reads it, but other programs may not: said, never a stop (block 6 review R-1), also when the line endings are mixed too (S6-1)
     const fault = (await strictFaults(ws, path))[0]?.message;
     if (fault && toCopy.has(path)) faulty.push({ path, detail: fault });
@@ -71,13 +71,23 @@ const check = (id: CheckId, bad: 'look' | 'fix', items: CheckItem[]): Check => (
 export const isChecked = (path: string): boolean => classify(path) !== 'other' || /\.(xml|json)$/i.test(path);
 
 /** Files of a kind Studio knows go through that kind's own reader; other XML and JSON must at least be well formed; anything else is not judged. */
-export async function readable(ws: Workspace, path: string): Promise<{ ok: boolean; issues: Issue[]; types?: TypesDoc }> {
+export async function readable(ws: Workspace, path: string): Promise<Reading> {
+  const r = await readAs(ws, path, (buf) => buf);
+  if (!onlyMixedEndings(r)) return r;
+  // some readers stop at mixed line endings, so what else is wrong is looked for in a copy, in memory, with the endings made the same (T6-1)
+  return { ...r, issues: [...(await readAs(ws, path, evenEndings)).issues, ...r.issues] };
+}
+interface Reading { ok: boolean; issues: Issue[]; types?: TypesDoc }
+const onlyMixedEndings = (r: { ok: boolean; issues: Issue[] }): boolean => !r.ok && r.issues.length > 0 && r.issues.every((i) => i.code === 'mixed-eol');
+const evenEndings = (buf: Uint8Array): Uint8Array => Buffer.from(Buffer.from(buf).toString('latin1').replace(/\r\n?/g, '\n'), 'latin1');
+
+async function readAs(ws: Workspace, path: string, as: (buf: Uint8Array) => Uint8Array): Promise<Reading> {
   const kind = classify(path);
-  if (kind === 'types') { const { doc } = await ws.types(path); return { ok: doc.ok, issues: doc.issues, types: doc }; }
-  if (kind === 'trader') return parseTrader(await ws.read(path));
-  if (kind !== 'other') return ws.parse(kind, await ws.read(path));
-  if (/\.xml$/i.test(path)) return tokenizeXml(await ws.read(path));
-  if (/\.json$/i.test(path)) return parseJson(await ws.read(path));
+  if (kind === 'types') { const doc = parseTypes(as(await ws.read(path))); return { ok: doc.ok, issues: doc.issues, types: doc }; }
+  if (kind === 'trader') return parseTrader(as(await ws.read(path)));
+  if (kind !== 'other') return ws.parse(kind, as(await ws.read(path)));
+  if (/\.xml$/i.test(path)) return tokenizeXml(as(await ws.read(path)));
+  if (/\.json$/i.test(path)) return parseJson(as(await ws.read(path)));
   return { ok: true, issues: [] };
 }
 
@@ -88,7 +98,8 @@ export async function readable(ws: Workspace, path: string): Promise<{ ok: boole
 export async function strictFaults(ws: Workspace, path: string): Promise<Issue[]> {
   const out: Issue[] = [];
   if (classify(path) === 'traders-map') {
-    const doc = parseTradersMap(await ws.read(path));
+    const buf = await ws.read(path); const first = parseTradersMap(buf);
+    const doc = onlyMixedEndings(first) ? parseTradersMap(evenEndings(buf)) : first;
     for (const e of doc.entries) if (e.locked) out.push({ code: 'unsupported-schema', message: `Line ${e.index + 1} is not laid out like a trader line, so Studio does not use it.`, offset: e.positionSpans[0].start });
     return out;
   }

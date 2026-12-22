@@ -62,6 +62,19 @@ describe('checkWorkingCopy (synthetic)', () => {
     expect(c('other-unreadable').items).toEqual([{ path, detail: expect.stringMatching(/line.ending/i) }]); // both are said, the fault first
     expect(c('other-unreadable').items[0]!.detail.startsWith(c('changed-readable').items[0]!.detail)).toBe(true);
   });
+  it('mixed line endings do not hide a trader line out of form, or a file of the wrong shape (T6-1)', async () => {
+    const mixed = (t: string) => t.replace(/\r\n/g, '\n').replace('\n', '\r\n');
+    const c = await run({ [MAP]: mixed(`${mapText().trimEnd()}\nBad.Trader|1 2|0 0 0|\n`) }, [replaced(MAP)]);
+    expect(c('changed-readable')).toMatchObject({ level: 'look', items: [{ path: MAP, detail: expect.stringMatching(/^Line \d+ is not laid out like a trader line/) }] });
+    for (const [path, text] of [[MARKET, marketJson().replace('"m_Version": 12', '"m_Version": 3')], [ZONE, '{\n"a": 1\n}'], [TYPES, '<economy>\n\n</economy>']] as const) {
+      const even = await run({ [path]: text }, [replaced(path)]); const odd = await run({ [path]: mixed(text) }, [replaced(path)]);
+      expect(even('changed-readable'), path).toMatchObject({ level: 'fix', items: [{ path }] });
+      expect(odd('changed-readable'), path).toMatchObject({ level: 'fix', items: [{ path, detail: expect.stringContaining(even('changed-readable').items[0]!.detail) }] });
+    }
+    const fine = await run({ [MARKET]: mixed(marketJson()), [MAP]: mixed(mapText() + mapText()) }, [replaced(MARKET), replaced(MAP)]);
+    expect(fine('changed-readable')).toMatchObject({ level: 'ok', items: [] });
+    expect(fine('other-unreadable').items.map((i) => i.path).sort()).toEqual([MAP, MARKET].sort());
+  });
   it('mixed line endings do not hide a fault in a types file either (S6-1)', async () => {
     const c = await run({ [TYPES]: typesXml().replace('</type>\r\n', '</type>\n').replace('</types>', '<!-- a -- b --></types>') }, [replaced(TYPES)]);
     expect(c('changed-readable')).toMatchObject({ level: 'look', items: [{ path: TYPES }] });

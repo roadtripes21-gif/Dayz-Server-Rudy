@@ -2,6 +2,7 @@
 // owner last copied, and puts those files in a new folder of their own, studio/export/E-0001 and so on. The working copy itself is only read.
 // What was made and what was copied is remembered in Git, file by file, in Studio's own marks (apart from History's studio/ snapshots, which restores use).
 import { lstat, mkdir, open, readFile, readdir, rename, rm } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { changedFilesSince, UNKNOWN, type ChangedFile, type OnServer, type Version } from '../batch/changes';
@@ -43,8 +44,9 @@ const MARK = /^E-(\d{4,})-(made|copied)$/;
 function inWords(e: unknown, repoRoot: string): string {
   console.error('Studio: Git or the disk stopped an export step.', e);
   if (!(e instanceof BatchError) || e.code !== 'git-failed') return e instanceof Error ? e.message : String(e);
-  const lock = /.*'(.+?\.lock)'/s.exec(e.message)?.[1];
-  return lock ? `the file ${resolve(repoRoot, lock)} is in the way: another program is using Git now, or it was left behind by a crash` : 'Git gave an error';
+  // the path may hold an apostrophe itself, so every quoted piece is tried; only a file that is really there is named (T6-2)
+  const lock = [...e.message.matchAll(/'(?=([^\n]*?\.lock)')/g)].map((m) => resolve(repoRoot, m[1]!)).find((f) => existsSync(f));
+  return lock ? `the file ${lock} is in the way: another program is using Git now, or it was left behind by a crash` : 'Git gave an error';
 }
 const LOCKED = 'If it keeps failing and a .lock file is named here: close Studio, delete that file, and start Studio again.';
 const pad = (n: number) => String(n).padStart(4, '0');

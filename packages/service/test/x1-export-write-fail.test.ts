@@ -3,7 +3,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-const block = vi.hoisted(() => ({ on: false, spoil: false, rename: false, half: false as false | true | 'none', markedFirst: null as boolean | null, noDelete: false, deletes: [] as string[][] }));
+const block = vi.hoisted(() => ({ on: false, spoil: false, rename: false, half: false as false | true | 'none' | 'denied', markedFirst: null as boolean | null, noDelete: false, deletes: [] as string[][] }));
 vi.mock('node:fs/promises', async (original) => {
   const real = await original<typeof import('node:fs/promises')>();
   return { ...real,
@@ -25,10 +25,12 @@ vi.mock('../src/batch/git', async (original) => {
       if (args[0] === 'update-ref' && args[1] === '-d' && args[2]!.includes('studio-export')) { block.deletes.push(args.slice(2)); if (block.noDelete) throw new Error('spawn EPERM'); }
       if (!block.half || !opts.input?.startsWith('create ')) return real.git(root, args, opts);
       if (block.half === 'none') throw new Error('nothing was written');
+      if (block.half === 'denied') throw new BatchError('git-failed', `git update-ref --stdin failed: fatal: cannot lock ref 'refs/x': Unable to create '${join(root, '.git', 'x.lock')}': Permission denied`);
       await real.git(root, args, { ...opts, input: opts.input.split('\n')[0] + '\n' }); throw new Error('unable to rename the second file');
     } };
 });
 import { makeRig, TYPES, type Rig } from './api-helpers';
+import { BatchError } from '../src/batch/errors';
 
 let rig: Rig;
 afterEach(async () => { Object.assign(block, { on: false, spoil: false, rename: false, half: false, markedFirst: null, noDelete: false, deletes: [] }); await rig?.cleanup(); });
@@ -94,6 +96,14 @@ describe('POST /api/export when a file cannot be written', () => {
     expect([r.status, r.body.latest?.state]).toEqual([201, 'complete']);
     expect((await rig.post('/api/export/copied', { id: 'E-0001' })).body).toMatchObject({ files: [], latest: null, since: { id: 'E-0001' } });
     expect(rig.repo.git('for-each-ref', '--format=%(refname)', 'refs/tags/studio-export', 'refs/studio-export').trim().split('\n')).toHaveLength(2);
+  });
+  it('a lock file that is not there is never named as one to delete (T6-2)', async () => {
+    rig = await makeRig();
+    const p = (await rig.post('/api/proposals', { kind: 'types', file: TYPES, name: 'Ratio', nominal: 30 })).body;
+    await rig.post(`/api/proposals/${p.id}/approve`, {}); await rig.post('/api/batches', { proposalIds: [p.id] });
+    block.half = 'denied';
+    const e = (await rig.post('/api/export', { token: (await rig.get('/api/export')).body.token })).body.error;
+    expect(e.code).toBe('export-failed'); expect(e.message).toContain('(Git gave an error)'); expect(e.message).not.toContain('x.lock');
   });
   it('when no copy of a mark could be written, or Studio cannot see whether one was, it is never called copied', async () => {
     rig = await makeRig();
