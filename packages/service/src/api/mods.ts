@@ -30,7 +30,7 @@ export async function modsHealth(o: { repoRoot: string; workDir: string; readFau
   const modsDir = top.find((e) => (e.isDirectory() || e.isSymbolicLink()) && e.name.toLowerCase() === 'mods');
   if (modsDir?.isSymbolicLink()) throw bad(`${o.workDir}/${modsDir.name} is a link to another place. Studio does not follow links. Put the mod folders themselves there.`);
   const base = modsDir ? posix.join(o.workDir, modsDir.name) : null;
-  const inMods = base ? await readdir(join(o.repoRoot, base), { withFileTypes: true }).catch((e) => { throw bad(`Windows would not let Studio look in ${base} (${codeOf(e)}). Nothing in it was checked.`); }) : [];
+  const inMods = base ? await (async () => { o.readFault?.(base); return readdir(join(o.repoRoot, base), { withFileTypes: true }); })().catch((e) => { throw bad(`Windows would not let Studio look in ${base} (${codeOf(e)}). Nothing in it was checked.`); }) : [];
 
   const mods: ModHealth[] = [];
   for (const e of inMods.filter((x) => x.isDirectory() || x.isSymbolicLink()).sort((a, b) => byName(a.name, b.name))) mods.push(await lookAt(posix.join(base!, e.name), e.name, e.isSymbolicLink()));

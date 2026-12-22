@@ -97,8 +97,8 @@ export async function strictFaults(ws: Workspace, path: string): Promise<Issue[]
   const ampersands = (start: number, end: number) => {
     for (let i = start; i < end; i++) {
       if (buf[i] !== 0x26) continue;
-      let e = i + 1; while (e < end && e - i < 12 && buf[e] !== 0x3b) e++;
-      if (buf[e] !== 0x3b || !/^&(amp|lt|gt|quot|apos|#\d+|#x[0-9a-f]+)$/i.test(dec.decode(buf.subarray(i, e)))) fault('An & on its own is not correct XML. It should be written as &amp;.', i);
+      let e = i + 1; while (e < end && e - i < 64 && buf[e] !== 0x3b) e++;
+      if (buf[e] !== 0x3b || !/^&(amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+)$/.test(dec.decode(buf.subarray(i, e)))) fault('An & on its own is not correct XML. It should be written as &amp;.', i);
     }
   };
   for (const t of tokens) {

@@ -58,13 +58,13 @@ describe('modsHealth (synthetic)', () => {
   it('R-1: XML that a strict reader refuses is never OK, with its line and what is wrong', async () => {
     const cases: Record<string, [string, number, RegExp]> = {
       amp: ['<a>\n<n>Guns & Ammo</n></a>', 2, /&amp;/], attr: ['<a n="x & y"/>', 1, /&amp;/], entity: ['<a>&nbsp;</a>', 1, /&amp;/],
-      twice: ['<a>\n\n<b c="1" c="2"/></a>', 3, /"c" is given twice/], dashes: ['<a><!-- x -- y --></a>', 1, /two dashes/], late: ['\n<?xml version="1.0"?>\n<a/>', 2, /very first/],
+      twice: ['<a>\n\n<b c="1" c="2"/></a>', 3, /"c" is given twice/], capitals: ['<a>&AMP;</a>', 1, /&amp;/], dashes: ['<a><!-- x -- y --></a>', 1, /two dashes/], threeDashes: ['<a><!-- x ---></a>', 1, /two dashes/], late: ['\n<?xml version="1.0"?>\n<a/>', 2, /very first/],
     };
     const h = await look(repo(Object.fromEntries(Object.entries(cases).map(([k, v]) => [`${M}/${k}/x.xml`, v[0]]))));
     for (const [k, [, line, says]] of Object.entries(cases)) expect(one(h, k), k).toMatchObject({ state: 'broken', problems: [{ path: 'x.xml', level: 'broken', line, detail: expect.stringMatching(says) }] });
   });
   it('R-1: correct XML with the same signs in it stays OK', async () => {
-    const h = await look(repo({ [`${M}/A/x.xml`]: '\uFEFF<?xml version="1.0"?>\n<!-- a - b & c --><a n="x &amp; y">&lt;&#39;&#x2F;&quot;</a>' }));
+    const h = await look(repo({ [`${M}/A/x.xml`]: '\uFEFF<?xml version="1.0"?>\n<!-- a - b & c --><a n="x &amp; y">&lt;&#39;&#x2F;&#0000000000065;&quot;</a>' }));
     expect(one(h, 'A')).toMatchObject({ state: 'ok', problems: [] });
   });
   it('R-1: a line of traders.map that is not a trader line is something to look at, never OK', async () => {
@@ -91,6 +91,10 @@ describe('modsHealth (synthetic)', () => {
     const r = repo({}); const out = repo({ 'x/A/a.json': '{}' });
     symlinkSync(join(out.root, 'x'), join(r.root, M), process.platform === 'win32' ? 'junction' : 'dir');
     await expect(look(r)).rejects.toThrow(/is a link/);
+  });
+  it('a mods folder Windows will not open is said, never an empty list', async () => {
+    const r = repo({ [`${M}/A/a.json`]: '{}' });
+    await expect(look(r, (p) => { if (p === M) throw Object.assign(new Error('no'), { code: 'EPERM' }); })).rejects.toThrow(/would not let Studio look in server-copy\/mods \(EPERM\)/);
   });
   it('what a mod holds: item names once each, trader files, other checked files', async () => {
     const h = await look(repo({ [`${M}/A/my_types.xml`]: typesXml(), [`${M}/A/Market/x.json`]: marketJson(), [`${M}/A/settings.json`]: '{}', [`${M}/A/read.txt`]: '' }));
