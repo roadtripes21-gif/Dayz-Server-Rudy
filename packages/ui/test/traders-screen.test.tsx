@@ -152,7 +152,8 @@ describe('the screen (mock-ups 2 and 2b)', () => {
     await open(fakeTradersApi());
     const adv = screen.getByRole('complementary', { name: 'Advisor' }).textContent!;
     expect(adv).toMatch(/item's own percentage.*then the zone's.*then the global one/s);
-    expect(adv).toContain('Stock levels and price suggestions.');
+    expect(adv).toContain('Stock levels and price suggestions, and changing a zone\'s buy and sell percentages.');
+    expect(adv).toMatch(/Delete zone deletes the zone file/); // T6
     expect(adv).toMatch(/variant with no price of its own follows its base item/);
   });
 });

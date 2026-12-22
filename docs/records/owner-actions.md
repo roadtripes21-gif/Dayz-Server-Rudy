@@ -85,3 +85,8 @@ One line per item: `- [ ] <what in plain words> (<source>, <date>)`. The Session
 - [ ] Block 1 (T1, T2): Windows click-through: Economy folded and open, a filter kept after closing and reopening Studio, Proposals, History and Traders in the v0.9 look (2026-12-19-block1-t1-t2, 19 Dec 2026)
 - [ ] Block 1: Windows pre-mortem points 1 to 5 in the report: keep as notes (recommended) or fix (2026-12-19-block1-t1-t2, 19 Dec 2026)
 - [ ] Block 1: confirm the T1 and T2 authorisation records written from your chat words (2026-12-19-block1-t1-t2, 19 Dec 2026)
+- [ ] Block 4: approve the new write sites (batch.ts fourth rm for an approved delete; setup/data-folder.ts mkdir, exclusive writes, settings rename and temp rm) (2026-12-21-block4, 21 Dec 2026)
+- [ ] Block 4: the five proposed DVs as built (no own Undo for a trader going with its zone; 1+N count; Remove under the name; check and save in one press; older program folder keeps working) (2026-12-21-block4, 21 Dec 2026)
+- [ ] Block 4: accept that an empty folder inside a self-installed server folder outside Steam is allowed as the data folder (recommended: accept, use D:\DayZ-Studio-Data) (2026-12-21-block4, 21 Dec 2026)
+- [ ] Block 4: typed yes to merge the block pull request after the Claude review (D-035) (2026-12-21-block4, 21 Dec 2026)
+- [ ] Block 4: Windows PC checks: first start on D:\DayZ-Studio-Data via npm start, paste a quoted path, delete a zone and remove a trader, then roll back (2026-12-21-block4, 21 Dec 2026)

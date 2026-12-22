@@ -60,7 +60,9 @@ const offer = (file: string, changes: unknown[]) => ({ kind: 'trader-offer', fil
 const CHANGES = [{ op: 'add-item', name: 'bandage', mode: 2 }, { op: 'add-category', name: 'Medical' }, { op: 'remove-item', name: 'carp' }, { op: 'set-category-mode', name: 'Fishing', mode: 3 }];
 const files = (eol: string, bom = '') => ({
   [`${M}/Fishing.json`]: market('Fishing', ['carp', 'worm'], eol),
-  [`${M}/Medical.json`]: market('Medical', ['bandage'], eol),
+  // block 4 T7: bandage is in its own file, so adding it on its own next to the Medical category is not refused (an item a listed category offers is)
+  [`${M}/Medical.json`]: market('Medical', ['splint'], eol),
+  [`${M}/Bandages.json`]: market('Bandages', ['bandage'], eol),
   [`${T}/Fishing.json`]: trader(['Fishing', 'Cars'], [['carp', 1], ['worm', 0]], eol, bom),
   [`${M}/Cars.json`]: market('Cars', ['offroad_02'], eol),
 });

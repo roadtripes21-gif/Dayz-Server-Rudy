@@ -2,21 +2,23 @@ import { readFile, open, rename, rm, mkdir, lstat, rmdir } from 'node:fs/promise
 import { join, dirname, basename, relative } from 'node:path';
 import { applyEdits, verifyEdits, profileBytes, detectFormat, tokenizeXml, parseJson, tokenizeLines, sha256Hex, parseTradersMap, parseTraderZone, type ByteEdit } from '@studio/core';
 import { BatchError } from './errors';
-import { git, gitText, assertRepo, assertNothingStaged, assertManagedClean, assertFullWorkingCopy } from './git';
+import { git, gitText, assertRepo, assertNothingStaged, assertManagedClean, assertFullWorkingCopy, assertCaseMatches } from './git';
 import { checkManagedPath, checkRoots } from './paths';
 import { readLedgerRecords, nextId, writeLedgerFile, canonicalJson, type BatchRecord, type ProposedEntry } from './ledger';
 import { verifySnapshotRestores, gitBlobOid } from './verify';
 import { withRecovery, ledgerPathOf } from './failure';
 import { finishCleanup, nothingChanged, ownCommitIsNewest, headIsWhereRunLeftIt, withUntracked, withKept, withRetryAdvice, withEmptyFolders } from './recovery';
 import { PrivateIndex, commitFromPrivate, finishStaging, healOrRefuse, clearPending, STAGING_PENDING_NOTE } from './commit';
-import { workingOid, MISSING } from './fixstate';
+import { workingOid, MISSING, chunks, lit } from './fixstate';
 import { cutText, COMMIT_SUMMARY_MAX } from './summary';
 
 /**
  * `create` (T5): the batch makes this file; it must not exist yet. Its base is the empty file (baseSha256 = SHA-256 of no bytes) and its edits insert the whole content.
  * Only a JSON file or a traders.map-style lines file is created (a new trader zone file, or traders.map when the working copy has none).
+ * `remove` (block 4, T6): the batch deletes this file; it must still hold exactly the bytes the proposal was made against (baseSha256), and there are no edits.
+ * Only a trader zone file, or a traders.map whose last line is being taken out, is deleted.
  */
-export interface ProposedFileChange { path: string; baseSha256: string; edits: ByteEdit[]; entries: ProposedEntry[]; create?: boolean }
+export interface ProposedFileChange { path: string; baseSha256: string; edits: ByteEdit[]; entries: ProposedEntry[]; create?: boolean; remove?: boolean }
 export interface ApplyBatchOptions {
   repoRoot: string; managedRoots: string[]; changes: ProposedFileChange[]; summary: string; now?: () => Date;
   testHooks?: { afterWrite?: (path: string) => void; beforeCommit?: (ctx: { indexFile: string }) => void | Promise<void>; beforeTagRetry?: () => void };
@@ -43,17 +45,21 @@ async function assertStagedIsBatch(pi: PrivateIndex, preHead: string, paths: str
  * every planned file (and the ledger record) is in the new commit with exactly the bytes that were written (the Git object id is compared), and nothing else changed.
  * A failure is thrown inside the clean-up block, which takes the commit back (undoOwnCommit) and puts everything back.
  */
-async function assertCommitIsBatch(repoRoot: string, preHead: string, made: string, expected: Map<string, string>): Promise<void> {
+async function assertCommitIsBatch(repoRoot: string, preHead: string, made: string, expected: Map<string, string | null>): Promise<void> {
   const refuse = (why: string): never => { throw new BatchError('snapshot-verify-failed', `The commit for the batch does not hold exactly what Studio wrote (${why}), so Studio took the commit back and put the files back as they were. Try the change again when the other program has finished.`); };
   const changed = pathList((await git(repoRoot, ['diff', '--name-only', '--no-renames', '-z', preHead, made])).stdout);
   const other = changed.filter((p) => !expected.has(p));
   if (other.length) refuse(`it also changes ${shown(other)}`);
   const found = new Map<string, string>();
-  for (const rec of (await git(repoRoot, ['ls-tree', '-r', '-z', made, '--', ...expected.keys()])).stdout.toString('utf8').split('\0').filter(Boolean)) {
-    const tab = rec.indexOf('\t'); found.set(rec.slice(tab + 1), rec.slice(0, tab).split(' ')[2]!);
+  // block 4 W1: a few paths per Git call, so a very large batch never passes Windows' command-line limit (about 32,767 characters)
+  for (const part of chunks([...expected.keys()], 50)) {
+    for (const rec of (await git(repoRoot, ['ls-tree', '-r', '-z', made, '--', ...part])).stdout.toString('utf8').split('\0').filter(Boolean)) {
+      const tab = rec.indexOf('\t'); found.set(rec.slice(tab + 1), rec.slice(0, tab).split(' ')[2]!);
+    }
   }
-  const wrong = [...expected].filter(([path, oid]) => found.get(path) !== oid).map(([path]) => path);
-  if (wrong.length) refuse(`${wrong.map((p) => (found.has(p) ? p : `${p}, which is missing`)).join('; ')}: not the bytes Studio wrote`);
+  // T6: null = a file the batch deleted, which the commit must not hold
+  const wrong = [...expected].filter(([path, oid]) => (oid === null ? found.has(path) : found.get(path) !== oid)).map(([path]) => path);
+  if (wrong.length) refuse(`${wrong.map((p) => (expected.get(p) === null ? `${p}, which is still there` : found.has(p) ? p : `${p}, which is missing`)).join('; ')}: not what Studio wrote`);
 }
 
 const same = (a: Uint8Array, b: Uint8Array) => Buffer.compare(Buffer.from(a), Buffer.from(b)) === 0;
@@ -85,12 +91,20 @@ export function checkNewFile(path: string, after: Uint8Array): void {
   } else if (/(^|\/)traderzones\/[^/]+\.json$/i.test(path) && !parseTraderZone(after).ok) bad('the new zone file would not read as a trader zone.');
 }
 
+/** T6: the only files a batch deletes: a trader zone file (never World.json) or traders.map. Anything else is refused before anything is written. */
+export function checkRemovable(path: string): void {
+  const name = basename(path).toLowerCase();
+  const zone = /(^|\/)traderzones\/[^/]+\.json$/i.test(path) && name !== 'world.json';
+  if (!zone && name !== 'traders.map') throw new BatchError('bad-path', `${path}: Studio deletes only trader zone files and traders.map.`);
+}
+
 /** Safety net on the result of the edits: format profile unchanged and the file still parses cleanly. */
 export function checkResult(path: string, before: Uint8Array, after: Uint8Array): void {
   const bad = (m: string): never => { throw new BatchError('unsafe-result', `${path}: ${m}`); };
   const pb = profileBytes(before), pa = profileBytes(after);
   // T5: a file with no line break yet (one traders.map line) has no line-ending style to keep; the first one added sets it (never a mix)
-  const eolKept = pa.eol === pb.eol || (pb.eol === 'none' && pa.eol !== 'mixed');
+  // T6: taking lines out can leave one line with no line break: the file then has no style to keep, which is not a change of style
+  const eolKept = pa.eol === pb.eol || (pb.eol === 'none' && pa.eol !== 'mixed') || (pa.eol === 'none' && pb.eol !== 'mixed');
   if (!pa.encodingOk || pa.hasBom !== pb.hasBom || !eolKept || pa.finalNewline !== pb.finalNewline) bad('the edit would change the file\'s encoding, BOM, line endings or final newline.');
   const fmt = detectFormat(before);
   const parse = (b: Uint8Array) => (fmt === 'xml' ? tokenizeXml(b).ok : fmt === 'json' ? parseJson(b).ok : fmt === 'pipe-lines' ? tokenizeLines(b).ok : false);
@@ -147,9 +161,11 @@ export async function applyBatch(o: ApplyBatchOptions): Promise<ApplyBatchResult
   const roots = checkRoots(o.managedRoots);
   if (!o.changes.length) throw new BatchError('empty-batch', 'No changes to apply.');
   const paths = o.changes.map((c) => checkManagedPath(c.path, roots));
-  if (new Set(paths).size !== paths.length) throw new BatchError('bad-path', 'The same file appears twice in one batch.');
+  // block 4 W1: two names that differ only in capitals are one file on Windows
+  if (new Set(paths.map((p) => p.toLowerCase())).size !== paths.length) throw new BatchError('bad-path', 'The same file appears twice in one batch (names that differ only in capital letters are one file on Windows).');
   await assertRepo(o.repoRoot);
   await healOrRefuse(o.repoRoot); // FR6, FR7: an update of the owner's staging area that Studio recorded as unfinished is finished first; when it cannot be, nothing new is saved on top of it
+  await assertCaseMatches(o.repoRoot, paths, roots); // block 4 W1: before the staging and clean checks, so a capitals-only rename gets its own plain message
   await assertNothingStaged(o.repoRoot);
   await assertManagedClean(o.repoRoot, roots);
   await assertFullWorkingCopy(o.repoRoot, roots); // F-223
@@ -158,6 +174,15 @@ export async function applyBatch(o: ApplyBatchOptions): Promise<ApplyBatchResult
   const planned: { c: ProposedFileChange; before: Uint8Array; after: Uint8Array }[] = [];
   for (const c of o.changes) {
     let before: Uint8Array;
+    if (c.remove) {
+      // T6: a file to delete. It is checked like an edit (it must be the very bytes the proposal saw); nothing is written in its place
+      if (c.create || c.edits.length) throw new BatchError('bad-path', `${c.path} is marked to be deleted but also has changes. Make the proposal again.`);
+      checkRemovable(c.path);
+      const was = await readFile(join(o.repoRoot, c.path)).then((b) => new Uint8Array(b), () => null);
+      if (!was || sha256Hex(was) !== c.baseSha256) throw new BatchError('stale-proposal', `${c.path} has changed or gone since this proposal was made. Make the proposal again.`);
+      planned.push({ c, before: was, after: EMPTY });
+      continue;
+    }
     if (c.create) {
       // T5: a new file. Anything already at that path (a file, a folder, or something that cannot be looked at) is not Studio's: nothing is written
       if (await present(join(o.repoRoot, c.path))) throw new BatchError('stale-proposal', `${c.path} already exists, so Studio did not make it again. Make the proposal again.`);
@@ -174,6 +199,9 @@ export async function applyBatch(o: ApplyBatchOptions): Promise<ApplyBatchResult
     planned.push({ c, before, after });
   }
   const createdPaths = planned.filter((p) => p.c.create).map((p) => p.c.path);
+  const removedPaths = planned.filter((p) => p.c.remove).map((p) => p.c.path); // T6: not in the "after" snapshot
+  /** What the working copy holds for a planned file once the run has written it: the new bytes, or nothing for a deleted file. */
+  const runOid = (p: { c: ProposedFileChange; after: Uint8Array }) => (p.c.remove ? MISSING : gitBlobOid(p.after));
   const madeFolders: string[] = []; // T5: folders this run made for a new file, deepest first
   const foldersLeft: string[] = []; // Codex X-7: empty folders this run made whose removal was refused every time (named in the failure)
 
@@ -216,6 +244,14 @@ export async function applyBatch(o: ApplyBatchOptions): Promise<ApplyBatchResult
           throw new BatchError('external-change', `${p.c.path} was changed by something else while the batch was being saved, so Studio did not replace it and left it exactly as it is (your version). Studio puts back any file it had already written. Look at the file, then make the proposal again.`);
         }
       }
+      if (p.c.remove) {
+        // T6: the file goes (never a folder, never recursive). A delete that fails has not touched it; one that succeeded is put back from the bytes read above if the run stops
+        await rm(full, { maxRetries: 5, retryDelay: 50 });
+        written.push(p);
+        o.testHooks?.afterWrite?.(p.c.path);
+        if (await present(full)) throw new BatchError('read-back-failed', `${p.c.path} was still there after Studio deleted it.`);
+        continue;
+      }
       await atomicWrite(full, p.after); // a write that fails here has not touched the file (the rename never happened), so only finished writes are put back
       written.push(p);
       o.testHooks?.afterWrite?.(p.c.path);
@@ -224,21 +260,21 @@ export async function applyBatch(o: ApplyBatchOptions): Promise<ApplyBatchResult
     }
     const record: BatchRecord = {
       batch: id, createdAt: (o.now?.() ?? new Date()).toISOString(), summary: o.summary,
-      files: planned.map((p) => ({ path: p.c.path, ...(p.c.create ? { created: true as const } : {}), sha256Before: sha256Hex(p.before), sha256After: sha256Hex(p.after) })),
+      files: planned.map((p) => ({ path: p.c.path, ...(p.c.create ? { created: true as const } : {}), ...(p.c.remove ? { deleted: true as const } : {}), sha256Before: sha256Hex(p.before), sha256After: sha256Hex(p.after) })),
       entries: planned.flatMap((p) => p.c.entries.map((e) => ({ batch: id, path: p.c.path, ...e }))),
       tags,
     };
     ledgerText = canonicalJson(record); // the exact bytes writeLedgerFile writes
     ledgerRel = writeLedgerFile(o.repoRoot, id, record);
     pi = await PrivateIndex.create(o.repoRoot, preHead);
-    await pi.git(['add', '-A', '--', ...[...paths, ledgerRel].map((x) => `:(literal)${x}`)]);
+    for (const part of chunks([...paths, ledgerRel], 50)) await pi.git(['add', '-A', '--', ...lit(part)]); // block 4 W1: Windows' command-line limit
     await assertStagedIsBatch(pi, preHead, paths, ledgerRel); // F-222
     await o.testHooks?.beforeCommit?.({ indexFile: pi.file });
     // FR6: the commit is made from Studio's private index and HEAD moves in one compare-and-swap from the starting commit; the owner's own index is not touched
     made = await commitFromPrivate(pi, preHead, `Studio ${id}: ${cutText(o.summary, COMMIT_SUMMARY_MAX)}`);
     committed = true;
     // F-230, F-231: before the "after" tag exists the commit must hold exactly what was written; otherwise the clean-up below takes it back
-    await assertCommitIsBatch(o.repoRoot, preHead, made, new Map([...planned.map((p) => [p.c.path, gitBlobOid(p.after)] as const), [ledgerRel, gitBlobOid(Buffer.from(ledgerText))] as const]));
+    await assertCommitIsBatch(o.repoRoot, preHead, made, new Map([...planned.map((p) => [p.c.path, p.c.remove ? null : gitBlobOid(p.after)] as const), [ledgerRel, gitBlobOid(Buffer.from(ledgerText))] as const]));
     tagging = true;
     await git(o.repoRoot, ['tag', tags.after, made]);
     afterMade = true;
@@ -263,6 +299,12 @@ export async function applyBatch(o: ApplyBatchOptions): Promise<ApplyBatchResult
           // FR1 (X-2): a file is put back only while it still holds the bytes this run wrote. Anything else there is someone else's work: it stays, and is reported (F-170: a failed restore is still read back below)
           for (const p of written) {
             const now = await workingOid(o.repoRoot, p.c.path);
+            if (p.c.remove) {
+              // T6: a deleted file comes back from the bytes the run read, only while nothing else has appeared at its path
+              if (now === MISSING) { try { await atomicWrite(join(o.repoRoot, p.c.path), p.before); } catch { /* read back below */ } }
+              else if (now !== gitBlobOid(p.before)) kept.add(p.c.path);
+              continue;
+            }
             if (p.c.create) {
               // T5: a new file goes only while it still holds the bytes this run wrote; anything else there is someone else's and stays
               if (now === gitBlobOid(p.after)) await rm(join(o.repoRoot, p.c.path), { force: true, maxRetries: 5, retryDelay: 50 }).catch(() => { /* read back below */ });
@@ -296,17 +338,18 @@ export async function applyBatch(o: ApplyBatchOptions): Promise<ApplyBatchResult
       } catch (failure) {
         // R1: what this run touched, recorded so "Fix this for me" can undo exactly that (and nothing else)
         throw await withRecovery(failure, o.repoRoot, async () => ({ id, kind: 'batch' as const, preHead, made, tags, ledgerRel: ledgerPathOf(id), ledgerOid: ledgerText ? gitBlobOid(Buffer.from(ledgerText)) : null,
-          files: planned.map((p) => ({ path: p.c.path, snapshotOid: p.c.create ? null : gitBlobOid(p.before), runOid: gitBlobOid(p.after) })) }));
+          files: planned.map((p) => ({ path: p.c.path, snapshotOid: p.c.create ? null : gitBlobOid(p.before), runOid: p.c.remove ? null : gitBlobOid(p.after) })) }));
       }
     }
   }
   await pi?.dispose();
   const commit = made;
   // T5: a file the batch created is not in the "before" snapshot: it is checked to be absent there, never expected
-  const expected = (ref: string) => Object.fromEntries(planned.filter((p) => ref === tags.after || !p.c.create).map((p) => [p.c.path, sha256Hex(ref === tags.after ? p.after : p.before)]));
+  // T6: a file the batch deleted is not in the "after" snapshot: it is checked to be absent there
+  const expected = (ref: string) => Object.fromEntries(planned.filter((p) => (ref === tags.after ? !p.c.remove : !p.c.create)).map((p) => [p.c.path, sha256Hex(ref === tags.after ? p.after : p.before)]));
   // FR6: the commit holds the bytes Studio staged in its own index. A file another program changed on disk after that is the owner's: it is not overwritten and the commit is not undone, but the batch is NOT reported as verified
   const drifted: string[] = [];
-  for (const p of planned) if ((await workingOid(o.repoRoot, p.c.path)) !== gitBlobOid(p.after)) drifted.push(p.c.path);
+  for (const p of planned) if ((await workingOid(o.repoRoot, p.c.path)) !== runOid(p)) drifted.push(p.c.path);
   if (ledgerRel && (await workingOid(o.repoRoot, ledgerRel)) !== gitBlobOid(Buffer.from(ledgerText))) drifted.push(ledgerRel);
   if (drifted.length) { // FR7 (X-71): the owner's index is not written on this failure; the note that the staging update is unfinished stays, and the next save or restore finishes it
     throw new BatchError('external-change', `Batch ${id} was committed to Git (snapshots "${tags.before}" and "${tags.after}" are kept), but ${shown(drifted)} on disk ${drifted.length === 1 ? 'is' : 'are'} not what Studio saved: something else changed ${drifted.length === 1 ? 'it' : 'them'} while the batch was being saved. Studio did not touch ${drifted.length === 1 ? 'it' : 'them'} and did not undo the commit, so the batch is NOT reported as verified. Look at ${drifted.length === 1 ? 'the file' : 'the files'} before you apply anything else.`);
@@ -315,7 +358,7 @@ export async function applyBatch(o: ApplyBatchOptions): Promise<ApplyBatchResult
   // so that a plain `git commit` by the owner cannot pick up the old index. When that cannot be finished the note stays (X-78): the owner is told, and the next save or restore finishes it
   const staged = await finishStaging(o.repoRoot, preHead, made, [...paths, ledgerRel!]);
   const b = await verifySnapshotRestores({ repoRoot: o.repoRoot, ref: tags.before, managedRoots: roots, expected: expected(tags.before), absent: createdPaths });
-  const a = await verifySnapshotRestores({ repoRoot: o.repoRoot, ref: tags.after, managedRoots: roots, expected: expected(tags.after) });
+  const a = await verifySnapshotRestores({ repoRoot: o.repoRoot, ref: tags.after, managedRoots: roots, expected: expected(tags.after), absent: removedPaths });
   if (!a.ok || !b.ok) throw new BatchError('snapshot-verify-failed', `The Git snapshots for ${id} did not restore byte-for-byte: ${[...a.mismatches, ...b.mismatches].join(', ')}`);
   return { batch: id, commit, tags, snapshotsVerified: true, ...(staged ? {} : { stagingNote: STAGING_PENDING_NOTE }) };
 }

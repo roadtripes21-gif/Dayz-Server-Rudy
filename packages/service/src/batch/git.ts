@@ -1,7 +1,19 @@
 // Thin wrapper over the git command line. Every call forces core.autocrlf=false (GR-099: bytes are never converted),
 // a fixed Studio identity, and no hooks or signing, whatever the owner's own Git settings say.
 import { execFile, execFileSync, spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { BatchError } from './errors';
+
+// Block 4 re-check R-26: the data folder's first-start commit runs no hooks at all (a hook could rewrite Studio's commit message or change files straight after
+// the save). Pass these options first. Hooks are looked up in a folder that does not exist: a fresh random name per run, never made (no null device, F-073).
+export const NO_HOOKS = ['-c', `core.hooksPath=${join(tmpdir(), `dayz-studio-no-hooks-${randomUUID()}`)}`, '-c', 'core.fsmonitor=false'];
+/**
+ * Re-check R-33: Git settings left in this PC's environment (GIT_DIR, GIT_OBJECT_DIRECTORY, GIT_INDEX_FILE and the like) would make Git work outside the data
+ * folder. The first-start calls clear every GIT_ variable except Studio's own.
+ */
+export const cleanGitEnv = (): Record<string, undefined> => Object.fromEntries(Object.keys(process.env).filter((k) => /^GIT_/i.test(k) && k.toUpperCase() !== 'GIT_OPTIONAL_LOCKS').map((k) => [k, undefined]));
 
 const BASE = [
   '-c', 'core.autocrlf=false', '-c', 'core.safecrlf=false', '-c', 'core.quotepath=false',
@@ -14,7 +26,7 @@ const BASE = [
 
 export interface GitResult { code: number; stdout: Buffer; stderr: string }
 
-export function git(repoRoot: string, args: string[], opts: { allowFail?: boolean; /** FR6: extra environment, used to point Git at Studio's own private index file (GIT_INDEX_FILE) */ env?: Record<string, string> } = {}): Promise<GitResult> {
+export function git(repoRoot: string, args: string[], opts: { allowFail?: boolean; /** FR6: extra environment, used to point Git at Studio's own private index file (GIT_INDEX_FILE) */ env?: Record<string, string | undefined> } = {}): Promise<GitResult> {
   return new Promise((resolve, reject) => {
     execFile('git', [...BASE, ...args], { cwd: repoRoot, encoding: 'buffer', maxBuffer: 256 * 1024 * 1024, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', ...(opts.env ?? {}) } }, (err, stdout, stderr) => {
       // FR8 (pre-mortem): Git that could not start or was killed (antivirus, a busy file) gave NO answer: it is 255, never 1, because 1 is an answer for some commands ("no such ref", "not an ancestor")
@@ -94,6 +106,21 @@ export async function assertRepo(repoRoot: string): Promise<void> {
   if (r.code !== 0) throw new BatchError('not-a-repo', `${repoRoot} is not a Git repository.`);
   const h = await git(repoRoot, ['rev-parse', '--verify', 'HEAD'], { allowFail: true });
   if (h.code !== 0) throw new BatchError('not-a-repo', 'The repository has no commits yet.');
+}
+
+/**
+ * Block 4 W1 (Windows pre-mortem, C2/C2b): Windows file names ignore capitals, Git's names do not. When Git records a file under other capitals than Studio is
+ * about to save (the file was renamed on disk by capitals only), Git and Windows disagree about which file it is: the save would be refused late, or report
+ * "staged" or "changed outside Studio" for no visible reason. Studio refuses first, before anything is written, and says which name Git has.
+ */
+export async function assertCaseMatches(repoRoot: string, paths: string[], managedRoots: string[]): Promise<void> {
+  const tracked = (await git(repoRoot, ['ls-files', '-z', '--', ...managedRoots.map((r) => `:(literal)${r}`)])).stdout.toString('utf8').split('\0').filter(Boolean);
+  const byLower = new Map<string, string>();
+  for (const t of tracked) byLower.set(t.toLowerCase(), t);
+  const wrong = paths.flatMap((p) => { const t = byLower.get(p.toLowerCase()); return t !== undefined && t !== p ? [[p, t] as const] : []; });
+  if (wrong.length) {
+    throw new BatchError('bad-path', `${wrong.map(([p, t]) => `Git records ${p} as ${t}`).join('; ')}: only capital letters differ, which Windows treats as the same file. Rename the file back to the name Git has, then try again. Nothing was changed.`);
+  }
 }
 
 /** Refuse when anything at all is staged: the commit must contain only what Studio stages itself. */

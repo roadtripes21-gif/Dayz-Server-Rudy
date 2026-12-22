@@ -6,7 +6,20 @@ import { gitBlobOid } from './verify';
 
 export const MISSING = 'missing';
 export const OTHER = 'other';
-export const chunks = <T>(list: T[], n = 100): T[][] => { const out: T[][] = []; for (let i = 0; i < list.length; i += n) out.push(list.slice(i, i + n)); return out; };
+/**
+ * At most n items per command, and (Codex X-10, block 4) at most about 7,000 characters of them, so that even long paths stay well under Windows' command-line
+ * limit of 32,767 characters with Git's own arguments added.
+ */
+export const chunks = <T>(list: T[], n = 100, budget = 7000): T[][] => {
+  const out: T[][] = []; let cur: T[] = []; let size = 0;
+  for (const x of list) {
+    const len = String(x).length + 16; // the item, its ":(literal)" prefix and quoting
+    if (cur.length && (cur.length >= n || size + len > budget)) { out.push(cur); cur = []; size = 0; }
+    cur.push(x); size += len;
+  }
+  if (cur.length) out.push(cur);
+  return out;
+};
 export const lit = (list: string[]) => list.map((x) => `:(literal)${x}`);
 export const names = (out: Buffer): string[] => out.toString('utf8').split('\0').filter(Boolean);
 export const want = (oid: string | null) => oid ?? MISSING;

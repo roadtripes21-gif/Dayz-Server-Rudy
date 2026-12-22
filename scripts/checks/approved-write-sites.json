@@ -1,12 +1,12 @@
 {
   "note": "The only places in packages/*/src that call a Node file-writing function (automatic check 1, step P2). A new call, or one more call, fails packages/service/test/automatic-checks.test.ts until it is added here WITH a reason, in the same commit, where a reviewer sees it. The scan sees the call, not its target path: the reason says what the target is.",
   "packages/service/src/batch/batch.ts": {
-    "reason": "atomicWrite: creates the target's folder if it is missing (mkdir, recursive: it may have been removed with its last file by a git rm), writes the approved bytes of a batch to a temp file next to the target (.<name>.studio-tmp) and renames it over the target in the repo's working copy (server-copy/ by default), the approved batch path of D-026. FR1 (X-7): the temp file is created exclusively (flag wx): a file or folder that already has that name is never overwritten or deleted, and only a temp file this call created is removed when the write fails. The two rm calls: one removes that temp file (only when this call created it); the other removes the batch's own ledger file (studio/ledger/<id>.json) when a failed batch is undone, so History does not show it. T5 (owner-approved design, 21 Dec 2026: Studio makes a new trader zone file, or traders.map when the working copy has none): a third rm removes a NEW file this batch made, when the failed batch is put back, and only while it still holds the exact bytes the batch wrote (anything else there is someone else's and stays); one rmdir removes, if still empty, a folder the batch itself made for that new file (never a folder that was there before; rmdir is not recursive, so a folder with anything in it stays).",
+    "reason": "atomicWrite: creates the target's folder if it is missing (mkdir, recursive: it may have been removed with its last file by a git rm), writes the approved bytes of a batch to a temp file next to the target (.<name>.studio-tmp) and renames it over the target in the repo's working copy (server-copy/ by default), the approved batch path of D-026. FR1 (X-7): the temp file is created exclusively (flag wx): a file or folder that already has that name is never overwritten or deleted, and only a temp file this call created is removed when the write fails. The two rm calls: one removes that temp file (only when this call created it); the other removes the batch's own ledger file (studio/ledger/<id>.json) when a failed batch is undone, so History does not show it. T5 (owner-approved design, 21 Dec 2026: Studio makes a new trader zone file, or traders.map when the working copy has none): a third rm removes a NEW file this batch made, when the failed batch is put back, and only while it still holds the exact bytes the batch wrote (anything else there is someone else's and stays); one rmdir removes, if still empty, a folder the batch itself made for that new file (never a folder that was there before; rmdir is not recursive, so a folder with anything in it stays). T6 (owner-approved design, 21 Dec 2026, mock-ups 7 and 8: delete a trader zone, remove a placed trader): a fourth rm deletes a file the owner approved for deletion in that batch, and only a trader zone file other than World.json or traders.map (checkRemovable refuses any other path when the batch is planned), only after the file was read again and still holds the exact bytes the proposal was made against; the folder it was in is left as it is. When the batch fails the deleted file is written back with atomicWrite.",
     "calls": {
       "writeFile": 1,
       "rename": 1,
       "mkdir": 1,
-      "rm": 3,
+      "rm": 4,
       "open(write)": 1,
       "rmdir": 1
     }
@@ -61,6 +61,16 @@
     "reason": "FR6: Studio's PRIVATE Git index file (.git/studio-index-<pid>-<random>, and its .lock) is deleted when the save or restore ends or fails, and a private index left by a killed run is swept once it is over 10 minutes old. Only files with that exact name prefix inside the Git folder; never the owner's own .git/index. PROPOSED for the owner's review (new write site).",
     "calls": {
       "rm": 3
+    }
+  },
+  "packages/service/src/setup/data-folder.ts": {
+    "reason": "Block 4 D1 (owner-approved, 21 Dec 2026, mock-up 9: the Studio data folder, D:\\DayZ-Studio-Data by default). Only on the first-start page, on the owner's button presses, and only in the chosen data folder, which must be missing or empty, or already hold Studio's own marker file studio-folder.json; never inside the program folder or Steam's folders. One mkdir call (recursive) makes that folder and its server-copy\\mpmissions and server-copy\\mods folders (a folder already there is left as it is). One exclusive open (flag wx) with its writeFile writes Studio's own small files whole, to a temp name then renamed over them: the marker studio-folder.json, .gitattributes and .gitignore (those two only when no file of that name is there), and the settings file studio-data-folder.json in the program folder (git-ignored). The four rm calls remove only: that temp name; the private index file before and after a save; Git's own lock files left by a setup step that was cut off, only while the starting point is not yet saved and only when .git is a real folder. A second rename moves a history damaged by an interrupted first setup (the .git folder of a data folder whose starting point is not yet saved) aside to .git-unfinished-N inside the same folder; nothing is deleted. The server files themselves are copied in by the owner by hand; this file never writes them.",
+    "calls": {
+      "mkdir": 1,
+      "open(write)": 1,
+      "writeFile": 1,
+      "rename": 2,
+      "rm": 4
     }
   }
 }

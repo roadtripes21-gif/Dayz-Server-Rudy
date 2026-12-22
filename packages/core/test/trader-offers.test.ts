@@ -30,9 +30,13 @@ function file(o: { cats?: string[]; items?: [string, number][]; eol?: string; ve
 }
 const lf2crlf = (s: string) => s.replace(/\n/g, '\r\n');
 
-/** SYNTHETIC market: Fishing (carp, mackerel, worm at different prices), Cars, Exchange (currency), Boats, Medical. */
+/**
+ * SYNTHETIC market: Fishing (carp, mackerel), Bait (worm, Min and Max differ), Cars, Exchange (currency), Boats, Medical. Block 4 T7: worm moved from Fishing to
+ * its own Bait file, so the many tests that add worm to a trader listing Fishing still add it (an item a listed category offers is now refused).
+ */
 const files: MarketFileInput[] = [
-  { name: 'Fishing', path: 'm/Fishing.json', exchange: false, items: [{ className: 'carp', min: 100, max: 100 }, { className: 'mackerel', min: 50, max: 50 }, { className: 'worm', min: 5, max: 9 }] },
+  { name: 'Fishing', path: 'm/Fishing.json', exchange: false, items: [{ className: 'carp', min: 100, max: 100 }, { className: 'mackerel', min: 50, max: 50 }] },
+  { name: 'Bait', path: 'm/Bait.json', exchange: false, items: [{ className: 'worm', min: 5, max: 9 }] },
   { name: 'Cars', path: 'm/Cars.json', exchange: false, items: [{ className: 'offroad_02', min: 9000, max: 9000 }] },
   { name: 'Exchange', path: 'm/Exchange.json', exchange: true, items: [{ className: 'expansionbanknotehryvnia', min: 1, max: 1 }] },
   { name: 'Boats', path: 'm/Boats.json', exchange: false, items: [{ className: 'boat_01', min: 3000, max: 3000 }] },
@@ -118,8 +122,8 @@ describe('adding appends one whole line after the last entry, copying its indent
     expect(run(t, [{ op: 'add-category', name: 'Medical', mode: 3 }])).toBe(file({ cats: ['Fishing', 'Cars:3', 'Medical:3'], items: [['carp', 1]] }));
   });
   it('to an empty Items "{}" as the real files have it, using the file\'s own indent', () => {
-    const t = file({ cats: ['Fishing'], items: [] });
-    expect(run(t, [{ op: 'add-item', name: 'carp', mode: 1 }])).toBe(file({ cats: ['Fishing'], items: [['carp', 1]] }));
+    const t = file({ cats: ['Boats'], items: [] });
+    expect(run(t, [{ op: 'add-item', name: 'carp', mode: 1 }])).toBe(file({ cats: ['Boats'], items: [['carp', 1]] }));
   });
   it('to an empty Categories "[]" when a multi-line sibling agrees on the indent', () => {
     const t = file({ cats: [], items: [['carp', 1]] });
@@ -133,7 +137,7 @@ describe('adding appends one whole line after the last entry, copying its indent
   });
   it('two additions to an empty list', () => {
     const t = file({ items: [] });
-    expect(run(t, [{ op: 'add-item', name: 'carp', mode: 1 }, { op: 'add-item', name: 'worm', mode: 0 }])).toBe(file({ items: [['carp', 1], ['worm', 0]] }));
+    expect(run(t, [{ op: 'add-item', name: 'bandage', mode: 1 }, { op: 'add-item', name: 'worm', mode: 0 }])).toBe(file({ items: [['bandage', 1], ['worm', 0]] }));
   });
   it('the name is written in the Market file\'s own spelling', () => {
     const t = file({ items: [] });
@@ -162,8 +166,9 @@ describe('changes to one file are worked out together', () => {
     expect(run(t, changes)).toBe(file({ cats: ['Fishing', 'Cars:3', 'Boats'], items: [['carp', 2], ['worm', 0]] }));
   });
   it('a mode change, a removal and an addition together', () => {
-    const changes: TraderChange[] = [{ op: 'set-category-mode', name: 'Fishing', mode: 2 }, { op: 'remove-category', name: 'Cars' }, { op: 'add-category', name: 'Medical' }, { op: 'set-item-mode', name: 'carp', mode: 0 }, { op: 'add-item', name: 'bandage', mode: 1 }];
-    expect(run(t, changes)).toBe(file({ cats: ['Fishing:2', 'Boats', 'Medical'], items: [['carp', 0], ['worm', 0], ['bandage', 1]] }));
+    const changes: TraderChange[] = [{ op: 'set-category-mode', name: 'Fishing', mode: 2 }, { op: 'remove-category', name: 'Cars' }, { op: 'add-category', name: 'Medical' }, { op: 'set-item-mode', name: 'carp', mode: 0 }, { op: 'add-item', name: 'offroad_02', mode: 1 }];
+    // block 4 T7: offroad_02 can be added on its own because Cars is removed in the same changes
+    expect(run(t, changes)).toBe(file({ cats: ['Fishing:2', 'Boats', 'Medical'], items: [['carp', 0], ['worm', 0], ['offroad_02', 1]] }));
   });
   it('a change to an entry that an earlier change removed is refused', () => {
     const p = plan(t, [{ op: 'remove-item', name: 'carp' }, { op: 'set-item-mode', name: 'carp', mode: 2 }]);
@@ -277,14 +282,36 @@ describe('refusals, in plain words, and nothing is written', () => {
   });
 });
 
+describe('block 4 T7: an item added on its own that a category of the trader already offers is REFUSED (owner, 21 Dec 2026)', () => {
+  const t = file({ cats: ['Fishing', 'Cars:3'], items: [['carp', 1]] });
+  it('through a category the file lists', () => {
+    const p = plan(t, [{ op: 'add-item', name: 'mackerel', mode: 1 }]);
+    expect(p.ok).toBe(false);
+    expect(p.edits).toEqual([]);
+    expect(p.issues).toEqual([expect.objectContaining({ change: 0, level: 'error', message: expect.stringMatching(/already offers mackerel through its category Fishing, so it is not added again/) })]);
+  });
+  it('through a category added in the same changes, in either order', () => {
+    const t2 = file({ cats: ['Cars:3'], items: [] });
+    for (const ch of [[{ op: 'add-item', name: 'mackerel', mode: 1 }, { op: 'add-category', name: 'Fishing' }], [{ op: 'add-category', name: 'Fishing' }, { op: 'add-item', name: 'mackerel', mode: 1 }]]) {
+      const p = plan(t2, ch as never);
+      expect(p.ok).toBe(false);
+      expect(p.errors.join(' ')).toMatch(/through its category Fishing/);
+    }
+  });
+  it('not when that category is removed in the same changes', () => {
+    const p = plan(t, [{ op: 'remove-category', name: 'Fishing' }, { op: 'add-item', name: 'mackerel', mode: 1 }]);
+    expect(p.ok).toBe(true);
+  });
+  it('an item the file already lists on its own is left alone (no new refusal), and a category added over it only warns', () => {
+    const t3 = file({ cats: [], items: [['mackerel', 1]] });
+    const p = plan(t3, [{ op: 'add-category', name: 'Fishing' }]);
+    expect(p.ok).toBe(true);
+    expect(p.warnings.join(' ')).toMatch(/already lists mackerel on its own/);
+  });
+});
+
 describe('warnings never block', () => {
   const t = file({ cats: ['Fishing', 'Cars:3'], items: [['carp', 1]] });
-  it('an item the trader already sells through one of its categories', () => {
-    const p = plan(t, [{ op: 'add-item', name: 'mackerel', mode: 1 }]);
-    expect(p.ok).toBe(true);
-    expect(p.edits.length).toBeGreaterThan(0);
-    expect(p.warnings.join(' ')).toMatch(/already sells mackerel through its category Fishing/);
-  });
   it('an item whose Min and Max price differ', () => {
     const p = plan(t, [{ op: 'add-item', name: 'worm', mode: 1 }]);
     expect(p.ok).toBe(true);
@@ -447,7 +474,7 @@ describe('the real trader files (copied into memory; nothing is written to serve
         ];
         for (const changes of tries) {
           const p = planTraderOffers(enc(t), changes, idx);
-          const dupe = p.errors.some((e) => /already on this trader/.test(e));
+          const dupe = p.errors.some((e) => /already on this trader|already offers .* through its categor/.test(e)); // block 4 T7: refused, nothing to check
           if (dupe) continue;
           expect(p.errors, `${f} ${JSON.stringify(changes)}`).toEqual([]);
           const out = applyEdits(enc(t), p.edits);
@@ -531,7 +558,10 @@ describe('properties (fixed seed)', () => {
         const f = planTraderOffers(enc(text), [{ op: 'remove-item', name: last.name }], market);
         const out = applyEdits(enc(text), f.edits);
         const back = planTraderOffers(out, [{ op: 'add-item', name: last.name, mode: last.mode! }], market);
-        if (d.items.length > 1) expect(dec(applyEdits(out, back.edits))).toBe(text);
+        // block 4 T7: once removed, adding it back on its own is refused while a listed category offers it
+        const viaCat = d.categories.some((c) => market.categories.get(c.name)?.itemKeys.has(last.name.toLowerCase()));
+        if (viaCat) expect(back.errors.join(' ')).toMatch(/already offers/);
+        else if (d.items.length > 1) expect(dec(applyEdits(out, back.edits))).toBe(text);
       }
     }), params(150));
   });

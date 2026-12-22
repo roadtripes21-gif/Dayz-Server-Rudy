@@ -245,7 +245,6 @@ export function planTraderOffers(buf: Uint8Array, changes: TraderChange[], marke
         else slots.push({ kind: 'item', name: info.className, mode: c.mode, orig: null, origMode: null, alive: true, locked: null, raw: info.className, at: n });
         if (info.exchange) warn(n, `${info.className} is a currency item (its Market file ${info.categoryName}.json is marked as currency). Offering it as goods is allowed but unusual.`);
         if (info.min !== null && info.max !== null && info.min !== info.max) warn(n, `${info.className}: its Min price ${info.min} and Max price ${info.max} differ (Studio sets fixed prices, where both are equal).`);
-        for (const cat of aliveCats()) if (market.categories.get(cat.name)?.itemKeys.has(info.className.toLowerCase())) warn(n, `This trader already sells ${info.className} through its category ${cat.name}.`);
         if (info.copies > 1) warn(n, `${info.className} appears ${info.copies} times in the Market files; the first one, in ${info.path}, is used for these checks.`);
         return;
       }
@@ -271,6 +270,16 @@ export function planTraderOffers(buf: Uint8Array, changes: TraderChange[], marke
       default:
         return err(n, 'This change is not understood.');
     }
+  });
+  // Block 4 T7 (owner, 21 Dec 2026: refuse, not warn; block 2 X-2): an item ADDED on its own that the trader would also offer through one of its
+  // categories is refused, whichever order the changes come in. Items the file already lists are left alone; a category added over them only warns.
+  changes.forEach((c, n) => {
+    if (!c || typeof c !== 'object' || c.op !== 'add-item' || typeof c.name !== 'string') return;
+    const info = market.items.get(c.name.toLowerCase());
+    const s = info && slots.find((x) => x.alive && x.kind === 'item' && x.orig === null && x.name === info.className);
+    if (!info || !s) return;
+    const via = slots.filter((x) => x.alive && x.kind === 'category' && market.categories.get(x.name)?.itemKeys.has(info.className.toLowerCase())).map((x) => x.name);
+    if (via.length) err(n, `This trader already offers ${info.className} through its ${via.length === 1 ? 'category' : 'categories'} ${via.join(', ')}, so it is not added again on its own. Players can already buy or sell it there.`);
   });
   if (errs.length) return fail(errs, warns);
 
@@ -391,8 +400,8 @@ export function planTraderOffers(buf: Uint8Array, changes: TraderChange[], marke
   if (eI) return stop(eI, firstTouch.item ?? null);
 
   // A pure deletion can be written as several byte-identical ranges when the deleted text starts with the same bytes as the text after
-  // it (an indent and a quote). The batch's own check (verifyEdits) wrongly refuses such a range, so each deletion is slid right to the
-  // equivalent range where it does not. The bytes written are the same either way. See the step 8b report (finding on verifyEdits).
+  // it (an indent and a quote). verifyEdits used to refuse such a range (fixed in block 4, review R-11); each deletion is still slid right to
+  // the equivalent range, which is harmless: the bytes written are the same either way. See the step 8b report (finding on verifyEdits).
   const original = edits.map((e) => ({ ...e }));
   for (const e of edits) {
     if (e.replacement.length || e.end === e.start) continue;
