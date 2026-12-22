@@ -1,8 +1,9 @@
 // X1: which files differ from an earlier point (read only). Temporary repos, synthetic fixtures.
 import { describe, it, expect, afterEach } from 'vitest';
-import { rmSync } from 'node:fs';
+import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { applyBatch, rollbackTo, changedFilesSince } from '../src/index';
+import { STARTING_POINT } from '../src/batch/git';
 import { makeRepo, typesChange, priceChange, TYPES_PATH, MARKET_PATH, type TestRepo } from './helpers';
 
 const repos: TestRepo[] = [];
@@ -75,6 +76,22 @@ describe('changedFilesSince (temporary repos, synthetic fixtures)', () => {
     const rec = JSON.parse(new TextDecoder().decode(r.read('studio/ledger/B-0001.json')));
     r.write('studio/ledger/B-0009.json', JSON.stringify({ ...rec, batch: 'B-0009', tags: { before: 'studio/B-0009-before', after: 'studio/B-0009-after' } }));
     expect((await list(r, base)).files).toEqual([{ path: TYPES_PATH, change: 'replace', oid: expect.any(String), batches: null, undone: null, items: null }]);
+  });
+  it('from the starting point when Studio made one: also what was saved in Git by hand before the first batch (R-5)', async () => {
+    const r = fresh();
+    r.git('commit', '-q', '--amend', '-m', `${STARTING_POINT} 5 server files copied in by hand`);
+    const start = r.git('rev-parse', 'HEAD').trim();
+    expect(await list(r)).toMatchObject({ from: 'start', since: start, files: [] });
+    r.write('server-copy/hand.xml', '<a/>'); r.git('add', '-A'); r.git('commit', '-q', '-m', 'by hand');
+    expect(await list(r)).toMatchObject({ from: 'start', files: [{ path: 'server-copy/hand.xml', change: 'new', batches: [] }] });
+    await batch(r, [typesChange(r, 'AlphaItem', 30, 20)]);
+    expect((await list(r)).files.map((f) => f.path)).toEqual(['server-copy/hand.xml', TYPES_PATH]);
+  });
+  it('stops when a batch in the history has no record any more, or a record cannot be read: the list would be too short (R-7)', async () => {
+    const r = fresh(); await batch(r, [typesChange(r, 'AlphaItem', 30, 20)]);
+    const rec = join(r.root, 'studio/ledger/B-0001.json');
+    writeFileSync(rec, ''); await expect(list(r)).rejects.toMatchObject({ code: 'history-unavailable' });
+    rmSync(rec); await expect(list(r)).rejects.toMatchObject({ code: 'history-unavailable', message: expect.stringContaining('B-0001') });
   });
   it('refuses a link in place of a file: it cannot be copied as a server file', async () => {
     const r = fresh();

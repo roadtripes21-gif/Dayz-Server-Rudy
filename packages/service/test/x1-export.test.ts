@@ -1,6 +1,6 @@
 // X1: the export folder and the "I've copied them" mark, through the real HTTP service on a throw-away repo with SYNTHETIC files.
 import { describe, it, expect, afterEach } from 'vitest';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { makeRig, rollBack, TYPES, MARKET, ZONE, type Rig } from './api-helpers';
 
@@ -51,7 +51,7 @@ describe('POST /api/export', () => {
     const r = await make();
     expect(r.status).toBe(201);
     const l = r.body.latest;
-    expect(l).toMatchObject({ id: 'E-0001', there: true, current: true, files: s.files.filter((f: any) => f.change !== 'delete').length, deletes: s.files.filter((f: any) => f.change === 'delete').map((f: any) => f.name) });
+    expect(l).toMatchObject({ id: 'E-0001', state: 'complete', problems: [], current: true, files: s.files.filter((f: any) => f.change !== 'delete').length, deletes: s.files.filter((f: any) => f.change === 'delete').map((f: any) => f.name) });
     expect(l.folder).toBe(join(exportDir(), 'E-0001'));
     expect(inside(l.folder)).toEqual(s.files.filter((f: any) => f.change !== 'delete').map((f: any) => f.name).sort());
     for (const p of [TYPES, MARKET]) expect(Buffer.compare(readFileSync(join(l.folder, short(p))), Buffer.from(rig.repo.read(p)))).toBe(0);
@@ -121,6 +121,46 @@ describe('POST /api/export', () => {
     expect(readFileSync(exportDir(), 'utf8')).toBe('mine');
     expect(statSync(exportDir()).isFile()).toBe(true);
   });
+  it('refuses when studio/export is a link to another folder, and writes nothing through it (R-6)', async () => {
+    rig = await makeRig(); await nominal(30);
+    const target = join(rig.repo.root, 'elsewhere'); mkdirSync(target); mkdirSync(join(rig.repo.root, 'studio'), { recursive: true });
+    symlinkSync(target, exportDir(), 'junction'); // a junction needs no special rights on Windows
+    expect((await make()).status).toBeGreaterThanOrEqual(400);
+    expect(readdirSync(target)).toEqual([]);
+  });
+  it('refuses while Git hides a server file from Studio: a change to it would not be seen (R-6)', async () => {
+    rig = await makeRig(); await nominal(30);
+    const token = (await state()).token;
+    rig.repo.git('update-index', '--skip-worktree', '--', MARKET);
+    expect((await rig.post('/api/export', { token })).status).toBeGreaterThanOrEqual(400);
+    expect(existsSync(exportDir())).toBe(false);
+  });
+  it('removes the folder again when it cannot be written down in Git (R-6)', async () => {
+    rig = await makeRig(); await nominal(30);
+    const token = (await state()).token;
+    const lock = join(rig.repo.root, '.git', 'refs', 'tags', 'studio-export'); mkdirSync(lock, { recursive: true }); writeFileSync(join(lock, 'E-0001-made.lock'), '');
+    expect((await rig.post('/api/export', { token })).status).toBeGreaterThanOrEqual(500);
+    expect(readdirSync(exportDir()).filter((n) => n.startsWith('E-'))).toEqual([]);
+  });
+});
+
+describe('the folder on the disk is looked at every time (R-1)', () => {
+  const folder = () => join(exportDir(), 'E-0001');
+  const latest = async () => (await state()).latest;
+  it('says what is missing, different or extra; files Windows adds by itself do not count', async () => {
+    rig = await makeRig(); await nominal(30); await price(77); await make();
+    writeFileSync(join(folder(), 'desktop.ini'), 'x'); writeFileSync(join(folder(), 'Thumbs.db'), 'x');
+    expect(await latest()).toMatchObject({ state: 'complete', problems: [] });
+    rmSync(join(folder(), short(MARKET))); writeFileSync(join(folder(), short(TYPES)), 'rubbish'); writeFileSync(join(folder(), 'mine.txt'), 'x');
+    expect(await latest()).toMatchObject({ state: 'changed', problems: [`${short(MARKET)} is missing`, `${short(TYPES)} is not the same any more`, 'mine.txt was not put there by Studio'] });
+  });
+  it('a folder that is gone is "gone"; a file in its place is not the folder', async () => {
+    rig = await makeRig(); await nominal(30); await make();
+    rmSync(folder(), { recursive: true });
+    expect(await latest()).toMatchObject({ state: 'gone' });
+    writeFileSync(folder(), 'x');
+    expect(await latest()).toMatchObject({ state: 'changed' });
+  });
 });
 
 describe('POST /api/export/copied', () => {
@@ -168,6 +208,20 @@ describe('POST /api/export/copied', () => {
     rig = await makeRig(); await nominal(30);
     rig.repo.git('tag', 'studio-export/E-0001-copied', `HEAD:${TYPES}`);
     expect((await rig.get('/api/export')).status).toBe(503);
+  });
+  it.each([['empty', ''], ['zero bytes', '\0'.repeat(41)], ['an all-zero id', '0'.repeat(40) + '\n']])('a mark damaged by a power cut (%s) stops too, though Git leaves it out of its list, and says how to put it right (R-2)', async (_what, bytes) => {
+    rig = await makeRig(); const b = await nominal(30); await make(); await rig.post('/api/export/copied', { id: 'E-0001' });
+    const ref = join(rig.repo.root, '.git', 'refs', 'tags', 'studio-export', 'E-0001-copied');
+    writeFileSync(ref, bytes);
+    await rollBack(rig.post, `studio/${b}-before`);
+    const r = await rig.get('/api/export');
+    expect(r.status).toBe(503);
+    expect(r.body.error.message).toContain('E-0001-copied');
+    // the way out it names: delete that file, check again, press "I've copied them" again
+    rmSync(ref);
+    expect((await state()).latest).toMatchObject({ id: 'E-0001' });
+    expect((await rig.post('/api/export/copied', { id: 'E-0001' })).status).toBe(200);
+    expect((await state()).files.map((f: any) => f.path)).toEqual([TYPES]);
   });
   it('History and restores do not see the marks', async () => {
     rig = await makeRig(); await nominal(30); await make(); await rig.post('/api/export/copied', { id: 'E-0001' });

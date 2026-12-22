@@ -16,7 +16,7 @@ const state = (o: Partial<ExportState> = {}): ExportState => ({
   files: [file('db/demo_types.xml'), file('zones/Demo_New.json', { change: 'new', batches: ['B-0005'] }), file('zones/Demo_Old.json', { change: 'delete', batches: ['B-0006'] })],
   checks: IDS.map((id) => ({ id, level: id === 'duplicates' ? 'look' : 'ok', items: id === 'duplicates' ? [{ path: 'server-copy/db/demo_types.xml', detail: 'Demo_Twin' }] : [] })), ...o,
 });
-const folder = (o = {}) => ({ id: 'E-0002', folder: 'X:\\Demo\\studio\\export\\E-0002', at: '2026-12-22T10:00:00Z', there: true, current: true, files: 2, deletes: ['zones/Demo_Old.json'], ...o });
+const folder = (o = {}) => ({ id: 'E-0002', folder: 'X:\\Demo\\studio\\export\\E-0002', at: '2026-12-22T10:00:00Z', state: 'complete' as const, problems: [], current: true, files: 2, deletes: ['zones/Demo_Old.json'], ...o });
 const show = (over: Partial<StudioApi>) => { window.location.hash = '#/export'; render(<App api={fakeApi(over)} />); };
 const makeBtn = () => screen.getByRole('button', { name: 'Make the export folder' }) as HTMLButtonElement;
 const doneBtn = () => screen.getByRole('button', { name: "I've copied them" }) as HTMLButtonElement;
@@ -106,11 +106,40 @@ describe('Export and Validate: the folder and the copy', () => {
     await waitFor(() => expect(screen.queryByTestId('not-current')).toBeNull());
     expect(doneBtn().disabled).toBe(true);
   });
-  it('a folder that is gone from the disk is not offered for copying', async () => {
-    show({ getExport: async () => state({ latest: folder({ there: false }) }) });
-    expect(await screen.findByText(/E-0002, is no longer on the disk/)).toBeTruthy();
-    expect(screen.queryByTestId('made')).toBeNull();
-    expect(makeBtn().disabled).toBe(false);
+  it('a folder that is gone, was changed or cannot be looked at is never offered for copying, and says why (R-1)', async () => {
+    for (const [o, words] of [
+      [{ state: 'gone' }, /E-0002, is no longer on the disk/],
+      [{ state: 'changed', problems: ['db/demo_types.xml is missing'] }, /E-0002, no longer holds what Studio put in it: db\/demo_types.xml is missing/],
+      [{ state: 'unknown', problems: ['EBUSY'] }, /could not look in the last folder, E-0002 \(EBUSY\)/],
+    ] as const) {
+      show({ getExport: async () => state({ latest: folder(o) }) });
+      expect(await screen.findByText(words)).toBeTruthy();
+      expect(screen.queryByTestId('made')).toBeNull();
+      expect(screen.queryByRole('checkbox')).toBeNull();
+      expect(makeBtn().disabled).toBe(false);
+      cleanup();
+    }
+  });
+  it('"identical to your working copy" is said only while it is true: not after a later save, nor when files were changed outside Studio (R-1)', async () => {
+    const bad = state().checks.map((c) => (c.id === 'outside' ? { ...c, level: 'fix' as const, items: [{ path: 'server-copy/a.xml', detail: 'x' }] } : c));
+    for (const s of [state({ latest: folder({ current: false }) }), state({ latest: folder(), blocked: true, checks: bad })]) {
+      show({ getExport: async () => s });
+      expect((await screen.findByTestId('made')).textContent).toMatch(/^E-0002, made .*: 2 files, as Studio made them\./);
+      expect(screen.getByTestId('not-current')).toBeTruthy();
+      expect(document.body.textContent).not.toContain('identical');
+      cleanup();
+    }
+  });
+  it('says where the list starts, and that changes saved by hand before that are not on it (R-5)', async () => {
+    show({ getExport: async () => state({ since: { kind: 'start' } }) });
+    expect(await screen.findByText('3 files changed since Studio was set up')).toBeTruthy();
+    expect(screen.queryByText(/saved in Git by hand/)).toBeNull();
+    cleanup();
+    for (const s of [state(), state({ since: { kind: 'none' }, files: [] })]) {
+      show({ getExport: async () => s });
+      expect(await screen.findByText(/Changes you saved in Git by hand before Studio's first change are not on this list/)).toBeTruthy();
+      cleanup();
+    }
   });
   it('when the folder cannot be made the reason stays on the screen with the new list', async () => {
     let n = 0;

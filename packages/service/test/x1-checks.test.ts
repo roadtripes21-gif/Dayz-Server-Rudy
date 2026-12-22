@@ -69,6 +69,16 @@ describe('checkWorkingCopy (synthetic)', () => {
     expect(c('duplicates')).toMatchObject({ level: 'look', items: [{ path: TYPES, detail: 'Dup' }] });
     expect(c('market-no-types')).toMatchObject({ level: 'look', items: [{ path: MARKET, detail: 'ratio_own' }, { path: MARKET, detail: 'orphan' }] });
   });
+  it('a changed types file that cannot be read says "not checked" for its numbers and names, never OK (R-4)', async () => {
+    const files = { [TYPES]: typesXml().replace('<min>10</min>', '<min>16</min>').replace('</type>\r\n', '</type>\n') };
+    const c = await run(files, [replaced(TYPES)]);
+    for (const id of ['min-above-nominal', 'names'] as const) expect(c(id), id).toMatchObject({ level: 'look', items: [{ path: TYPES, detail: expect.stringContaining('not checked') }] });
+  });
+  it('a Market or types file that cannot be read says "not checked" for Market items and for names listed twice, never OK (R-4)', async () => {
+    const c = await run({ [MARKET]: '{ "Items": [' });
+    expect(c('market-no-types')).toMatchObject({ level: 'look', items: [{ path: MARKET, detail: expect.stringContaining('not checked') }] });
+    expect((await run({ [TYPES]: '<types>' }))('duplicates')).toMatchObject({ level: 'look', items: [{ path: TYPES, detail: expect.stringContaining('not checked') }] });
+  });
   it('when a types file cannot be read, Market items are not called missing: that is not known', async () => {
     const c = await run({ [TYPES]: '<types>' });
     expect(c('market-no-types')).toMatchObject({ level: 'look', items: [{ path: TYPES, detail: expect.stringContaining('not checked') }] });

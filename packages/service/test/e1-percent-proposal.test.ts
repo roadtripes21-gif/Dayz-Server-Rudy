@@ -55,6 +55,14 @@ describe('types-percent proposals (synthetic)', () => {
     expect((await ask({ percent: 200 })).body.conflictsWith).toEqual([g.id]);
     expect((await rig.post(`/api/proposals/${g.id}/approve`, {})).status).toBe(409);
   });
+  it('clashes with a proposal for the min alone of an item it changes, also when the percentage leaves that min as it is: together they could put the min above the nominal (R-3)', async () => {
+    await start();
+    const g = (await ask({ percent: 95 })).body; // Common 20 to 19, its min stays 10
+    expect(g.preview.fields.filter((f: any) => f.item === 'Common').map((f: any) => f.field)).toEqual(['nominal']);
+    const own = (await rig.post('/api/proposals', { kind: 'types', file: TYPES, name: 'Common', min: 20 })).body;
+    expect(own.conflictsWith).toEqual([g.id]);
+    expect((await rig.post(`/api/proposals/${own.id}/approve`, {})).status).toBe(409);
+  });
   it('goes stale when the file changes; it is never worked out again on top of itself', async () => {
     await start();
     const g = (await ask()).body;

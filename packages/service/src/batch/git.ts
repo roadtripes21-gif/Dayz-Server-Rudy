@@ -15,6 +15,9 @@ export const NO_HOOKS = ['-c', `core.hooksPath=${join(tmpdir(), `dayz-studio-no-
  */
 export const cleanGitEnv = (): Record<string, undefined> => Object.fromEntries(Object.keys(process.env).filter((k) => /^GIT_/i.test(k) && k.toUpperCase() !== 'GIT_OPTIONAL_LOCKS').map((k) => [k, undefined]));
 
+/** How the message of the data folder's first commit starts: the server files as the owner copied them in. */
+export const STARTING_POINT = 'Studio starting point:';
+
 const BASE = [
   '-c', 'core.autocrlf=false', '-c', 'core.safecrlf=false', '-c', 'core.quotepath=false',
   '-c', 'user.name=DayZ Server Studio', '-c', 'user.email=studio@localhost',
