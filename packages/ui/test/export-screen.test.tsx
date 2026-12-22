@@ -5,7 +5,7 @@ import { render, screen, within, fireEvent, waitFor, cleanup } from '@testing-li
 import './wait';
 import { App } from '../src/App';
 import type { ExportState, StudioApi } from '../src/api';
-import { checkText, whatChanged } from '../src/export/model';
+import { checkText, listTitle, whatChanged } from '../src/export/model';
 import { fakeApi } from './fixtures';
 
 afterEach(cleanup);
@@ -65,7 +65,7 @@ describe('Export and Validate: the list', () => {
       makeExport: async (t, all) => { asked.push([t, all]); return state({ latest: folder() }); } });
     expect(await screen.findByText('last copied 4 Mar 2020 10:00 (after B-0004)')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'List everything since the start' }));
-    await screen.findByText("3 files changed since Studio's first change");
+    await screen.findByText('3 files: everything since the start');
     await waitFor(() => expect(screen.getByRole('button', { name: 'List only what changed since you last copied' })).toBeTruthy());
     fireEvent.click(makeBtn());
     await screen.findByTestId('made');
@@ -114,7 +114,7 @@ describe('Export and Validate: the folder and the copy', () => {
       fireEvent.click(await screen.findByRole('button', { name: /^Make (a new|the export) folder$/ }));
       const q = within(screen.getByRole('group', { name: 'Did you copy E-0002 to your server?' }));
       expect(q.getByText(/2 files to copy and 1 to delete/)).toBeTruthy();
-      expect(q.getByText(/If you are not sure, choose No/)).toBeTruthy();
+      expect(q.getByText(/Choose Yes only if you did all of it while the server was stopped, with the files exactly as Studio made them\. If you are not sure, or you changed a file in that folder, choose No/)).toBeTruthy();
       expect(asked).toEqual([]);
       fireEvent.click(q.getByRole('button', { name: 'Go back' }));
       expect(screen.queryByRole('group', { name: /^Did you copy/ })).toBeNull();
@@ -218,6 +218,9 @@ describe('the words', () => {
     expect(whatChanged(file('a', { batches: [], undone: ['B-0002'] }))).toBe('put back by a restore (B-0002 undone)');
     expect(whatChanged(file('a', { batches: [] }))).toBe('not changed by Studio (saved in Git by hand)');
     expect(whatChanged(file('a', { batches: null, undone: null, items: null }))).toBe('Studio cannot tell which change this came from');
+    const back = file('b', { batches: [], undone: ['B-0001'], items: 0 });
+    expect([listTitle([file('a')], 'copied', false), listTitle([back], 'copied', false), listTitle([file('a'), back], 'first', false), listTitle([back], 'start', true), listTitle([], 'copied', true)])
+      .toEqual(['1 file changed since you last copied', '1 file changed since you last copied', '2 files to copy', '1 file: everything since the start', 'Nothing to copy']);
     expect(whatChanged(file('a', { batches: [], undone: [], items: 0, again: true }))).toBe('no change now: listed because an earlier export folder held it');
   });
 });

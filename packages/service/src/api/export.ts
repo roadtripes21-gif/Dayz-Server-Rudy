@@ -93,7 +93,7 @@ async function readMarks(repoRoot: string): Promise<{ newest: Mark | null; used:
   if (lost.length) {
     const at = lost.flatMap((name) => files.get(name) ?? []); const id = lost[lost.length - 1]!.replace(/-[a-z]+$/, '');
     throw new BatchError('history-unavailable', `Studio cannot tell what was copied to the server: its own mark ${lost.join(' and ')} in Git cannot be read, so there is no list. Nothing was changed. ${at.length
-      ? `To put it right: delete ${at.join(' and ')}, then press "Check again". ${lost.some((n) => n.endsWith('-made')) ? `Then make the export folder again. If you had already copied ${id}, also copy each file it held once more, now from your working copy: Studio cannot know that any more.` : `Studio then asks you again whether you copied ${id}.`}`
+      ? `To put it right: delete ${at.join(' and ')}, then press "Check again" (Windows hides the .git folder: paste the path of its folder into the address bar of Explorer). ${lost.some((n) => n.endsWith('-made')) ? `Then make the export folder again. If you had already copied ${id}, also copy each file it held once more, now from your working copy: Studio cannot know that any more.` : `Studio then asks you again whether you copied ${id}.`}`
       : 'Ask for help with this before you copy anything.'}`);
   }
   return { newest: newest ? good.get(newest)! : null, used: [...new Set([...good.keys(), ...bad])].map((name) => Number(MARK.exec(name)![1])) };
@@ -112,12 +112,17 @@ function readNote(text: string, name: string): Note | null {
   return ok ? v : null;
 }
 
-/** One tag, written through to the disk before Git goes on, then named in both places in one step: both or neither. */
+/** One tag, written through to the disk before Git goes on, then named in both places in one step. */
 async function writeMark(repoRoot: string, commit: string, note: Note): Promise<void> {
   const name = `${note.id}-${note.kind}`; const durable = ['-c', 'core.fsync=all', '-c', 'core.fsyncMethod=fsync'];
   const tag = `object ${commit}\ntype commit\ntag studio-export/${name}\ntagger DayZ Server Studio <studio@localhost> ${Math.floor(Date.parse(note.at) / 1000)} +0000\n\n${JSON.stringify(note)}\n`;
   const object = (await git(repoRoot, [...durable, 'mktag'], { input: tag })).stdout.toString('utf8').trim();
-  await git(repoRoot, [...durable, 'update-ref', '--stdin'], { input: PLACES.map((p) => `create ${p}/${name} ${object}\n`).join('') });
+  try { await git(repoRoot, [...durable, 'update-ref', '--stdin'], { input: PLACES.map((p) => `create ${p}/${name} ${object}\n`).join('') }); }
+  catch (e) {
+    // Git renames two files here: antivirus can stop the second one. One good copy is enough, so then it IS written down and must not be called failed
+    const there = await gitText(repoRoot, ['for-each-ref', '--format=%(objectname)', ...PLACES.map((p) => `${p}/${name}`)]).catch(() => '');
+    if (!there.split('\n').includes(object)) throw e;
+  }
 }
 
 const known = (note: Note | null): Map<string, Version[]> => new Map((note?.server ?? []).map(([path, may]) => [path, may.map(([oid, commit]) => ({ oid, commit }))]));
@@ -221,20 +226,20 @@ export async function makeExport(o: Where & { all?: boolean; token: string; notC
   const part = join(base, `${id}.part`);
   const done = join(base, id);
   await mkdir(part); // fails when anything has that name: from here on the folder is this run's own
-  let own = part;
   let writeFault: unknown = null;
   try {
     const copy = state.files.filter((f) => f.change !== 'delete');
     await gitCatBlobs(o.repoRoot, copy.map((f) => f.oid!), async (_oid, i, data) => {
       try { await writeCopy(join(part, ...copy[i]!.name.split('/')), data); } catch (e) { writeFault = e; throw e; }
     });
-    await renamePatiently(part, done);
-    own = done;
+    // first the mark, then the folder's own name: a crash in between leaves a folder Studio asks about, never one the owner can copy and Studio does not know of
     await writeMark(o.repoRoot, head, { v: 1, id, kind: 'made', at: new Date().toISOString(), files: state.files.map((f) => [f.path, f.oid]), server: noted(onServer), last: newest?.last ?? null });
+    await renamePatiently(part, done);
   } catch (e) {
     // a copy that could not be written is not a Git fault, though it surfaced while reading from Git
     const why = writeFault ?? e;
-    await rm(own, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {});
+    await git(o.repoRoot, ['update-ref', '--stdin'], { input: PLACES.map((p) => `delete ${p}/${id}-made\n`).join(''), allowFail: true }); // if a mark stays, Studio asks about that folder: safe
+    await rm(part, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {});
     if (why instanceof BatchError) throw why;
     throw new BatchError('export-failed', `The export folder could not be made (${(why as Error).message}). Your working copy was not changed. Try again; if it keeps failing, check that the disk is not full and that antivirus is not blocking the folder.`);
   }

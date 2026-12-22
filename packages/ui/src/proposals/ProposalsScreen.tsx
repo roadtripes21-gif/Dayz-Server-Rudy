@@ -64,7 +64,8 @@ export function ProposalsScreen({ api }: { api: StudioApi }) {
     finally { working.current = false; setBusy(false); }
   }
   async function act(fn: () => Promise<unknown>) {
-    try { setError(null); await fn(); await load(); } catch (e) { fail(e); }
+    try { setError(null); await fn(); } catch (e) { fail(e); }
+    await load(); // also after a refusal: the list as it is now
   }
 
   return (
@@ -129,7 +130,7 @@ export function ProposalsScreen({ api }: { api: StudioApi }) {
               confirmed={isConfirmed(focus)} onConfirm={(v) => setConfirmed((c) => ({ ...c, [focus.id]: v ? focus.revision : '' }))}
               onReject={() => void act(() => api.rejectProposal(focus.id))}
               onRemake={() => void act(async () => { await api.createProposal(focus.request); await api.rejectProposal(focus.id); })}
-              onChange={(changes) => act(async () => { const p = await api.changeProposal(focus.id, changes); shown.current.set(p.id, p.revision); })} />
+              onChange={(changes) => act(async () => { const p = await api.changeProposal(focus.id, changes, focus.revision); shown.current.set(p.id, p.revision); })} />
           ) : <div className="sub">Select a proposal to see why it was made and exactly what it changes.</div>}
         </aside>
       </div>

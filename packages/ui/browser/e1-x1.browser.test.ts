@@ -70,7 +70,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')) || !have)('Block 5: percen
     const was = Buffer.from(repo.read(TYPES));
     const p = await call('POST', '/api/proposals', { kind: 'types-percent', file: TYPES, category: 'tools', percent: 110 });
     await page.goto(url('economy')); await page.goto(url('proposals')); await page.getByText('tools: 110%').first().waitFor();
-    await call('PATCH', `/api/proposals/${p.id}`, { percent: 300 });
+    await call('PATCH', `/api/proposals/${p.id}`, { percent: 300, revision: p.revision });
     await page.getByRole('button', { name: /^Approve 1/ }).click();
     await page.getByRole('alert').waitFor();
     expect(await page.getByRole('alert').textContent()).toContain(`${p.id} was changed after you looked at it, so it was not approved.`);

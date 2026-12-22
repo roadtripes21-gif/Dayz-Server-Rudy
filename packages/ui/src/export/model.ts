@@ -35,6 +35,13 @@ export function whatChanged(f: ExportFile): string {
 
 export const SINCE: Record<string, string> = { copied: 'since you last copied', start: 'since Studio was set up', first: "since Studio's first change", none: '' };
 
+/** The heading of the list. A file that a restore put back did not change since the first change, and may be here only because an earlier folder held it. */
+export function listTitle(files: ExportFile[], since: string, all: boolean): string {
+  if (!files.length) return 'Nothing to copy';
+  if (all) return `${s(files.length, 'file')}: everything since the start`;
+  return since !== 'copied' && files.some((f) => f.undone?.length && !f.batches?.length) ? `${s(files.length, 'file')} to copy` : `${s(files.length, 'file')} changed ${SINCE[since]}`;
+}
+
 /** "0 to fix, 3 to look at". */
 export function checkSummary(checks: ExportCheck[]): { text: string; tone: Tone } {
   const fix = checks.filter((c) => c.level === 'fix').length; const look = checks.filter((c) => c.level === 'look').length;

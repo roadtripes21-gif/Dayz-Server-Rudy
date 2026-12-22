@@ -107,7 +107,7 @@ export interface StudioApi {
   /** `revision`: of the proposal as it is on the screen. */
   approveProposal(id: string, confirm: boolean, revision: string): Promise<Proposal>;
   rejectProposal(id: string): Promise<Proposal>;
-  changeProposal(id: string, changes: Record<string, unknown>): Promise<Proposal>;
+  changeProposal(id: string, changes: Record<string, unknown>, revision: string): Promise<Proposal>;
   createProposal(request: Record<string, unknown>): Promise<Proposal>;
   applyBatch(proposalIds: string[]): Promise<BatchResult>;
   listTypesFiles(): Promise<TypesFile[]>;
@@ -157,7 +157,7 @@ export const httpApi: StudioApi = {
   listProposals: async () => (await call<{ proposals: Proposal[] }>('GET', '/api/proposals')).proposals,
   approveProposal: (id, confirm, revision) => call('POST', `/api/proposals/${encodeURIComponent(id)}/approve`, { revision, ...(confirm ? { confirm: true } : {}) }),
   rejectProposal: (id) => call('POST', `/api/proposals/${encodeURIComponent(id)}/reject`, {}),
-  changeProposal: (id, changes) => call('PATCH', `/api/proposals/${encodeURIComponent(id)}`, changes),
+  changeProposal: (id, changes, revision) => call('PATCH', `/api/proposals/${encodeURIComponent(id)}`, { ...changes, revision }),
   createProposal: (request) => call('POST', '/api/proposals', request),
   applyBatch: (proposalIds) => call('POST', '/api/batches', { proposalIds }),
   listTypesFiles: async () => (await call<{ files: TypesFile[] }>('GET', '/api/workspace')).files.filter((f) => f.kind === 'types'),

@@ -66,6 +66,15 @@ describe('F-141: a trader-offer proposal is stale when the Market facts it relie
     expect(rig.repo.git('tag', '--list', 'studio/*').trim()).toBe('');
   });
 
+  it('a Market change that only changes the warnings shown: the plan still holds, but the version seen is no longer the one approved (review S-6)', async () => {
+    const rig = await boot();
+    const a = (await rig.post('/api/proposals', offer('Boats', [{ op: 'add-item', name: 'bandage', mode: 1 }]))).body;
+    rig.repo.write(`${M}/Medical.json`, market('Medical', [['bandage', 5, 9], ['gauze', 10, 10]])); rig.commit('market change');
+    const now = (await rig.get(`/api/proposals/${a.id}`)).body;
+    expect(now.status).toBe('pending'); expect(now.preview.warnings).not.toEqual(a.preview.warnings);
+    expect((await rig.post(`/api/proposals/${a.id}/approve`, { revision: a.revision })).body.error.code).toBe('proposal-changed');
+    expect((await rig.post(`/api/proposals/${a.id}/approve`, { revision: now.revision })).status).toBe(200);
+  });
   it('(a2) a proposal that was already approved goes stale too, and apply is refused', async () => {
     const rig = await boot();
     const a = await rig.post('/api/proposals', offer('Boats', [{ op: 'add-item', name: 'bandage', mode: 1 }]));

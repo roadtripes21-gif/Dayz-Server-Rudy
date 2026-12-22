@@ -3,7 +3,7 @@ import type { ExportCheck, ExportState, StudioApi } from '../api';
 import { Shell } from '../shell/Shell';
 import { errorText } from '../shell/unsent';
 import { formatWhen } from '../history/model';
-import { CHANGE, checkSummary, checkText, LEVEL, SINCE, whatChanged } from './model';
+import { CHANGE, checkSummary, checkText, LEVEL, listTitle, whatChanged } from './model';
 
 const Pill = ({ tone, children }: { tone: string; children: React.ReactNode }) => <span className={`pill ${tone}`}>{children}</span>;
 const files = (n: number) => `${n.toLocaleString('en-GB')} file${n === 1 ? '' : 's'}`;
@@ -84,7 +84,7 @@ export function ExportScreen({ api }: { api: StudioApi }) {
 
               <section className="card exp-card" aria-label="Changed files">
                 <div className="exp-head">
-                  <h2 className="h2"><span className="exp-n">2</span>{state.files.length ? `${files(state.files.length)} changed ${SINCE[state.since.kind]}` : 'Nothing to copy'}</h2>
+                  <h2 className="h2"><span className="exp-n">2</span>{listTitle(state.files, state.since.kind, all)}</h2>
                   <div className="exp-acts">
                     <span className="sub">{state.since.kind === 'copied' ? `last copied ${when(state.since.at)}${state.since.after ? ` (after ${state.since.after})` : ''}` : all ? '' : state.since.kind === 'none' ? 'nothing changed yet' : 'nothing marked as copied yet'}</span>
                     {state.since.kind === 'copied' || all ? <button type="button" className="link" disabled={!!busy} onClick={() => { const next = !all; void check(next).then((ok) => { if (ok) setAll(next); }); }}>{all ? 'List only what changed since you last copied' : 'List everything since the start'}</button> : null}
@@ -114,7 +114,7 @@ export function ExportScreen({ api }: { api: StudioApi }) {
                   {made && asking === made.id ? (
                     <div className="card tight warnbox" role="group" aria-label={`Did you copy ${made.id} to your server?`} data-testid="did-you-copy">
                       <b>Did you copy {made.id} to your server?</b>
-                      <div className="exp-note">It was made {when(made.at)}, with {files(made.files)} to copy{made.deletes.length ? ` and ${made.deletes.length} to delete` : ''}. If you are not sure, choose No: its files then stay on the list, so copying the new folder puts your server right either way.</div>
+                      <div className="exp-note">It was made {when(made.at)}, with {files(made.files)} to copy{made.deletes.length ? ` and ${made.deletes.length} to delete` : ''}. Choose Yes only if you did all of it while the server was stopped, with the files exactly as Studio made them. If you are not sure, or you changed a file in that folder, choose No: its files then stay on the list, so copying the new folder puts your server right either way.</div>
                       <div className="actions-row">
                         <button type="button" className="btn" disabled={!!busy} onClick={() => void markCopied(made.id)}>Yes, all of it</button>
                         <button type="button" className="btn pri" disabled={!!busy} onClick={() => void make(made.id)}>No, or only part of it</button>

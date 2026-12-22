@@ -149,13 +149,28 @@ describe('S-03 Proposals: an approval is for the version on the screen (Codex X-
     expect(approveBtn().disabled).toBe(true);
     expect(api.calls.filter((c) => /P-0003/.test(c))).toEqual(['refused P-0003']);
   });
+  it('a change from an old view is refused, and the number boxes and the row then show the proposal as it is now (review S-5, S-6)', async () => {
+    const api = show(fakeProposalApi([typesProposal('P-0001', 'Ratio', [15, 30], [10, 20])])); await ready();
+    const adv = () => within(screen.getByRole('complementary', { name: 'Advisor' }));
+    const p = api.list[0]!; p.revision = 'other'; p.preview.fields[0]!.after = 99; p.preview.minInfo!.nominalAfter = 99;
+    fireEvent.change(adv().getByLabelText('Min'), { target: { value: '12' } });
+    fireEvent.click(adv().getByRole('button', { name: 'Save change' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/changed in another window.*your change was not made/);
+    await waitFor(() => expect((adv().getByLabelText('Nominal') as HTMLInputElement).value).toBe('99'));
+    expect((adv().getByLabelText('Min') as HTMLInputElement).value).toBe('20');
+    expect(api.calls.filter((c) => c.startsWith('change'))).toEqual([]);
+    expect(box('P-0001').checked).toBe(false);
+    fireEvent.click(box('P-0001'));
+    expect(within(row('P-0001')).queryByText('Changed, look again')).toBeNull();
+    expect(within(row('P-0001')).getByText('Ready')).toBeTruthy();
+  });
   it('a change the owner makes here keeps the tick: it is on the screen', async () => {
     show(fakeProposalApi([typesProposal('P-0001', 'Ratio', [15, 30], [10, 20])])); await ready();
-    const adv = screen.getByRole('complementary', { name: 'Advisor' });
-    const edit = within(adv).getAllByRole('textbox')[0] as HTMLInputElement;
-    fireEvent.change(edit, { target: { value: '25' } }); fireEvent.blur(edit); fireEvent.keyDown(edit, { key: 'Enter' });
-    const save = within(adv).queryByRole('button', { name: /change|save|use/i }); if (save) fireEvent.click(save);
-    await waitFor(() => expect(box('P-0001').checked).toBe(true));
+    const adv = within(screen.getByRole('complementary', { name: 'Advisor' }));
+    fireEvent.change(adv.getByLabelText('Min'), { target: { value: '25' } });
+    fireEvent.click(adv.getByRole('button', { name: 'Save change' }));
+    await screen.findByText(/You have set your own min, 25/);
+    expect(box('P-0001').checked).toBe(true);
     expect(within(row('P-0001')).queryByText('Changed, look again')).toBeNull();
   });
 });

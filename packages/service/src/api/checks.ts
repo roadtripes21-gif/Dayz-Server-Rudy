@@ -7,7 +7,7 @@ import { Workspace, classify } from './workspace';
 export type CheckId = 'outside' | 'changed-readable' | 'min-above-nominal' | 'names' | 'limits-untouched' | 'duplicates' | 'market-no-types' | 'other-unreadable';
 export interface CheckItem { path: string; detail: string }
 export interface Check { id: CheckId; level: 'ok' | 'look' | 'fix'; items: CheckItem[] }
-export interface WorkingCopyChange { path: string; change: 'replace' | 'new' | 'delete' }
+export interface WorkingCopyChange { path: string; change: 'replace' | 'new' | 'delete'; again?: true }
 
 export async function checkWorkingCopy(o: { repoRoot: string; workDir: string; files: WorkingCopyChange[]; outside: string[] }): Promise<Check[]> {
   const ws = new Workspace(o.repoRoot, o.workDir);
@@ -42,7 +42,7 @@ export async function checkWorkingCopy(o: { repoRoot: string; workDir: string; f
   }
 
   const duplicates = types.flatMap(({ path, doc }) => [...new Set(doc.entries.filter((e) => e.locked === 'duplicate-name').map((e) => e.name))].map((detail) => ({ path, detail })));
-  const limitsFiles = o.files.filter((f) => /^cfglimitsdefinition(user)?\.xml$/i.test(posix.basename(f.path)))
+  const limitsFiles = o.files.filter((f) => !f.again && /^cfglimitsdefinition(user)?\.xml$/i.test(posix.basename(f.path)))
     .map((f) => ({ path: f.path, detail: f.change === 'delete' ? 'This file was deleted.' : 'This file was changed. Studio never changes it.' }));
 
   return [

@@ -55,7 +55,7 @@ export function gitIsolation(): NodeJS.ProcessEnv {
 /** A new empty folder with no Git repository in it or above it (Codex X-16: a PC's temporary folder can itself hold a `.git`). */
 export function folderWithoutGit(prefix = 'studio-nogit-'): string {
   const above = (d: string): boolean => existsSync(join(d, '.git')) || (dirname(d) !== d && above(dirname(d)));
-  const base = [tmpdir(), '/var/tmp', homedir()].find((d) => existsSync(d) && !above(d));
+  const base = [tmpdir(), '/var/tmp', homedir(), process.env.PUBLIC ?? ''].find((d) => d !== '' && existsSync(d) && !above(d));
   if (!base) throw new Error('This test needs a folder without a .git entry in it or above it, and neither the temporary folder nor the home folder is one.');
   return mkdtempSync(join(base, prefix));
 }

@@ -77,9 +77,10 @@ export function fakeProposalApi(initial: Proposal[] = openSet(), over: Partial<S
       return structuredClone(p);
     },
     rejectProposal: async (id) => { api.calls.push(`reject ${id}`); const p = byId(id); p.status = 'rejected'; list.forEach((o) => { o.conflictsWith = o.conflictsWith.filter((c) => c !== id); }); return structuredClone(p); },
-    changeProposal: async (id, body) => {
-      api.calls.push(`change ${id} ${JSON.stringify(body)}`);
+    changeProposal: async (id, body, revision) => {
       const p = byId(id);
+      if (revision !== p.revision) { api.calls.push(`refused ${id}`); throw new Error(`${id} was changed in another window after you looked at it, so your change was not made.`); }
+      api.calls.push(`change ${id} ${JSON.stringify(body)}`);
       p.revision = `r${++revisions}`;
       const mi = p.preview.minInfo!;
       if ('nominal' in body) { mi.nominalAfter = body.nominal as number; if (!('min' in body)) { mi.minProposed = mi.minComputed ?? mi.minProposed; mi.overridden = false; } }

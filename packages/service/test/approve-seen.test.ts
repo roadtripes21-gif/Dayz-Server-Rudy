@@ -45,4 +45,15 @@ describe('POST /api/proposals/:id/approve and the version seen', () => {
     }
     expect((await now(p.id)).status).toBe('pending');
   });
+  it('a change made from an old view is refused as well, so it cannot take over another window\'s change unseen (review S-5)', async () => {
+    rig = await makeRig(); const seen = await made();
+    const other = (await rig.patch(`/api/proposals/${seen.id}`, { nominal: 99 })).body;
+    const r = await rig.patch(`/api/proposals/${seen.id}`, { min: 12, revision: seen.revision });
+    expect([r.status, r.body.error.code]).toEqual([409, 'proposal-changed']);
+    expect(await now(seen.id)).toMatchObject({ revision: other.revision });
+    expect((await rig.patch(`/api/proposals/${seen.id}`, { min: 12, revision: 7 })).status).toBe(400);
+    const mine = await rig.patch(`/api/proposals/${seen.id}`, { min: 12, revision: other.revision });
+    expect(mine.body).toMatchObject({ request: { nominal: 99, min: 12 }, preview: { minInfo: { nominalAfter: 99, minProposed: 12 } } });
+    expect(mine.body.request.revision).toBeUndefined();
+  });
 });
