@@ -1,6 +1,6 @@
 # Block 6: fixes for the Codex review of 22 Dec 2026: builder report
 
-Branch `claude/project-thread-ywn820`, PR 11, stacked on block 5 (PR 10). Codex reviewed 78786c4 and found it not ready. Ed, 22 Dec 2026, 10:15 UTC: "Yes bring them forward. Let's fix everything in this block now."
+Branch `claude/project-thread-ywn820`, PR 11, built on block 5 (PR 10, now merged). Codex reviewed 78786c4 and found it not ready. Ed, 22 Dec 2026, 10:15 UTC: "Yes bring them forward. Let's fix everything in this block now."
 
 ## Built
 
@@ -10,7 +10,7 @@ Branch `claude/project-thread-ywn820`, PR 11, stacked on block 5 (PR 10). Codex 
 - **X-11, the owner's list.** `owner-actions.md` has block 5's decisions, and today's answers are ticked.
 - **X-17, percentages.** D-009 in the charter and R-018 now say what the owner decided on 22 Dec: 100% is today's saved amount. It follows his answer "happy with all 7"; he has not been shown the exact new text.
 - **Block 5's fixes** (X-1, 2, 3, 5, 6, 7, 12, 13, 14, 15, 16) are merged in, up to d361a73. Their report is `2026-12-22-block5-codex-fixes.md`.
-- **The register** follows from that: GR-096 (approve only what you saw) is now met. 67 rules are compliant, 4 are not, 21 are part checked, 11 do not apply, 1 is an approved exception. Milestone 1 is still not recommended for acceptance.
+- **The register** follows from that: GR-096 (approve only what you saw) is now met. 68 rules are compliant, 4 are not, 20 are part checked, 11 do not apply, 1 is an approved exception. Milestone 1 is still not recommended for acceptance.
 
 ## Tests
 
@@ -52,8 +52,8 @@ None in scope. DV-091 to DV-094 come from block 5's fixes. DV-095 is new here: E
 
 ## Decisions needed from the owner
 
-1. DV-091 to DV-095 as built (recommended: yes).
-2. Merge PR 10, then PR 11, each on a typed yes.
+1. DV-092 and DV-095 as built (recommended: yes). DV-091, DV-093 and DV-094 were approved on 22 Dec, 14:54 UTC.
+2. Merge PR 11 on a typed yes. PR 10 was merged on 22 Dec on his yes.
 3. The new wording of D-009 in the charter, and whether it also holds for the Intermediate screen when that is built (recommended: yes to both).
 4. The Windows click-through in section 6 of the register, before milestone 1 is accepted.
 5. Later: a changed XML file in a valid form that Studio cannot edit (for example UTF-16) stops the whole export. No real file is like that today. Should it only be a "Look"? (recommended: yes, in a later step).

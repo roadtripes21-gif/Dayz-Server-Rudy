@@ -93,8 +93,9 @@ One line per item: `- [ ] <what in plain words> (<source>, <date>)`. The Session
 - [x] Block 5: approve DV-075 to DV-084 as built (Economy percentages, Export and Validate) (2026-12-22-block5, 22 Dec 2026) — approved by Ed, 22 Dec 2026 ("Happy with 2-5")
 - [x] Block 5: approve the new write sites for api/export.ts, which write only inside studio/export (2026-12-22-block5, 22 Dec 2026) — approved by Ed, 22 Dec 2026 ("Happy with 2-5")
 - [x] Block 5: ask "Did you copy E-0001?" before a new export folder is made (R-14, Codex X-7)? (2026-12-22-block5, 22 Dec 2026) — agreed by Ed, 22 Dec 2026, then brought forward into block 5 the same day ("Yes bring them forward")
-- [ ] Block 5: approve DV-091 to DV-094 as built (the "Did you copy" question, the full list, "Changed, look again", Approve waits for an unsaved number) (2026-12-22-block5-codex-fixes, 22 Dec 2026)
-- [ ] Block 5: typed yes to merge PR 10, once the Codex findings are fixed and reviewed (D-035) (2026-12-22-block5, 22 Dec 2026)
+- [x] Block 5: approve DV-091, DV-093 and DV-094 as built (the "Did you copy" question, "Changed, look again", Approve waits for an unsaved number) (2026-12-22-block5-codex-fixes, 22 Dec 2026) — approved by Ed, 22 Dec 2026, 14:54 UTC ("Yeah, happy with both"), shown to him as three screens in the block 5 thread
+- [ ] Block 5: approve DV-092 as built ("List everything since the start" also lists every file that was ever in an export folder) (2026-12-22-block5-codex-fixes, 22 Dec 2026)
+- [x] Block 5: typed yes to merge PR 10, once the Codex findings are fixed and reviewed (D-035) (2026-12-22-block5, 22 Dec 2026) — Ed, 22 Dec 2026, 14:54 UTC ("Yeah, happy with both"); merged as 1d56f26
 - [ ] Block 5: do not use Export for the real server until the Codex run of 23 Dec has checked the fixes (2026-12-22-block5, 22 Dec 2026)
 - [x] Block 6: approve DV-085 to DV-090 as built (Mods screen, one Export wording) (2026-12-22-block6, 22 Dec 2026) — approved by Ed, 22 Dec 2026 ("Happy with 2-5")
 - [x] Block 6: one records-only change to bring the decision, requirements, plan and state records up to date (2026-12-22-block6, 22 Dec 2026) — agreed by Ed, 22 Dec 2026 ("Happy with 2-5"); it follows the merges
