@@ -12,15 +12,22 @@ export function checkText(c: ExportCheck, toCopy: number): [string, string] {
   const k = c.items.length; const ok = c.level === 'ok';
   switch (c.id) {
     case 'outside': return ok ? ['Files match History.', 'Nothing was changed outside Studio.'] : [`${s(k, 'file was', 'files were')} changed outside Studio.`, k === 1 ? 'Put it back, delete it if it is a leftover copy, or save it in Git yourself. Then check again.' : 'Put them back, delete any leftover copies, or save them in Git yourself. Then check again.'];
-    case 'changed-readable': return ok ? ['Changed files can be read.', toCopy === 0 ? 'There are none to copy.' : toCopy === 1 ? 'It opens cleanly.' : `All ${n(toCopy)} open cleanly.`] : c.level === 'look' ? [`${s(k, 'changed file has', 'changed files have')} a fault.`, 'This does not stop you, but the server may refuse a file with a fault. Put it right if you can.'] : [`${s(k, 'changed file')} cannot be read.`, 'Do not copy these: put them right, or restore an earlier state in History.'];
+    case 'changed-readable': return ok ? ['Changed files can be read.', toCopy === 0 ? 'There are none to copy.' : toCopy === 1 ? 'It opens cleanly.' : `All ${n(toCopy)} open cleanly.`] : c.level === 'look' ? changedToLookAt(k, c.unchecked ?? 0) : [`${s(k, 'changed file')} cannot be read.`, 'Do not copy these: put them right, or restore an earlier state in History.'];
     case 'min-above-nominal': return ok ? ['Nominal and min.', 'No min above its nominal in the changed files.'] : [`${s(k, 'item')} to look at`, 'in the changed files: the min is above the nominal, or it could not be checked.'];
     case 'names': return ok ? ['Names in the changed files.', 'Every category, usage and tier is one the server defines.'] : [`${s(k, 'name')} to look at`, 'in the changed files: the server does not define them, or they could not be checked.'];
     case 'limits-untouched': return ok ? ['Tier and category list.', 'cfglimitsdefinition.xml is untouched.'] : ['The tier and category list was changed.', 'Studio never changes it. Its order matters to the game.'];
     case 'duplicates': return ok ? ['Item names.', 'None appears twice in a types file.'] : c.items.some((i) => /not checked/.test(i.detail)) ? [`Item names: ${n(k)} to look at,`, 'listed twice in a types file, or in a file that could not be checked.'] : [`${s(k, 'item name appears', 'item names appear')} twice`, 'in a types file. Studio leaves them alone.'];
     case 'market-no-types': return ok ? ['Market items.', 'Every one is in a types file.'] : [`${s(k, 'Market item')} to look at:`, 'not in any types file, so never spawned (or it could not be checked).'];
-    case 'other-unreadable': return ok ? ['All files.', 'Studio can read every one.'] : [`${s(k, 'file')} Studio cannot read or edit, or with a fault.`, 'This does not stop you: the server may still read them.'];
+    case 'other-unreadable': return ok ? ['Other files.', 'No fault found in the kinds of file Studio checks.'] : [`${s(k, 'file')} Studio cannot read or edit, or with a fault.`, 'This does not stop you: the server may still read them.'];
     default: return [String(c.id), ''];
   }
+}
+
+/** `k` changed files to look at, of which `unchecked` are only of a kind Studio does not check. */
+function changedToLookAt(k: number, unchecked: number): [string, string] {
+  const kinds = unchecked === 1 ? 'that kind' : 'those kinds'; const faults = k - unchecked;
+  if (!faults) return [`${s(k, 'changed file was', 'changed files were')} not checked.`, `Studio does not check ${k === 1 ? 'this kind' : 'these kinds'} of file. This does not stop you.`];
+  return [`${s(faults, 'changed file has', 'changed files have')} a fault.`, `This does not stop you, but the server may refuse a file with a fault. Put it right if you can.${unchecked ? ` ${n(unchecked)} more ${unchecked === 1 ? 'was' : 'were'} not checked: Studio does not check ${kinds} of file.` : ''}`];
 }
 
 export const CHANGE: Record<ExportFile['change'], { label: string; tone: Tone }> = { replace: { label: 'Replace', tone: 'info' }, new: { label: 'New file', tone: 'ok' }, delete: { label: 'Delete', tone: 'bad' } };

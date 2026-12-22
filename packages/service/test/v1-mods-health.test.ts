@@ -34,6 +34,8 @@ describe('modsHealth (synthetic)', () => {
   });
   it('mixed line endings do not hide a real fault in the same file', async () => {
     expect(one(await look(repo({ [`${M}/A/both.xml`]: '<a>\r\n<b>\n</a>' })), 'A').state).toBe('broken');
+    const small = one(await look(repo({ [`${M}/A/both.xml`]: '<a>\r\n<b n="Guns & Ammo"/>\n</a>' })), 'A'); // S6-1: a small fault too
+    expect(small).toMatchObject({ state: 'broken', problems: [{ path: 'both.xml', detail: expect.stringContaining('&amp;') }] });
   });
   it('a folder with no files, also when it holds only empty folders or files Windows makes itself', async () => {
     const r = repo({ [`${M}/Has/a.json`]: '{}', [`${M}/Ini/desktop.ini`]: 'x' });

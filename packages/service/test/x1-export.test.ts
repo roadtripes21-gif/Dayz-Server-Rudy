@@ -26,6 +26,12 @@ const short = (p: string) => p.replace('server-copy/', '');
 const marksDir = () => join(rig.repo.root, '.git', 'refs', 'tags', 'studio-export');
 const twinDir = () => join(rig.repo.root, '.git', 'refs', 'studio-export');
 const exportDir = () => join(rig.repo.root, 'studio', 'export');
+/** Studio's own words: none of Git's, and no command. When one file is in the way, its full path. */
+const plain = (message: string, names?: string) => {
+  const slashes = (t: string) => t.split('\\').join('/'); const said = slashes(message);
+  if (names) expect(said).toContain(slashes(names));
+  expect(names ? said.replace(slashes(names), '') : said).not.toMatch(/\bgit [a-z-]+|fatal|error:|refs\/|exit \d|Another git process/);
+};
 
 describe('GET /api/export', () => {
   it('before any change: nothing to copy, all checks, no folder', async () => {
@@ -141,11 +147,20 @@ describe('POST /api/export', () => {
     expect(existsSync(exportDir())).toBe(false);
     expect((await rig.get('/api/export')).status).toBeGreaterThanOrEqual(400); // nor is anything called identical (Codex X-13)
   });
+  it('when Git cannot answer at all, that is said in plain words (S6-3)', async () => {
+    rig = await makeRig(); await nominal(30);
+    const config = join(rig.repo.root, '.git', 'config'); const was = readFileSync(config);
+    writeFileSync(config, '[broken');
+    const e = (await rig.get('/api/export')).body.error; writeFileSync(config, was);
+    expect(e.message).toMatch(/^Studio .*Nothing was changed/s); plain(e.message);
+  });
   it('removes the folder again when it cannot be written down in Git (R-6)', async () => {
     rig = await makeRig(); await nominal(30);
     const token = (await state()).token;
     const lock = join(rig.repo.root, '.git', 'refs', 'tags', 'studio-export'); mkdirSync(lock, { recursive: true }); writeFileSync(join(lock, 'E-0001-made.lock'), '');
-    expect((await rig.post('/api/export', { token })).status).toBeGreaterThanOrEqual(500);
+    const r = await rig.post('/api/export', { token });
+    expect(r.body.error).toMatchObject({ code: 'export-failed', message: expect.stringMatching(/^The export folder could not be made .*Your working copy was not changed\. Try again/s) });
+    plain(r.body.error.message, join(lock, 'E-0001-made.lock'));
     expect(readdirSync(exportDir()).filter((n) => n.startsWith('E-'))).toEqual([]);
   });
 });
@@ -289,12 +304,15 @@ describe('POST /api/export/copied', () => {
     for (const d of [marksDir(), twinDir()]) {
       const lock = join(d, 'E-0001-copied.lock'); writeFileSync(lock, '');
       const w = await rig.post('/api/export/copied', { id: 'E-0001' });
-      expect(w.body.error).toMatchObject({ code: 'export-failed', message: expect.stringMatching(/could not write down that E-0001 was copied.*Try again.*\.lock/s) });
+      expect(w.body.error).toMatchObject({ code: 'export-failed', message: expect.stringMatching(/could not write down that E-0001 was copied.*Try again/s) });
+      plain(w.body.error.message, lock);
       expect((await state()).since).toMatchObject({ kind: 'first' }); // neither copy was written
       rmSync(lock);
     }
     const oid = rig.repo.git('rev-parse', 'refs/tags/studio-export/E-0001-made').trim(); rmSync(join(rig.repo.root, '.git', 'objects', oid.slice(0, 2), oid.slice(2)), { force: true });
-    expect((await rig.get('/api/export')).body.error).toMatchObject({ code: 'history-unavailable', message: expect.stringMatching(/^Studio cannot tell what was copied to the server/) });
+    const gone = (await rig.get('/api/export')).body.error;
+    expect(gone).toMatchObject({ code: 'history-unavailable', message: expect.stringMatching(/^Studio cannot tell what was copied to the server/) });
+    plain(gone.message);
   });
   it('a restored file stays on the list until a folder that holds it is copied: also after "everything since the start", which holds it too (X-1)', async () => {
     const b = await copiedThenRestored(); await price(77);

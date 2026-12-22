@@ -7,7 +7,7 @@ import { strictXmlFaults } from './xml-strict';
 
 export type CheckId = 'outside' | 'changed-readable' | 'min-above-nominal' | 'names' | 'limits-untouched' | 'duplicates' | 'market-no-types' | 'other-unreadable';
 export interface CheckItem { path: string; detail: string }
-export interface Check { id: CheckId; level: 'ok' | 'look' | 'fix'; items: CheckItem[] }
+export interface Check { id: CheckId; level: 'ok' | 'look' | 'fix'; items: CheckItem[]; /** How many of `items`, the last ones, are only of a kind Studio does not check. */ unchecked?: number }
 export interface WorkingCopyChange { path: string; change: 'replace' | 'new' | 'delete'; again?: 'same' | 'unsure'; asAtStart?: true }
 
 export async function checkWorkingCopy(o: { repoRoot: string; workDir: string; files: WorkingCopyChange[]; outside: string[] }): Promise<Check[]> {
@@ -17,20 +17,20 @@ export async function checkWorkingCopy(o: { repoRoot: string; workDir: string; f
 
   const broken: CheckItem[] = []; // a file to copy that cannot be read
   const faulty: CheckItem[] = []; // a file to copy that Studio reads, but with a fault a strict reader refuses
+  const unchecked: CheckItem[] = []; // a file to copy of a kind Studio does not check: never called fine (review S6-2)
   const notes: CheckItem[] = []; // cannot be read or edited by Studio, but no reason to stop
   const types: { path: string; doc: TypesDoc }[] = [];
   for (const path of listed) {
     const r = await readable(ws, path);
     if (r.types) types.push({ path, doc: r.types });
-    if (r.ok) {
-      // Studio reads and edits it, but other programs may not: said, never a stop (block 6 review R-1)
-      const f = await strictFaults(ws, path);
-      if (f.length) { const item = { path, detail: f[0]!.message }; notes.push(item); if (toCopy.has(path)) faulty.push(item); }
-      continue;
-    }
+    if (toCopy.has(path) && !isChecked(path)) unchecked.push({ path, detail: 'Studio does not check this kind of file.' });
+    const said = r.issues.map((i) => i.message).join(' ');
     // mixed line endings only stop Studio from editing; the readers go on past them, so any real fault is an issue of its own
-    const onlyLineEndings = r.issues.length > 0 && r.issues.every((i) => i.code === 'mixed-eol');
-    (toCopy.has(path) && !onlyLineEndings ? broken : notes).push({ path, detail: r.issues.map((i) => i.message).join(' ') || 'Studio cannot read this file.' });
+    if (!r.ok && !(r.issues.length && r.issues.every((i) => i.code === 'mixed-eol'))) { (toCopy.has(path) ? broken : notes).push({ path, detail: said || 'Studio cannot read this file.' }); continue; }
+    // Studio reads it, but other programs may not: said, never a stop (block 6 review R-1), also when the line endings are mixed too (S6-1)
+    const fault = (await strictFaults(ws, path))[0]?.message;
+    if (fault && toCopy.has(path)) faulty.push({ path, detail: fault });
+    if (fault || !r.ok) notes.push({ path, detail: [fault, r.ok ? '' : said].filter(Boolean).join(' ') });
   }
   const there = new Set(listed);
   const missing = [...toCopy].filter((p) => !there.has(p)).map((path) => ({ path, detail: 'The file is not in the working copy.' }));
@@ -55,7 +55,7 @@ export async function checkWorkingCopy(o: { repoRoot: string; workDir: string; f
   return [
     check('outside', 'fix', o.outside.map((path) => ({ path, detail: 'Changed outside Studio and not saved in History.' }))),
     // a fault that is only a note must not leave this line saying that every file opens cleanly (Codex X-8)
-    missing.length || broken.length ? check('changed-readable', 'fix', [...missing, ...broken]) : check('changed-readable', 'look', faulty),
+    missing.length || broken.length ? check('changed-readable', 'fix', [...missing, ...broken]) : { ...check('changed-readable', 'look', [...faulty, ...unchecked]), ...(unchecked.length ? { unchecked: unchecked.length } : {}) },
     check('min-above-nominal', 'look', [...minAbove, ...notRead('its nominal and min numbers are', toCopy)]),
     check('names', 'look', [...names, ...notRead('its category, usage and tier names are', toCopy)]),
     check('limits-untouched', 'look', limitsFiles),

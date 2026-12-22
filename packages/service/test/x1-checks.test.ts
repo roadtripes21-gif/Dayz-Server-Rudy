@@ -54,6 +54,26 @@ describe('checkWorkingCopy (synthetic)', () => {
     expect(c('changed-readable')).toMatchObject({ level: 'fix', items: [{ path: 'server-copy/mods/A/both.xml' }] });
     expect(c('other-unreadable')).toMatchObject({ level: 'look', items: [{ path: 'server-copy/mods/A/mixed.xml' }] });
   });
+  it.each([['a bare &', '<a>\r\n<b n="Guns & Ammo"/>\n</a>', '&amp;'], ['an attribute twice', '<a>\r\n<b n="1" n="2"/>\n</a>', ''], ['a control character', '<a>\r\n<b>\u0001</b>\n</a>', '']])('mixed line endings do not hide %s: the changed file is not called fine (S6-1)', async (_n, xml, says) => {
+    const path = 'server-copy/mods/A/mixed.xml';
+    const c = await run({ [path]: xml }, [replaced(path)]);
+    expect(c('changed-readable')).toMatchObject({ level: 'look', items: [{ path, detail: expect.stringContaining(says) }] });
+    expect(c('changed-readable').unchecked).toBeUndefined();
+    expect(c('other-unreadable').items).toEqual([{ path, detail: expect.stringMatching(/line.ending/i) }]); // both are said, the fault first
+    expect(c('other-unreadable').items[0]!.detail.startsWith(c('changed-readable').items[0]!.detail)).toBe(true);
+  });
+  it('mixed line endings do not hide a fault in a types file either (S6-1)', async () => {
+    const c = await run({ [TYPES]: typesXml().replace('</type>\r\n', '</type>\n').replace('</types>', '<!-- a -- b --></types>') }, [replaced(TYPES)]);
+    expect(c('changed-readable')).toMatchObject({ level: 'look', items: [{ path: TYPES }] });
+  });
+  it('a changed file of a kind Studio does not check is never said to open cleanly, and never stops an export (S6-2)', async () => {
+    const files = { 'server-copy/mpmissions/empty.x/init.c': '\u0000\u0001', 'server-copy/mods/A/amp.xml': '<a>Guns & Ammo</a>', 'server-copy/mods/A/fine.xml': '<a/>' };
+    const c = (await run(files, [replaced('server-copy/mpmissions/empty.x/init.c'), replaced('server-copy/mods/A/fine.xml')]))('changed-readable');
+    expect(c).toEqual({ id: 'changed-readable', level: 'look', items: [{ path: 'server-copy/mpmissions/empty.x/init.c', detail: 'Studio does not check this kind of file.' }], unchecked: 1 });
+    const all = (await run(files, Object.keys(files).map(replaced)))('changed-readable');
+    expect(all).toMatchObject({ level: 'look', items: [{ path: 'server-copy/mods/A/amp.xml' }, { path: 'server-copy/mpmissions/empty.x/init.c' }], unchecked: 1 });
+    expect((await run(files))('changed-readable')).toEqual({ id: 'changed-readable', level: 'ok', items: [] }); // not one to copy
+  });
   it('a deleted file is not looked for', async () => {
     expect((await run({}, [{ path: 'server-copy/gone.json', change: 'delete' }]))('changed-readable').level).toBe('ok');
   });

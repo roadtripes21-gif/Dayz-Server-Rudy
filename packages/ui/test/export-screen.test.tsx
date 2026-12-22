@@ -220,6 +220,15 @@ describe('the words', () => {
       expect(ok).not.toBe(no); expect(ok.startsWith(id)).toBe(false);
     }
   });
+  it('a changed file Studio does not check, or cannot read, is never covered by an "every one" sentence (S6-2)', () => {
+    const item = (path: string) => ({ path, detail: 'x' });
+    const say = (names: string[], unchecked?: number) => checkText({ id: 'changed-readable', level: 'look', items: names.map(item), unchecked }, 5).join(' ');
+    expect(say(['init.c'], 1)).toBe('1 changed file was not checked. Studio does not check this kind of file. This does not stop you.');
+    expect(say(['a.c', 'b.cfg'], 2)).toBe('2 changed files were not checked. Studio does not check these kinds of file. This does not stop you.');
+    expect(say(['a.xml', 'b.c'], 1)).toBe('1 changed file has a fault. This does not stop you, but the server may refuse a file with a fault. Put it right if you can. 1 more was not checked: Studio does not check that kind of file.');
+    expect(say(['a.xml'])).toBe('1 changed file has a fault. This does not stop you, but the server may refuse a file with a fault. Put it right if you can.');
+    expect(checkText({ id: 'other-unreadable', level: 'ok', items: [] }, 2).join(' ')).toBe('Other files. No fault found in the kinds of file Studio checks.');
+  });
   it('says where a change came from, also when it is not Studio or not known', () => {
     expect(whatChanged(file('a', { items: 1 }))).toBe('1 item (B-0007)');
     expect(whatChanged(file('a', { batches: ['B-0001', 'B-0002', 'B-0003', 'B-0004'] }))).toBe('824 items (B-0001 to B-0004, 4 changes)');

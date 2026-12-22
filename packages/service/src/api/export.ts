@@ -39,6 +39,14 @@ const EXPORT_DIR = 'studio/export';
 /** Every mark is written in both places at once, so one that is lost or damaged (a power cut, a clean-up tool) is not missed. */
 const PLACES = ['refs/tags/studio-export', 'refs/studio-export'];
 const MARK = /^E-(\d{4,})-(made|copied)$/;
+/** What went wrong, without Git's own words or a command (the owner, 19 Dec 2026). The full text goes to Studio's own window, for whoever helps. A lock file in the way is named: deleting it is the way out. */
+function inWords(e: unknown, repoRoot: string): string {
+  console.error('Studio: Git or the disk stopped an export step.', e);
+  if (!(e instanceof BatchError) || e.code !== 'git-failed') return e instanceof Error ? e.message : String(e);
+  const lock = /.*'(.+?\.lock)'/s.exec(e.message)?.[1];
+  return lock ? `the file ${resolve(repoRoot, lock)} is in the way: another program is using Git now, or it was left behind by a crash` : 'Git gave an error';
+}
+const LOCKED = 'If it keeps failing and a .lock file is named here: close Studio, delete that file, and start Studio again.';
 const pad = (n: number) => String(n).padStart(4, '0');
 
 /**
@@ -58,7 +66,7 @@ interface Mark extends Note { n: number; /** The state of the working copy the f
 
 /** The newest mark, and every number in use. A mark that cannot be read is an error when it is newer than that, never "not copied". */
 async function readMarks(repoRoot: string): Promise<{ newest: Mark | null; used: number[] }> {
-  const cannot = (e: unknown) => new BatchError('history-unavailable', `Studio cannot tell what was copied to the server, because its own marks in Git cannot be read (${(e as Error).message}). Nothing was changed. Ask for help with this before you copy anything.`);
+  const cannot = (e: unknown) => new BatchError('history-unavailable', `Studio cannot tell what was copied to the server, because its own marks in Git cannot be read (${inWords(e, repoRoot)}). Nothing was changed. Ask for help with this before you copy anything.`);
   const good = new Map<string, Mark>(); const bad = new Set<string>(); const listed = new Set<string>();
   const place = (ref: string) => PLACES.find((p) => ref.startsWith(`${p}/`));
   const nameIn = (ref: string) => { const p = place(ref); const name = p ? ref.slice(p.length + 1) : ''; return MARK.test(name) ? name : null; };
@@ -152,6 +160,12 @@ export async function exportState(o: Where & { all?: boolean }): Promise<ExportS
 
 interface Looked { state: ExportState; head: string; since: string | null; /** What the server may have, with every file on the list */ onServer: OnServer; newest: Mark | null; used: number[] }
 async function look(o: Where & { all?: boolean }): Promise<Looked> {
+  try { return await lookOver(o); } catch (e) {
+    if (e instanceof BatchError && e.code === 'git-failed') throw new BatchError('git-failed', `Studio could not work out what there is to copy (${inWords(e, o.repoRoot)}). Nothing was changed. Try again; if it keeps failing, ask for help before you copy anything.`);
+    throw e;
+  }
+}
+async function lookOver(o: Where & { all?: boolean }): Promise<Looked> {
   await assertFullWorkingCopy(o.repoRoot, [o.workDir]); // a file Git does not look at could differ from everything said here (Codex X-13)
   const { newest, used } = await readMarks(o.repoRoot);
   const changed = await changedFilesSince({ repoRoot: o.repoRoot, managedRoots: [o.workDir], onServer: onServerNow(newest), every: o.all });
@@ -243,8 +257,8 @@ export async function makeExport(o: Where & { all?: boolean; token: string; notC
     const why = writeFault ?? e;
     if (mark) for (const p of PLACES) await git(o.repoRoot, ['update-ref', '-d', `${p}/${id}-made`, mark]).catch(() => {}); // only this run's own; if one stays, Studio asks about that folder: safe
     await rm(part, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {});
-    if (why instanceof BatchError) throw why;
-    throw new BatchError('export-failed', `The export folder could not be made (${(why as Error).message}). Your working copy was not changed. Try again; if it keeps failing, check that the disk is not full and that antivirus is not blocking the folder.`);
+    if (why instanceof BatchError && why.code !== 'git-failed') throw why;
+    throw new BatchError('export-failed', `The export folder could not be made (${inWords(why, o.repoRoot)}). Your working copy was not changed. Try again. ${LOCKED} Otherwise, check that the disk is not full and that antivirus is not blocking the folder.`);
   }
 }
 
@@ -255,7 +269,7 @@ export async function markCopied(o: Where & { id: string }): Promise<void> {
   const at = new Date().toISOString(); const server = known(made);
   for (const [path, oid] of made.files) server.set(path, [{ oid, commit: made.commit }]);
   await writeMark(o.repoRoot, made.commit, { v: 1, id: made.id, kind: 'copied', at, files: made.files, server: noted(server), last: { id: made.id, at, commit: made.commit } }).catch((e) => {
-    throw new BatchError('export-failed', `Studio could not write down that ${made.id} was copied (${(e as Error).message}). Try again. If it keeps failing and the text names a .lock file, that file was left behind by a crash: close Studio, delete it, and start Studio again.`);
+    throw new BatchError('export-failed', `Studio could not write down that ${made.id} was copied (${inWords(e, o.repoRoot)}). Try again. ${LOCKED}`);
   });
 }
 

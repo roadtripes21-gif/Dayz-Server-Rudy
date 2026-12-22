@@ -83,7 +83,7 @@ export interface OfferIssueRow { change: number | null; level: 'error' | 'warnin
 export interface OfferCheck { file: string; ok: boolean; issues: OfferIssueRow[]; lines: string[] }
 
 /** X1: what to copy to the server by hand, as the service's GET /api/export gives it. */
-export interface ExportCheck { id: string; level: 'ok' | 'look' | 'fix'; items: { path: string; detail: string }[] }
+export interface ExportCheck { id: string; level: 'ok' | 'look' | 'fix'; items: { path: string; detail: string }[]; /** How many of `items`, the last ones, are only of a kind Studio does not check. */ unchecked?: number }
 export interface ExportFile { path: string; name: string; change: 'replace' | 'new' | 'delete'; batches: string[] | null; undone: string[] | null; items: number | null; /** Listed only because an export folder held it: `same` = as it was at the start, `unsure` = no change Studio knows of. */ again?: 'same' | 'unsure' }
 export interface ExportState {
   since: { kind: 'none' | 'start' | 'first' } | { kind: 'copied'; id: string; at: string; after: string | null };
