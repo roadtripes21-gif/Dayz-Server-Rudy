@@ -106,6 +106,10 @@ Still open:
 4. **The new wording of D-009** in the charter: 100% is today's saved amount. *Recommended: yes, and the same for the Intermediate screen when it is built.*
 5. **Accept M1**, once the records are up to date, Codex has checked the fixes, and 1 to 4 are done.
 
+For a later step: a changed XML file in a valid form that Studio cannot edit (for example UTF-16) stops the whole export. No real file is like that today. *Recommended: make it only a "Look".*
+
+The full list of what waits for the owner, with older open lines, is `owner-actions.md`.
+
 ## 6. Still outstanding
 
 **On the owner's Windows PC**
@@ -130,12 +134,12 @@ Still open:
 
 ## 7. How this was checked
 
-**Test runs** (22 Dec 2026, Linux, on 05ce47f, the last commit that changes code; details in `docs/reports/2026-12-22-block6-codex-fixes.md`):
+**Test runs** (22 Dec 2026, Linux, on d990a0e, the last commit that changes code; details in `docs/reports/2026-12-22-block6-codex-fixes.md`):
 
 | Check | Result |
 |---|---|
 | Type check | Clean |
-| Full test run | 3,789 passed, 0 failed, 2 skipped (they need the owner's real mods) |
+| Full test run | 3,792 passed, 0 failed, 2 skipped (they need the owner's real mods) |
 | Browser tests, 2560 x 1440 | 89 of 89 passed |
 | Windows | CI only, on GitHub; the result is on pull request 11 |
 
@@ -195,13 +199,13 @@ These are the builder's answers. The owner's use of the screens decides them (GR
 | GR-010 | No design changes without approval | **Partially verified** | Same as GR-009. The Mods screen was built without a picture first, on the owner's permission of 22 Dec 2026, 02:28 | DV-091 to DV-095 are disclosed, not yet approved. The others were approved on 22 Dec 2026 | Owner answers section 5, item 2 | - |
 | GR-011 | No unapproved controls | **Partially verified** | Controls added since the mock-ups are listed in DV-078, DV-079 and DV-082 (Export) and DV-085 (Mods "Show"), approved on 22 Dec 2026 | The "Did you copy" question (DV-091) and the "Show it" button (DV-094) wait for approval | Same as GR-010 | - |
 | GR-012 | Approved features are not removed | **Compliant** | Full test run passes. Things left out of a mock-up are listed (DV-087: no buttons to unbuilt pages; Economy Intermediate shown as "Later") and were approved on 22 Dec 2026 | - | - | - |
-| GR-013 | Hide unnecessary technical detail | **Partially verified** | Error texts give no command to type (DV-071 to DV-074 approved); byte detail is only on Proposals. Export stopped showing Git's own text on 22 Dec | A save or restore that fails while it is being put right can still show Git's own error text inside the message | Put those messages in plain words in a later step | - |
+| GR-013 | Hide unnecessary technical detail | **Partially verified** | Error texts give no command to type (DV-071 to DV-074 approved; the last three commands were taken out on 22 Dec); byte detail is only on Proposals. Export stopped showing Git's own text on 22 Dec | A save or restore that fails, for example because a lock file was left behind, can still show Git's own error text | Put those messages in plain words in a later step | - |
 | GR-014 | Experience before convenience | **Compliant** | Export order, folder-of-changes and Economy Simple follow the owner's seven answers of 22 Dec 2026 | - | - | - |
 | GR-015 | Made for 2560 x 1440 | **Compliant** | The browser suite runs every screen at 2560 x 1440; the Mods test checks the page does not overflow | - | - | - |
 | GR-016 | Design is checked by eye | **Partially verified** | Builder and block reviewers looked at screenshots (`docs/reports/screenshots/`) | The owner has not yet looked at the block 1 to 6 screens running on his PC | Owner click-through, section 6 | - |
 | GR-017 | Usability shown by real tasks | **Partially verified** | Scripted click-through of the whole loop (`journey.browser.test.ts`) and the acceptance run in section 7 | The owner has not yet done the real tasks with the rebuilt Traders, Export, Setup or Mods screens | Owner click-through, section 6 | - |
 | GR-018 | Unauthorised differences are corrected | **Partially verified** | Block reviews compare the screens with the mock-ups. 21 differences found that way were not corrected but put to the owner, who approved them on 22 Dec 2026 | DV-091 to DV-095 are neither approved nor corrected yet, and the owner has not compared the running screens with the mock-ups himself | Section 5, items 2 and 3 | - |
-| GR-019 | Every decision is in the decision register | **Non-compliant** | Register ends at D-035 (20 Dec 2026) | Decisions of 21 and 22 Dec are only in block authorisation records: deleting zones and traders, refusing duplicates, the separate Studio data folder, and the Export rules. (The Economy percentage answer is now in D-009.) The data folder also changes the wording of D-026 and R-006, which still say the working copy is in this repo | A records-only change adding these decisions to the register (section 5, item 1) | - |
+| GR-019 | Every decision is in the decision register | **Non-compliant** | Register ends at D-035 (20 Dec 2026) | Decisions of 21 and 22 Dec are only in block authorisation records: deleting zones and traders, refusing duplicates, the separate Studio data folder, and the Export rules. (The Economy percentage answer is now in D-009.) The data folder also changes the wording of D-026 and R-006, which still say the working copy is in this repo | A records-only change adding these decisions to the register (agreed, after the merges) | - |
 | GR-020 | Do not ask the same thing twice | **Compliant** | Decision records are read at the start of each block; this register refers to earlier answers | - | - | - |
 | GR-021 | Approved decisions get built | **Partially verified** | See section 4: requirements in M1 scope are built | Economy Intermediate (R-018) is approved but waits for subcategories (milestone 2 in the plan) | Keep listed as outstanding | - |
 | GR-022 | Unbuilt approvals stay listed | **Non-compliant** | Requirements register sections B and C | Block 4's five screen differences are not in the design register. The "Implemented" column still says "Not started" for almost every built requirement, and O-003, O-006 and O-007 are out of date (R-018 was corrected on 22 Dec), so it cannot show what is really outstanding | Same records-only change, using section 4 | - |
@@ -209,7 +213,7 @@ These are the builder's answers. The owner's use of the screens decides them (GR
 | GR-024 | Built items trace to an authority | **Compliant** | Authorisation records, DV rows and report headings name the step and the decision for each feature | - | - | - |
 | GR-025 | Work starts from the baseline | **Compliant** | Each block records its starting commit (`docs/records/step-baselines/`); this one is block 5's head 5e9c965 | - | - | - |
 | GR-026 | Nothing is made up | **Compliant** | Prices, names and coordinates come from the files or from the owner. Known 1.30 problems each carry a source | - | - | - |
-| GR-027 | Unknown is said to be unknown | **Compliant** | "Cannot tell", "Not checked" and "unavailable" states are tested (Export, History, Mods). Two places that said "OK" wrongly were found by Codex on 22 Dec (X-4 malformed XML, X-8 Export's wording) and the block review found three more places in Export; all fixed, with tests | - | - | - |
+| GR-027 | Unknown is said to be unknown | **Compliant** | "Cannot tell", "Not checked" and "unavailable" states are tested (Export, History, Mods). Two places that said "OK" wrongly were found by Codex on 22 Dec (X-4 malformed XML, X-8 Export's wording) and the block review found more places in Export; all fixed, with tests | - | - | - |
 | GR-028 | File formats are checked first | **Compliant** | Readers are tested on the real files; unknown layouts are flagged, never guessed (`patch-real-files.test.ts`, `real-files.test.ts`) | - | - | - |
 | GR-029 | Item names are checked | **Compliant** | Trader and price changes accept only items that exist in the Market files; items without a types entry give a warning | - | - | - |
 | GR-030 | Map facts stay with their map | **Partially verified** | Tier and usage names come from the map's own files | The highest allowed trader position, 16,384 m, is built in and is the assumed Deer Isle size. The owner agreed the number on 16 Dec 2026, marked "confirm" | Fine for Deer Isle. Read it from the map or make it a setting before another map is used | - |
@@ -261,7 +265,7 @@ These are the builder's answers. The owner's use of the screens decides them (GR
 | GR-076 | Does not ask for what it knows | **Compliant** | Lists, zones, characters and prices are read from the files | - | - | - |
 | GR-077 | Finds dependencies itself | **Partially verified** | Market, traders, zones and types are cross-checked | Which mod needs which other mod is not checked | Milestone 3 (mod import) | - |
 | GR-078 | Shows unfinished work | **Partially verified** | Unsent changes, open proposals, not-yet-copied files, mod problems | No single page of everything left to do | Home page, milestone 3 | - |
-| GR-079 | Errors in plain words | **Partially verified** | Approved wording rows, DV-060 (interim) onwards. Export's messages were made plain on 22 Dec, with tests | A save or restore that fails while it is being put right can still show Git's own error text inside the message | Same as GR-013 | - |
+| GR-079 | Errors in plain words | **Partially verified** | Approved wording rows, DV-060 (interim) onwards. Export's messages were made plain on 22 Dec, with tests | A save or restore that fails, for example because a lock file was left behind, can still show Git's own error text | Same as GR-013 | - |
 | GR-080 | Few unnecessary questions | **Compliant** | Extra confirmations only for deleting, restoring and unusual values | - | - | - |
 | GR-081 | AI helps with research | **Not applicable** | There is no AI in M1 (owner, 8 Dec 2026) | - | - | - |
 | GR-082 | AI knows the project | **Not applicable** | There is no AI in M1 (owner, 8 Dec 2026) | - | - | - |

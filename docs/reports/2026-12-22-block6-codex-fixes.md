@@ -15,9 +15,9 @@ Branch `claude/project-thread-ywn820`, PR 11, stacked on block 5 (PR 10). Codex 
 ## Tests
 
 - `npx tsc --noEmit -p .`: clean.
-- `npx vitest run` on 05ce47f: 3,789 passed, 0 failed, 2 skipped (they need the owner's real mods).
-- `npx vitest run --config vitest.browser.config.ts` on 05ce47f: 89 passed, 0 failed.
-- The new tests for the review findings were run on the old code first: 8 failed there, as they should.
+- `npx vitest run` on d990a0e: 3,792 passed, 0 failed, 2 skipped (they need the owner's real mods).
+- `npx vitest run --config vitest.browser.config.ts` on d990a0e: 89 passed, 0 failed.
+- The new tests for the review findings were run on the old code first: 9 failed there, as they should. So did the re-check's test for trader files.
 - XML check against an independent reader (Expat): 90,000 broken and correct samples. No correct file was called broken. One difference: Studio accepts a rare character in a tag name that newer XML rules allow and Expat's older rules do not.
 - The real files give the same answer as before: 30 mods fine, 3 with a broken file, 3 to look at.
 - The acceptance run on a copy of the real files was repeated: only the asked values changed, the restore was identical, and approving an old version of a proposal was refused.
@@ -31,7 +31,9 @@ Branch `claude/project-thread-ywn820`, PR 11, stacked on block 5 (PR 10). Codex 
 - 81d4397 merge of block 5's test connection fix (d361a73)
 - 6e942de X-9, X-10, the register and this report
 - 05ce47f review findings S6-1 to S6-3
-- The commit that updates this report: S6-4 to S6-6
+- 5be0dd7 and 8d42319 S6-4 to S6-6
+- d990a0e re-check T6-1 to T6-4
+- The commit that updates this report: the register and the owner's list
 
 ## Deviations from the plan
 
@@ -41,7 +43,7 @@ None in scope. DV-091 to DV-094 come from block 5's fixes. DV-095 is new here: E
 
 - Nothing was tried on Ed's PC.
 - The browser tests have not been run on the newer Chromium that Codex used. The page icon that failed there is fixed.
-- A save or restore that fails while it is being put right can still show Git's own error text. That code was not touched (GR-013, GR-079).
+- A save or restore that fails, for example because of a leftover lock file, can still show Git's own error text. That code was not touched (GR-013, GR-079).
 - Codex has not looked at these fixes. Its next daily run covers them.
 - The decision register, current state, plan and requirement statuses are still out of date. That is one records change after the merges, as agreed.
 
@@ -67,4 +69,9 @@ The records change after the merges.
   - S6-5: the D-009 wording is the builder's. It is now on the owner's list, and the go-ahead is in the authorisation record.
   - S6-6: small register errors. Corrected.
   - S6-7 and S6-8: notes, see above.
+- **Short re-check** of 8d42319: no blocker, no failure called a success. 17 deliberate breaks, 15 caught.
+  - T6-1: mixed line endings still hid a bad line in `traders.map` and a trader or Market file of the wrong shape. Fixed: Studio now also looks at a copy in memory with the line endings made the same.
+  - T6-2: with an apostrophe in the folder's name, Export named the wrong lock file. Fixed; only a file that is there is named.
+  - T6-3: register details corrected. It also found that three refusals still gave a Git command to type, against the owner's decision of 19 Dec. They now say "Ask for help".
+  - T6-4: the two breaks that were not caught now have a check.
 - **windows-premortem:** its first point was S6-1. The others are small and were left.
