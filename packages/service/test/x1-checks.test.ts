@@ -36,8 +36,14 @@ describe('checkWorkingCopy (synthetic)', () => {
   it('block 6 R-1: XML with a bare & is said (never "Studio can read every one"), and never stops a file, because Studio does not know what the server makes of it', async () => {
     const files = { 'server-copy/mods/A/amp.xml': '<a>Guns & Ammo</a>' };
     const c = await run(files, [replaced('server-copy/mods/A/amp.xml')]);
-    expect(c('changed-readable').level).toBe('ok');
+    expect(c('changed-readable')).toMatchObject({ level: 'look', items: [{ path: 'server-copy/mods/A/amp.xml' }] }); // Codex X-8: never "opens cleanly"
+    expect((await run(files))('changed-readable')).toMatchObject({ level: 'ok', items: [] }); // not one to copy: not this line's business
     expect(c('other-unreadable')).toMatchObject({ level: 'look', items: [{ path: 'server-copy/mods/A/amp.xml', detail: expect.stringContaining('&amp;') }] });
+  });
+  it('Codex X-8: a file that must be fixed keeps "changed files" at fix, and a faulty one is still said below', async () => {
+    const c = await run({ 'server-copy/mods/A/amp.xml': '<a>Guns & Ammo</a>', 'server-copy/mods/A/bad.xml': '<a>' }, [replaced('server-copy/mods/A/amp.xml'), replaced('server-copy/mods/A/bad.xml')]);
+    expect(c('changed-readable')).toMatchObject({ level: 'fix', items: [{ path: 'server-copy/mods/A/bad.xml' }] });
+    expect(c('other-unreadable').items.map((i) => i.path)).toEqual(['server-copy/mods/A/amp.xml']);
   });
   it('a known kind of file is read by its own reader: well-formed XML that is not a types file does not pass as one', async () => {
     expect((await run({ [TYPES]: '<economy/>' }, [replaced(TYPES)]))('changed-readable').level).toBe('fix');

@@ -36,6 +36,14 @@ describe('Export and Validate: the list', () => {
     fireEvent.click(dup.getByRole('button', { name: 'Show' }));
     expect(dup.getByText(/Demo_Twin/)).toBeTruthy();
   });
+  it('Codex X-8: a changed file with a fault is said on the changed-files line, and the folder can still be made', async () => {
+    const checks = state().checks.map((c) => (c.id === 'changed-readable' ? { ...c, level: 'look' as const, items: [{ path: 'server-copy/a.xml', detail: 'x' }] } : c));
+    show({ getExport: async () => state({ checks }) });
+    const line = await screen.findByTestId('check-changed-readable');
+    expect(line.textContent).toMatch(/1 changed file has a fault/);
+    expect(line.textContent).not.toMatch(/cleanly/);
+    expect(makeBtn().disabled).toBe(false);
+  });
   it('a check to fix stops the folder and shows its files straight away', async () => {
     const checks = state().checks.map((c) => (c.id === 'outside' ? { ...c, level: 'fix' as const, items: [{ path: 'server-copy/a.xml', detail: 'x' }] } : c));
     show({ getExport: async () => state({ blocked: true, checks }) });
