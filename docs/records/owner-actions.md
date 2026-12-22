@@ -101,6 +101,7 @@ One line per item: `- [ ] <what in plain words> (<source>, <date>)`. The Session
 - [x] Block 6: fix "approve only the version you saw" in the next block (F-142)? recommended yes (2026-12-22-block6, 22 Dec 2026) — agreed by Ed, 22 Dec 2026, then brought forward into block 5 the same day ("Yes bring them forward")
 - [ ] Block 6: confirm the new wording of D-009 in the charter: "100% = today's saved amount, not the vanilla amount; 0 to 300% per category on the simple screen". Should it also hold for the Intermediate screen when that is built? recommended yes (2026-12-22-block6-codex-fixes, 22 Dec 2026)
 - [ ] Block 6: approve DV-095 as built (Export's words for a changed file with a fault or of a kind Studio does not check) (2026-12-22-block6-codex-fixes, 22 Dec 2026)
+- [ ] Later step: a changed XML file in a valid form Studio cannot edit (for example UTF-16) stops the whole export; no real file is like that today. Make it only a "Look"? recommended yes (2026-12-22-block6-codex-fixes, 22 Dec 2026)
 - [ ] Block 6: Windows click-through in section 6 of the milestone 1 compliance register, including a Traders approve (2026-12-22-block6, 22 Dec 2026)
 - [ ] Block 6: decide on accepting milestone 1 once the open rules are cleared (2026-12-22-block6, 22 Dec 2026)
 - [ ] Block 6: typed yes to merge PR 11, after PR 10 (D-035) (2026-12-22-block6, 22 Dec 2026)
