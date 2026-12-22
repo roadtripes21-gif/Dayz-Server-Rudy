@@ -1,0 +1,79 @@
+// V1 (D-025): the read-only look at the mod folders of the working copy. Synthetic fixtures; nothing is written.
+import { describe, it, expect, afterEach } from 'vitest';
+import { mkdirSync, symlinkSync } from 'node:fs';
+import { join } from 'node:path';
+import { modsHealth, type ModHealth } from '../src/index';
+import { makeRepo, type TestRepo } from './helpers';
+import { makeRig, TYPES, typesXml, marketJson } from './api-helpers';
+
+const repos: TestRepo[] = [];
+afterEach(() => { while (repos.length) repos.pop()!.cleanup(); });
+const M = 'server-copy/mods';
+const repo = (files: Record<string, string | Uint8Array>) => { const r = makeRepo({ files: { [TYPES]: typesXml(), ...files } }); repos.push(r); return r; };
+const look = (r: TestRepo, readFault?: (path: string) => void) => modsHealth({ repoRoot: r.root, workDir: 'server-copy', readFault });
+const one = (h: { mods: ModHealth[] }, name: string) => h.mods.find((m) => m.name === name)!;
+
+describe('modsHealth (synthetic)', () => {
+  it('one row per folder in mods, whatever its name; nothing is built in', async () => {
+    const h = await look(repo({ [`${M}/Zed/a.json`]: '{}', [`${M}/alpha mod/deep/er/b.xml`]: '<a/>' }));
+    expect(h.mods.map((m) => [m.name, m.state, m.files, m.checked])).toEqual([['alpha mod', 'ok', 1, 1], ['Zed', 'ok', 1, 1]]);
+  });
+  it('no mods folder is said, never "no problems"', async () => {
+    expect((await look(repo({}))).folder).toBe('missing');
+    expect((await look(repo({ [`${M}/A/a.json`]: '{}' }))).folder).toBe('found');
+  });
+  it('a file that is not valid XML or JSON is broken, with its line', async () => {
+    const h = await look(repo({ [`${M}/A/good.json`]: '{}', [`${M}/A/bad.json`]: '{\n "a": 1,\n}', [`${M}/A/sub/bad.xml`]: '<a>\r\n<b></a>', [`${M}/A/empty.json`]: '' }));
+    expect(one(h, 'A')).toMatchObject({ state: 'broken', files: 4, checked: 4 });
+    expect(one(h, 'A').problems.map((p) => [p.path, p.level, p.line])).toEqual([['bad.json', 'broken', 3], ['empty.json', 'broken', null], ['sub/bad.xml', 'broken', 2]]);
+    for (const p of one(h, 'A').problems) expect(p.detail).toMatch(/\S/);
+  });
+  it('a file Studio cannot edit but that is well formed is "look", never broken: mixed line endings, an unknown layout or version', async () => {
+    const h = await look(repo({ [`${M}/A/mixed.xml`]: '<a>\r\n<b/>\n</a>', [`${M}/B/my_types.xml`]: '<economy/>', [`${M}/C/Market/x.json`]: marketJson().replace('"m_Version": 12', '"m_Version": 99') }));
+    expect(h.mods.map((m) => [m.name, m.state])).toEqual([['A', 'look'], ['B', 'look'], ['C', 'look']]);
+  });
+  it('mixed line endings do not hide a real fault in the same file', async () => {
+    expect(one(await look(repo({ [`${M}/A/both.xml`]: '<a>\r\n<b>\n</a>' })), 'A').state).toBe('broken');
+  });
+  it('a folder with no files, also when it holds only empty folders or files Windows makes itself', async () => {
+    const r = repo({ [`${M}/Has/a.json`]: '{}', [`${M}/Ini/desktop.ini`]: 'x' });
+    mkdirSync(join(r.root, M, 'Empty')); mkdirSync(join(r.root, M, 'Hollow', 'inner'), { recursive: true });
+    expect((await look(r)).mods.filter((m) => m.state === 'no-files').map((m) => m.name)).toEqual(['Empty', 'Hollow', 'Ini']);
+  });
+  it('a mod with only files of a kind Studio does not check is "not checked", never OK', async () => {
+    const h = await look(repo({ [`${M}/A/notes.txt`]: '<<<', [`${M}/A/x.cfg`]: '{{' }));
+    expect(one(h, 'A')).toMatchObject({ state: 'unchecked', files: 2, checked: 0, problems: [] });
+  });
+  it('a file that cannot be opened is said on its own mod; the others are still looked at', async () => {
+    const r = repo({ [`${M}/A/a.json`]: '{}', [`${M}/B/b.json`]: '{}' });
+    const h = await look(r, (p) => { if (p.endsWith('A/a.json')) throw Object.assign(new Error('busy'), { code: 'EBUSY' }); });
+    expect(one(h, 'A')).toMatchObject({ state: 'look', files: 1, checked: 0, problems: [{ path: 'a.json', level: 'look', detail: expect.stringContaining('EBUSY') }] });
+    expect(one(h, 'B').state).toBe('ok');
+  });
+  it('a linked mod folder is listed and not followed, and is not called empty', async () => {
+    const r = repo({ [`${M}/A/a.json`]: '{}' }); const out = repo({ 'x/bad.json': '{' });
+    symlinkSync(join(out.root, 'x'), join(r.root, M, 'Linked'), process.platform === 'win32' ? 'junction' : 'dir');
+    expect(one(await look(r), 'Linked')).toMatchObject({ state: 'look', files: 0, problems: [{ detail: expect.stringContaining('link') }] });
+  });
+  it('what a mod holds: item names once each, trader files, other checked files', async () => {
+    const h = await look(repo({ [`${M}/A/my_types.xml`]: typesXml(), [`${M}/A/Market/x.json`]: marketJson(), [`${M}/A/settings.json`]: '{}', [`${M}/A/read.txt`]: '' }));
+    expect(one(h, 'A').holds).toEqual({ items: 5, traderFiles: 1, other: 1 }); // Dup is listed twice and counted once
+  });
+  it('the rest of the working copy is one line of its own, so a broken file outside mods is not missed', async () => {
+    const h = await look(repo({ [`${M}/A/a.json`]: '{}', [`${M}/loose.json`]: '{', 'server-copy/mpmissions/m/x.xml': '<a>' }));
+    expect(h.rest).toMatchObject({ state: 'broken', files: 3 });
+    expect(h.rest.problems.map((p) => p.path)).toEqual(['mods/loose.json', 'mpmissions/m/x.xml']);
+  });
+});
+
+describe('GET /api/mods', () => {
+  it('answers with the same look and changes nothing', async () => {
+    const rig = await makeRig();
+    try {
+      const r = await rig.get('/api/mods');
+      expect(r.status).toBe(200);
+      expect(r.body.mods.map((m: ModHealth) => [m.name, m.state])).toEqual([['DayZ-Expansion-Bundle', 'ok']]);
+      expect(rig.repo.git('status', '--porcelain').trim()).toBe('');
+    } finally { await rig.cleanup(); }
+  });
+});
