@@ -129,13 +129,19 @@ export async function assertNothingStaged(repoRoot: string): Promise<void> {
   if (r.code !== 0) throw new BatchError('staged-changes', 'Something is already staged in Git. Commit or unstage it first; Studio commits only its own files.');
 }
 
-/** Refuse when a managed file was changed, added or removed outside Studio and not committed. */
-export async function assertManagedClean(repoRoot: string, managedRoots: string[]): Promise<void> {
+/** The managed files that were changed, added or removed and not committed, by path. */
+export async function managedChanges(repoRoot: string, managedRoots: string[]): Promise<string[]> {
   const out = await gitText(repoRoot, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--', ...managedRoots]);
-  if (!out.length) return;
   // -z entries are "XY path"; a rename or copy is followed by one more entry (the old path) that has no status in front of it
   const toks = out.split('\0').filter(Boolean); const files: string[] = [];
   for (let i = 0; i < toks.length; i++) { files.push(toks[i]!.slice(3)); if (/^[RC]/.test(toks[i]!)) i++; }
+  return files;
+}
+
+/** Refuse when a managed file was changed, added or removed outside Studio and not committed. */
+export async function assertManagedClean(repoRoot: string, managedRoots: string[]): Promise<void> {
+  const files = await managedChanges(repoRoot, managedRoots);
+  if (!files.length) return;
   const shown = files.slice(0, 5).join(', '); const more = files.length - 5;
   throw new BatchError('external-change', `Files in the working copy were changed outside Studio and not committed: ${shown}${more > 0 ? `, and ${more} more` : ''}. If Studio did not make ${files.length === 1 ? 'it' : 'them'} (for example desktop.ini, backup or temporary files left by Windows or an editor), delete ${files.length === 1 ? 'it' : 'them'} or move ${files.length === 1 ? 'it' : 'them'} out of the folder. Only if ${files.length === 1 ? 'it is a real change' : 'they are real changes'} you want to keep, commit ${files.length === 1 ? 'it' : 'them'} yourself first.`);
 }

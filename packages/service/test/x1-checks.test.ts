@@ -36,6 +36,12 @@ describe('checkWorkingCopy (synthetic)', () => {
   it('a known kind of file is read by its own reader: well-formed XML that is not a types file does not pass as one', async () => {
     expect((await run({ [TYPES]: '<economy/>' }, [replaced(TYPES)]))('changed-readable').level).toBe('fix');
   });
+  it('mixed line endings alone never stop a file: Studio cannot edit it, but the server can read it', async () => {
+    const files = { 'server-copy/mods/A/mixed.xml': '<a>\r\n<b/>\n</a>', 'server-copy/mods/A/both.xml': '<a>\r\n<b>\n</a>' };
+    const c = await run(files, Object.keys(files).map(replaced));
+    expect(c('changed-readable')).toMatchObject({ level: 'fix', items: [{ path: 'server-copy/mods/A/both.xml' }] });
+    expect(c('other-unreadable')).toMatchObject({ level: 'look', items: [{ path: 'server-copy/mods/A/mixed.xml' }] });
+  });
   it('a deleted file is not looked for', async () => {
     expect((await run({}, [{ path: 'server-copy/gone.json', change: 'delete' }]))('changed-readable').level).toBe('ok');
   });

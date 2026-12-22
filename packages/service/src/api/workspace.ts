@@ -80,7 +80,7 @@ export class Workspace {
     }
     return rows;
   }
-  private parse(kind: FileKind, buf: Uint8Array): { ok: boolean; issues: Issue[] } {
+  parse(kind: FileKind, buf: Uint8Array): { ok: boolean; issues: Issue[] } {
     switch (kind) {
       case 'types': return parseTypes(buf);
       case 'market-category': return parseMarketCategory(buf);
