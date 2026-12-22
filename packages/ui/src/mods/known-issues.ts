@@ -1,4 +1,4 @@
-// Known problems with DayZ 1.30 (D-025). A list to read, not a check: they sit in the mods' own scripts or on the server, where Studio does not look.
+// Known problems with DayZ 1.30 (D-025). A list to read, not a check: almost all sit in the mods' own scripts or on the server, where Studio does not look.
 // It names no mod and no map (D-016). Every line comes from the sources beside it (GR-031); nothing goes in without one. Change the date when the list is looked over again.
 export interface KnownIssue { id: string; title: string; effect: string; todo: string; status: string; sources: { name: string; url: string }[] }
 
@@ -10,7 +10,7 @@ export const KNOWN_ISSUES: KnownIssue[] = [
   {
     id: 'navmesh', title: 'Map mods need a new walking map (navmesh)',
     effect: 'With an old one, infected stand still or never appear. The server log says "Navmesh could not be loaded: Invalid version".',
-    todo: 'Use a version of your map mod made for 1.30, then look for that line in the log.',
+    todo: 'Use a version of your map mod made for the exact server version you run (the format changed again within 1.30), then look for that line in the log.',
     status: 'Since 15 Oct 2026 (1.30.164078). Each map mod has to fix it itself.',
     sources: [NOTES, { name: 'Report with the log line', url: 'https://steamcommunity.com/sharedfiles/filedetails/?id=3820602476' }],
   },
@@ -19,7 +19,7 @@ export const KNOWN_ISSUES: KnownIssue[] = [
     effect: 'DayZ renamed UnlockServer to UnlockOnServer. The log says "Undefined function \'CombinationLock.UnlockServer\'".',
     todo: 'Update the mod the log names, or take it out until it is updated.',
     status: 'Since 15 Oct 2026 (1.30.164078). Each mod has to fix it itself.',
-    sources: [{ name: 'Example fix on GitHub', url: 'https://github.com/VanillaPlusPlus/VPP-Admin-Tools/pull/217' }],
+    sources: [{ name: 'Example fix on GitHub', url: 'https://github.com/VanillaPlusPlus/VPP-Admin-Tools/pull/217' }, WIKI],
   },
   {
     id: 'cfggameplay-on', title: 'cfggameplay.json is now used by default',
@@ -33,7 +33,7 @@ export const KNOWN_ISSUES: KnownIssue[] = [
     effect: 'Mods that search the profile folder found nothing, so they ran as if their settings were gone (empty traders, default loadouts).',
     todo: 'Run server version 1.30.164200 or later.',
     status: 'Fixed by Bohemia on 21 Oct 2026 (1.30.164200).',
-    sources: [NOTES, { name: 'What it looks like (LOW.MS)', url: 'https://low.ms/knowledgebase/dayz-1-30-mods-not-working' }],
+    sources: [NOTES, WIKI, { name: 'What it looks like (LOW.MS)', url: 'https://low.ms/knowledgebase/dayz-1-30-mods-not-working' }],
   },
   {
     id: 'compressed-pbo', title: 'Some mods with compressed files did not load',

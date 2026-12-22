@@ -1,6 +1,6 @@
 // V1 (D-025): the read-only look at the mod folders of the working copy. Synthetic fixtures; nothing is written.
 import { describe, it, expect, afterEach } from 'vitest';
-import { mkdirSync, symlinkSync } from 'node:fs';
+import { mkdirSync, symlinkSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { modsHealth, type ModHealth } from '../src/index';
 import { makeRepo, type TestRepo } from './helpers';
@@ -54,6 +54,43 @@ describe('modsHealth (synthetic)', () => {
     const r = repo({ [`${M}/A/a.json`]: '{}' }); const out = repo({ 'x/bad.json': '{' });
     symlinkSync(join(out.root, 'x'), join(r.root, M, 'Linked'), process.platform === 'win32' ? 'junction' : 'dir');
     expect(one(await look(r), 'Linked')).toMatchObject({ state: 'look', files: 0, problems: [{ detail: expect.stringContaining('link') }] });
+  });
+  it('R-1: XML that a strict reader refuses is never OK, with its line and what is wrong', async () => {
+    const cases: Record<string, [string, number, RegExp]> = {
+      amp: ['<a>\n<n>Guns & Ammo</n></a>', 2, /&amp;/], attr: ['<a n="x & y"/>', 1, /&amp;/], entity: ['<a>&nbsp;</a>', 1, /&amp;/],
+      twice: ['<a>\n\n<b c="1" c="2"/></a>', 3, /"c" is given twice/], dashes: ['<a><!-- x -- y --></a>', 1, /two dashes/], late: ['\n<?xml version="1.0"?>\n<a/>', 2, /very first/],
+    };
+    const h = await look(repo(Object.fromEntries(Object.entries(cases).map(([k, v]) => [`${M}/${k}/x.xml`, v[0]]))));
+    for (const [k, [, line, says]] of Object.entries(cases)) expect(one(h, k), k).toMatchObject({ state: 'broken', problems: [{ path: 'x.xml', level: 'broken', line, detail: expect.stringMatching(says) }] });
+  });
+  it('R-1: correct XML with the same signs in it stays OK', async () => {
+    const h = await look(repo({ [`${M}/A/x.xml`]: '\uFEFF<?xml version="1.0"?>\n<!-- a - b & c --><a n="x &amp; y">&lt;&#39;&#x2F;&quot;</a>' }));
+    expect(one(h, 'A')).toMatchObject({ state: 'ok', problems: [] });
+  });
+  it('R-1: a line of traders.map that is not a trader line is something to look at, never OK', async () => {
+    const h = await look(repo({ [`${M}/A/traders.map`]: 'ExpansionTraderMirek.Weapons|1.0 2.0 3.0|0.0 0.0 0.0|Coat\nrubbish\n' }));
+    expect(one(h, 'A')).toMatchObject({ state: 'look', problems: [{ level: 'look', detail: expect.stringContaining('Line 2') }] });
+  });
+  it('R-7: a link inside a mod is said, so that mod is never called OK or empty', async () => {
+    const r = repo({ [`${M}/A/a.json`]: '{}' }); const out = repo({ 'x/bad.json': '{' });
+    symlinkSync(join(out.root, 'x'), join(r.root, M, 'A', 'inner'), process.platform === 'win32' ? 'junction' : 'dir');
+    expect(one(await look(r), 'A')).toMatchObject({ state: 'look', files: 1, problems: [{ path: 'inner', detail: expect.stringContaining('link') }] });
+  });
+  it('R-7: a folder that cannot be looked into is said, so that mod is never called OK or empty', async () => {
+    const r = repo({ [`${M}/A/deep/a.json`]: '{}', [`${M}/B/b.json`]: '{}' });
+    const h = await look(r, (p) => { if (p.endsWith('A/deep')) throw Object.assign(new Error('no'), { code: 'EACCES' }); });
+    expect(one(h, 'A')).toMatchObject({ state: 'look', files: 0, problems: [{ path: 'deep', detail: expect.stringContaining('EACCES') }] });
+    expect(one(h, 'B').state).toBe('ok');
+  });
+  it('R-8: a real reading error is passed on in its own words', async () => {
+    const r = repo({ [`${M}/A/a.json`]: '{}' });
+    const h = await look(r, (p) => { if (p.endsWith('a.json')) rmSync(join(r.root, p)); });
+    expect(one(h, 'A').problems.map((p) => p.detail)).toEqual([expect.stringContaining('was not found in the working copy')]);
+  });
+  it('a mods folder that is itself a link is said, not called missing', async () => {
+    const r = repo({}); const out = repo({ 'x/A/a.json': '{}' });
+    symlinkSync(join(out.root, 'x'), join(r.root, M), process.platform === 'win32' ? 'junction' : 'dir');
+    await expect(look(r)).rejects.toThrow(/is a link/);
   });
   it('what a mod holds: item names once each, trader files, other checked files', async () => {
     const h = await look(repo({ [`${M}/A/my_types.xml`]: typesXml(), [`${M}/A/Market/x.json`]: marketJson(), [`${M}/A/settings.json`]: '{}', [`${M}/A/read.txt`]: '' }));

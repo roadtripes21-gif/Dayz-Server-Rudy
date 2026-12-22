@@ -18,7 +18,7 @@ export function checkText(c: ExportCheck, toCopy: number): [string, string] {
     case 'limits-untouched': return ok ? ['Tier and category list.', 'cfglimitsdefinition.xml is untouched.'] : ['The tier and category list was changed.', 'Studio never changes it. Its order matters to the game.'];
     case 'duplicates': return ok ? ['Item names.', 'None appears twice in a types file.'] : c.items.some((i) => /not checked/.test(i.detail)) ? [`Item names: ${n(k)} to look at,`, 'listed twice in a types file, or in a file that could not be checked.'] : [`${s(k, 'item name appears', 'item names appear')} twice`, 'in a types file. Studio leaves them alone.'];
     case 'market-no-types': return ok ? ['Market items.', 'Every one is in a types file.'] : [`${s(k, 'Market item')} to look at:`, 'not in any types file, so never spawned (or it could not be checked).'];
-    case 'other-unreadable': return ok ? ['All files.', 'Studio can read every one.'] : [`${s(k, 'file')} Studio cannot read or edit.`, 'This does not stop you: the server may still read them.'];
+    case 'other-unreadable': return ok ? ['All files.', 'Studio can read every one.'] : [`${s(k, 'file')} Studio cannot read or edit, or with a fault.`, 'This does not stop you: the server may still read them.'];
     default: return [String(c.id), ''];
   }
 }

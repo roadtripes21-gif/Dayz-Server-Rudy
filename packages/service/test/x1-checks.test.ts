@@ -33,6 +33,12 @@ describe('checkWorkingCopy (synthetic)', () => {
     expect(one('changed-readable')).toMatchObject({ level: 'fix', items: [{ path: 'server-copy/mods/A/broken.xml', detail: expect.stringMatching(/.+/) }] });
     expect(one('other-unreadable').items.map((i) => i.path)).toEqual(['server-copy/mods/A/broken.json']);
   });
+  it('block 6 R-1: XML with a bare & is said (never "Studio can read every one"), and never stops a file, because Studio does not know what the server makes of it', async () => {
+    const files = { 'server-copy/mods/A/amp.xml': '<a>Guns & Ammo</a>' };
+    const c = await run(files, [replaced('server-copy/mods/A/amp.xml')]);
+    expect(c('changed-readable').level).toBe('ok');
+    expect(c('other-unreadable')).toMatchObject({ level: 'look', items: [{ path: 'server-copy/mods/A/amp.xml', detail: expect.stringContaining('&amp;') }] });
+  });
   it('a known kind of file is read by its own reader: well-formed XML that is not a types file does not pass as one', async () => {
     expect((await run({ [TYPES]: '<economy/>' }, [replaced(TYPES)]))('changed-readable').level).toBe('fix');
   });

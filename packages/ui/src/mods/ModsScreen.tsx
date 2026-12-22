@@ -50,7 +50,7 @@ export function ModsScreen({ api }: { api: StudioApi }) {
         </section>
         <aside className="adv mods-known" aria-label="Known problems with DayZ 1.30">
           <h2 className="h2">Known problems with DayZ 1.30</h2>
-          <div className="sub">Studio cannot see these: they are in the mods' own scripts or on the server. Read them if something goes wrong. List last checked {CHECKED_ON}.</div>
+          <div className="sub">Studio does not check for these. Most are in the mods' own scripts or on the server. Read them if something goes wrong. List last checked {CHECKED_ON}.</div>
           {KNOWN_ISSUES.map((k) => (
             <div key={k.id} className="card tight" data-testid={`known-${k.id}`}>
               <b>{k.title}</b>

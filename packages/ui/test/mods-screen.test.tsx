@@ -69,7 +69,7 @@ describe('Mods', () => {
     await screen.findByRole('alert');
     const side = within(screen.getByRole('complementary', { name: 'Known problems with DayZ 1.30' }));
     expect(side.getAllByTestId(/^known-/)).toHaveLength(KNOWN_ISSUES.length);
-    expect(side.getByText(/Studio cannot see these/)).toBeTruthy();
+    expect(side.getByText(/Studio does not check for these/)).toBeTruthy();
     for (const a of side.getAllByRole('link')) { expect(a.getAttribute('target')).toBe('_blank'); expect(a.getAttribute('rel')).toContain('noreferrer'); }
   });
 });

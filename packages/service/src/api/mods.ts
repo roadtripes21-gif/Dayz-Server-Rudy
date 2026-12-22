@@ -4,7 +4,8 @@ import { readdir } from 'node:fs/promises';
 import { join, posix } from 'node:path';
 import type { Issue } from '@studio/core';
 import { Workspace, classify } from './workspace';
-import { readable, isChecked } from './checks';
+import { readable, isChecked, strictFaults } from './checks';
+import { ApiError, bad } from './errors';
 
 export type ModState = 'broken' | 'no-files' | 'look' | 'unchecked' | 'ok';
 export interface ModProblem { /** Inside the mod's folder. */ path: string; level: 'broken' | 'look'; detail: string; line: number | null }
@@ -18,15 +19,18 @@ const BROKEN = new Set<Issue['code']>(['syntax', 'empty']);
 /** Files Windows or Git put in a folder by themselves: a folder with only these holds nothing. */
 const NOT_A_FILE = /^(desktop\.ini|thumbs\.db|\.gitkeep)$/i;
 const byName = (a: string, b: string) => a.localeCompare(b, 'en', { sensitivity: 'base' }) || (a < b ? -1 : 1);
+/** Studio's own reading errors already say what happened and what to do, with the real reason from Windows. */
+const cannotOpen = (e: unknown) => (e instanceof ApiError ? e.message : `Studio could not open this file (${codeOf(e)}). Another program may be using it.`);
 const codeOf = (e: unknown) => (e as NodeJS.ErrnoException).code ?? 'no reason given';
 
-/** `readFault` is a test hook: it may throw for a path, as a file held by another program would. */
+/** `readFault` is a test hook: it may throw for a file or folder, as one held by another program would. */
 export async function modsHealth(o: { repoRoot: string; workDir: string; readFault?: (path: string) => void }): Promise<ModsHealth> {
   const ws = new Workspace(o.repoRoot, o.workDir);
   const top = await readdir(join(o.repoRoot, o.workDir), { withFileTypes: true });
-  const modsDir = top.find((e) => e.isDirectory() && e.name.toLowerCase() === 'mods')?.name;
-  const base = modsDir ? posix.join(o.workDir, modsDir) : null;
-  const inMods = base ? await readdir(join(o.repoRoot, base), { withFileTypes: true }) : [];
+  const modsDir = top.find((e) => (e.isDirectory() || e.isSymbolicLink()) && e.name.toLowerCase() === 'mods');
+  if (modsDir?.isSymbolicLink()) throw bad(`${o.workDir}/${modsDir.name} is a link to another place. Studio does not follow links. Put the mod folders themselves there.`);
+  const base = modsDir ? posix.join(o.workDir, modsDir.name) : null;
+  const inMods = base ? await readdir(join(o.repoRoot, base), { withFileTypes: true }).catch((e) => { throw bad(`Windows would not let Studio look in ${base} (${codeOf(e)}). Nothing in it was checked.`); }) : [];
 
   const mods: ModHealth[] = [];
   for (const e of inMods.filter((x) => x.isDirectory() || x.isSymbolicLink()).sort((a, b) => byName(a.name, b.name))) mods.push(await lookAt(posix.join(base!, e.name), e.name, e.isSymbolicLink()));
@@ -40,7 +44,7 @@ export async function modsHealth(o: { repoRoot: string; workDir: string; readFau
     const LINK = 'This is a link to another place, so Studio did not look inside.';
     const walk = async (dir: string): Promise<void> => {
       let entries;
-      try { entries = await readdir(join(o.repoRoot, dir), { withFileTypes: true }); } catch (e) { note(dir, `Windows would not let Studio look in this folder (${codeOf(e)}).`); return; }
+      try { o.readFault?.(dir); entries = await readdir(join(o.repoRoot, dir), { withFileTypes: true }); } catch (e) { note(dir, `Windows would not let Studio look in this folder (${codeOf(e)}).`); return; }
       for (const e of entries) {
         const p = posix.join(dir, e.name);
         if (skip.has(p) || NOT_A_FILE.test(e.name)) continue;
@@ -56,12 +60,13 @@ export async function modsHealth(o: { repoRoot: string; workDir: string; readFau
       const kind = classify(path);
       if (kind === 'other') other += 1; else if (kind !== 'types') traderFiles += 1;
       let r: Awaited<ReturnType<typeof readable>>;
-      try { o.readFault?.(path); r = await readable(ws, path); } catch (e) { note(path, `Studio could not open this file (${codeOf(e)}). Another program may be using it.`); continue; }
+      let strict: Issue[];
+      try { o.readFault?.(path); r = await readable(ws, path); strict = await strictFaults(ws, path); } catch (e) { note(path, cannotOpen(e)); continue; }
       checked += 1;
       for (const x of r.types?.entries ?? []) items.add(x.name.toLowerCase());
-      if (r.ok) continue;
-      const fault = r.issues.find((i) => BROKEN.has(i.code));
-      const say = fault ?? r.issues[0];
+      if (r.ok && !strict.length) continue;
+      const fault = [...r.issues, ...strict].find((i) => BROKEN.has(i.code));
+      const say = fault ?? r.issues[0] ?? strict[0];
       problems.push({ path: posix.relative(root, path), level: fault ? 'broken' : 'look', detail: say?.message ?? 'Studio cannot read this file.', line: fault?.code === 'syntax' && fault.offset !== undefined ? await lineAt(path, fault.offset) : null });
     }
     problems.sort((a, b) => (a.level === b.level ? byName(a.path, b.path) : a.level === 'broken' ? -1 : 1));

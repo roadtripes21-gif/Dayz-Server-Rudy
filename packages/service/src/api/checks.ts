@@ -1,7 +1,7 @@
 // X1: looks over the working copy before the owner copies files to the server. Read only, and only the files themselves are asked (D-016).
 // 'fix' = these files should not be copied as they are; 'look' = worth knowing, never a stop.
 import { posix } from 'node:path';
-import { checkTypesNames, parseJson, parseTrader, tokenizeXml, type Issue, type TypesDoc } from '@studio/core';
+import { checkTypesNames, parseJson, parseTrader, parseTradersMap, tokenizeXml, type Issue, type TypesDoc } from '@studio/core';
 import { Workspace, classify } from './workspace';
 
 export type CheckId = 'outside' | 'changed-readable' | 'min-above-nominal' | 'names' | 'limits-untouched' | 'duplicates' | 'market-no-types' | 'other-unreadable';
@@ -20,7 +20,12 @@ export async function checkWorkingCopy(o: { repoRoot: string; workDir: string; f
   for (const path of listed) {
     const r = await readable(ws, path);
     if (r.types) types.push({ path, doc: r.types });
-    if (r.ok) continue;
+    if (r.ok) {
+      // Studio reads and edits it, but other programs may not: said, never a stop (block 6 review R-1)
+      const f = await strictFaults(ws, path);
+      if (f.length) notes.push({ path, detail: f[0]!.message });
+      continue;
+    }
     // mixed line endings only stop Studio from editing; the readers go on past them, so any real fault is an issue of its own
     const onlyLineEndings = r.issues.length > 0 && r.issues.every((i) => i.code === 'mixed-eol');
     (toCopy.has(path) && !onlyLineEndings ? broken : notes).push({ path, detail: r.issues.map((i) => i.message).join(' ') || 'Studio cannot read this file.' });
@@ -71,6 +76,44 @@ export async function readable(ws: Workspace, path: string): Promise<{ ok: boole
   if (/\.xml$/i.test(path)) return tokenizeXml(await ws.read(path));
   if (/\.json$/i.test(path)) return parseJson(await ws.read(path));
   return { ok: true, issues: [] };
+}
+
+/**
+ * Faults that Studio's own readers let pass, because editing around them is safe, but that a strict XML reader refuses; also trader lines Studio does not use.
+ * Without this a file with a bare & would be called OK (block 6 review R-1). In the order they stand in the file.
+ */
+export async function strictFaults(ws: Workspace, path: string): Promise<Issue[]> {
+  const out: Issue[] = [];
+  if (classify(path) === 'traders-map') {
+    const doc = parseTradersMap(await ws.read(path));
+    for (const e of doc.entries) if (e.locked) out.push({ code: 'unsupported-schema', message: `Line ${e.index + 1} is not laid out like a trader line, so Studio does not use it.`, offset: e.positionSpans[0].start });
+    return out;
+  }
+  if (!/\.xml$/i.test(path)) return out;
+  const buf = await ws.read(path);
+  const { tokens } = tokenizeXml(buf);
+  const dec = new TextDecoder('utf-8');
+  const fault = (message: string, offset: number) => out.push({ code: 'syntax', message, offset });
+  const ampersands = (start: number, end: number) => {
+    for (let i = start; i < end; i++) {
+      if (buf[i] !== 0x26) continue;
+      let e = i + 1; while (e < end && e - i < 12 && buf[e] !== 0x3b) e++;
+      if (buf[e] !== 0x3b || !/^&(amp|lt|gt|quot|apos|#\d+|#x[0-9a-f]+)$/i.test(dec.decode(buf.subarray(i, e)))) fault('An & on its own is not correct XML. It should be written as &amp;.', i);
+    }
+  };
+  for (const t of tokens) {
+    if (t.kind === 'text') ampersands(t.start, t.end);
+    else if (t.kind === 'decl' && t.start !== (tokens[0]!.kind === 'bom' ? 3 : 0)) fault('Something comes before the <?xml line. It must be the very first thing in the file.', t.start);
+    else if (t.kind === 'comment' && dec.decode(buf.subarray(t.start + 4, t.end - 3)).replace(/-$/, '--').includes('--')) fault('A comment has two dashes (--) inside it, which is not correct XML.', t.start);
+    else if (t.kind === 'start') {
+      const seen = new Set<string>();
+      for (const a of t.attrs ?? []) {
+        if (seen.has(a.name)) fault(`"${a.name}" is given twice in the same tag, which is not correct XML.`, a.nameStart);
+        seen.add(a.name); ampersands(a.valueStart, a.valueEnd);
+      }
+    }
+  }
+  return out;
 }
 
 /** A Market item in no types file never spawns. With a types file Studio cannot read, that is not known, so no item is named. */
