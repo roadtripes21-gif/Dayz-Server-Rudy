@@ -3,14 +3,15 @@ import type { StudioApi } from './api';
 import { HistoryScreen } from './history/HistoryScreen';
 import { EconomyScreen } from './economy/EconomyScreen';
 import { ExportScreen } from './export/ExportScreen';
+import { ModsScreen } from './mods/ModsScreen';
 import { TradersScreen } from './traders/TradersScreen';
 import { ProposalsScreen } from './proposals/ProposalsScreen';
 import { getLeaveGuard } from './shell/leaveGuard';
 import { modalIsOpen } from './shell/ModalDialog';
 
-const route = () => (window.location.hash === '#/history' ? 'history' : window.location.hash === '#/economy' ? 'economy' : window.location.hash === '#/traders' ? 'traders' : window.location.hash === '#/export' ? 'export' : 'proposals');
+const route = () => (window.location.hash === '#/history' ? 'history' : window.location.hash === '#/economy' ? 'economy' : window.location.hash === '#/traders' ? 'traders' : window.location.hash === '#/export' ? 'export' : window.location.hash === '#/mods' ? 'mods' : 'proposals');
 
-/** Five screens so far; the hash (#/proposals, #/economy, #/traders, #/history, #/export) picks one. Unknown addresses open Proposals. */
+/** Six screens so far; the hash (#/mods, #/proposals, #/economy, #/traders, #/history, #/export) picks one. Unknown addresses open Proposals. */
 export function App({ api }: { api: StudioApi }) {
   const [screen, setScreen] = useState(route());
   // Every history entry the app lands on is numbered (history.state.studioIdx), so a Back or Forward that is refused can be undone
@@ -47,6 +48,7 @@ export function App({ api }: { api: StudioApi }) {
   }, [screen]);
   if (screen === 'history') return <HistoryScreen api={api} />;
   if (screen === 'export') return <ExportScreen api={api} />;
+  if (screen === 'mods') return <ModsScreen api={api} />;
   if (screen === 'traders') return <TradersScreen api={api} />;
   return screen === 'economy' ? <EconomyScreen api={api} /> : <ProposalsScreen api={api} />;
 }

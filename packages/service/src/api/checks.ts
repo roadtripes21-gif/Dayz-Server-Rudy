@@ -59,8 +59,11 @@ export async function checkWorkingCopy(o: { repoRoot: string; workDir: string; f
 
 const check = (id: CheckId, bad: 'look' | 'fix', items: CheckItem[]): Check => ({ id, level: items.length ? bad : 'ok', items });
 
+/** Is this a kind of file `readable` judges at all? */
+export const isChecked = (path: string): boolean => classify(path) !== 'other' || /\.(xml|json)$/i.test(path);
+
 /** Files of a kind Studio knows go through that kind's own reader; other XML and JSON must at least be well formed; anything else is not judged. */
-async function readable(ws: Workspace, path: string): Promise<{ ok: boolean; issues: Issue[]; types?: TypesDoc }> {
+export async function readable(ws: Workspace, path: string): Promise<{ ok: boolean; issues: Issue[]; types?: TypesDoc }> {
   const kind = classify(path);
   if (kind === 'types') { const { doc } = await ws.types(path); return { ok: doc.ok, issues: doc.issues, types: doc }; }
   if (kind === 'trader') return parseTrader(await ws.read(path));

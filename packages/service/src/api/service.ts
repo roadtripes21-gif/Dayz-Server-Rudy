@@ -8,6 +8,7 @@ import { Store, type StoredProposal } from './store';
 import { Workspace, classify } from './workspace';
 import { build, fromStored, previewMin, planOffer, type Built } from './proposals';
 import { exportState, makeExport, markCopied } from './export';
+import { modsHealth } from './mods';
 import { newPlaces, removeMapLines } from './places';
 import { ApiError, bad, conflict, notFound, rangeErrorToApi } from './errors';
 import { applyBatch, type ProposedFileChange } from '../batch/batch';
@@ -508,6 +509,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     await markCopied({ ...where, id: body.id });
     return { body: await exportState(where) };
   }));
+  route('GET', '/api/mods', async () => exclusive(async () => ({ body: await modsHealth(where) }))); // V1: read only; takes its turn, so no half-written file is seen
   route('GET', '/api/snapshots/verify', async ({ q }) => {
     const id = q.get('batch') ?? '';
     if (!/^B-\d{4,}$/.test(id)) throw bad('Give a batch id such as B-0001.');

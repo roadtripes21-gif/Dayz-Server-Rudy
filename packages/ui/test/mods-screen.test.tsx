@@ -86,7 +86,7 @@ describe('the words', () => {
     expect(healthText(mod('a', { state: 'look', problems: [{ ...bad('y'), level: 'look' }] }))).toBe('1 file Studio cannot read fully or edit.');
   });
   it('what it holds', () => {
-    expect(holdsText({ items: 1234, traderFiles: 1, other: 2 })).toBe('1,234 items, 1 trader file, 2 settings or data files');
+    expect(holdsText({ items: 1234, traderFiles: 1, other: 2 })).toBe('1,234 items, 1 trader file, 2 other files');
     expect(holdsText({ items: 0, traderFiles: 0, other: 0 })).toBe('');
   });
   it('every known problem has what to do, a dated status and an https source', () => {

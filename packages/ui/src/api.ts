@@ -92,6 +92,14 @@ export interface ExportState {
   latest: { id: string; folder: string; at: string; state: 'complete' | 'changed' | 'gone' | 'unknown'; problems: string[]; current: boolean; files: number; deletes: string[] } | null;
 }
 
+/** V1: the health of each mod folder in the working copy, as the service's GET /api/mods gives it. */
+export interface ModProblem { path: string; level: 'broken' | 'look'; detail: string; line: number | null }
+export interface ModHealth {
+  name: string; state: 'broken' | 'no-files' | 'look' | 'unchecked' | 'ok'; files: number; checked: number;
+  holds: { items: number; traderFiles: number; other: number }; problems: ModProblem[];
+}
+export interface ModsHealth { folder: 'found' | 'missing'; mods: ModHealth[]; rest: ModHealth }
+
 export interface StudioApi {
   getHistory(): Promise<HistoryData>;
   getAiSpend(): Promise<AiSpend>;
@@ -123,6 +131,8 @@ export interface StudioApi {
   getExport(all: boolean): Promise<ExportState>;
   makeExport(token: string, all: boolean): Promise<ExportState>;
   markCopied(id: string): Promise<ExportState>;
+  /** V1. */
+  getModsHealth(): Promise<ModsHealth>;
 }
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -171,6 +181,7 @@ export const httpApi: StudioApi = {
   getExport: (all) => call('GET', `/api/export${all ? '?from=start' : ''}`),
   makeExport: (token, all) => call('POST', '/api/export', { token, all }),
   markCopied: (id) => call('POST', '/api/export/copied', { id }),
+  getModsHealth: () => call('GET', '/api/mods'),
 };
 
 // ---- Block 4 D1: the first-start page (the Studio data folder). Not part of StudioApi: only the start of the app and the setup page use it.
