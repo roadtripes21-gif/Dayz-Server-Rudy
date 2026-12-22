@@ -134,13 +134,14 @@ The full list of what waits for the owner, with older open lines, is `owner-acti
 
 ## 7. How this was checked
 
-**Test runs** (22 Dec 2026, Linux, on d990a0e, the last commit that changes code; details in `docs/reports/2026-12-22-block6-codex-fixes.md`):
+**Test runs** (22 Dec 2026, Linux, on d990a0e; details in `docs/reports/2026-12-22-block6-codex-fixes.md`):
 
 | Check | Result |
 |---|---|
 | Type check | Clean |
 | Full test run | 3,792 passed, 0 failed, 2 skipped (they need the owner's real mods) |
 | Browser tests, 2560 x 1440 | 89 of 89 passed |
+| After that, 4516efc changes two lines (which message Mods names, one start-up sentence) | The three test files it touches: 51 passed. The full run on that commit is in CI |
 | Windows | CI only, on GitHub; the result is on pull request 11 |
 
 **Earlier browser runs the same day did not all pass** (code as at 78786c4 or just before):
@@ -199,7 +200,7 @@ These are the builder's answers. The owner's use of the screens decides them (GR
 | GR-010 | No design changes without approval | **Partially verified** | Same as GR-009. The Mods screen was built without a picture first, on the owner's permission of 22 Dec 2026, 02:28 | DV-091 to DV-095 are disclosed, not yet approved. The others were approved on 22 Dec 2026 | Owner answers section 5, item 2 | - |
 | GR-011 | No unapproved controls | **Partially verified** | Controls added since the mock-ups are listed in DV-078, DV-079 and DV-082 (Export) and DV-085 (Mods "Show"), approved on 22 Dec 2026 | The "Did you copy" question (DV-091) and the "Show it" button (DV-094) wait for approval | Same as GR-010 | - |
 | GR-012 | Approved features are not removed | **Compliant** | Full test run passes. Things left out of a mock-up are listed (DV-087: no buttons to unbuilt pages; Economy Intermediate shown as "Later") and were approved on 22 Dec 2026 | - | - | - |
-| GR-013 | Hide unnecessary technical detail | **Partially verified** | Error texts give no command to type (DV-071 to DV-074 approved; the last three commands were taken out on 22 Dec); byte detail is only on Proposals. Export stopped showing Git's own text on 22 Dec | A save or restore that fails, for example because a lock file was left behind, can still show Git's own error text | Put those messages in plain words in a later step | - |
+| GR-013 | Hide unnecessary technical detail | **Partially verified** | Error texts give no command to type (DV-071 to DV-074 approved; the last four Git commands were taken out on 22 Dec); byte detail is only on Proposals. Export stopped showing Git's own text on 22 Dec | A save or restore that fails, for example because a lock file was left behind, can still show Git's own error text | Put those messages in plain words in a later step | - |
 | GR-014 | Experience before convenience | **Compliant** | Export order, folder-of-changes and Economy Simple follow the owner's seven answers of 22 Dec 2026 | - | - | - |
 | GR-015 | Made for 2560 x 1440 | **Compliant** | The browser suite runs every screen at 2560 x 1440; the Mods test checks the page does not overflow | - | - | - |
 | GR-016 | Design is checked by eye | **Partially verified** | Builder and block reviewers looked at screenshots (`docs/reports/screenshots/`) | The owner has not yet looked at the block 1 to 6 screens running on his PC | Owner click-through, section 6 | - |
@@ -221,7 +222,7 @@ These are the builder's answers. The owner's use of the screens decides them (GR
 | GR-032 | Checking files is not the same as testing in game | **Compliant** | Export and Mods both say what Studio did not check. No report claims an in-game result | - | - | - |
 | GR-033 | Demo data stays apart | **Compliant** | Test files are labelled synthetic; no demo data is shown in Studio | - | - | - |
 | GR-034 | Architecture is as approved | **Compliant** | React, Node service, SQLite and Git, as D-001. Nothing else runs | - | - | - |
-| GR-035 | Working features keep working | **Compliant** | On the final code the full test run and all 89 browser tests pass. Earlier browser runs the same day had failures; section 7 lists them and what was fixed | - | - | - |
+| GR-035 | Working features keep working | **Compliant** | On d990a0e the full test run and all 89 browser tests pass. Earlier browser runs the same day had failures; section 7 lists them and what was fixed | - | - | - |
 | GR-036 | One implementation per rule | **Partially verified** | Rounding, min and percentage rules are in `packages/core` and shared by screen and service. Codex found the screen reusing a percentage from another types file (X-3); fixed, with a test | The limits for prices, zone size and positions are typed out in two or three files (F-124). They agree today; no test compares the position limits | Small clean-up later, or a test that compares them | - |
 | GR-037 | Only the intended thing changes | **Compliant** | Acceptance run: 4 changes altered only the values asked for, in 3 files. `verifyEdits` runs on every file before writing | - | - | - |
 | GR-038 | Effects elsewhere are looked at | **Compliant** | Trader changes check the Market files; zone deletes list the traders that go; Validate looks across files | - | - | - |

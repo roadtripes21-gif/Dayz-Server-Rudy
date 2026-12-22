@@ -18,6 +18,7 @@ Branch `claude/project-thread-ywn820`, PR 11, stacked on block 5 (PR 10). Codex 
 - `npx vitest run` on d990a0e: 3,792 passed, 0 failed, 2 skipped (they need the owner's real mods).
 - `npx vitest run --config vitest.browser.config.ts` on d990a0e: 89 passed, 0 failed.
 - The new tests for the review findings were run on the old code first: 9 failed there, as they should. So did the re-check's test for trader files.
+- 4516efc then changed two lines. The three test files it touches: 51 passed. The full run on it is CI's, on Linux and Windows.
 - XML check against an independent reader (Expat): 90,000 broken and correct samples. No correct file was called broken. One difference: Studio accepts a rare character in a tag name that newer XML rules allow and Expat's older rules do not.
 - The real files give the same answer as before: 30 mods fine, 3 with a broken file, 3 to look at.
 - The acceptance run on a copy of the real files was repeated: only the asked values changed, the restore was identical, and approving an old version of a proposal was refused.
@@ -33,6 +34,8 @@ Branch `claude/project-thread-ywn820`, PR 11, stacked on block 5 (PR 10). Codex 
 - 05ce47f review findings S6-1 to S6-3
 - 5be0dd7 and 8d42319 S6-4 to S6-6
 - d990a0e re-check T6-1 to T6-4
+- 43cb300 the register, the owner's list and this report
+- 4516efc last look U6-1 to U6-3
 - The commit that updates this report: the register and the owner's list
 
 ## Deviations from the plan
@@ -74,4 +77,8 @@ The records change after the merges.
   - T6-2: with an apostrophe in the folder's name, Export named the wrong lock file. Fixed; only a file that is there is named.
   - T6-3: register details corrected. It also found that three refusals still gave a Git command to type, against the owner's decision of 19 Dec. They now say "Ask for help".
   - T6-4: the two breaks that were not caught now have a check.
+- **Last look** at 43cb300: pass. The real files gave the same result before and after, and 10,339 damaged files gave the same answer with even and mixed line endings on Export.
+  - U6-1: Mods named only the line endings when a trader line was bad too. It now names the real fault.
+  - U6-2: one start-up message still said to type a Git command. It now says to check the folder or ask for help.
+  - U6-3: two breaks were not caught. Both are now.
 - **windows-premortem:** its first point was S6-1. The others are small and were left.
