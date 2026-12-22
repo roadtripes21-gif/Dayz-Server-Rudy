@@ -36,12 +36,15 @@ Branch `claude/project-thread-mq0af0`, PR 10. Before: 5e9c965. Codex reviewed 78
 - Tests changed: the helper `test/seen.ts` reads a proposal before approving or changing it, as the screen does. The three tests about damaged marks were rewritten for the two places. One speed test reads the proposal before it starts counting. None was removed or skipped.
 - `records.mjs` and `no-third-party.mjs`: OK.
 
+- CI on 46aee56 failed once on Windows (1 of 3,690): "a long list is written down whole" lost its connection. The same failure was made on purpose with a small script: the test runs the service in its own process, keeps it busy for more than 5 seconds, and Node then closes the kept connection just as the next request uses it. The test helper now opens a new connection each time. Studio itself is not changed.
+
 ## Commits
 - b3462b3 failing tests; 5bd1e11 the fixes
 - 46aee56 fresh review S-1 to S-6 and the Windows pre-mortem
 - f1f386b re-check T-1 to T-5
 - c6e3654 second re-check V-1 to V-3
-- The commit that adds this report: third re-check W-1 to W-3, Y-1, Y-2, Z-1
+- 978f779 third re-check W-1 to W-3, Y-1, Y-2, Z-1, and this report
+- The commit after it: the test helper's connection
 
 ## Deviations from the plan
 None in scope. Four new differences from the pictures, all PROPOSED: DV-091 (the question), DV-092 (the full list), DV-093 ("Changed, look again"), DV-094 (a typed number that is not saved holds up Approve).
