@@ -79,7 +79,8 @@ describe('D1: the first-start page', () => {
       let failed = false;
       const gone = async (): Promise<never> => { failed = true; throw new Error('There is no such address.'); };
       const setup = fakeSetup(start, { make: gone, finish: gone });
-      setup.getSetup = async () => (failed ? { state: 'ready', dataFolder: 'D:\\x' } : start);
+      let asked = 0; // nothing answers for a moment while Studio hands over to the main app
+      setup.getSetup = async () => { if (!failed) return start; if (asked++ < 2) throw new Error('Studio could not be reached'); return { state: 'ready', dataFolder: 'D:\\x' }; };
       setup.mainIsUp = async () => true;
       let opened = false;
       render(<Root api={fakeApi()} setup={setup} onReady={() => { opened = true; }} />);

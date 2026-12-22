@@ -32,14 +32,19 @@ export function SetupScreen({ setup, api, onReady }: { setup: SetupApi; api: Stu
 
   // After an error, look once more, so the page shows what the folder is now: already set up (open Studio), to be made again, or made.
   async function lookAgain(message: string) {
+    // while Studio hands over to the main app nothing answers for a moment: keep asking, the buttons stay off meanwhile
+    let answer: SetupState | null = null;
+    for (let i = 0; i < 40 && !answer; i++) {
+      try { answer = await setup.getSetup(); } catch { await new Promise((r) => window.setTimeout(r, 500)); }
+    }
     setError(message);
-    try {
-      const st = await setup.getSetup();
-      if (st.state === 'ready') { setState(st); setError(null); setSaved(true); }
+    if (answer) {
+      const st = answer;
+      if (st.state === 'ready') { setState(st); setError(null); setFound(null); setSaved(true); }
       // the folder on the page is kept: when Studio cannot read its own setting, the answer names the default folder instead
       else if (st.state === 'needs-folder') { if (state?.state === 'needs-files') { setState(st); if (st.problem) setError(null); } }
       else { setState(st); setPath(st.dataFolder); }
-    } catch { /* the message above stays */ }
+    }
   }
   async function make() {
     if (busy) return;
