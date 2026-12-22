@@ -121,7 +121,14 @@ This is the up-to-date status. The "Implemented" column in `requirements-registe
 
 ## 7. How this was checked
 
-The full runs of types, tests and browser tests, with counts, are in the block report `docs/reports/2026-12-22-block6.md`.
+**Test runs** (22 Dec 2026, Linux, code as at cf12845; details in `docs/reports/2026-12-22-block6.md`):
+
+| Check | Result |
+|---|---|
+| Type check | Clean |
+| Full test run | 3,684 passed, 0 failed, 2 skipped (they need the owner's real mods) |
+| Browser tests, 2560 x 1440 | 86 of 87 passed first time; the other one passed when run again alone (a known timing-sensitive test, F-139) |
+| Windows | CI only, on GitHub: green for block 5; block 6's result is on its pull request |
 
 **Acceptance run on real files.** A throw-away copy of the 411 working-copy files, through Studio's own service:
 
