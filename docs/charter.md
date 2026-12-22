@@ -462,7 +462,7 @@ Production promotion and formal milestone closure must follow the established au
 | D-006 | In-app AI is Claude via the owner's own API key (Haiku for bulk sorting, Sonnet for research and pricing, Opus as a manual option); a provider switch is built in; a local model on the owner's hardware is tested after the app works | Owner |
 | D-007 | AI spend is owner-approved with an initial monthly cap of GBP 20, controlled externally by the owner | Owner |
 | D-008 | Snapshot retention is 30 days initially (15 days would also be acceptable) | Owner |
-| D-009 | Economy category allocations are percentages on the simple and intermediate screens (100% = the vanilla amount, targets independent by default); an advanced screen always allows changing individual items by value | Owner |
+| D-009 | Economy category allocations are percentages on the simple and intermediate screens (100% = the vanilla amount, targets independent by default); an advanced screen always allows changing individual items by value. **AMENDED (owner, 22 Dec 2026, "happy with all 7"): 100% = today's saved amount, not the vanilla amount; 0 to 300% per category on the simple screen** (`docs/records/block5-authorisation.md`, question 1) | Owner |
 | D-010 | Mod categories are editable separately from vanilla or linkable to a vanilla subcategory | Owner |
 | D-011 | Trader pricing supports bulk changes across categories; real-world prices are a loose guide only | Owner |
 | D-012 | Once a baseline exists for a category (for example carbines) it is copied to new mods with owner approval | Owner |
@@ -512,6 +512,7 @@ Once explicitly approved, this charter becomes the highest governing project doc
 | 1.1 | 2026-12-06 | Approved 2026-12-06 | Changes C-01 to C-11 above |
 | 1.1 amendments | 2026-12-19 | Approved by the owner 2026-12-19 | GR-085 wording aligned with D-026 ("exporting" instead of "deploying"); D-017 marked superseded by D-026; source added to D-033; D-034 added (realistic-use rule for reviews); "DRAFT" wording removed from D-032 (owner: "Yeah that's fine"). No other rule or decision changed |
 | 1.1 amendments (2) | 2026-12-20 | Approved by the owner 2026-12-20 | D-035 added (review rhythm: fresh Claude reviewer after every block, Codex about every 24 hours). D-032 points 6 to 8 and the "short verification pass" wording of D-029 amended by it. No other rule or decision changed |
+| 1.1 amendments (3) | 2026-12-22 | Approved by the owner 2026-12-22 | D-009: 100% now means today's saved amount instead of the vanilla amount (owner, 22 Dec 2026, 01:40, "happy with all 7"; recorded after Codex finding X-17). No Golden Rule and no other decision changed |
 
 ---
 
