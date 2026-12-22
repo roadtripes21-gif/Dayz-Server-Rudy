@@ -164,6 +164,25 @@ describe('S-03 Proposals: an approval is for the version on the screen (Codex X-
     expect(within(row('P-0001')).queryByText('Changed, look again')).toBeNull();
     expect(within(row('P-0001')).getByText('Ready')).toBeTruthy();
   });
+  it('while an approval runs, nothing on the right can be pressed or typed in, so no click is lost without a sign; afterwards it works (re-check V-1)', async () => {
+    let go = () => {}; const gate = new Promise<void>((r) => { go = r; });
+    const api = fakeProposalApi([typesProposal('P-0001', 'Ratio', [15, 30], [10, 20]), typesProposal('P-0002', 'Big', [100, 200], [50, 100])]);
+    const apply = api.applyBatch; api.applyBatch = async (ids) => { await gate; return apply(ids); };
+    show(api); await ready();
+    const adv = () => within(screen.getByRole('complementary', { name: 'Advisor' }));
+    const off = () => (['Save change', 'Reject this proposal'] as const).map((n) => adv().getByRole('button', { name: n }).matches(':disabled')).concat(adv().getByLabelText('Min').matches(':disabled'));
+    fireEvent.click(box('P-0002')); focus('P-0002');
+    expect(off()).toEqual([false, false, false]);
+    fireEvent.click(approveBtn());
+    expect(off()).toEqual([true, true, true]);
+    go(); await screen.findByTestId('batch-banner');
+    await waitFor(() => expect(off()).toEqual([false, false, false]));
+    fireEvent.change(adv().getByLabelText('Min'), { target: { value: '25' } });
+    fireEvent.click(adv().getByRole('button', { name: 'Save change' }));
+    expect(off()).toEqual([true, true, true]); // also while a change is being saved
+    await screen.findByText(/You have set your own min, 25/);
+    await waitFor(() => expect(off()).toEqual([false, false, false]));
+  });
   it('a second click on "Save change" sends nothing more, so no false "was changed" appears (re-check T-2)', async () => {
     const api = show(fakeProposalApi([typesProposal('P-0001', 'Ratio', [15, 30], [10, 20])])); await ready();
     const adv = within(screen.getByRole('complementary', { name: 'Advisor' }));

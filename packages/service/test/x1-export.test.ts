@@ -364,17 +364,22 @@ describe('POST /api/export/copied', () => {
     rig.repo.write(LIMITS, '<lists/>'); rig.repo.git('add', '-A', '--', 'server-copy'); rig.repo.git('commit', '-q', '-m', 'by hand');
     expect(limits(await state())).toBe('look');
     await make(); await copied('E-0001');
+    expect(limits(await state())).toBe('ok');
+    await make('?from=start'); // E-0002 holds it again, and nobody said it was copied: it was changed, so it is not called untouched (re-check V-2)
+    expect((await state()).files.find((f: any) => f.path === LIMITS)).toMatchObject({ again: 'unsure' });
+    expect(limits(await state())).toBe('look');
+    await copied('E-0002');
     rig.repo.git('rm', '-q', '--', LIMITS); rig.repo.git('commit', '-q', '-m', 'by hand');
     expect(limits(await state())).toBe('look');
-    await make(); await copied('E-0002');
+    await make(); await copied('E-0003');
     const s = await state('?from=start');
-    expect(s.files.find((f: any) => f.path === LIMITS)).toMatchObject({ change: 'delete', again: true });
+    expect(s.files.find((f: any) => f.path === LIMITS)).toMatchObject({ change: 'delete', again: 'same' });
     expect(limits(s)).toBe('ok');
   });
   it('"No" about a folder made from "everything since the start" keeps its files on the list too, though Studio knows of no change in them (re-check T-1)', async () => {
     rig = await makeRig(); await nominal(30); await make(); await copied('E-0001');
     await make('?from=start'); // E-0002 holds the types file again; the owner copies it after changing it, or only in part
-    expect((await state()).files).toMatchObject([{ path: TYPES, change: 'replace', again: true }]);
+    expect((await state()).files).toMatchObject([{ path: TYPES, change: 'replace', again: 'unsure' }]);
     await price(77);
     expect((await make('', { notCopied: 'E-0002' })).status).toBe(201);
     expect(inside(join(exportDir(), 'E-0003'))).toEqual([short(MARKET), short(TYPES)].sort());
@@ -393,7 +398,7 @@ describe('POST /api/export/copied', () => {
     await rig.restart();
     expect(paths(await state())).toEqual([]);
     // the whole list again names every file that was ever in a folder, also when nothing differs any more: the way back from any wrong answer
-    expect((await state('?from=start')).files).toMatchObject([{ path: MARKET, again: true }, { path: TYPES, again: true }]);
+    expect((await state('?from=start')).files).toMatchObject([{ path: MARKET, again: 'same' }, { path: TYPES, again: 'same' }]);
   });
   it('new and deleted files are remembered by file as well: deleted and copied, then restored, is a new file for the server; and the other way round', async () => {
     rig = await makeRig(); const b = await save({ kind: 'zone-delete', path: ZONE }); await make(); await rig.post('/api/export/copied', { id: 'E-0001' });

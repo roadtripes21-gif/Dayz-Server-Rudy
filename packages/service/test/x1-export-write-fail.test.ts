@@ -3,7 +3,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-const block = vi.hoisted(() => ({ on: false, spoil: false, rename: false, half: false as false | true | 'none', markedFirst: null as boolean | null }));
+const block = vi.hoisted(() => ({ on: false, spoil: false, rename: false, half: false as false | true | 'none', markedFirst: null as boolean | null, noDelete: false, deletes: [] as string[][] }));
 vi.mock('node:fs/promises', async (original) => {
   const real = await original<typeof import('node:fs/promises')>();
   return { ...real,
@@ -22,6 +22,7 @@ vi.mock('../src/batch/git', async (original) => {
   return { ...real,
     gitText: (root: string, args: string[]) => (block.half === 'none' && args[0] === 'for-each-ref' && args[1] === '--format=%(objectname)' ? Promise.reject(new Error('no answer')) : real.gitText(root, args)),
     git: async (root: string, args: string[], opts: Parameters<typeof real.git>[2] = {}) => {
+      if (args[0] === 'update-ref' && args[1] === '-d' && args[2]!.includes('studio-export')) { block.deletes.push(args.slice(2)); if (block.noDelete) throw new Error('spawn EPERM'); }
       if (!block.half || !opts.input?.startsWith('create ')) return real.git(root, args, opts);
       if (block.half === 'none') throw new Error('nothing was written');
       await real.git(root, args, { ...opts, input: opts.input.split('\n')[0] + '\n' }); throw new Error('unable to rename the second file');
@@ -30,7 +31,7 @@ vi.mock('../src/batch/git', async (original) => {
 import { makeRig, TYPES, type Rig } from './api-helpers';
 
 let rig: Rig;
-afterEach(async () => { Object.assign(block, { on: false, spoil: false, rename: false, half: false, markedFirst: null }); await rig?.cleanup(); });
+afterEach(async () => { Object.assign(block, { on: false, spoil: false, rename: false, half: false, markedFirst: null, noDelete: false, deletes: [] }); await rig?.cleanup(); });
 
 describe('POST /api/export when a file cannot be written', () => {
   it('names the disk and antivirus, not Git; no folder and no mark stay behind; the next try works', async () => {
@@ -71,6 +72,18 @@ describe('POST /api/export when a file cannot be written', () => {
     expect(rig.repo.git('for-each-ref', 'refs/tags/studio-export', 'refs/studio-export').trim()).toBe('');
     block.rename = false;
     expect((await rig.post('/api/export', { token })).body.latest).toMatchObject({ id: 'E-0001', state: 'complete' });
+  });
+  it('the clean-up names its own marks only, and finishes also when Git cannot remove them: Studio then asks about that folder (re-check T-3, T-5)', async () => {
+    rig = await makeRig();
+    const p = (await rig.post('/api/proposals', { kind: 'types', file: TYPES, name: 'Ratio', nominal: 30 })).body;
+    await rig.post(`/api/proposals/${p.id}/approve`, {}); await rig.post('/api/batches', { proposalIds: [p.id] });
+    const token = (await rig.get('/api/export')).body.token;
+    Object.assign(block, { rename: true, noDelete: true });
+    expect((await rig.post('/api/export', { token })).body.error).toMatchObject({ code: 'export-failed', message: expect.stringContaining('antivirus') });
+    const own = rig.repo.git('rev-parse', 'refs/tags/studio-export/E-0001-made').trim();
+    expect(block.deletes).toEqual([['refs/tags/studio-export/E-0001-made', own], ['refs/studio-export/E-0001-made', own]]);
+    expect(readdirSync(join(rig.repo.root, 'studio', 'export')).filter((f) => f.startsWith('E-'))).toEqual([]);
+    expect((await rig.get('/api/export')).body).toMatchObject({ files: [{ path: TYPES }], latest: { id: 'E-0001', state: 'gone' } });
   });
   it('when only one of the two copies of a mark could be written, it counts as written: the owner is not told that it failed', async () => {
     rig = await makeRig();

@@ -221,6 +221,9 @@ describe('the words', () => {
     const back = file('b', { batches: [], undone: ['B-0001'], items: 0 });
     expect([listTitle([file('a')], 'copied', false), listTitle([back], 'copied', false), listTitle([file('a'), back], 'first', false), listTitle([back], 'start', true), listTitle([], 'copied', true)])
       .toEqual(['1 file changed since you last copied', '1 file to copy', '2 files to copy', '1 file: everything since the start', 'Nothing to copy']);
-    expect(whatChanged(file('a', { batches: [], undone: [], items: 0, again: true }))).toBe('no change now: listed because an earlier export folder held it');
+    const unsure = file('c', { batches: [], undone: [], items: 0, again: 'unsure' });
+    expect(listTitle([file('a'), unsure], 'copied', false)).toBe('2 files to copy');
+    expect(whatChanged(unsure)).toBe('no change Studio knows of: listed because you have not said that all of its export folder was copied');
+    expect(whatChanged(file('a', { batches: [], undone: [], items: 0, again: 'same' }))).toBe('no change now: listed because an earlier export folder held it');
   });
 });

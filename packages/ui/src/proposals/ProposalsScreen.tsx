@@ -129,11 +129,12 @@ export function ProposalsScreen({ api }: { api: StudioApi }) {
         <aside className="adv wide" aria-label="Advisor">
           <div className="adv-title">Advisor</div>
           {focus ? (
-            <Advisor key={`${focus.id}:${focus.revision}:${focus.status}`} p={focus}
+            // nothing in here can be pressed while something runs: a click must never be dropped without a sign (re-check V-1)
+            <fieldset className="plain" disabled={busy}><Advisor key={`${focus.id}:${focus.revision}:${focus.status}`} p={focus}
               confirmed={isConfirmed(focus)} onConfirm={(v) => setConfirmed((c) => ({ ...c, [focus.id]: v ? focus.revision : '' }))}
               onReject={() => void act(() => api.rejectProposal(focus.id))}
               onRemake={() => void act(async () => { await api.createProposal(focus.request); await api.rejectProposal(focus.id); })}
-              onChange={(changes) => act(async () => { const p = await api.changeProposal(focus.id, changes, focus.revision); shown.current.set(p.id, p.revision); })} />
+              onChange={(changes) => act(async () => { const p = await api.changeProposal(focus.id, changes, focus.revision); shown.current.set(p.id, p.revision); })} /></fieldset>
           ) : <div className="sub">Select a proposal to see why it was made and exactly what it changes.</div>}
         </aside>
       </div>

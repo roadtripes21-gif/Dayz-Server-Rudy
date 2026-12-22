@@ -16,8 +16,8 @@ export interface ChangedFile {
   undone: string[] | null;
   /** How many items those batches changed in this file. */
   items: number | null;
-  /** No change Studio knows of; it is on the list only because an export folder held it (`every`, or a folder the owner did not say was copied). */
-  again?: true;
+  /** On the list only because an export folder held it. `same`: it is as it was at the start (only with `every`). `unsure`: Studio knows of no change, but the owner did not say that all of that folder was copied. */
+  again?: 'same' | 'unsure';
 }
 /** Bytes Studio cannot name, for example a file the owner changed after it was exported: never the same as any other. */
 export const UNKNOWN = '?';
@@ -71,7 +71,7 @@ export async function changedFilesSince(o: { repoRoot: string; managedRoots: str
     if (oid !== null && !/^100(644|755)$/.test(now.get(path)!.mode)) throw new BatchError('external-change', `${path} is a link, not a file, so it cannot be copied to the server. Studio did not make it: replace it with the real file.`);
     onServer.set(path, may);
     const change = oid === null ? 'delete' : may.every((v) => v.oid === null) ? 'new' : 'replace';
-    if (!differs || differs.oid === UNKNOWN) { files.push({ path, change, oid, batches: [], undone: [], items: 0, again: true }); continue; }
+    if (!differs || differs.oid === UNKNOWN) { files.push({ path, change, oid, batches: [], undone: [], items: 0, again: differs ? 'unsure' : 'same' }); continue; }
     if (!effect.has(differs.commit)) effect.set(differs.commit, batchesBetween(ledger.batches, () => [inEffectAt(differs.commit), inEffectAt(head)]));
     const between = effect.get(differs.commit);
     if (!between) { files.push({ path, change, oid, batches: null, undone: null, items: null }); continue; }
