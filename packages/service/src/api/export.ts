@@ -111,16 +111,21 @@ export async function makeExport(o: Where & { all?: boolean; token: string }): P
   const done = join(base, id);
   await mkdir(part); // fails when anything has that name: from here on the folder is this run's own
   let own = part;
+  let writeFault: unknown = null;
   try {
     const copy = state.files.filter((f) => f.change !== 'delete');
-    await gitCatBlobs(o.repoRoot, copy.map((f) => f.oid!), (_oid, i, data) => writeCopy(join(part, ...copy[i]!.name.split('/')), data));
+    await gitCatBlobs(o.repoRoot, copy.map((f) => f.oid!), async (_oid, i, data) => {
+      try { await writeCopy(join(part, ...copy[i]!.name.split('/')), data); } catch (e) { writeFault = e; throw e; }
+    });
     await renamePatiently(part, done);
     own = done;
     await mark(o.repoRoot, id, 'made', head, `from ${since}`);
   } catch (e) {
+    // a copy that could not be written is not a Git fault, though it surfaced while reading from Git
+    const why = writeFault ?? e;
     await rm(own, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {});
-    if (e instanceof BatchError) throw e;
-    throw new BatchError('export-failed', `The export folder could not be made (${(e as Error).message}). Your working copy was not changed. Try again; if it keeps failing, check that the disk is not full.`);
+    if (why instanceof BatchError) throw why;
+    throw new BatchError('export-failed', `The export folder could not be made (${(why as Error).message}). Your working copy was not changed. Try again; if it keeps failing, check that the disk is not full and that antivirus is not blocking the folder.`);
   }
 }
 
@@ -159,7 +164,7 @@ async function writeNew(full: string, data: Buffer): Promise<void> {
 async function renamePatiently(from: string, to: string): Promise<void> {
   for (let i = 0; ; i++) {
     try { return await rename(from, to); }
-    catch (e) { if (i >= 9 || !['EPERM', 'EBUSY', 'EACCES'].includes((e as NodeJS.ErrnoException).code ?? '')) throw e; }
+    catch (e) { if (i >= 32 || !['EPERM', 'EBUSY', 'EACCES'].includes((e as NodeJS.ErrnoException).code ?? '')) throw e; }
     await new Promise((r) => setTimeout(r, 300));
   }
 }

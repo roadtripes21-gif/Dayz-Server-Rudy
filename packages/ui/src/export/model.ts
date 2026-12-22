@@ -11,7 +11,7 @@ export const LEVEL: Record<ExportCheck['level'], { label: string; tone: Tone }> 
 export function checkText(c: ExportCheck, toCopy: number): [string, string] {
   const k = c.items.length; const ok = c.level === 'ok';
   switch (c.id) {
-    case 'outside': return ok ? ['Files match History.', 'Nothing was changed outside Studio.'] : [`${s(k, 'file was', 'files were')} changed outside Studio.`, `Put ${k === 1 ? 'it' : 'them'} back, or save ${k === 1 ? 'it' : 'them'} in Git yourself, then check again.`];
+    case 'outside': return ok ? ['Files match History.', 'Nothing was changed outside Studio.'] : [`${s(k, 'file was', 'files were')} changed outside Studio.`, k === 1 ? 'Put it back, delete it if it is a leftover copy, or save it in Git yourself. Then check again.' : 'Put them back, delete any leftover copies, or save them in Git yourself. Then check again.'];
     case 'changed-readable': return ok ? ['Changed files can be read.', toCopy === 0 ? 'There are none to copy.' : toCopy === 1 ? 'It opens cleanly.' : `All ${n(toCopy)} open cleanly.`] : [`${s(k, 'changed file')} cannot be read.`, 'Do not copy these: put them right, or restore an earlier state in History.'];
     case 'min-above-nominal': return ok ? ['Nominal and min.', 'No min above its nominal in the changed files.'] : [`${s(k, 'item has', 'items have')} a min above the nominal`, 'in the changed files.'];
     case 'names': return ok ? ['Names in the changed files.', 'Every category, usage and tier is one the server defines.'] : [`${s(k, 'name')} to look at`, 'in the changed files: the server does not define them, or they could not be checked.'];

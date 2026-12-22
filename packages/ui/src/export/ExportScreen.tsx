@@ -112,8 +112,9 @@ export function ExportScreen({ api }: { api: StudioApi }) {
                       <div className="card tight warnbox exp-stop"><b>Stop the server first.</b> A running server can overwrite these files, or read them half copied. Studio cannot see or stop your server.</div>
                       <ol className="exp-steps">
                         <li>Stop the server.</li>
-                        {usable.files ? <li>Copy each file to the same place you took it from.</li> : null}
                         {usable.deletes.length ? <li>Delete on the server: {usable.deletes.map((d, i) => <span key={d}>{i ? ', ' : ''}<span className="mono">{d}</span></span>)}</li> : null}
+                        {/* after the deletes: on Windows a new name that differs only in capitals is the same file */}
+                        {usable.files ? <li>Copy each file to the same place you took it from.</li> : null}
                         <li>Start the server.</li>
                       </ol>
                       <div className="exp-head">
