@@ -63,7 +63,7 @@ export function fakeEcoApi(over: Partial<StudioApi> = {}, data: TypesData = type
     createProposal: async (req) => {
       made.push(req);
       return { id: `P-${String(++n).padStart(4, '0')}`, kind: 'types', status: 'pending', summary: '', request: req, preview: { fields: [], bytes: [], notes: [], warnings: [] },
-        requiresConfirmation: false, confirmed: false, batch: null, conflictsWith: [], createdAt: '', updatedAt: '' } as Proposal;
+        revision: 'r1', requiresConfirmation: false, confirmed: false, batch: null, conflictsWith: [], createdAt: '', updatedAt: '' } as Proposal;
     },
     ...over,
   }) as EcoApi;

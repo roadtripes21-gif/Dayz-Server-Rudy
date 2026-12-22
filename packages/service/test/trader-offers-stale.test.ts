@@ -6,12 +6,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startService, type RunningService } from '../src/index';
 import { makeRepo, type TestRepo } from './helpers';
+import { ownerFetch } from './seen';
 
 const BUNDLE = 'server-copy/mods/DayZ-Expansion-Bundle';
 const T = `${BUNDLE}/traders`;
 const M = `${BUNDLE}/Market`;
 async function call(port: number, method: string, path: string, body?: unknown) {
-  const r = await fetch(`http://127.0.0.1:${port}${path}`, { method, headers: body === undefined ? {} : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const r = await ownerFetch(`http://127.0.0.1:${port}${path}`, { method, headers: body === undefined ? {} : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
   const text = await r.text();
   return { status: r.status, body: text ? JSON.parse(text) : null };
 }

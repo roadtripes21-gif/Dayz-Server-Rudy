@@ -8,6 +8,7 @@ import { parseJson } from '@studio/core';
 import { startService, type RunningService } from '../src/index';
 import { makeRepo, requireRealFiles, type TestRepo } from './helpers';
 import { rollBack, makeRig, type Rig } from './api-helpers';
+import { ownerFetch } from './seen';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const BUNDLE = 'server-copy/mods/DayZ-Expansion-Bundle';
@@ -15,7 +16,7 @@ const REF = 'reference/expansion-deerisle';
 const realFiles = [`${root}${BUNDLE}/Market`, `${root}${REF}/config/ExpansionMod/Traders`]; // C1: missing files fail loudly, they are not skipped
 
 async function call(port: number, path: string, body?: unknown) {
-  const r = await fetch(`http://127.0.0.1:${port}${path}`, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const r = await ownerFetch(`http://127.0.0.1:${port}${path}`, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   return { status: r.status, body: (await r.json()) as any };
 }
 

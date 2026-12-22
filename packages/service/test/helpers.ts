@@ -2,7 +2,7 @@
 // no test ever points at the real project repository (so no stray commits or tags can reach the dev branch).
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { inject } from 'vitest';
 import type {} from './global-setup';
 import { join, dirname } from 'node:path';
@@ -51,6 +51,13 @@ export function emptyGitConfigPath(): string { return requireProvided(inject('st
 export function gitIsolation(): NodeJS.ProcessEnv {
   const p = requireProvided(inject('studioGit'));
   return { GIT_CONFIG_GLOBAL: p.config, GIT_CONFIG_NOSYSTEM: '1', HOME: p.home, XDG_CONFIG_HOME: p.home, USERPROFILE: p.home };
+}
+/** A new empty folder with no Git repository in it or above it (Codex X-16: a PC's temporary folder can itself hold a `.git`). */
+export function folderWithoutGit(prefix = 'studio-nogit-'): string {
+  const above = (d: string): boolean => existsSync(join(d, '.git')) || (dirname(d) !== d && above(dirname(d)));
+  const base = [tmpdir(), '/var/tmp', homedir()].find((d) => existsSync(d) && !above(d));
+  if (!base) throw new Error('This test needs a folder without a .git entry in it or above it, and neither the temporary folder nor the home folder is one.');
+  return mkdtempSync(join(base, prefix));
 }
 /** F-081: the environment for any Git command a test runs outside makeRepo: the owner's own Git settings are not read. */
 export function isolatedGitEnv(): NodeJS.ProcessEnv { return { ...process.env, ...gitIsolation() }; }

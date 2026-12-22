@@ -3,7 +3,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { render, screen, within, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import './wait';
 import { ProposalsScreen } from '../src/proposals/ProposalsScreen';
-import { fakeProposalApi, openSet, typesProposal, priceProposal } from './proposal-fixtures';
+import { fakeProposalApi, openSet, typesProposal, priceProposal, sellProposal } from './proposal-fixtures';
 
 afterEach(cleanup);
 const show = (api = fakeProposalApi()) => { render(<ProposalsScreen api={api} />); return api; };
@@ -117,6 +117,46 @@ describe('S-03 Proposals: selection and what can be approved', () => {
     await screen.findByTestId('batch-banner');
     const sent = api.calls.filter((c) => c.startsWith('approve') || c.startsWith('apply')).join(' ');
     expect(sent).not.toMatch(/P-000[456]/);
+  });
+});
+
+describe('S-03 Proposals: an approval is for the version on the screen (Codex X-5)', () => {
+  const changeElsewhere = (api: ReturnType<typeof fakeProposalApi>, id: string, after: number) => { const p = api.list.find((x) => x.id === id)!; p.revision = 'other'; p.preview.fields[0]!.after = after; };
+  it('a proposal changed in another window is not approved: the new version is shown, unticked, and nothing is applied until the owner ticks it again', async () => {
+    const api = show(fakeProposalApi([typesProposal('P-0001', 'Ratio', [15, 30], [10, 20]), priceProposal('P-0002', 'demo_carbine_01', 900, 1150)])); await ready();
+    changeElsewhere(api, 'P-0001', 99);
+    fireEvent.click(approveBtn());
+    expect((await screen.findByRole('alert')).textContent).toMatch(/P-0001 was changed after you looked at it, so it was not approved/);
+    await waitFor(() => expect(within(row('P-0001')).getByText(/Nominal: 15 → 99/)).toBeTruthy());
+    expect(box('P-0001').checked).toBe(false);
+    expect(box('P-0002').checked).toBe(true);
+    expect(within(row('P-0001')).getByText('Changed, look again')).toBeTruthy();
+    expect(api.calls.filter((c) => c.startsWith('apply'))).toEqual([]);
+    fireEvent.click(box('P-0001'));
+    fireEvent.click(approveBtn());
+    await screen.findByTestId('batch-banner');
+    expect(api.calls.filter((c) => /^(approve|apply)/.test(c))).toEqual(['approve P-0001', 'approve P-0002', 'apply P-0001,P-0002']);
+  });
+  it('a tick to confirm a value counts only for the value it was given for', async () => {
+    const api = show(fakeProposalApi([typesProposal('P-0001', 'Ratio', [15, 30], [10, 20]), sellProposal('P-0003', 'demo_carbine_02')])); await ready();
+    const confirmBox = () => within(screen.getByRole('complementary', { name: 'Advisor' })).getByRole('checkbox', { name: /I confirm/ }) as HTMLInputElement;
+    fireEvent.click(box('P-0003')); focus('P-0003'); fireEvent.click(confirmBox());
+    changeElsewhere(api, 'P-0003', 300);
+    fireEvent.click(approveBtn());
+    await screen.findByRole('alert');
+    await waitFor(() => expect(confirmBox().checked).toBe(false));
+    fireEvent.click(box('P-0003'));
+    expect(approveBtn().disabled).toBe(true);
+    expect(api.calls.filter((c) => /P-0003/.test(c))).toEqual(['refused P-0003']);
+  });
+  it('a change the owner makes here keeps the tick: it is on the screen', async () => {
+    show(fakeProposalApi([typesProposal('P-0001', 'Ratio', [15, 30], [10, 20])])); await ready();
+    const adv = screen.getByRole('complementary', { name: 'Advisor' });
+    const edit = within(adv).getAllByRole('textbox')[0] as HTMLInputElement;
+    fireEvent.change(edit, { target: { value: '25' } }); fireEvent.blur(edit); fireEvent.keyDown(edit, { key: 'Enter' });
+    const save = within(adv).queryByRole('button', { name: /change|save|use/i }); if (save) fireEvent.click(save);
+    await waitFor(() => expect(box('P-0001').checked).toBe(true));
+    expect(within(row('P-0001')).queryByText('Changed, look again')).toBeNull();
   });
 });
 
@@ -264,7 +304,7 @@ describe('S-03 Proposals: approve and apply as one batch', () => {
   });
   it('stops before applying anything if an approval is refused', async () => {
     const base = fakeProposalApi();
-    const api = fakeProposalApi(openSet(), { approveProposal: async (id, c) => { if (id === 'P-0002') throw new Error('P-0002 is stale.'); return base.approveProposal(id, c); } });
+    const api = fakeProposalApi(openSet(), { approveProposal: async (id, c, r) => { if (id === 'P-0002') throw new Error('P-0002 is stale.'); return base.approveProposal(id, c, r); } });
     show(api); await ready();
     fireEvent.click(approveBtn());
     expect((await screen.findByRole('alert')).textContent).toMatch(/P-0002 is stale/);

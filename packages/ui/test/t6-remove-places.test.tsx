@@ -158,7 +158,7 @@ describe('T6: remove a placed trader', () => {
 
   it('a line already in Proposals for removal shows it', async () => {
     const api = fakeTradersApi({ listProposals: async () => [{ id: 'P-0042', kind: 'trader-remove', status: 'pending', summary: '', request: { kind: 'trader-remove', file: MAP, lines: [0] },
-      preview: { fields: [], bytes: [], notes: [], warnings: [] }, requiresConfirmation: false, confirmed: false, batch: null, conflictsWith: [], createdAt: '', updatedAt: '' }] });
+      preview: { fields: [], bytes: [], notes: [], warnings: [] }, revision: 'r1', requiresConfirmation: false, confirmed: false, batch: null, conflictsWith: [], createdAt: '', updatedAt: '' }] });
     await open(api);
     expect(within(screen.getByTestId('pos-0')).getByText('In Proposals: P-0042')).toBeTruthy();
   });

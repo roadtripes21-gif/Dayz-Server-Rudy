@@ -61,7 +61,7 @@ export function fakeTradersApi(over: Partial<FakeApi> = {}, opts: { empty?: bool
       sent.push(request);
       const id = `P-0${100 + sent.length}`;
       const p: Proposal = { id, kind: String(request.kind), status: 'pending', summary: '', request, preview: { fields: [], bytes: [], notes: [], warnings: [] },
-        requiresConfirmation: false, confirmed: false, batch: null, conflictsWith: [], createdAt: '', updatedAt: '' };
+        revision: 'r1', requiresConfirmation: false, confirmed: false, batch: null, conflictsWith: [], createdAt: '', updatedAt: '' };
       made.push(p);
       return p;
     },

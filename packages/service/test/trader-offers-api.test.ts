@@ -12,6 +12,7 @@ import { planTraderOffers, marketIndexOf } from '@studio/core';
 import { startService, applyBatch, type RunningService } from '../src/index';
 import { makeRepo, type TestRepo } from './helpers';
 import { rollBack } from './api-helpers';
+import { ownerFetch } from './seen';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const BUNDLE = 'server-copy/mods/DayZ-Expansion-Bundle';
@@ -19,7 +20,7 @@ const haveReal = existsSync(`${root}${BUNDLE}/Market`) && existsSync(`${root}${B
 const sha = (b: Uint8Array | string) => createHash('sha256').update(b).digest('hex');
 
 async function call(port: number, method: string, path: string, body?: unknown) {
-  const r = await fetch(`http://127.0.0.1:${port}${path}`, { method, headers: body === undefined ? {} : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const r = await ownerFetch(`http://127.0.0.1:${port}${path}`, { method, headers: body === undefined ? {} : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
   const text = await r.text();
   return { status: r.status, body: text ? JSON.parse(text) : null };
 }

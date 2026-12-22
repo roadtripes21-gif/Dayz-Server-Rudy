@@ -11,6 +11,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { performance } from 'node:perf_hooks';
 import { makeGitConfigDir } from '../gitcfg';
+import { ownerFetch } from '../seen';
 
 const arg = (name: string, d: string) => { const i = process.argv.indexOf(`--${name}`); return i >= 0 ? process.argv[i + 1]! : d; };
 const PROPOSALS = Number(arg('proposals', '250'));
@@ -51,7 +52,7 @@ try {
   svc = await startService({ repoRoot: root, workDir: 'server-copy', dbPath: join(dbDir, 'pending.sqlite'), port: 0, now: () => FIXED });
   const base = `http://127.0.0.1:${svc.port}`;
   const call = async (method: string, p: string, body?: unknown) => {
-    const r = await fetch(base + p, { method, headers: body === undefined ? {} : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+    const r = await ownerFetch(base + p, { method, headers: body === undefined ? {} : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
     const text = await r.text();
     return { status: r.status, body: text ? JSON.parse(text) : null };
   };

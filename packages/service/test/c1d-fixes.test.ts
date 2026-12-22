@@ -2,11 +2,10 @@
 // Every test works in its own throw-away repo.
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { PrivateIndex } from '../src/batch/commit';
-import { existsSync, writeFileSync, mkdirSync, rmSync, mkdtempSync } from 'node:fs';
+import { existsSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
 import { join, dirname } from 'node:path';
-import { tmpdir } from 'node:os';
 import { applyBatch, rollbackTo, previewRollback, readLedger, computeStatuses, effectiveValue, undoneBatches } from '../src/index';
-import { makeRepo, typesChange, TYPES_PATH, MARKET_PATH, type TestRepo } from './helpers';
+import { folderWithoutGit, makeRepo, typesChange, TYPES_PATH, MARKET_PATH, type TestRepo } from './helpers';
 
 const repos: TestRepo[] = [];
 const fresh = () => { const r = makeRepo(); repos.push(r); return r; };
@@ -60,7 +59,7 @@ describe('F-225 (X-13): the old accumulated lists are for "no Git repository", n
     expect(() => effectiveValue(l, TYPES_PATH, 'AlphaItem', 'nominal')).toThrow(/unavailable/i);
   });
   it('control: a plain folder with no Git at all still uses the old rollback lists', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'studio-nogit-'));
+    const dir = folderWithoutGit();
     try {
       mkdirSync(join(dir, 'studio/ledger'), { recursive: true });
       writeFileSync(join(dir, 'studio/ledger/B-0001.json'), JSON.stringify({ batch: 'B-0001', createdAt: 'x', summary: 's', files: [], entries: [], tags: { before: 'studio/B-0001-before', after: 'studio/B-0001-after' } }));

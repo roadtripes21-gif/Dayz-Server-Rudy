@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { request } from 'node:http';
 import { makeRepo, type TestRepo } from './helpers';
 import { startService, type RunningService } from '../src/index';
+import { ownerFetch } from './seen';
 
 export const TYPES = 'server-copy/mpmissions/empty.deerisle/db/types.xml';
 export const MARKET = 'server-copy/mods/DayZ-Expansion-Bundle/Market/Test_Category.json';
@@ -54,7 +55,7 @@ export async function makeRig(): Promise<Rig> {
     rig.base = `http://127.0.0.1:${rig.svc.port}`;
   }
   async function call(method: string, p: string, body?: unknown): Promise<Api> {
-    const r = await fetch(rig.base + p, { method, headers: body === undefined ? {} : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+    const r = await ownerFetch(rig.base + p, { method, headers: body === undefined ? {} : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
     const text = await r.text();
     return { status: r.status, body: text ? JSON.parse(text) : null };
   }
