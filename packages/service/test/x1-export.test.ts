@@ -375,6 +375,10 @@ describe('POST /api/export/copied', () => {
     const s = await state('?from=start');
     expect(s.files.find((f: any) => f.path === LIMITS)).toMatchObject({ change: 'delete', again: 'same' });
     expect(limits(s)).toBe('ok');
+    await make('?from=start'); // not answered: it is as it was at the start, so it is not called changed (re-check W-2)
+    const waiting = await state();
+    expect(waiting.files.find((f: any) => f.path === LIMITS)).toMatchObject({ again: 'unsure', asAtStart: true });
+    expect(limits(waiting)).toBe('ok');
   });
   it('"No" about a folder made from "everything since the start" keeps its files on the list too, though Studio knows of no change in them (re-check T-1)', async () => {
     rig = await makeRig(); await nominal(30); await make(); await copied('E-0001');

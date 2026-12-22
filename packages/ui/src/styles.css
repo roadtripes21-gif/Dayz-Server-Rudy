@@ -408,4 +408,5 @@ tr.going .name,tr.going td:first-child .mono{text-decoration:line-through;opacit
 .exp-steps .mono{font-size:19px;overflow-wrap:anywhere}
 .exp>.banner,.exp>.alert{flex:none;max-width:1720px}
 .exp-hand{margin-top:10px}
-fieldset.plain { display: contents; }
+fieldset.plain{display:contents}
+fieldset.plain:disabled input{opacity:.5}

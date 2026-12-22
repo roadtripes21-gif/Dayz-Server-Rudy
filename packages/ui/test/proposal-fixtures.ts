@@ -62,6 +62,8 @@ export function fakeProposalApi(initial: Proposal[] = openSet(), over: Partial<S
   const list = initial.map((p) => structuredClone(p));
   const byId = (id: string) => list.find((p) => p.id === id)!;
   let n = list.length; let revisions = 1;
+  /** As in the service: the revision says what the content is, so the same content gets the same revision again. */
+  const byContent = new Map(list.map((p) => [p.id + JSON.stringify(p.preview), p.revision]));
   const api: ProposalApi = {
     ...fakeApi(),
     list,
@@ -81,10 +83,12 @@ export function fakeProposalApi(initial: Proposal[] = openSet(), over: Partial<S
       const p = byId(id);
       if (revision !== p.revision) { api.calls.push(`refused ${id}`); throw new Error(`${id} was changed after you looked at it, so this change was not made.`); }
       api.calls.push(`change ${id} ${JSON.stringify(body)}`);
-      p.revision = `r${++revisions}`;
       const mi = p.preview.minInfo!;
       if ('nominal' in body) { mi.nominalAfter = body.nominal as number; if (!('min' in body)) { mi.minProposed = mi.minComputed ?? mi.minProposed; mi.overridden = false; } }
       if ('min' in body) { mi.minProposed = body.min as number; mi.overridden = mi.minComputed !== null && mi.minComputed !== body.min; }
+      const content = p.id + JSON.stringify(p.preview);
+      if (!byContent.has(content)) byContent.set(content, `r${++revisions}`);
+      p.revision = byContent.get(content)!;
       return structuredClone(p);
     },
     createProposal: async (req) => { api.calls.push(`create ${JSON.stringify(req)}`); const p = priceProposal(`P-${String(++n).padStart(4, '0')}`, 'remade', 1, 2); list.push(p); return structuredClone(p); },

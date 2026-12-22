@@ -164,6 +164,92 @@ describe('S-03 Proposals: an approval is for the version on the screen (Codex X-
     expect(within(row('P-0001')).queryByText('Changed, look again')).toBeNull();
     expect(within(row('P-0001')).getByText('Ready')).toBeTruthy();
   });
+  it('a number typed but not saved is never dropped by an approval: Approve waits and says so, and the text stays while another row is looked at (re-check W-1)', async () => {
+    const api = fakeProposalApi([typesProposal('P-0001', 'Ratio', [15, 30], [10, 20]), typesProposal('P-0002', 'Big', [100, 200], [50, 100])]);
+    show(api); await ready();
+    const adv = () => within(screen.getByRole('complementary', { name: 'Advisor' }));
+    const min = () => adv().getByLabelText('Min') as HTMLInputElement;
+    const type = (v: string) => fireEvent.change(min(), { target: { value: v } });
+    focus('P-0001'); type('25');
+    expect(approveBtn().matches(':disabled')).toBe(true);
+    expect(screen.getByTestId('selected-line').textContent).toContain('Ratio (P-0001) has a number you typed but did not save.');
+    focus('P-0002'); expect(min().value).toBe('100');
+    expect(approveBtn().matches(':disabled')).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Show it' })); expect(min().value).toBe('25');
+    type('20'); // the number that is saved: nothing is waiting any more
+    expect(approveBtn().matches(':disabled')).toBe(false);
+    type('25');
+    fireEvent.click(box('P-0001')); // not in this approval, so it does not hold it up
+    expect(approveBtn().matches(':disabled')).toBe(false);
+    fireEvent.click(box('P-0001'));
+    fireEvent.click(adv().getByRole('button', { name: 'Save change' }));
+    await screen.findByText(/You have set your own min, 25/);
+    await waitFor(() => expect(approveBtn().matches(':disabled')).toBe(false));
+    expect(screen.getByTestId('selected-line').textContent).not.toContain('did not save');
+  });
+  it.each([
+    ['own min, then the computed min', [['Min', '25', 'Save change'], [null, '', 'Use the computed min']], '30', '20'],
+    ['a nominal there and back', [['Nominal', '50', 'Save change'], ['Nominal', '30', 'Save change']], '30', '20'],
+    ['the same number written another way', [['Nominal', '030', 'Save change']], '30', '20'],
+  ] as const)('what was typed is forgotten once it is saved, also when the proposal is as it was before: %s (re-check Y-1)', async (_n, steps, nominal, min) => {
+    const api = fakeProposalApi([typesProposal('P-0001', 'Ratio', [15, 30], [10, 20])]);
+    show(api); await ready(); focus('P-0001');
+    const adv = () => within(screen.getByRole('complementary', { name: 'Advisor' }));
+    const value = (n: string) => (adv().getByLabelText(n) as HTMLInputElement).value;
+    for (const [i, [label, text, button]] of steps.entries()) {
+      if (label) fireEvent.change(adv().getByLabelText(label), { target: { value: text } });
+      fireEvent.click(adv().getByRole('button', { name: button }));
+      await waitFor(() => { expect(api.calls.filter((c) => c.startsWith('change'))).toHaveLength(i + 1); expect(adv().getByRole('button', { name: 'Save change' }).matches(':disabled')).toBe(false); });
+    }
+    expect([value('Nominal'), value('Min')]).toEqual([nominal, min]);
+    expect(approveBtn().matches(':disabled')).toBe(false);
+    expect(screen.getByTestId('selected-line').textContent).not.toContain('did not save');
+  });
+  it('a saved change stays on the screen when the list cannot be read right after it (re-check Z-1)', async () => {
+    const api = fakeProposalApi([typesProposal('P-0001', 'Ratio', [15, 30], [10, 20])]);
+    show(api); await ready(); focus('P-0001');
+    const adv = () => within(screen.getByRole('complementary', { name: 'Advisor' }));
+    const list = api.listProposals; let broken = 1;
+    api.listProposals = async () => { if (broken-- > 0) throw new Error('Studio could not be reached.'); return list(); };
+    fireEvent.change(adv().getByLabelText('Min'), { target: { value: '25' } });
+    fireEvent.click(adv().getByRole('button', { name: 'Save change' }));
+    await screen.findByText(/could not be reached/);
+    await waitFor(() => expect(adv().getByRole('button', { name: 'Save change' }).matches(':disabled')).toBe(false));
+    expect((adv().getByLabelText('Min') as HTMLInputElement).value).toBe('25');
+  });
+  it('a change that is refused keeps what was typed (re-check Y-1)', async () => {
+    const api = fakeProposalApi([typesProposal('P-0001', 'Ratio', [15, 30], [10, 20])], { changeProposal: async () => { throw new Error('No room on the disk.'); } });
+    show(api); await ready(); focus('P-0001');
+    const adv = () => within(screen.getByRole('complementary', { name: 'Advisor' }));
+    fireEvent.change(adv().getByLabelText('Min'), { target: { value: '25' } });
+    fireEvent.click(adv().getByRole('button', { name: 'Save change' }));
+    await screen.findByText(/No room on the disk/);
+    await waitFor(() => expect(adv().getByRole('button', { name: 'Save change' }).matches(':disabled')).toBe(false));
+    expect((adv().getByLabelText('Min') as HTMLInputElement).value).toBe('25');
+    expect(approveBtn().matches(':disabled')).toBe(true);
+  });
+  it('when a filter hides the proposal with the typed number, "Show it" brings it back (re-check Y-2)', async () => {
+    show(fakeProposalApi([typesProposal('P-0001', 'Ratio', [15, 30], [10, 20]), priceProposal('P-0002', 'AKM', 100, 200)])); await ready(); // P-0001 is on the right without a click
+    const adv = () => within(screen.getByRole('complementary', { name: 'Advisor' }));
+    fireEvent.change(adv().getByLabelText('Min'), { target: { value: '25' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Pricing/ }));
+    expect(adv().queryByLabelText('Min')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Show it' }));
+    expect((adv().getByLabelText('Min') as HTMLInputElement).value).toBe('25');
+  });
+  it('"Use the computed min" keeps a nominal that was typed but not saved (re-check W-1)', async () => {
+    const api = fakeProposalApi([typesProposal('P-0001', 'Ratio', [15, 30], [10, 20])]);
+    show(api); await ready(); focus('P-0001');
+    const adv = () => within(screen.getByRole('complementary', { name: 'Advisor' }));
+    fireEvent.change(adv().getByLabelText('Min'), { target: { value: '25' } });
+    fireEvent.click(adv().getByRole('button', { name: 'Save change' }));
+    const computed = await adv().findByRole('button', { name: 'Use the computed min' });
+    await waitFor(() => expect(computed.matches(':disabled')).toBe(false));
+    fireEvent.change(adv().getByLabelText('Nominal'), { target: { value: '60' } });
+    fireEvent.click(adv().getByRole('button', { name: 'Use the computed min' }));
+    await waitFor(() => expect(adv().queryByRole('button', { name: 'Use the computed min' })).toBeNull());
+    expect((adv().getByLabelText('Nominal') as HTMLInputElement).value).toBe('60'); // the saved number: this is a new version of the proposal
+  });
   it('while an approval runs, nothing on the right can be pressed or typed in, so no click is lost without a sign; afterwards it works (re-check V-1)', async () => {
     let go = () => {}; const gate = new Promise<void>((r) => { go = r; });
     const api = fakeProposalApi([typesProposal('P-0001', 'Ratio', [15, 30], [10, 20]), typesProposal('P-0002', 'Big', [100, 200], [50, 100])]);
