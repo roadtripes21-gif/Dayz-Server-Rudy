@@ -20,6 +20,7 @@ const make = async (q = '') => rig.post('/api/export', { token: (await state(q))
 const all = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? all(join(dir, e.name)) : [join(dir, e.name)]));
 const inside = (dir: string) => all(dir).map((f) => relative(dir, f).split('\\').join('/')).sort();
 const short = (p: string) => p.replace('server-copy/', '');
+const marksDir = () => join(rig.repo.root, '.git', 'refs', 'tags', 'studio-export');
 const exportDir = () => join(rig.repo.root, 'studio', 'export');
 
 describe('GET /api/export', () => {
@@ -209,18 +210,40 @@ describe('POST /api/export/copied', () => {
     rig.repo.git('tag', 'studio-export/E-0001-copied', `HEAD:${TYPES}`);
     expect((await rig.get('/api/export')).status).toBe(503);
   });
-  it.each([['empty', ''], ['zero bytes', '\0'.repeat(41)], ['an all-zero id', '0'.repeat(40) + '\n']])('a mark damaged by a power cut (%s) stops too, though Git leaves it out of its list, and says how to put it right (R-2)', async (_what, bytes) => {
+  it.each([['empty', ''], ['zero bytes', '\0'.repeat(41)], ['an all-zero id', '0'.repeat(40) + '\n']])('a "copied" mark damaged by a power cut (%s), which Git leaves out of its list, still counts: its folder\'s own mark says what was copied (R-2)', async (_what, bytes) => {
     rig = await makeRig(); const b = await nominal(30); await make(); await rig.post('/api/export/copied', { id: 'E-0001' });
-    const ref = join(rig.repo.root, '.git', 'refs', 'tags', 'studio-export', 'E-0001-copied');
-    writeFileSync(ref, bytes);
+    writeFileSync(join(marksDir(), 'E-0001-copied'), bytes);
     await rollBack(rig.post, `studio/${b}-before`);
+    expect(await state()).toMatchObject({ since: { kind: 'copied', id: 'E-0001' }, latest: null, files: [{ path: TYPES, undone: [b] }] });
+    // and a later folder can be made and marked as usual
+    expect((await make()).body.latest.id).toBe('E-0002');
+    expect((await rig.post('/api/export/copied', { id: 'E-0002' })).body).toMatchObject({ files: [], since: { id: 'E-0002' } });
+  });
+  it('a damaged mark Studio cannot work out stops the list, names the file and says what to do (R-2)', async () => {
+    rig = await makeRig(); await nominal(30); await make();
+    const made = join(marksDir(), 'E-0001-made'); writeFileSync(made, '');
     const r = await rig.get('/api/export');
     expect(r.status).toBe(503);
-    expect(r.body.error.message).toContain('E-0001-copied');
-    // the way out it names: delete that file, check again, press "I've copied them" again
-    rmSync(ref);
-    expect((await state()).latest).toMatchObject({ id: 'E-0001' });
-    expect((await rig.post('/api/export/copied', { id: 'E-0001' })).status).toBe(200);
+    expect(r.body.error.message).toContain(made);
+    rmSync(made); // the way out it names
+    expect(await state()).toMatchObject({ latest: null, files: [{ path: TYPES }] });
+    writeFileSync(join(marksDir(), 'E-0001-copied'), ''); // copied, but what the folder held is not known
+    expect((await rig.get('/api/export')).status).toBe(503);
+  });
+  it('a mark whose Git object is gone, and a mark that cannot be written, are said in plain words (R-11)', async () => {
+    rig = await makeRig(); await nominal(30); await make();
+    writeFileSync(join(marksDir(), 'E-0001-copied.lock'), '');
+    const w = await rig.post('/api/export/copied', { id: 'E-0001' });
+    expect(w.body.error).toMatchObject({ code: 'export-failed', message: expect.stringMatching(/could not write down that E-0001 was copied.*Try again.*\.lock/s) });
+    rmSync(join(marksDir(), 'E-0001-copied.lock'));
+    const oid = rig.repo.git('rev-parse', 'refs/tags/studio-export/E-0001-made').trim(); rmSync(join(rig.repo.root, '.git', 'objects', oid.slice(0, 2), oid.slice(2)), { force: true });
+    expect((await rig.get('/api/export')).body.error).toMatchObject({ code: 'history-unavailable', message: expect.stringMatching(/^Studio cannot tell what was copied to the server/) });
+  });
+  it('files moved out of the folder: marking that folder keeps a later change on the list, also after a restore (R-8, R-9)', async () => {
+    rig = await makeRig(); const b = await nominal(30); await make(); rmSync(join(exportDir(), 'E-0001'), { recursive: true });
+    await price(77);
+    expect((await rig.post('/api/export/copied', { id: 'E-0001' })).body.files.map((f: any) => f.path)).toEqual([MARKET]);
+    await rollBack(rig.post, `studio/${b}-before`);
     expect((await state()).files.map((f: any) => f.path)).toEqual([TYPES]);
   });
   it('History and restores do not see the marks', async () => {

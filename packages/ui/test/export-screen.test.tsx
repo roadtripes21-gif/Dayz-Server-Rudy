@@ -115,10 +115,32 @@ describe('Export and Validate: the folder and the copy', () => {
       show({ getExport: async () => state({ latest: folder(o) }) });
       expect(await screen.findByText(words)).toBeTruthy();
       expect(screen.queryByTestId('made')).toBeNull();
-      expect(screen.queryByRole('checkbox')).toBeNull();
+      expect(screen.queryByText('Copy each file to the same place you took it from.')).toBeNull();
       expect(makeBtn().disabled).toBe(false);
       cleanup();
     }
+  });
+  it('files already moved out of a folder can still be marked as copied, for exactly what THAT folder held; never by way of a new folder with later changes in it (R-8, R-9)', async () => {
+    for (const s of ['gone', 'changed', 'unknown'] as const) for (const list of [state().files, []]) {
+      const marked: string[] = [];
+      show({ getExport: async () => state({ files: list, latest: folder({ state: s, current: false, problems: ['db/demo_types.xml is missing'] }) }), markCopied: async (id) => { marked.push(id); return state(); } });
+      const box = await screen.findByRole('checkbox', { name: 'I had already copied everything E-0002 held (2 files, as Studio made them) and deleted zones/Demo_Old.json on the server, while the server was stopped' });
+      expect(document.body.textContent).not.toMatch(/make (it again|a new one) and then press/);
+      expect(doneBtn().disabled).toBe(true);
+      fireEvent.click(box); fireEvent.click(doneBtn());
+      await screen.findByTestId('copied-banner');
+      expect(marked).toEqual(['E-0002']);
+      cleanup();
+    }
+  });
+  it('when a later check fails, what an earlier check said is not left on the screen (R-10)', async () => {
+    let n = 0;
+    show({ getExport: async () => { if (n++) throw new Error('Git gave no answer.'); return state({ latest: folder() }); } });
+    await screen.findByTestId('made');
+    fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Git gave no answer.');
+    expect(screen.queryByTestId('made')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Check again' })).toBeTruthy();
   });
   it('"identical to your working copy" is said only while it is true: not after a later save, nor when files were changed outside Studio (R-1)', async () => {
     const bad = state().checks.map((c) => (c.id === 'outside' ? { ...c, level: 'fix' as const, items: [{ path: 'server-copy/a.xml', detail: 'x' }] } : c));
