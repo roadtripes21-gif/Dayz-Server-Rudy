@@ -8,9 +8,9 @@ Branch `claude/project-thread-ywn820`, PR 11, built on block 5 (PR 10, now merge
 - **X-8, Export's wording.** A changed file with a fault no longer gets "opens cleanly". Export says how many changed files have a fault, and that this does not stop you. The block review found three more cases (below), fixed too.
 - **X-9, X-10, the rules check.** The compliance register now gives the real browser test history, including the failed runs. GR-018 is "Partially verified" instead of "Compliant".
 - **X-11, the owner's list.** `owner-actions.md` has block 5's decisions, and today's answers are ticked.
-- **X-17, percentages.** D-009 in the charter and R-018 now say what the owner decided on 22 Dec: 100% is today's saved amount. It follows his answer "happy with all 7"; he has not been shown the exact new text.
+- **X-17, percentages: answered the other way.** D-009 says 100% is the vanilla amount; block 5 built 100% as today's saved amount. D-009 was first changed to match. On 22 Dec, 21:40 UTC, the owner asked for the stock or imported amount instead, with the percentage remembered. So D-009 has its old text back, R-018 names the difference, and Studio still uses today's saved amount until a separate step changes it.
 - **Block 5's fixes** (X-1, 2, 3, 5, 6, 7, 12, 13, 14, 15, 16) are merged in, up to d361a73. Their report is `2026-12-22-block5-codex-fixes.md`.
-- **The register** follows from that: GR-096 (approve only what you saw) is now met. 68 rules are compliant, 4 are not, 20 are part checked, 11 do not apply, 1 is an approved exception. Milestone 1 is still not recommended for acceptance.
+- **The register** follows from that: GR-096 (approve only what you saw) is now met. 69 rules are compliant, 4 are not, 19 are part checked, 11 do not apply, 1 is an approved exception. Milestone 1 is still not recommended for acceptance.
 
 ## Tests
 
@@ -52,11 +52,11 @@ None in scope. DV-091 to DV-094 come from block 5's fixes. DV-095 is new here: E
 
 ## Decisions needed from the owner
 
-1. DV-092 and DV-095 as built (recommended: yes). DV-091, DV-093 and DV-094 were approved on 22 Dec, 14:54 UTC.
-2. Merge PR 11 on a typed yes. PR 10 was merged on 22 Dec on his yes.
-3. The new wording of D-009 in the charter, and whether it also holds for the Intermediate screen when that is built (recommended: yes to both).
-4. The Windows click-through in section 6 of the register, before milestone 1 is accepted.
-5. Later: a changed XML file in a valid form that Studio cannot edit (for example UTF-16) stops the whole export. No real file is like that today. Should it only be a "Look"? (recommended: yes, in a later step).
+1. Merge PR 11 on a typed yes. PR 10 was merged on 22 Dec on his yes.
+2. How the stock amount and the remembered percentage should work (a separate step; the questions are in the project chat).
+3. The Windows click-through in section 6 of the register, before milestone 1 is accepted.
+
+Already answered by the owner on 22 Dec: DV-091, DV-093 and DV-094 (14:54 UTC); DV-092, DV-095 and the later step for valid XML that Studio cannot edit (21:40 UTC, no objection).
 
 ## Next step (not started until authorised)
 
@@ -69,7 +69,7 @@ The records change after the merges.
   - S6-2: "can read every one" was shown next to a broken file, and "opens cleanly" for files Studio never opens, such as `init.c`. Fixed.
   - S6-3: Export showed Git's own error text. Fixed in Export.
   - S6-4: GR-094 was called compliant, but the findings log stops at 17 Dec. Register corrected.
-  - S6-5: the D-009 wording is the builder's. It is now on the owner's list, and the go-ahead is in the authorisation record.
+  - S6-5: the D-009 wording was the builder's. The owner was asked and did not approve it, so it was taken out; and the go-ahead is in the authorisation record.
   - S6-6: small register errors. Corrected.
   - S6-7 and S6-8: notes, see above.
 - **Short re-check** of 8d42319: no blocker, no failure called a success. 17 deliberate breaks, 15 caught.
