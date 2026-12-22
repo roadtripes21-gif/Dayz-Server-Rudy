@@ -37,6 +37,13 @@ describe('modsHealth (synthetic)', () => {
     const small = one(await look(repo({ [`${M}/A/both.xml`]: '<a>\r\n<b n="Guns & Ammo"/>\n</a>' })), 'A'); // S6-1: a small fault too
     expect(small).toMatchObject({ state: 'broken', problems: [{ path: 'both.xml', detail: expect.stringContaining('&amp;') }] });
   });
+  it('with mixed line endings too, the real reason is the one named: a trader line, a wrong shape, a key twice (T6-1, U6-1)', async () => {
+    const odd = (t: string) => t.replace('\n', '\r\n');
+    const files = { 'A/traders.map': 'Good.T|1 2 3|0 0 0|\nBad.T|1 2|0 0 0|\n', 'B/Market/x.json': marketJson().replace('"m_Version": 12', '"m_Version": 99'), 'C/my_types.xml': '<economy>\n\n</economy>', 'D/twice.json': '{\n"a": 1,\n"a": 2\n}' };
+    const put = (f: (t: string) => string) => repo(Object.fromEntries(Object.entries(files).map(([p, t]) => [`${M}/${p}`, f(t)])));
+    const even = await look(put((t) => t)); const mixed = await look(put(odd));
+    for (const n of ['A', 'B', 'C', 'D']) { expect(one(even, n).problems, n).toHaveLength(1); expect(one(mixed, n).problems, n).toEqual(one(even, n).problems); }
+  });
   it('a folder with no files, also when it holds only empty folders or files Windows makes itself', async () => {
     const r = repo({ [`${M}/Has/a.json`]: '{}', [`${M}/Ini/desktop.ini`]: 'x' });
     mkdirSync(join(r.root, M, 'Empty')); mkdirSync(join(r.root, M, 'Hollow', 'inner'), { recursive: true });

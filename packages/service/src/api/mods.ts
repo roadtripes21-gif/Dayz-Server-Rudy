@@ -66,7 +66,7 @@ export async function modsHealth(o: { repoRoot: string; workDir: string; readFau
       for (const x of r.types?.entries ?? []) items.add(x.name.toLowerCase());
       if (r.ok && !strict.length) continue;
       const fault = [...r.issues, ...strict].find((i) => BROKEN.has(i.code));
-      const say = fault ?? r.issues[0] ?? strict[0];
+      const say = fault ?? [...r.issues, ...strict].find((i) => i.code !== 'mixed-eol') ?? r.issues[0]; // mixed line endings are named only when nothing else is wrong
       problems.push({ path: posix.relative(root, path), level: fault ? 'broken' : 'look', detail: say?.message ?? 'Studio cannot read this file.', line: fault?.code === 'syntax' && fault.offset !== undefined ? await lineAt(path, fault.offset) : null });
     }
     problems.sort((a, b) => (a.level === b.level ? byName(a.path, b.path) : a.level === 'broken' ? -1 : 1));

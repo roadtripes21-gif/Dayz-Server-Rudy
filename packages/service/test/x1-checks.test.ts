@@ -71,6 +71,8 @@ describe('checkWorkingCopy (synthetic)', () => {
       expect(even('changed-readable'), path).toMatchObject({ level: 'fix', items: [{ path }] });
       expect(odd('changed-readable'), path).toMatchObject({ level: 'fix', items: [{ path, detail: expect.stringContaining(even('changed-readable').items[0]!.detail) }] });
     }
+    const cr = await run({ [MARKET]: marketJson().replace('"m_Version": 12', '"m_Version": 3').replace('\n', '\r') }, [replaced(MARKET)]); // a bare CR is mixed too
+    expect(cr('changed-readable')).toMatchObject({ level: 'fix', items: [{ path: MARKET, detail: expect.stringMatching(/m_Version.*line-ending/s) }] });
     const fine = await run({ [MARKET]: mixed(marketJson()), [MAP]: mixed(mapText() + mapText()) }, [replaced(MARKET), replaced(MAP)]);
     expect(fine('changed-readable')).toMatchObject({ level: 'ok', items: [] });
     expect(fine('other-unreadable').items.map((i) => i.path).sort()).toEqual([MAP, MARKET].sort());
