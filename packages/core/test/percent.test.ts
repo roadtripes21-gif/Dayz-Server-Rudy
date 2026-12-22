@@ -57,6 +57,10 @@ describe('planCategoryPercent (synthetic)', () => {
     expect(planCategoryPercent(d, { category: 'x', percent: '110' }).changed.map((c) => c.newNominal)).toEqual([110, 220]); // 100 * 1.1 is 110.00000000000001 in floating point
     expect(planCategoryPercent(d, { category: 'x', percent: '33.3' }).changed.map((c) => c.newNominal)).toEqual([34, 67]);
   });
+  it('says "rounded up" for the smallest fraction, and not for a whole answer', () => {
+    const d = parseTypes(file(t('A', 3, 1, 'x'), t('B', 100000, 1, 'x')));
+    expect(planCategoryPercent(d, { category: 'x', percent: '33.333' }).changed.map((c) => [c.newNominal, c.roundedUp])).toEqual([[1, true], [33333, false]]);
+  });
   it('leaves out items the caller names, and results above the limit, and says which', () => {
     const p = plan('gamma', 150, { except: ['MinAbove'], limit: 999 });
     expect(p.changed).toEqual([]);

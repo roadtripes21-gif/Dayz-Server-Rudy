@@ -6,6 +6,7 @@ export * from './lines';
 export * from './exact';
 export * from './edit';
 export * from './types-doc';
+export * from './percent';
 export * from './limits';
 export * from './market';
 export * from './traders-map';

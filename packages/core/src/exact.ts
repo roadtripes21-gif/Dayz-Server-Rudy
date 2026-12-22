@@ -21,6 +21,12 @@ export function ceilPercent(nominal: number, percent: string | number): number {
   return Number(ceilDiv(BigInt(nominal) * num, 100n * den));
 }
 
+/** Is nominal x percent / 100 a whole number, so that ceilPercent rounded nothing? */
+export function isWholePercent(nominal: number, percent: string | number): boolean {
+  const { num, den } = parseDecimalRational(String(percent));
+  return (BigInt(nominal) * num) % (100n * den) === 0n;
+}
+
 export type MinRule = 'zero' | 'raise-from-zero-60pct' | 'keep-ratio' | 'keep-ratio-clipped';
 
 /**

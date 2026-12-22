@@ -186,10 +186,12 @@ export function planTypesChanges(doc: TypesDoc, changes: TypesChange[]): TypesPl
     return plan;
   }
   const requested = new Set<string>();
+  const byName = new Map<string, TypesEntry>(); // a category percentage can change thousands of items in one plan
+  for (const e of doc.entries) if (!byName.has(e.name)) byName.set(e.name, e);
   for (const c of changes) {
     if (requested.has(c.name)) { plan.errors.push(`More than one change was requested for "${c.name}".`); continue; }
     requested.add(c.name);
-    const entry = doc.entries.find((e) => e.name === c.name);
+    const entry = byName.get(c.name);
     if (!entry) { plan.items.push({ name: c.name, field: 'entry', before: null, after: null, status: 'unknown-name' }); continue; }
     if (entry.locked) {
       plan.items.push({ name: c.name, field: 'entry', before: null, after: null, status: 'locked', reason: entry.locked });
