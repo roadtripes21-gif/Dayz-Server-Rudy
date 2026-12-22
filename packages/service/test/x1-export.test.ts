@@ -219,6 +219,15 @@ describe('POST /api/export/copied', () => {
     expect((await make()).body.latest.id).toBe('E-0002');
     expect((await rig.post('/api/export/copied', { id: 'E-0002' })).body).toMatchObject({ files: [], since: { id: 'E-0002' } });
   });
+  it('a damaged "copied" mark is read from its OWN folder, not another, and the time it was made is not made up (R-13, R-15)', async () => {
+    rig = await makeRig(); await nominal(30); await make(); await rig.post('/api/export/copied', { id: 'E-0001' });
+    await price(77); await make(); await rig.post('/api/export/copied', { id: 'E-0002' });
+    writeFileSync(join(marksDir(), 'E-0002-copied'), '');
+    expect(await state()).toMatchObject({ since: { id: 'E-0002', at: null }, files: [], latest: null });
+    await save({ kind: 'zone-delete', path: ZONE }); await make();
+    rmSync(join(marksDir(), 'E-0002-copied')); writeFileSync(join(marksDir(), 'E-0001-copied'), '');
+    expect(await state()).toMatchObject({ since: { id: 'E-0001', at: null }, files: [{ path: MARKET }, { path: ZONE, change: 'delete' }] });
+  });
   it('a damaged mark Studio cannot work out stops the list, names the file and says what to do (R-2)', async () => {
     rig = await makeRig(); await nominal(30); await make();
     const made = join(marksDir(), 'E-0001-made'); writeFileSync(made, '');

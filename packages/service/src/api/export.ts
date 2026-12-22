@@ -23,7 +23,7 @@ export interface ExportFolder {
   files: number; deletes: string[];
 }
 export interface ExportState {
-  since: { kind: 'none' | 'start' | 'first' } | { kind: 'copied'; id: string; at: string; after: string | null };
+  since: { kind: 'none' | 'start' | 'first' } | { kind: 'copied'; id: string; at: string | null; after: string | null };
   files: ExportFile[];
   checks: Check[];
   /** A check says "fix": no folder is made until it is put right. */
@@ -39,12 +39,12 @@ const EXPORT_DIR = 'studio/export';
 const TAGS = 'studio-export';
 const pad = (n: number) => String(n).padStart(4, '0');
 
-interface Mark { n: number; id: string; kind: 'made' | 'copied'; commit: string; at: string; from: string | null }
+interface Mark { n: number; id: string; kind: 'made' | 'copied'; commit: string; /** null: the mark is damaged, so when it was made is not known */ at: string | null; from: string | null }
 /** Every mark, oldest first. A mark that cannot be read is an error, never "not copied yet". */
 async function marks(repoRoot: string): Promise<Mark[]> {
   const out = await gitText(repoRoot, ['for-each-ref', '--format=%(refname)%09%(*objecttype)%09%(*objectname)%09%(taggerdate:iso-strict)%09%(contents:subject)', `refs/tags/${TAGS}/`])
     .catch((e) => { throw new BatchError('history-unavailable', `Studio cannot tell what was copied to the server, because its own marks in Git cannot be read (${(e as Error).message}). Nothing was changed. Ask for help with this before you copy anything.`); });
-  const found = out.split('\n').filter(Boolean).map((line) => {
+  const found: Mark[] = out.split('\n').filter(Boolean).map((line) => {
     const [ref, type, commit, at, subject] = line.split('\t') as [string, string, string, string, string];
     const m = /^refs\/tags\/studio-export\/E-(\d{4,})-(made|copied)$/.exec(ref);
     const from = /^from ([0-9a-f]{40,64})$/.exec(subject ?? '')?.[1] ?? null;
@@ -59,7 +59,7 @@ async function marks(repoRoot: string): Promise<Mark[]> {
     // "copied" is always put on the commit of the folder's own "made" mark, and its file exists only once the owner pressed the button: so nothing is guessed here
     const id = /^(E-\d{4,})-copied$/.exec(name)?.[1]; const made = found.find((m) => m.kind === 'made' && m.id === id);
     if (!made) throw unreadable(name, join(dir, name));
-    found.push({ ...made, kind: 'copied', from: null });
+    found.push({ ...made, kind: 'copied', at: null, from: null });
   }
   return found.sort((a, b) => a.n - b.n);
 }
@@ -100,7 +100,7 @@ async function folderOf(o: Where, made: Mark, now: string): Promise<ExportFolder
   const held = (await changedFilesSince({ repoRoot: o.repoRoot, managedRoots: [o.workDir], since: made.from!, until: made.commit })).files;
   const folder = join(resolve(o.repoRoot), EXPORT_DIR, made.id);
   return {
-    id: made.id, folder, at: made.at, ...(await folderState(folder, held.filter((f) => f.change !== 'delete').map((f) => ({ name: nameOf(f.path, o.workDir), oid: f.oid! })))), current: content(held) === now,
+    id: made.id, folder, at: made.at!, ...(await folderState(folder, held.filter((f) => f.change !== 'delete').map((f) => ({ name: nameOf(f.path, o.workDir), oid: f.oid! })))), current: content(held) === now,
     files: held.filter((f) => f.change !== 'delete').length, deletes: held.filter((f) => f.change === 'delete').map((f) => nameOf(f.path, o.workDir)),
   };
 }

@@ -82,7 +82,7 @@ export function ExportScreen({ api }: { api: StudioApi }) {
                 <div className="exp-head">
                   <h2 className="h2"><span className="exp-n">2</span>{state.files.length ? `${files(state.files.length)} changed ${SINCE[state.since.kind]}` : 'Nothing to copy'}</h2>
                   <div className="exp-acts">
-                    <span className="sub">{state.since.kind === 'copied' ? `last copied ${formatWhen(state.since.at, new Date())}${state.since.after ? ` (after ${state.since.after})` : ''}` : all ? '' : state.since.kind === 'none' ? 'nothing changed yet' : 'nothing marked as copied yet'}</span>
+                    <span className="sub">{state.since.kind === 'copied' ? `last copied ${state.since.at ? formatWhen(state.since.at, new Date()) : `with ${state.since.id}`}${state.since.after ? ` (after ${state.since.after})` : ''}` : all ? '' : state.since.kind === 'none' ? 'nothing changed yet' : 'nothing marked as copied yet'}</span>
                     {state.since.kind === 'copied' || all ? <button type="button" className="link" disabled={!!busy} onClick={() => { const next = !all; void check(next).then((ok) => { if (ok) setAll(next); }); }}>{all ? 'List only what changed since you last copied' : 'List everything since the start'}</button> : null}
                   </div>
                 </div>
