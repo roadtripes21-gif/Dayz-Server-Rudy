@@ -72,6 +72,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')) || !have)('Block 5: percen
     const q = page.getByTestId('delete-zone-question'); if (await q.count()) await q.getByRole('button', { name: 'Delete zone' }).click();
     await page.getByRole('button', { name: /^Send 1 change/ }).click();
     await expect.poll(async () => ((await (await fetch(`http://127.0.0.1:${svc.port}/api/proposals`)).json()) as any).proposals.filter((p: any) => p.kind === 'zone-delete').length, { timeout: 15000 }).toBe(1);
+    await page.getByTestId('sent-banner').waitFor(); // the send is finished: leaving earlier rightly asks "A send is still running"
     await page.goto(url('proposals')); await page.getByRole('button', { name: /^Approve 1/ }).click(); await page.getByTestId('batch-banner').waitFor({ timeout: 60000 });
     await page.getByRole('link', { name: 'Export and Validate' }).click();
     await page.getByText("2 files changed since Studio's first change").waitFor({ timeout: 60000 });
