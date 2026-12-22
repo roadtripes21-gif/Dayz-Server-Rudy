@@ -7,6 +7,7 @@ import { checkTypesNames, isExchangeCategory, zoneDisplayName, offerLine, tokeni
 import { Store, type StoredProposal } from './store';
 import { Workspace, classify } from './workspace';
 import { build, fromStored, previewMin, planOffer, type Built } from './proposals';
+import { exportState, makeExport, markCopied } from './export';
 import { newPlaces, removeMapLines } from './places';
 import { ApiError, bad, conflict, notFound, rangeErrorToApi } from './errors';
 import { applyBatch, type ProposedFileChange } from '../batch/batch';
@@ -39,6 +40,7 @@ const BATCH_STATUS: Record<string, number> = {
   'restore-failed': 409, 'history-unavailable': 503,
   // R1: nothing kept to fix, or history moved since: both are the state of the working copy, so 409
   'nothing-to-fix': 409, 'history-moved': 409, 'fix-conflict': 409, 'fix-stale': 409,
+  'nothing-to-export': 409, 'export-blocked': 409, 'export-failed': 500, // X1
 };
 
 type Handler = (ctx: { q: URLSearchParams; body: any; params: string[] }) => Promise<{ status?: number; body: unknown }>;
@@ -489,6 +491,20 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     // X-23: the files are back; if only Studio's own note cannot be cleared, say so (pressing the button again finishes it: nothing is left to change)
     try { store.deleteFailure(rec.uid); } catch { return { body: { ...r, noteKept: true } }; }
     return { body: r };
+  }));
+  // X1: export. All three take their turn with the saves, so a list is never made from a half-finished one.
+  const where = { repoRoot: opts.repoRoot, workDir: opts.workDir };
+  route('GET', '/api/export', async ({ q }) => exclusive(async () => ({ body: await exportState({ ...where, all: q.get('from') === 'start' }) })));
+  route('POST', '/api/export', async ({ body }) => exclusive(async () => {
+    if (typeof body?.token !== 'string' || !body.token) throw bad('Look at the list first: the request must carry the token it came with.');
+    const all = body.all === true;
+    await makeExport({ ...where, all, token: body.token });
+    return { status: 201, body: await exportState({ ...where, all }) };
+  }));
+  route('POST', '/api/export/copied', async ({ body }) => exclusive(async () => {
+    if (typeof body?.id !== 'string' || !/^E-\d{4,}$/.test(body.id)) throw bad('Give the export folder that was copied, such as E-0001.');
+    await markCopied({ ...where, id: body.id });
+    return { body: await exportState(where) };
   }));
   route('GET', '/api/snapshots/verify', async ({ q }) => {
     const id = q.get('batch') ?? '';

@@ -26,10 +26,10 @@ export interface ChangedFiles {
   outside: string[];
 }
 
-/** Every managed file that differs between `since` (default: just before Studio's first change) and HEAD. Throws when the point cannot be found: that is never "nothing changed". */
-export async function changedFilesSince(o: { repoRoot: string; managedRoots: string[]; since?: string }): Promise<ChangedFiles> {
+/** Every managed file that differs between `since` (default: just before Studio's first change) and `until` (default: HEAD). Throws when the point cannot be found: that is never "nothing changed". */
+export async function changedFilesSince(o: { repoRoot: string; managedRoots: string[]; since?: string; until?: string }): Promise<ChangedFiles> {
   const roots = checkRoots(o.managedRoots);
-  const head = (await gitText(o.repoRoot, ['rev-parse', '--verify', 'HEAD^{commit}'])).trim();
+  const head = (await gitText(o.repoRoot, ['rev-parse', '--verify', `${o.until ?? 'HEAD'}^{commit}`])).trim();
   const outside = (await managedChanges(o.repoRoot, roots)).sort();
   const { ledger, inEffectAt } = readLedgerWithHistory(o.repoRoot, head);
   const point = o.since ?? ledger.batches[0]?.tags.before;
