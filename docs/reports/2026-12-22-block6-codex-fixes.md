@@ -81,4 +81,5 @@ The records change after the merges.
   - U6-1: Mods named only the line endings when a trader line was bad too. It now names the real fault.
   - U6-2: one start-up message still said to type a Git command. It now says to check the folder or ask for help.
   - U6-3: two breaks were not caught. Both are now.
+- **Windows CI** failed on 8d42319: two new tests compared a short Windows folder name with the long one Git gives. The app was right; the tests now compare the long name.
 - **windows-premortem:** its first point was S6-1. The others are small and were left.

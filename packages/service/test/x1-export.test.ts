@@ -1,6 +1,6 @@
 // X1: the export folder and the "I've copied them" mark, through the real HTTP service on a throw-away repo with SYNTHETIC files.
 import { describe, it, expect, afterEach } from 'vitest';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { makeRig, rollBack, TYPES, MARKET, ZONE, type Rig } from './api-helpers';
@@ -30,8 +30,9 @@ const exportDir = () => join(rig.repo.root, 'studio', 'export');
 /** Studio's own words: none of Git's, and no command. When one file is in the way, its full path. */
 const plain = (message: string, names?: string) => {
   const slashes = (t: string) => t.split('\\').join('/'); const said = slashes(message);
-  if (names) expect(said).toContain(slashes(names));
-  expect(names ? said.replace(slashes(names), '') : said).not.toMatch(/\bgit [a-z-]+|fatal|error:|refs\/|exit \d|Another git process/);
+  const named = names && slashes(realpathSync.native(names)); // Windows may give the temporary folder a short name (RUNNER~1); Git gives the long one
+  if (named) expect(said).toContain(`(the file ${named} is in the way`);
+  expect(named ? said.replace(named, '') : said).not.toMatch(/\bgit [a-z-]+|fatal|error:|refs\/|exit \d|Another git process/);
 };
 
 describe('GET /api/export', () => {
@@ -165,7 +166,7 @@ describe('POST /api/export', () => {
       await nominal(30); const token = (await state()).token;
       mkdirSync(marksDir(), { recursive: true }); const lock = join(marksDir(), 'E-0001-made.lock'); writeFileSync(lock, '');
       const said = (await rig.post('/api/export', { token })).body.error.message;
-      plain(said, lock); expect(said.split('\\').join('/')).toContain(`(the file ${lock.split('\\').join('/')} is in the way`);
+      plain(said, lock);
     } finally { await rig.cleanup(); rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
   });
   it('removes the folder again when it cannot be written down in Git (R-6)', async () => {
