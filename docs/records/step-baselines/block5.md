@@ -7,4 +7,4 @@
 |---|---|
 | `npx tsc --noEmit -p .` | clean |
 | `npx vitest run` | 3542 passed, 0 failed, 2 skipped (132 files), run on dffdb5d |
-| Browser suite | see below |
+| Browser suite | not run before the block; block 4 last reported 79 passed, 0 failed |
