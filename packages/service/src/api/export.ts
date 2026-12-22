@@ -8,19 +8,22 @@ import { changedFilesSince, type ChangedFile } from '../batch/changes';
 import { BatchError } from '../batch/errors';
 import { assertFullWorkingCopy, git, gitCatBlobs, gitText } from '../batch/git';
 import { checkManagedPath } from '../batch/paths';
+import { gitBlobOid } from '../batch/verify';
 import { checkWorkingCopy, type Check } from './checks';
 
 export interface ExportFile extends ChangedFile { /** The path without the working copy's own folder: where it goes on the server, and in the export folder. */ name: string }
 export interface ExportFolder {
   id: string; folder: string; at: string;
-  /** The folder is still on the disk. */
-  there: boolean;
+  /** Looked at on every read (review R-1): `complete` = it holds exactly the bytes Studio put in it; `unknown` = the disk gave no answer, which is not "gone". */
+  state: 'complete' | 'changed' | 'gone' | 'unknown';
+  /** What is wrong with it, in words. */
+  problems: string[];
   /** It holds exactly the files listed now. */
   current: boolean;
   files: number; deletes: string[];
 }
 export interface ExportState {
-  since: { kind: 'none' | 'first' } | { kind: 'copied'; id: string; at: string; after: string | null };
+  since: { kind: 'none' | 'start' | 'first' } | { kind: 'copied'; id: string; at: string; after: string | null };
   files: ExportFile[];
   checks: Check[];
   /** A check says "fix": no folder is made until it is put right. */
@@ -40,15 +43,24 @@ interface Mark { n: number; id: string; kind: 'made' | 'copied'; commit: string;
 /** Every mark, oldest first. A mark that cannot be read is an error, never "not copied yet". */
 async function marks(repoRoot: string): Promise<Mark[]> {
   const out = await gitText(repoRoot, ['for-each-ref', '--format=%(refname)%09%(*objecttype)%09%(*objectname)%09%(taggerdate:iso-strict)%09%(contents:subject)', `refs/tags/${TAGS}/`]);
-  return out.split('\n').filter(Boolean).map((line) => {
+  const found = out.split('\n').filter(Boolean).map((line) => {
     const [ref, type, commit, at, subject] = line.split('\t') as [string, string, string, string, string];
     const m = /^refs\/tags\/studio-export\/E-(\d{4,})-(made|copied)$/.exec(ref);
     const from = /^from ([0-9a-f]{40,64})$/.exec(subject ?? '')?.[1] ?? null;
-    if (!m || type !== 'commit' || !commit || !at || (m[2] === 'made' && !from)) throw new BatchError('history-unavailable', `Studio cannot tell what was copied to the server: its own mark ${ref.replace('refs/tags/', '')} in Git cannot be read. Nothing was changed.`);
+    if (!m || type !== 'commit' || !commit || !at || (m[2] === 'made' && !from)) throw unreadable(ref.slice(`refs/tags/${TAGS}/`.length));
     return { n: Number(m[1]), id: `E-${m[1]}`, kind: m[2] as Mark['kind'], commit, at, from };
   }).sort((a, b) => a.n - b.n);
+  // Git leaves a damaged mark (a power cut can empty its file) out of its list and still says all is well: every mark file must be in the list (review R-2)
+  const dir = resolve(repoRoot, (await gitText(repoRoot, ['rev-parse', '--git-path', `refs/tags/${TAGS}`])).trim());
+  const onDisk = await readdir(dir).catch((e: NodeJS.ErrnoException) => { if (e.code === 'ENOENT') return [] as string[]; throw e; });
+  const listed = new Set(found.map((m) => `${m.id}-${m.kind}`));
+  const damaged = onDisk.find((f) => !f.endsWith('.lock') && !listed.has(f));
+  if (damaged) throw unreadable(damaged, join(dir, damaged));
+  return found;
 }
-const mark = (repoRoot: string, id: string, kind: Mark['kind'], commit: string, message: string) => git(repoRoot, ['tag', '-a', '-m', message, `${TAGS}/${id}-${kind}`, commit]);
+const unreadable = (name: string, file?: string) => new BatchError('history-unavailable', `Studio cannot tell what was copied to the server: its own mark ${name} in Git cannot be read, so there is no list. Nothing was changed. ${file ? `To put it right: delete the file ${file} and press "Check again". ${name.endsWith('-copied') ? `${name.slice(0, -'-copied'.length)} then shows as not copied yet: press "I've copied them" for it again before you do anything else.` : 'Then make the export folder again.'}` : 'Ask for help with this before you copy anything.'}`);
+/** Written through to the disk before Git goes on, so that a power cut does not leave an empty mark. */
+const mark = (repoRoot: string, id: string, kind: Mark['kind'], commit: string, message: string) => git(repoRoot, ['-c', 'core.fsync=all', '-c', 'core.fsyncMethod=fsync', 'tag', '-a', '-m', message, `${TAGS}/${id}-${kind}`, commit]);
 const newest = (all: Mark[], kind: Mark['kind']): Mark | undefined => all.filter((m) => m.kind === kind).pop();
 /** The newest folder made, unless it, or a later one, was copied. */
 const waiting = (all: Mark[]): Mark | undefined => { const made = newest(all, 'made'); return made && made.n > (newest(all, 'copied')?.n ?? 0) ? made : undefined; };
@@ -71,7 +83,7 @@ async function look(o: Where & { all?: boolean }): Promise<{ state: ExportState;
   return {
     since: changed.since, head: changed.head,
     state: {
-      since: copied ? { kind: 'copied', id: copied.id, at: copied.at, after: await lastChange(o.repoRoot, copied.commit) } : { kind: changed.since ? 'first' : 'none' },
+      since: copied ? { kind: 'copied', id: copied.id, at: copied.at, after: await lastChange(o.repoRoot, copied.commit) } : { kind: changed.from === 'start' ? 'start' : changed.since ? 'first' : 'none' },
       files, checks, blocked: checks.some((c) => c.level === 'fix'),
       latest: made ? await folderOf(o, made, content(changed.files)) : null,
       token: createHash('sha256').update(JSON.stringify([changed.since, changed.head, content(changed.files), checks.filter((c) => c.level === 'fix')])).digest('hex'),
@@ -83,9 +95,38 @@ async function folderOf(o: Where, made: Mark, now: string): Promise<ExportFolder
   const held = (await changedFilesSince({ repoRoot: o.repoRoot, managedRoots: [o.workDir], since: made.from!, until: made.commit })).files;
   const folder = join(resolve(o.repoRoot), EXPORT_DIR, made.id);
   return {
-    id: made.id, folder, at: made.at, there: await isFolder(folder), current: content(held) === now,
+    id: made.id, folder, at: made.at, ...(await folderState(folder, held.filter((f) => f.change !== 'delete').map((f) => ({ name: nameOf(f.path, o.workDir), oid: f.oid! })))), current: content(held) === now,
     files: held.filter((f) => f.change !== 'delete').length, deletes: held.filter((f) => f.change === 'delete').map((f) => nameOf(f.path, o.workDir)),
   };
+}
+
+/** Files Windows Explorer adds to a folder by itself. */
+const WINDOWS_OWN = /^(desktop\.ini|thumbs\.db)$/i;
+/** Does the folder still hold exactly what Studio put in it? Every file is read and compared with what Git holds. */
+async function folderState(folder: string, held: { name: string; oid: string }[]): Promise<Pick<ExportFolder, 'state' | 'problems'>> {
+  try {
+    const st = await lstat(folder).catch((e: NodeJS.ErrnoException) => { if (e.code === 'ENOENT') return null; throw e; });
+    if (!st) return { state: 'gone', problems: [] };
+    if (!st.isDirectory()) return { state: 'changed', problems: ['it is not a folder any more'] };
+    const there = new Map<string, boolean>(); // name -> is it a plain file
+    const walk = async (dir: string, at: string): Promise<void> => {
+      for (const e of await readdir(dir, { withFileTypes: true })) {
+        if (e.isDirectory()) await walk(join(dir, e.name), `${at}${e.name}/`); else there.set(at + e.name, e.isFile());
+      }
+    };
+    await walk(folder, '');
+    const problems: string[] = [];
+    for (const { name, oid } of held) {
+      const plain = there.get(name);
+      if (plain === undefined) problems.push(`${name} is missing`);
+      else if (!plain || gitBlobOid(await readFile(join(folder, ...name.split('/')))) !== oid) problems.push(`${name} is not the same any more`);
+      there.delete(name);
+    }
+    for (const name of [...there.keys()].sort()) if (!WINDOWS_OWN.test(name.split('/').pop()!)) problems.push(`${name} was not put there by Studio`);
+    return { state: problems.length ? 'changed' : 'complete', problems };
+  } catch (e) {
+    return { state: 'unknown', problems: [(e as NodeJS.ErrnoException).code ?? (e as Error).message] };
+  }
 }
 
 /** The last batch or restore behind a commit, to name the point in words the owner knows from History. */
@@ -168,4 +209,3 @@ async function renamePatiently(from: string, to: string): Promise<void> {
     await new Promise((r) => setTimeout(r, 300));
   }
 }
-const isFolder = (full: string) => lstat(full).then((s) => s.isDirectory(), () => false);

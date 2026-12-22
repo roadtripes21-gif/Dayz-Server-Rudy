@@ -58,7 +58,9 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
   // same bytes and cannot both be applied, so they always conflict (step 8b).
   // T5: two proposals that make the same new file, or that both add lines at the end of traders.map, always conflict (only one can be applied as made)
   // T6: so do two that delete the same file. Two that take traders.map lines out can go together: the batch takes out all their lines at once (see POST /api/batches)
-  const keys = (b: Built) => b.files.flatMap((f) => [...f.entries.map((e) => `${f.path}\0${e.item}\0${e.field}`), ...(classify(f.path) === 'trader' ? [`${f.path}\0\0the whole trader file`] : []),
+  // Review R-3 (block 5): the nominal and the min of one item belong together (min is never above nominal), so two proposals for the same item in a types file conflict,
+  // also when one changes only its nominal and the other only its min
+  const keys = (b: Built) => b.files.flatMap((f) => [...new Set(f.entries.map((e) => (classify(f.path) === 'types' ? `${f.path}\0${e.item}\0nominal and min` : `${f.path}\0${e.item}\0${e.field}`))), ...(classify(f.path) === 'trader' ? [`${f.path}\0\0the whole trader file`] : []),
     ...(f.create ? [`${f.path.toLowerCase()}\0\0the new file (Windows file names ignore case)`] : []), ...(f.remove ? [`${f.path.toLowerCase()}\0\0the file it deletes`] : []), ...(classify(f.path) === 'traders-map' && f.edits.some((e) => e.start === e.end && e.text.length) ? [`${f.path}\0\0new lines at the end`] : []),
 ]);
   // T6: a proposal that deletes a file clashes with every other proposal that changes, makes or deletes that file (whatever value it changes)
@@ -375,7 +377,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
       if (clash.length) throw conflict('conflict', `${p.id} changes the same value as ${clash.join(', ')}. Reject one of them before applying.`);
     }
     const seen = new Map<string, string>();
-    for (const p of ps) for (const k of keys(p.payload as Built)) {
+    for (const p of ps) for (const k of new Set(keys(p.payload as Built))) {
       if (seen.has(k)) throw conflict('conflict', `${seen.get(k)} and ${p.id} both change ${k.split('\0').slice(1).join(' / ')}. Apply only one of them.`);
       seen.set(k, p.id);
     }

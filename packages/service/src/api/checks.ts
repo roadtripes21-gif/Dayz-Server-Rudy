@@ -29,6 +29,8 @@ export async function checkWorkingCopy(o: { repoRoot: string; workDir: string; f
   const missing = [...toCopy].filter((p) => !there.has(p)).map((path) => ({ path, detail: 'The file is not in the working copy.' }));
 
   const copyTypes = types.filter((t) => t.doc.ok && toCopy.has(t.path));
+  // "could not check" is never "OK" (review R-4)
+  const notRead = (what: string, only?: Set<string>): CheckItem[] => types.filter((t) => !t.doc.ok && (!only || only.has(t.path))).map(({ path }) => ({ path, detail: `Studio cannot read this file safely, so ${what} not checked.` }));
   const minAbove = copyTypes.flatMap(({ path, doc }) => doc.entries.filter((e) => e.nominal && e.min && e.min.value > e.nominal.value)
     .map((e) => ({ path, detail: `${e.name}: min ${e.min!.value}, nominal ${e.nominal!.value}` })));
   const names: CheckItem[] = [];
@@ -46,10 +48,10 @@ export async function checkWorkingCopy(o: { repoRoot: string; workDir: string; f
   return [
     check('outside', 'fix', o.outside.map((path) => ({ path, detail: 'Changed outside Studio and not saved in History.' }))),
     check('changed-readable', 'fix', [...missing, ...broken]),
-    check('min-above-nominal', 'look', minAbove),
-    check('names', 'look', names),
+    check('min-above-nominal', 'look', [...minAbove, ...notRead('its nominal and min numbers are', toCopy)]),
+    check('names', 'look', [...names, ...notRead('its category, usage and tier names are', toCopy)]),
     check('limits-untouched', 'look', limitsFiles),
-    check('duplicates', 'look', duplicates),
+    check('duplicates', 'look', [...duplicates, ...notRead('names listed twice are')]),
     check('market-no-types', 'look', await marketWithoutTypes(ws, types)),
     check('other-unreadable', 'look', notes),
   ];
@@ -74,5 +76,5 @@ async function marketWithoutTypes(ws: Workspace, types: { path: string; doc: Typ
   if (unread.length) return unread.map(({ path }) => ({ path, detail: 'This types file cannot be read, so Market items are not checked against it.' }));
   const known = new Set(types.flatMap((t) => t.doc.entries.map((e) => e.name.toLowerCase())));
   const { paths, docs } = await ws.marketDocs();
-  return docs.flatMap((d, i) => (d.ok ? d.items.filter((it) => !known.has(it.className.toLowerCase())).map((it) => ({ path: paths[i]!, detail: it.className })) : []));
+  return docs.flatMap((d, i) => (d.ok ? d.items.filter((it) => !known.has(it.className.toLowerCase())).map((it) => ({ path: paths[i]!, detail: it.className })) : [{ path: paths[i]!, detail: 'Studio cannot read this Market file, so its items are not checked.' }]));
 }

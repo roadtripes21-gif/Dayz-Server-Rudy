@@ -86,10 +86,10 @@ export interface OfferCheck { file: string; ok: boolean; issues: OfferIssueRow[]
 export interface ExportCheck { id: string; level: 'ok' | 'look' | 'fix'; items: { path: string; detail: string }[] }
 export interface ExportFile { path: string; name: string; change: 'replace' | 'new' | 'delete'; batches: string[] | null; undone: string[] | null; items: number | null }
 export interface ExportState {
-  since: { kind: 'none' | 'first' } | { kind: 'copied'; id: string; at: string; after: string | null };
+  since: { kind: 'none' | 'start' | 'first' } | { kind: 'copied'; id: string; at: string; after: string | null };
   files: ExportFile[]; checks: ExportCheck[]; blocked: boolean; token: string;
   /** The newest folder made and not yet marked as copied. */
-  latest: { id: string; folder: string; at: string; there: boolean; current: boolean; files: number; deletes: string[] } | null;
+  latest: { id: string; folder: string; at: string; state: 'complete' | 'changed' | 'gone' | 'unknown'; problems: string[]; current: boolean; files: number; deletes: string[] } | null;
 }
 
 export interface StudioApi {
