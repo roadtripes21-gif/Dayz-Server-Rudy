@@ -29,15 +29,19 @@ const BASE = [
 
 export interface GitResult { code: number; stdout: Buffer; stderr: string }
 
-export function git(repoRoot: string, args: string[], opts: { allowFail?: boolean; /** FR6: extra environment, used to point Git at Studio's own private index file (GIT_INDEX_FILE) */ env?: Record<string, string | undefined> } = {}): Promise<GitResult> {
+export function git(repoRoot: string, args: string[], opts: { allowFail?: boolean; /** Handed to Git on its standard input */ input?: string; /** FR6: extra environment, used to point Git at Studio's own private index file (GIT_INDEX_FILE) */ env?: Record<string, string | undefined> } = {}): Promise<GitResult> {
   return new Promise((resolve, reject) => {
-    execFile('git', [...BASE, ...args], { cwd: repoRoot, encoding: 'buffer', maxBuffer: 256 * 1024 * 1024, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', ...(opts.env ?? {}) } }, (err, stdout, stderr) => {
+    const child = execFile('git', [...BASE, ...args], { cwd: repoRoot, encoding: 'buffer', maxBuffer: 256 * 1024 * 1024, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', ...(opts.env ?? {}) } }, (err, stdout, stderr) => {
       // FR8 (pre-mortem): Git that could not start or was killed (antivirus, a busy file) gave NO answer: it is 255, never 1, because 1 is an answer for some commands ("no such ref", "not an ancestor")
       const code = err ? (typeof (err as { code?: unknown }).code === 'number' ? ((err as { code: number }).code) : 255) : 0;
       const res = { code, stdout: stdout as Buffer, stderr: String(stderr) };
       if (code !== 0 && !opts.allowFail) reject(new BatchError('git-failed', `git ${args.slice(0, 2).join(' ')} failed: ${res.stderr.trim() || 'exit ' + code}`));
       else resolve(res);
     });
+    if (opts.input !== undefined) {
+      child.stdin!.on('error', () => {}); // Git ending early is reported through its exit code
+      child.stdin!.end(opts.input);
+    }
   });
 }
 /** Same settings as `git`, but synchronous, for the ledger reader. Returns null when Git fails (not a repository, no commit, a bad ref). */

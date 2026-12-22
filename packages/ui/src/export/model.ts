@@ -26,6 +26,7 @@ export function checkText(c: ExportCheck, toCopy: number): [string, string] {
 export const CHANGE: Record<ExportFile['change'], { label: string; tone: Tone }> = { replace: { label: 'Replace', tone: 'info' }, new: { label: 'New file', tone: 'ok' }, delete: { label: 'Delete', tone: 'bad' } };
 const ids = (list: string[]) => (list.length <= 3 ? list.join(', ') : `${list[0]} to ${list[list.length - 1]}, ${list.length} changes`);
 export function whatChanged(f: ExportFile): string {
+  if (f.again) return 'no change now: listed because an earlier export folder held it';
   if (!f.batches || !f.undone) return 'Studio cannot tell which change this came from';
   if (f.batches.length) return f.change === 'new' ? `made in ${ids(f.batches)}` : f.change === 'delete' ? `deleted in ${ids(f.batches)}` : `${s(f.items ?? 0, 'item')} (${ids(f.batches)})`;
   if (f.undone.length) return `put back by a restore (${ids(f.undone)} undone)`;

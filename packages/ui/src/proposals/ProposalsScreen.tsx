@@ -17,14 +17,23 @@ export function ProposalsScreen({ api }: { api: StudioApi }) {
   const fail = (e: unknown) => { if (fixIdOf(e)) { setError(null); setHint({ uid: fixIdOf(e)!, plain: plainOf(e) }); setFailures((n) => n + 1); } else setError(e instanceof Error ? e.message : 'Something went wrong.'); };
   const [filter, setFilter] = useState<Filter>('All');
   const [choice, setChoice] = useState<Record<string, boolean>>({});
-  const [confirmed, setConfirmed] = useState<Record<string, boolean>>({});
+  const [confirmed, setConfirmed] = useState<Record<string, string>>({}); // the revision the tick was given for: a changed proposal needs a new one
+  const [changed, setChanged] = useState<Record<string, boolean>>({}); // changed in another window while it was on this screen: unticked until the owner has looked
   const [focusId, setFocusId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<{ result: BatchResult; count: number } | null>(null);
   const working = useRef(false);
 
+  /** The revision of each proposal as the owner has seen it here: on the list, or as the owner's own change made it. */
+  const shown = useRef(new Map<string, string>());
   const load = useCallback(async () => {
-    try { setAll(await api.listProposals()); } catch (e) { fail(e); }
+    try {
+      const next = await api.listProposals();
+      const other = next.filter((p) => shown.current.has(p.id) && shown.current.get(p.id) !== p.revision).map((p) => [p.id, false] as const);
+      shown.current = new Map(next.map((p) => [p.id, p.revision]));
+      if (other.length) { setChoice((c) => ({ ...c, ...Object.fromEntries(other) })); setChanged((c) => ({ ...c, ...Object.fromEntries(other.map(([id]) => [id, true])) })); }
+      setAll(next);
+    } catch (e) { fail(e); }
   }, [api]);
   useEffect(() => { void load(); }, [load]);
 
@@ -37,7 +46,8 @@ export function ProposalsScreen({ api }: { api: StudioApi }) {
     return choice[p.id] ?? !st.needsConfirm;
   };
   const selected = open.filter(isSelected);
-  const unconfirmed = selected.filter((p) => rowState(p).needsConfirm && !confirmed[p.id]);
+  const isConfirmed = (p: Proposal) => confirmed[p.id] === p.revision;
+  const unconfirmed = selected.filter((p) => rowState(p).needsConfirm && !isConfirmed(p));
   const openCount = all ? all.filter((p) => p.status === 'pending' || p.status === 'approved').length : undefined;
 
   async function approve() {
@@ -45,7 +55,7 @@ export function ProposalsScreen({ api }: { api: StudioApi }) {
     working.current = true; setBusy(true); setError(null); setDone(null);
     try {
       for (const p of selected) {
-        if (p.status === 'pending') await api.approveProposal(p.id, p.requiresConfirmation && !!confirmed[p.id]);
+        if (p.status === 'pending') await api.approveProposal(p.id, p.requiresConfirmation && isConfirmed(p), p.revision);
       }
       const result = await api.applyBatch(selected.map((p) => p.id));
       setDone({ result, count: selected.length });
@@ -80,12 +90,12 @@ export function ProposalsScreen({ api }: { api: StudioApi }) {
                     return (
                       <tr key={p.id} data-testid={`proposal-${p.id}`} className={focus?.id === p.id ? 'pick' : ''}>
                         <td><input type="checkbox" className="chk" aria-label={`Select ${item} (${p.id})`} checked={isSelected(p)} disabled={!st.selectable || busy}
-                          onChange={() => setChoice((c) => ({ ...c, [p.id]: !isSelected(p) }))} /></td>
+                          onChange={() => { setChoice((c) => ({ ...c, [p.id]: !isSelected(p) })); setChanged((c) => ({ ...c, [p.id]: false })); }} /></td>
                         <td><button type="button" className="fl mono" data-testid={`focus-${p.id}`} onClick={() => setFocusId(p.id)}>{item}</button></td>
                         <td><Pill tone="mute">{kindLabel(p.kind)}</Pill></td>
                         <td>{changeText(p)}</td>
                         <td>{basisLabel(p)}</td>
-                        <td><Pill tone={st.tone}>{st.label}</Pill></td>
+                        <td>{changed[p.id] && st.selectable ? <Pill tone="warn">Changed, look again</Pill> : <Pill tone={st.tone}>{st.label}</Pill>}</td>
                       </tr>
                     );
                   })}
@@ -115,11 +125,11 @@ export function ProposalsScreen({ api }: { api: StudioApi }) {
         <aside className="adv wide" aria-label="Advisor">
           <div className="adv-title">Advisor</div>
           {focus ? (
-            <Advisor key={`${focus.id}:${focus.preview.minInfo?.minProposed}:${focus.preview.minInfo?.nominalAfter}:${focus.status}`} p={focus}
-              confirmed={!!confirmed[focus.id]} onConfirm={(v) => setConfirmed((c) => ({ ...c, [focus.id]: v }))}
+            <Advisor key={`${focus.id}:${focus.revision}:${focus.status}`} p={focus}
+              confirmed={isConfirmed(focus)} onConfirm={(v) => setConfirmed((c) => ({ ...c, [focus.id]: v ? focus.revision : '' }))}
               onReject={() => void act(() => api.rejectProposal(focus.id))}
               onRemake={() => void act(async () => { await api.createProposal(focus.request); await api.rejectProposal(focus.id); })}
-              onChange={(changes) => act(() => api.changeProposal(focus.id, changes))} />
+              onChange={(changes) => act(async () => { const p = await api.changeProposal(focus.id, changes); shown.current.set(p.id, p.revision); })} />
           ) : <div className="sub">Select a proposal to see why it was made and exactly what it changes.</div>}
         </aside>
       </div>

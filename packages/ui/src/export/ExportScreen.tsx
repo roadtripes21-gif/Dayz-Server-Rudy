@@ -8,6 +8,8 @@ import { CHANGE, checkSummary, checkText, LEVEL, SINCE, whatChanged } from './mo
 const Pill = ({ tone, children }: { tone: string; children: React.ReactNode }) => <span className={`pill ${tone}`}>{children}</span>;
 const files = (n: number) => `${n.toLocaleString('en-GB')} file${n === 1 ? '' : 's'}`;
 const SHOWN = 200;
+/** In the middle of a sentence. */
+const when = (iso: string) => formatWhen(iso, new Date()).replace(/^Just/, 'just');
 
 /** X1 (mock-ups 12 and 13): check the working copy, list what changed since the owner last copied, and make a folder of just those files. Studio never touches the server (D-026). */
 export function ExportScreen({ api }: { api: StudioApi }) {
@@ -18,12 +20,13 @@ export function ExportScreen({ api }: { api: StudioApi }) {
   const [showChecks, setShowChecks] = useState(false);
   const [ticked, setTicked] = useState<string | null>(null); // the folder the box was ticked for: a new folder starts unticked
   const [copied, setCopied] = useState<string | null>(null);
+  const [asking, setAsking] = useState<string | null>(null); // the folder "Did you copy it?" is asked about (Codex X-7)
   const running = useRef(0);
 
   /** One request at a time counts: an answer that a later request has overtaken is dropped. */
   const run = useCallback(async (what: 'check' | 'make' | 'mark', fn: () => Promise<ExportState>): Promise<boolean> => {
     const mine = ++running.current;
-    setBusy(what); setError(null);
+    setBusy(what); setError(null); setAsking(null);
     try {
       const next = await fn();
       if (running.current === mine) setState(next);
@@ -38,15 +41,16 @@ export function ExportScreen({ api }: { api: StudioApi }) {
 
   /** After a failed step: the list as it is now, with the first message kept. */
   const refresh = async () => { try { setState(await api.getExport(all)); } catch { setState(null); } };
-  async function make() {
+  async function make(notCopied?: string) {
     if (busy || !state) return;
+    if (state.latest && state.latest.id !== notCopied) { setAsking(state.latest.id); return; } // once there is a newer folder, this one can no longer be marked
     setCopied(null);
-    if (await run('make', () => api.makeExport(state.token, all))) return;
+    if (await run('make', () => api.makeExport(state.token, all, notCopied))) return;
     // the list may have moved on: show the new one, and keep the message
     await refresh();
   }
   async function markCopied(id: string) {
-    if (busy || ticked !== id) return;
+    if (busy) return;
     if (await run('mark', () => api.markCopied(id))) { setCopied(id); setAll(false); setTicked(null); } else await refresh();
   }
 
@@ -82,7 +86,7 @@ export function ExportScreen({ api }: { api: StudioApi }) {
                 <div className="exp-head">
                   <h2 className="h2"><span className="exp-n">2</span>{state.files.length ? `${files(state.files.length)} changed ${SINCE[state.since.kind]}` : 'Nothing to copy'}</h2>
                   <div className="exp-acts">
-                    <span className="sub">{state.since.kind === 'copied' ? `last copied ${state.since.at ? formatWhen(state.since.at, new Date()) : `with ${state.since.id}`}${state.since.after ? ` (after ${state.since.after})` : ''}` : all ? '' : state.since.kind === 'none' ? 'nothing changed yet' : 'nothing marked as copied yet'}</span>
+                    <span className="sub">{state.since.kind === 'copied' ? `last copied ${when(state.since.at)}${state.since.after ? ` (after ${state.since.after})` : ''}` : all ? '' : state.since.kind === 'none' ? 'nothing changed yet' : 'nothing marked as copied yet'}</span>
                     {state.since.kind === 'copied' || all ? <button type="button" className="link" disabled={!!busy} onClick={() => { const next = !all; void check(next).then((ok) => { if (ok) setAll(next); }); }}>{all ? 'List only what changed since you last copied' : 'List everything since the start'}</button> : null}
                   </div>
                 </div>
@@ -107,11 +111,22 @@ export function ExportScreen({ api }: { api: StudioApi }) {
                       <button type="button" className={`btn${usable ? '' : ' pri'}`} disabled={!!busy || state.blocked || !state.files.length} onClick={() => void make()}>{busy === 'make' ? 'Making the folder…' : usable ? 'Make a new folder' : 'Make the export folder'}</button>
                     ) : null}
                   </div>
+                  {made && asking === made.id ? (
+                    <div className="card tight warnbox" role="group" aria-label={`Did you copy ${made.id} to your server?`} data-testid="did-you-copy">
+                      <b>Did you copy {made.id} to your server?</b>
+                      <div className="exp-note">It was made {when(made.at)}, with {files(made.files)} to copy{made.deletes.length ? ` and ${made.deletes.length} to delete` : ''}. If you are not sure, choose No: its files then stay on the list, so copying the new folder puts your server right either way.</div>
+                      <div className="actions-row">
+                        <button type="button" className="btn" disabled={!!busy} onClick={() => void markCopied(made.id)}>Yes, all of it</button>
+                        <button type="button" className="btn pri" disabled={!!busy} onClick={() => void make(made.id)}>No, or only part of it</button>
+                        <button type="button" className="link" onClick={() => setAsking(null)}>Go back</button>
+                      </div>
+                    </div>
+                  ) : null}
                   {state.blocked ? <div className="itemnote badtext exp-note">Put the "Fix" lines above right first.</div> : null}
                   {made?.state === 'gone' ? <div className="itemnote warntext exp-note">The last folder, {made.id}, is no longer on the disk.</div> : null}
                   {made?.state === 'changed' ? <div className="itemnote warntext exp-note">{`The last folder, ${made.id}, no longer holds what Studio put in it: ${made.problems.slice(0, 5).join('; ')}${made.problems.length > 5 ? `; and ${made.problems.length - 5} more` : ''}. Do not copy from it.`}</div> : null}
                   {made?.state === 'unknown' ? <div className="itemnote warntext exp-note">{`Studio could not look in the last folder, ${made.id} (${made.problems.join('; ')}). Close any program that is using it and press "Check again".`}</div> : null}
-                  {made && !usable ? (
+                  {made && !usable && asking !== made.id ? (
                     <>
                       <div className="sub exp-note">{`${state.files.length ? 'If you have not copied its files, make the folder again. If' : 'If'} you had already copied or moved them all to the server, tick the box and press "I've copied them": anything changed since then stays on the list.`}</div>
                       <Copied id={made.id} ticked={ticked === made.id} busy={!!busy} onTick={(on) => setTicked(on ? made.id : null)} onDone={() => void markCopied(made.id)}>
@@ -119,11 +134,11 @@ export function ExportScreen({ api }: { api: StudioApi }) {
                       </Copied>
                     </>
                   ) : null}
-                  {usable ? (
+                  {usable && asking !== usable.id ? (
                     <>
                       <div className={`card tight${upToDate ? ' good' : ''}`} data-testid="made">{!usable.files ? 'Nothing to copy this time, only files to delete (listed below).'
                         : upToDate ? `Made and checked: ${files(usable.files)}, ${usable.files === 1 ? '' : 'each '}identical to your working copy.`
-                        : `${usable.id}, made ${formatWhen(usable.at, new Date())}: ${files(usable.files)}, as Studio made ${usable.files === 1 ? 'it' : 'them'}.`}<div className="mono exp-path">{usable.folder}</div></div>
+                        : `${usable.id}, made ${when(usable.at)}: ${files(usable.files)}, as Studio made ${usable.files === 1 ? 'it' : 'them'}.`}<div className="mono exp-path">{usable.folder}</div></div>
                       {!upToDate ? <div className="card tight warnbox" data-testid="not-current">{state.blocked ? 'Something in your working copy has to be put right first (the "Fix" lines above), so it may no longer match this folder.' : 'The list above is not what this folder holds: something was saved or restored after it was made, or you are looking at another list.'} If you have not copied it yet, make a new folder{state.blocked ? ' once that is done' : ''}. If you have, press "I've copied them": what the folder does not hold stays on the list.</div> : null}
                       <div className="card tight warnbox exp-stop"><b>Stop the server first.</b> A running server can overwrite these files, or read them half copied. Studio cannot see or stop your server.</div>
                       <ol className="exp-steps">

@@ -40,7 +40,7 @@ const BATCH_STATUS: Record<string, number> = {
   'restore-failed': 409, 'history-unavailable': 503,
   // R1: nothing kept to fix, or history moved since: both are the state of the working copy, so 409
   'nothing-to-fix': 409, 'history-moved': 409, 'fix-conflict': 409, 'fix-stale': 409,
-  'nothing-to-export': 409, 'export-blocked': 409, 'export-failed': 500, // X1
+  'nothing-to-export': 409, 'export-blocked': 409, 'answer-needed': 409, 'export-failed': 500, // X1
 };
 
 type Handler = (ctx: { q: URLSearchParams; body: any; params: string[] }) => Promise<{ status?: number; body: unknown }>;
@@ -174,7 +174,9 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
       const { warnings } = await replanOffer(p, rd);
       if (warnings) preview = { ...b.preview, warnings };
     }
-    return { id: p.id, kind: p.kind, status, summary: b.summary, request: p.request, preview, requiresConfirmation: p.requiresConfirmation,
+    // Codex X-5 (F-142): identifies exactly what is shown here and what would be written; an approval has to name it
+    const revision = sha256Hex(Buffer.from(JSON.stringify([p.kind, p.request, b.summary, preview, p.requiresConfirmation, b.files])));
+    return { id: p.id, kind: p.kind, status, revision, summary: b.summary, request: p.request, preview, requiresConfirmation: p.requiresConfirmation,
       confirmed: p.confirmed, batch: p.batch, conflictsWith: status === 'pending' || status === 'approved' ? conflictsWith : [], createdAt: p.createdAt, updatedAt: p.updatedAt };
   }
   async function statusesOfAll(rd: Reads): Promise<Row[]> { return Promise.all(store.list().map(async (p) => ({ p, status: await currentStatus(p, rd) }))); }
@@ -322,7 +324,9 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     if (st === 'stale') throw conflict('stale-proposal', `${p.id} was made against files that have changed since. Make the proposal again.`);
     if (st === 'unconfirmed') throw conflict('save-unconfirmed', UNCONFIRMED_TEXT(p.id));
     if (st !== 'pending') throw conflict('not-pending', `${p.id} is ${st} and cannot be approved.`);
-    const clash = (await viewOne(p.id, rd)).conflictsWith;
+    if (typeof body?.revision !== 'string' || !body.revision) throw bad('Look at the proposal first: the request must carry the revision it was shown with.');
+    const { revision, conflictsWith: clash } = await viewOne(p.id, rd);
+    if (body.revision !== revision) throw conflict('proposal-changed', `${p.id} was changed after you looked at it, so it was not approved. Nothing was written. Look at it as it is now, then approve it.`);
     if (clash.length) throw conflict('conflict', `${p.id} changes the same value as ${clash.join(', ')}. Reject one of them before approving.`);
     if (p.requiresConfirmation && !(body && body.confirm === true)) {
       throw conflict('confirmation-needed', `${p.id} needs your confirmation: ${(p.payload as Built).preview.notes.join(' ')}`);
@@ -500,7 +504,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
   route('POST', '/api/export', async ({ body }) => exclusive(async () => {
     if (typeof body?.token !== 'string' || !body.token) throw bad('Look at the list first: the request must carry the token it came with.');
     const all = body.all === true;
-    await makeExport({ ...where, all, token: body.token });
+    await makeExport({ ...where, all, token: body.token, notCopied: typeof body.notCopied === 'string' ? body.notCopied : undefined });
     return { status: 201, body: await exportState({ ...where, all }) };
   }));
   route('POST', '/api/export/copied', async ({ body }) => exclusive(async () => {

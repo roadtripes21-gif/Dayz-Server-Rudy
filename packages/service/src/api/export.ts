@@ -1,10 +1,10 @@
 // X1 (mock-ups 12 and 13): what to copy to the server by hand (D-026). Studio never touches the server: it checks the working copy, lists what changed since the
 // owner last copied, and puts those files in a new folder of their own, studio/export/E-0001 and so on. The working copy itself is only read.
-// What was made and what was copied is remembered as Git tags under studio-export/ (apart from History's studio/ snapshots, which restores use).
+// What was made and what was copied is remembered in Git, file by file, in Studio's own marks (apart from History's studio/ snapshots, which restores use).
 import { lstat, mkdir, open, readFile, readdir, rename, rm } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
-import { changedFilesSince, type ChangedFile } from '../batch/changes';
+import { changedFilesSince, type ChangedFile, type OnServer, type Version } from '../batch/changes';
 import { BatchError } from '../batch/errors';
 import { assertFullWorkingCopy, git, gitCatBlobs, gitText } from '../batch/git';
 import { checkManagedPath } from '../batch/paths';
@@ -23,7 +23,7 @@ export interface ExportFolder {
   files: number; deletes: string[];
 }
 export interface ExportState {
-  since: { kind: 'none' | 'start' | 'first' } | { kind: 'copied'; id: string; at: string | null; after: string | null };
+  since: { kind: 'none' | 'start' | 'first' } | { kind: 'copied'; id: string; at: string; after: string | null };
   files: ExportFile[];
   checks: Check[];
   /** A check says "fix": no folder is made until it is put right. */
@@ -36,73 +36,137 @@ export interface ExportState {
 interface Where { repoRoot: string; workDir: string }
 
 const EXPORT_DIR = 'studio/export';
-const TAGS = 'studio-export';
+/** Every mark is written in both places at once, so one that is lost or damaged (a power cut, a clean-up tool) is not missed. */
+const PLACES = ['refs/tags/studio-export', 'refs/studio-export'];
+const MARK = /^E-(\d{4,})-(made|copied)$/;
 const pad = (n: number) => String(n).padStart(4, '0');
 
-interface Mark { n: number; id: string; kind: 'made' | 'copied'; commit: string; /** null: the mark is damaged, so when it was made is not known */ at: string | null; from: string | null }
-/** Every mark, oldest first. A mark that cannot be read is an error, never "not copied yet". */
-async function marks(repoRoot: string): Promise<Mark[]> {
-  const out = await gitText(repoRoot, ['for-each-ref', '--format=%(refname)%09%(*objecttype)%09%(*objectname)%09%(taggerdate:iso-strict)%09%(contents:subject)', `refs/tags/${TAGS}/`])
-    .catch((e) => { throw new BatchError('history-unavailable', `Studio cannot tell what was copied to the server, because its own marks in Git cannot be read (${(e as Error).message}). Nothing was changed. Ask for help with this before you copy anything.`); });
-  const found: Mark[] = out.split('\n').filter(Boolean).map((line) => {
-    const [ref, type, commit, at, subject] = line.split('\t') as [string, string, string, string, string];
-    const m = /^refs\/tags\/studio-export\/E-(\d{4,})-(made|copied)$/.exec(ref);
-    const from = /^from ([0-9a-f]{40,64})$/.exec(subject ?? '')?.[1] ?? null;
-    if (!m || type !== 'commit' || !commit || !at || (m[2] === 'made' && !from)) throw unreadable(ref.slice(`refs/tags/${TAGS}/`.length));
-    return { n: Number(m[1]), id: `E-${m[1]}`, kind: m[2] as Mark['kind'], commit, at, from };
-  });
-  // Git leaves a damaged mark (a power cut can empty its file) out of its list and still says all is well: every mark file must be in the list (review R-2)
-  const dir = resolve(repoRoot, (await gitText(repoRoot, ['rev-parse', '--git-path', `refs/tags/${TAGS}`])).trim());
-  const onDisk = await readdir(dir).catch((e: NodeJS.ErrnoException) => { if (e.code === 'ENOENT') return [] as string[]; throw e; });
-  const listed = new Set(found.map((m) => `${m.id}-${m.kind}`));
-  for (const name of onDisk.filter((f) => !f.endsWith('.lock') && !listed.has(f)).sort()) {
-    // "copied" is always put on the commit of the folder's own "made" mark, and its file exists only once the owner pressed the button: so nothing is guessed here
-    const id = /^(E-\d{4,})-copied$/.exec(name)?.[1]; const made = found.find((m) => m.kind === 'made' && m.id === id);
-    if (!made) throw unreadable(name, join(dir, name));
-    found.push({ ...made, kind: 'copied', at: null, from: null });
-  }
-  return found.sort((a, b) => a.n - b.n);
+/**
+ * What a mark says, as one line of JSON in its tag. It stands alone: it says what it is, what the folder held, and everything Studio knew about the server at that
+ * moment, file by file. So only the newest mark is needed, and nothing is ever worked out from another mark or from a mark's name (Codex X-1, X-2, X-6).
+ */
+interface Note {
+  v: 1; id: string; kind: 'made' | 'copied'; at: string;
+  /** What the folder held; null = a file to delete. */
+  files: [path: string, oid: string | null][];
+  /** What the server had: for a 'made' mark before this folder, for a 'copied' mark with it. */
+  server: [path: string, may: [oid: string | null, commit: string][]][];
+  /** The folder last marked as copied (for a 'copied' mark: this one). */
+  last: { id: string; at: string; commit: string } | null;
 }
-const unreadable = (name: string, file?: string) => new BatchError('history-unavailable', `Studio cannot tell what was copied to the server: its own mark ${name} in Git cannot be read, so there is no list. Nothing was changed. ${file && name.endsWith('-made') ? `To put it right: delete the file ${file}, press "Check again" and make the export folder again.` : `Ask for help with this before you copy anything${file ? ` (the mark is the file ${file})` : ''}.`}`);
-/** Written through to the disk before Git goes on, so that a power cut does not leave an empty mark. */
-const mark = (repoRoot: string, id: string, kind: Mark['kind'], commit: string, message: string) => git(repoRoot, ['-c', 'core.fsync=all', '-c', 'core.fsyncMethod=fsync', 'tag', '-a', '-m', message, `${TAGS}/${id}-${kind}`, commit]);
-const newest = (all: Mark[], kind: Mark['kind']): Mark | undefined => all.filter((m) => m.kind === kind).pop();
-/** The newest folder made, unless it, or a later one, was copied. */
-const waiting = (all: Mark[]): Mark | undefined => { const made = newest(all, 'made'); return made && made.n > (newest(all, 'copied')?.n ?? 0) ? made : undefined; };
+interface Mark extends Note { n: number; /** The state of the working copy the folder was made from. */ commit: string; object: string }
 
-const content = (files: ChangedFile[]) => JSON.stringify(files.map((f) => [f.path, f.change, f.oid]));
+/** The newest mark, and every number in use. A mark that cannot be read is an error when it is newer than that, never "not copied". */
+async function readMarks(repoRoot: string): Promise<{ newest: Mark | null; used: number[] }> {
+  const cannot = (e: unknown) => new BatchError('history-unavailable', `Studio cannot tell what was copied to the server, because its own marks in Git cannot be read (${(e as Error).message}). Nothing was changed. Ask for help with this before you copy anything.`);
+  const good = new Map<string, Mark>(); const bad = new Set<string>(); const listed = new Set<string>();
+  const place = (ref: string) => PLACES.find((p) => ref.startsWith(`${p}/`));
+  const nameIn = (ref: string) => { const p = place(ref); const name = p ? ref.slice(p.length + 1) : ''; return MARK.test(name) ? name : null; };
+  const files = new Map<string, string[]>(); // by mark name: its files in Git's folder
+  try {
+    const out = await gitText(repoRoot, ['for-each-ref', `--format=${['refname', 'objectname', 'objecttype', 'tag', '*objecttype', '*objectname', 'contents:subject'].map((f) => `%(${f})`).join('%00')}`, ...PLACES.map((p) => `${p}/`)]);
+    for (const line of out.split('\n').filter(Boolean)) {
+      const [ref, object, type, tag, on, commit, subject] = line.split('\0') as [string, string, string, string, string, string, string];
+      listed.add(ref);
+      const name = nameIn(ref); if (!name) continue;
+      const note = type === 'tag' && tag === `studio-export/${name}` && on === 'commit' ? readNote(subject, name) : null;
+      const twin = good.get(name);
+      if (!note || (twin && twin.object !== object)) { bad.add(name); if (note) good.delete(name); } // two that differ: neither can be trusted
+      else good.set(name, { ...note, n: Number(MARK.exec(name)![1]), commit, object });
+    }
+    // Git leaves a damaged mark out of its answer and still says all is well (review R-2), so the names Git keeps on the disk are looked at as well
+    const where = (await gitText(repoRoot, ['rev-parse', ...[...PLACES, 'packed-refs'].flatMap((p) => ['--git-path', p])])).split(/\r?\n/).filter(Boolean).map((p) => resolve(repoRoot, p));
+    for (const [i, p] of PLACES.entries()) {
+      const dir = where[i]!;
+      for (const f of (await unlessGone(readdir(dir))) ?? []) {
+        if (!MARK.test(f)) continue;
+        files.set(f, [...(files.get(f) ?? []), join(dir, f)]);
+        if (!listed.has(`${p}/${f}`)) bad.add(f);
+      }
+    }
+    const packed = await unlessGone(readFile(where[PLACES.length]!, 'utf8'));
+    for (const line of (packed ?? '').split(/\r?\n/)) { const ref = /^[0-9a-f]+ (\S+)$/.exec(line)?.[1]; const name = ref && !listed.has(ref) ? nameIn(ref) : null; if (name) bad.add(name); }
+  } catch (e) { throw cannot(e); }
+  const order = (name: string) => { const m = MARK.exec(name)!; return Number(m[1]) * 2 + (m[2] === 'copied' ? 1 : 0); };
+  const newest = [...good.keys()].sort((a, b) => order(a) - order(b)).pop();
+  const lost = [...bad].filter((name) => !good.has(name) && (!newest || order(name) > order(newest))).sort();
+  if (lost.length) {
+    const at = lost.flatMap((name) => files.get(name) ?? []); const id = lost[lost.length - 1]!.replace(/-[a-z]+$/, '');
+    throw new BatchError('history-unavailable', `Studio cannot tell what was copied to the server: its own mark ${lost.join(' and ')} in Git cannot be read, so there is no list. Nothing was changed. ${at.length
+      ? `To put it right: delete ${at.join(' and ')}, then press "Check again". ${lost.some((n) => n.endsWith('-made')) ? `Then make the export folder again. If you had already copied ${id}, also copy each file it held once more, now from your working copy: Studio cannot know that any more.` : `Studio then asks you again whether you copied ${id}.`}`
+      : 'Ask for help with this before you copy anything.'}`);
+  }
+  return { newest: newest ? good.get(newest)! : null, used: [...new Set([...good.keys(), ...bad])].map((name) => Number(MARK.exec(name)![1])) };
+}
+async function unlessGone<T>(p: Promise<T>): Promise<T | null> { try { return await p; } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null; throw e; } }
+
+/** Null when it is not a note Studio wrote for exactly this mark. */
+function readNote(text: string, name: string): Note | null {
+  let v: Note;
+  try { v = JSON.parse(text) as Note; } catch { return null; }
+  const oid = (x: unknown) => x === null || (typeof x === 'string' && /^[0-9a-f]{40,64}$/.test(x));
+  const ok = v && v.v === 1 && `${v.id}-${v.kind}` === name && typeof v.at === 'string' && Array.isArray(v.files) && v.files.length > 0 && Array.isArray(v.server)
+    && v.files.every((f) => Array.isArray(f) && typeof f[0] === 'string' && oid(f[1]))
+    && v.server.every((f) => Array.isArray(f) && typeof f[0] === 'string' && Array.isArray(f[1]) && f[1].length > 0 && f[1].every((m) => Array.isArray(m) && oid(m[0]) && typeof m[1] === 'string' && oid(m[1])))
+    && (v.last === null || (typeof v.last === 'object' && typeof v.last.id === 'string' && typeof v.last.at === 'string' && typeof v.last.commit === 'string'));
+  return ok ? v : null;
+}
+
+/** One tag, written through to the disk before Git goes on, then named in both places in one step: both or neither. */
+async function writeMark(repoRoot: string, commit: string, note: Note): Promise<void> {
+  const name = `${note.id}-${note.kind}`; const durable = ['-c', 'core.fsync=all', '-c', 'core.fsyncMethod=fsync'];
+  const tag = `object ${commit}\ntype commit\ntag studio-export/${name}\ntagger DayZ Server Studio <studio@localhost> ${Math.floor(Date.parse(note.at) / 1000)} +0000\n\n${JSON.stringify(note)}\n`;
+  const object = (await git(repoRoot, [...durable, 'mktag'], { input: tag })).stdout.toString('utf8').trim();
+  await git(repoRoot, [...durable, 'update-ref', '--stdin'], { input: PLACES.map((p) => `create ${p}/${name} ${object}\n`).join('') });
+}
+
+const known = (note: Note | null): Map<string, Version[]> => new Map((note?.server ?? []).map(([path, may]) => [path, may.map(([oid, commit]) => ({ oid, commit }))]));
+const noted = (server: OnServer): Note['server'] => [...server].map(([path, may]) => [path, may.map((v) => [v.oid, v.commit])]);
+/** The newest folder, while the owner has not said it was copied. */
+const waiting = (newest: Mark | null): Mark | null => (newest?.kind === 'made' ? newest : null);
+/** What the server may have now. A folder still waiting may have been copied, wholly or in part: each of its files may then be the folder's, or still what was there (Codex X-7). */
+function onServerNow(newest: Mark | null): OnServer {
+  const server = known(newest);
+  for (const [path, oid] of waiting(newest)?.files ?? []) {
+    const may = server.get(path) ?? [];
+    if (!may.some((v) => v.oid === oid)) server.set(path, [...may, { oid, commit: newest!.commit }]);
+  }
+  return server;
+}
+
+const content = (files: ChangedFile[]) => JSON.stringify(files.map((f) => [f.path, f.oid]));
 const nameOf = (path: string, workDir: string) => checkManagedPath(path, [workDir]).slice(workDir.length + 1);
 
-/** `all`: everything changed since Studio's first change, whatever was marked as copied. */
+/** `all`: everything changed since Studio's first change, and every file that was ever in an export folder, whatever was marked as copied. */
 export async function exportState(o: Where & { all?: boolean }): Promise<ExportState> {
   return (await look(o)).state;
 }
 
-async function look(o: Where & { all?: boolean }): Promise<{ state: ExportState; since: string | null; head: string }> {
-  const all = await marks(o.repoRoot);
-  const copied = o.all ? undefined : newest(all, 'copied');
-  const changed = await changedFilesSince({ repoRoot: o.repoRoot, managedRoots: [o.workDir], since: copied?.commit });
+interface Looked { state: ExportState; head: string; since: string | null; /** What the server may have, with every file on the list */ onServer: OnServer; newest: Mark | null; used: number[] }
+async function look(o: Where & { all?: boolean }): Promise<Looked> {
+  await assertFullWorkingCopy(o.repoRoot, [o.workDir]); // a file Git does not look at could differ from everything said here (Codex X-13)
+  const { newest, used } = await readMarks(o.repoRoot);
+  const changed = await changedFilesSince({ repoRoot: o.repoRoot, managedRoots: [o.workDir], onServer: onServerNow(newest), every: o.all });
   const checks = await checkWorkingCopy({ ...o, files: changed.files, outside: changed.outside });
   const files = changed.files.map((f) => ({ ...f, name: nameOf(f.path, o.workDir) }));
-  const made = waiting(all);
+  const last = o.all ? null : newest?.last ?? null;
+  const made = waiting(newest);
   return {
-    since: changed.since, head: changed.head,
+    since: changed.since, head: changed.head, onServer: changed.onServer, newest, used,
     state: {
-      since: copied ? { kind: 'copied', id: copied.id, at: copied.at, after: await lastChange(o.repoRoot, copied.commit) } : { kind: changed.from === 'start' ? 'start' : changed.since ? 'first' : 'none' },
+      since: last ? { kind: 'copied', id: last.id, at: last.at, after: await lastChange(o.repoRoot, last.commit) } : { kind: changed.from === 'start' ? 'start' : changed.since ? 'first' : 'none' },
       files, checks, blocked: checks.some((c) => c.level === 'fix'),
       latest: made ? await folderOf(o, made, content(changed.files)) : null,
-      token: createHash('sha256').update(JSON.stringify([changed.since, changed.head, content(changed.files), checks.filter((c) => c.level === 'fix')])).digest('hex'),
+      token: createHash('sha256').update(JSON.stringify([changed.since, changed.head, newest?.object ?? null, !!o.all, content(changed.files), checks.filter((c) => c.level === 'fix')])).digest('hex'),
     },
   };
 }
 
 async function folderOf(o: Where, made: Mark, now: string): Promise<ExportFolder> {
-  const held = (await changedFilesSince({ repoRoot: o.repoRoot, managedRoots: [o.workDir], since: made.from!, until: made.commit })).files;
+  const held = made.files.map(([path, oid]) => ({ path, name: nameOf(path, o.workDir), oid }));
   const folder = join(resolve(o.repoRoot), EXPORT_DIR, made.id);
-  return {
-    id: made.id, folder, at: made.at!, ...(await folderState(folder, held.filter((f) => f.change !== 'delete').map((f) => ({ name: nameOf(f.path, o.workDir), oid: f.oid! })))), current: content(held) === now,
-    files: held.filter((f) => f.change !== 'delete').length, deletes: held.filter((f) => f.change === 'delete').map((f) => nameOf(f.path, o.workDir)),
-  };
+  const copies = held.flatMap((f) => (f.oid === null ? [] : [{ name: f.name, oid: f.oid }]));
+  return { id: made.id, folder, at: made.at, ...(await folderState(folder, copies)), current: JSON.stringify(made.files) === now, files: copies.length, deletes: held.filter((f) => f.oid === null).map((f) => f.name) };
 }
 
 /** Files Windows Explorer adds to a folder by itself. */
@@ -140,19 +204,20 @@ async function lastChange(repoRoot: string, commit: string): Promise<string | nu
   return r.code === 0 ? /^studio\/([BR]-\d{4,})-after$/.exec(r.stdout.toString('utf8').trim())?.[1] ?? null : null;
 }
 
-/** Makes the next export folder. It appears under its own name only when every file in it was read back and is the same; a failed run removes what it made. */
-export async function makeExport(o: Where & { all?: boolean; token: string }): Promise<void> {
-  await assertFullWorkingCopy(o.repoRoot, [o.workDir]);
-  const { state, since, head } = await look(o);
+/** Makes the next export folder. `notCopied`: the folder still waiting, about which the owner answered "No, or only part of it". It appears under its own name only when every file in it was read back and is the same; a failed run removes what it made. */
+export async function makeExport(o: Where & { all?: boolean; token: string; notCopied?: string }): Promise<void> {
+  const { state, since, head, onServer, newest, used } = await look(o);
   if (state.token !== o.token) throw new BatchError('plan-changed', 'The files changed after this list was made, so no folder was made. Look at the new list, then make the folder.');
   if (!since || !state.files.length) throw new BatchError('nothing-to-export', 'There is nothing to copy: no server file has changed.');
   if (state.blocked) {
     const why = state.checks.filter((c) => c.level === 'fix').flatMap((c) => c.items);
     throw new BatchError('export-blocked', `No folder was made. Put this right first: ${why.slice(0, 5).map((i) => `${i.path} (${i.detail})`).join('; ')}${why.length > 5 ? `; and ${why.length - 5} more` : ''}`);
   }
+  // once there is a newer folder, this one can no longer be marked: so the owner is asked first (Codex X-7)
+  const open = waiting(newest);
+  if (open && o.notCopied !== open.id) throw new BatchError('answer-needed', `Did you copy ${open.id} to your server? Studio has to know before it makes another folder. No folder was made.`);
   const base = await exportBase(o.repoRoot);
-  const used = [...(await marks(o.repoRoot)).map((m) => m.n), ...(await readdir(base)).flatMap((f) => { const m = /^E-(\d{4,})/i.exec(f); return m ? [Number(m[1])] : []; })];
-  const id = `E-${pad(Math.max(0, ...used) + 1)}`;
+  const id = `E-${pad(Math.max(0, ...used, ...(await readdir(base)).flatMap((f) => { const m = /^E-(\d{4,})/i.exec(f); return m ? [Number(m[1])] : []; })) + 1)}`;
   const part = join(base, `${id}.part`);
   const done = join(base, id);
   await mkdir(part); // fails when anything has that name: from here on the folder is this run's own
@@ -165,7 +230,7 @@ export async function makeExport(o: Where & { all?: boolean; token: string }): P
     });
     await renamePatiently(part, done);
     own = done;
-    await mark(o.repoRoot, id, 'made', head, `from ${since}`);
+    await writeMark(o.repoRoot, head, { v: 1, id, kind: 'made', at: new Date().toISOString(), files: state.files.map((f) => [f.path, f.oid]), server: noted(onServer), last: newest?.last ?? null });
   } catch (e) {
     // a copy that could not be written is not a Git fault, though it surfaced while reading from Git
     const why = writeFault ?? e;
@@ -175,11 +240,13 @@ export async function makeExport(o: Where & { all?: boolean; token: string }): P
   }
 }
 
-/** "I've copied them": the next list starts from what this folder held. Only the newest folder still waiting can be marked. */
+/** "I've copied them": what this folder held is now on the server. Only the newest folder still waiting can be marked. */
 export async function markCopied(o: Where & { id: string }): Promise<void> {
-  const made = waiting(await marks(o.repoRoot));
+  const made = waiting((await readMarks(o.repoRoot)).newest);
   if (made?.id !== o.id) throw new BatchError('plan-changed', `${o.id} is not the newest export folder, or it is already marked as copied. Look at the list again.`);
-  await mark(o.repoRoot, made.id, 'copied', made.commit, 'copied to the server by the owner').catch((e) => {
+  const at = new Date().toISOString(); const server = known(made);
+  for (const [path, oid] of made.files) server.set(path, [{ oid, commit: made.commit }]);
+  await writeMark(o.repoRoot, made.commit, { v: 1, id: made.id, kind: 'copied', at, files: made.files, server: noted(server), last: { id: made.id, at, commit: made.commit } }).catch((e) => {
     throw new BatchError('export-failed', `Studio could not write down that ${made.id} was copied (${(e as Error).message}). Try again. If it keeps failing and the text names a .lock file, that file was left behind by a crash: close Studio, delete it, and start Studio again.`);
   });
 }

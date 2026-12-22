@@ -7,7 +7,7 @@ import { ItemRow, editState, sameEditText, type Edit } from './ItemRow';
 import { ruleText } from '../proposals/model';
 import { loadFilters, saveFilters } from './filterMemory';
 import { SimpleView, type CategoryState } from './SimpleView';
-import { buildCategories, catKey, loadMode, parsePercent, planCategory, saveMode, type CategoryPlan, type EconomyMode } from './percent';
+import { buildCategories, catKey, loadMode, parsePercent, planCategory, saveMode, type Category, type CategoryPlan, type EconomyMode } from './percent';
 import { ALL, applyFilters, buildFilters, buildGroups, buildRows, isVanillaFile, keptOnlyByEdit, parseWhole, sectionsOf, warningSummary, type EcoRow } from './model';
 
 const Pill = ({ tone, children, title }: { tone: string; children: React.ReactNode; title?: string }) => <span className={`pill ${tone}`} title={title}>{children}</span>;
@@ -109,7 +109,7 @@ export function EconomyScreen({ api }: { api: StudioApi }) {
 
   // E1: what each category's percentage does. Items with a number of their own, and items already in an open proposal, are left out of it.
   const categories = useMemo(() => buildCategories(rows), [rows]);
-  const planMemo = useRef(new Map<string, { sig: string; plan: CategoryPlan }>()); // the same percentage and items give the same objects, so unchanged rows are not drawn again
+  const planMemo = useRef(new Map<string, { cat: Category; sig: string; plan: CategoryPlan }>()); // the same rows (of this file, as read now: Codex X-3), percentage and items give the same objects, so unchanged rows are not drawn again
   const states = useMemo((): CategoryState[] => categories.map((cat) => {
     const typedRows = cat.rows.filter((r) => r.editable && !open[r.name] && (edits[r.name]?.keep || editState(r, edits[r.name])));
     const waiting = cat.rows.filter((r) => r.editable && open[r.name]).map((r) => r.name);
@@ -120,8 +120,8 @@ export function EconomyScreen({ api }: { api: StudioApi }) {
     if (percent !== null && percent !== 100) {
       const except = [...typedRows.map((r) => r.name), ...waiting];
       const sig = JSON.stringify([percent, except]); const hit = planMemo.current.get(cat.key);
-      plan = hit?.sig === sig ? hit.plan : planCategory(cat, percent, except);
-      planMemo.current.set(cat.key, { sig, plan });
+      plan = hit?.cat === cat && hit.sig === sig ? hit.plan : planCategory(cat, percent, except);
+      planMemo.current.set(cat.key, { cat, sig, plan });
     }
     const byHand = cat.rows.reduce((sum, r) => { const s = r.editable ? editState(r, edits[r.name]) : null; return s?.valid ? sum + s.n! - r.nominal! : sum; }, 0);
     return { cat, text, plan, after: (plan?.plan.totals.after ?? cat.total) + byHand, typed: typedRows.length, waiting: waiting.length, proposals };
