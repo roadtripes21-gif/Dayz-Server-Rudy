@@ -74,12 +74,12 @@ describe('Export and Validate: the list', () => {
 });
 
 describe('Export and Validate: the folder and the copy', () => {
-  it('makes the folder, then always shows the stop-the-server reminder, the steps and the files to delete', async () => {
+  it('makes the folder, then always shows the stop-the-server reminder and the steps: delete first, then copy (on Windows a new name that differs only in capitals is the same file)', async () => {
     show({ getExport: async () => state(), makeExport: async () => state({ latest: folder() }) });
     fireEvent.click(await screen.findByRole('button', { name: 'Make the export folder' }));
     expect((await screen.findByTestId('made')).textContent).toBe('Made and checked: 2 files, each identical to your working copy.X:\\Demo\\studio\\export\\E-0002');
     expect(screen.getByText('Stop the server first.')).toBeTruthy();
-    expect(screen.getAllByRole('listitem').map((l) => l.textContent).slice(-4)).toEqual(['Stop the server.', 'Copy each file to the same place you took it from.', 'Delete on the server: zones/Demo_Old.json', 'Start the server.']);
+    expect(screen.getAllByRole('listitem').map((l) => l.textContent).slice(-4)).toEqual(['Stop the server.', 'Delete on the server: zones/Demo_Old.json', 'Copy each file to the same place you took it from.', 'Start the server.']);
     expect(screen.queryAllByTestId(/^check-/)).toHaveLength(0);
     fireEvent.click(screen.getByRole('button', { name: 'Show checks' }));
     expect(screen.getAllByTestId(/^check-/)).toHaveLength(8);
