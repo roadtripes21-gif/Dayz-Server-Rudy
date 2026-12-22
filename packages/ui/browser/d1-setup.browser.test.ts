@@ -52,10 +52,13 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))('D1: the first-start page
     expect(await page.getByTestId('setup-found').textContent()).toMatch(/Nothing has been copied into server-copy yet/);
     put(data, 'server-copy/mpmissions/empty.deerisle/db/types.xml', '<types>\r\n  <type name="Apple">\r\n    <nominal>10</nominal>\r\n    <min>6</min>\r\n  </type>\r\n</types>\r\n');
     put(data, 'server-copy/mods/DayZ-Expansion-Bundle/traderzones/World.json', '{\n    "m_Version": 6\n}');
+    // the page reloads into Studio as soon as the main service answers; a screenshot taken during that reload hangs, so hold the answer back until it is taken
+    await page.route('**/api/health', (r: any) => r.fulfill({ json: { ok: true, setup: true } }));
     await page.getByRole('button', { name: "I've copied them" }).click();
     await page.getByTestId('setup-ready').waitFor();
     expect(await page.getByTestId('setup-found').textContent()).toMatch(/Mission empty\.deerisle: 1 file, with db\\types\.xml/);
     await page.screenshot({ path: join(shots, 'd1-2-saved.png') });
+    await page.unroute('**/api/health');
     await page.getByRole('heading', { name: 'Proposals' }).waitFor({ timeout: 20000 }); // the page reloads into Studio
     expect(execFileSync('git', ['log', '--format=%s'], { cwd: data, encoding: 'utf8' }).trim()).toBe('Studio starting point: 2 server files copied in by hand');
     expect(problems).toEqual([]);
