@@ -1,0 +1,139 @@
+// @vitest-environment jsdom
+// X1 (mock-ups 12 and 13): Export and Validate. SYNTHETIC data in the shape of GET /api/export.
+import { describe, it, expect, afterEach } from 'vitest';
+import { render, screen, within, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import './wait';
+import { App } from '../src/App';
+import type { ExportState, StudioApi } from '../src/api';
+import { checkText, whatChanged } from '../src/export/model';
+import { fakeApi } from './fixtures';
+
+afterEach(cleanup);
+const IDS = ['outside', 'changed-readable', 'min-above-nominal', 'names', 'limits-untouched', 'duplicates', 'market-no-types', 'other-unreadable'];
+const file = (name: string, o: Partial<ExportState['files'][number]> = {}) => ({ path: `server-copy/${name}`, name, change: 'replace' as const, batches: ['B-0007'], undone: [], items: 824, ...o });
+const state = (o: Partial<ExportState> = {}): ExportState => ({
+  since: { kind: 'first' }, blocked: false, token: 'tok', latest: null,
+  files: [file('db/demo_types.xml'), file('zones/Demo_New.json', { change: 'new', batches: ['B-0005'] }), file('zones/Demo_Old.json', { change: 'delete', batches: ['B-0006'] })],
+  checks: IDS.map((id) => ({ id, level: id === 'duplicates' ? 'look' : 'ok', items: id === 'duplicates' ? [{ path: 'server-copy/db/demo_types.xml', detail: 'Demo_Twin' }] : [] })), ...o,
+});
+const folder = (o = {}) => ({ id: 'E-0002', folder: 'X:\\Demo\\studio\\export\\E-0002', at: '2026-12-22T10:00:00Z', there: true, current: true, files: 2, deletes: ['zones/Demo_Old.json'], ...o });
+const show = (over: Partial<StudioApi>) => { window.location.hash = '#/export'; render(<App api={fakeApi(over)} />); };
+const makeBtn = () => screen.getByRole('button', { name: 'Make the export folder' }) as HTMLButtonElement;
+const doneBtn = () => screen.getByRole('button', { name: "I've copied them" }) as HTMLButtonElement;
+
+describe('Export and Validate: the list', () => {
+  it('opens from the sidebar, shows every check and every changed file with what to do on the server', async () => {
+    show({ getExport: async () => state() });
+    await screen.findByText("3 files changed since Studio's first change");
+    expect(screen.getByRole('link', { name: 'Export and Validate' }).getAttribute('href')).toBe('#/export');
+    expect(screen.getAllByTestId(/^check-/)).toHaveLength(8);
+    expect(screen.getByText('0 to fix, 1 to look at')).toBeTruthy();
+    expect(screen.getAllByRole('row').slice(1).map((r) => [...r.querySelectorAll('td')].map((c) => c.textContent))).toEqual([
+      ['db/demo_types.xml', 'Replace', '824 items (B-0007)'], ['zones/Demo_New.json', 'New file', 'made in B-0005'], ['zones/Demo_Old.json', 'Delete', 'deleted in B-0006'],
+    ]);
+    const dup = within(screen.getByTestId('check-duplicates'));
+    expect(dup.queryByText(/Demo_Twin/)).toBeNull();
+    fireEvent.click(dup.getByRole('button', { name: 'Show' }));
+    expect(dup.getByText(/Demo_Twin/)).toBeTruthy();
+  });
+  it('a check to fix stops the folder and shows its files straight away', async () => {
+    const checks = state().checks.map((c) => (c.id === 'outside' ? { ...c, level: 'fix' as const, items: [{ path: 'server-copy/a.xml', detail: 'x' }] } : c));
+    show({ getExport: async () => state({ blocked: true, checks }) });
+    await screen.findByText('1 to fix, 1 to look at');
+    expect(screen.getByText('server-copy/a.xml')).toBeTruthy();
+    expect(makeBtn().disabled).toBe(true);
+  });
+  it('a check that turns to "Fix" on a later check opens its list by itself', async () => {
+    let n = 0; const bad = state().checks.map((c) => (c.id === 'outside' ? { ...c, level: 'fix' as const, items: [{ path: 'server-copy/a.xml', detail: 'x' }] } : c));
+    show({ getExport: async () => (n++ ? state({ blocked: true, checks: bad }) : state()) });
+    fireEvent.click(await screen.findByRole('button', { name: 'Check again' }));
+    expect(await screen.findByText('server-copy/a.xml')).toBeTruthy();
+  });
+  it('nothing to copy: no folder is offered; when the list cannot be made it says why, never "nothing to copy"', async () => {
+    show({ getExport: async () => state({ files: [], since: { kind: 'none' } }) });
+    await screen.findByText('Nothing to copy');
+    expect(screen.queryByRole('button', { name: /folder/ })).toBeNull();
+    cleanup();
+    show({ getExport: async () => { throw new Error('History cannot be read.'); } });
+    expect((await screen.findByRole('alert')).textContent).toBe('History cannot be read.');
+    expect(screen.queryByText('Nothing to copy')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Check again' })).toBeTruthy();
+  });
+  it('can list everything since the start again, and makes the folder from that list', async () => {
+    const asked: unknown[] = [];
+    show({ getExport: async (all) => { asked.push(all); return state(all ? {} : { files: [], since: { kind: 'copied', id: 'E-0001', at: '2020-03-04T10:00:00', after: 'B-0004' } }); },
+      makeExport: async (t, all) => { asked.push([t, all]); return state({ latest: folder() }); } });
+    expect(await screen.findByText('last copied 4 Mar 2020 10:00 (after B-0004)')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'List everything since the start' }));
+    await screen.findByText("3 files changed since Studio's first change");
+    await waitFor(() => expect(screen.getByRole('button', { name: 'List only what changed since you last copied' })).toBeTruthy());
+    fireEvent.click(makeBtn());
+    await screen.findByTestId('made');
+    expect(asked).toEqual([false, true, ['tok', true]]);
+  });
+});
+
+describe('Export and Validate: the folder and the copy', () => {
+  it('makes the folder, then always shows the stop-the-server reminder, the steps and the files to delete', async () => {
+    show({ getExport: async () => state(), makeExport: async () => state({ latest: folder() }) });
+    fireEvent.click(await screen.findByRole('button', { name: 'Make the export folder' }));
+    expect((await screen.findByTestId('made')).textContent).toBe('Made and checked: 2 files, each identical to your working copy.X:\\Demo\\studio\\export\\E-0002');
+    expect(screen.getByText('Stop the server first.')).toBeTruthy();
+    expect(screen.getAllByRole('listitem').map((l) => l.textContent).slice(-4)).toEqual(['Stop the server.', 'Copy each file to the same place you took it from.', 'Delete on the server: zones/Demo_Old.json', 'Start the server.']);
+    expect(screen.queryAllByTestId(/^check-/)).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Show checks' }));
+    expect(screen.getAllByTestId(/^check-/)).toHaveLength(8);
+  });
+  it('"I\'ve copied them" needs the tick, and then the next list starts from there', async () => {
+    const marked: string[] = [];
+    show({ getExport: async () => state({ latest: folder() }), markCopied: async (id) => { marked.push(id); return state({ files: [], since: { kind: 'copied', id, at: new Date().toISOString(), after: 'B-0007' } }); } });
+    await screen.findByTestId('made');
+    expect(doneBtn().disabled).toBe(true);
+    fireEvent.click(doneBtn());
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(doneBtn());
+    expect((await screen.findByTestId('copied-banner')).textContent).toContain('E-0002 is marked as copied.');
+    expect(marked).toEqual(['E-0002']);
+    expect(screen.getByText('Nothing to copy')).toBeTruthy();
+    expect(screen.queryByTestId('made')).toBeNull();
+  });
+  it('a folder older than the list says so and offers a new one; the tick does not carry over to it', async () => {
+    show({ getExport: async () => state({ latest: folder({ current: false }) }), makeExport: async () => state({ latest: folder({ id: 'E-0003' }) }) });
+    await screen.findByTestId('not-current');
+    fireEvent.click(screen.getByRole('checkbox'));
+    expect(doneBtn().disabled).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Make a new folder' }));
+    await waitFor(() => expect(screen.queryByTestId('not-current')).toBeNull());
+    expect(doneBtn().disabled).toBe(true);
+  });
+  it('a folder that is gone from the disk is not offered for copying', async () => {
+    show({ getExport: async () => state({ latest: folder({ there: false }) }) });
+    expect(await screen.findByText(/E-0002, is no longer on the disk/)).toBeTruthy();
+    expect(screen.queryByTestId('made')).toBeNull();
+    expect(makeBtn().disabled).toBe(false);
+  });
+  it('when the folder cannot be made the reason stays on the screen with the new list', async () => {
+    let n = 0;
+    show({ getExport: async () => (n++ ? state({ files: [file('only.json')] }) : state()), makeExport: async () => { throw new Error('The files changed after this list was made.'); } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Make the export folder' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('The files changed after this list was made.');
+    expect(await screen.findByText("1 file changed since Studio's first change")).toBeTruthy();
+    expect(screen.queryByTestId('made')).toBeNull();
+  });
+});
+
+describe('the words', () => {
+  it('every check has its own words for OK and for not OK', () => {
+    for (const id of IDS) {
+      const ok = checkText({ id, level: 'ok', items: [] }, 2).join(' '); const no = checkText({ id, level: 'look', items: [{ path: 'a', detail: 'b' }] }, 2).join(' ');
+      expect(ok).not.toBe(no); expect(ok.startsWith(id)).toBe(false);
+    }
+  });
+  it('says where a change came from, also when it is not Studio or not known', () => {
+    expect(whatChanged(file('a', { items: 1 }))).toBe('1 item (B-0007)');
+    expect(whatChanged(file('a', { batches: ['B-0001', 'B-0002', 'B-0003', 'B-0004'] }))).toBe('824 items (B-0001 to B-0004, 4 changes)');
+    expect(whatChanged(file('a', { batches: [], undone: ['B-0002'] }))).toBe('put back by a restore (B-0002 undone)');
+    expect(whatChanged(file('a', { batches: [] }))).toBe('not changed by Studio (saved in Git by hand)');
+    expect(whatChanged(file('a', { batches: null, undone: null, items: null }))).toBe('Studio cannot tell which change this came from');
+  });
+});

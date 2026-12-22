@@ -386,3 +386,24 @@ tr.going .name,tr.going td:first-child .mono{text-decoration:line-through;opacit
 .group-list td+td{white-space:nowrap}
 .simple-items th{position:sticky;top:0;z-index:1}
 .simple-items .num{padding:5px 12px;font-size:21px;max-width:96px}
+/* X1 (mock-ups 12 and 13): Export and Validate */
+.exp{overflow:auto}
+.exp-card{flex:none;padding:22px 28px;max-width:1720px}
+.exp-head{display:flex;align-items:center;justify-content:space-between;gap:24px}
+.exp-head .h2{display:flex;align-items:center;gap:14px;margin:0}
+.exp-n{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;flex:none;border:2px solid var(--acc);border-radius:50%;color:var(--acc-text);font-size:22px}
+.exp-acts{display:flex;align-items:center;gap:14px}
+.exp-check{display:flex;gap:16px;align-items:flex-start;padding:12px 4px;border-top:1px solid var(--line);font-size:21px;line-height:1.45}
+.exp-check:first-child{border-top:0;margin-top:8px}
+.exp-check>.pill{width:104px;text-align:center;flex:none}
+.exp-items{margin:8px 0 0;padding-left:22px;max-height:260px;overflow:auto;font-size:18px;color:var(--soft);overflow-wrap:anywhere}
+.exp-files{max-height:460px;overflow:auto;margin-top:10px}
+.exp-files th{position:sticky;top:0}
+.exp-files td.mono{font-size:19px;overflow-wrap:anywhere}
+.exp-note{font-size:20px;max-width:none}
+.exp-card>.card{margin-top:16px}
+.exp-path{margin-top:6px;font-size:20px;overflow-wrap:anywhere;user-select:all}
+.exp-stop{color:var(--warn);font-size:22px}
+.exp-steps{margin:16px 0 8px;padding-left:36px;font-size:21px;line-height:1.7;color:var(--soft)}
+.exp-steps .mono{font-size:19px;overflow-wrap:anywhere}
+.exp>.banner,.exp>.alert{flex:none;max-width:1720px}

@@ -82,6 +82,16 @@ export interface OfferIssueRow { change: number | null; level: 'error' | 'warnin
 /** What the service says a set of changes to one trader file would do, without making a proposal. */
 export interface OfferCheck { file: string; ok: boolean; issues: OfferIssueRow[]; lines: string[] }
 
+/** X1: what to copy to the server by hand, as the service's GET /api/export gives it. */
+export interface ExportCheck { id: string; level: 'ok' | 'look' | 'fix'; items: { path: string; detail: string }[] }
+export interface ExportFile { path: string; name: string; change: 'replace' | 'new' | 'delete'; batches: string[] | null; undone: string[] | null; items: number | null }
+export interface ExportState {
+  since: { kind: 'none' | 'first' } | { kind: 'copied'; id: string; at: string; after: string | null };
+  files: ExportFile[]; checks: ExportCheck[]; blocked: boolean; token: string;
+  /** The newest folder made and not yet marked as copied. */
+  latest: { id: string; folder: string; at: string; there: boolean; current: boolean; files: number; deletes: string[] } | null;
+}
+
 export interface StudioApi {
   getHistory(): Promise<HistoryData>;
   getAiSpend(): Promise<AiSpend>;
@@ -109,6 +119,10 @@ export interface StudioApi {
   getTradersMap(file: string): Promise<TradersMapData>;
   getNewPlaces(): Promise<NewPlaces>;
   checkTraderOffer(file: string, changes: Record<string, unknown>[]): Promise<OfferCheck>;
+  /** X1. `all`: everything since Studio's first change, not only since the last copy. */
+  getExport(all: boolean): Promise<ExportState>;
+  makeExport(token: string, all: boolean): Promise<ExportState>;
+  markCopied(id: string): Promise<ExportState>;
 }
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -154,6 +168,9 @@ export const httpApi: StudioApi = {
   getTradersMap: (file) => call('GET', `/api/traders-map?file=${encodeURIComponent(file)}`),
   getNewPlaces: () => call('GET', '/api/traders/new-places'),
   checkTraderOffer: (file, changes) => call('POST', '/api/traders/offers/check', { file, changes }),
+  getExport: (all) => call('GET', `/api/export${all ? '?from=start' : ''}`),
+  makeExport: (token, all) => call('POST', '/api/export', { token, all }),
+  markCopied: (id) => call('POST', '/api/export/copied', { id }),
 };
 
 // ---- Block 4 D1: the first-start page (the Studio data folder). Not part of StudioApi: only the start of the app and the setup page use it.

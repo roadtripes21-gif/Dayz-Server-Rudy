@@ -1,0 +1,39 @@
+// Pure logic for the Export and Validate screen (X1): the words for each check and each changed file.
+import type { ExportCheck, ExportFile } from '../api';
+import type { Tone } from '../history/model';
+
+const n = (v: number) => v.toLocaleString('en-GB');
+const s = (v: number, one: string, more = `${one}s`) => `${n(v)} ${v === 1 ? one : more}`;
+
+export const LEVEL: Record<ExportCheck['level'], { label: string; tone: Tone }> = { ok: { label: 'OK', tone: 'ok' }, look: { label: 'Look', tone: 'warn' }, fix: { label: 'Fix', tone: 'bad' } };
+
+/** The bold start and the rest of a check's line. `toCopy` = how many files there are to copy (not to delete). */
+export function checkText(c: ExportCheck, toCopy: number): [string, string] {
+  const k = c.items.length; const ok = c.level === 'ok';
+  switch (c.id) {
+    case 'outside': return ok ? ['Files match History.', 'Nothing was changed outside Studio.'] : [`${s(k, 'file was', 'files were')} changed outside Studio.`, `Put ${k === 1 ? 'it' : 'them'} back, or save ${k === 1 ? 'it' : 'them'} in Git yourself, then check again.`];
+    case 'changed-readable': return ok ? ['Changed files can be read.', toCopy === 0 ? 'There are none to copy.' : toCopy === 1 ? 'It opens cleanly.' : `All ${n(toCopy)} open cleanly.`] : [`${s(k, 'changed file')} cannot be read.`, 'Do not copy these: put them right, or restore an earlier state in History.'];
+    case 'min-above-nominal': return ok ? ['Nominal and min.', 'No min above its nominal in the changed files.'] : [`${s(k, 'item has', 'items have')} a min above the nominal`, 'in the changed files.'];
+    case 'names': return ok ? ['Names in the changed files.', 'Every category, usage and tier is one the server defines.'] : [`${s(k, 'name')} to look at`, 'in the changed files: the server does not define them, or they could not be checked.'];
+    case 'limits-untouched': return ok ? ['Tier and category list.', 'cfglimitsdefinition.xml is untouched.'] : ['The tier and category list was changed.', 'Studio never changes it. Its order matters to the game.'];
+    case 'duplicates': return ok ? ['Item names.', 'None appears twice in a types file.'] : [`${s(k, 'item name appears', 'item names appear')} twice`, 'in a types file. Studio leaves them alone.'];
+    case 'market-no-types': return ok ? ['Market items.', 'Every one is in a types file.'] : [`${s(k, 'Market item')} to look at:`, 'not in any types file, so never spawned (or it could not be checked).'];
+    case 'other-unreadable': return ok ? ['All files.', 'Studio can read every one.'] : [`${s(k, 'file')} Studio cannot read or edit.`, 'This does not stop you: the server may still read them.'];
+    default: return [String(c.id), ''];
+  }
+}
+
+export const CHANGE: Record<ExportFile['change'], { label: string; tone: Tone }> = { replace: { label: 'Replace', tone: 'info' }, new: { label: 'New file', tone: 'ok' }, delete: { label: 'Delete', tone: 'bad' } };
+const ids = (list: string[]) => (list.length <= 3 ? list.join(', ') : `${list[0]} to ${list[list.length - 1]}, ${list.length} changes`);
+export function whatChanged(f: ExportFile): string {
+  if (!f.batches || !f.undone) return 'Studio cannot tell which change this came from';
+  if (f.batches.length) return f.change === 'new' ? `made in ${ids(f.batches)}` : f.change === 'delete' ? `deleted in ${ids(f.batches)}` : `${s(f.items ?? 0, 'item')} (${ids(f.batches)})`;
+  if (f.undone.length) return `put back by a restore (${ids(f.undone)} undone)`;
+  return 'not changed by Studio (saved in Git by hand)';
+}
+
+/** "0 to fix, 3 to look at". */
+export function checkSummary(checks: ExportCheck[]): { text: string; tone: Tone } {
+  const fix = checks.filter((c) => c.level === 'fix').length; const look = checks.filter((c) => c.level === 'look').length;
+  return { text: `${fix} to fix, ${look} to look at`, tone: fix ? 'bad' : look ? 'warn' : 'ok' };
+}

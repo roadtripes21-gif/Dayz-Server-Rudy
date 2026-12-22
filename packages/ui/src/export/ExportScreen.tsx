@@ -1,0 +1,152 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ExportCheck, ExportState, StudioApi } from '../api';
+import { Shell } from '../shell/Shell';
+import { errorText } from '../shell/unsent';
+import { formatWhen } from '../history/model';
+import { CHANGE, checkSummary, checkText, LEVEL, whatChanged } from './model';
+
+const Pill = ({ tone, children }: { tone: string; children: React.ReactNode }) => <span className={`pill ${tone}`}>{children}</span>;
+const files = (n: number) => `${n.toLocaleString('en-GB')} file${n === 1 ? '' : 's'}`;
+const SHOWN = 200;
+
+/** X1 (mock-ups 12 and 13): check the working copy, list what changed since the owner last copied, and make a folder of just those files. Studio never touches the server (D-026). */
+export function ExportScreen({ api }: { api: StudioApi }) {
+  const [state, setState] = useState<ExportState | null>(null);
+  const [all, setAll] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<'check' | 'make' | 'mark' | null>('check');
+  const [showChecks, setShowChecks] = useState(false);
+  const [ticked, setTicked] = useState<string | null>(null); // the folder the box was ticked for: a new folder starts unticked
+  const [copied, setCopied] = useState<string | null>(null);
+  const running = useRef(0);
+
+  /** One request at a time counts: an answer that a later request has overtaken is dropped. */
+  const run = useCallback(async (what: 'check' | 'make' | 'mark', fn: () => Promise<ExportState>): Promise<boolean> => {
+    const mine = ++running.current;
+    setBusy(what); setError(null);
+    try {
+      const next = await fn();
+      if (running.current === mine) setState(next);
+      return running.current === mine;
+    } catch (e) {
+      if (running.current === mine) setError(errorText(e));
+      return false;
+    } finally { if (running.current === mine) setBusy(null); }
+  }, []);
+  const check = useCallback((everything: boolean) => run('check', () => api.getExport(everything)), [api, run]);
+  useEffect(() => { void check(false); return () => { running.current = -1; }; }, [check]);
+
+  async function make() {
+    if (busy || !state) return;
+    setCopied(null);
+    if (await run('make', () => api.makeExport(state.token, all))) return;
+    // the list may have moved on: show the new one, and keep the message
+    try { setState(await api.getExport(all)); } catch { /* the first message is the one to show */ }
+  }
+  async function markCopied(id: string) {
+    if (busy || ticked !== id) return;
+    if (await run('mark', () => api.markCopied(id))) { setCopied(id); setAll(false); setTicked(null); }
+  }
+
+  const made = state?.latest ?? null;
+  const usable = made?.there ? made : null;
+  const summary = state ? checkSummary(state.checks) : null;
+  const open = !usable || showChecks || !!state?.blocked;
+  const toCopy = state?.files.filter((f) => f.change !== 'delete').length ?? 0;
+  return (
+    <Shell api={api} title="Export and Validate" current="export">
+      <div className="body">
+        <section className="pmain exp">
+          <div className="eco-intro">Checks your working copy, then puts the changed files in one folder for you to copy to the server by hand. Studio never touches the server.</div>
+          {error ? <div role="alert" className="alert flat">{error}</div> : null}
+          {copied ? <div className="banner" role="status" data-testid="copied-banner"><span>{copied} is marked as copied. The next list starts from there.</span></div> : null}
+          {!state && !error ? <div className="card empty" role="status">Checking the working copy…</div> : null}
+          {!state && error ? <div className="actions-row"><button type="button" className="btn" disabled={!!busy} onClick={() => void check(all)}>Check again</button></div> : null}
+          {state && summary ? (
+            <>
+              <section className="card exp-card" aria-label="Check">
+                <div className="exp-head"><h2 className="h2"><span className="exp-n">1</span>Check</h2>
+                  <div className="exp-acts">
+                    <Pill tone={summary.tone}>{summary.text}</Pill>
+                    {usable && !state.blocked ? <button type="button" className="btn small" onClick={() => setShowChecks((v) => !v)}>{showChecks ? 'Hide checks' : 'Show checks'}</button> : null}
+                    <button type="button" className="btn small" disabled={!!busy} onClick={() => void check(all)}>{busy === 'check' ? 'Checking…' : 'Check again'}</button>
+                  </div>
+                </div>
+                {open ? <div>{state.checks.map((c) => <CheckRow key={c.id} c={c} toCopy={toCopy} />)}</div> : null}
+              </section>
+
+              <section className="card exp-card" aria-label="Changed files">
+                <div className="exp-head">
+                  <h2 className="h2"><span className="exp-n">2</span>{state.files.length ? `${files(state.files.length)} changed ${state.since.kind === 'copied' ? 'since you last copied' : "since Studio's first change"}` : 'Nothing to copy'}</h2>
+                  <div className="exp-acts">
+                    <span className="sub">{state.since.kind === 'copied' ? `last copied ${formatWhen(state.since.at, new Date())}${state.since.after ? ` (after ${state.since.after})` : ''}` : all ? '' : state.since.kind === 'first' ? 'nothing marked as copied yet' : 'nothing changed yet'}</span>
+                    {state.since.kind === 'copied' || all ? <button type="button" className="link" disabled={!!busy} onClick={() => { const next = !all; void check(next).then((ok) => { if (ok) setAll(next); }); }}>{all ? 'List only what changed since you last copied' : 'List everything since the start'}</button> : null}
+                  </div>
+                </div>
+                {state.files.length ? (
+                  <div className="exp-files">
+                    <table aria-label="Changed files">
+                      <thead><tr><th>File</th><th>On the server</th><th>What changed</th></tr></thead>
+                      <tbody>{state.files.map((f) => (
+                        <tr key={f.path}><td className="mono">{f.name}</td><td><Pill tone={CHANGE[f.change].tone}>{CHANGE[f.change].label}</Pill></td><td className="sub">{whatChanged(f)}</td></tr>
+                      ))}</tbody>
+                    </table>
+                  </div>
+                ) : <div className="sub">{state.since.kind === 'copied' ? 'No server file has changed since you last copied.' : 'No server file has changed. Approved changes show here.'}</div>}
+              </section>
+
+              {state.files.length || made ? (
+                <section className="card exp-card" aria-label="Copy">
+                  <div className="exp-head">
+                    <h2 className="h2"><span className="exp-n">3</span>{usable ? 'Copy them across' : 'Make the folder to copy'}</h2>
+                    {!usable || !usable.current ? (
+                      <button type="button" className={`btn${usable ? '' : ' pri'}`} disabled={!!busy || state.blocked || !state.files.length} onClick={() => void make()}>{busy === 'make' ? 'Making the folder…' : usable ? 'Make a new folder' : 'Make the export folder'}</button>
+                    ) : null}
+                  </div>
+                  {state.blocked ? <div className="itemnote badtext exp-note">Put the "Fix" lines above right first.</div> : null}
+                  {made && !made.there ? <div className="itemnote warntext exp-note">The last folder, {made.id}, is no longer on the disk. Make it again.</div> : null}
+                  {usable ? (
+                    <>
+                      <div className="card tight good" data-testid="made">{usable.files ? `Made and checked: ${files(usable.files)}, ${usable.files === 1 ? "" : "each "}identical to your working copy.` : "Nothing to copy this time, only files to delete (listed below)."}<div className="mono exp-path">{usable.folder}</div></div>
+                      {!usable.current ? <div className="card tight warnbox" data-testid="not-current">The list above is not what this folder holds: something was saved or restored after it was made, or you are looking at another list. If you have not copied it yet, make a new folder. If you have, press "I've copied them": what the folder does not hold stays on the list.</div> : null}
+                      <div className="card tight warnbox exp-stop"><b>Stop the server first.</b> A running server can overwrite these files, or read them half copied. Studio cannot see or stop your server.</div>
+                      <ol className="exp-steps">
+                        <li>Stop the server.</li>
+                        {usable.files ? <li>Copy each file to the same place you took it from.</li> : null}
+                        {usable.deletes.length ? <li>Delete on the server: {usable.deletes.map((d, i) => <span key={d}>{i ? ', ' : ''}<span className="mono">{d}</span></span>)}</li> : null}
+                        <li>Start the server.</li>
+                      </ol>
+                      <div className="exp-head">
+                        <label className="confirm"><input type="checkbox" checked={ticked === usable.id} disabled={!!busy} onChange={(e) => setTicked(e.target.checked ? usable.id : null)} /> The server was stopped, and I {usable.files && usable.deletes.length ? 'copied and deleted' : usable.files ? 'copied' : 'deleted'} everything listed</label>
+                        <button type="button" className="btn pri" disabled={!!busy || ticked !== usable.id} onClick={() => void markCopied(usable.id)}>I've copied them</button>
+                      </div>
+                    </>
+                  ) : null}
+                </section>
+              ) : null}
+            </>
+          ) : null}
+        </section>
+      </div>
+    </Shell>
+  );
+}
+
+function CheckRow({ c, toCopy }: { c: ExportCheck; toCopy: number }) {
+  const [chosen, setOpen] = useState<boolean | null>(null);
+  const open = chosen ?? c.level === 'fix'; // what has to be fixed is listed straight away, also when a later check finds it
+  const [bold, rest] = checkText(c, toCopy);
+  return (
+    <div className="exp-check" data-testid={`check-${c.id}`}>
+      <Pill tone={LEVEL[c.level].tone}>{LEVEL[c.level].label}</Pill>
+      <div><b>{bold}</b> {rest} {c.items.length ? <button type="button" className="link" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Show'}</button> : null}
+        {open && c.items.length ? (
+          <ul className="exp-items">
+            {c.items.slice(0, SHOWN).map((i, k) => <li key={k}><span className="mono">{i.path}</span>: {i.detail}</li>)}
+            {c.items.length > SHOWN ? <li>and {(c.items.length - SHOWN).toLocaleString('en-GB')} more</li> : null}
+          </ul>
+        ) : null}
+      </div>
+    </div>
+  );
+}
