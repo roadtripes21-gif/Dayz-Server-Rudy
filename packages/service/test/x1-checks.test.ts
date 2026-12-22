@@ -1,0 +1,70 @@
+// X1: the read-only checks of the working copy. Synthetic fixtures; nothing is written.
+import { describe, it, expect, afterEach } from 'vitest';
+import { checkWorkingCopy, type CheckId, type WorkingCopyChange } from '../src/index';
+import { makeRepo, type TestRepo } from './helpers';
+import { TYPES, MARKET, SETTINGS, ZONE, MAP, typesXml, marketJson, settingsJson, zoneJson, mapText } from './api-helpers';
+
+const repos: TestRepo[] = [];
+afterEach(() => { while (repos.length) repos.pop()!.cleanup(); });
+const LIMITS = 'server-copy/mpmissions/empty.deerisle/cfglimitsdefinition.xml';
+const limits = '<lists><categories><category name="alpha"/></categories><tags/><usageflags/><valueflags><value name="Tier1"/></valueflags></lists>';
+const run = async (files: Record<string, string> = {}, changed: WorkingCopyChange[] = [], outside: string[] = []) => {
+  const r = makeRepo({ files: { [TYPES]: typesXml(), [MARKET]: marketJson(), [SETTINGS]: settingsJson(), [ZONE]: zoneJson(), [MAP]: mapText(), [LIMITS]: limits, ...files } }); repos.push(r);
+  const checks = await checkWorkingCopy({ repoRoot: r.root, workDir: 'server-copy', files: changed, outside });
+  return (id: CheckId) => checks.find((c) => c.id === id)!;
+};
+const replaced = (path: string): WorkingCopyChange => ({ path, change: 'replace' });
+
+describe('checkWorkingCopy (synthetic)', () => {
+  it('gives every check, always, in the same order', async () => {
+    const r = makeRepo({ files: { [TYPES]: typesXml() } }); repos.push(r);
+    expect((await checkWorkingCopy({ repoRoot: r.root, workDir: 'server-copy', files: [], outside: [] })).map((c) => c.id)).toEqual(['outside', 'changed-readable', 'min-above-nominal', 'names', 'limits-untouched', 'duplicates', 'market-no-types', 'other-unreadable']);
+  });
+  it('files changed outside Studio must be fixed', async () => {
+    expect((await run())('outside')).toMatchObject({ level: 'ok', items: [] });
+    expect((await run({}, [], [TYPES]))('outside')).toMatchObject({ level: 'fix', items: [{ path: TYPES }] });
+  });
+  it('an unreadable file must be fixed when it is one to copy, and is only a note when it is not', async () => {
+    const files = { 'server-copy/mods/A/broken.json': '{ "a": 1, }', 'server-copy/mods/A/broken.xml': '<a><b></a>', 'server-copy/mods/A/notes.txt': '<<<' };
+    const none = await run(files);
+    expect(none('changed-readable').level).toBe('ok');
+    expect(none('other-unreadable')).toMatchObject({ level: 'look', items: [{ path: 'server-copy/mods/A/broken.json' }, { path: 'server-copy/mods/A/broken.xml' }] });
+    const one = await run(files, [replaced('server-copy/mods/A/broken.xml')]);
+    expect(one('changed-readable')).toMatchObject({ level: 'fix', items: [{ path: 'server-copy/mods/A/broken.xml', detail: expect.stringMatching(/.+/) }] });
+    expect(one('other-unreadable').items.map((i) => i.path)).toEqual(['server-copy/mods/A/broken.json']);
+  });
+  it('a known kind of file is read by its own reader: well-formed XML that is not a types file does not pass as one', async () => {
+    expect((await run({ [TYPES]: '<economy/>' }, [replaced(TYPES)]))('changed-readable').level).toBe('fix');
+  });
+  it('a deleted file is not looked for', async () => {
+    expect((await run({}, [{ path: 'server-copy/gone.json', change: 'delete' }]))('changed-readable').level).toBe('ok');
+  });
+  it('a file to copy that is not there any more must be fixed', async () => {
+    expect((await run({}, [replaced('server-copy/gone.json')]))('changed-readable')).toMatchObject({ level: 'fix', items: [{ path: 'server-copy/gone.json' }] });
+  });
+  it('min above nominal, in the files to copy only', async () => {
+    const files = { [TYPES]: typesXml().replace('<min>10</min>', '<min>16</min>') };
+    expect((await run(files))('min-above-nominal').level).toBe('ok');
+    expect((await run(files, [replaced(TYPES)]))('min-above-nominal')).toMatchObject({ level: 'look', items: [{ path: TYPES, detail: 'Ratio: min 16, nominal 15' }] });
+  });
+  it('names the server does not define, in the files to copy only; says so when the definitions cannot be read', async () => {
+    const files = { [TYPES]: typesXml().replace('</type>', '<category name="beta"/></type>') };
+    expect((await run(files))('names').level).toBe('ok');
+    expect((await run(files, [replaced(TYPES)]))('names')).toMatchObject({ level: 'look', items: [{ path: TYPES, detail: expect.stringContaining('"beta"') }] });
+    expect((await run({ ...files, [LIMITS]: '<nope' }, [replaced(TYPES)]))('names')).toMatchObject({ level: 'look', items: [{ path: TYPES, detail: expect.stringContaining('not checked') }] });
+  });
+  it('a changed definitions file is pointed out, whatever its capitals', async () => {
+    expect((await run())('limits-untouched').level).toBe('ok');
+    expect((await run({}, [replaced(LIMITS)]))('limits-untouched')).toMatchObject({ level: 'look', items: [{ path: LIMITS }] });
+    expect((await run({}, [{ path: 'server-copy/CfgLimitsDefinitionUser.xml', change: 'delete' }]))('limits-untouched').level).toBe('look');
+  });
+  it('names listed twice in one types file, and Market items in no types file', async () => {
+    const c = await run();
+    expect(c('duplicates')).toMatchObject({ level: 'look', items: [{ path: TYPES, detail: 'Dup' }] });
+    expect(c('market-no-types')).toMatchObject({ level: 'look', items: [{ path: MARKET, detail: 'ratio_own' }, { path: MARKET, detail: 'orphan' }] });
+  });
+  it('when a types file cannot be read, Market items are not called missing: that is not known', async () => {
+    const c = await run({ [TYPES]: '<types>' });
+    expect(c('market-no-types')).toMatchObject({ level: 'look', items: [{ path: TYPES, detail: expect.stringContaining('not checked') }] });
+  });
+});
