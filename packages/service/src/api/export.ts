@@ -42,23 +42,28 @@ const pad = (n: number) => String(n).padStart(4, '0');
 interface Mark { n: number; id: string; kind: 'made' | 'copied'; commit: string; at: string; from: string | null }
 /** Every mark, oldest first. A mark that cannot be read is an error, never "not copied yet". */
 async function marks(repoRoot: string): Promise<Mark[]> {
-  const out = await gitText(repoRoot, ['for-each-ref', '--format=%(refname)%09%(*objecttype)%09%(*objectname)%09%(taggerdate:iso-strict)%09%(contents:subject)', `refs/tags/${TAGS}/`]);
+  const out = await gitText(repoRoot, ['for-each-ref', '--format=%(refname)%09%(*objecttype)%09%(*objectname)%09%(taggerdate:iso-strict)%09%(contents:subject)', `refs/tags/${TAGS}/`])
+    .catch((e) => { throw new BatchError('history-unavailable', `Studio cannot tell what was copied to the server, because its own marks in Git cannot be read (${(e as Error).message}). Nothing was changed. Ask for help with this before you copy anything.`); });
   const found = out.split('\n').filter(Boolean).map((line) => {
     const [ref, type, commit, at, subject] = line.split('\t') as [string, string, string, string, string];
     const m = /^refs\/tags\/studio-export\/E-(\d{4,})-(made|copied)$/.exec(ref);
     const from = /^from ([0-9a-f]{40,64})$/.exec(subject ?? '')?.[1] ?? null;
     if (!m || type !== 'commit' || !commit || !at || (m[2] === 'made' && !from)) throw unreadable(ref.slice(`refs/tags/${TAGS}/`.length));
     return { n: Number(m[1]), id: `E-${m[1]}`, kind: m[2] as Mark['kind'], commit, at, from };
-  }).sort((a, b) => a.n - b.n);
+  });
   // Git leaves a damaged mark (a power cut can empty its file) out of its list and still says all is well: every mark file must be in the list (review R-2)
   const dir = resolve(repoRoot, (await gitText(repoRoot, ['rev-parse', '--git-path', `refs/tags/${TAGS}`])).trim());
   const onDisk = await readdir(dir).catch((e: NodeJS.ErrnoException) => { if (e.code === 'ENOENT') return [] as string[]; throw e; });
   const listed = new Set(found.map((m) => `${m.id}-${m.kind}`));
-  const damaged = onDisk.find((f) => !f.endsWith('.lock') && !listed.has(f));
-  if (damaged) throw unreadable(damaged, join(dir, damaged));
-  return found;
+  for (const name of onDisk.filter((f) => !f.endsWith('.lock') && !listed.has(f)).sort()) {
+    // "copied" is always put on the commit of the folder's own "made" mark, and its file exists only once the owner pressed the button: so nothing is guessed here
+    const id = /^(E-\d{4,})-copied$/.exec(name)?.[1]; const made = found.find((m) => m.kind === 'made' && m.id === id);
+    if (!made) throw unreadable(name, join(dir, name));
+    found.push({ ...made, kind: 'copied', from: null });
+  }
+  return found.sort((a, b) => a.n - b.n);
 }
-const unreadable = (name: string, file?: string) => new BatchError('history-unavailable', `Studio cannot tell what was copied to the server: its own mark ${name} in Git cannot be read, so there is no list. Nothing was changed. ${file ? `To put it right: delete the file ${file} and press "Check again". ${name.endsWith('-copied') ? `${name.slice(0, -'-copied'.length)} then shows as not copied yet: press "I've copied them" for it again before you do anything else.` : 'Then make the export folder again.'}` : 'Ask for help with this before you copy anything.'}`);
+const unreadable = (name: string, file?: string) => new BatchError('history-unavailable', `Studio cannot tell what was copied to the server: its own mark ${name} in Git cannot be read, so there is no list. Nothing was changed. ${file && name.endsWith('-made') ? `To put it right: delete the file ${file}, press "Check again" and make the export folder again.` : `Ask for help with this before you copy anything${file ? ` (the mark is the file ${file})` : ''}.`}`);
 /** Written through to the disk before Git goes on, so that a power cut does not leave an empty mark. */
 const mark = (repoRoot: string, id: string, kind: Mark['kind'], commit: string, message: string) => git(repoRoot, ['-c', 'core.fsync=all', '-c', 'core.fsyncMethod=fsync', 'tag', '-a', '-m', message, `${TAGS}/${id}-${kind}`, commit]);
 const newest = (all: Mark[], kind: Mark['kind']): Mark | undefined => all.filter((m) => m.kind === kind).pop();
@@ -174,7 +179,9 @@ export async function makeExport(o: Where & { all?: boolean; token: string }): P
 export async function markCopied(o: Where & { id: string }): Promise<void> {
   const made = waiting(await marks(o.repoRoot));
   if (made?.id !== o.id) throw new BatchError('plan-changed', `${o.id} is not the newest export folder, or it is already marked as copied. Look at the list again.`);
-  await mark(o.repoRoot, made.id, 'copied', made.commit, 'copied to the server by the owner');
+  await mark(o.repoRoot, made.id, 'copied', made.commit, 'copied to the server by the owner').catch((e) => {
+    throw new BatchError('export-failed', `Studio could not write down that ${made.id} was copied (${(e as Error).message}). Try again. If it keeps failing and the text names a .lock file, that file was left behind by a crash: close Studio, delete it, and start Studio again.`);
+  });
 }
 
 /** studio/export, with a .gitignore that keeps the copies out of Git. A link or a file in its place is refused: Studio writes only inside its own folder. */
