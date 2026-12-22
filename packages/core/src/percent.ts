@@ -1,7 +1,16 @@
 // Economy percentages (D-009): one percentage for one category of one types file, 100% = what the file holds now.
 // Only works out the new numbers; it never edits. Category names come from the file itself (D-016).
 import { ceilPercent, isWholePercent, proposeMin, type MinRule } from './exact';
-import type { TypesDoc, TypesEntry, TypesLock } from './types-doc';
+
+/** What the sums need of a types file. A TypesDoc fits; so does what a screen holds of one, so that screen and service use the same sums. */
+export interface PercentEntry {
+  name: string;
+  category: string | null;
+  locked?: string | null;
+  nominal?: { value: number };
+  min?: { value: number };
+}
+export interface PercentDoc { ok: boolean; entries: readonly PercentEntry[] }
 
 /** `category` null: the entry has no category, or an empty name. */
 export interface TypesCategory {
@@ -16,7 +25,7 @@ export interface TypesCategory {
 }
 
 /** The categories a types file uses, in the order first met; "no category" last. Names that differ only by case stay apart, as they do for the game. */
-export function typesCategories(doc: TypesDoc): TypesCategory[] {
+export function typesCategories(doc: PercentDoc): TypesCategory[] {
   const rows = new Map<string | null, TypesCategory>();
   for (const e of doc.entries) {
     let r = rows.get(e.category);
@@ -48,7 +57,7 @@ export interface PercentPlan {
   unchanged: string[];
   /** Nominal 0 now: any percentage of 0 is 0. */
   zeros: string[];
-  locked: { name: string; reason: TypesLock }[];
+  locked: { name: string; reason: string }[];
   /** Left out because the caller named them. */
   excepted: string[];
   /** Left out because the result would be above `limit`. */
@@ -59,7 +68,7 @@ export interface PercentPlan {
 
 /** Owner rules: nominal rounded up to a whole number, 0 stays 0; min as in proposeMin. Entries that cannot or should not change are listed, never dropped silently. */
 export function planCategoryPercent(
-  doc: TypesDoc,
+  doc: PercentDoc,
   o: { category: string | null; percent: string | number; except?: readonly string[]; limit?: number },
 ): PercentPlan {
   const plan: PercentPlan = { errors: [], changed: [], unchanged: [], zeros: [], locked: [], excepted: [], overLimit: [], totals: { before: 0, after: 0 } };
@@ -93,5 +102,5 @@ export function planCategoryPercent(
   return plan;
 }
 
-const editable = (e: TypesEntry): { nominal: number; min: number } | null =>
+const editable = (e: PercentEntry): { nominal: number; min: number } | null =>
   e.locked || !e.nominal || !e.min ? null : { nominal: e.nominal.value, min: e.min.value };

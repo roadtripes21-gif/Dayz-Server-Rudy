@@ -1,6 +1,6 @@
 // Builds proposals from requests using the core planners. Nothing here writes to the working copy.
 import {
-  proposeNominal, planTypesChanges, planFixedPrice, planItemSellPercent, planGlobalSellPercent,
+  proposeNominal, planTypesChanges, planCategoryPercent, planFixedPrice, planItemSellPercent, planGlobalSellPercent,
   planZoneEdits, planTraderPosition, isExchangeCategory, sha256Hex, planTraderOffers, offerLine, MODE_WORDS, type TraderChange, type OfferPlan, type MarketIndex, type ByteEdit, type TypesEntry, type TypesChange, type FixedPricePlan,
 } from '@studio/core';
 import type { ProposedEntry } from '../batch/ledger';
@@ -21,6 +21,8 @@ export interface Preview {
   notes: string[]; warnings: string[];
   /** Types proposals only: the min that goes with the nominal, always shown so the owner can change it (owner rules, 8 Dec 2026). */
   minInfo?: { nominalBefore: number; nominalAfter: number; minBefore: number; minComputed: number | null; minProposed: number; rule: string | null; overridden: boolean };
+  /** E1, types-percent proposals only: the whole category at a glance. `before` and `after` are the nominal totals of its editable items, without the ones left out. */
+  group?: { category: string | null; percent: number; items: number; before: number; after: number; zeros: number; unchanged: number; locked: string[]; excepted: string[]; overLimit: { name: string; wouldBe: number }[] };
 }
 export interface Built { files: FileChangeData[]; preview: Preview; requiresConfirmation: boolean; summary: string }
 
@@ -96,6 +98,7 @@ type Req = Record<string, unknown>;
 export async function build(ws: Workspace, req: Req): Promise<Built> {
   switch (req.kind) {
     case 'types': return buildTypes(ws, req);
+    case 'types-percent': return buildTypesPercent(ws, req);
     case 'market-price': return buildPrice(ws, req);
     case 'market-item-sell': return buildItemSell(ws, req);
     case 'market-global-sell': return buildGlobalSell(ws, req);
@@ -157,6 +160,44 @@ async function buildTypes(ws: Workspace, req: Req): Promise<Built> {
     },
     requiresConfirmation: false,
     summary: `${name}: ${planned.map((i) => `${i.field} ${i.before} -> ${i.after}`).join(', ')}`,
+  };
+}
+
+/** E1 (D-009): one percentage for one category, 100% = what the file holds now. The owner approves it as one proposal; every item is listed and recorded on its own. */
+export const PERCENT_MAX = 300;
+async function buildTypesPercent(ws: Workspace, req: Req): Promise<Built> {
+  const path = ws.path(req.file, 'types');
+  const { category, percent } = req;
+  if (category !== null && (typeof category !== 'string' || !category)) throw bad('The category is needed (null for the items without one).');
+  if (!isInt(percent) || percent > PERCENT_MAX) throw bad(`The percentage must be a whole number from 0 to ${PERCENT_MAX}.`);
+  const except = req.except ?? [];
+  if (!Array.isArray(except) || !except.every((n) => typeof n === 'string')) throw bad('The items to leave out must be a list of names.');
+  const { buf, doc } = await ws.types(path);
+  if (!doc.ok) throw unprocessable('read-only-file', `${path} is read-only: ${doc.issues.map((i) => i.message).join(' ')}`);
+  const plan = planCategoryPercent(doc, { category, percent, except, limit: COUNT_MAX });
+  if (plan.errors.length) throw unprocessable('invalid', plan.errors.join(' '));
+  const left = doc.entries.filter((e) => e.category === category && except.includes(e.name));
+  const unknown = except.find((n) => !left.some((e) => e.name === n));
+  if (unknown !== undefined) throw unprocessable('invalid', `"${unknown}" is not in ${category === null ? 'the items without a category' : `the category "${category}"`}, so it cannot be left out.`);
+  if (!plan.changed.length) throw unprocessable('no-change', 'That would not change anything.');
+  const edits = planTypesChanges(doc, plan.changed.map((c) => ({ name: c.name, nominal: c.newNominal, min: c.newMin })));
+  if (edits.errors.length || edits.items.some((i) => i.status !== 'planned' && i.status !== 'unchanged')) throw new Error('A percentage must only change items Studio can edit.');
+  const planned = edits.items.filter((i) => i.status === 'planned');
+  const leftOut = left.reduce((n, e) => n + (e.locked ? 0 : e.nominal?.value ?? 0), 0);
+  const n = plan.changed.length;
+  return {
+    files: [{ path, baseSha256: sha256Hex(buf), edits: toStored(edits.edits),
+      entries: planned.map((i) => ({ item: i.name, field: i.field, oldValue: String(i.before), newValue: String(i.after), proposal: '', source: 'arithmetic' })) }],
+    preview: {
+      fields: planned.map((i) => ({ path, item: i.name, field: i.field, before: i.before, after: i.after! })),
+      bytes: [], notes: [], warnings: edits.warnings, // no byte lines: hundreds of them, each saying what its row in the item list says
+      group: {
+        category, percent, items: n, before: plan.totals.before - leftOut, after: plan.totals.after - leftOut, zeros: plan.zeros.length, unchanged: plan.unchanged.length,
+        locked: [...new Set(plan.locked.map((l) => l.name))], excepted: plan.excepted, overLimit: plan.overLimit,
+      },
+    },
+    requiresConfirmation: false,
+    summary: `${category ?? 'No category'}: ${percent}% (${n} item${n === 1 ? '' : 's'})`,
   };
 }
 

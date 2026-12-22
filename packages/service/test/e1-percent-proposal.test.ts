@@ -27,7 +27,7 @@ describe('types-percent proposals (synthetic)', () => {
   it('approved and applied, only those numbers change, and History has an entry for each item', async () => {
     await start();
     const id = (await ask()).body.id;
-    expect((await rig.post(`/api/proposals/${id}/approve`)).status).toBe(200);
+    expect((await rig.post(`/api/proposals/${id}/approve`, {})).status).toBe(200);
     expect((await rig.post('/api/batches', { proposalIds: [id] })).status).toBe(201);
     expect(onDisk()).toBe(xml.replace('<nominal>20</nominal>\r\n    <min>10</min>', '<nominal>25</nominal>\r\n    <min>13</min>').replace('<nominal>1</nominal>\r\n    <min>1</min>', '<nominal>2</nominal>\r\n    <min>2</min>'));
     const h = (await rig.get('/api/history')).body;
@@ -41,7 +41,7 @@ describe('types-percent proposals (synthetic)', () => {
     expect(g.preview.group).toMatchObject({ items: 1, before: 901, after: 902, excepted: ['Common'] });
     const own = (await rig.post('/api/proposals', { kind: 'types', file: TYPES, name: 'Common', nominal: 30 })).body;
     expect(own.conflictsWith).toEqual([]);
-    for (const p of [g, own]) expect((await rig.post(`/api/proposals/${p.id}/approve`)).status).toBe(200);
+    for (const p of [g, own]) expect((await rig.post(`/api/proposals/${p.id}/approve`, {})).status).toBe(200);
     expect((await rig.post('/api/batches', { proposalIds: [g.id, own.id] })).status).toBe(201);
     expect(onDisk()).toContain('<nominal>30</nominal>\r\n    <min>15</min>');
     expect(onDisk()).toContain('<nominal>2</nominal>\r\n    <min>2</min>');
@@ -51,18 +51,18 @@ describe('types-percent proposals (synthetic)', () => {
     const g = (await ask()).body;
     const own = (await rig.post('/api/proposals', { kind: 'types', file: TYPES, name: 'Rare', nominal: 3 })).body;
     expect(own.conflictsWith).toEqual([g.id]);
-    expect((await rig.post(`/api/proposals/${own.id}/reject`)).status).toBe(200);
+    expect((await rig.post(`/api/proposals/${own.id}/reject`, {})).status).toBe(200);
     expect((await ask({ percent: 200 })).body.conflictsWith).toEqual([g.id]);
-    expect((await rig.post(`/api/proposals/${g.id}/approve`)).status).toBe(409);
+    expect((await rig.post(`/api/proposals/${g.id}/approve`, {})).status).toBe(409);
   });
   it('goes stale when the file changes; it is never worked out again on top of itself', async () => {
     await start();
     const g = (await ask()).body;
     const loose = (await ask({ category: null, percent: 200 })).body;
     expect(loose.preview.fields[0]).toMatchObject({ item: 'Loose', after: 18 });
-    await rig.post(`/api/proposals/${loose.id}/approve`); await rig.post('/api/batches', { proposalIds: [loose.id] });
+    await rig.post(`/api/proposals/${loose.id}/approve`, {}); await rig.post('/api/batches', { proposalIds: [loose.id] });
     expect((await rig.get(`/api/proposals/${g.id}`)).body.status).toBe('stale');
-    expect((await rig.post(`/api/proposals/${g.id}/approve`)).status).toBe(409);
+    expect((await rig.post(`/api/proposals/${g.id}/approve`, {})).status).toBe(409);
   });
   it('refuses what it cannot do, in plain words', async () => {
     await start();
