@@ -155,7 +155,7 @@ describe('S-03 Proposals: an approval is for the version on the screen (Codex X-
     const p = api.list[0]!; p.revision = 'other'; p.preview.fields[0]!.after = 99; p.preview.minInfo!.nominalAfter = 99;
     fireEvent.change(adv().getByLabelText('Min'), { target: { value: '12' } });
     fireEvent.click(adv().getByRole('button', { name: 'Save change' }));
-    expect((await screen.findByRole('alert')).textContent).toMatch(/changed in another window.*your change was not made/);
+    expect((await screen.findByRole('alert')).textContent).toMatch(/was changed after you looked at it, so this change was not made/);
     await waitFor(() => expect((adv().getByLabelText('Nominal') as HTMLInputElement).value).toBe('99'));
     expect((adv().getByLabelText('Min') as HTMLInputElement).value).toBe('20');
     expect(api.calls.filter((c) => c.startsWith('change'))).toEqual([]);
@@ -163,6 +163,16 @@ describe('S-03 Proposals: an approval is for the version on the screen (Codex X-
     fireEvent.click(box('P-0001'));
     expect(within(row('P-0001')).queryByText('Changed, look again')).toBeNull();
     expect(within(row('P-0001')).getByText('Ready')).toBeTruthy();
+  });
+  it('a second click on "Save change" sends nothing more, so no false "was changed" appears (re-check T-2)', async () => {
+    const api = show(fakeProposalApi([typesProposal('P-0001', 'Ratio', [15, 30], [10, 20])])); await ready();
+    const adv = within(screen.getByRole('complementary', { name: 'Advisor' }));
+    fireEvent.change(adv.getByLabelText('Min'), { target: { value: '25' } });
+    fireEvent.click(adv.getByRole('button', { name: 'Save change' })); fireEvent.click(adv.getByRole('button', { name: 'Save change' }));
+    await screen.findByText(/You have set your own min, 25/);
+    await waitFor(() => expect(approveBtn().disabled).toBe(false));
+    expect(api.calls.filter((c) => /^(change|refused)/.test(c))).toEqual(['change P-0001 {"min":25}']);
+    expect(screen.queryByRole('alert')).toBeNull();
   });
   it('a change the owner makes here keeps the tick: it is on the screen', async () => {
     show(fakeProposalApi([typesProposal('P-0001', 'Ratio', [15, 30], [10, 20])])); await ready();

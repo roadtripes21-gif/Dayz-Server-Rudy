@@ -371,6 +371,17 @@ describe('POST /api/export/copied', () => {
     expect(s.files.find((f: any) => f.path === LIMITS)).toMatchObject({ change: 'delete', again: true });
     expect(limits(s)).toBe('ok');
   });
+  it('"No" about a folder made from "everything since the start" keeps its files on the list too, though Studio knows of no change in them (re-check T-1)', async () => {
+    rig = await makeRig(); await nominal(30); await make(); await copied('E-0001');
+    await make('?from=start'); // E-0002 holds the types file again; the owner copies it after changing it, or only in part
+    expect((await state()).files).toMatchObject([{ path: TYPES, change: 'replace', again: true }]);
+    await price(77);
+    expect((await make('', { notCopied: 'E-0002' })).status).toBe(201);
+    expect(inside(join(exportDir(), 'E-0003'))).toEqual([short(MARKET), short(TYPES)].sort());
+    expect(paths(await state())).toEqual([MARKET, TYPES]); // also while E-0003 waits
+    await make(); expect(paths(await state())).toEqual([MARKET, TYPES]);
+    expect(paths(await copied('E-0004'))).toEqual([]);
+  });
   it('several folders, copied or not, with restores in between: nothing drops off before a folder with the right bytes is copied', async () => {
     rig = await makeRig(); const b1 = await nominal(30); await make(); await copied('E-0001');
     await price(77); await make(); // E-0002: not copied

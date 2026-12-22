@@ -220,7 +220,7 @@ describe('the words', () => {
     expect(whatChanged(file('a', { batches: null, undone: null, items: null }))).toBe('Studio cannot tell which change this came from');
     const back = file('b', { batches: [], undone: ['B-0001'], items: 0 });
     expect([listTitle([file('a')], 'copied', false), listTitle([back], 'copied', false), listTitle([file('a'), back], 'first', false), listTitle([back], 'start', true), listTitle([], 'copied', true)])
-      .toEqual(['1 file changed since you last copied', '1 file changed since you last copied', '2 files to copy', '1 file: everything since the start', 'Nothing to copy']);
+      .toEqual(['1 file changed since you last copied', '1 file to copy', '2 files to copy', '1 file: everything since the start', 'Nothing to copy']);
     expect(whatChanged(file('a', { batches: [], undone: [], items: 0, again: true }))).toBe('no change now: listed because an earlier export folder held it');
   });
 });

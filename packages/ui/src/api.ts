@@ -84,7 +84,7 @@ export interface OfferCheck { file: string; ok: boolean; issues: OfferIssueRow[]
 
 /** X1: what to copy to the server by hand, as the service's GET /api/export gives it. */
 export interface ExportCheck { id: string; level: 'ok' | 'look' | 'fix'; items: { path: string; detail: string }[] }
-export interface ExportFile { path: string; name: string; change: 'replace' | 'new' | 'delete'; batches: string[] | null; undone: string[] | null; items: number | null; /** Nothing differs any more: listed only because an earlier folder held it. */ again?: true }
+export interface ExportFile { path: string; name: string; change: 'replace' | 'new' | 'delete'; batches: string[] | null; undone: string[] | null; items: number | null; /** No change Studio knows of: listed only because an earlier folder held it. */ again?: true }
 export interface ExportState {
   since: { kind: 'none' | 'start' | 'first' } | { kind: 'copied'; id: string; at: string; after: string | null };
   files: ExportFile[]; checks: ExportCheck[]; blocked: boolean; token: string;

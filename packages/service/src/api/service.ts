@@ -310,7 +310,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     if (!body || typeof body !== 'object') throw bad('The changes are needed.');
     const { kind: _k, file: _f, revision, ...changes } = body as Record<string, unknown>;
     if (typeof revision !== 'string' || !revision) throw bad('Look at the proposal first: the request must carry the revision it was shown with.');
-    if (revision !== (await viewOne(p.id, rd)).revision) throw conflict('proposal-changed', `${p.id} was changed in another window after you looked at it, so your change was not made. Look at it as it is now, then change it.`);
+    if (revision !== (await viewOne(p.id, rd)).revision) throw conflict('proposal-changed', `${p.id} was changed after you looked at it, so this change was not made. Look at it as it is now, then change it.`);
     const req = { ...(p.request as Record<string, unknown>), ...changes };
     if ('nominal' in changes && !('min' in changes)) delete req.min; // a new nominal gets a freshly computed min
     const built = await build(ws, req);

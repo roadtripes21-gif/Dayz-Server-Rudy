@@ -64,8 +64,11 @@ export function ProposalsScreen({ api }: { api: StudioApi }) {
     finally { working.current = false; setBusy(false); }
   }
   async function act(fn: () => Promise<unknown>) {
+    if (working.current) return; // a second click must not send the same change again
+    working.current = true; setBusy(true);
     try { setError(null); await fn(); } catch (e) { fail(e); }
     await load(); // also after a refusal: the list as it is now
+    working.current = false; setBusy(false);
   }
 
   return (

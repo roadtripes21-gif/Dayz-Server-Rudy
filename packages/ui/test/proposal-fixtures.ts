@@ -79,7 +79,7 @@ export function fakeProposalApi(initial: Proposal[] = openSet(), over: Partial<S
     rejectProposal: async (id) => { api.calls.push(`reject ${id}`); const p = byId(id); p.status = 'rejected'; list.forEach((o) => { o.conflictsWith = o.conflictsWith.filter((c) => c !== id); }); return structuredClone(p); },
     changeProposal: async (id, body, revision) => {
       const p = byId(id);
-      if (revision !== p.revision) { api.calls.push(`refused ${id}`); throw new Error(`${id} was changed in another window after you looked at it, so your change was not made.`); }
+      if (revision !== p.revision) { api.calls.push(`refused ${id}`); throw new Error(`${id} was changed after you looked at it, so this change was not made.`); }
       api.calls.push(`change ${id} ${JSON.stringify(body)}`);
       p.revision = `r${++revisions}`;
       const mi = p.preview.minInfo!;

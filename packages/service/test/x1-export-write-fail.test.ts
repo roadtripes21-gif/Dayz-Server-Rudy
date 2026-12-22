@@ -3,7 +3,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-const block = vi.hoisted(() => ({ on: false, spoil: false, rename: false, half: false, markedFirst: null as boolean | null }));
+const block = vi.hoisted(() => ({ on: false, spoil: false, rename: false, half: false as false | true | 'none', markedFirst: null as boolean | null }));
 vi.mock('node:fs/promises', async (original) => {
   const real = await original<typeof import('node:fs/promises')>();
   return { ...real,
@@ -20,8 +20,10 @@ vi.mock('node:fs/promises', async (original) => {
 vi.mock('../src/batch/git', async (original) => {
   const real = await original<typeof import('../src/batch/git')>();
   return { ...real,
+    gitText: (root: string, args: string[]) => (block.half === 'none' && args[0] === 'for-each-ref' && args[1] === '--format=%(objectname)' ? Promise.reject(new Error('no answer')) : real.gitText(root, args)),
     git: async (root: string, args: string[], opts: Parameters<typeof real.git>[2] = {}) => {
       if (!block.half || !opts.input?.startsWith('create ')) return real.git(root, args, opts);
+      if (block.half === 'none') throw new Error('nothing was written');
       await real.git(root, args, { ...opts, input: opts.input.split('\n')[0] + '\n' }); throw new Error('unable to rename the second file');
     } };
 });
@@ -79,5 +81,15 @@ describe('POST /api/export when a file cannot be written', () => {
     expect([r.status, r.body.latest?.state]).toEqual([201, 'complete']);
     expect((await rig.post('/api/export/copied', { id: 'E-0001' })).body).toMatchObject({ files: [], latest: null, since: { id: 'E-0001' } });
     expect(rig.repo.git('for-each-ref', '--format=%(refname)', 'refs/tags/studio-export', 'refs/studio-export').trim().split('\n')).toHaveLength(2);
+  });
+  it('when no copy of a mark could be written, or Studio cannot see whether one was, it is never called copied', async () => {
+    rig = await makeRig();
+    const p = (await rig.post('/api/proposals', { kind: 'types', file: TYPES, name: 'Ratio', nominal: 30 })).body;
+    await rig.post(`/api/proposals/${p.id}/approve`, {}); await rig.post('/api/batches', { proposalIds: [p.id] });
+    expect((await rig.post('/api/export', { token: (await rig.get('/api/export')).body.token })).status).toBe(201);
+    block.half = 'none';
+    expect((await rig.post('/api/export/copied', { id: 'E-0001' })).body.error).toMatchObject({ code: 'export-failed', message: expect.stringContaining('could not write down that E-0001 was copied') });
+    block.half = false;
+    expect((await rig.get('/api/export')).body).toMatchObject({ latest: { id: 'E-0001' }, files: [{ path: TYPES }] });
   });
 });
