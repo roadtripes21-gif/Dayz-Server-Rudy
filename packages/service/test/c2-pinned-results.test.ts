@@ -13,6 +13,7 @@ import {
   startService, readLedger, computeStatuses, effectiveValue, verifySnapshotRestores, previewRollback,
   type RunningService, type Ledger, type BatchRecord, type LedgerEntry,
 } from '../src/index';
+import { ownerFetch } from './seen';
 
 const FIXED = new Date('2026-12-17T10:00:00.000Z');
 const cleanups: (() => Promise<void> | void)[] = [];
@@ -26,7 +27,7 @@ async function rig(files: Record<string, string>): Promise<Rig> {
   cleanups.push(async () => { await svc.close(); repo.cleanup(); rmSync(dbDir, { recursive: true, force: true }); });
   const base = `http://127.0.0.1:${svc.port}`;
   const call = async (method: string, p: string, body?: unknown) => {
-    const r = await fetch(base + p, { method, headers: body === undefined ? {} : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+    const r = await ownerFetch(base + p, { method, headers: body === undefined ? {} : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
     const text = await r.text();
     return { status: r.status, body: text ? JSON.parse(text) : null };
   };

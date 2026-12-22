@@ -4,7 +4,7 @@ import { fakeApi, type FakeApi } from './fixtures';
 
 const T = 'server-copy/db/types.xml';
 const M = 'server-copy/mods/Demo/Market/Demo.json';
-const base = { requiresConfirmation: false, confirmed: false, batch: null, conflictsWith: [] as string[], createdAt: '2026-12-09T14:00:00', updatedAt: '2026-12-09T14:00:00' };
+const base = { revision: 'r1', requiresConfirmation: false, confirmed: false, batch: null, conflictsWith: [] as string[], createdAt: '2026-12-09T14:00:00', updatedAt: '2026-12-09T14:00:00' };
 
 export const typesProposal = (id: string, name: string, nominal: [number, number], min: [number, number], o: Partial<Proposal> = {}): Proposal => ({
   ...base, id, kind: 'types', status: 'pending', summary: `${name}: nominal ${nominal[0]} -> ${nominal[1]}, min ${min[0]} -> ${min[1]}`,
@@ -61,27 +61,34 @@ export interface ProposalApi extends FakeApi { list: Proposal[] }
 export function fakeProposalApi(initial: Proposal[] = openSet(), over: Partial<StudioApi> = {}): ProposalApi {
   const list = initial.map((p) => structuredClone(p));
   const byId = (id: string) => list.find((p) => p.id === id)!;
-  let n = list.length;
+  let n = list.length; let revisions = 1;
+  /** As in the service: the revision says what the content is, so the same content gets the same revision again. */
+  const byContent = new Map(list.map((p) => [p.id + JSON.stringify(p.preview), p.revision]));
   const api: ProposalApi = {
     ...fakeApi(),
     list,
     listProposals: async () => { api.calls.push('list'); return structuredClone(list); },
     getOpenProposalCount: async () => list.filter((p) => p.status === 'pending' || p.status === 'approved').length,
-    approveProposal: async (id, confirm) => {
-      api.calls.push(`approve ${id}${confirm ? ' confirm' : ''}`);
+    approveProposal: async (id, confirm, revision) => {
       const p = byId(id);
+      if (revision !== p.revision) { api.calls.push(`refused ${id}`); throw new Error(`${id} was changed after you looked at it, so it was not approved.`); }
+      api.calls.push(`approve ${id}${confirm ? ' confirm' : ''}`);
       if (p.conflictsWith.length) throw new Error(`${id} changes the same value as ${p.conflictsWith.join(', ')}. Reject one of them before approving.`);
       if (p.requiresConfirmation && !confirm) throw new Error(`${id} needs your confirmation.`);
       p.status = 'approved'; p.confirmed = !!confirm;
       return structuredClone(p);
     },
     rejectProposal: async (id) => { api.calls.push(`reject ${id}`); const p = byId(id); p.status = 'rejected'; list.forEach((o) => { o.conflictsWith = o.conflictsWith.filter((c) => c !== id); }); return structuredClone(p); },
-    changeProposal: async (id, body) => {
-      api.calls.push(`change ${id} ${JSON.stringify(body)}`);
+    changeProposal: async (id, body, revision) => {
       const p = byId(id);
+      if (revision !== p.revision) { api.calls.push(`refused ${id}`); throw new Error(`${id} was changed after you looked at it, so this change was not made.`); }
+      api.calls.push(`change ${id} ${JSON.stringify(body)}`);
       const mi = p.preview.minInfo!;
       if ('nominal' in body) { mi.nominalAfter = body.nominal as number; if (!('min' in body)) { mi.minProposed = mi.minComputed ?? mi.minProposed; mi.overridden = false; } }
       if ('min' in body) { mi.minProposed = body.min as number; mi.overridden = mi.minComputed !== null && mi.minComputed !== body.min; }
+      const content = p.id + JSON.stringify(p.preview);
+      if (!byContent.has(content)) byContent.set(content, `r${++revisions}`);
+      p.revision = byContent.get(content)!;
       return structuredClone(p);
     },
     createProposal: async (req) => { api.calls.push(`create ${JSON.stringify(req)}`); const p = priceProposal(`P-${String(++n).padStart(4, '0')}`, 'remade', 1, 2); list.push(p); return structuredClone(p); },

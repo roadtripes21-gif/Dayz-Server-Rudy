@@ -30,6 +30,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 
 import { applyBatch, readLedger, verifySnapshotRestores, previewRollback, rollbackTo, startService, type RunningService } from '../src/index';
 import { makeRepo, typesChange, TYPES_PATH, type TestRepo } from './helpers';
+import { ownerFetch } from './seen';
 
 const repos: TestRepo[] = []; const cleanups: (() => Promise<void> | void)[] = [];
 afterEach(async () => { while (repos.length) repos.pop()!.cleanup(); while (cleanups.length) await cleanups.pop()!(); });
@@ -130,7 +131,7 @@ describe('the service: Git processes and file reads per request', () => {
     cleanups.push(async () => { await svc.close(); rmSync(dir, { recursive: true, force: true }); });
     const base = `http://127.0.0.1:${svc.port}`;
     const call = async (method: string, p: string, body?: unknown) => {
-      const r = await fetch(base + p, { method, headers: body === undefined ? {} : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+      const r = await ownerFetch(base + p, { method, headers: body === undefined ? {} : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
       const text = await r.text();
       return { status: r.status, body: text ? JSON.parse(text) : null };
     };
@@ -147,8 +148,9 @@ describe('the service: Git processes and file reads per request', () => {
     const { call } = await service({ [T]: typesFile(80) });
     const ids: string[] = [];
     for (let i = 0; i < 60; i++) ids.push((await call('POST', '/api/proposals', { kind: 'types', file: T, name: `Item${String(i).padStart(3, '0')}`, nominal: 60 })).body.id);
+    const { revision } = (await call('GET', `/api/proposals/${ids[0]}`)).body;
     let from = seen.reads.length;
-    expect((await call('POST', `/api/proposals/${ids[0]}/approve`, {})).status).toBe(200);
+    expect((await call('POST', `/api/proposals/${ids[0]}/approve`, { revision })).status).toBe(200);
     expect(readsOfTypes(from)).toBe(1);
     from = seen.reads.length; expect((await call('GET', '/api/proposals')).body.proposals.length).toBe(60);
     expect(readsOfTypes(from)).toBe(1);

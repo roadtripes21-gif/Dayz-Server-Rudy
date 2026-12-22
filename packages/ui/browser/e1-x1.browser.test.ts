@@ -28,6 +28,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')) || !have)('Block 5: percen
   const url = (hash: string) => `http://127.0.0.1:${svc.port}/#/${hash}`;
   const fits = () => page.evaluate(() => ({ w: document.documentElement.scrollWidth, h: document.documentElement.scrollHeight }));
   const shot = (name: string) => page.screenshot({ path: join(shots, name) });
+  const call = async (method: string, path: string, body: unknown): Promise<any> => (await fetch(`http://127.0.0.1:${svc.port}${path}`, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
   beforeAll(async () => {
     mkdirSync(shots, { recursive: true });
     browser = await chromium.launch();
@@ -63,6 +64,23 @@ describe.skipIf(!existsSync(join(dist, 'index.html')) || !have)('Block 5: percen
     expect(moved.filter(([, l]) => l.includes('<nominal>')).length).toBe(285 + 33);
     // on every changed line only the number differs
     expect(moved.filter(([a, b]) => !/<(nominal|min)>/.test(b) || a.replace(/\d+/, '#') !== b.replace(/\d+/, '#')).length).toBe(0);
+  });
+
+  it('a proposal changed in another window is not approved: it is shown as it is now, unticked, and nothing is written (Codex X-5)', async () => {
+    const was = Buffer.from(repo.read(TYPES));
+    const p = await call('POST', '/api/proposals', { kind: 'types-percent', file: TYPES, category: 'tools', percent: 110 });
+    await page.goto(url('economy')); await page.goto(url('proposals')); await page.getByText('tools: 110%').first().waitFor();
+    await call('PATCH', `/api/proposals/${p.id}`, { percent: 300, revision: p.revision });
+    await page.getByRole('button', { name: /^Approve 1/ }).click();
+    await page.getByRole('alert').waitFor();
+    expect(await page.getByRole('alert').textContent()).toContain(`${p.id} was changed after you looked at it, so it was not approved.`);
+    await page.getByText('tools: 300%').first().waitFor();
+    expect(await page.getByRole('checkbox', { name: /^Select tools/ }).isChecked()).toBe(false);
+    expect(await fits()).toEqual({ w: 2560, h: 1440 });
+    await shot('x5-1-changed.png');
+    expect(Buffer.from(repo.read(TYPES)).equals(was)).toBe(true);
+    problems.splice(0); // Chromium itself logs the refused request (409) as an error
+    await call('POST', `/api/proposals/${p.id}/reject`, {});
   });
 
   it('Export lists the changed and the deleted file with the checks', async () => {
@@ -103,6 +121,25 @@ describe.skipIf(!existsSync(join(dist, 'index.html')) || !have)('Block 5: percen
     expect(await page.getByTestId('copied-banner').evaluate((e: HTMLElement) => e.clientHeight)).toBeLessThan(120);
     expect(await fits()).toEqual({ w: 2560, h: 1440 });
     await shot('x1-3-copied.png');
+  });
+
+  it('a folder made but not marked as copied, then a restore: both files stay on the list, and Studio asks about that folder before it makes another (Codex X-1, X-7)', async () => {
+    await page.getByRole('button', { name: 'List everything since the start' }).click();
+    await page.getByRole('button', { name: 'Make the export folder' }).click(); await page.getByTestId('made').waitFor({ timeout: 60000 });
+    const target = 'studio/B-0001-before'; const { token } = await call('POST', '/api/rollbacks/preview', { target }); await call('POST', '/api/rollbacks', { target, token });
+    expect(Buffer.from(repo.read(TYPES)).equals(Buffer.from(bytes(TYPES)))).toBe(true);
+    await page.getByRole('button', { name: 'Check again' }).click(); await page.getByTestId('not-current').waitFor({ timeout: 60000 });
+    await page.getByRole('button', { name: 'Make a new folder' }).click();
+    const q = page.getByRole('group', { name: 'Did you copy E-0002 to your server?' }); await q.waitFor();
+    expect(await fits()).toEqual({ w: 2560, h: 1440 });
+    await shot('x1-5-question.png');
+    await q.getByRole('button', { name: 'No, or only part of it' }).click(); await page.getByText('Made and checked: 2 files').waitFor({ timeout: 60000 });
+    const dir = join(repo.root, 'studio/export/E-0003');
+    expect(Buffer.from(readFileSync(join(dir, 'mpmissions/empty.deerisle/db/types.xml'))).equals(Buffer.from(bytes(TYPES)))).toBe(true);
+    expect(readFileSync(join(dir, MILL.replace('server-copy/', '')), 'utf8')).toBe(zone);
+    await page.getByRole('checkbox').check(); await page.getByRole('button', { name: "I've copied them" }).click(); await page.getByTestId('copied-banner').waitFor({ timeout: 60000 });
+    await page.getByText('List everything since the start').click(); await page.getByRole('button', { name: 'List only what changed since you last copied' }).click();
+    await page.getByText('Nothing to copy').waitFor({ timeout: 60000 });
   });
 
   it('a file changed outside Studio is a "Fix" and stops the export until it is put back', async () => {

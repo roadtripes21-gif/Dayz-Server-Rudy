@@ -17,14 +17,28 @@ export function ProposalsScreen({ api }: { api: StudioApi }) {
   const fail = (e: unknown) => { if (fixIdOf(e)) { setError(null); setHint({ uid: fixIdOf(e)!, plain: plainOf(e) }); setFailures((n) => n + 1); } else setError(e instanceof Error ? e.message : 'Something went wrong.'); };
   const [filter, setFilter] = useState<Filter>('All');
   const [choice, setChoice] = useState<Record<string, boolean>>({});
-  const [confirmed, setConfirmed] = useState<Record<string, boolean>>({});
+  const [confirmed, setConfirmed] = useState<Record<string, string>>({}); // the revision the tick was given for: a changed proposal needs a new one
+  const [changed, setChanged] = useState<Record<string, boolean>>({}); // changed in another window while it was on this screen: unticked until the owner has looked
   const [focusId, setFocusId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<{ result: BatchResult; count: number } | null>(null);
   const working = useRef(false);
+  /** Numbers typed on the right and not saved yet, by proposal: kept while the owner looks at another row, and never approved over (W-1). */
+  const [typed, setTyped] = useState<Record<string, Typed>>({});
+  // the revision is made from the content, so an old one can come back: what was typed must go once it is saved, or once the proposal changed (Y-1)
+  const forget = (ids: string[]) => setTyped((c) => Object.fromEntries(Object.entries(c).filter(([id]) => !ids.includes(id))));
+  const typedIn = (p: Proposal) => typed[p.id] ?? savedNumbers(p);
 
+  /** The revision of each proposal as the owner has seen it here: on the list, or as the owner's own change made it. */
+  const shown = useRef(new Map<string, string>());
   const load = useCallback(async () => {
-    try { setAll(await api.listProposals()); } catch (e) { fail(e); }
+    try {
+      const next = await api.listProposals();
+      const other = next.filter((p) => shown.current.has(p.id) && shown.current.get(p.id) !== p.revision).map((p) => [p.id, false] as const);
+      shown.current = new Map(next.map((p) => [p.id, p.revision]));
+      if (other.length) { forget(other.map(([id]) => id)); setChoice((c) => ({ ...c, ...Object.fromEntries(other) })); setChanged((c) => ({ ...c, ...Object.fromEntries(other.map(([id]) => [id, true])) })); }
+      setAll(next);
+    } catch (e) { fail(e); }
   }, [api]);
   useEffect(() => { void load(); }, [load]);
 
@@ -37,15 +51,17 @@ export function ProposalsScreen({ api }: { api: StudioApi }) {
     return choice[p.id] ?? !st.needsConfirm;
   };
   const selected = open.filter(isSelected);
-  const unconfirmed = selected.filter((p) => rowState(p).needsConfirm && !confirmed[p.id]);
+  const isConfirmed = (p: Proposal) => confirmed[p.id] === p.revision;
+  const unconfirmed = selected.filter((p) => rowState(p).needsConfirm && !isConfirmed(p));
+  const unsaved = selected.filter((p) => { const t = typedIn(p); const s = savedNumbers(p); return p.status === 'pending' && (t.nom !== s.nom || t.min !== s.min); });
   const openCount = all ? all.filter((p) => p.status === 'pending' || p.status === 'approved').length : undefined;
 
   async function approve() {
-    if (working.current || !selected.length || unconfirmed.length) return;
+    if (working.current || !selected.length || unconfirmed.length || unsaved.length) return;
     working.current = true; setBusy(true); setError(null); setDone(null);
     try {
       for (const p of selected) {
-        if (p.status === 'pending') await api.approveProposal(p.id, p.requiresConfirmation && !!confirmed[p.id]);
+        if (p.status === 'pending') await api.approveProposal(p.id, p.requiresConfirmation && isConfirmed(p), p.revision);
       }
       const result = await api.applyBatch(selected.map((p) => p.id));
       setDone({ result, count: selected.length });
@@ -54,7 +70,11 @@ export function ProposalsScreen({ api }: { api: StudioApi }) {
     finally { working.current = false; setBusy(false); }
   }
   async function act(fn: () => Promise<unknown>) {
-    try { setError(null); await fn(); await load(); } catch (e) { fail(e); }
+    if (working.current) return; // a second click must not send the same change again
+    working.current = true; setBusy(true);
+    try { setError(null); await fn(); } catch (e) { fail(e); }
+    await load(); // also after a refusal: the list as it is now
+    working.current = false; setBusy(false);
   }
 
   return (
@@ -80,12 +100,12 @@ export function ProposalsScreen({ api }: { api: StudioApi }) {
                     return (
                       <tr key={p.id} data-testid={`proposal-${p.id}`} className={focus?.id === p.id ? 'pick' : ''}>
                         <td><input type="checkbox" className="chk" aria-label={`Select ${item} (${p.id})`} checked={isSelected(p)} disabled={!st.selectable || busy}
-                          onChange={() => setChoice((c) => ({ ...c, [p.id]: !isSelected(p) }))} /></td>
+                          onChange={() => { setChoice((c) => ({ ...c, [p.id]: !isSelected(p) })); setChanged((c) => ({ ...c, [p.id]: false })); }} /></td>
                         <td><button type="button" className="fl mono" data-testid={`focus-${p.id}`} onClick={() => setFocusId(p.id)}>{item}</button></td>
                         <td><Pill tone="mute">{kindLabel(p.kind)}</Pill></td>
                         <td>{changeText(p)}</td>
                         <td>{basisLabel(p)}</td>
-                        <td><Pill tone={st.tone}>{st.label}</Pill></td>
+                        <td>{changed[p.id] && st.selectable ? <Pill tone="warn">Changed, look again</Pill> : <Pill tone={st.tone}>{st.label}</Pill>}</td>
                       </tr>
                     );
                   })}
@@ -108,18 +128,20 @@ export function ProposalsScreen({ api }: { api: StudioApi }) {
             <div className="selected-line" data-testid="selected-line">
               <b>{selected.length}</b> selected. A backup is taken before anything is written.
               {unconfirmed.length ? <span className="badtext"> {unconfirmed.length} {unconfirmed.length === 1 ? 'needs' : 'need'} your confirmation first (tick it on the right).</span> : null}
+              {unsaved.length ? <span className="badtext"> {titleOf(unsaved[0]!)} ({unsaved[0]!.id}) has a number you typed but did not save. Press "Save change" on the right, or put the old number back. <button type="button" className="btn" onClick={() => { setFilter('All'); setFocusId(unsaved[0]!.id); }}>Show it</button></span> : null}
             </div>
-            <button type="button" className="btn pri" disabled={!selected.length || !!unconfirmed.length || busy} onClick={() => void approve()}>Approve {selected.length} selected</button>
+            <button type="button" className="btn pri" disabled={!selected.length || !!unconfirmed.length || !!unsaved.length || busy} onClick={() => void approve()}>Approve {selected.length} selected</button>
           </div>
         </section>
         <aside className="adv wide" aria-label="Advisor">
           <div className="adv-title">Advisor</div>
           {focus ? (
-            <Advisor key={`${focus.id}:${focus.preview.minInfo?.minProposed}:${focus.preview.minInfo?.nominalAfter}:${focus.status}`} p={focus}
-              confirmed={!!confirmed[focus.id]} onConfirm={(v) => setConfirmed((c) => ({ ...c, [focus.id]: v }))}
+            // nothing in here can be pressed while something runs: a click must never be dropped without a sign (re-check V-1)
+            <fieldset className="plain" disabled={busy}><Advisor key={`${focus.id}:${focus.revision}:${focus.status}`} p={focus} typed={typedIn(focus)} onType={(t) => setTyped((c) => ({ ...c, [focus.id]: t }))}
+              confirmed={isConfirmed(focus)} onConfirm={(v) => setConfirmed((c) => ({ ...c, [focus.id]: v ? focus.revision : '' }))}
               onReject={() => void act(() => api.rejectProposal(focus.id))}
               onRemake={() => void act(async () => { await api.createProposal(focus.request); await api.rejectProposal(focus.id); })}
-              onChange={(changes) => act(() => api.changeProposal(focus.id, changes))} />
+              onChange={(changes) => act(async () => { const p = await api.changeProposal(focus.id, changes, focus.revision); shown.current.set(p.id, p.revision); forget([p.id]); setAll((l) => l && l.map((x) => (x.id === p.id ? p : x))); })} /></fieldset>
           ) : <div className="sub">Select a proposal to see why it was made and exactly what it changes.</div>}
         </aside>
       </div>
@@ -127,13 +149,14 @@ export function ProposalsScreen({ api }: { api: StudioApi }) {
   );
 }
 
-function Advisor({ p, confirmed, onConfirm, onReject, onRemake, onChange }: {
-  p: Proposal; confirmed: boolean; onConfirm: (v: boolean) => void; onReject: () => void; onRemake: () => void; onChange: (c: Record<string, unknown>) => Promise<void>;
+interface Typed { nom: string; min: string }
+const savedNumbers = (p: Proposal): Typed => ({ nom: String(p.preview.minInfo?.nominalAfter ?? ''), min: String(p.preview.minInfo?.minProposed ?? '') });
+
+function Advisor({ p, typed: { nom, min }, onType, confirmed, onConfirm, onReject, onRemake, onChange }: {
+  p: Proposal; typed: Typed; onType: (t: Typed) => void; confirmed: boolean; onConfirm: (v: boolean) => void; onReject: () => void; onRemake: () => void; onChange: (c: Record<string, unknown>) => Promise<void>;
 }) {
   const st = rowState(p);
   const mi = p.preview.minInfo;
-  const [nom, setNom] = useState(String(mi?.nominalAfter ?? ''));
-  const [min, setMin] = useState(String(mi?.minProposed ?? ''));
   const [formError, setFormError] = useState<string | null>(null);
   const item = titleOf(p);
   const group = p.preview.group;
@@ -191,8 +214,8 @@ function Advisor({ p, confirmed, onConfirm, onReject, onRemake, onChange }: {
           {p.status === 'pending' ? (
             <>
               <div className="fields">
-                <label>Nominal<input inputMode="numeric" value={nom} onChange={(e) => setNom(e.target.value)} /></label>
-                <label>Min<input inputMode="numeric" value={min} onChange={(e) => setMin(e.target.value)} /></label>
+                <label>Nominal<input inputMode="numeric" value={nom} onChange={(e) => onType({ nom: e.target.value, min })} /></label>
+                <label>Min<input inputMode="numeric" value={min} onChange={(e) => onType({ nom, min: e.target.value })} /></label>
               </div>
               <div className="sub">Nominal was {mi.nominalBefore}. Min was {mi.minBefore}.</div>
             </>
@@ -204,7 +227,7 @@ function Advisor({ p, confirmed, onConfirm, onReject, onRemake, onChange }: {
           {p.status === 'pending' ? (
             <div className="actions-row">
               <button type="button" className="btn" onClick={() => void save()}>Save change</button>
-              {mi.overridden && mi.minComputed !== null ? <button type="button" className="btn" onClick={() => void onChange({ nominal: mi.nominalAfter })}>Use the computed min</button> : null}
+              {mi.overridden && mi.minComputed !== null ? <button type="button" className="btn" onClick={() => (WHOLE.test(nom) ? void onChange({ nominal: Number(nom) }) : setFormError('Use a whole number from 0 up in both boxes.'))}>Use the computed min</button> : null}
             </div>
           ) : null}
         </div>

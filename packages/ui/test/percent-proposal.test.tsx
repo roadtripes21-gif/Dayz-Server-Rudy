@@ -15,7 +15,7 @@ const p = (): Proposal => ({
   id: 'P-0003', kind: 'types-percent', status: 'pending', summary: 'demo: 125% (2 items)', request: { kind: 'types-percent', file: path, category: 'demo', percent: 125 },
   preview: { fields: [f('Demo_A', 'nominal', 20, 25), f('Demo_A', 'min', 10, 13), f('Demo_B', 'nominal', 1000, 1250)], bytes: [], notes: [], warnings: [],
     group: { category: 'demo', percent: 125, items: 2, before: 1020, after: 1275, zeros: 3, unchanged: 1, locked: ['Demo_L'], excepted: ['a', 'b', 'c', 'd', 'e', 'f'], overLimit: [{ name: 'Demo_H', wouldBe: 1125 }] } },
-  requiresConfirmation: false, confirmed: false, batch: null, conflictsWith: [], createdAt: '', updatedAt: '',
+  revision: 'r1', requiresConfirmation: false, confirmed: false, batch: null, conflictsWith: [], createdAt: '', updatedAt: '',
 });
 
 describe('a category percentage on Proposals', () => {

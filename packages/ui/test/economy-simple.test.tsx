@@ -22,7 +22,7 @@ const min = (n: string) => row(n).getByLabelText(`New min for ${n}`) as HTMLInpu
 const line = (l: string) => screen.getByTestId(`category-${l}`).textContent!;
 const sendBtn = () => screen.getByRole('button', { name: /^Send .*to Proposals$/ }) as HTMLButtonElement;
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
-const proposal = (o: Partial<Proposal>): Proposal => ({ id: 'P-0007', kind: 'types', status: 'pending', summary: '', request: { file: FILE }, preview: { fields: [], bytes: [], notes: [], warnings: [] }, requiresConfirmation: false, confirmed: false, batch: null, conflictsWith: [], createdAt: '', updatedAt: '', ...o });
+const proposal = (o: Partial<Proposal>): Proposal => ({ id: 'P-0007', kind: 'types', status: 'pending', summary: '', request: { file: FILE }, preview: { fields: [], bytes: [], notes: [], warnings: [] }, revision: 'r1', requiresConfirmation: false, confirmed: false, batch: null, conflictsWith: [], createdAt: '', updatedAt: '', ...o });
 
 describe('Economy Simple: categories', () => {
   it('opens first, with one row for every category in the file, the undefined ones by name, and nothing to send', async () => {
@@ -33,6 +33,14 @@ describe('Economy Simple: categories', () => {
     expect(line('weapons')).toContain('unchanged');
     expect(sendBtn().disabled).toBe(true);
     expect((screen.getByRole('button', { name: /^Intermediate/ }) as HTMLButtonElement).disabled).toBe(true);
+  });
+  it('after switching to another types file the same percentage is worked out on THAT file\'s numbers (Codex X-3)', async () => {
+    const other = typesData(); other.path = 'server-copy/mods/X/types.xml'; other.entries = [{ ...other.entries[0]!, nominal: 40 }];
+    await show(fakeEcoApi({ listTypesFiles: async () => [{ path: FILE }, { path: other.path }] as any, getTypes: async (f: string) => (f === FILE ? typesData() : other) }));
+    type(pct('weapons'), '125'); type(pct('weapons'), '100');
+    type(screen.getByLabelText('Types file'), other.path); await settle();
+    type(pct('weapons'), '125');
+    expect(nom('Demo_Rifle').value).toBe('50');
   });
   it('a percentage moves only its own category; the slider and the box are one number', async () => {
     await show();

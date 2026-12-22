@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchOptions, startStudio, STUDIO_PORT, STUDIO_HOST } from '../src/launch';
-import { makeRepo, type TestRepo } from './helpers';
+import { folderWithoutGit, makeRepo, type TestRepo } from './helpers';
 import { TYPES, typesXml } from './api-helpers';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
@@ -57,7 +57,7 @@ describe('startStudio', () => {
   });
   it('says plainly when the project folder is not a Git working copy', async () => {
     const r = rig();
-    const plain = mkdtempSync(join(tmpdir(), 'studio-nogit-'));
+    const plain = folderWithoutGit();
     cleanups.push(() => rmSync(plain, { recursive: true, force: true }));
     await expect(startStudio({ ...launchOptions(plain), staticDir: r.ui, dbPath: r.db, port: 0 }))
       .rejects.toThrow(/not a Git working copy/i);

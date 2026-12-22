@@ -26,6 +26,8 @@ export function checkText(c: ExportCheck, toCopy: number): [string, string] {
 export const CHANGE: Record<ExportFile['change'], { label: string; tone: Tone }> = { replace: { label: 'Replace', tone: 'info' }, new: { label: 'New file', tone: 'ok' }, delete: { label: 'Delete', tone: 'bad' } };
 const ids = (list: string[]) => (list.length <= 3 ? list.join(', ') : `${list[0]} to ${list[list.length - 1]}, ${list.length} changes`);
 export function whatChanged(f: ExportFile): string {
+  if (f.again === 'same') return 'no change now: listed because an earlier export folder held it';
+  if (f.again === 'unsure') return 'no change Studio knows of: listed because you have not said that all of its export folder was copied';
   if (!f.batches || !f.undone) return 'Studio cannot tell which change this came from';
   if (f.batches.length) return f.change === 'new' ? `made in ${ids(f.batches)}` : f.change === 'delete' ? `deleted in ${ids(f.batches)}` : `${s(f.items ?? 0, 'item')} (${ids(f.batches)})`;
   if (f.undone.length) return `put back by a restore (${ids(f.undone)} undone)`;
@@ -33,6 +35,13 @@ export function whatChanged(f: ExportFile): string {
 }
 
 export const SINCE: Record<string, string> = { copied: 'since you last copied', start: 'since Studio was set up', first: "since Studio's first change", none: '' };
+
+/** The heading of the list. A file that a restore put back, or that is here only because an earlier folder held it, did not change since then. */
+export function listTitle(files: ExportFile[], since: string, all: boolean): string {
+  if (!files.length) return 'Nothing to copy';
+  if (all) return `${s(files.length, 'file')}: everything since the start`;
+  return files.some((f) => f.again || (f.undone?.length && !f.batches?.length)) ? `${s(files.length, 'file')} to copy` : `${s(files.length, 'file')} changed ${SINCE[since]}`;
+}
 
 /** "0 to fix, 3 to look at". */
 export function checkSummary(checks: ExportCheck[]): { text: string; tone: Tone } {

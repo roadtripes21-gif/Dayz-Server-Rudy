@@ -29,6 +29,16 @@ describe('D1: the first-start page', () => {
     await tick();
     expect(screen.queryByTestId('setup')).toBeNull();
   });
+  it('when Studio turns out to be set up already on the page\'s own first question, it opens Studio instead of staying here (Codex X-12)', async () => {
+    const setup = fakeSetup({ state: 'needs-folder', suggested: 'D:\\DayZ-Studio-Data' });
+    let asked = 0; let opened = false;
+    setup.getSetup = async () => (asked++ ? { state: 'ready', dataFolder: 'D:\\x' } : { state: 'needs-folder', suggested: 'D:\\x' });
+    setup.mainIsUp = async () => true;
+    render(<Root api={fakeApi()} setup={setup} onReady={() => { opened = true; }} />);
+    await screen.findByTestId('setup-ready');
+    expect(screen.queryByRole('button', { name: 'Make the folder' })).toBeNull();
+    await waitFor(() => expect(opened).toBe(true), { timeout: 3000 });
+  });
   it('suggests D:\\DayZ-Studio-Data; Make the folder, then I\'ve copied them lists what was found and opens Studio', async () => {
     const setup = fakeSetup({ state: 'needs-folder', suggested: 'D:\\DayZ-Studio-Data' });
     let opened = false;

@@ -109,4 +109,12 @@ describe('X-10: the fallback alert shows the plain text, never terminal commands
     expect(e.fixId).toBe('uid-1'); expect(e.plain).toBe(PLAIN); expect(e.code).toBe('restore-failed');
     vi.unstubAllGlobals();
   });
+  it('the real client names the version seen when it approves or changes a proposal, and the folder that was not copied (Codex X-5, X-7)', async () => {
+    const sent: unknown[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => { sent.push([init.method, url, JSON.parse(String(init.body))]); return new Response('{}', { status: 200 }); }));
+    await httpApi.approveProposal('P-0001', true, 'rev'); await httpApi.approveProposal('P-0001', false, 'rev'); await httpApi.changeProposal('P-0001', { min: 3 }, 'rev');
+    await httpApi.makeExport('tok', false); await httpApi.makeExport('tok', true, 'E-0002');
+    vi.unstubAllGlobals();
+    expect(sent.map((x) => (x as unknown[]).slice(-1)[0])).toEqual([{ revision: 'rev', confirm: true }, { revision: 'rev' }, { min: 3, revision: 'rev' }, { token: 'tok', all: false }, { token: 'tok', all: true, notCopied: 'E-0002' }]);
+  });
 });

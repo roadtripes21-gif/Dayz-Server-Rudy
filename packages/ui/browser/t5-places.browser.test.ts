@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { makeRepo, type TestRepo } from '../../service/test/helpers';
 import { startService, type RunningService } from '../../service/src/index';
+import { ownerFetch } from '../../service/test/seen';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const root = fileURLToPath(new URL('../../../', import.meta.url));
@@ -27,7 +28,7 @@ const NEW_MAP = 'server-copy/mpmissions/empty.deerisle/expansion/traders/traders
 describe.skipIf(!existsSync(join(dist, 'index.html')) || !have)('T5: add a zone and place a trader, in Chromium at 2560 x 1440', () => {
   let browser: any; let repo: TestRepo; let svc: RunningService; let page: any; const problems: string[] = [];
   const api = async (method: string, path: string, body?: unknown) => {
-    const r = await fetch(`http://127.0.0.1:${svc.port}${path}`, { method, headers: body === undefined ? {} : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+    const r = await ownerFetch(`http://127.0.0.1:${svc.port}${path}`, { method, headers: body === undefined ? {} : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
     return { status: r.status, body: (await r.json()) as any };
   };
   const places = () => page.getByRole('navigation', { name: 'Places' });

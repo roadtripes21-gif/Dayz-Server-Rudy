@@ -1,13 +1,12 @@
 // Step C1c (F-214 to F-221): the second fix round for step C1. Each test is one reproduction from
 // docs/reviews/2026-12-16-step-c1/codex-c1b-recheck.md (appendices F, G, H). Every test works in its own throw-away repo.
 import { describe, it, expect, afterEach } from 'vitest';
-import { existsSync, writeFileSync, mkdirSync, rmSync, mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, writeFileSync, mkdirSync, rmSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
-import { tmpdir } from 'node:os';
 import { applyBatch, rollbackTo, previewRollback, readLedger, computeStatuses, effectiveValue, undoneBatches } from '../src/index';
 import { finishCleanup, type CleanupScope } from '../src/batch/recovery';
 import { healIndex, pendingStaging } from '../src/batch/commit';
-import { makeRepo, gitPriv, typesChange, TYPES_PATH, type TestRepo } from './helpers';
+import { folderWithoutGit, makeRepo, gitPriv, typesChange, TYPES_PATH, type TestRepo } from './helpers';
 
 const repos: TestRepo[] = [];
 const fresh = () => { const r = makeRepo(); repos.push(r); return r; };
@@ -163,7 +162,7 @@ describe('F-219 (X-6) and F-216: History is "unavailable" when an existing repos
     expect(effectiveValue(readLedger(r.root), TYPES_PATH, 'AlphaItem', 'nominal')).toBe('40');
   });
   it('only with no Git repository at all, the old rollback lists are used', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'studio-nogit-'));
+    const dir = folderWithoutGit();
     try {
       const rec = { batch: 'B-0001', createdAt: 'x', summary: 's', files: [], entries: [], tags: { before: 'studio/B-0001-before', after: 'studio/B-0001-after' } };
       mkdirSync(join(dir, 'studio/ledger'), { recursive: true });

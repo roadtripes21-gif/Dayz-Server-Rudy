@@ -247,7 +247,7 @@ describe('S-04 Economy: edits become proposals, nothing is written', () => {
   });
   it('tells the owner when a new proposal conflicts with one already open', async () => {
     const api = fakeEcoApi({
-      createProposal: async (req) => ({ id: 'P-0009', kind: 'types', status: 'pending', summary: '', request: req, preview: { fields: [], bytes: [], notes: [], warnings: [] }, requiresConfirmation: false, confirmed: false, batch: null, conflictsWith: ['P-0007'], createdAt: '', updatedAt: '' }),
+      createProposal: async (req) => ({ id: 'P-0009', kind: 'types', status: 'pending', summary: '', request: req, preview: { fields: [], bytes: [], notes: [], warnings: [] }, revision: 'r1', requiresConfirmation: false, confirmed: false, batch: null, conflictsWith: ['P-0007'], createdAt: '', updatedAt: '' }),
     });
     show(api); await ready();
     type(minBox('Demo_Bread'), '25');

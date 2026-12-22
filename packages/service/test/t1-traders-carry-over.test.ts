@@ -12,6 +12,7 @@ import { execFileSync } from 'node:child_process';
 import { startService, type RunningService } from '../src/index';
 import { makeRepo, type TestRepo } from './helpers';
 import { rollBack } from './api-helpers';
+import { ownerFetch } from './seen';
 
 const BUNDLE = 'server-copy/mods/DayZ-Expansion-Bundle';
 const T = `${BUNDLE}/traders`;
@@ -33,7 +34,7 @@ const trader = (cats: string[], items: [string, number][], eol = '\n', bom = '')
     '    "Items": ' + (items.length ? `{${eol}${items.map(([k, m]) => `        "${k}": ${m}`).join(`,${eol}`)}${eol}    }` : '{}'), '}'].join(eol);
 
 async function call(port: number, method: string, path: string, body?: unknown) {
-  const r = await fetch(`http://127.0.0.1:${port}${path}`, { method, headers: body === undefined ? {} : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const r = await ownerFetch(`http://127.0.0.1:${port}${path}`, { method, headers: body === undefined ? {} : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
   const t = await r.text();
   return { status: r.status, body: t ? JSON.parse(t) : null };
 }
