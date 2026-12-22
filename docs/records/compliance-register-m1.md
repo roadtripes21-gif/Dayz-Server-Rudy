@@ -9,16 +9,17 @@
 
 The loop works: read, propose, approve, write, back up, restore, export. On a copy of the real files, only the values asked for changed, and the restore brought every file back exactly.
 
-**Recommendation: do not accept M1 yet.** Three things are in the way:
+**Recommendation: do not accept M1 yet.** Four things are in the way:
 
 1. **The Windows check.** Approving a Traders change failed on the owner's PC on 14 Dec (F-163, "Must fix"). It has been rebuilt and passes here and in Windows CI, but there is no record of it being repeated on that PC.
-2. **Out-of-date project records.** These break three rules: GR-019, GR-022, GR-060, GR-095 (GR-095 is the gate itself). It is paperwork, not a fault in Studio.
-3. **Unanswered screen differences.** DV-075 to DV-089 wait for the owner's yes or no.
+2. **Out-of-date project records.** These break GR-019, GR-022 and GR-060. It is paperwork, not a fault in Studio.
+3. **One gap in approving (GR-096).** With Studio open in two browser tabs, a proposal changed in one tab can be approved from the other, which still shows the old number.
+4. **Unanswered questions.** 21 small screen differences and the new file-writing calls of blocks 4 and 5 wait for the owner's yes or no.
 
 | Status | Rules |
 |---|---|
-| Compliant | 69 |
-| Non-compliant | 4 |
+| Compliant | 68 |
+| Non-compliant | 5 |
 | Partially verified | 19 |
 | Unverified | 0 |
 | Formally approved exception | 1 |
@@ -26,8 +27,8 @@ The loop works: read, propose, approve, write, back up, restore, export. On a co
 
 The owner needs to look only at the rules that are not "Compliant" or "Not applicable":
 
-- **Non-compliant:** GR-019, GR-022, GR-060, GR-095
-- **Partially verified:** GR-009, GR-010, GR-011, GR-012, GR-016, GR-017, GR-021, GR-030, GR-036, GR-051, GR-061, GR-063, GR-065, GR-071, GR-073, GR-077, GR-078, GR-096, GR-103
+- **Non-compliant:** GR-019, GR-022, GR-060, GR-095, GR-096 (GR-095 is the acceptance gate; it clears when the others do)
+- **Partially verified:** GR-009, GR-010, GR-011, GR-012, GR-016, GR-017, GR-021, GR-030, GR-036, GR-046, GR-051, GR-061, GR-063, GR-065, GR-071, GR-073, GR-077, GR-078, GR-103
 - **Formally approved exception:** GR-100
 
 ## 2. Exceptions the owner has already approved
@@ -47,8 +48,8 @@ F-222 was also accepted, then fixed in step C2, so it no longer applies.
 |---|---|---|
 | Authorised scope | Met | Each block has an authorisation record |
 | Approved requirements | Met, with one part later | Section 4. Economy Intermediate waits for subcategories |
-| Approved design | Owner to answer | DV-075 to DV-089 |
-| Golden Rules | **Not met** | GR-019, GR-022, GR-060 |
+| Approved design | Owner to answer | Section 5, item 2 |
+| Golden Rules | **Not met** | GR-019, GR-022, GR-060, GR-096 |
 | Technical checks | Met here | Section 7 |
 | Functional checks | Part met | Scripted run passes; not repeated on the owner's PC |
 | Visual checks | Part met | Checked by builder and reviewers; the owner's look is outstanding |
@@ -79,7 +80,8 @@ This is the up-to-date status. The "Implemented" column in `requirements-registe
 | R-023, R-024 trader rules and the six planned traders | Tools built. Studio does not enforce "black market only"; the owner has not entered the coordinates |
 | R-025 mod settings, R-026 mod updates | Not in M1 |
 | R-027, R-028 look | Built in v0.9; the owner's look is outstanding |
-| R-029 licences, R-030 tests first and no secrets, R-031 formats checked | Followed |
+| R-029 licences, R-031 formats checked | Followed |
+| R-030 tests, small commits, no secrets | Followed, with one difference: commits that prove a new test fails first (such as 2c55b6a) hold failing tests. Every pushed block ends with all tests passing |
 | R-032 remote copying | Not in M1 |
 | R-035, R-039 nominal and min rules, 0 to 999 | Built. The 999 limit is still an interim number (L-01) |
 | R-038 line endings protected | Built and tested |
@@ -90,10 +92,13 @@ This is the up-to-date status. The "Implemented" column in `requirements-registe
 ## 5. What the owner needs to decide
 
 1. **Update the project records** (GR-019, GR-022, GR-060): add the decisions of 21 and 22 Dec to the register, refresh the requirements, plan and current-state pages, and raise the test-count floor. *Recommended: yes, one records-only change after the merges.*
-2. **DV-075 to DV-089**, the small screen differences. *Recommended: approve all.*
-3. **The Windows click-through** in section 6. *Recommended: before accepting M1.*
-4. **Approve only the version you saw** (F-142, GR-096). With two Studio tabs open, a proposal changed in one can be approved from the other. *Recommended: a small fix in the next block; use one tab until then.*
-5. **Accept M1** when 1 to 3 are done.
+2. **The 21 small screen differences.** *Recommended: approve all.*
+   - DV-075 to DV-090 in the design register.
+   - Five from block 4: a trader going with its zone has no Undo of its own; a zone with its traders counts as one change plus one per trader; the Remove button sits under the trader's name; the first-start page checks and saves in one press; an older program folder that holds its own working copy keeps working.
+3. **The new file-writing calls** from block 4 (approved deletes, the data folder) and block 5 (the export folder), each listed with its reason. *Recommended: approve.*
+4. **Approve only the version you saw** (F-142, GR-096). With two Studio tabs open, a proposal changed in one can be approved from the other. *Recommended: a small fix in the next block, not an exception; use one tab until then.*
+5. **The Windows click-through** in section 6. *Recommended: before accepting M1.*
+6. **Accept M1** when 1 to 5 are done.
 
 ## 6. Still outstanding
 
@@ -103,7 +108,7 @@ This is the up-to-date status. The "Implemented" column in `requirements-registe
 - Approve a **Traders** change (this is F-163), then an Economy percentage; see both in History; restore.
 - Add and delete a zone and a trader.
 - Make an export folder and compare it with the working copy.
-- Open Mods and check that the three mods marked "Broken file" make sense.
+- Open Mods and check that the mods marked "Broken file" make sense.
 
 **On install day (V-001 to V-004), not assumed to work**
 
@@ -144,7 +149,7 @@ The full runs of types, tests and browser tests, with counts, are in the block r
 | Technical detail hidden? | Yes | Yes | Yes | Yes | Yes, until "Show" |
 | Gameplay effect clear? | Part | Part | Part | n/a | Yes |
 | AI where useful? | Not in M1 | Not in M1 | Not in M1 | n/a | n/a |
-| Follows the approved design? | DV-075 open | Yes | DV-076, DV-083 open | DV-077 to DV-082, DV-084 open | DV-085 to DV-089 open |
+| Follows the approved design? | DV-075 open | Block 4's differences open | DV-076, DV-083 open | DV-077 to DV-082, DV-084, DV-090 open | DV-085 to DV-089 open |
 | Earlier features kept? | Yes | Yes | Yes | New | New |
 | Easier than by hand? | Yes | Yes | Yes | Yes | Yes |
 
@@ -158,12 +163,12 @@ These are the builder's answers. The owner's use of the screens decides them (GR
 | GR-002 | Charter wins over other instructions | **Compliant** | `CLAUDE.md` and `current-state.md` both say so; `scripts/checks/records.mjs` passes | - | - | - |
 | GR-003 | Approval is explicit | **Compliant** | PRs 5, 6, 8 and 9 merged on a typed yes; PR 10 and this block are waiting for theirs | - | - | - |
 | GR-004 | Approved decisions change only with approval | **Compliant** | D-017 to D-026, v0.8 to v0.9 (D-030) and D-035 are recorded as approved changes. The working copy move is under GR-019 | - | - | - |
-| GR-005 | Builders do not decide the product | **Compliant** | Screen differences are listed as PROPOSED rows (DV-075 to DV-089), none marked approved by a builder | - | - | - |
-| GR-006 | Work stays in scope | **Compliant** | Each block report lists its deviations; this block changed only the Mods view, its route, link, styles and records | - | - | - |
+| GR-005 | Builders do not decide the product | **Compliant** | Screen differences are listed as PROPOSED (DV-075 to DV-090, and five in the block 4 report), none marked approved by a builder | - | - | - |
+| GR-006 | Work stays in scope | **Compliant** | Each block report lists its deviations; this block changed the Mods view (route, link, styles), one shared file check that Export also uses, one Export browser test that failed at times, and records | - | - | - |
 | GR-007 | No step starts without authorisation | **Compliant** | Block 6 started under the owner's message of 22 Dec 2026, 01:54 (condition met 03:28) | - | - | - |
 | GR-008 | Only the owner accepts M1 | **Compliant** | Nothing here or in the plan marks M1 accepted | - | - | - |
-| GR-009 | Screens follow the approved designs | **Partially verified** | Browser suite compares behaviour, sizes and texts at 2560 x 1440; the known differences are listed as DV rows | 15 differences (DV-075 to DV-089) and the older DV-060 wording have no owner answer yet | Owner answers them | - |
-| GR-010 | No design changes without approval | **Partially verified** | Same as GR-009. The Mods screen was built without a picture first, on the owner's permission of 22 Dec 2026, 02:28 | The differences are disclosed, not yet approved | Owner answers DV-075 to DV-089 | - |
+| GR-009 | Screens follow the approved designs | **Partially verified** | Browser suite compares behaviour, sizes and texts at 2560 x 1440; the known differences are listed as DV rows | 21 differences have no owner answer yet: DV-075 to DV-090, and five from block 4 that were never given DV numbers (section 5, item 2) | Owner answers them | - |
+| GR-010 | No design changes without approval | **Partially verified** | Same as GR-009. The Mods screen was built without a picture first, on the owner's permission of 22 Dec 2026, 02:28 | The differences are disclosed, not yet approved | Owner answers section 5, item 2 | - |
 | GR-011 | No unapproved controls | **Partially verified** | Controls added since the mock-ups are listed in DV-078, DV-079 and DV-082 (Export) and DV-085 (Mods "Show") | Those controls wait for approval | Same as GR-010 | - |
 | GR-012 | Approved features are not removed | **Partially verified** | Full test run passes. Things left out of a mock-up are listed (DV-087: no buttons to unbuilt pages; Economy Intermediate shown as "Later") | Waiting for the owner's answer on DV-075 and DV-087 | Same as GR-010 | - |
 | GR-013 | Hide unnecessary technical detail | **Compliant** | Error texts are plain and print no commands (DV-071 to DV-074 approved); byte detail is only on Proposals | - | - | - |
@@ -175,7 +180,7 @@ These are the builder's answers. The owner's use of the screens decides them (GR
 | GR-019 | Every decision is in the decision register | **Non-compliant** | Register ends at D-035 (20 Dec 2026) | Decisions of 21 and 22 Dec are only in block authorisation records: deleting zones and traders, refusing duplicates, the separate Studio data folder, Economy 0 to 300%, and the Export rules. The data folder also changes the wording of D-026 and R-006, which still say the working copy is in this repo | A records-only change adding these decisions to the register (section 5, item 1) | - |
 | GR-020 | Do not ask the same thing twice | **Compliant** | Decision records are read at the start of each block; this register refers to earlier answers | - | - | - |
 | GR-021 | Approved decisions get built | **Partially verified** | See section 4: requirements in M1 scope are built | Economy Intermediate (R-018) is approved but waits for subcategories (milestone 2 in the plan) | Keep listed as outstanding | - |
-| GR-022 | Unbuilt approvals stay listed | **Non-compliant** | Requirements register sections B and C | The "Implemented" column still says "Not started" for almost every built requirement, and O-003, O-006 and O-007 are out of date, so it cannot show what is really outstanding | Same records-only change, using section 4 | - |
+| GR-022 | Unbuilt approvals stay listed | **Non-compliant** | Requirements register sections B and C | Block 4's five screen differences are not in the design register. The "Implemented" column still says "Not started" for almost every built requirement, and O-003, O-006 and O-007 are out of date, so it cannot show what is really outstanding | Same records-only change, using section 4 | - |
 | GR-023 | Conflicts are not settled by guessing | **Compliant** | Open choices went to the owner as questions in blocks 3 to 5; section 5 holds the ones left | - | - | - |
 | GR-024 | Built items trace to an authority | **Compliant** | Authorisation records, DV rows and report headings name the step and the decision for each feature | - | - | - |
 | GR-025 | Work starts from the baseline | **Compliant** | Each block records its starting commit (`docs/records/step-baselines/`); this one is block 5's head 5e9c965 | - | - | - |
@@ -199,13 +204,13 @@ These are the builder's answers. The owner's use of the screens decides them (GR
 | GR-043 | Recovery point before a change | **Compliant** | Before and after commits and tags for each batch (`batch.test.ts`) | - | - | - |
 | GR-044 | Backups are checked | **Compliant** | `verifySnapshotRestores` restores into a temporary folder and compares; a failed check is said on screen | - | - | - |
 | GR-045 | Unfinished work is kept apart | **Compliant** | GitHub rule on `main`: pull request and three green checks needed, no force-push, no delete (read from GitHub, 22 Dec 2026) | - | - | - |
-| GR-046 | Nothing is destroyed without a yes | **Compliant** | Zone and trader deletes go through a proposal and can be restored; every file-writing call is on a reviewed list (`scripts/checks/approved-write-sites.json`) | - | - | - |
+| GR-046 | Nothing is destroyed without a yes | **Partially verified** | Zone and trader deletes go through a proposal and can be restored; every file-writing call is on a list with a reason (`scripts/checks/approved-write-sites.json`) | The write calls added in block 4 (deletes, data folder) and block 5 (export folder) were reviewed but wait for the owner's yes | Owner answers section 5, item 3 | - |
 | GR-047 | One project cannot affect another | **Compliant** | All paths are checked to be inside the chosen working copy (`batch/paths.ts` and its tests) | - | - | - |
-| GR-048 | Database upgrades keep records | **Compliant** | Tables are only created when missing; none has been changed or dropped. History is in Git, not in the database | - | - | - |
+| GR-048 | Database upgrades keep records | **Compliant** | The proposals database only ever creates missing tables. The item-facts database is emptied and rebuilt when its layout changes, on purpose, by the owner's own `npm run facts`; it holds nothing that is not in the mod files. History is in Git | - | - | - |
 | GR-049 | Changes are read back | **Compliant** | Each batch and restore is read back and compared before it is called saved | - | - | - |
 | GR-050 | Old features are tested again | **Compliant** | The whole suite runs before each pull request and on Ubuntu and Windows in CI | - | - | - |
 | GR-051 | Tests are not weakened | **Partially verified** | Test counts and skips are checked on every full run; reviewers make deliberate breaks to see tests fail | The lowest allowed count is still 3,050 tests, so about 600 could vanish unnoticed by that check | Raise the number in `test-baseline.json` with the records change | - |
-| GR-052 | Postponed checks stay open | **Compliant** | V-001 to V-004 and the Windows checks are listed as outstanding here and in `owner-actions.md` | - | - | - |
+| GR-052 | Postponed checks stay open | **Compliant** | V-001 to V-004 and the Windows checks are listed as outstanding in section 6; the first four are in `requirements-register.md` and the others in `owner-actions.md` | - | - | - |
 | GR-053 | Technical, functional and visual acceptance are separate | **Compliant** | Section 3 keeps them apart | - | - | - |
 | GR-054 | Completion claims have evidence | **Compliant** | Reports give commands and counts, and say what was not run | - | - | - |
 | GR-055 | AI only advises | **Not applicable** | There is no AI in M1 (owner, 8 Dec 2026) | - | - | - |
@@ -232,7 +237,7 @@ These are the builder's answers. The owner's use of the screens decides them (GR
 | GR-076 | Does not ask for what it knows | **Compliant** | Lists, zones, characters and prices are read from the files | - | - | - |
 | GR-077 | Finds dependencies itself | **Partially verified** | Market, traders, zones and types are cross-checked | Which mod needs which other mod is not checked | Milestone 3 (mod import) | - |
 | GR-078 | Shows unfinished work | **Partially verified** | Unsent changes, open proposals, not-yet-copied files, mod problems | No single page of everything left to do | Home page, milestone 3 | - |
-| GR-079 | Errors in plain words | **Compliant** | Approved wording rows DV-060 onwards; no raw Git text on screen | - | - | - |
+| GR-079 | Errors in plain words | **Compliant** | Approved wording rows, DV-060 (interim) onwards; no raw Git text on screen | - | - | - |
 | GR-080 | Few unnecessary questions | **Compliant** | Extra confirmations only for deleting, restoring and unusual values | - | - | - |
 | GR-081 | AI helps with research | **Not applicable** | There is no AI in M1 (owner, 8 Dec 2026) | - | - | - |
 | GR-082 | AI knows the project | **Not applicable** | There is no AI in M1 (owner, 8 Dec 2026) | - | - | - |
@@ -248,13 +253,13 @@ These are the builder's answers. The owner's use of the screens decides them (GR
 | GR-092 | No informal way round a rule | **Compliant** | No case found in the reports and reviews read | - | - | - |
 | GR-093 | Honesty is never waived | **Compliant** | Failures are reported, including those caused by the builder (see section 7) | - | - | - |
 | GR-094 | Violations are recorded | **Compliant** | This register and the findings log | - | - | - |
-| GR-095 | No acceptance with an open violation | **Non-compliant** | Gate: M1 cannot be accepted yet | GR-019, GR-022 and GR-060 are open | Clear them first, or the owner formally approves an exception | - |
-| GR-096 | Nothing written without the owner approving that change | **Partially verified** | Acceptance run: an unapproved proposal was refused and no file changed before approval | Approval names the proposal, not the exact version seen. With Studio open in two tabs, a proposal edited in one could be approved from the other, which still shows the old number (F-142; found by reading the code) | Small fix: approve only the version shown (section 5, item 4) | - |
+| GR-095 | No acceptance with an open violation | **Non-compliant** | This is the gate itself: M1 cannot be accepted yet | GR-019, GR-022, GR-060 and GR-096 are open | Clear them first, or the owner formally approves an exception | - |
+| GR-096 | Nothing written without the owner approving that change | **Non-compliant** | Acceptance run: an unapproved proposal was refused and no file changed before approval | Approval names the proposal, not the exact version seen. With Studio open in two tabs, a proposal edited in one could be approved from the other, which still shows the old number. Known since 14 Dec (F-142, reproduced in `docs/reviews/2026-12-14-step8b/`) and still so in today's code | Fix it, or the owner formally approves an exception (section 5, item 4) | - |
 | GR-097 | Every change is in the ledger | **Compliant** | Item, field, old, new, proposal and time are recorded; replaced and rolled-back changes are worked out from history (`rollback.test.ts`, `history-api.test.ts`) | - | - | - |
 | GR-098 | Checked snapshots around each change | **Compliant** | As GR-043 and GR-044. Git snapshots do not expire, so 30 days is met | - | - | - |
 | GR-099 | Files keep every other byte | **Compliant** | Real-file round trips, golden files, and the acceptance run. Unsafe files are read-only | - | - | - |
 | GR-100 | Stale and clashing proposals are caught | **Formally approved exception** | Acceptance run: clash flagged and approval refused; the older proposal became stale | Economy can show old numbers if the file is changed by another program while it is open. The proposal itself uses the new file | None while D-033 holds | A-01 in `parked-items.md` (owner, 10 Dec 2026) |
-| GR-101 | Not tied to a mod list | **Compliant** | Mods and items are read from the folders; searching the code finds no mod names apart from the Expansion adapter (D-004). The Mods view lists whatever folders are there. The line "Deer Isle Hardcore PvE" under the logo is fixed text from the approved mock-ups and affects nothing | - | - | - |
+| GR-101 | Not tied to a mod list | **Compliant** | Mods and items are read from the folders; no logic in the code depends on a mod name apart from the Expansion adapter (D-004). One source link in the known-problems list has a mod's name in its address. The Mods view lists whatever folders are there. The line "Deer Isle Hardcore PvE" under the logo is fixed text from the approved mock-ups and affects nothing | - | - | - |
 | GR-102 | AI key, data and cost | **Not applicable** | There is no AI and no key in M1 | - | - | - |
 | GR-103 | Windows only, local only | **Partially verified** | Windows CI is green for block 5; no remote copying exists | Blocks 1 to 6 have not been run on the owner's own PC | Windows checks, section 6 | - |
 | GR-104 | Licences are respected | **Compliant** | `dependency-licences.md`; the only parts shipped are React and React DOM (MIT); no game or mod files are in this repository. `docs/research/tier-map/` holds a small picture and counts worked out from the map's tier data | - | - | - |
