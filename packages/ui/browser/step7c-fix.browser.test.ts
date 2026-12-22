@@ -41,6 +41,7 @@ const proposals = async (): Promise<any[]> => (await (await fetch(url('api/propo
 async function newPage(ctxOpts: Record<string, unknown> = {}) {
   const ctx = await browser.newContext({ viewport: { width: 2560, height: 1440 }, deviceScaleFactor: 1, ...ctxOpts });
   const page = await ctx.newPage();
+  await page.addInitScript(() => { try { localStorage.setItem('studio.economy.mode.v1', 'advanced'); } catch { /* no storage on a blank page */ } }); // E1: these tests are about the item list, which is now the Advanced view
   page.on('console', (m: any) => { if (['error', 'warning'].includes(m.type())) problems.push(`${m.type()}: ${m.text()}`); });
   page.on('pageerror', (e: Error) => problems.push(`pageerror: ${e.message}`));
   return page;

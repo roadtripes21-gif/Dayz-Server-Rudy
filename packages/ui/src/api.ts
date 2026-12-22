@@ -18,6 +18,8 @@ export interface ProposalPreview {
   fields: { path: string; item: string; field: string; before: number | string | null; after: number | string; overridden?: boolean }[];
   bytes: { path: string; start: number; end: number; before: string; after: string; contextBefore: string; contextAfter: string }[];
   notes: string[]; warnings: string[]; minInfo?: MinInfo;
+  /** E1: a whole category's percentage at a glance. */
+  group?: { category: string | null; percent: number; items: number; before: number; after: number; zeros: number; unchanged: number; locked: string[]; excepted: string[]; overLimit: { name: string; wouldBe: number }[] };
 }
 export interface Proposal {
   id: string; kind: string; status: 'pending' | 'approved' | 'rejected' | 'applied' | 'stale' | 'unconfirmed'; summary: string;

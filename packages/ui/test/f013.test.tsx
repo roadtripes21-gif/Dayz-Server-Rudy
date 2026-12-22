@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Step 7d, F-013: the screen must never offer a send the service will refuse. A min that goes along with a nominal change
 // must be within 0 to 999 even when it is the untouched existing value. Planted row: nominal 2000, min 1500.
-import { describe, it, expect, afterEach, beforeEach } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, beforeAll } from 'vitest';
 import { render, screen, within, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import './wait';
 import { App } from '../src/App';
@@ -17,6 +17,7 @@ const planted = () => { const d = typesData(); const y = d.entries.find((r) => r
 const show = () => { const api = fakeEcoApi(undefined, planted()); window.location.hash = '#/economy'; render(<App api={api} />); return api; };
 const row = () => screen.getByTestId('item-Demo_Bread');
 beforeEach(() => { window.location.hash = ''; });
+beforeAll(() => { localStorage.setItem('studio.economy.mode.v1', 'advanced'); }); // E1: these tests are about the item list, which is now the Advanced view
 afterEach(() => cleanup());
 
 describe('editState: a min that would be sent must be 0 to 999', () => {

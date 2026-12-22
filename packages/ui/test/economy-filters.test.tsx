@@ -9,7 +9,7 @@ import { fakeEcoApi, typesData, FILE } from './eco-fixtures';
 import { FILTER_MEMORY_KEY } from '../src/economy/filterMemory';
 
 const MOD = 'server-copy/mods/X/x_types.xml';
-beforeEach(() => { localStorage.clear(); });
+beforeEach(() => { localStorage.clear(); localStorage.setItem('studio.economy.mode.v1', 'advanced'); }); // E1: these tests are about the item list, which is now the Advanced view
 afterEach(cleanup);
 const two = () => {
   const other = typesData(); other.path = MOD; other.entries = [{ ...other.entries[0]!, name: 'Mod_Thing' }];

@@ -3,7 +3,7 @@
 // Every behaviour of the step 8 screen is kept (prices, the percentage tool, global sell, zones, positions, warnings,
 // the send lock and leave protection), now reached from the places tree, the tiles and the trader's categories.
 // SYNTHETIC data throughout (GR-033).
-import { describe, it, expect, afterEach, beforeEach } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, beforeAll } from 'vitest';
 import { render, screen, within, fireEvent, waitFor, cleanup, act } from '@testing-library/react';
 import './wait';
 import { App } from '../src/App';
@@ -40,6 +40,7 @@ function slowSend(api: TradersApi) {
 }
 
 beforeEach(() => { window.location.hash = '#/traders'; });
+beforeAll(() => { localStorage.setItem('studio.economy.mode.v1', 'advanced'); }); // E1: these tests are about the item list, which is now the Advanced view
 afterEach(() => { cleanup(); window.location.hash = ''; });
 
 describe('the screen (mock-ups 2 and 2b)', () => {

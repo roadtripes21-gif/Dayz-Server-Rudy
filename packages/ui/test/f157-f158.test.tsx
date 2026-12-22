@@ -2,7 +2,7 @@
 // Step 7f, F-158 and F-157: a price-preview answer for an older request must never change the row once a newer edit was made,
 // and while a preview is loading the row shows no computed min from an older nominal. Previews are held (deferred) by the tests.
 // Planted row Demo_Bread: nominal 2000, min 1500. Ordinary row Demo_Rifle: nominal 20, min 12.
-import { describe, it, expect, afterEach, beforeEach } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, beforeAll } from 'vitest';
 import { render, screen, within, fireEvent, waitFor, cleanup, act } from '@testing-library/react';
 import './wait';
 import { App } from '../src/App';
@@ -35,6 +35,7 @@ const errorShown = () => screen.queryByText(FAILED_MSG) !== null;
 const rowOf = (n: string) => screen.getByTestId(`item-${n}`);
 
 beforeEach(() => { window.location.hash = ''; });
+beforeAll(() => { localStorage.setItem('studio.economy.mode.v1', 'advanced'); }); // E1: these tests are about the item list, which is now the Advanced view
 afterEach(() => cleanup());
 
 describe('F-158: an older price-preview answer never changes the row (nominal 40, 50, 40 with all three held)', () => {

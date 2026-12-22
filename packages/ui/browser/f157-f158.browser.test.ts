@@ -44,6 +44,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')) || !haveReal)('F-158 and F
   async function open(item: string) {
     const ctx = await browser.newContext({ viewport: { width: 2560, height: 1440 }, deviceScaleFactor: 1 });
     const page = await ctx.newPage();
+    await page.addInitScript(() => { try { localStorage.setItem('studio.economy.mode.v1', 'advanced'); } catch { /* no storage on a blank page */ } }); // E1: these tests are about the item list, which is now the Advanced view
     page.on('console', (m: any) => { if (['error', 'warning'].includes(m.type()) && !/status of 500/.test(m.text())) problems.push(m.text()); });
     const held: any[] = [];
     await page.route('**/api/types/min-preview', (route: any) => { held.push({ route, nominal: JSON.parse(route.request().postData() ?? '{}').nominal }); });

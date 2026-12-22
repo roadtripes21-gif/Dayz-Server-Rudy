@@ -1,10 +1,13 @@
 import { memo } from 'react';
 import { ruleText } from '../proposals/model';
 import { COUNT_MAX, COUNT_TEXT, parseWhole, type EcoRow, type NameRef } from './model';
+import type { PlannedItem } from './percent';
 
 export interface Edit { nominal: string; min: string; minTouched: boolean; hint: { computed: number; rule: string } | null; pending: boolean;
   /** F-162: the latest price preview failed, so the computed min is unknown: Send stays off until a new nominal gets a good preview. */
-  failed?: boolean }
+  failed?: boolean;
+  /** E1: typed back to today's number while a category percentage would change the item: the percentage leaves it alone. */
+  keep?: boolean }
 
 /** What an edit amounts to, or null when the row has no unsent edit (an edit put back to the original is not one). */
 export function editState(r: EcoRow, e: Edit | undefined) {
@@ -36,27 +39,30 @@ const NameChip = ({ t }: { t: NameRef }) => <Pill tone={t.warn ? 'warn' : t.grou
 
 interface Props {
   r: EcoRow; e: Edit | undefined; proposals: string[] | undefined;
+  /** E1: what the category percentage set in the Simple view does to this item, when it has no edit of its own. */
+  planned?: PlannedItem;
   /** A send is running: the boxes cannot be used (step 7c follow-up, F-001, F-002). */
   locked: boolean;
   onNominal: (r: EcoRow, text: string) => void; onMin: (r: EcoRow, text: string) => void; onUseComputed: (r: EcoRow) => void; onFocus: (name: string) => void;
 }
 
 /** One item row. Memoised: it is drawn again only when its own item, edit or open proposals change (step 7c, typing speed). */
-export const ItemRow = memo(function ItemRow({ r, e, proposals, locked, onNominal, onMin, onUseComputed, onFocus }: Props) {
+export const ItemRow = memo(function ItemRow({ r, e, proposals, planned, locked, onNominal, onMin, onUseComputed, onFocus }: Props) {
   if (rowRenders.on) rowRenders.counts.set(r.name, (rowRenders.counts.get(r.name) ?? 0) + 1);
   const s2 = editState(r, e);
   const overridden = !!(e?.hint && s2?.m !== undefined && s2.m !== null && s2.m !== e.hint.computed);
   return (
-    <tr data-testid={`item-${r.name}`} className={s2 ? 'pick' : undefined}>
+    <tr data-testid={`item-${r.name}`} className={s2 || planned ? 'pick' : undefined}>
       <td>
         <button type="button" className="fl mono" onClick={() => onFocus(r.name)}>{r.name}</button>
         {r.locked ? <div className="itemnote"><Pill tone="mute">Locked</Pill> {r.lockedReason}</div> : null}
         {proposals ? <div className="itemnote"><Pill tone="info">In Proposals: {proposals.join(', ')}</Pill></div> : null}
+        {planned ? <div className="itemnote">{r.sectionLabel} at {planned.percent}%: nominal {planned.oldNominal} → {planned.newNominal}, min {planned.oldMin} → {planned.newMin}</div> : null}
         {r.notes.map((n) => <div key={n} className="itemnote warntext">{n}</div>)}
       </td>
-      <td><input className="num" inputMode="numeric" aria-label={`Nominal for ${r.name}`} disabled={!r.editable || locked} value={e?.nominal ?? (r.nominal ?? '')} onChange={(ev) => onNominal(r, ev.target.value)} /></td>
+      <td><input className="num" inputMode="numeric" aria-label={`Nominal for ${r.name}`} disabled={!r.editable || locked} value={e?.nominal ?? planned?.newNominal ?? r.nominal ?? ''} onChange={(ev) => onNominal(r, ev.target.value)} /></td>
       <td>
-        <input className="num" inputMode="numeric" aria-label={`Min for ${r.name}`} disabled={!r.editable || locked} value={e?.min ?? (r.min ?? '')} onChange={(ev) => onMin(r, ev.target.value)} />
+        <input className="num" inputMode="numeric" aria-label={`Min for ${r.name}`} disabled={!r.editable || locked} value={e?.min ?? planned?.newMin ?? r.min ?? ''} onChange={(ev) => onMin(r, ev.target.value)} />
         {e?.failed ? <div className="itemnote badtext">The min could not be worked out for this nominal, so this change cannot be sent. Change the nominal to try again.</div> : null}
         {e?.hint ? (
           <div className="itemnote">

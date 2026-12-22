@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Step 7c follow-up, fix 3 (F-003, M-16, M-14 Forward case): the browser's history stack stays intact when the leave dialog is cancelled.
 // Back, Cancel, Back must reach the previous screen; Forward must still work after Cancel. The real stack is also tested in Chromium.
-import { describe, it, expect, afterEach, beforeEach } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, beforeAll } from 'vitest';
 import { render, screen, within, fireEvent, waitFor, cleanup, act } from '@testing-library/react';
 import './wait';
 import { App } from '../src/App';
@@ -15,6 +15,7 @@ const where = () => ({ hash: window.location.hash, idx: (window.history.state as
 const go = async (f: () => void) => { await act(async () => { f(); await new Promise((r) => setTimeout(r, 80)); }); };
 
 beforeEach(() => { window.history.replaceState(null, '', '#/proposals'); });
+beforeAll(() => { localStorage.setItem('studio.economy.mode.v1', 'advanced'); }); // E1: these tests are about the item list, which is now the Advanced view
 afterEach(() => { cleanup(); });
 
 async function toEconomyWithEdit() {

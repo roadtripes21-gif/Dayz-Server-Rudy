@@ -31,6 +31,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))('Click-through: Economy t
     svc = await startService({ repoRoot: rig.repo.root, workDir: 'server-copy', dbPath: rig.db, port: 0, staticDir: dist });
     browser = await chromium.launch();
     page = await browser.newPage({ viewport: { width: 2560, height: 1440 }, deviceScaleFactor: 1 });
+    await page.addInitScript(() => { try { localStorage.setItem('studio.economy.mode.v1', 'advanced'); } catch { /* no storage on a blank page */ } }); // E1: these tests are about the item list, which is now the Advanced view
     page.on('console', (m: any) => { if (['error', 'warning'].includes(m.type())) problems.push(`${m.type()}: ${m.text()}`); });
     page.on('pageerror', (e: Error) => problems.push(`pageerror: ${e.message}`));
     page.on('requestfailed', (r: any) => problems.push(`requestfailed: ${r.url()}`));

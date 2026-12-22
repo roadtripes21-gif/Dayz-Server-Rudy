@@ -350,3 +350,39 @@ tr.going .name,tr.going td:first-child .mono{text-decoration:line-through;opacit
 .setup-acts{display:flex;gap:14px;justify-content:flex-end;margin-top:20px}
 .setup-found{margin-top:18px;padding:16px 20px;border:1px solid var(--line2);border-radius:10px}
 .setup-found ul{margin:8px 0;padding-left:24px}
+/* E1 (mock-ups 10 and 11): Economy "Simple", a percentage per category, and its proposal */
+.modes{display:flex;gap:10px;flex:none}
+.mode{display:flex;flex-direction:column;gap:2px;padding:11px 24px;border-radius:10px;border:1px solid var(--line2);background:transparent;font:inherit;color:var(--soft2);cursor:pointer;text-align:left;white-space:nowrap}
+.mode b{font-size:21px;font-weight:600}
+.mode span{font-size:17px;color:var(--mute)}
+.mode.on{background:var(--acc-soft);border-color:var(--acc-line);color:#fff}
+.mode.on span{color:var(--acc-text);font-weight:600}
+.mode:disabled{opacity:.45;cursor:not-allowed}
+.mode:focus-visible,.pct-name:focus-visible,.pct-slide input:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.pct-card{flex:none;padding:6px}
+.pct-head{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:12px 14px}
+.pct-head .sub{font-size:18px}
+.pct-fill{display:flex;align-items:center;gap:10px;font-size:20px;color:var(--soft)}
+.pct-fill .num,.pct-box .num{width:84px;text-align:right;padding:5px 12px;font-size:21px}
+.pct-err{padding:0 14px 8px;text-align:right;max-width:none}
+.pct-rows{max-height:470px;overflow:auto}
+.pct-row{display:grid;grid-template-columns:205px 108px 385px 120px 180px 1fr;align-items:center;gap:14px;padding:4px 14px;border-top:1px solid var(--line);font-size:20px}
+.pct-row.on{background:rgba(70,194,143,.06);box-shadow:inset 4px 0 0 var(--acc)}
+.pct-row .sub{font-size:18px}
+.pct-name{background:none;border:0;padding:5px 0;font:inherit;font-weight:600;color:var(--text);cursor:pointer;text-align:left;overflow-wrap:anywhere}
+.pct-slide{position:relative;display:flex;align-items:center}
+.pct-slide::before{content:"";position:absolute;left:33.9%;top:0;bottom:0;margin:auto;width:2px;height:20px;background:var(--dim)} /* the 100% mark: a third of the way, moved by the width of the slider's handle */
+.pct-slide input{width:100%;margin:0;accent-color:var(--acc);position:relative}
+.pct-slide input:disabled{opacity:.4}
+.pct-box{white-space:nowrap}
+.pct-total{font-variant-numeric:tabular-nums;white-space:nowrap}
+.simple-items td{padding:8px 16px}
+.simple-items .link{margin-left:10px;font-size:18px}
+.pct-note{margin-left:12px;font-size:18px}
+.group-list{max-height:520px;overflow:auto;margin-top:8px}
+.group-list table{font-size:19px}
+.group-list td,.group-list th{padding:8px 10px}
+.group-list td:first-child{overflow-wrap:anywhere;font-size:17px}
+.group-list td+td{white-space:nowrap}
+.simple-items th{position:sticky;top:0;z-index:1}
+.simple-items .num{padding:5px 12px;font-size:21px;max-width:96px}

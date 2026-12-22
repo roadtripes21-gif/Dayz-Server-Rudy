@@ -9,7 +9,7 @@ import { rowRenders } from '../src/economy/ItemRow';
 
 afterEach(cleanup);
 // T2 (DV-058): the filter choice is remembered in localStorage per types file; every test starts with nothing remembered.
-beforeEach(() => { localStorage.clear(); });
+beforeEach(() => { localStorage.clear(); localStorage.setItem('studio.economy.mode.v1', 'advanced'); }); // E1: these tests are about the item list, which is now the Advanced view
 /** T2 (DV-058): the Group, Tier and Usage rows are folded by default; open them first (a click on "Show filters" changes no filter). */
 const openFilters = () => { const b = screen.queryByRole('button', { name: 'Show filters' }); if (b) fireEvent.click(b); };
 const show = (api = fakeEcoApi()) => { render(<EconomyScreen api={api} />); return api; };

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { BatchResult, Proposal, StudioApi } from '../api';
 import { Shell } from '../shell/Shell';
 import { FixPanel, fixIdOf, plainOf } from '../shell/FixThisForMe';
-import { bytesLines, basisLabel, changeText, countsByFilter, filterRows, kindLabel, openProposals, rowState, ruleText, type Filter } from './model';
+import { bytesLines, basisLabel, changeText, countsByFilter, filterRows, groupItems, groupNotes, kindLabel, openProposals, rowState, ruleText, titleOf, type Filter } from './model';
 import { fieldLabel } from '../history/model';
 
 const Pill = ({ tone, children }: { tone: string; children: React.ReactNode }) => <span className={`pill ${tone}`}>{children}</span>;
@@ -76,7 +76,7 @@ export function ProposalsScreen({ api }: { api: StudioApi }) {
                 <tbody>
                   {rows.map((p) => {
                     const st = rowState(p);
-                    const item = p.preview.fields[0]?.item ?? p.id;
+                    const item = titleOf(p);
                     return (
                       <tr key={p.id} data-testid={`proposal-${p.id}`} className={focus?.id === p.id ? 'pick' : ''}>
                         <td><input type="checkbox" className="chk" aria-label={`Select ${item} (${p.id})`} checked={isSelected(p)} disabled={!st.selectable || busy}
@@ -135,7 +135,8 @@ function Advisor({ p, confirmed, onConfirm, onReject, onRemake, onChange }: {
   const [nom, setNom] = useState(String(mi?.nominalAfter ?? ''));
   const [min, setMin] = useState(String(mi?.minProposed ?? ''));
   const [formError, setFormError] = useState<string | null>(null);
-  const item = p.preview.fields[0]?.item ?? p.id;
+  const item = titleOf(p);
+  const group = p.preview.group;
   const paths = [...new Set(p.preview.fields.map((f) => f.path))];
 
   async function save() {
@@ -209,9 +210,22 @@ function Advisor({ p, confirmed, onConfirm, onReject, onRemake, onChange }: {
         </div>
       ) : null}
 
+      {group ? (
+        <div className="card tight dark" data-testid="group-items">
+          <div className="lab">Items it changes</div>
+          <div className="group-list">
+            <table>
+              <thead><tr><th>Item</th><th>Nominal</th><th>Min</th></tr></thead>
+              <tbody>{groupItems(p).map((i) => <tr key={i.item}><td className="mono">{i.item}</td><td>{i.nominal ?? 'stays'}</td><td>{i.min ?? 'stays'}</td></tr>)}</tbody>
+            </table>
+          </div>
+          {groupNotes(group).map((t) => <div key={t} className="pnote">{t}</div>)}
+        </div>
+      ) : null}
+
       <div>
         <div className="lab">Why</div>
-        <div className="pnote">{basisLabel(p) === 'Arithmetic'
+        <div className="pnote">{group ? 'You set this percentage. Each nominal is worked out from the number in the file now and rounded up, and each min keeps its ratio to the nominal. There is no AI in this version, so there are no AI sources.' : basisLabel(p) === 'Arithmetic'
           ? 'The nominal was set by hand and the min was worked out by arithmetic from your rules. There is no AI in this version, so there are no AI sources.'
           : 'Made by hand. There is no AI in this version, so there are no AI sources.'}</div>
       </div>
@@ -226,7 +240,7 @@ function Advisor({ p, confirmed, onConfirm, onReject, onRemake, onChange }: {
         <div className="lab">Exact file change</div>
         <div className="mono exact">
           {paths.map((path) => <div key={path}>{path}</div>)}
-          {p.preview.fields.map((f, i) => (
+          {group ? <div className="exfield">Only the {p.preview.fields.length.toLocaleString('en-GB')} numbers in the list above. Nothing else in the file changes.</div> : p.preview.fields.map((f, i) => (
             <div key={i} className="exfield">field: {f.field} ({fieldLabel(f.field)})<br />old: {f.before === null ? '(none)' : String(f.before)}<br />new: {String(f.after)}</div>
           ))}
           {bytesLines(p).map((b, i) => <div key={i} className="exbytes">{b.range}: {b.around}</div>)}

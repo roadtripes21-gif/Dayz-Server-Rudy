@@ -38,7 +38,7 @@ const edit = () => fireEvent.change(minBox('Demo_Bread'), { target: { value: '25
 const fileDialog = async () => { select().focus(); fireEvent.change(select(), { target: { value: MOD } }); return screen.findByRole('dialog'); };
 const sideDialog = async (name = 'History and backups') => { link(name).focus(); fireEvent.click(link(name)); return screen.findByRole('dialog'); };
 
-beforeEach(() => { window.location.hash = '#/economy'; });
+beforeEach(() => { window.location.hash = '#/economy'; localStorage.setItem('studio.economy.mode.v1', 'advanced'); }); // E1: these tests are about the item list, which is now the Advanced view
 afterEach(() => { cleanup(); window.location.hash = ''; });
 
 describe('item 1: the file-switch dialog is truly modal', () => {

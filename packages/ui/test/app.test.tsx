@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, afterEach, beforeEach } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, beforeAll } from 'vitest';
 import { render, screen, within, fireEvent, cleanup, waitFor, act } from '@testing-library/react';
 import './wait';
 import { App } from '../src/App';
@@ -7,6 +7,7 @@ import { fakeProposalApi } from './proposal-fixtures';
 import { fakeEcoApi } from './eco-fixtures';
 
 beforeEach(() => { window.location.hash = ''; });
+beforeAll(() => { localStorage.setItem('studio.economy.mode.v1', 'advanced'); }); // E1: these tests are about the item list, which is now the Advanced view
 afterEach(cleanup);
 
 describe('navigation between the built screens', () => {
