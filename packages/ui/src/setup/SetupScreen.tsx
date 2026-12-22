@@ -30,25 +30,29 @@ export function SetupScreen({ setup, api, onReady }: { setup: SetupApi; api: Stu
     return () => { live = false; window.clearInterval(t); };
   }, [saved, setup, onReady]);
 
+  // After an error, look once more, so the page shows what the folder is now: already set up (open Studio), to be made again, or made.
+  async function lookAgain(message: string) {
+    setError(message);
+    try {
+      const st = await setup.getSetup();
+      if (st.state === 'ready') { setState(st); setError(null); setSaved(true); }
+      // the folder on the page is kept: when Studio cannot read its own setting, the answer names the default folder instead
+      else if (st.state === 'needs-folder') { if (state?.state === 'needs-files') { setState(st); if (st.problem) setError(null); } }
+      else { setState(st); setPath(st.dataFolder); }
+    } catch { /* the message above stays */ }
+  }
   async function make() {
     if (busy) return;
     setBusy(true); setError(null);
     try { const st = await setup.makeFolder(path); setState(st); setEditing(false); if (st.state !== 'needs-folder') setPath(st.dataFolder); if (st.state === 'ready') setSaved(true); }
-    catch (e) { setError(errText(e)); }
+    catch (e) { await lookAgain(errText(e)); }
     finally { setBusy(false); }
   }
   async function finish() {
     if (busy) return;
     setBusy(true); setError(null);
     try { const r = await setup.finish(); setFound(r.found); if (r.saved) setSaved(true); }
-    catch (e) {
-      setError(errText(e));
-      // the folder may need making again: look once more, so the page shows the buttons that the message asks for
-      try {
-        const st = await setup.getSetup();
-        if (st.state === 'needs-folder') { setState(st); setPath(st.suggested); if (st.problem) setError(null); }
-      } catch { /* the message above stays */ }
-    }
+    catch (e) { await lookAgain(errText(e)); }
     finally { setBusy(false); }
   }
 

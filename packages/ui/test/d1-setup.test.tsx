@@ -73,6 +73,32 @@ describe('D1: the first-start page', () => {
     expect((screen.getByRole('button', { name: 'Make the folder' }) as HTMLButtonElement).disabled).toBe(false);
     expect(screen.getByRole('note').textContent).toMatch(/did not finish/);
   });
+  for (const button of ['Make the folder', "I've copied them"] as const) {
+    it(`when ${button} fails but the folder turns out to be set up already, Studio opens`, async () => {
+      const start: SetupState = button === 'Make the folder' ? { state: 'needs-folder', suggested: 'D:\\x', problem: 'The data folder is not there.' } : { state: 'needs-files', dataFolder: 'D:\\x' };
+      let failed = false;
+      const gone = async (): Promise<never> => { failed = true; throw new Error('There is no such address.'); };
+      const setup = fakeSetup(start, { make: gone, finish: gone });
+      setup.getSetup = async () => (failed ? { state: 'ready', dataFolder: 'D:\\x' } : start);
+      setup.mainIsUp = async () => true;
+      let opened = false;
+      render(<Root api={fakeApi()} setup={setup} onReady={() => { opened = true; }} />);
+      await screen.findByTestId('setup');
+      fireEvent.click(screen.getByRole('button', { name: button }));
+      await waitFor(() => expect(opened).toBe(true), { timeout: 3000 });
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+  }
+  it('the folder on the page is kept when the answer after an error suggests another one', async () => {
+    let failed = false;
+    const setup = fakeSetup({ state: 'needs-files', dataFolder: 'E:\\Mine' }, { finish: async () => { failed = true; throw new Error('busy'); } });
+    setup.getSetup = async () => (failed ? { state: 'needs-folder', suggested: 'D:\\DayZ-Studio-Data', problem: 'Studio could not read its setting.' } : { state: 'needs-files', dataFolder: 'E:\\Mine' });
+    render(<Root api={fakeApi()} setup={setup} />);
+    await screen.findByTestId('setup-made');
+    fireEvent.click(screen.getByRole('button', { name: "I've copied them" }));
+    await screen.findByRole('button', { name: 'Use another folder' });
+    expect((screen.getByLabelText('Data folder') as HTMLInputElement).value).toBe('E:\\Mine');
+  });
   it('nothing usable copied yet: says why, saves nothing, and I\'ve copied them can be pressed again', async () => {
     const setup = fakeSetup({ state: 'needs-files', dataFolder: 'D:\\DayZ-Studio-Data' }, { finish: async () => ({ found: found({ missions: [], mods: [], files: 0, skipped: 0, problems: ['Nothing has been copied into server-copy yet.'] }), saved: false, commit: null, dataFolder: 'D:\\DayZ-Studio-Data' }) });
     render(<Root api={fakeApi()} setup={setup} />);

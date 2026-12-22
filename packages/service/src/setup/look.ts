@@ -69,7 +69,7 @@ export function findDamage(dot: string): string | null {
       let raw: Buffer;
       try { raw = inflateSync(stored); } catch (e) {
         // only the data itself being wrong is damage; running out of memory, say, is "could not tell"
-        if (!(e as NodeJS.ErrnoException).code?.startsWith('Z_')) throw e;
+        if (!['Z_DATA_ERROR', 'Z_BUF_ERROR', 'Z_NEED_DICT'].includes((e as NodeJS.ErrnoException).code ?? '')) throw e;
         return `the stored object ${two}${rest} is damaged`;
       }
       if (createHash('sha1').update(raw).digest('hex') !== two + rest) return `the stored object ${two}${rest} is damaged`;
