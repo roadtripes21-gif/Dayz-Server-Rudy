@@ -72,5 +72,15 @@
       "rename": 2,
       "rm": 4
     }
+  },
+  "packages/service/src/api/export.ts": {
+    "reason": "X1 (owner-approved, 22 Dec 2026, mock-ups 12 and 13, answer 5: a folder holding only the changed files). Only on the owner's press of 'Make the export folder', and only inside Studio's own studio/export/ folder in the data folder, never in server-copy/ and never on the server; a link or a file in place of studio or studio/export is refused. The three mkdir calls make studio/export when it is missing, the new folder E-0001.part (not recursive: it fails when anything has that name, so an existing folder is never written into) and the folders inside it. One exclusive open (flag wx) with its writeFile writes each copy, and a .gitignore in studio/export when there is none, never over a file that is there; each copy is flushed to disk, read back and compared with the bytes Git holds. One rename gives the finished folder its name E-0001. One rm (recursive) removes only the folder this same run made, when the run fails.",
+    "calls": {
+      "mkdir": 3,
+      "open(write)": 1,
+      "writeFile": 1,
+      "rename": 1,
+      "rm": 1
+    }
   }
 }

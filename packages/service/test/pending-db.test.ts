@@ -6,12 +6,13 @@ import { fileURLToPath } from 'node:url';
 import { makeRepo, type TestRepo } from './helpers';
 import { startService, type RunningService } from '../src/index';
 import { rollBack, TYPES, MARKET, typesXml, marketJson } from './api-helpers';
+import { ownerFetch } from './seen';
 
 const realGitignore = readFileSync(fileURLToPath(new URL('../../../.gitignore', import.meta.url)), 'utf8');
 let repo: TestRepo; let svc: RunningService | undefined;
 afterEach(async () => { await svc?.close(); svc = undefined; repo?.cleanup(); });
 const api = async (method: string, p: string, body?: unknown) => {
-  const r = await fetch(`http://127.0.0.1:${svc!.port}${p}`, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+  const r = await ownerFetch(`http://127.0.0.1:${svc!.port}${p}`, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
   return { status: r.status, body: await r.json() as any };
 };
 

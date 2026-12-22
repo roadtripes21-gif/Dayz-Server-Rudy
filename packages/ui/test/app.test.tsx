@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, afterEach, beforeEach } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, beforeAll } from 'vitest';
 import { render, screen, within, fireEvent, cleanup, waitFor, act } from '@testing-library/react';
 import './wait';
 import { App } from '../src/App';
@@ -7,6 +7,7 @@ import { fakeProposalApi } from './proposal-fixtures';
 import { fakeEcoApi } from './eco-fixtures';
 
 beforeEach(() => { window.location.hash = ''; });
+beforeAll(() => { localStorage.setItem('studio.economy.mode.v1', 'advanced'); }); // E1: these tests are about the item list, which is now the Advanced view
 afterEach(cleanup);
 
 describe('navigation between the built screens', () => {
@@ -31,12 +32,12 @@ describe('navigation between the built screens', () => {
     render(<App api={fakeProposalApi()} />);
     expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe('Review proposals');
   });
-  it('the Proposals, Economy, Traders and History links in the navigation work; the rest are not links', async () => {
+  it('the Proposals, Economy, Traders, History and Export links in the navigation work; the rest are not links', async () => {
     window.location.hash = '#/proposals';
     render(<App api={fakeProposalApi()} />);
     await screen.findByTestId('proposal-P-0001');
     const nav = screen.getByRole('navigation');
-    expect(within(nav).getAllByRole('link').map((a) => [a.textContent?.replace(/\d+$/, '').trim(), a.getAttribute('href')])).toEqual([['Proposals', '#/proposals'], ['Economy', '#/economy'], ['Traders', '#/traders'], ['History and backups', '#/history']]);
+    expect(within(nav).getAllByRole('link').map((a) => [a.textContent?.replace(/\d+$/, '').trim(), a.getAttribute('href')])).toEqual([['Proposals', '#/proposals'], ['Economy', '#/economy'], ['Traders', '#/traders'], ['History and backups', '#/history'], ['Export and Validate', '#/export']]);
     expect(within(nav).getByText('Proposals').closest('li')!.getAttribute('aria-current')).toBe('page');
     fireEvent.click(within(nav).getByRole('link', { name: /History and backups/ }));
     await waitFor(() => expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('History and backups'));

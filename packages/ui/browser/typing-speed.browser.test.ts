@@ -33,6 +33,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')) || !haveReal)('Economy typ
     svc = await startService({ repoRoot: repo.root, workDir: 'server-copy', dbPath: ':memory:', port: 0, staticDir: dist });
     browser = await chromium.launch();
     page = await browser.newPage({ viewport: { width: 2560, height: 1440 }, deviceScaleFactor: 1 });
+    await page.addInitScript(() => { try { localStorage.setItem('studio.economy.mode.v1', 'advanced'); } catch { /* no storage on a blank page */ } }); // E1: these tests are about the item list, which is now the Advanced view
   });
   afterAll(async () => { await browser?.close(); await svc?.close(); repo?.cleanup(); });
 

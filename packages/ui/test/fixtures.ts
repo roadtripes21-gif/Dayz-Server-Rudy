@@ -67,6 +67,9 @@ export function fakeApi(over: Partial<StudioApi> = {}): FakeApi {
     getTradersMap: async () => { throw new Error('not used in this test'); },
     getNewPlaces: async () => { throw new Error('not used in this test'); },
     checkTraderOffer: async () => { throw new Error('not used in this test'); },
+    getExport: async () => { throw new Error('not used in this test'); },
+    makeExport: async () => { throw new Error('not used in this test'); },
+    markCopied: async () => { throw new Error('not used in this test'); },
     ...over,
   };
   return api;

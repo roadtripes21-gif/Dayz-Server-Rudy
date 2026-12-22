@@ -57,6 +57,17 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))('S-03 Proposals in Chromi
     const adv = page.getByRole('complementary', { name: 'Advisor' });
     expect(await adv.textContent()).toMatch(/computed min is 20/i);
     expect(await adv.getByTestId('exact-change').textContent()).toContain('<nominal>[15 → 30]</nominal>');
+    // what was typed is forgotten once saved, also when the proposal is back as it was (re-check Y-1), and holds Approve until then (W-1)
+    const approve = page.getByRole('button', { name: /^Approve \d+ selected$/ });
+    const min = adv.getByLabel('Min', { exact: true });
+    await min.fill('25');
+    expect(await approve.isDisabled()).toBe(true);
+    await page.screenshot({ path: join(shots, 'w1-1-typed.png') });
+    await adv.getByRole('button', { name: 'Save change' }).click();
+    await adv.getByRole('button', { name: 'Use the computed min' }).click();
+    await adv.getByRole('button', { name: 'Use the computed min' }).waitFor({ state: 'detached' });
+    expect(await min.inputValue()).toBe('20');
+    expect(await page.getByTestId('selected-line').textContent()).not.toContain('did not save');
     await adv.getByLabel('Min', { exact: true }).fill('25');
     await adv.getByRole('button', { name: 'Save change' }).click();
     await adv.getByText(/You have set your own min, 25/).waitFor();

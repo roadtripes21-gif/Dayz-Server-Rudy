@@ -3,18 +3,19 @@ import type { AiSpend, StudioApi } from '../api';
 import { getLeaveGuard } from './leaveGuard';
 import { modalIsOpen } from './ModalDialog';
 
-const NAV = ['Home', 'Mods', 'Mod settings', 'Proposals', 'Economy', 'Traders', 'History and backups'] as const;
+const NAV = ['Home', 'Mods', 'Mod settings', 'Proposals', 'Economy', 'Traders', 'History and backups', 'Export and Validate'] as const;
 /** The screens that exist. Everything else in the navigation is shown but not clickable. */
-const BUILT: Record<string, { key: 'proposals' | 'history' | 'economy' | 'traders'; href: string }> = {
+const BUILT: Record<string, { key: 'proposals' | 'history' | 'economy' | 'traders' | 'export'; href: string }> = {
   Proposals: { key: 'proposals', href: '#/proposals' },
   Economy: { key: 'economy', href: '#/economy' },
   Traders: { key: 'traders', href: '#/traders' },
   'History and backups': { key: 'history', href: '#/history' },
+  'Export and Validate': { key: 'export', href: '#/export' },
 };
 const gbp = (n: number) => `£${n.toFixed(2)}`;
 
 /** Navigation, header and AI-spend widget, as in the v0.8 mock-ups. Screens that are not built yet are shown but not clickable. */
-export function Shell({ api, title, children, current = 'history', openCount }: { api: StudioApi; title: string; children: ReactNode; current?: 'proposals' | 'history' | 'economy' | 'traders' | 'setup'; /** When the screen knows the open-proposal count it passes it, so the badge follows what the screen shows. */ openCount?: number }) {
+export function Shell({ api, title, children, current = 'history', openCount }: { api: StudioApi; title: string; children: ReactNode; current?: 'proposals' | 'history' | 'economy' | 'traders' | 'export' | 'setup'; /** When the screen knows the open-proposal count it passes it, so the badge follows what the screen shows. */ openCount?: number }) {
   const [open, setOpen] = useState<number | null>(null);
   const [spend, setSpend] = useState<AiSpend | null>(null);
   useEffect(() => {

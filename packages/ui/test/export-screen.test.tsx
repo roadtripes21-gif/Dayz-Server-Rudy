@@ -1,0 +1,229 @@
+// @vitest-environment jsdom
+// X1 (mock-ups 12 and 13): Export and Validate. SYNTHETIC data in the shape of GET /api/export.
+import { describe, it, expect, afterEach } from 'vitest';
+import { render, screen, within, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import './wait';
+import { App } from '../src/App';
+import type { ExportState, StudioApi } from '../src/api';
+import { checkText, listTitle, whatChanged } from '../src/export/model';
+import { fakeApi } from './fixtures';
+
+afterEach(cleanup);
+const IDS = ['outside', 'changed-readable', 'min-above-nominal', 'names', 'limits-untouched', 'duplicates', 'market-no-types', 'other-unreadable'];
+const file = (name: string, o: Partial<ExportState['files'][number]> = {}) => ({ path: `server-copy/${name}`, name, change: 'replace' as const, batches: ['B-0007'], undone: [], items: 824, ...o });
+const state = (o: Partial<ExportState> = {}): ExportState => ({
+  since: { kind: 'first' }, blocked: false, token: 'tok', latest: null,
+  files: [file('db/demo_types.xml'), file('zones/Demo_New.json', { change: 'new', batches: ['B-0005'] }), file('zones/Demo_Old.json', { change: 'delete', batches: ['B-0006'] })],
+  checks: IDS.map((id) => ({ id, level: id === 'duplicates' ? 'look' : 'ok', items: id === 'duplicates' ? [{ path: 'server-copy/db/demo_types.xml', detail: 'Demo_Twin' }] : [] })), ...o,
+});
+const folder = (o = {}) => ({ id: 'E-0002', folder: 'X:\\Demo\\studio\\export\\E-0002', at: '2026-12-22T10:00:00Z', state: 'complete' as const, problems: [], current: true, files: 2, deletes: ['zones/Demo_Old.json'], ...o });
+const show = (over: Partial<StudioApi>) => { window.location.hash = '#/export'; render(<App api={fakeApi(over)} />); };
+const makeBtn = () => screen.getByRole('button', { name: 'Make the export folder' }) as HTMLButtonElement;
+const doneBtn = () => screen.getByRole('button', { name: "I've copied them" }) as HTMLButtonElement;
+
+describe('Export and Validate: the list', () => {
+  it('opens from the sidebar, shows every check and every changed file with what to do on the server', async () => {
+    show({ getExport: async () => state() });
+    await screen.findByText("3 files changed since Studio's first change");
+    expect(screen.getByRole('link', { name: 'Export and Validate' }).getAttribute('href')).toBe('#/export');
+    expect(screen.getAllByTestId(/^check-/)).toHaveLength(8);
+    expect(screen.getByText('0 to fix, 1 to look at')).toBeTruthy();
+    expect(screen.getAllByRole('row').slice(1).map((r) => [...r.querySelectorAll('td')].map((c) => c.textContent))).toEqual([
+      ['db/demo_types.xml', 'Replace', '824 items (B-0007)'], ['zones/Demo_New.json', 'New file', 'made in B-0005'], ['zones/Demo_Old.json', 'Delete', 'deleted in B-0006'],
+    ]);
+    const dup = within(screen.getByTestId('check-duplicates'));
+    expect(dup.queryByText(/Demo_Twin/)).toBeNull();
+    fireEvent.click(dup.getByRole('button', { name: 'Show' }));
+    expect(dup.getByText(/Demo_Twin/)).toBeTruthy();
+  });
+  it('a check to fix stops the folder and shows its files straight away', async () => {
+    const checks = state().checks.map((c) => (c.id === 'outside' ? { ...c, level: 'fix' as const, items: [{ path: 'server-copy/a.xml', detail: 'x' }] } : c));
+    show({ getExport: async () => state({ blocked: true, checks }) });
+    await screen.findByText('1 to fix, 1 to look at');
+    expect(screen.getByText('server-copy/a.xml')).toBeTruthy();
+    expect(makeBtn().disabled).toBe(true);
+  });
+  it('a check that turns to "Fix" on a later check opens its list by itself', async () => {
+    let n = 0; const bad = state().checks.map((c) => (c.id === 'outside' ? { ...c, level: 'fix' as const, items: [{ path: 'server-copy/a.xml', detail: 'x' }] } : c));
+    show({ getExport: async () => (n++ ? state({ blocked: true, checks: bad }) : state()) });
+    fireEvent.click(await screen.findByRole('button', { name: 'Check again' }));
+    expect(await screen.findByText('server-copy/a.xml')).toBeTruthy();
+  });
+  it('nothing to copy: no folder is offered; when the list cannot be made it says why, never "nothing to copy"', async () => {
+    show({ getExport: async () => state({ files: [], since: { kind: 'none' } }) });
+    await screen.findByText('Nothing to copy');
+    expect(screen.queryByRole('button', { name: /folder/ })).toBeNull();
+    cleanup();
+    show({ getExport: async () => { throw new Error('History cannot be read.'); } });
+    expect((await screen.findByRole('alert')).textContent).toBe('History cannot be read.');
+    expect(screen.queryByText('Nothing to copy')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Check again' })).toBeTruthy();
+  });
+  it('can list everything since the start again, and makes the folder from that list', async () => {
+    const asked: unknown[] = [];
+    show({ getExport: async (all) => { asked.push(all); return state(all ? {} : { files: [], since: { kind: 'copied', id: 'E-0001', at: '2020-03-04T10:00:00', after: 'B-0004' } }); },
+      makeExport: async (t, all) => { asked.push([t, all]); return state({ latest: folder() }); } });
+    expect(await screen.findByText('last copied 4 Mar 2020 10:00 (after B-0004)')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'List everything since the start' }));
+    await screen.findByText('3 files: everything since the start');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'List only what changed since you last copied' })).toBeTruthy());
+    fireEvent.click(makeBtn());
+    await screen.findByTestId('made');
+    expect(asked).toEqual([false, true, ['tok', true]]);
+  });
+});
+
+describe('Export and Validate: the folder and the copy', () => {
+  it('makes the folder, then always shows the stop-the-server reminder and the steps: delete first, then copy (on Windows a new name that differs only in capitals is the same file)', async () => {
+    show({ getExport: async () => state(), makeExport: async () => state({ latest: folder() }) });
+    fireEvent.click(await screen.findByRole('button', { name: 'Make the export folder' }));
+    expect((await screen.findByTestId('made')).textContent).toBe('Made and checked: 2 files, each identical to your working copy.X:\\Demo\\studio\\export\\E-0002');
+    expect(screen.getByText('Stop the server first.')).toBeTruthy();
+    expect(screen.getAllByRole('listitem').map((l) => l.textContent).slice(-4)).toEqual(['Stop the server.', 'Delete on the server: zones/Demo_Old.json', 'Copy each file to the same place you took it from.', 'Start the server.']);
+    expect(screen.queryAllByTestId(/^check-/)).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Show checks' }));
+    expect(screen.getAllByTestId(/^check-/)).toHaveLength(8);
+  });
+  it('"I\'ve copied them" needs the tick, and then the next list starts from there', async () => {
+    const marked: string[] = [];
+    show({ getExport: async () => state({ latest: folder() }), markCopied: async (id) => { marked.push(id); return state({ files: [], since: { kind: 'copied', id, at: new Date().toISOString(), after: 'B-0007' } }); } });
+    await screen.findByTestId('made');
+    expect(doneBtn().disabled).toBe(true);
+    fireEvent.click(doneBtn());
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(doneBtn());
+    expect((await screen.findByTestId('copied-banner')).textContent).toContain('E-0002 is marked as copied.');
+    expect(marked).toEqual(['E-0002']);
+    expect(screen.getByText('Nothing to copy')).toBeTruthy();
+    expect(screen.queryByTestId('made')).toBeNull();
+  });
+  it('a folder older than the list says so and offers a new one; the tick does not carry over to it', async () => {
+    show({ getExport: async () => state({ latest: folder({ current: false }) }), makeExport: async () => state({ latest: folder({ id: 'E-0003' }) }) });
+    await screen.findByTestId('not-current');
+    fireEvent.click(screen.getByRole('checkbox'));
+    expect(doneBtn().disabled).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Make a new folder' }));
+    fireEvent.click(screen.getByRole('button', { name: 'No, or only part of it' }));
+    await waitFor(() => expect(screen.queryByTestId('not-current')).toBeNull());
+    expect(doneBtn().disabled).toBe(true);
+  });
+  it('asks "Did you copy it?" before it makes another folder; "No, or only part of it" makes it, and says so to the service (Codex X-7)', async () => {
+    for (const latest of [folder({ current: false }), folder({ state: 'gone', current: false }), folder({ state: 'changed', problems: ['x is missing'] })]) {
+      const asked: unknown[] = [];
+      show({ getExport: async () => state({ latest }), makeExport: async (...a) => { asked.push(a); return state({ latest: folder({ id: 'E-0003' }) }); }, markCopied: async () => { throw new Error('not asked for'); } });
+      fireEvent.click(await screen.findByRole('button', { name: /^Make (a new|the export) folder$/ }));
+      const q = within(screen.getByRole('group', { name: 'Did you copy E-0002 to your server?' }));
+      expect(q.getByText(/2 files to copy and 1 to delete/)).toBeTruthy();
+      expect(q.getByText(/Choose Yes only if you did all of it while the server was stopped, with the files exactly as Studio made them\. If you are not sure, or you changed a file in that folder, choose No/)).toBeTruthy();
+      expect(asked).toEqual([]);
+      fireEvent.click(q.getByRole('button', { name: 'Go back' }));
+      expect(screen.queryByRole('group', { name: /^Did you copy/ })).toBeNull();
+      expect(asked).toEqual([]);
+      fireEvent.click(screen.getByRole('button', { name: /^Make (a new|the export) folder$/ }));
+      fireEvent.click(screen.getByRole('button', { name: 'No, or only part of it' }));
+      await waitFor(() => expect(asked).toEqual([['tok', false, 'E-0002']]));
+      await waitFor(() => expect(screen.queryByRole('group', { name: /^Did you copy/ })).toBeNull());
+      cleanup();
+    }
+  });
+  it('the answer "Yes, all of it" marks that folder as copied and makes nothing: the list is then what is still to copy (Codex X-7)', async () => {
+    const marked: string[] = [];
+    show({ getExport: async () => state({ latest: folder({ current: false }) }), makeExport: async () => { throw new Error('not asked for'); },
+      markCopied: async (id) => { marked.push(id); return state({ files: [file('db/later.xml')], since: { kind: 'copied', id, at: '2020-03-04T10:00:00', after: 'B-0007' } }); } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Make a new folder' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, all of it' }));
+    expect((await screen.findByTestId('copied-banner')).textContent).toContain('E-0002 is marked as copied.');
+    expect(marked).toEqual(['E-0002']);
+    expect(screen.getByText('1 file changed since you last copied')).toBeTruthy();
+    expect(screen.queryByRole('group', { name: /^Did you copy/ })).toBeNull();
+    expect(makeBtn().disabled).toBe(false);
+  });
+  it('a folder that is gone, was changed or cannot be looked at is never offered for copying, and says why (R-1)', async () => {
+    for (const [o, words] of [
+      [{ state: 'gone' }, /E-0002, is no longer on the disk/],
+      [{ state: 'changed', problems: ['db/demo_types.xml is missing'] }, /E-0002, no longer holds what Studio put in it: db\/demo_types.xml is missing/],
+      [{ state: 'unknown', problems: ['EBUSY'] }, /could not look in the last folder, E-0002 \(EBUSY\)/],
+    ] as const) {
+      show({ getExport: async () => state({ latest: folder(o) }) });
+      expect(await screen.findByText(words)).toBeTruthy();
+      expect(screen.queryByTestId('made')).toBeNull();
+      expect(screen.queryByText('Copy each file to the same place you took it from.')).toBeNull();
+      expect(makeBtn().disabled).toBe(false);
+      cleanup();
+    }
+  });
+  it('files already moved out of a folder can still be marked as copied, for exactly what THAT folder held; never by way of a new folder with later changes in it (R-8, R-9)', async () => {
+    for (const s of ['gone', 'changed', 'unknown'] as const) for (const list of [state().files, []]) {
+      const marked: string[] = [];
+      show({ getExport: async () => state({ files: list, latest: folder({ state: s, current: false, problems: ['db/demo_types.xml is missing'] }) }), markCopied: async (id) => { marked.push(id); return state(); } });
+      const box = await screen.findByRole('checkbox', { name: 'I had already copied everything E-0002 held (2 files, as Studio made them) and deleted zones/Demo_Old.json on the server, while the server was stopped' });
+      expect(document.body.textContent).not.toMatch(/make (it again|a new one) and then press/);
+      expect(doneBtn().disabled).toBe(true);
+      fireEvent.click(box); fireEvent.click(doneBtn());
+      await screen.findByTestId('copied-banner');
+      expect(marked).toEqual(['E-0002']);
+      cleanup();
+    }
+  });
+  it('when a later check fails, what an earlier check said is not left on the screen (R-10)', async () => {
+    let n = 0;
+    show({ getExport: async () => { if (n++) throw new Error('Git gave no answer.'); return state({ latest: folder() }); } });
+    await screen.findByTestId('made');
+    fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Git gave no answer.');
+    expect(screen.queryByTestId('made')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Check again' })).toBeTruthy();
+  });
+  it('"identical to your working copy" is said only while it is true: not after a later save, nor when files were changed outside Studio (R-1)', async () => {
+    const bad = state().checks.map((c) => (c.id === 'outside' ? { ...c, level: 'fix' as const, items: [{ path: 'server-copy/a.xml', detail: 'x' }] } : c));
+    for (const s of [state({ latest: folder({ current: false }) }), state({ latest: folder(), blocked: true, checks: bad })]) {
+      show({ getExport: async () => s });
+      expect((await screen.findByTestId('made')).textContent).toMatch(/^E-0002, made .*: 2 files, as Studio made them\./);
+      expect(screen.getByTestId('not-current')).toBeTruthy();
+      expect(document.body.textContent).not.toContain('identical');
+      cleanup();
+    }
+  });
+  it('says where the list starts, and that changes saved by hand before that are not on it (R-5)', async () => {
+    show({ getExport: async () => state({ since: { kind: 'start' } }) });
+    expect(await screen.findByText('3 files changed since Studio was set up')).toBeTruthy();
+    expect(screen.queryByText(/saved in Git by hand/)).toBeNull();
+    cleanup();
+    for (const s of [state(), state({ since: { kind: 'none' }, files: [] })]) {
+      show({ getExport: async () => s });
+      expect(await screen.findByText(/Changes you saved in Git by hand before Studio's first change are not on this list/)).toBeTruthy();
+      cleanup();
+    }
+  });
+  it('when the folder cannot be made the reason stays on the screen with the new list', async () => {
+    let n = 0;
+    show({ getExport: async () => (n++ ? state({ files: [file('only.json')] }) : state()), makeExport: async () => { throw new Error('The files changed after this list was made.'); } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Make the export folder' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('The files changed after this list was made.');
+    expect(await screen.findByText("1 file changed since Studio's first change")).toBeTruthy();
+    expect(screen.queryByTestId('made')).toBeNull();
+  });
+});
+
+describe('the words', () => {
+  it('every check has its own words for OK and for not OK', () => {
+    for (const id of IDS) {
+      const ok = checkText({ id, level: 'ok', items: [] }, 2).join(' '); const no = checkText({ id, level: 'look', items: [{ path: 'a', detail: 'b' }] }, 2).join(' ');
+      expect(ok).not.toBe(no); expect(ok.startsWith(id)).toBe(false);
+    }
+  });
+  it('says where a change came from, also when it is not Studio or not known', () => {
+    expect(whatChanged(file('a', { items: 1 }))).toBe('1 item (B-0007)');
+    expect(whatChanged(file('a', { batches: ['B-0001', 'B-0002', 'B-0003', 'B-0004'] }))).toBe('824 items (B-0001 to B-0004, 4 changes)');
+    expect(whatChanged(file('a', { batches: [], undone: ['B-0002'] }))).toBe('put back by a restore (B-0002 undone)');
+    expect(whatChanged(file('a', { batches: [] }))).toBe('not changed by Studio (saved in Git by hand)');
+    expect(whatChanged(file('a', { batches: null, undone: null, items: null }))).toBe('Studio cannot tell which change this came from');
+    const back = file('b', { batches: [], undone: ['B-0001'], items: 0 });
+    expect([listTitle([file('a')], 'copied', false), listTitle([back], 'copied', false), listTitle([file('a'), back], 'first', false), listTitle([back], 'start', true), listTitle([], 'copied', true)])
+      .toEqual(['1 file changed since you last copied', '1 file to copy', '2 files to copy', '1 file: everything since the start', 'Nothing to copy']);
+    const unsure = file('c', { batches: [], undone: [], items: 0, again: 'unsure' });
+    expect(listTitle([file('a'), unsure], 'copied', false)).toBe('2 files to copy');
+    expect(whatChanged(unsure)).toBe('no change Studio knows of: listed because you have not said that all of its export folder was copied');
+    expect(whatChanged(file('a', { batches: [], undone: [], items: 0, again: 'same' }))).toBe('no change now: listed because an earlier export folder held it');
+  });
+});

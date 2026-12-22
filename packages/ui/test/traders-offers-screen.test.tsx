@@ -31,7 +31,7 @@ async function open(api: TradersApi, trader = 'Armourer') {
 }
 const ok = (file: string, issues: OfferCheck['issues'] = []): OfferCheck => ({ file, ok: !issues.some((i) => i.level === 'error'), issues, lines: [] });
 const proposal = (o: Partial<Proposal>): Proposal => ({ id: 'P-0003', kind: 'trader-offer', status: 'pending', summary: '', request: { kind: 'trader-offer', file: ARM, changes: [{ op: 'set-item-mode', name: 'demo_key', mode: 2 }] },
-  preview: { fields: [], bytes: [], notes: [], warnings: [] }, requiresConfirmation: false, confirmed: false, batch: null, conflictsWith: [], createdAt: '', updatedAt: '', ...o });
+  preview: { fields: [], bytes: [], notes: [], warnings: [] }, revision: 'r1', requiresConfirmation: false, confirmed: false, batch: null, conflictsWith: [], createdAt: '', updatedAt: '', ...o });
 
 beforeEach(() => { window.location.hash = '#/traders'; });
 afterEach(() => { cleanup(); window.location.hash = ''; });

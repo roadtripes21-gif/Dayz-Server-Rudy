@@ -41,6 +41,7 @@ const proposals = async (): Promise<any[]> => (await (await fetch(url('api/propo
 async function newPage(ctxOpts: Record<string, unknown> = {}) {
   const ctx = await browser.newContext({ viewport: { width: 2560, height: 1440 }, deviceScaleFactor: 1, ...ctxOpts });
   const page = await ctx.newPage();
+  await page.addInitScript(() => { try { localStorage.setItem('studio.economy.mode.v1', 'advanced'); } catch { /* no storage on a blank page */ } }); // E1: these tests are about the item list, which is now the Advanced view
   page.on('console', (m: any) => { if (['error', 'warning'].includes(m.type())) problems.push(`${m.type()}: ${m.text()}`); });
   page.on('pageerror', (e: Error) => problems.push(`pageerror: ${e.message}`));
   return page;
@@ -66,7 +67,8 @@ describe.skipIf(!existsSync(join(dist, 'index.html')) || !haveReal)('step 7c fol
 
   it('fix 1 and 2: during a slow send everything is locked, leaving asks with the right words, and the proposals are made for the right file', async () => {
     const page = await newPage();
-    await page.route('**/api/proposals', async (route: any) => { if (route.request().method() === 'POST') await sleep(900); await route.continue(); });
+    let release = () => {}; const gate = new Promise<void>((r) => { release = r; }); // the send is held until every check of a running send is done (Codex X-15)
+    await page.route('**/api/proposals', async (route: any) => { if (route.request().method() === 'POST') await gate; await route.continue(); });
     await page.goto(url('#/proposals'));
     await page.getByRole('heading', { level: 1, name: /Review proposals/ }).waitFor();
     await nav(page, /Economy/).click();
@@ -96,6 +98,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')) || !haveReal)('step 7c fol
     expect(await dialogTextNow(page)).toMatch(/send is still in progress/i);
     expect((await stack(page)).h1).toBe('Economy: how much spawns');
     await page.keyboard.press('Escape');
+    release();
     // the send finishes on the same file, with the banner
     await page.getByTestId('sent-banner').waitFor({ timeout: 15000 });
     expect(await page.getByTestId('sent-banner').textContent()).toMatch(/3 proposals made/);

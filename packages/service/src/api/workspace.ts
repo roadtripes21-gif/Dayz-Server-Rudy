@@ -55,7 +55,10 @@ export class Workspace {
     return rel;
   }
   async read(rel: string): Promise<Uint8Array> {
-    try { return new Uint8Array(await readFile(join(this.repoRoot, rel))); } catch { throw notFound(`The file ${rel} was not found in the working copy.`); }
+    try { return new Uint8Array(await readFile(join(this.repoRoot, rel))); } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code ?? 'unknown';
+      throw notFound(code === 'ENOENT' ? `The file ${rel} was not found in the working copy.` : `The file ${rel} could not be opened (${code}). Another program may be using it. Close it and try again.`);
+    }
   }
   async sha(rel: string): Promise<string> { return sha256Hex(await this.read(rel)); }
   /** T5: is anything at this path? Only a proven absence (ENOENT) is "no": what cannot be looked at counts as there. */
@@ -80,7 +83,7 @@ export class Workspace {
     }
     return rows;
   }
-  private parse(kind: FileKind, buf: Uint8Array): { ok: boolean; issues: Issue[] } {
+  parse(kind: FileKind, buf: Uint8Array): { ok: boolean; issues: Issue[] } {
     switch (kind) {
       case 'types': return parseTypes(buf);
       case 'market-category': return parseMarketCategory(buf);

@@ -6,7 +6,7 @@ import { readFileSync, readdirSync, lstatSync, realpathSync } from 'node:fs';
 import { mkdir, open, rename, rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, win32 } from 'node:path';
-import { git as rawGit, NO_HOOKS, cleanGitEnv } from '../batch/git';
+import { git as rawGit, NO_HOOKS, cleanGitEnv, STARTING_POINT } from '../batch/git';
 
 import { chunks, lit } from '../batch/fixstate';
 import { gitBlobOid } from '../batch/verify';
@@ -115,7 +115,6 @@ async function hasCommit(folder: string): Promise<boolean> {
   }
   throw new Error(`Git could not read the history in ${folder} (${r.stderr.trim() || 'it stopped before answering'}). Nothing was changed. Try again.`);
 }
-const STARTING_POINT = 'Studio starting point:';
 /** Block 4 Codex X-3: server-copy and its two top folders must be real folders inside the data folder, never a link (shortcut or junction) to anywhere else. */
 function checkInsideFolders(full: string): void {
   for (const rel of ['server-copy', join('server-copy', 'mpmissions'), join('server-copy', 'mods')]) {

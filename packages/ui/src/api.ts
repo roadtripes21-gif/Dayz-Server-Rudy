@@ -18,9 +18,11 @@ export interface ProposalPreview {
   fields: { path: string; item: string; field: string; before: number | string | null; after: number | string; overridden?: boolean }[];
   bytes: { path: string; start: number; end: number; before: string; after: string; contextBefore: string; contextAfter: string }[];
   notes: string[]; warnings: string[]; minInfo?: MinInfo;
+  /** E1: a whole category's percentage at a glance. */
+  group?: { category: string | null; percent: number; items: number; before: number; after: number; zeros: number; unchanged: number; locked: string[]; excepted: string[]; overLimit: { name: string; wouldBe: number }[] };
 }
 export interface Proposal {
-  id: string; kind: string; status: 'pending' | 'approved' | 'rejected' | 'applied' | 'stale' | 'unconfirmed'; summary: string;
+  id: string; kind: string; /** Identifies exactly what is shown; an approval names it (Codex X-5). */ revision: string; status: 'pending' | 'approved' | 'rejected' | 'applied' | 'stale' | 'unconfirmed'; summary: string;
   request: Record<string, unknown>; preview: ProposalPreview; requiresConfirmation: boolean; confirmed: boolean;
   batch: string | null; conflictsWith: string[]; createdAt: string; updatedAt: string;
 }
@@ -80,6 +82,16 @@ export interface OfferIssueRow { change: number | null; level: 'error' | 'warnin
 /** What the service says a set of changes to one trader file would do, without making a proposal. */
 export interface OfferCheck { file: string; ok: boolean; issues: OfferIssueRow[]; lines: string[] }
 
+/** X1: what to copy to the server by hand, as the service's GET /api/export gives it. */
+export interface ExportCheck { id: string; level: 'ok' | 'look' | 'fix'; items: { path: string; detail: string }[] }
+export interface ExportFile { path: string; name: string; change: 'replace' | 'new' | 'delete'; batches: string[] | null; undone: string[] | null; items: number | null; /** Listed only because an export folder held it: `same` = as it was at the start, `unsure` = no change Studio knows of. */ again?: 'same' | 'unsure' }
+export interface ExportState {
+  since: { kind: 'none' | 'start' | 'first' } | { kind: 'copied'; id: string; at: string; after: string | null };
+  files: ExportFile[]; checks: ExportCheck[]; blocked: boolean; token: string;
+  /** The newest folder made and not yet marked as copied. */
+  latest: { id: string; folder: string; at: string; state: 'complete' | 'changed' | 'gone' | 'unknown'; problems: string[]; current: boolean; files: number; deletes: string[] } | null;
+}
+
 export interface StudioApi {
   getHistory(): Promise<HistoryData>;
   getAiSpend(): Promise<AiSpend>;
@@ -92,9 +104,10 @@ export interface StudioApi {
   previewFix(uid: string): Promise<FixPreview>;
   fix(uid: string, token: string): Promise<FixResult>;
   listProposals(): Promise<Proposal[]>;
-  approveProposal(id: string, confirm?: boolean): Promise<Proposal>;
+  /** `revision`: of the proposal as it is on the screen. */
+  approveProposal(id: string, confirm: boolean, revision: string): Promise<Proposal>;
   rejectProposal(id: string): Promise<Proposal>;
-  changeProposal(id: string, changes: Record<string, unknown>): Promise<Proposal>;
+  changeProposal(id: string, changes: Record<string, unknown>, revision: string): Promise<Proposal>;
   createProposal(request: Record<string, unknown>): Promise<Proposal>;
   applyBatch(proposalIds: string[]): Promise<BatchResult>;
   listTypesFiles(): Promise<TypesFile[]>;
@@ -107,6 +120,11 @@ export interface StudioApi {
   getTradersMap(file: string): Promise<TradersMapData>;
   getNewPlaces(): Promise<NewPlaces>;
   checkTraderOffer(file: string, changes: Record<string, unknown>[]): Promise<OfferCheck>;
+  /** X1. `all`: everything since Studio's first change, not only since the last copy. */
+  getExport(all: boolean): Promise<ExportState>;
+  /** `notCopied`: the folder still waiting, when the owner said it was not (all) copied. */
+  makeExport(token: string, all: boolean, notCopied?: string): Promise<ExportState>;
+  markCopied(id: string): Promise<ExportState>;
 }
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -137,9 +155,9 @@ export const httpApi: StudioApi = {
   previewFix: (uid) => call('POST', '/api/fixes/preview', { uid }),
   fix: (uid, token) => call('POST', '/api/fixes', { uid, token }),
   listProposals: async () => (await call<{ proposals: Proposal[] }>('GET', '/api/proposals')).proposals,
-  approveProposal: (id, confirm) => call('POST', `/api/proposals/${encodeURIComponent(id)}/approve`, confirm ? { confirm: true } : {}),
+  approveProposal: (id, confirm, revision) => call('POST', `/api/proposals/${encodeURIComponent(id)}/approve`, { revision, ...(confirm ? { confirm: true } : {}) }),
   rejectProposal: (id) => call('POST', `/api/proposals/${encodeURIComponent(id)}/reject`, {}),
-  changeProposal: (id, changes) => call('PATCH', `/api/proposals/${encodeURIComponent(id)}`, changes),
+  changeProposal: (id, changes, revision) => call('PATCH', `/api/proposals/${encodeURIComponent(id)}`, { ...changes, revision }),
   createProposal: (request) => call('POST', '/api/proposals', request),
   applyBatch: (proposalIds) => call('POST', '/api/batches', { proposalIds }),
   listTypesFiles: async () => (await call<{ files: TypesFile[] }>('GET', '/api/workspace')).files.filter((f) => f.kind === 'types'),
@@ -152,6 +170,9 @@ export const httpApi: StudioApi = {
   getTradersMap: (file) => call('GET', `/api/traders-map?file=${encodeURIComponent(file)}`),
   getNewPlaces: () => call('GET', '/api/traders/new-places'),
   checkTraderOffer: (file, changes) => call('POST', '/api/traders/offers/check', { file, changes }),
+  getExport: (all) => call('GET', `/api/export${all ? '?from=start' : ''}`),
+  makeExport: (token, all, notCopied) => call('POST', '/api/export', { token, all, ...(notCopied ? { notCopied } : {}) }),
+  markCopied: (id) => call('POST', '/api/export/copied', { id }),
 };
 
 // ---- Block 4 D1: the first-start page (the Studio data folder). Not part of StudioApi: only the start of the app and the setup page use it.

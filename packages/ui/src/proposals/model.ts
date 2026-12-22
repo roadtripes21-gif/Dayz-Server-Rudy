@@ -7,13 +7,13 @@ export const openProposals = (all: Proposal[]) => all.filter((p) => OPEN.include
 
 export type Kind = 'Economy' | 'Pricing' | 'Traders';
 export function kindLabel(kind: string): Kind {
-  if (kind === 'types') return 'Economy';
+  if (kind === 'types' || kind === 'types-percent') return 'Economy';
   if (kind === 'zone' || kind === 'trader-position' || kind === 'trader-offer' || kind === 'zone-new' || kind === 'trader-place' || kind === 'zone-delete' || kind === 'trader-remove') return 'Traders';
   return 'Pricing';
 }
 
 /** M1 has no AI, so there is no confidence. The column says what the proposal rests on. */
-export const basisLabel = (p: Proposal): 'Arithmetic' | 'Manual' => (p.kind === 'types' && p.request.nominal !== undefined ? 'Arithmetic' : 'Manual');
+export const basisLabel = (p: Proposal): 'Arithmetic' | 'Manual' => (p.kind === 'types-percent' || (p.kind === 'types' && p.request.nominal !== undefined) ? 'Arithmetic' : 'Manual');
 
 export interface RowState { label: string; tone: Tone; selectable: boolean; attention: boolean; needsConfirm: boolean }
 export function rowState(p: Proposal): RowState {
@@ -25,7 +25,38 @@ export function rowState(p: Proposal): RowState {
   return { label: 'Ready', tone: 'ok', selectable: true, attention: false, needsConfirm: false };
 }
 
+/** What the proposal is about: the item, or for a category percentage the category (E1). */
+export function titleOf(p: Proposal): string {
+  const g = p.preview.group;
+  return g ? `${g.category ?? 'No category'}: ${g.percent}%` : p.preview.fields[0]?.item ?? p.id;
+}
+
+const n = (v: number) => v.toLocaleString('en-GB');
+/** E1: a category percentage's items, one row each, in file order. A number that stays is `null`. */
+export interface GroupItem { item: string; nominal: string | null; min: string | null }
+export function groupItems(p: Proposal): GroupItem[] {
+  const by = new Map<string, GroupItem>();
+  for (const f of p.preview.fields) {
+    const row = by.get(f.item) ?? by.set(f.item, { item: f.item, nominal: null, min: null }).get(f.item)!;
+    if (f.field === 'nominal' || f.field === 'min') row[f.field] = `${f.before} → ${f.after}`;
+  }
+  return [...by.values()];
+}
+/** E1: what the percentage leaves alone, one sentence each. */
+export function groupNotes(g: NonNullable<Proposal['preview']['group']>): string[] {
+  const list = (names: string[]) => `${names.slice(0, 5).join(', ')}${names.length > 5 ? ` and ${n(names.length - 5)} more` : ''}`;
+  return [
+    ...(g.unchanged ? [`${n(g.unchanged)} too small to go lower (rounded up, they stay the same).`] : []),
+    ...(g.zeros ? [`${n(g.zeros)} at 0 stay 0.`] : []),
+    ...(g.locked.length ? [`Locked, so left alone: ${list(g.locked)}.`] : []),
+    ...(g.excepted.length ? [`Left out when this was made (set by hand, or in another proposal): ${list(g.excepted)}.`] : []),
+    ...(g.overLimit.length ? [`Left alone because they would go above 999: ${list(g.overLimit.map((o) => `${o.name} (${n(o.wouldBe)})`))}.`] : []),
+  ];
+}
+
 export function changeText(p: Proposal): string {
+  const g = p.preview.group;
+  if (g) return `${n(g.items)} item${g.items === 1 ? '' : 's'}, nominal total ${n(g.before)} → ${n(g.after)}`;
   const parts = p.preview.fields.map((f) => `${fieldLabel(f.field)}: ${f.before === null ? '(none)' : formatValue(String(f.before))} → ${formatValue(String(f.after))}`);
   const mi = p.preview.minInfo;
   if (mi && !p.preview.fields.some((f) => f.field === 'min')) parts.push(`Min: stays ${formatValue(String(mi.minBefore))}`);

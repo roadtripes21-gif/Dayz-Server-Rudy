@@ -15,6 +15,9 @@ export const NO_HOOKS = ['-c', `core.hooksPath=${join(tmpdir(), `dayz-studio-no-
  */
 export const cleanGitEnv = (): Record<string, undefined> => Object.fromEntries(Object.keys(process.env).filter((k) => /^GIT_/i.test(k) && k.toUpperCase() !== 'GIT_OPTIONAL_LOCKS').map((k) => [k, undefined]));
 
+/** How the message of the data folder's first commit starts: the server files as the owner copied them in. */
+export const STARTING_POINT = 'Studio starting point:';
+
 const BASE = [
   '-c', 'core.autocrlf=false', '-c', 'core.safecrlf=false', '-c', 'core.quotepath=false',
   '-c', 'user.name=DayZ Server Studio', '-c', 'user.email=studio@localhost',
@@ -26,15 +29,19 @@ const BASE = [
 
 export interface GitResult { code: number; stdout: Buffer; stderr: string }
 
-export function git(repoRoot: string, args: string[], opts: { allowFail?: boolean; /** FR6: extra environment, used to point Git at Studio's own private index file (GIT_INDEX_FILE) */ env?: Record<string, string | undefined> } = {}): Promise<GitResult> {
+export function git(repoRoot: string, args: string[], opts: { allowFail?: boolean; /** Handed to Git on its standard input */ input?: string; /** FR6: extra environment, used to point Git at Studio's own private index file (GIT_INDEX_FILE) */ env?: Record<string, string | undefined> } = {}): Promise<GitResult> {
   return new Promise((resolve, reject) => {
-    execFile('git', [...BASE, ...args], { cwd: repoRoot, encoding: 'buffer', maxBuffer: 256 * 1024 * 1024, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', ...(opts.env ?? {}) } }, (err, stdout, stderr) => {
+    const child = execFile('git', [...BASE, ...args], { cwd: repoRoot, encoding: 'buffer', maxBuffer: 256 * 1024 * 1024, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', ...(opts.env ?? {}) } }, (err, stdout, stderr) => {
       // FR8 (pre-mortem): Git that could not start or was killed (antivirus, a busy file) gave NO answer: it is 255, never 1, because 1 is an answer for some commands ("no such ref", "not an ancestor")
       const code = err ? (typeof (err as { code?: unknown }).code === 'number' ? ((err as { code: number }).code) : 255) : 0;
       const res = { code, stdout: stdout as Buffer, stderr: String(stderr) };
       if (code !== 0 && !opts.allowFail) reject(new BatchError('git-failed', `git ${args.slice(0, 2).join(' ')} failed: ${res.stderr.trim() || 'exit ' + code}`));
       else resolve(res);
     });
+    if (opts.input !== undefined) {
+      child.stdin!.on('error', () => {}); // Git ending early is reported through its exit code
+      child.stdin!.end(opts.input);
+    }
   });
 }
 /** Same settings as `git`, but synchronous, for the ledger reader. Returns null when Git fails (not a repository, no commit, a bad ref). */
@@ -129,13 +136,19 @@ export async function assertNothingStaged(repoRoot: string): Promise<void> {
   if (r.code !== 0) throw new BatchError('staged-changes', 'Something is already staged in Git. Commit or unstage it first; Studio commits only its own files.');
 }
 
-/** Refuse when a managed file was changed, added or removed outside Studio and not committed. */
-export async function assertManagedClean(repoRoot: string, managedRoots: string[]): Promise<void> {
+/** The managed files that were changed, added or removed and not committed, by path. */
+export async function managedChanges(repoRoot: string, managedRoots: string[]): Promise<string[]> {
   const out = await gitText(repoRoot, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--', ...managedRoots]);
-  if (!out.length) return;
   // -z entries are "XY path"; a rename or copy is followed by one more entry (the old path) that has no status in front of it
   const toks = out.split('\0').filter(Boolean); const files: string[] = [];
   for (let i = 0; i < toks.length; i++) { files.push(toks[i]!.slice(3)); if (/^[RC]/.test(toks[i]!)) i++; }
+  return files;
+}
+
+/** Refuse when a managed file was changed, added or removed outside Studio and not committed. */
+export async function assertManagedClean(repoRoot: string, managedRoots: string[]): Promise<void> {
+  const files = await managedChanges(repoRoot, managedRoots);
+  if (!files.length) return;
   const shown = files.slice(0, 5).join(', '); const more = files.length - 5;
   throw new BatchError('external-change', `Files in the working copy were changed outside Studio and not committed: ${shown}${more > 0 ? `, and ${more} more` : ''}. If Studio did not make ${files.length === 1 ? 'it' : 'them'} (for example desktop.ini, backup or temporary files left by Windows or an editor), delete ${files.length === 1 ? 'it' : 'them'} or move ${files.length === 1 ? 'it' : 'them'} out of the folder. Only if ${files.length === 1 ? 'it is a real change' : 'they are real changes'} you want to keep, commit ${files.length === 1 ? 'it' : 'them'} yourself first.`);
 }

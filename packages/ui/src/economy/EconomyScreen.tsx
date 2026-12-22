@@ -6,6 +6,8 @@ import { errorText as msg, SEND_RUNNING, SentBanner, useLeaveProtection, useSend
 import { ItemRow, editState, sameEditText, type Edit } from './ItemRow';
 import { ruleText } from '../proposals/model';
 import { loadFilters, saveFilters } from './filterMemory';
+import { SimpleView, type CategoryState } from './SimpleView';
+import { buildCategories, catKey, loadMode, parsePercent, planCategory, saveMode, type Category, type CategoryPlan, type EconomyMode } from './percent';
 import { ALL, applyFilters, buildFilters, buildGroups, buildRows, isVanillaFile, keptOnlyByEdit, parseWhole, sectionsOf, warningSummary, type EcoRow } from './model';
 
 const Pill = ({ tone, children, title }: { tone: string; children: React.ReactNode; title?: string }) => <span className={`pill ${tone}`} title={title}>{children}</span>;
@@ -28,6 +30,11 @@ export function EconomyScreen({ api }: { api: StudioApi }) {
   const [edits, setEdits] = useState<Record<string, Edit>>({});
   const [focusName, setFocusName] = useState<string | null>(null);
   const [open, setOpen] = useState<Record<string, string[]>>({});
+  // E1: the Simple view's percentages (only the boxes that are not 100), and the categories with an open percentage proposal
+  const [mode, setMode] = useState<EconomyMode>(loadMode);
+  const [percents, setPercents] = useState<Record<string, string>>({});
+  const [openGroups, setOpenGroups] = useState<Record<string, string[]>>({});
+  const [chosenCat, setChosenCat] = useState('');
   const [sent, setSent] = useState<{ made: Proposal[] } | null>(null);
   const { busy, busyRef, send: sendJobs } = useSender(api);
   // F-158: every edit of an item's nominal box takes a new number; a price-preview answer counts only while its number is still the item's latest.
@@ -50,12 +57,16 @@ export function EconomyScreen({ api }: { api: StudioApi }) {
   const loadOpen = useCallback(async (path: string) => {
     try {
       const all = await api.listProposals();
-      const map: Record<string, string[]> = {};
+      const map: Record<string, string[]> = {}; const groups: Record<string, string[]> = {};
       for (const p of all) {
-        if (!['pending', 'approved', 'stale', 'unconfirmed'].includes(p.status) || p.kind !== 'types' || p.request.file !== path) continue;
-        (map[String(p.request.name)] ??= []).push(p.id);
+        if (!['pending', 'approved', 'stale', 'unconfirmed'].includes(p.status) || p.request.file !== path) continue;
+        if (p.kind === 'types') (map[String(p.request.name)] ??= []).push(p.id);
+        if (p.kind === 'types-percent') {
+          (groups[catKey(p.request.category as string | null)] ??= []).push(p.id);
+          for (const name of new Set(p.preview.fields.map((f) => f.item))) (map[name] ??= []).push(p.id);
+        }
       }
-      setOpen(map);
+      setOpen(map); setOpenGroups(groups);
     } catch { /* the list is only a hint */ }
   }, [api]);
 
@@ -63,7 +74,7 @@ export function EconomyScreen({ api }: { api: StudioApi }) {
     if (!file) return;
     let live = true;
     seqs.current = {}; // a price preview still on its way for the old file must be ignored (F-007)
-    setData(null); setEdits({}); setQuery(''); setGroup(ALL); setTier('All'); setUsage('All'); setFiltersOpen(false); setRestoredFor(null); setFocusName(null); setSent(null);
+    setData(null); setEdits({}); setPercents({}); setChosenCat(''); setOpen({}); setOpenGroups({}); setQuery(''); setGroup(ALL); setTier('All'); setUsage('All'); setFiltersOpen(false); setRestoredFor(null); setFocusName(null); setSent(null);
     api.getTypes(file).then((d) => live && setData(d)).catch((e) => live && setError(msg(e)));
     void loadOpen(file);
     return () => { live = false; };
@@ -95,7 +106,35 @@ export function EconomyScreen({ api }: { api: StudioApi }) {
   const state = (r: EcoRow) => editState(r, edits[r.name]);
   // Only rows that have an edit are looked at (not all 2,000+ rows on every keystroke).
   const dirty = useMemo(() => Object.keys(edits).map((n) => byName.get(n)).filter((r): r is EcoRow => !!r && r.editable && !!editState(r, edits[r.name])).sort((a, b) => a.id - b.id), [edits, byName]);
-  const canSend = !busy && dirty.length > 0 && dirty.every((r) => { const s = state(r)!; return s.valid && !s.e.pending && !s.e.failed; });
+
+  // E1: what each category's percentage does. Items with a number of their own, and items already in an open proposal, are left out of it.
+  const categories = useMemo(() => buildCategories(rows), [rows]);
+  const planMemo = useRef(new Map<string, { cat: Category; sig: string; plan: CategoryPlan }>()); // the same rows (of this file, as read now: Codex X-3), percentage and items give the same objects, so unchanged rows are not drawn again
+  const states = useMemo((): CategoryState[] => categories.map((cat) => {
+    const typedRows = cat.rows.filter((r) => r.editable && !open[r.name] && (edits[r.name]?.keep || editState(r, edits[r.name])));
+    const waiting = cat.rows.filter((r) => r.editable && open[r.name]).map((r) => r.name);
+    const proposals = openGroups[cat.key];
+    const text = proposals ? '100' : percents[cat.key] ?? '100';
+    const percent = parsePercent(text);
+    let plan: CategoryPlan | null = null;
+    if (percent !== null && percent !== 100) {
+      const except = [...typedRows.map((r) => r.name), ...waiting];
+      const sig = JSON.stringify([percent, except]); const hit = planMemo.current.get(cat.key);
+      plan = hit?.cat === cat && hit.sig === sig ? hit.plan : planCategory(cat, percent, except);
+      planMemo.current.set(cat.key, { cat, sig, plan });
+    }
+    const byHand = cat.rows.reduce((sum, r) => { const s = r.editable ? editState(r, edits[r.name]) : null; return s?.valid ? sum + s.n! - r.nominal! : sum; }, 0);
+    return { cat, text, plan, after: (plan?.plan.totals.after ?? cat.total) + byHand, typed: typedRows.length, waiting: waiting.length, proposals };
+  }), [categories, edits, open, openGroups, percents]);
+  const plannedOf = useCallback((r: EcoRow) => states.find((s) => s.cat.key === catKey(r.category))?.plan?.items.get(r.name), [states]);
+  const plannedRef = useRef(plannedOf);
+  plannedRef.current = plannedOf;
+  const groupsReady = states.filter((s) => s.plan?.plan.changed.length);
+  const plannedCount = groupsReady.reduce((sum, s) => sum + s.plan!.plan.changed.length, 0);
+  const badPercents = states.filter((s) => parsePercent(s.text) === null).length;
+  const unsent = dirty.length + plannedCount + badPercents;
+  const changedCategories = new Set([...groupsReady.map((s) => s.cat.key), ...dirty.map((r) => catKey(r.category))]).size;
+  const canSend = !busy && dirty.length + plannedCount > 0 && !badPercents && dirty.every((r) => { const s = state(r)!; return s.valid && !s.e.pending && !s.e.failed; });
 
   const pinned = useMemo(() => new Set(dirty.map((r) => r.id)), [dirty]);
   const sel = { group, tier, usage, query };
@@ -103,9 +142,24 @@ export function EconomyScreen({ api }: { api: StudioApi }) {
   const sections = useMemo(() => sectionsOf(visible), [visible]);
   const keptByEdit = useMemo(() => keptOnlyByEdit(rows, sel, pinned), [rows, group, tier, usage, query, pinned]); // eslint-disable-line react-hooks/exhaustive-deps
   // Leaving with unsent edits or a running send asks first (steps 7c and 7d; shared with S-05 in shell/unsent).
-  const leaveDialog = useLeaveProtection({ unsent: dirty.length, busy, otherDialogOpen: !!pendingFile });
+  const leaveDialog = useLeaveProtection({ unsent, busy, otherDialogOpen: !!pendingFile });
   const patch = useCallback((name: string, f: (e: Edit) => Edit, r: EcoRow) =>
-    setEdits((cur) => ({ ...cur, [name]: f(cur[name] ?? { nominal: String(r.nominal), min: String(r.min), minTouched: false, hint: null, pending: false }) })), []);
+    setEdits((cur) => {
+      // E1: the first edit of an item starts from the numbers on the screen, which are the percentage's when it changes the item
+      const p = plannedRef.current(r);
+      const from = cur[name] && (cur[name].keep || editState(r, cur[name]) || !p) ? cur[name] : { nominal: String(p?.newNominal ?? r.nominal), min: String(p?.newMin ?? r.min), minTouched: false, hint: null, pending: false };
+      return { ...cur, [name]: f(from) };
+    }), []);
+  const percentsRef = useRef(percents);
+  percentsRef.current = percents;
+  /** Is a category percentage other than 100 set for this item? Then its own number, even today's, holds the percentage off. */
+  const underPercent = (r: EcoRow) => (percentsRef.current[catKey(r.category)] ?? '100').trim() !== '100';
+  const onPercent = useCallback((key: string, text: string) => { if (!busyRef.current) setPercents((cur) => ({ ...cur, [key]: text })); }, [busyRef]);
+  const onDrop = useCallback((r: EcoRow) => {
+    if (busyRef.current) return;
+    seqs.current[r.name] = ++seqNext.current; // an answer still on its way for the dropped number is ignored
+    setEdits((cur) => { const { [r.name]: _gone, ...rest } = cur; return rest; });
+  }, [busyRef]);
 
   const onNominal = useCallback((r: EcoRow, text: string) => {
     if (busyRef.current) return; // nothing can be typed while a send runs
@@ -113,7 +167,7 @@ export function EconomyScreen({ api }: { api: StudioApi }) {
     const seq = (seqs.current[r.name] = ++seqNext.current); // this edit is now the latest; every older answer for the item is stale (also when the text is invalid or the original)
     const n = parseWhole(text);
     if (n === null || n === r.nominal) {
-      patch(r.name, (e) => ({ ...e, nominal: text, hint: null, pending: false, failed: false, min: e.minTouched ? e.min : String(r.min) }), r);
+      patch(r.name, (e) => ({ ...e, nominal: text, hint: null, pending: false, failed: false, keep: n !== null && underPercent(r), min: e.minTouched ? e.min : String(r.min) }), r);
       return;
     }
     patch(r.name, (e) => ({ ...e, nominal: text, pending: true, failed: false, hint: null }), r); // no computed min from an older nominal while this one loads (F-157)
@@ -126,7 +180,7 @@ export function EconomyScreen({ api }: { api: StudioApi }) {
       setError(msg(err));
     });
   }, [api, file, patch]);
-  const onMin = useCallback((r: EcoRow, text: string) => { if (busyRef.current) return; patch(r.name, (e) => ({ ...e, min: text, minTouched: e.minTouched || e.pending || text.trim() !== String(e.hint ? e.hint.computed : r.min) }), r); }, [patch]);
+  const onMin = useCallback((r: EcoRow, text: string) => { if (busyRef.current) return; patch(r.name, (e) => ({ ...e, min: text, keep: e.keep || underPercent(r), minTouched: e.minTouched || e.pending || text.trim() !== String(e.hint ? e.hint.computed : r.min) }), r); }, [patch]);
   const useComputed = useCallback((r: EcoRow) => { if (busyRef.current) return; patch(r.name, (e) => (e.hint ? { ...e, min: String(e.hint.computed), minTouched: false } : e), r); }, [patch]);
 
   async function send() {
@@ -140,6 +194,13 @@ export function EconomyScreen({ api }: { api: StudioApi }) {
       // only this row's edit goes, and only if its text is still what was sent
       return { request, onSent: () => setEdits((cur) => { if (!sameEditText(snap, cur[r.name])) return cur; const { [r.name]: _gone, ...rest } = cur; return rest; }) };
     });
+    // E1: one proposal for each category percentage; the items left out are the ones with their own number or their own open proposal
+    for (const { cat, text, plan } of groupsReady) {
+      jobs.push({
+        request: { kind: 'types-percent', file: sendFile, category: cat.category, percent: plan!.percent, except: plan!.plan.excepted },
+        onSent: () => setPercents((cur) => { if (cur[cat.key] !== text) return cur; const { [cat.key]: _gone, ...rest } = cur; return rest; }),
+      });
+    }
     await sendJobs(jobs, {
       start: () => { setError(null); setSent(null); },
       error: setError,
@@ -168,13 +229,19 @@ export function EconomyScreen({ api }: { api: StudioApi }) {
           {file ? (
             <>
               <div className="eco-head">
-                <div className="eco-intro"><b>Nominal</b> is how many of an item the economy aims to keep on the map and <b>min</b> is when it spawns more. Change a number and send it as a proposal. Nothing is written until you approve it.</div>
+                <div className="modes" role="group" aria-label="View">
+                  {([['simple', 'Simple', 'Percent per category'], ['later', 'Intermediate', 'Later, needs subcategories'], ['advanced', 'Advanced', 'Every item: nominal and min']] as const).map(([key, label, sub]) => (
+                    <button key={key} type="button" className={`mode${mode === key ? ' on' : ''}`} aria-pressed={mode === key} disabled={key === 'later'} title={key === 'later' ? 'Not built yet' : undefined}
+                      onClick={() => { if (key !== 'later') { setMode(key); saveMode(key); } }}><b>{label}</b><span>{sub}</span></button>
+                  ))}
+                </div>
                 <label className="filebox">Types file
-                  <select value={file} disabled={busy} onChange={(e) => (dirty.length || busy ? setPendingFile(e.target.value) : setFile(e.target.value))} aria-label="Types file">
+                  <select value={file} disabled={busy} onChange={(e) => (unsent || busy ? setPendingFile(e.target.value) : setFile(e.target.value))} aria-label="Types file">
                     {files!.map((f) => <option key={f} value={f}>{f}</option>)}
                   </select>
                 </label>
               </div>
+              {mode === 'advanced' ? <div className="eco-intro"><b>Nominal</b> is how many of an item the economy aims to keep on the map and <b>min</b> is when it spawns more. Change a number and send it as a proposal. Nothing is written until you approve it.</div> : null}
               {!isVanillaFile(file) ? (
                 <div role="note" aria-label="Mod file" className="note warn" data-testid="mod-notice">
                   <b>This is a mod file.</b> A mod update may overwrite edits made here. Studio's plan after a mod update (D-018) is to re-read the mod config and report what changed before suggesting anything; that part is not built yet. You can still edit and send changes.
@@ -183,6 +250,13 @@ export function EconomyScreen({ api }: { api: StudioApi }) {
               {data && !data.ok ? <div role="alert" className="alert flat">This file is read-only: {data.issues.join(' ')}</div> : null}
               {data?.ok ? (
                 <>
+                  {mode === 'simple' ? (
+                    <SimpleView states={states} selected={chosenCat} busy={busy} onSelect={setChosenCat} onPercent={onPercent}
+                      onFill={(p) => { if (!busyRef.current) setPercents(Object.fromEntries(states.filter((s) => !s.proposals).map((s) => [s.cat.key, String(p)]))); }}
+                      tiles={{ items: rows.length, locked: rows.filter((r) => !r.editable).length, tiers: new Set(rows.flatMap((r) => r.tiers.map((t) => t.key))).size, changes: dirty.length + plannedCount, categories: changedCategories,
+                        before: states.reduce((sum, s) => sum + s.cat.total, 0), after: states.reduce((sum, s) => sum + s.after, 0), rounded: Math.round(states.reduce((sum, s) => sum + (s.plan?.roundedHundredths ?? 0), 0) / 100) }}
+                      item={{ edits, open, onNominal, onMin, onDrop, onFocus: setFocusName }} />
+                  ) : <>
                   <div className="chipbox">
                     <div className={`filters${filtersOpen ? ' open' : ''}`}>
                       <div className="filterbar" data-testid="filter-summary">
@@ -225,16 +299,18 @@ export function EconomyScreen({ api }: { api: StudioApi }) {
                         <tbody>
                           {sections.map((s) => (
                             <SectionRows key={s.label} label={s.label} rows={s.rows} undef={s.rows[0]!.groupKey === 'undef'}>
-                              {(r) => <ItemRow key={r.id} r={r} e={edits[r.name]} proposals={open[r.name]} locked={busy} onNominal={onNominal} onMin={onMin} onUseComputed={useComputed} onFocus={setFocusName} />}
+                              {(r) => { const planned = plannedOf(r); return <ItemRow key={r.id} r={r} e={planned ? undefined : edits[r.name]} planned={planned} proposals={open[r.name]} locked={busy} onNominal={onNominal} onMin={onMin} onUseComputed={useComputed} onFocus={setFocusName} />; }}
                             </SectionRows>
                           ))}
                         </tbody>
                       </table>
                     )}
                   </div>
+                  </>}
                   <div className="card foot ecofoot">
-                    {sent ? <SentBanner made={sent.made} /> : <span className="selected-line">{dirty.length ? `${dirty.length} change${dirty.length === 1 ? '' : 's'} ready to send` : 'No changes yet'}</span>}
-                    <button type="button" className="btn pri" disabled={!canSend} onClick={() => void send()}>{dirty.length ? `Send ${dirty.length} change${dirty.length === 1 ? '' : 's'} to Proposals` : 'Send changes to Proposals'}</button>
+                    {sent ? <SentBanner made={sent.made} /> : <span className="selected-line">{plannedCount ? `${(dirty.length + plannedCount).toLocaleString('en-GB')} item change${dirty.length + plannedCount === 1 ? '' : 's'} ready, in ${changedCategories} categor${changedCategories === 1 ? 'y' : 'ies'}. Nothing is written until you approve them.`
+                      : dirty.length ? `${dirty.length} change${dirty.length === 1 ? '' : 's'} ready to send` : 'No changes yet'}</span>}
+                    <button type="button" className="btn pri" disabled={!canSend} onClick={() => void send()}>{plannedCount ? 'Send to Proposals' : dirty.length ? `Send ${dirty.length} change${dirty.length === 1 ? '' : 's'} to Proposals` : 'Send changes to Proposals'}</button>
                   </div>
                 </>
               ) : !error ? <div className="card empty">Reading the types file…</div> : null}
@@ -272,7 +348,7 @@ export function EconomyScreen({ api }: { api: StudioApi }) {
           </ModalDialog>
         ) : (
           <ModalDialog title="Switch file and lose your edits?" confirmLabel="Discard the edits and switch" onCancel={() => setPendingFile(null)} onConfirm={() => { setFile(pendingFile); setPendingFile(null); }}>
-            You have {dirty.length} unsent change{dirty.length === 1 ? '' : 's'}. Switching the Types file will discard {dirty.length === 1 ? 'it' : 'them'}. Nothing has been written or proposed.
+            You have {unsent} unsent change{unsent === 1 ? '' : 's'}. Switching the Types file will discard {unsent === 1 ? 'it' : 'them'}. Nothing has been written or proposed.
           </ModalDialog>
         )
       ) : null}

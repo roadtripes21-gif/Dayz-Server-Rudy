@@ -40,6 +40,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')) || !haveReal)('F-013 in Ch
   it('type min 1, nominal 40, min back to 1500: Send is off with a clear message, and no refused request is possible; a fixed min then sends', async () => {
     const ctx = await browser.newContext({ viewport: { width: 2560, height: 1440 }, deviceScaleFactor: 1 });
     const page = await ctx.newPage();
+    await page.addInitScript(() => { try { localStorage.setItem('studio.economy.mode.v1', 'advanced'); } catch { /* no storage on a blank page */ } }); // E1: these tests are about the item list, which is now the Advanced view
     page.on('console', (m: any) => { if (['error', 'warning'].includes(m.type())) problems.push(m.text()); });
     const posts: string[] = [];
     page.on('request', (r: any) => { if (r.method() === 'POST' && r.url().endsWith('/api/proposals')) posts.push(r.postData()); });
@@ -69,6 +70,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')) || !haveReal)('F-013 in Ch
   it('edit only the min of the planted row, and only the nominal, still send; a typed value above 999 is refused', async () => {
     const ctx = await browser.newContext({ viewport: { width: 2560, height: 1440 }, deviceScaleFactor: 1 });
     const page = await ctx.newPage();
+    await page.addInitScript(() => { try { localStorage.setItem('studio.economy.mode.v1', 'advanced'); } catch { /* no storage on a blank page */ } }); // E1: these tests are about the item list, which is now the Advanced view
     await page.goto(url('#/economy'));
     const row = page.getByTestId('item-ACOGOptic').first(); await row.waitFor();
     const nom = page.getByLabel('Nominal for ACOGOptic', { exact: true }); const min = page.getByLabel('Min for ACOGOptic', { exact: true });
@@ -96,6 +98,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')) || !haveReal)('F-013 in Ch
   it('F-033 pending: while the price preview is delayed the message says the computed min is being worked out, and Send is off', async () => {
     const ctx = await browser.newContext({ viewport: { width: 2560, height: 1440 }, deviceScaleFactor: 1 });
     const page = await ctx.newPage();
+    await page.addInitScript(() => { try { localStorage.setItem('studio.economy.mode.v1', 'advanced'); } catch { /* no storage on a blank page */ } }); // E1: these tests are about the item list, which is now the Advanced view
     await page.route('**/api/types/min-preview', async (route: any) => { await new Promise((r) => setTimeout(r, 1500)); await route.continue(); });
     await page.goto(url('#/economy'));
     const row = page.getByTestId('item-ACOGOptic').first(); await row.waitFor();
@@ -111,6 +114,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')) || !haveReal)('F-013 in Ch
   it('F-033 failed: when the price preview fails the message says only "Type a min from 0 to 999.", Send is off, and a screenshot is taken', async () => {
     const ctx = await browser.newContext({ viewport: { width: 2560, height: 1440 }, deviceScaleFactor: 1 });
     const page = await ctx.newPage();
+    await page.addInitScript(() => { try { localStorage.setItem('studio.economy.mode.v1', 'advanced'); } catch { /* no storage on a blank page */ } }); // E1: these tests are about the item list, which is now the Advanced view
     await page.route('**/api/types/min-preview', (route: any) => route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: { code: 'internal', message: 'The price preview failed.' } }) }));
     await page.goto(url('#/economy'));
     const row = page.getByTestId('item-ACOGOptic').first(); await row.waitFor();

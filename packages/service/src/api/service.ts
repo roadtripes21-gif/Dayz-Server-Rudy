@@ -7,6 +7,7 @@ import { checkTypesNames, isExchangeCategory, zoneDisplayName, offerLine, tokeni
 import { Store, type StoredProposal } from './store';
 import { Workspace, classify } from './workspace';
 import { build, fromStored, previewMin, planOffer, type Built } from './proposals';
+import { exportState, makeExport, markCopied } from './export';
 import { newPlaces, removeMapLines } from './places';
 import { ApiError, bad, conflict, notFound, rangeErrorToApi } from './errors';
 import { applyBatch, type ProposedFileChange } from '../batch/batch';
@@ -39,6 +40,7 @@ const BATCH_STATUS: Record<string, number> = {
   'restore-failed': 409, 'history-unavailable': 503,
   // R1: nothing kept to fix, or history moved since: both are the state of the working copy, so 409
   'nothing-to-fix': 409, 'history-moved': 409, 'fix-conflict': 409, 'fix-stale': 409,
+  'nothing-to-export': 409, 'export-blocked': 409, 'answer-needed': 409, 'export-failed': 500, // X1
 };
 
 type Handler = (ctx: { q: URLSearchParams; body: any; params: string[] }) => Promise<{ status?: number; body: unknown }>;
@@ -56,7 +58,9 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
   // same bytes and cannot both be applied, so they always conflict (step 8b).
   // T5: two proposals that make the same new file, or that both add lines at the end of traders.map, always conflict (only one can be applied as made)
   // T6: so do two that delete the same file. Two that take traders.map lines out can go together: the batch takes out all their lines at once (see POST /api/batches)
-  const keys = (b: Built) => b.files.flatMap((f) => [...f.entries.map((e) => `${f.path}\0${e.item}\0${e.field}`), ...(classify(f.path) === 'trader' ? [`${f.path}\0\0the whole trader file`] : []),
+  // Review R-3 (block 5): the nominal and the min of one item belong together (min is never above nominal), so two proposals for the same item in a types file conflict,
+  // also when one changes only its nominal and the other only its min
+  const keys = (b: Built) => b.files.flatMap((f) => [...new Set(f.entries.map((e) => (classify(f.path) === 'types' ? `${f.path}\0${e.item}\0nominal and min` : `${f.path}\0${e.item}\0${e.field}`))), ...(classify(f.path) === 'trader' ? [`${f.path}\0\0the whole trader file`] : []),
     ...(f.create ? [`${f.path.toLowerCase()}\0\0the new file (Windows file names ignore case)`] : []), ...(f.remove ? [`${f.path.toLowerCase()}\0\0the file it deletes`] : []), ...(classify(f.path) === 'traders-map' && f.edits.some((e) => e.start === e.end && e.text.length) ? [`${f.path}\0\0new lines at the end`] : []),
 ]);
   // T6: a proposal that deletes a file clashes with every other proposal that changes, makes or deletes that file (whatever value it changes)
@@ -170,7 +174,9 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
       const { warnings } = await replanOffer(p, rd);
       if (warnings) preview = { ...b.preview, warnings };
     }
-    return { id: p.id, kind: p.kind, status, summary: b.summary, request: p.request, preview, requiresConfirmation: p.requiresConfirmation,
+    // Codex X-5 (F-142): identifies exactly what is shown here and what would be written; an approval has to name it
+    const revision = sha256Hex(Buffer.from(JSON.stringify([p.kind, p.request, b.summary, preview, p.requiresConfirmation, b.files])));
+    return { id: p.id, kind: p.kind, status, revision, summary: b.summary, request: p.request, preview, requiresConfirmation: p.requiresConfirmation,
       confirmed: p.confirmed, batch: p.batch, conflictsWith: status === 'pending' || status === 'approved' ? conflictsWith : [], createdAt: p.createdAt, updatedAt: p.updatedAt };
   }
   async function statusesOfAll(rd: Reads): Promise<Row[]> { return Promise.all(store.list().map(async (p) => ({ p, status: await currentStatus(p, rd) }))); }
@@ -302,7 +308,9 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     const was = await currentStatus(p, rd);
     if (was !== 'pending') throw conflict('not-pending', `${p.id} is ${was} and can no longer be changed.`);
     if (!body || typeof body !== 'object') throw bad('The changes are needed.');
-    const { kind: _k, file: _f, ...changes } = body as Record<string, unknown>;
+    const { kind: _k, file: _f, revision, ...changes } = body as Record<string, unknown>;
+    if (typeof revision !== 'string' || !revision) throw bad('Look at the proposal first: the request must carry the revision it was shown with.');
+    if (revision !== (await viewOne(p.id, rd)).revision) throw conflict('proposal-changed', `${p.id} was changed after you looked at it, so this change was not made. Look at it as it is now, then change it.`);
     const req = { ...(p.request as Record<string, unknown>), ...changes };
     if ('nominal' in changes && !('min' in changes)) delete req.min; // a new nominal gets a freshly computed min
     const built = await build(ws, req);
@@ -318,7 +326,9 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     if (st === 'stale') throw conflict('stale-proposal', `${p.id} was made against files that have changed since. Make the proposal again.`);
     if (st === 'unconfirmed') throw conflict('save-unconfirmed', UNCONFIRMED_TEXT(p.id));
     if (st !== 'pending') throw conflict('not-pending', `${p.id} is ${st} and cannot be approved.`);
-    const clash = (await viewOne(p.id, rd)).conflictsWith;
+    if (typeof body?.revision !== 'string' || !body.revision) throw bad('Look at the proposal first: the request must carry the revision it was shown with.');
+    const { revision, conflictsWith: clash } = await viewOne(p.id, rd);
+    if (body.revision !== revision) throw conflict('proposal-changed', `${p.id} was changed after you looked at it, so it was not approved. Nothing was written. Look at it as it is now, then approve it.`);
     if (clash.length) throw conflict('conflict', `${p.id} changes the same value as ${clash.join(', ')}. Reject one of them before approving.`);
     if (p.requiresConfirmation && !(body && body.confirm === true)) {
       throw conflict('confirmation-needed', `${p.id} needs your confirmation: ${(p.payload as Built).preview.notes.join(' ')}`);
@@ -373,7 +383,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
       if (clash.length) throw conflict('conflict', `${p.id} changes the same value as ${clash.join(', ')}. Reject one of them before applying.`);
     }
     const seen = new Map<string, string>();
-    for (const p of ps) for (const k of keys(p.payload as Built)) {
+    for (const p of ps) for (const k of new Set(keys(p.payload as Built))) {
       if (seen.has(k)) throw conflict('conflict', `${seen.get(k)} and ${p.id} both change ${k.split('\0').slice(1).join(' / ')}. Apply only one of them.`);
       seen.set(k, p.id);
     }
@@ -489,6 +499,20 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     // X-23: the files are back; if only Studio's own note cannot be cleared, say so (pressing the button again finishes it: nothing is left to change)
     try { store.deleteFailure(rec.uid); } catch { return { body: { ...r, noteKept: true } }; }
     return { body: r };
+  }));
+  // X1: export. All three take their turn with the saves, so a list is never made from a half-finished one.
+  const where = { repoRoot: opts.repoRoot, workDir: opts.workDir };
+  route('GET', '/api/export', async ({ q }) => exclusive(async () => ({ body: await exportState({ ...where, all: q.get('from') === 'start' }) })));
+  route('POST', '/api/export', async ({ body }) => exclusive(async () => {
+    if (typeof body?.token !== 'string' || !body.token) throw bad('Look at the list first: the request must carry the token it came with.');
+    const all = body.all === true;
+    await makeExport({ ...where, all, token: body.token, notCopied: typeof body.notCopied === 'string' ? body.notCopied : undefined });
+    return { status: 201, body: await exportState({ ...where, all }) };
+  }));
+  route('POST', '/api/export/copied', async ({ body }) => exclusive(async () => {
+    if (typeof body?.id !== 'string' || !/^E-\d{4,}$/.test(body.id)) throw bad('Give the export folder that was copied, such as E-0001.');
+    await markCopied({ ...where, id: body.id });
+    return { body: await exportState(where) };
   }));
   route('GET', '/api/snapshots/verify', async ({ q }) => {
     const id = q.get('batch') ?? '';

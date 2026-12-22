@@ -1,0 +1,81 @@
+// Pure logic for the Economy "Simple" view (E1, mock-up 10): one percentage per category, 100% = what the file holds now.
+// The sums are the service's own (core), so what the screen shows is what the proposal will hold.
+import { planCategoryPercent, type PercentChange, type PercentPlan } from '@studio/core/src/percent';
+import { COUNT_MAX, NO_CATEGORY_LABEL, type EcoRow } from './model';
+
+export const PERCENT_MAX = 300;
+export const PERCENT_TEXT = `Use a whole number from 0 to ${PERCENT_MAX}.`;
+
+/** A whole percentage from 0 to 300, or null. */
+export function parsePercent(text: string): number | null {
+  const t = text.trim();
+  return /^\d{1,3}$/.test(t) && Number(t) <= PERCENT_MAX ? Number(t) : null;
+}
+
+export const catKey = (category: string | null): string => (category === null ? 'none' : `c:${category}`);
+
+export interface Category { key: string; category: string | null; label: string; rows: EcoRow[]; locked: number; total: number }
+/** Every category the file really uses, one row each (also the ones cfglimitsdefinition.xml does not define), in the order of the item list. */
+export function buildCategories(rows: EcoRow[]): Category[] {
+  const by = new Map<string, Category & { rank: number }>();
+  for (const r of rows) {
+    const key = catKey(r.category);
+    let c = by.get(key);
+    if (!c) by.set(key, (c = { key, category: r.category, label: r.category ?? NO_CATEGORY_LABEL, rows: [], locked: 0, total: 0, rank: r.rank }));
+    c.rows.push(r);
+    if (r.editable) c.total += r.nominal!; else c.locked++;
+  }
+  return [...by.values()].sort((a, b) => a.rank - b.rank || (a.label < b.label ? -1 : 1)).map(({ rank: _rank, ...c }) => c);
+}
+
+/** An item a percentage changes, as the item lists show it. */
+export interface PlannedItem extends PercentChange { percent: number }
+export interface CategoryPlan {
+  key: string; percent: number; plan: PercentPlan;
+  items: Map<string, PlannedItem>;
+  tooHigh: Map<string, number>;
+  /** How much of the new total is rounding up, in hundredths of an item. */
+  roundedHundredths: number;
+}
+
+export function planCategory(c: Category, percent: number, except: string[]): CategoryPlan {
+  const plan = planCategoryPercent(
+    { ok: true, entries: c.rows.map((r) => ({ name: r.name, category: r.category, locked: r.editable ? null : r.locked ?? 'locked', nominal: { value: r.nominal ?? 0 }, min: { value: r.min ?? 0 } })) },
+    { category: c.category, percent, except, limit: COUNT_MAX },
+  );
+  const stays = new Set(plan.unchanged);
+  const roundedHundredths = plan.changed.reduce((n, i) => n + i.newNominal * 100 - i.oldNominal * percent, 0)
+    + c.rows.reduce((n, r) => n + (stays.has(r.name) ? r.nominal! * (100 - percent) : 0), 0);
+  return { key: c.key, percent, plan, items: new Map(plan.changed.map((i) => [i.name, { ...i, percent }])), tooHigh: new Map(plan.overLimit.map((o) => [o.name, o.wouldBe])), roundedHundredths };
+}
+
+/** Items that go from 1 to 2 below 200%: rounding up doubles them (owner's answer 3, 22 Dec 2026: keep the rule and point them out). */
+export const doubledItems = (p: CategoryPlan): number => (p.percent < 200 ? p.plan.changed.filter((i) => i.oldNominal === 1 && i.newNominal === 2).length : 0);
+
+/** "43.75 rounded up", or "" when the exact answer was whole. */
+export function roundingNote(i: PlannedItem): string {
+  if (!i.roundedUp) return '';
+  return `${(i.oldNominal * i.percent) / 100} rounded up${i.percent < 200 && i.oldNominal === 1 && i.newNominal === 2 ? ': doubles' : ''}`;
+}
+
+const many = (n: number, one: string, more: string) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : more}`;
+/** What a category's percentage does, in words. `typed` = items the owner set by hand, `waiting` = items already in an open proposal. */
+export function categoryLine(c: Category, p: CategoryPlan | null, typed: number, waiting: number): string {
+  const out: string[] = [];
+  if (p && p.percent !== 100) {
+    out.push(`${many(p.plan.changed.length, 'item changes', 'items change')}`);
+    if (p.plan.unchanged.length) out.push(`${p.plan.unchanged.length} too small to go lower`);
+    if (p.plan.zeros.length) out.push(`${p.plan.zeros.length} at 0 stay 0`);
+    if (p.plan.overLimit.length) out.push(`${p.plan.overLimit.length} left alone (above ${COUNT_MAX})`);
+    if (c.locked) out.push(`${c.locked} locked`);
+  }
+  if (typed) out.push(`${typed} set by you`);
+  if (waiting) out.push(`${waiting} already in Proposals`);
+  return out.join(', ') || 'unchanged';
+}
+
+export type EconomyMode = 'simple' | 'advanced';
+export const MODE_MEMORY_KEY = 'studio.economy.mode.v1';
+/** The view last used on this PC (browser storage only); Simple when nothing usable is stored. */
+export function loadMode(): EconomyMode { try { return localStorage.getItem(MODE_MEMORY_KEY) === 'advanced' ? 'advanced' : 'simple'; } catch { return 'simple'; } }
+export function saveMode(m: EconomyMode): void { try { localStorage.setItem(MODE_MEMORY_KEY, m); } catch { /* storage refused: the screen just forgets */ } }

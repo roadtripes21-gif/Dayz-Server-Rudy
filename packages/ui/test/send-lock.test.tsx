@@ -49,7 +49,7 @@ async function open(api: EcoApi) {
 }
 const editTwo = () => { set(minBox('Demo_Bread'), '25'); set(minBox('Demo_Hammer'), '3'); };
 
-beforeEach(() => { window.location.hash = '#/economy'; localStorage.clear(); }); // T2: no remembered Economy filters between tests
+beforeEach(() => { window.location.hash = '#/economy'; localStorage.clear(); localStorage.setItem('studio.economy.mode.v1', 'advanced'); }); // T2: no remembered Economy filters between tests
 afterEach(() => { cleanup(); window.location.hash = ''; });
 
 describe('fixes 1 and 2: while a send runs, everything is locked', () => {

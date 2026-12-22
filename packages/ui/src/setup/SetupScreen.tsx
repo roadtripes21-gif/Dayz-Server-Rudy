@@ -19,7 +19,10 @@ export function SetupScreen({ setup, api, onReady }: { setup: SetupApi; api: Stu
   const [saved, setSaved] = useState(false);
   const box = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    setup.getSetup().then((st) => { setState(st); setPath(st.state === 'needs-folder' ? st.suggested : st.dataFolder); }, (e) => setError(errText(e)));
+    setup.getSetup().then((st) => {
+      setState(st); setPath(st.state === 'needs-folder' ? st.suggested : st.dataFolder);
+      if (st.state === 'ready') setSaved(true); // set up in the moment before this page asked: Studio is taking over (Codex X-12)
+    }, (e) => setError(errText(e)));
   }, [setup]);
   useEffect(() => { if (editing) box.current?.focus(); }, [editing]);
   // once saved, the main service takes over on the same port: wait for it, then open Studio
