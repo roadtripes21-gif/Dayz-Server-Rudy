@@ -11,6 +11,10 @@ Branch: `claude/project-thread-ywn820`, stacked on block 5 (`claude/project-thre
 - Step 1 (V1): the Mods screen (S-02) as the mod health view of D-025: broken files, mods with no files, known 1.30 issues. Read only. Built to the builder's recommended design; every difference from the S-02 picture is a proposed DV row.
 - Step 2 (Step 9): the compliance register (charter section N, record 6, and "Mandatory application", section 6) and the M1 acceptance package. It gives results; accepting M1 is Ed's alone (GR-008).
 
+## Added on 22 Dec 2026
+- 08:52 UTC, Ed (project chat, passed to this thread): "Happy with 2-5. I'll paste the codex prompt now". Recorded in `owner-actions.md`.
+- 10:15 UTC, Ed (project chat, passed to this thread), after the Codex review of PR 10 and PR 11: "Yes bring them forward. Let's fix everything in this block now." This covers X-4, X-8, X-9, X-10, X-11 and X-17 here. X-17 asked for D-009 and R-018 to follow his answer to question 1, so those two texts were changed; nothing else in the charter or the requirements was.
+
 ## Not authorised
 Accepting M1, or changing any requirement status, the charter or the decision register. Merging. Mod settings pages, adding a mod, mod import, reading the mods' own PBO files from the screen. Any write to `server-copy/` outside tests' own temporary copies, the facts database (`studio/item-facts.sqlite`, `npm run facts`) or the live server. Workshop update dates (D-025: only if easy; it is not, see the report).
 

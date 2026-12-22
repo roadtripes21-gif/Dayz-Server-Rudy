@@ -3,7 +3,7 @@
 One line per item: `- [ ] <what in plain words> (<source>, <date>)`. The SessionStart reminder prints only the text before the first " (" (at most 140 characters), so put the source and date in the brackets and nothing the owner needs after them. Tick it `- [x]` when done. The master list: nothing waits on the owner unless it is here. The SessionStart hook (`scripts/owner-reminders.mjs`) prints the open lines at the start of every session. `/checkpoint-report` adds each "Decisions needed from the owner" line. Only the owner approves, merges app code or authorises; the assistant may merge docs-only pull requests on green CI (decision of 16 Dec 2026). The charter and `CLAUDE.md` win over this file.
 
 ## Open
-- [ ] GitHub, later: make the main-branch rule enforce "require a pull request", 0 approvals, no required checks (owner, 16 Dec 2026; steps in the chat of 16 Dec 2026)
+- [x] GitHub, later: make the main-branch rule enforce "require a pull request", 0 approvals, no required checks (owner, 16 Dec 2026; steps in the chat of 16 Dec 2026) — in place on Dayz-Server-Rudy, with three required checks (read from GitHub, 22 Dec 2026)
 - [ ] Delete the old merged remote branches by hand under GitHub, Branches (cloud cannot; about 16, 16 Dec 2026)
 - [ ] Step C1: confirm the plain wording of the restore-failed message, DV-060 (2026-12-16-step-c1, 16 Dec 2026)
 - [ ] Windows PC checks, one pass on main: `npx vitest run` (3 times in a row), `npm run clickthrough` (run `npx playwright install chromium` once), time one apply and History on the real server copy, the 6-error click-through from the thread; plus the hand checks listed in the step reports and Codex reviews for C1, C2, C2b, R1, FR1 to FR3, FR6, FR7 (merged from 14 separate lines, 19 Dec 2026) (several steps, 16 to 18 Dec 2026)
@@ -99,6 +99,8 @@ One line per item: `- [ ] <what in plain words> (<source>, <date>)`. The Session
 - [x] Block 6: approve DV-085 to DV-090 as built (Mods screen, one Export wording) (2026-12-22-block6, 22 Dec 2026) — approved by Ed, 22 Dec 2026 ("Happy with 2-5")
 - [x] Block 6: one records-only change to bring the decision, requirements, plan and state records up to date (2026-12-22-block6, 22 Dec 2026) — agreed by Ed, 22 Dec 2026 ("Happy with 2-5"); it follows the merges
 - [x] Block 6: fix "approve only the version you saw" in the next block (F-142)? recommended yes (2026-12-22-block6, 22 Dec 2026) — agreed by Ed, 22 Dec 2026, then brought forward into block 5 the same day ("Yes bring them forward")
+- [ ] Block 6: confirm the new wording of D-009 in the charter: "100% = today's saved amount, not the vanilla amount; 0 to 300% per category on the simple screen". Should it also hold for the Intermediate screen when that is built? recommended yes (2026-12-22-block6-codex-fixes, 22 Dec 2026)
+- [ ] Block 6: approve DV-095 as built (Export's words for a changed file with a fault or of a kind Studio does not check) (2026-12-22-block6-codex-fixes, 22 Dec 2026)
 - [ ] Block 6: Windows click-through in section 6 of the milestone 1 compliance register, including a Traders approve (2026-12-22-block6, 22 Dec 2026)
 - [ ] Block 6: decide on accepting milestone 1 once the open rules are cleared (2026-12-22-block6, 22 Dec 2026)
 - [ ] Block 6: typed yes to merge PR 11, after PR 10 (D-035) (2026-12-22-block6, 22 Dec 2026)

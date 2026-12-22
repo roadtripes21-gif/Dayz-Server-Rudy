@@ -4,20 +4,20 @@ Branch `claude/project-thread-ywn820`, PR 11, stacked on block 5 (PR 10). Codex 
 
 ## Built
 
-- **X-4, broken XML files.** Mods and Export now find every kind of broken XML that an independent XML reader refuses, not only the ones found first. Examples: a stray `&`, the same attribute twice, a broken comment, forbidden characters. The check only reads.
-- **X-8, Export's wording.** A changed file with a fault no longer gets "opens cleanly". Export says how many changed files have a fault, and that this does not stop you.
+- **X-4, broken XML files.** Mods and Export now find the kinds of broken XML that an independent XML reader refuses, not only the ones found first. A few very rare faults with name prefixes (namespaces) are still not found; no real file has one. Examples: a stray `&`, the same attribute twice, a broken comment, forbidden characters. The check only reads.
+- **X-8, Export's wording.** A changed file with a fault no longer gets "opens cleanly". Export says how many changed files have a fault, and that this does not stop you. The block review found three more cases (below), fixed too.
 - **X-9, X-10, the rules check.** The compliance register now gives the real browser test history, including the failed runs. GR-018 is "Partially verified" instead of "Compliant".
 - **X-11, the owner's list.** `owner-actions.md` has block 5's decisions, and today's answers are ticked.
 - **X-17, percentages.** D-009 in the charter and R-018 now say what the owner decided on 22 Dec: 100% is today's saved amount. It follows his answer "happy with all 7"; he has not been shown the exact new text.
 - **Block 5's fixes** (X-1, 2, 3, 5, 6, 7, 12, 13, 14, 15, 16) are merged in, up to d361a73. Their report is `2026-12-22-block5-codex-fixes.md`.
-- **The register** follows from that: GR-096 (approve only what you saw) is now met. 70 rules are compliant, 4 are not, 18 are part checked, 11 do not apply, 1 is an approved exception. Milestone 1 is still not recommended for acceptance.
+- **The register** follows from that: GR-096 (approve only what you saw) is now met. 67 rules are compliant, 4 are not, 21 are part checked, 11 do not apply, 1 is an approved exception. Milestone 1 is still not recommended for acceptance.
 
 ## Tests
 
 - `npx tsc --noEmit -p .`: clean.
-- `npx vitest run` on 6ce932a: 3,782 passed, 0 failed, 2 skipped (they need the owner's real mods).
-- The last merge (81d4397) changes one test helper. The 15 test files that use it: 219 passed, 0 failed, 1 skipped.
-- `npx vitest run --config vitest.browser.config.ts` on 81d4397: 89 passed, 0 failed.
+- `npx vitest run` on 05ce47f: 3,789 passed, 0 failed, 2 skipped (they need the owner's real mods).
+- `npx vitest run --config vitest.browser.config.ts` on 05ce47f: 89 passed, 0 failed.
+- The new tests for the review findings were run on the old code first: 8 failed there, as they should.
 - XML check against an independent reader (Expat): 90,000 broken and correct samples. No correct file was called broken. One difference: Studio accepts a rare character in a tag name that newer XML rules allow and Expat's older rules do not.
 - The real files give the same answer as before: 30 mods fine, 3 with a broken file, 3 to look at.
 - The acceptance run on a copy of the real files was repeated: only the asked values changed, the restore was identical, and approving an old version of a proposal was refused.
@@ -29,25 +29,42 @@ Branch `claude/project-thread-ywn820`, PR 11, stacked on block 5 (PR 10). Codex 
 - 37b13b8 X-11
 - 6ce932a merge of block 5's fixes (978f779)
 - 81d4397 merge of block 5's test connection fix (d361a73)
-- The commit that adds this report: X-9, X-10 and the register
+- 6e942de X-9, X-10, the register and this report
+- 05ce47f review findings S6-1 to S6-3
+- The commit that updates this report: S6-4 to S6-6
 
 ## Deviations from the plan
 
-None. The four new differences from the pictures (DV-091 to DV-094) come from block 5's fixes.
+None in scope. DV-091 to DV-094 come from block 5's fixes. DV-095 is new here: Export's words for a changed file with a fault or of a kind Studio does not check.
 
 ## Not done or not checked
 
 - Nothing was tried on Ed's PC.
 - The browser tests have not been run on the newer Chromium that Codex used. The page icon that failed there is fixed.
+- A save or restore that fails while it is being put right can still show Git's own error text. That code was not touched (GR-013, GR-079).
 - Codex has not looked at these fixes. Its next daily run covers them.
 - The decision register, current state, plan and requirement statuses are still out of date. That is one records change after the merges, as agreed.
 
 ## Decisions needed from the owner
 
-1. DV-091 to DV-094 as built (recommended: yes).
+1. DV-091 to DV-095 as built (recommended: yes).
 2. Merge PR 10, then PR 11, each on a typed yes.
-3. The Windows click-through in section 6 of the register, before milestone 1 is accepted.
+3. The new wording of D-009 in the charter, and whether it also holds for the Intermediate screen when that is built (recommended: yes to both).
+4. The Windows click-through in section 6 of the register, before milestone 1 is accepted.
+5. Later: a changed XML file in a valid form that Studio cannot edit (for example UTF-16) stops the whole export. No real file is like that today. Should it only be a "Look"? (recommended: yes, in a later step).
 
 ## Next step (not started until authorised)
 
 The records change after the merges.
+
+## Review round (D-035)
+
+- **Fresh Claude review** of 6e942de: no blocker, fix then re-check. It ran the full tests (3,782 passed) and browser tests (89 passed) itself, and made 20 deliberate breaks; the tests caught 19.
+  - S6-1: a changed file with mixed line endings and a real fault was still said to open cleanly. Fixed; this was the break the tests missed.
+  - S6-2: "can read every one" was shown next to a broken file, and "opens cleanly" for files Studio never opens, such as `init.c`. Fixed.
+  - S6-3: Export showed Git's own error text. Fixed in Export.
+  - S6-4: GR-094 was called compliant, but the findings log stops at 17 Dec. Register corrected.
+  - S6-5: the D-009 wording is the builder's. It is now on the owner's list, and the go-ahead is in the authorisation record.
+  - S6-6: small register errors. Corrected.
+  - S6-7 and S6-8: notes, see above.
+- **windows-premortem:** its first point was S6-1. The others are small and were left.
