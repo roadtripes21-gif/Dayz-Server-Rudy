@@ -79,7 +79,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))('S-03 Proposals in Chromi
     expect(await page.getByTestId('proposal-P-0006').getByRole('checkbox').isDisabled()).toBe(true);
     await page.screenshot({ path: join(shots, 's03-3-conflict.png') });
     await page.getByTestId('focus-P-0001').click();
-    await page.getByText(/files changed after this was made/).waitFor();
+    await page.getByText(/made from has changed since/).waitFor();
     expect(await page.getByTestId('proposal-P-0001').getByRole('checkbox').isDisabled()).toBe(true);
     await page.screenshot({ path: join(shots, 's03-4-stale.png') });
   });

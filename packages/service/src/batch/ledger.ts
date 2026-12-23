@@ -4,20 +4,40 @@ import { readdirSync, readFileSync, existsSync, mkdirSync, writeFileSync, rename
 import { join, dirname, resolve } from 'node:path';
 import { gitTextSync, gitCodeSync } from './git';
 import { BatchError } from './errors';
+import { gitBlobOid } from './verify';
 
 export const LEDGER_DIR = 'studio/ledger';
+export const PUT_BACK = 'Ask for help to put it back from Git, then check again. Nothing was changed.';
 
 export interface ProposedEntry {
   item: string; field: string; oldValue: string; newValue: string;
   proposal: string; source: 'arithmetic' | 'manual' | 'ai' | 'rule';
 }
 export interface LedgerEntry extends ProposedEntry { batch: string; path: string }
+export interface NamedCounts { name: string; nominal: number; min: number }
+/** What the owner approved for one types file: a category percentage, or (without `percent`) an item he set himself. What is remembered is worked out from these notes of the batches in effect (batch/economy.ts), so a restore brings it back too. */
+export interface EconomyNote {
+  path: string;
+  /** The proposal it comes from (GR-097). */
+  proposal: string;
+  category?: string | null; percent?: number;
+  /** The percentage it had until then. */
+  was?: number;
+  /** Items put back to stock, with the numbers they then have; `was`: who had set them until then. */
+  follow?: (NamedCounts & { was?: 'hand' | 'outside' })[];
+  /** Items the owner set himself, or chose to leave at the number they have: the numbers they then have. `was`: who decided them until then, when that is known. */
+  keep?: (NamedCounts & { was?: 'percent' | 'outside' })[];
+  /** Stock amounts the owner typed, and the ones they replace. */
+  stock?: (NamedCounts & { was: { nominal: number; min: number } })[];
+}
 export interface BatchRecord {
   batch: string; createdAt: string; summary: string;
   /** `created` (T5): the batch made this file (it is not in the "before" snapshot; sha256Before is then the empty file's).
    *  `deleted` (T6): the batch deleted this file (it is not in the "after" snapshot; sha256After is then the empty file's). */
   files: { path: string; created?: true; deleted?: true; sha256Before: string; sha256After: string }[];
   entries: LedgerEntry[];
+  /** What the owner decided about the Economy percentages with this batch; absent when nothing (and in records from before this was kept). */
+  economy?: EconomyNote[];
   tags: { before: string; after: string };
 }
 export interface RollbackRecord {
@@ -30,6 +50,8 @@ export interface Ledger {
   inEffect?: string[];
   /** F-204: set when a snapshot tag the ancestry needs is missing and its commit cannot be found again from history. Statuses are then "unavailable", never a guess. */
   unavailable?: string;
+  /** Codex X-4, X-9 (23 Dec): which of the records above is gone or is not as Studio saved it. `unavailable` is then set too. */
+  damaged?: string;
 }
 
 /** F-225: "no Git repository" is established only when there is no `.git` entry here or in any folder above (and no GIT_DIR): any other failure to ask Git is not an absence. */
@@ -46,16 +68,19 @@ function repositoryMayExist(dir: string): boolean {
 export const canonicalJson = (v: unknown): string => JSON.stringify(v, null, 2) + '\n';
 const pad = (n: number) => String(n).padStart(4, '0');
 
-/** The ledger files only (no Git question): what the next batch or rollback id needs. */
-export function readLedgerRecords(repoRoot: string): Ledger {
+/** The ledger files only (no Git question): what the next batch or rollback id needs. `each`: the bytes of every record as they are read, and whether they make sense; without it a record that makes none is an error. */
+export function readLedgerRecords(repoRoot: string, each?: (id: string, bytes: Buffer, readable: boolean) => void): Ledger {
   const dir = join(repoRoot, LEDGER_DIR);
   const ledger: Ledger = { batches: [], rollbacks: [] };
   if (!existsSync(dir)) return ledger;
   for (const f of readdirSync(dir).sort()) {
     const m = /^([BR])-(\d{4,})\.json$/.exec(f);
     if (!m) continue;
-    const rec = JSON.parse(readFileSync(join(dir, f), 'utf8'));
-    (m[1] === 'B' ? ledger.batches : ledger.rollbacks).push(rec);
+    const bytes = readFileSync(join(dir, f));
+    let rec: any;
+    try { rec = JSON.parse(bytes.toString('utf8')); if (!rec || typeof rec !== 'object') throw new Error(`${f} is not a record`); } catch (e) { if (!each) throw e; } // a power cut can leave an empty file (Windows pre-mortem)
+    each?.(f.slice(0, -'.json'.length), bytes, !!rec);
+    if (rec) (m[1] === 'B' ? ledger.batches : ledger.rollbacks).push(rec);
   }
   return ledger;
 }
@@ -65,16 +90,19 @@ export function readLedgerRecords(repoRoot: string): Ledger {
  * in effect at HEAD and at another commit (the rollback plan) does not ask Git for the same things again. The answer for a commit never changes within one reading.
  */
 export function readLedgerWithHistory(repoRoot: string, at = 'HEAD'): { ledger: Ledger; inEffectAt: (commit: string) => Set<string> | null } {
-  const ledger = readLedgerRecords(repoRoot);
-  const inEffectAt = ancestryReader(repoRoot, ledger, at);
+  const read = new Map<string, Buffer>();
+  const unreadable: string[] = [];
+  const ledger = readLedgerRecords(repoRoot, (id, bytes, readable) => { read.set(id, bytes); if (!readable) unreadable.push(id); });
+  const inEffectAt = ancestryReader(repoRoot, ledger, at, { read, unreadable });
   try {
     const now = inEffectAt(at); // FR4 (X-37): a caller that has pinned HEAD to one commit asks for that commit, not for the moving name
     if (now) ledger.inEffect = [...now];
     // F-219: the old accumulated lists are for a ledger with no Git repository at all; an existing repository whose history cannot be read is "unavailable", never guessed
     else if (repositoryMayExist(repoRoot)) ledger.unavailable = 'The status of the changes is unavailable: Studio could not read the history of this Git repository.';
   } catch (e) {
-    if (e instanceof BatchError && e.code === 'history-unavailable') ledger.unavailable = e.message; else throw e;
+    if (e instanceof BatchError && e.code === 'history-unavailable') { ledger.unavailable = e.message; ledger.damaged = (e as DamagedRecords).damaged; } else throw e;
   }
+  if (unreadable.length && !ledger.unavailable) ledger.unavailable = `The status of the changes is unavailable: the record of ${unreadable.join(', ')} in ${LEDGER_DIR} cannot be read.`; // no Git to ask
   return { ledger, inEffectAt };
 }
 
@@ -95,7 +123,7 @@ export function batchesInEffectAt(repoRoot: string, ledger: Ledger, commit: stri
 }
 
 /** F-198: the body of `batchesInEffectAt`, kept as a reader so that several commits can be asked about with one tag list and shared caches. A commit's answer (a set, null or the error) is kept. */
-function ancestryReader(repoRoot: string, ledger: Ledger, pinned = 'HEAD'): (commit: string) => Set<string> | null {
+function ancestryReader(repoRoot: string, ledger: Ledger, pinned = 'HEAD', files?: RecordFiles): (commit: string) => Set<string> | null {
   type Outcome = { set: Set<string> | null } | { error: unknown };
   const outcomes = new Map<string, Outcome>();
   let ctx: ((commit: string) => Set<string> | null) | null | undefined;
@@ -103,7 +131,7 @@ function ancestryReader(repoRoot: string, ledger: Ledger, pinned = 'HEAD'): (com
     let o = outcomes.get(commit);
     if (!o) {
       try {
-        if (ctx === undefined) ctx = ancestryContext(repoRoot, ledger, pinned);
+        if (ctx === undefined) ctx = ancestryContext(repoRoot, ledger, pinned, files);
         o = { set: ctx ? ctx(commit) : null };
       } catch (e) { o = { error: e }; }
       outcomes.set(commit, o);
@@ -113,7 +141,30 @@ function ancestryReader(repoRoot: string, ledger: Ledger, pinned = 'HEAD'): (com
   };
 }
 
-function ancestryContext(repoRoot: string, ledger: Ledger, pinned = 'HEAD'): ((commit: string) => Set<string> | null) | null {
+type DamagedRecords = BatchError & { damaged?: string };
+/** The record files as they were read: the bytes of each, and the ones that make no sense at all. */
+interface RecordFiles { read: ReadonlyMap<string, Buffer>; unreadable: readonly string[] }
+/**
+ * Codex X-4, X-9 (23 Dec): is every record of Studio's own still there, and still what Studio saved? With one gone, or changed, the others would tell a different story
+ * and it would look whole. Asked of Git: the snapshot tags behind `at` name the records there must be, and the commit holds each record's bytes. Only line endings may differ
+ * (a copy of the folder made by another Git program). Returns what is wrong, in words, or null.
+ * Not a loss: the record of the newest save itself, when that save failed and only its commit could not be taken back. Its files, its record and its "after" tag are
+ * gone again, so the other records tell what is on disk; "Fix this for me" takes the commit back.
+ */
+function damagedRecords(repoRoot: string, at: string, behind: Set<string>, known: ReadonlySet<string>, { read, unreadable }: RecordFiles): string | null {
+  if (unreadable.length) return `its own record of ${unreadable.join(', ')} in ${LEDGER_DIR} cannot be read`;
+  const tree = gitTextSync(repoRoot, ['ls-tree', '-z', '--full-tree', at, '--', `${LEDGER_DIR}/`]);
+  if (tree === null) { if (!read.size && !behind.size) return null; throw new Error('git'); } // no record and no tag either: a repository without a commit
+  const saved = new Map(tree.split('\0').flatMap((line) => { const m = /^\d+ blob ([0-9a-f]+)\t.*\/([BR]-\d{4,})\.json$/.exec(line); return m ? [[m[2]!, m[1]!] as const] : []; }));
+  const due = new Set([...saved.keys(), ...[...behind].flatMap((t) => /^studio\/([BR]-\d{4,})-after$/.exec(t)?.[1] ?? [])]);
+  const takenBack = (id: string) => !known.has(`studio/${id}-after`) && gitTextSync(repoRoot, ['ls-tree', '-z', '--full-tree', `${at}^`, '--', `${LEDGER_DIR}/${id}.json`]) === '';
+  const lost = [...due].filter((id) => !read.has(id) && !takenBack(id)).sort();
+  if (lost.length) return `its own record of ${lost.join(', ')} is missing from ${LEDGER_DIR}`;
+  const changed = [...saved].filter(([id, oid]) => { const b = read.get(id); return !!b && gitBlobOid(b) !== oid && gitBlobOid(Buffer.from(b.toString('latin1').replace(/\r\n/g, '\n'), 'latin1')) !== oid; }).map(([id]) => id).sort();
+  return changed.length ? `its own record of ${changed.join(', ')} in ${LEDGER_DIR} is not as Studio saved it` : null;
+}
+
+function ancestryContext(repoRoot: string, ledger: Ledger, pinned = 'HEAD', files?: RecordFiles): ((commit: string) => Set<string> | null) | null {
   const all = gitTextSync(repoRoot, ['tag', '--list', 'studio/*']);
   if (all === null) return null;
   const known = new Set(all.split('\n').map((t) => t.trim()).filter(Boolean));
@@ -153,8 +204,14 @@ function ancestryContext(repoRoot: string, ledger: Ledger, pinned = 'HEAD'): ((c
     if (code === null) throw new Error('git');
     return code === 0;
   };
+  let whole = !files;
   const cache = new Map<string, Set<string>>();
   const at = (c: string): Set<string> => {
+    if (!whole) {
+      const damaged = damagedRecords(repoRoot, pinned, known.size ? merged(pinned) : new Set(), known, files!);
+      if (damaged) throw Object.assign(new BatchError('history-unavailable', `The status of the changes is unavailable. Studio cannot tell which of them are in effect: ${damaged}. ${PUT_BACK}`), { damaged });
+      whole = true;
+    }
     const hit = cache.get(c);
     if (hit) return hit;
     const behind = (b: BatchRecord, from = c) => behindOf(from, b.batch, b.tags.after);
@@ -215,9 +272,25 @@ export const undoneBatches = (l: Ledger): Set<string> => {
   return new Set(l.rollbacks.flatMap((r) => r.undone));
 };
 
+/** GR-097 (Codex X-5 of 23 Dec): what a batch made Studio remember for Economy, as rows like its file changes: what it was, what it became, and by which proposal. */
+function rememberedRows(b: BatchRecord): LedgerEntry[] {
+  return (b.economy ?? []).flatMap((n) => {
+    const row = (item: string, field: string, oldValue: string | number, newValue: string | number): LedgerEntry[] =>
+      oldValue === newValue ? [] : [{ batch: b.batch, path: n.path, item, field, oldValue: String(oldValue), newValue: String(newValue), proposal: n.proposal, source: 'manual' }];
+    const by = { hand: 'you', percent: 'the percentage', outside: 'something outside Studio' };
+    return [
+      ...(n.percent === undefined ? [] : row(n.category ?? 'Items without a category', 'percentOfStock', `${n.was}%`, `${n.percent}%`)),
+      ...(n.stock ?? []).flatMap((s) => [...row(s.name, 'stockNominal', s.was.nominal, s.nominal), ...row(s.name, 'stockMin', s.was.min, s.min)]),
+      ...(n.follow ?? []).flatMap((f) => (f.was ? row(f.name, 'setBy', by[f.was], by.percent) : [])),
+      ...(n.keep ?? []).flatMap((k) => (k.was ? row(k.name, 'setBy', by[k.was], by.hand) : [])),
+    ];
+  });
+}
 export interface StatusRow { entry: LedgerEntry; status: string }
+/** Every change of every batch with its status now: what it made Studio remember first, then the numbers in the files. */
 export function computeStatuses(l: Ledger): StatusRow[] {
-  if (l.unavailable) return l.batches.flatMap((b) => b.entries.map((entry) => ({ entry, status: 'unavailable' })));
+  const all = new Map(l.batches.map((b) => [b, [...rememberedRows(b), ...b.entries]]));
+  if (l.unavailable) return [...all.values()].flatMap((rows) => rows.map((entry) => ({ entry, status: 'unavailable' })));
   const undone = undoneBatches(l);
   const rows: StatusRow[] = [];
   const key = (e: LedgerEntry) => `${e.path}\0${e.item}\0${e.field}`;
@@ -225,10 +298,12 @@ export function computeStatuses(l: Ledger): StatusRow[] {
   const setBy = new Map<string, string[]>();
   for (const b of l.batches) {
     if (undone.has(b.batch)) continue;
-    for (const k of new Set(b.entries.map(key))) { const list = setBy.get(k); if (list) list.push(b.batch); else setBy.set(k, [b.batch]); }
+    // a number the owner types for an item also decides who sets it from then on
+    const typed = b.entries.filter((e) => e.source === 'manual' && (e.field === 'nominal' || e.field === 'min')).map((e) => ({ ...e, field: 'setBy' }));
+    for (const k of new Set([...all.get(b)!, ...typed].map(key))) { const list = setBy.get(k); if (list) list.push(b.batch); else setBy.set(k, [b.batch]); }
   }
   for (const b of l.batches) {
-    for (const e of b.entries) {
+    for (const e of all.get(b)!) {
       if (undone.has(b.batch)) { rows.push({ entry: e, status: 'rolled back' }); continue; }
       // the first batch in ledger order that comes after this one, is in effect and sets the same value
       const later = setBy.get(key(e))!.find((id) => id > b.batch);

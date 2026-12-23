@@ -55,7 +55,7 @@ describe('the over-limit message ends by what the row can offer (F-033, DV-053)'
   const ENDING_HINT = 'Type a min from 0 to 999, or use the computed min.';
   const ENDING_PENDING = 'The computed min is being worked out.';
   const ENDING_FAILED = 'Type a min from 0 to 999.';
-  const r = { id: 1, name: 'Demo_Bread', nominal: 2000, min: 1500, editable: true, locked: null, lockedReason: null, category: null, groupKey: '', sectionLabel: '', rank: 0, tiers: [], usages: [], notes: [] } as EcoRow;
+  const r = { id: 1, name: 'Demo_Bread', nominal: 2000, min: 1500, editable: true, locked: null, lockedReason: null, category: null, groupKey: '', sectionLabel: '', rank: 0, tiers: [], usages: [], notes: [], stock: null, own: null } as EcoRow;
   const base: Edit = { nominal: '40', min: '1500', minTouched: false, hint: null, pending: false };
   const cases: [string, Edit, string][] = [
     ['a computed min exists', { ...base, hint: { computed: 30, rule: 'ratio' } }, ENDING_HINT],
@@ -68,7 +68,7 @@ describe('the over-limit message ends by what the row can offer (F-033, DV-053)'
       expect(s.minOverLimit).toBe(true); expect(s.valid).toBe(false);
     });
     it(`rendered row: ${name}: "${ending}"`, () => {
-      render(<table><tbody><ItemRow r={r} e={edit} proposals={undefined} locked={false} onNominal={() => {}} onMin={() => {}} onUseComputed={() => {}} onFocus={() => {}} /></tbody></table>);
+      render(<table><tbody><ItemRow r={r} e={edit} proposals={undefined} back={undefined} canRelease onRelease={() => {}} onUnrelease={() => {}} locked={false} onNominal={() => {}} onMin={() => {}} onUseComputed={() => {}} onFocus={() => {}} /></tbody></table>);
       expect(screen.getByText(`${OVER} ${ending}`)).toBeTruthy();
       for (const other of [ENDING_HINT, ENDING_PENDING, ENDING_FAILED].filter((x) => x !== ending && !ending.includes(x))) expect(screen.queryByText(new RegExp(`${other.replace(/[.]/g, '\\.')}$`))).toBeNull();
     });

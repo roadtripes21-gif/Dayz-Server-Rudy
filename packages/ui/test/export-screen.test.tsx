@@ -51,6 +51,18 @@ describe('Export and Validate: the list', () => {
     expect(screen.getByText('server-copy/a.xml')).toBeTruthy();
     expect(makeBtn().disabled).toBe(true);
   });
+  it('files that Git keeps with other bytes stop the folder and are named (Codex X-1 of 23 Dec)', async () => {
+    const checks = [...state().checks, { id: 'other-bytes' as const, level: 'fix' as const, items: [{ path: 'server-copy/a.xml', detail: 'Git keeps other line endings.' }] }];
+    show({ getExport: async () => state({ blocked: true, checks }) });
+    const line = await screen.findByTestId('check-other-bytes');
+    expect(line.textContent).toMatch(/1 changed file is not the same in Git\..*its copy would not be identical to your working copy/);
+    expect(screen.getByText('server-copy/a.xml')).toBeTruthy(); expect(makeBtn().disabled).toBe(true);
+  });
+  it('a file that only could not be read just now is not called different', async () => {
+    const checks = [...state().checks, { id: 'other-bytes' as const, level: 'fix' as const, items: [{ path: 'server-copy/a.xml', detail: 'Not compared: Studio could not read this file just now (EBUSY).' }] }];
+    show({ getExport: async () => state({ blocked: true, checks }) });
+    expect((await screen.findByTestId('check-other-bytes')).textContent).toMatch(/1 changed file could not be compared with Git\. Another program may have it open/);
+  });
   it('a check that turns to "Fix" on a later check opens its list by itself', async () => {
     let n = 0; const bad = state().checks.map((c) => (c.id === 'outside' ? { ...c, level: 'fix' as const, items: [{ path: 'server-copy/a.xml', detail: 'x' }] } : c));
     show({ getExport: async () => (n++ ? state({ blocked: true, checks: bad }) : state()) });

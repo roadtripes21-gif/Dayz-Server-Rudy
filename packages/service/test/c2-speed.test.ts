@@ -82,7 +82,7 @@ describe('F-198: the ledger and its Git ancestry are read once', () => {
     await apply(r, 'AlphaItem', 30, 20, 'P-1');
     const read = await gitDuring(async () => readLedger(r.root));
     expect(count(read.calls, 'tag')).toBe(2);
-    expect(read.calls.map((c) => c.args.join(' '))).toEqual(['tag --list studio/*', 'tag --merged HEAD --list studio/*']);
+    expect(read.calls.map((c) => c.args.join(' '))).toEqual(['tag --list studio/*', 'tag --merged HEAD --list studio/*', 'ls-tree -z --full-tree HEAD -- studio/ledger/']); // the last: is every record as it was saved (Codex X-4 of 23 Dec)
   });
   it('a rollback preview reads the ledger and the ancestry once: one tag list, one "merged" per commit asked about', async () => {
     const r = withTypes(3);
@@ -94,7 +94,8 @@ describe('F-198: the ledger and its Git ancestry are read once', () => {
     const lines = ancestry(pv.calls).map((c) => c.args.join(' '));
     expect(lines.filter((l) => l === 'tag --list studio/*').length).toBe(1);
     expect(lines.filter((l) => l.startsWith('tag --merged ')).length).toBe(2); // HEAD is read once as a commit id (X-37), and the target
-    expect(lines.length).toBe(3);
+    expect(lines.filter((l) => l.startsWith('ls-tree ')).length).toBe(1); // the records themselves, once (Codex X-4 of 23 Dec)
+    expect(lines.length).toBe(4);
   });
   it('the restore plan asks about one pinned commit only: no ancestry, file-list or missing-tag question names the moving HEAD (FR5, X-37, X-48, X-49)', async () => {
     const r = withTypes(3);
@@ -179,7 +180,8 @@ describe('the service: Git processes and file reads per request', () => {
     expect(count(h.calls, 'rev-parse')).toBe(0);
     expect(count(h.calls, 'for-each-ref')).toBe(1);
     expect(count(h.calls, 'tag')).toBe(3); // the ledger read's two ancestry questions and the tag list that gives the order (F-232)
-    expect(h.calls.length).toBeLessThanOrEqual(4); // and the one for-each-ref
+    expect(count(h.calls, 'ls-tree')).toBe(1); // is every record as it was saved (Codex X-4 of 23 Dec)
+    expect(h.calls.length).toBeLessThanOrEqual(5); // and the one for-each-ref
   }, 60000);
 
   it('F-198: /api/snapshots/verify and /api/history read the ledger once', async () => {
@@ -191,6 +193,6 @@ describe('the service: Git processes and file reads per request', () => {
     expect(v.value.body.ok).toBe(true);
     expect(v.calls.filter((c) => c.how === 'execFileSync')).toEqual([]);
     const h = await gitDuring(() => call('GET', '/api/history'));
-    expect(h.calls.filter((c) => c.how === 'execFileSync').length).toBe(2);
+    expect(h.calls.filter((c) => c.how === 'execFileSync').map((c) => c.sub)).toEqual(['tag', 'tag', 'ls-tree']);
   }, 60000);
 });

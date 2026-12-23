@@ -3,7 +3,7 @@ import type { HistoryData, RollbackPreview, RollbackResult, StudioApi, VerifyRes
 import { Shell } from '../shell/Shell';
 import { ModalDialog } from '../shell/ModalDialog';
 import { FixPanel, fixIdOf, plainOf } from '../shell/FixThisForMe';
-import { batchRows, fieldHistory, fieldLabel, formatWhen, restoreSentence, shortCommit, snapshotsOf, timeline, type Tone } from './model';
+import { batchRows, filesText, onlyRemembers, fieldHistory, fieldLabel, formatWhen, restoreSentence, shortCommit, snapshotsOf, timeline, type Tone } from './model';
 
 const Pill = ({ tone, children }: { tone: Tone; children: React.ReactNode }) => <span className={`pill ${tone}`}>{children}</span>;
 const msg = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
@@ -89,6 +89,7 @@ export function HistoryScreen({ api, now }: { api: StudioApi; now?: () => Date }
   return (
     <Shell api={api} title="History and backups">
       {error ? <div role="alert" className="alert">{error}</div> : null}
+      {data?.unavailable ? <div role="alert" className="alert">{data.unavailable}</div> : null}
       <FixPanel api={api} hint={hint} refresh={failures} onFixed={() => { setHint(null); return load(); }} />
       <div className="body">
         <section className="list" aria-label="Approved batches">
@@ -99,7 +100,7 @@ export function HistoryScreen({ api, now }: { api: StudioApi; now?: () => Date }
               onClick={() => { setSelected(t.id); setField(null); setResult(null); }}>
               <div className="row"><b className="mono big">{t.id}</b><span className="sub">{formatWhen(t.createdAt, clock())}</span></div>
               <div className="summary">{t.batch.summary}</div>
-              <Pill tone="mute">{t.batch.files.length} {t.batch.files.length === 1 ? 'file' : 'files'} changed</Pill>
+              <Pill tone="mute">{filesText(t.batch)}</Pill>
             </button>
           ) : (
             <div key={t.id} data-testid={`rollback-${t.id}`} className="bt rb">
@@ -129,6 +130,7 @@ export function HistoryScreen({ api, now }: { api: StudioApi; now?: () => Date }
                     ))}
                   </tbody>
                 </table>
+                {onlyRemembers(batch) ? <div className="sub nochange">No file changed. Studio only remembers what you chose ({batch.summary}).</div> : null}
               </div>
               {fh && field ? (
                 <div className="card" data-testid="field-history">
@@ -208,7 +210,7 @@ function ConfirmDialog({ d, onCancel, onRestore }: { d: { target: { batch: strin
         <>
           <p className="what">{restoreSentence(p, batch) || 'Files are put back as they were at that point.'}</p>
           <p className="what">Restoring undoes every later change, not just this one.</p>
-          <p>{p.files.length} {p.files.length === 1 ? 'file changes' : 'files change'}:</p>
+          <p>{p.files.length ? `${p.files.length} ${p.files.length === 1 ? 'file changes' : 'files change'}:` : 'No file changes.'}</p>
           <ul className="files mono">{p.files.map((f) => <li key={f.path}>{f.path} <span className="sub">({f.change})</span></li>)}</ul>
           <p className="safe">Studio takes a new backup of today's state first, so this can itself be undone. Then it restores and reads the files back to confirm.</p>
           {p.blocked ? <p className="badtext">{p.blocked}</p> : null}

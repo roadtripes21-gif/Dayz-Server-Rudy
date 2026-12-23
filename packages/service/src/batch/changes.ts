@@ -1,6 +1,6 @@
 // X1: which server files differ from an earlier point, for copying by hand (D-026). Read only: it asks Git and the ledger, and writes nothing.
 import { git, gitText, managedChanges, STARTING_POINT } from './git';
-import { readLedgerWithHistory, type BatchRecord } from './ledger';
+import { PUT_BACK, readLedgerWithHistory, type BatchRecord } from './ledger';
 import { checkRoots } from './paths';
 import { BatchError } from './errors';
 
@@ -50,7 +50,7 @@ export async function changedFilesSince(o: { repoRoot: string; managedRoots: str
   const known = o.onServer ?? new Map<string, readonly Version[]>();
   const head = (await gitText(o.repoRoot, ['rev-parse', '--verify', 'HEAD^{commit}'])).trim();
   const outside = (await managedChanges(o.repoRoot, roots)).sort();
-  const { ledger, inEffectAt } = await records(o.repoRoot, head);
+  const { ledger, inEffectAt } = await wholeRecords(o.repoRoot, head, 'list the changed files');
   const start = o.since === undefined ? await startingPoint(o.repoRoot, head) : null;
   const point = o.since ?? start ?? ledger.batches[0]?.tags.before;
   if (point === undefined) {
@@ -94,23 +94,20 @@ async function filesAt(repoRoot: string, commit: string, roots: string[]): Promi
   }));
 }
 
-/** Studio's own records, only when they are whole: with a batch missing from them the list could start too late, or name too little (review R-7). */
-async function records(repoRoot: string, head: string): Promise<ReturnType<typeof readLedgerWithHistory>> {
-  const saved = (await gitText(repoRoot, ['tag', '--merged', head, '--list', 'studio/B-*-after'])).split('\n').flatMap((t) => /^studio\/(B-\d+)-after$/.exec(t.trim())?.[1] ?? []);
+/** Studio's own records, only when they are whole: with one missing or damaged the list could start too late, or name too little (review R-7; Codex X-4 and X-9 of 23 Dec). */
+export async function wholeRecords(repoRoot: string, head: string, task: string): Promise<ReturnType<typeof readLedgerWithHistory>> {
   let read: ReturnType<typeof readLedgerWithHistory>;
   try { read = readLedgerWithHistory(repoRoot, head); }
   catch (e) {
     if (e instanceof BatchError) throw e;
-    throw new BatchError('history-unavailable', `Studio cannot list the changed files: one of its own records in studio/ledger cannot be read (${(e as Error).message}). Nothing was changed.`);
+    throw new BatchError('history-unavailable', `Studio cannot ${task}: one of its own records in studio/ledger cannot be read (${(e as Error).message}). Nothing was changed.`);
   }
-  const have = new Set(read.ledger.batches.map((b) => b.batch));
-  const lost = saved.filter((id) => !have.has(id));
-  if (lost.length) throw new BatchError('history-unavailable', `Studio cannot list the changed files: its own record of ${lost.join(', ')} is missing from studio/ledger. Put the file back from Git (it is saved there), then check again. Nothing was changed.`);
+  if (read.ledger.damaged) throw new BatchError('history-unavailable', `Studio cannot ${task}: ${read.ledger.damaged}. ${PUT_BACK}`);
   return read;
 }
 
 /** The first save of a data folder Studio set up: the server files exactly as the owner copied them in. Null when this history does not begin with one (review R-5). */
-async function startingPoint(repoRoot: string, head: string): Promise<string | null> {
+export async function startingPoint(repoRoot: string, head: string): Promise<string | null> {
   const roots = (await gitText(repoRoot, ['rev-list', '--max-parents=0', head])).split('\n').filter(Boolean);
   if (roots.length !== 1) return null;
   return (await gitText(repoRoot, ['log', '-1', '--format=%s', roots[0]!])).startsWith(STARTING_POINT) ? roots[0]! : null;

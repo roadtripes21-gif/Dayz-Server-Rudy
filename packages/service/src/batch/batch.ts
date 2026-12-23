@@ -4,7 +4,7 @@ import { applyEdits, verifyEdits, profileBytes, detectFormat, tokenizeXml, parse
 import { BatchError } from './errors';
 import { git, gitText, assertRepo, assertNothingStaged, assertManagedClean, assertFullWorkingCopy, assertCaseMatches } from './git';
 import { checkManagedPath, checkRoots } from './paths';
-import { readLedgerRecords, nextId, writeLedgerFile, canonicalJson, type BatchRecord, type ProposedEntry } from './ledger';
+import { readLedgerRecords, nextId, writeLedgerFile, canonicalJson, type BatchRecord, type EconomyNote, type ProposedEntry } from './ledger';
 import { verifySnapshotRestores, gitBlobOid } from './verify';
 import { withRecovery, ledgerPathOf } from './failure';
 import { finishCleanup, nothingChanged, ownCommitIsNewest, headIsWhereRunLeftIt, withUntracked, withKept, withRetryAdvice, withEmptyFolders } from './recovery';
@@ -18,7 +18,9 @@ import { cutText, COMMIT_SUMMARY_MAX } from './summary';
  * `remove` (block 4, T6): the batch deletes this file; it must still hold exactly the bytes the proposal was made against (baseSha256), and there are no edits.
  * Only a trader zone file, or a traders.map whose last line is being taken out, is deleted.
  */
-export interface ProposedFileChange { path: string; baseSha256: string; edits: ByteEdit[]; entries: ProposedEntry[]; create?: boolean; remove?: boolean }
+export interface ProposedFileChange { path: string; baseSha256: string; edits: ByteEdit[]; entries: ProposedEntry[]; create?: boolean; remove?: boolean;
+  /** Recorded with the batch. Such a change may have no edits: then the file stays as it is and only the note is saved. */
+  economy?: EconomyNote[] }
 export interface ApplyBatchOptions {
   repoRoot: string; managedRoots: string[]; changes: ProposedFileChange[]; summary: string; now?: () => Date;
   testHooks?: { afterWrite?: (path: string) => void; beforeCommit?: (ctx: { indexFile: string }) => void | Promise<void>; beforeTagRetry?: () => void };
@@ -252,6 +254,7 @@ export async function applyBatch(o: ApplyBatchOptions): Promise<ApplyBatchResult
         if (await present(full)) throw new BatchError('read-back-failed', `${p.c.path} was still there after Studio deleted it.`);
         continue;
       }
+      if (same(p.after, p.before)) continue; // only a note to record: the file is not touched
       await atomicWrite(full, p.after); // a write that fails here has not touched the file (the rename never happened), so only finished writes are put back
       written.push(p);
       o.testHooks?.afterWrite?.(p.c.path);
@@ -262,6 +265,7 @@ export async function applyBatch(o: ApplyBatchOptions): Promise<ApplyBatchResult
       batch: id, createdAt: (o.now?.() ?? new Date()).toISOString(), summary: o.summary,
       files: planned.map((p) => ({ path: p.c.path, ...(p.c.create ? { created: true as const } : {}), ...(p.c.remove ? { deleted: true as const } : {}), sha256Before: sha256Hex(p.before), sha256After: sha256Hex(p.after) })),
       entries: planned.flatMap((p) => p.c.entries.map((e) => ({ batch: id, path: p.c.path, ...e }))),
+      ...(planned.some((p) => p.c.economy?.length) ? { economy: planned.flatMap((p) => p.c.economy ?? []) } : {}),
       tags,
     };
     ledgerText = canonicalJson(record); // the exact bytes writeLedgerFile writes

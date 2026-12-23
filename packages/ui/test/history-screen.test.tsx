@@ -21,6 +21,30 @@ describe('S-06 History: the list', () => {
     expect(within(listItem('B-0002')).getByText('Yesterday 17:40')).toBeTruthy();
     expect(listItem('B-0003').getAttribute('aria-current')).toBe('true');
   });
+  it('a batch that only changed what Studio remembers does not say a file changed (SYNTHETIC)', async () => {
+    const h = history(); const b = h.batches.find((x) => x.batch === 'B-0003')!;
+    b.summary = 'alpha: 200% of stock (0 items)'; b.files[0]!.sha256After = b.files[0]!.sha256Before; h.entries = h.entries.filter((e) => e.batch !== 'B-0003');
+    show(fakeApi({ getHistory: async () => h }));
+    expect(within(await screen.findByTestId('batch-B-0003')).getByText('No file changed')).toBeTruthy();
+    expect(within(listItem('B-0002')).getByText('1 file changed')).toBeTruthy();
+    expect(screen.getByText(/^No file changed\. Studio only remembers what you chose/)).toBeTruthy();
+  });
+  it('what a batch made Studio remember is listed with its old and new value, in plain words (Codex X-5 of 23 Dec, SYNTHETIC)', async () => {
+    const h = history(); const b = h.batches.find((x) => x.batch === 'B-0003')!; b.summary = 'Alpha: 160% of stock (0 items)'; b.files[0]!.sha256After = b.files[0]!.sha256Before;
+    const m = { ...h.entries.find((e) => e.batch === 'B-0003')!, proposal: 'P-0009' };
+    h.entries = [...h.entries.filter((e) => e.batch !== 'B-0003'), { ...m, item: 'Alpha', field: 'percentOfStock', oldValue: '150%', newValue: '160%' }, { ...m, item: 'Zero', field: 'setBy', oldValue: 'you', newValue: 'the percentage' }];
+    show(fakeApi({ getHistory: async () => h }));
+    await screen.findByTestId('batch-B-0003');
+    const text = document.body.textContent!;
+    expect(text).toContain('Percentage of stock'); expect(text).toContain('150%'); expect(text).toContain('160%');
+    expect(text).toContain('Number set by'); expect(text).toContain('the percentage');
+    expect(within(listItem('B-0003')).getByText('No file changed')).toBeTruthy();
+    expect(screen.getByText(/^No file changed\. Studio only remembers what you chose/)).toBeTruthy();
+  });
+  it('says why when its own records cannot be trusted (Codex X-4 of 23 Dec)', async () => {
+    show(fakeApi({ getHistory: async () => ({ ...history(), unavailable: 'Its own record of R-0001 is missing.' }) }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Its own record of R-0001 is missing.');
+  });
   it('shows a rollback in the list too', async () => {
     const h = history();
     h.rollbacks = [{ id: 'R-0001', createdAt: '2026-12-09T14:30:00', target: 'studio/B-0003-before', targetCommit: 'c', undone: ['B-0003'], tags: { before: 'studio/R-0001-before', after: 'studio/R-0001-after' } }];

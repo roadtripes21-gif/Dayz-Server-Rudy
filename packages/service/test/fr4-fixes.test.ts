@@ -124,7 +124,14 @@ describe('X-33 (other side): another kind of failure never gets the "no file was
 });
 
 describe('X-36: the earlier guards are shown by their own tests', () => {
-  it('the restore token changes when only the record summary changes, HEAD unmoved', async () => {
+  // since the Codex review of 23 Dec (X-4, X-9) a record that is not as Studio saved it stops the restore before any token is made: neither a new preview nor the token seen before gets through
+  const refusedNow = async (r: TestRepo, token: string) => {
+    const before = text(r, TYPES_PATH); const head = r.git('rev-parse', 'HEAD');
+    for (const f of [() => previewRollback({ repoRoot: r.root, managedRoots: MANAGED, target }), () => rollbackTo({ repoRoot: r.root, managedRoots: MANAGED, target, token })])
+      expect(await caught(f())).toMatchObject({ code: 'history-unavailable', message: expect.stringContaining('record of B-0001') });
+    expect([text(r, TYPES_PATH), r.git('rev-parse', 'HEAD')]).toEqual([before, head]);
+  };
+  it('a restore is refused when only the record summary changes, HEAD unmoved', async () => {
     const r = fresh();
     await apply(r, [typesChange(r, 'AlphaItem', 30, 20)]);
     const view = () => previewRollback({ repoRoot: r.root, managedRoots: MANAGED, target });
@@ -132,10 +139,9 @@ describe('X-36: the earlier guards are shown by their own tests', () => {
     const f = 'studio/ledger/B-0001.json';
     const rec = JSON.parse(text(r, f));
     rec.summary = 'new'; r.write(f, JSON.stringify(rec));
-    const b = await view();
-    expect(b.token).not.toBe(a.token);
+    await refusedNow(r, a.token);
   });
-  it('the restore token changes when only the entry count changes, HEAD unmoved', async () => {
+  it('a restore is refused when only the entry count changes, HEAD unmoved', async () => {
     const r = fresh();
     await apply(r, [typesChange(r, 'AlphaItem', 30, 20)]);
     const view = () => previewRollback({ repoRoot: r.root, managedRoots: MANAGED, target });
@@ -143,7 +149,7 @@ describe('X-36: the earlier guards are shown by their own tests', () => {
     const f = 'studio/ledger/B-0001.json';
     const rec = JSON.parse(text(r, f));
     rec.entries.pop(); r.write(f, JSON.stringify(rec));
-    expect((await view()).token).not.toBe(a.token);
+    await refusedNow(r, a.token);
   });
   it('apply (FR6): a staged draft and a locked owner index: the draft stays byte for byte, nothing of Studio\'s is left, no command is printed', async () => {
     const r = fresh();
