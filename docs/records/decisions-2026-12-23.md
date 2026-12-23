@@ -28,13 +28,13 @@ Asked in the project chat on 23 Dec, 18:18 UTC, each with a recommended yes, and
 | 2 | "should Export tell you when a changed file has a fault, or is a type Studio doesn't check, without stopping?" | DV-095 approved |
 | 3 | "if a changed XML file is valid but in a form Studio can't edit, should that be a warning instead of stopping the whole export?" | O-021 and D-039: agreed for a later step, not started |
 | 4 | "if an item's stock minimum is higher than its nominal, should Studio lower the minimum to match? Going back to 100% would then not restore that item's original minimum." | D-040, point 5; R-035 |
-| 5 | "are you happy with the pictures I sent this morning, including their small differences from the agreed design?" | DV-096 to DV-102, which are in pull request 13 |
+| 5 | "are you happy with the pictures I sent this morning, including their small differences from the agreed design?" | DV-096 to DV-102, built in pull request 13 |
 
 This is not a yes to merging pull request 12 or 13. He was told so in the same message: "Merging is never automatic."
 
 ## Not settled here
 - Which items the engine values on the owner's own server: all of them, or only mod items and the ones he picks. His answer 2 asks for a choice when files are loaded; the details are for the engine's own design step.
-- The look of the percentage step's screens. It needs pictures and his typed yes to merge, like any other step.
+- Eight changes on the screens that the fixes of 23 Dec made in the percentage step (DV-103 and DV-105 to DV-111 in the design register). They were made after his answer, so it does not cover them.
 
 ## Who does what
 The percentage step is built in its own thread, on its own branch, with its own authorisation record. This record holds the decision only.

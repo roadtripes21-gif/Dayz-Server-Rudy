@@ -14,9 +14,9 @@
 - 16 Dec 2026: deep code review (F-168 to F-189), overlap review and the owner's decisions recorded (`docs/records/decisions-2026-12-16.md`, merged with PR 74).
 - C1 to C4, R1, PW, P2 and the full Codex review with fix rounds FR1 to FR9: merged 17 to 19 Dec 2026 (PRs 78 to 107 of the old private repo). Notes left by the owner: `docs/reviews/2026-12-18-fr9-recheck/residual-notes.md`.
 
-## Where things stand (main 4b7422d, 23 Dec 2026)
+## Where things stand (23 Dec 2026, main with pull requests 13, 14 and 12)
 - **Repository:** `roadtripes21-gif/Dayz-Server-Rudy`, public since 19 Dec 2026. Third-party test files are in the private `Dayz-Server-Fixtures`. `main` takes pull requests only, with three green checks (Ubuntu, Windows, secret scan). The old private `Dayz-Server` is an archive.
-- **Blocks 1 to 6 are merged, each on the owner's typed yes:**
+- **Merged, each on the owner's typed yes:**
 
 | Block | What | Merged |
 |---|---|---|
@@ -26,24 +26,26 @@
 | 4 | Delete zones and traders, refuse duplicate offers, Studio data folder and first-start page, Windows clean-ups | PR 9, 22 Dec |
 | 5 | Economy percentages (Simple), Export and Validate, "approve only what you saw" | PR 10, 22 Dec |
 | 6 | Mods health view, compliance register for milestone 1 | PR 11, 23 Dec |
+| - | Builder instructions: four disagreements put right | PR 14, 23 Dec |
+| E2 | Economy percentages from stock, remembered; fixes for the Codex review of 23 Dec | PR 13, just before this page's own PR 12 |
 
 - **Milestone 1 is built but NOT accepted.** Only the owner accepts it. What stands in the way is in section 1 of `docs/records/compliance-register-m1.md`.
 - **The working copy** now lives in Studio's own data folder, by default `D:\DayZ-Studio-Data` (D-038).
-- **100% in Economy is still today's saved amount on main**, so percentages build on each other: 10 at 120% is 12, and then 110% gives 14, not 11. The owner chose the stock amount instead, with each percentage remembered (D-040, `docs/records/decisions-2026-12-23.md`). That step, E2 in `plan.md`, is in pull request 13 and not merged.
-- **Codex, 23 Dec: main is NOT READY.** Export can call files identical when they are not (F-263), and unsent work can be lost in two ways (F-264, F-265). They are being fixed on pull request 13. **Do not use Export for the real server** until a later review shows F-263 fixed.
-- **Still open for the owner:** the Windows checks in section 6 of the compliance register, first of all approving a Traders change (F-163), and the other lines in `docs/records/owner-actions.md`.
+- **100% in Economy is each item's stock amount** (D-040): 10 at 120% is 12, and then 110% gives 11. Each percentage is remembered, items set by hand are left alone, and "Back to stock" gives them back to the percentage. Until the milestone 2 engine exists, stock is the amount in the file when it first came into Studio, or one the owner types.
+- **Codex, 23 Dec:** it found main, pull request 13 and pull request 12 not ready. Everything it called a blocker or "should fix" is fixed (F-263 to F-277), and a fresh Claude review of the code fixes passed. Codex itself has not seen them yet. **Do not use Export for the real server** until its next daily run agrees that F-263 is fixed.
+- **Still open for the owner:** the Windows checks in section 6 of the compliance register, first of all approving a Traders change (F-163), eight small screen differences of step E2 (DV-103, DV-105 to DV-111), and the other lines in `docs/records/owner-actions.md`.
 
 ## Not authorised
 Everything in `docs/records/plan.md` after E2: the small later steps, and milestones 2 and 3 (classification, tiers, the pricing and stock engine, Economy Intermediate, AI, mod settings, mod import, loot, loadouts, Home). Nothing starts without the owner's go-ahead (GR-007).
 
 ## Open findings worth knowing
-Full list: `docs/records/findings-log.md` (closed ones: `docs/records/findings-archive.md`); blocks 1 to 6 and the Codex review of 23 Dec are in its last two sections. Worth knowing:
-- **F-263 to F-265** (blockers, 23 Dec), see above.
+Full list: `docs/records/findings-log.md` (closed ones: `docs/records/findings-archive.md`); blocks 1 to 6, the Codex review of 23 Dec and step E2 are in its last three sections. Worth knowing:
+- **F-263 to F-277** (Codex, 23 Dec; F-268 is only a note): fixed, waiting for the next Codex run, see above. F-279 to F-284: small limits left in step E2.
 - **F-163** (must fix): approving a Traders change failed on the owner's PC on 14 Dec. Rebuilt since; there is no record of it being repeated there.
-- F-257 (Git's own text when a save fails early), F-254 and F-255 (two small gaps on Proposals), F-259 (UTF-16 file stops an export; making it a note is agreed for a later step, O-021).
+- F-257 (Git's own text when a save fails early), F-259 (UTF-16 file stops an export; making it a note is agreed for a later step, O-021).
 - F-026 and F-031 matter for classification: patched classes are separate rows (rule A), and CfgVehicles holds things that are not items.
 - F-066, F-139, F-261: browser tests that depend on timing.
-Review misses: `docs/records/review-misses.md` (M-44 to M-56 are from 20 to 23 Dec). Accepted risk A-01: `docs/records/parked-items.md`.
+Review misses: `docs/records/review-misses.md` (M-44 to M-58 are from 20 to 23 Dec). Accepted risk A-01: `docs/records/parked-items.md`.
 
 ## Ways of working (owner decisions)
 - Rules live in one copy: the Non-negotiables in `CLAUDE.md`. Builders read this page, the Non-negotiables and `docs/records/builder-standing-rules.md`; the full charter when a task touches a rule or decision, and in reviews.

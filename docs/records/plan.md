@@ -1,6 +1,6 @@
 # One-page plan (from 16 Dec 2026)
 
-*Brought up to date 23 Dec 2026 (main 4b7422d).*
+*Brought up to date 23 Dec 2026, as of pull requests 13 and 12.*
 
 Replaces `docs/records/milestone-plan.md`, which is frozen as a log. The reviewer updates this page at merge; builders do not edit it. Every step below needs the owner's own go-ahead before it starts (GR-007); the order is a proposal and decided items are in `docs/records/decisions-2026-12-16.md`. Each step is its own prompt, built in the owner's local Claude Code, ending with a report on the branch. Review tier in brackets: light = records and tooling, deep = anything in `packages/*/src`, data writes or the facts database.
 
@@ -24,11 +24,11 @@ Replaces `docs/records/milestone-plan.md`, which is frozen as a log. The reviewe
 | T3, T4 | Traders main screen and Add items flow (blend v2) | MERGED 21 Dec 2026 (block 2, PR 6). F-145 carried over | deep |
 | T5 | Add zone, place trader | MERGED 21 Dec 2026 (block 3, PR 8) | deep |
 | T6, T7, D1, W1 | Delete zones and traders (D-036); refuse duplicate offers (D-037); Studio data folder (D-038); Windows clean-ups | MERGED 22 Dec 2026 (block 4, PR 9) | deep |
-| E1 | Economy percentages, Simple | MERGED 22 Dec 2026 (block 5, PR 10, main 1d56f26), with 100% = today's saved amount. Row E2 changes that | deep |
+| E1 | Economy percentages, Simple | MERGED 22 Dec 2026 (block 5, PR 10, main 1d56f26), with 100% = today's saved amount. Row E2 changed that | deep |
 | X1 | Export and Validate | MERGED 22 Dec 2026 (block 5, PR 10). Rules: D-039 | deep |
 | V1 | Mods health view | MERGED 23 Dec 2026 (block 6, PR 11, main 4b7422d) | deep |
 | Step 9 | Compliance register and M1 acceptance | Register written 22 Dec 2026 (`docs/records/compliance-register-m1.md`), brought up to date 23 Dec. **M1 is NOT accepted**: that is the owner's decision alone, after his Windows checks | owner |
-| E2 | Percentages from stock (D-040) | Agreed by the owner 23 Dec 2026; in its own thread. Percentages are remembered and work from stock; items set by hand are marked "set by you" and can go back to stock. Built in pull request 13; the Codex review of 23 Dec found faults there and on main (F-263 to F-265, F-271 to F-278), which are being fixed on that branch. Needs his typed yes to merge | deep |
+| E2 | Percentages from stock (D-040) | BUILT (pull request 13, after a Codex review on 23 Dec, its fixes and a fresh Claude review; it merges on the owner's typed yes, just before the pull request that holds this line). Agreed by the owner 23 Dec 2026. Percentages are remembered and work from stock; items set by hand are marked "set by you" and can go back to stock. It also fixes the faults found on main that day (F-263 to F-265). The next daily Codex run has still to check those fixes | deep |
 | Later, small | Not started, not authorised to start | Valid XML that Studio cannot edit becomes a note on Export (O-021; the owner agreed the behaviour on 23 Dec 2026); plain words when a save or restore fails on Git (GR-013, GR-079); the browser tab title (F-126) | deep |
 
 Combining (reviewer proposal 17 Dec 2026, APPROVED by the owner 17 Dec 2026 00:05 UTC: C3 and C4 become one step "C3+C4"; C2 and R1 stay separate): keep C2 and R1 separate (performance and data-write or failure-path code, where C1 needed four rounds); combine C3 and C4 into one step with separate commits per group (UI files versus service validation, little overlap); PW is light and can run alongside C2. Because FR follows C4, steps C2 to C4 get one Codex pass each and re-checks only for blockers that need no hook, timing or outside program (the firm-end rule used for C1d).
