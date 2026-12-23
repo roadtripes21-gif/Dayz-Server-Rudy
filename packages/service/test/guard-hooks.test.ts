@@ -238,8 +238,16 @@ describe('guard hook: the real script, as Claude Code runs it', () => {
     expect(h[0].hooks[0]).toEqual({ type: 'command', command: 'node "$CLAUDE_PROJECT_DIR/scripts/guard.mjs"' });
     expect(h[1]).toEqual({ matcher: 'Bash|PowerShell', hooks: [{ type: 'command', command: 'node "$CLAUDE_PROJECT_DIR/scripts/git-rules.mjs"' }] });
     expect(Object.keys(s).sort()).toEqual(['enabledPlugins', 'extraKnownMarketplaces', 'hooks', 'permissions']); // plugin keys added by the owner, 12 Dec 2026; 'permissions' added in step P2 (owner, 16 Dec 2026)
-    // The exact rule syntax is Skill(<name>), with <plugin>:<skill> for a plugin's skill (Claude Code docs, skills page, checked 16 Dec 2026). Only this one rule is allowed here.
-    expect(s.permissions).toEqual({ deny: ['Skill(superpowers:finishing-a-development-branch)'] });
+    // The exact rule syntax is Skill(<name>), with <plugin>:<skill> for a plugin's skill (Claude Code docs, skills page, checked 16 Dec 2026).
+    // The other rules were added on the owner's yes of 23 Dec 2026 (docs/records/guard-hooks.md, "Deny rules"). Only deny rules belong here: an allow rule would switch off a question.
+    const shell = ['npm run facts*', 'git reset --hard*', 'git clean *', 'git stash drop*', 'git stash clear*'];
+    expect(s.permissions).toEqual({ deny: ['Skill(superpowers:finishing-a-development-branch)', 'Edit(//**/steamapps/common/DayZServer/**)', 'Edit(//**/steamapps/workshop/**)',
+      ...shell.flatMap((c) => [`Bash(${c})`, `PowerShell(${c})`])] });
+  });
+  it('every folder in the protected-paths file also has a deny rule for the file-editing tools, so the two lists cannot drift apart', () => {
+    const s = JSON.parse(readFileSync(join(root, '.claude', 'settings.json'), 'utf8'));
+    const denied = (s.permissions.deny as string[]).map((r) => /^Edit\(\/\/\*\*\/(.+)\/\*\*\)$/.exec(r)?.[1]?.toLowerCase()).filter(Boolean);
+    expect(denied.sort()).toEqual([...frags].sort());
   });
   it('the protected-paths file holds the two default fragments', () => {
     expect(frags).toEqual(['steamapps/common/dayzserver', 'steamapps/workshop']);

@@ -64,9 +64,28 @@ Edit `.claude/protected-paths.txt` (lines starting with `#` and blank lines are 
 ## The other hooks (step P2, 16 Dec 2026)
 - **H4, `scripts/git-rules.mjs`** (PreToolUse, Bash and PowerShell): blocks a push to main or master, a force push, and changes to main through `gh pr merge` or the GitHub API (merging a pull request, writing the main ref, a merge into main, a contents commit with no branch). It now splits commands with the guard's own splitter, skips words in front of `git` (`VAR=x`, `env`, `sudo`, `command`, `time`, `nohup`, `nice`, `xargs`, `wsl`), reads the text inside `bash -c`, `sh -c`, `eval`, `powershell -Command`, `-EncodedCommand`, `cmd /c`, `iex` and `Start-Process git -ArgumentList`, treats `HEAD` and `@` as the checked-out branch, and follows `git -C <dir>` and `cd <dir>`. Accepted gaps: a script or alias that builds the command at run time, glob refspecs, `--repo=`, a push by `curl`, other API calls, and a change made on GitHub's side. **Only GitHub branch protection ("require a pull request", an owner action) is a real lock.**
 - **H1 and H2, `scripts/ui-checks.mjs`**: H1 (after an edit under `packages/*/src`) shows the type errors of the edited file in full and only counts those in other files; H2 (at Stop) runs only when the files changed since its last passing run (the record is kept in `.git/ui-checks-last-pass`, written only after a pass). Both fail open.
-- **Settings**: `permissions.deny` blocks the skill `superpowers:finishing-a-development-branch`. Whether Claude Code honours the rule was not tried here (Superpowers is also off for builders).
+- **Settings**: `permissions.deny` blocks the skill `superpowers:finishing-a-development-branch`. Whether Claude Code honours the rule was not tried here (Superpowers is also off for builders). The other deny rules are in the next section.
 - Tests: `git-rules.test.ts`, `git-rules-hardening.test.ts`, `ui-checks.test.ts`, `ui-checks-blocking.test.ts`, `guard-hardening.test.ts`, `windows-paths.test.ts`. Nothing in them was run on Windows.
 
 ## Step P2b (16 Dec 2026): two Windows fixes
 - F-194, git-rules (H4): on Windows a Git Bash path given to `cd` or `git -C` (`/c/Users/ed/repo`, `/C/...`, `/mnt/c/...`) is turned into `C:\Users\ed\repo` before git is asked for the checked-out branch, so a push of main from such a folder is still refused. The platform is a parameter, so the tests prove this on Linux; only the owner's PC check shows it on real Windows. A Linux path is left alone on Linux. Still open: a folder named like a drive letter (`/c`) on Windows is read as the C: drive.
 - F-195, no-write check: a file that is locked (EBUSY, EPERM or EACCES) is read again, 5 tries in all, waiting 100, 200, 300 and 400 ms; then the run fails with a message that names the file. A file that has gone (ENOENT) is not retried and counts as a change. Not covered: a lock that lasts longer than about a second.
+
+## Deny rules (23 Dec 2026, owner's yes)
+`permissions.deny` in `.claude/settings.json`. Claude Code checks these itself before anything runs, so they still work if a hook script breaks. They sit beside the hooks and replace nothing.
+
+| Rule | Stops |
+|---|---|
+| `Edit(//**/steamapps/common/DayZServer/**)`, `Edit(//**/steamapps/workshop/**)` | The file-editing tools writing in the DayZ server and Workshop mod folders, on any drive. Reading stays allowed: the owner wants Claude to read server and mod files there |
+| `npm run facts*` | Claude rebuilding the facts database. The owner can still run it himself |
+| `git reset --hard*`, `git clean *`, `git stash drop*`, `git stash clear*` | The Git commands that throw away unsaved work, `git clean -n` (a dry run) included |
+
+Each command has one rule for Bash and one for PowerShell. `git checkout -- <file>` is not blocked, because the mutation check uses it to put files back.
+
+**What they do not do.** They match the command as Claude normally writes it, not every way to run the same thing (`git -C . reset --hard` gets past them), so they are a second net, not a lock. They work when Claude Code is started in this project's folder. Project threads on claude.ai do not load them, and do not run the hooks either (checked 23 Dec 2026), so the project instructions repeat the rules in words.
+
+There is no live server yet (owner, 23 Dec 2026). These folders are protected now so that nothing has to change when there is one.
+
+**Not tried on Windows yet.** The check for the owner's PC is in `docs/records/owner-actions.md`.
+
+A new folder in `.claude/protected-paths.txt` needs its own `Edit(...)` rule here; `guard-hooks.test.ts` fails if the two lists differ.
