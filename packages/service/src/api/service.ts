@@ -235,6 +235,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
   });
   const maybeRenamed = (gone: string[]) => `Studio changed ${gone.slice(0, 3).join(', ')}${gone.length > 3 ? ` and ${gone.length - 3} more` : ''} before, and ${gone.length === 1 ? 'that file is' : 'those files are'} gone now. If this is the same file under a new name, Studio could not tell. It starts again here: the numbers this file came in with are its stock, and every percentage is 100%.`;
   const otherCapitals = (git: string) => `Git knows this file as ${git}, with other capital letters. Studio can show it, but it cannot save a change to it. Give the file that name again first.`;
+  const NOT_SAVED = 'This file is not saved in Git yet, so Studio cannot tell its stock amounts or percentages: it shows the numbers in the file as 100%. If it is an older file under a new name, what Studio remembers for it comes back once it is saved. Changes to it cannot be saved before that.';
   /** The rows, with each item's stock amount and whether the owner set it himself, and the percentages remembered. When Git cannot say, that is said: never a guess (the items can still be changed one by one). */
   async function economyRows(path: string, doc: TypesDoc) {
     const rows = typesRows(doc);
@@ -242,7 +243,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     try {
       const m = await rememberedNow(path, doc);
       return {
-        remembered: { ok: true, percents: [...m.percents].map(([category, percent]) => ({ category, percent })), ...(m.mayBe || m.knownAs ? { note: [m.knownAs ? otherCapitals(m.knownAs) : '', m.mayBe ? maybeRenamed(m.mayBe) : ''].filter(Boolean).join(' ') } : {}) },
+        remembered: { ok: true, percents: [...m.percents].map(([category, percent]) => ({ category, percent })), ...(m.mayBe || m.knownAs || m.unsaved ? { note: [m.knownAs ? otherCapitals(m.knownAs) : '', m.unsaved ? NOT_SAVED : '', m.mayBe ? maybeRenamed(m.mayBe) : ''].filter(Boolean).join(' ') } : {}) },
         entries: rows.map((r) => { const k = r.locked ? undefined : m.items.get(r.name); return { ...r, stock: k ? { ...k.stock, first: k.first.nominal, firstMin: k.first.min } : null, own: k?.own ?? null }; }),
       };
     } catch (e) {

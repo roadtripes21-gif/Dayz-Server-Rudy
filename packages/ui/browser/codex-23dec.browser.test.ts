@@ -2,7 +2,7 @@
 // on SYNTHETIC files in a throw-away Git repo. Screenshots go to $STUDIO_SHOTS. Run `npx vite build` in packages/ui first.
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { createRequire } from 'node:module';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, renameSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -127,6 +127,16 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))('Codex review of 23 Dec 2
     const text = await page.locator('main, .body').first().textContent();
     expect(text).toContain('Percentage of stock'); expect(text).toContain('150%'); expect(text).toContain('160%'); expect(text).toContain('No file changed');
     await shot('13-history-percentage.png');
+  });
+
+  it('X-11: a types file with a new name that is not saved in Git yet says so, in Simple and in Advanced', async () => {
+    renameSync(join(repo.root, MOD), join(repo.root, MOD.replace('demo_types', 'new_types')));
+    await go('Economy'); await page.getByTestId('category-weapons').waitFor();
+    const files = page.getByRole('combobox').first(); await files.selectOption(MOD.replace('demo_types', 'new_types')); await page.getByTestId('renamed-note').waitFor();
+    expect(await page.getByTestId('renamed-note').textContent()).toContain('This file is not saved in Git yet');
+    await shot('14-renamed-note.png');
+    await page.getByRole('button', { name: /^Advanced/ }).click(); await page.getByTestId('item-Mod_Bow').waitFor(); await page.getByTestId('renamed-note').waitFor();
+    expect(await single(page)).toEqual({ w: 2560, h: 1440 });
   });
 
   it('nothing was logged as an error in the browser', () => { expect(problems.filter((p) => !/409 \(Conflict\)/.test(p))).toEqual([]); }); // the refused approval of X-14 is Chromium's own line about a 409

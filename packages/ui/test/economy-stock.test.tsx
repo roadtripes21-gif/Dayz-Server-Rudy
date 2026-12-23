@@ -333,6 +333,11 @@ describe('Codex review of 23 Dec 2026', () => {
     fireEvent.click(sendBtn());
     await waitFor(() => expect(api.made).toEqual([{ kind: 'types-percent', file: FILE, category: 'weapons', percent: 120, except: [], stock: { Demo_Pistol: 25 } }]));
   });
+  it('X-6: the stock amount it has, typed again, leaves a number just typed on that row alone (review of the fixes, 4)', async () => {
+    await show();
+    type(box('Demo_Pistol', 'New nominal'), '50'); await settle();
+    for (const same of ['20 ', '20']) { type(box('Demo_Pistol', 'Stock'), same); await settle(); expect(box('Demo_Pistol', 'New nominal').value).toBe('50'); }
+  });
   it('X-6: "Back to stock" and a typed stock amount go together when he asks for both', async () => {
     const api = await show();
     type(box('Demo_Pistol', 'Stock'), '25'); release('Demo_Pistol'); await settle();

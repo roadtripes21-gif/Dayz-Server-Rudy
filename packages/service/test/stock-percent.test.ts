@@ -530,6 +530,41 @@ describe('Codex review of 23 Dec 2026', () => {
       const r = (await at(CAPS)).remembered;
       expect(r).toEqual({ ok: true, percents: [{ category: 'alpha', percent: 120 }], note: expect.stringContaining(`Git knows this file as ${TYPES}, with other capital letters.`) }); // saving would be refused, so that is said first
     });
+    it('a new name on disk that is not saved in Git yet: that is said, nothing can be saved, and the memory is back once it is saved (review of the fixes, 1)', async () => {
+      await start(Q);
+      await set(120);
+      const to = TYPES.replace('types', 'my_types'); renameSync(join(rig.repo.root, TYPES), join(rig.repo.root, to));
+      const r = await at(to);
+      expect(r.remembered).toEqual({ ok: true, percents: [], note: expect.stringContaining('This file is not saved in Git yet') });
+      const p = await rig.post('/api/proposals', { kind: 'types-percent', file: to, category: 'alpha', percent: 110 });
+      await rig.post(`/api/proposals/${p.body.id}/approve`, {});
+      expect((await rig.post('/api/batches', { proposalIds: [p.body.id] })).status).toBe(409);
+      rig.repo.git('add', '-A', '--', 'server-copy'); rig.repo.git('commit', '-q', '-m', 'a new name');
+      expect((await at(to)).remembered).toEqual({ ok: true, percents: [{ category: 'alpha', percent: 120 }] });
+      expect(one(await at(to))).toEqual({ now: [12, 5], stock: [10, 4], own: null });
+      expect((await rig.get('/api/proposals')).body.proposals.find((x: any) => x.id === p.body.id).status).toBe('stale');
+    });
+    it('what a restore undid does not count: an item that came in again has the numbers it came in with now (review of the fixes, 4)', async () => {
+      await start(Q);
+      await set(120);
+      const without = readFileSync(join(rig.repo.root, TYPES), 'utf8'); const withNew = (n: number) => without.replace('</types>', `${t('New', n, 5, 'alpha')}</types>`);
+      save(withNew(50), 'a mod adds an item');
+      await set(130);
+      await back('studio/B-0001-after');
+      expect(readFileSync(join(rig.repo.root, TYPES), 'utf8')).toBe(without);
+      save(withNew(10), 'the item again, with another number');
+      expect(await item('New')).toEqual({ now: [10, 5], stock: [10, 5], own: null });
+    });
+    it('a restore to before a rename: what had the old name since then does not count either (review of the fixes, 4)', async () => {
+      await start(Q);
+      await set(150);
+      move(TYPES, MOVED);
+      save(doc(t('Q', 70, 30, 'alpha')), 'another file under the old name');
+      await set(200);
+      await back('studio/B-0001-after');
+      expect((await read()).remembered).toEqual({ ok: true, percents: [{ category: 'alpha', percent: 150 }] });
+      expect(await item('Q')).toEqual({ now: [15, 6], stock: [10, 4], own: null });
+    });
     it('another file under the old name starts afresh, and what happens to it is not the renamed one\'s', async () => {
       await start(Q);
       await set(120);

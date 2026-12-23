@@ -18,6 +18,8 @@ export interface RememberedItem {
 export interface Remembered { items: Map<string, RememberedItem>; percents: Map<string | null, number>;
   /** The name Git has for this file, when it differs by capitals only. Studio can then show it, but not save it (git.ts, assertCaseMatches). */
   knownAs?: string;
+  /** The file is on disk but not saved in Git: a new one, or an old one under a new name. Which of the two cannot be told yet. */
+  unsaved?: true;
   /** Files Studio changed before and that are gone, while this one came in later: it may be one of them under a new name, which Studio could not tell. */
   mayBe?: string[] }
 
@@ -93,16 +95,16 @@ async function stepsSince(repoRoot: string, h: EconomyHistory): Promise<Step[]> 
 }
 
 /** One file through the history: what it was called when each batch was saved, and the versions that were not Studio's own (oldest first). */
-interface Life { names: Map<string, string>; versions: { commit: string; path: string }[]; /** It came in after the base, so older batches are not about it. */ cameIn: boolean; mayBe: string[]; knownAs?: string }
+interface Life { names: Map<string, string>; versions: { commit: string; path: string }[]; /** It came in after the base, so older batches are not about it. */ cameIn: boolean; mayBe: string[]; knownAs?: string; unsaved?: true }
 async function lifeOf(repoRoot: string, h: EconomyHistory, path: string): Promise<Life> {
   const key = [repoRoot, h.base, h.head, path].join('\0'); const hit = lives.get(key);
   if (hit) return hit;
-  let name = path;
+  let name = path; let unsaved = false;
   const tracked = async (only: string[]) => (await gitText(repoRoot, ['ls-tree', '-r', '-z', '--name-only', '--full-tree', h.head, ...only])).split('\0').filter(Boolean);
   if (!(await tracked(['--', `:(literal)${path}`])).length) {
     // on Windows a file renamed by capitals only is still the file Git knows under its old name
     const same = (await tracked([])).filter((p) => p.toLowerCase() === path.toLowerCase());
-    if (same.length === 1) name = same[0]!;
+    if (same.length === 1) name = same[0]!; else unsaved = true;
   }
   const knownAs = name === path ? undefined : name;
   const steps = await stepsSince(repoRoot, h);
@@ -129,7 +131,7 @@ async function lifeOf(repoRoot: string, h: EconomyHistory, path: string): Promis
     const there = before.length ? new Set(await tracked([])) : new Set<string>();
     mayBe = before.filter((p) => !there.has(p) && (p === other || !followed.has(p))).sort();
   }
-  return keepIn(lives, key, { names, versions, cameIn, mayBe, ...(knownAs === undefined ? {} : { knownAs }) }, 40);
+  return keepIn(lives, key, { names, versions, cameIn, mayBe, ...(knownAs === undefined ? {} : { knownAs }), ...(unsaved ? { unsaved } : {}) }, 40);
 }
 const about = (b: BatchRecord, path: string) => !!b.economy?.some((n) => n.path === path) || b.entries.some((e) => e.path === path);
 
@@ -187,5 +189,5 @@ export async function remembered(repoRoot: string, h: EconomyHistory, path: stri
     const f = first.get(name) ?? c; const written = { ...f, ...last.get(name) };
     items.set(name, { stock: stock.get(name) ?? f, first: f, own: written.nominal !== c.nominal || written.min !== c.min ? 'outside' : hand.has(name) ? 'hand' : null }); // a number that is not the one the owner set is not "set by you"
   }
-  return { items, percents, ...(life.mayBe.length ? { mayBe: life.mayBe } : {}), ...(life.knownAs === undefined ? {} : { knownAs: life.knownAs }) };
+  return { items, percents, ...(life.mayBe.length ? { mayBe: life.mayBe } : {}), ...(life.knownAs === undefined ? {} : { knownAs: life.knownAs }), ...(life.unsaved ? { unsaved: life.unsaved } : {}) };
 }

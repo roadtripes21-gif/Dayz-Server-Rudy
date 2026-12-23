@@ -71,6 +71,12 @@ describe('planCategoryPercent (synthetic)', () => {
   it('a min that was above its nominal is brought down to the new nominal, and says so', () => {
     expect(plan('gamma', 50).changed[0]).toEqual({ name: 'MinAbove', oldNominal: 10, oldMin: 30, newNominal: 5, newMin: 5, stock: 10, rule: 'keep-ratio-clipped', roundedUp: false });
   });
+  it('back at the stock nominal the min is never above it, also when it came in that way; an item that still has both numbers it came in with is left alone (Codex X-12 of 23 Dec)', () => {
+    const e = (name: string, nominal: number, min: number) => ({ ...doc.entries.find((x) => x.name === 'MinAbove')!, name, nominal: { value: nominal }, min: { value: min }, stock: { nominal: 10, min: 30 } });
+    const p = planCategoryPercent({ ok: true, entries: [e('Raised', 12, 12), e('AsItCame', 10, 30)] } as Parameters<typeof planCategoryPercent>[0], { category: 'gamma', percent: 100 });
+    expect(p.changed).toEqual([{ name: 'Raised', oldNominal: 12, oldMin: 12, newNominal: 10, newMin: 10, stock: 10, rule: 'keep-ratio-clipped', roundedUp: false }]);
+    expect(p.unchanged).toEqual(['AsItCame']);
+  });
   it('null means no category: a missing one or an empty name', () => {
     expect(plan(null, 200).changed.map((c) => c.name)).toEqual(['Loose', 'Blank']);
   });
