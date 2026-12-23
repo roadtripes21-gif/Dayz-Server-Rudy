@@ -33,6 +33,18 @@ describe('checkWorkingCopy (synthetic)', () => {
     expect(one('changed-readable')).toMatchObject({ level: 'fix', items: [{ path: 'server-copy/mods/A/broken.xml', detail: expect.stringMatching(/.+/) }] });
     expect(one('other-unreadable').items.map((i) => i.path)).toEqual(['server-copy/mods/A/broken.json']);
   });
+  it('block 6 R-1: XML with a bare & is said (never "Studio can read every one"), and never stops a file, because Studio does not know what the server makes of it', async () => {
+    const files = { 'server-copy/mods/A/amp.xml': '<a>Guns & Ammo</a>' };
+    const c = await run(files, [replaced('server-copy/mods/A/amp.xml')]);
+    expect(c('changed-readable')).toMatchObject({ level: 'look', items: [{ path: 'server-copy/mods/A/amp.xml' }] }); // Codex X-8: never "opens cleanly"
+    expect((await run(files))('changed-readable')).toMatchObject({ level: 'ok', items: [] }); // not one to copy: not this line's business
+    expect(c('other-unreadable')).toMatchObject({ level: 'look', items: [{ path: 'server-copy/mods/A/amp.xml', detail: expect.stringContaining('&amp;') }] });
+  });
+  it('Codex X-8: a file that must be fixed keeps "changed files" at fix, and a faulty one is still said below', async () => {
+    const c = await run({ 'server-copy/mods/A/amp.xml': '<a>Guns & Ammo</a>', 'server-copy/mods/A/bad.xml': '<a>' }, [replaced('server-copy/mods/A/amp.xml'), replaced('server-copy/mods/A/bad.xml')]);
+    expect(c('changed-readable')).toMatchObject({ level: 'fix', items: [{ path: 'server-copy/mods/A/bad.xml' }] });
+    expect(c('other-unreadable').items.map((i) => i.path)).toEqual(['server-copy/mods/A/amp.xml']);
+  });
   it('a known kind of file is read by its own reader: well-formed XML that is not a types file does not pass as one', async () => {
     expect((await run({ [TYPES]: '<economy/>' }, [replaced(TYPES)]))('changed-readable').level).toBe('fix');
   });
@@ -41,6 +53,41 @@ describe('checkWorkingCopy (synthetic)', () => {
     const c = await run(files, Object.keys(files).map(replaced));
     expect(c('changed-readable')).toMatchObject({ level: 'fix', items: [{ path: 'server-copy/mods/A/both.xml' }] });
     expect(c('other-unreadable')).toMatchObject({ level: 'look', items: [{ path: 'server-copy/mods/A/mixed.xml' }] });
+  });
+  it.each([['a bare &', '<a>\r\n<b n="Guns & Ammo"/>\n</a>', '&amp;'], ['an attribute twice', '<a>\r\n<b n="1" n="2"/>\n</a>', ''], ['a control character', '<a>\r\n<b>\u0001</b>\n</a>', '']])('mixed line endings do not hide %s: the changed file is not called fine (S6-1)', async (_n, xml, says) => {
+    const path = 'server-copy/mods/A/mixed.xml';
+    const c = await run({ [path]: xml }, [replaced(path)]);
+    expect(c('changed-readable')).toMatchObject({ level: 'look', items: [{ path, detail: expect.stringContaining(says) }] });
+    expect(c('changed-readable').unchecked).toBeUndefined();
+    expect(c('other-unreadable').items).toEqual([{ path, detail: expect.stringMatching(/line.ending/i) }]); // both are said, the fault first
+    expect(c('other-unreadable').items[0]!.detail.startsWith(c('changed-readable').items[0]!.detail)).toBe(true);
+  });
+  it('mixed line endings do not hide a trader line out of form, or a file of the wrong shape (T6-1)', async () => {
+    const mixed = (t: string) => t.replace(/\r\n/g, '\n').replace('\n', '\r\n');
+    const c = await run({ [MAP]: mixed(`${mapText().trimEnd()}\nBad.Trader|1 2|0 0 0|\n`) }, [replaced(MAP)]);
+    expect(c('changed-readable')).toMatchObject({ level: 'look', items: [{ path: MAP, detail: expect.stringMatching(/^Line \d+ is not laid out like a trader line/) }] });
+    for (const [path, text] of [[MARKET, marketJson().replace('"m_Version": 12', '"m_Version": 3')], [ZONE, '{\n"a": 1\n}'], [TYPES, '<economy>\n\n</economy>']] as const) {
+      const even = await run({ [path]: text }, [replaced(path)]); const odd = await run({ [path]: mixed(text) }, [replaced(path)]);
+      expect(even('changed-readable'), path).toMatchObject({ level: 'fix', items: [{ path }] });
+      expect(odd('changed-readable'), path).toMatchObject({ level: 'fix', items: [{ path, detail: expect.stringContaining(even('changed-readable').items[0]!.detail) }] });
+    }
+    const cr = await run({ [MARKET]: marketJson().replace('"m_Version": 12', '"m_Version": 3').replace('\n', '\r') }, [replaced(MARKET)]); // a bare CR is mixed too
+    expect(cr('changed-readable')).toMatchObject({ level: 'fix', items: [{ path: MARKET, detail: expect.stringMatching(/m_Version.*line-ending/s) }] });
+    const fine = await run({ [MARKET]: mixed(marketJson()), [MAP]: mixed(mapText() + mapText()) }, [replaced(MARKET), replaced(MAP)]);
+    expect(fine('changed-readable')).toMatchObject({ level: 'ok', items: [] });
+    expect(fine('other-unreadable').items.map((i) => i.path).sort()).toEqual([MAP, MARKET].sort());
+  });
+  it('mixed line endings do not hide a fault in a types file either (S6-1)', async () => {
+    const c = await run({ [TYPES]: typesXml().replace('</type>\r\n', '</type>\n').replace('</types>', '<!-- a -- b --></types>') }, [replaced(TYPES)]);
+    expect(c('changed-readable')).toMatchObject({ level: 'look', items: [{ path: TYPES }] });
+  });
+  it('a changed file of a kind Studio does not check is never said to open cleanly, and never stops an export (S6-2)', async () => {
+    const files = { 'server-copy/mpmissions/empty.x/init.c': '\u0000\u0001', 'server-copy/mods/A/amp.xml': '<a>Guns & Ammo</a>', 'server-copy/mods/A/fine.xml': '<a/>' };
+    const c = (await run(files, [replaced('server-copy/mpmissions/empty.x/init.c'), replaced('server-copy/mods/A/fine.xml')]))('changed-readable');
+    expect(c).toEqual({ id: 'changed-readable', level: 'look', items: [{ path: 'server-copy/mpmissions/empty.x/init.c', detail: 'Studio does not check this kind of file.' }], unchecked: 1 });
+    const all = (await run(files, Object.keys(files).map(replaced)))('changed-readable');
+    expect(all).toMatchObject({ level: 'look', items: [{ path: 'server-copy/mods/A/amp.xml' }, { path: 'server-copy/mpmissions/empty.x/init.c' }], unchecked: 1 });
+    expect((await run(files))('changed-readable')).toEqual({ id: 'changed-readable', level: 'ok', items: [] }); // not one to copy
   });
   it('a deleted file is not looked for', async () => {
     expect((await run({}, [{ path: 'server-copy/gone.json', change: 'delete' }]))('changed-readable').level).toBe('ok');

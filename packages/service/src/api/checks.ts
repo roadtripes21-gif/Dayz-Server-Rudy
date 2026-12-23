@@ -1,12 +1,13 @@
 // X1: looks over the working copy before the owner copies files to the server. Read only, and only the files themselves are asked (D-016).
 // 'fix' = these files should not be copied as they are; 'look' = worth knowing, never a stop.
 import { posix } from 'node:path';
-import { checkTypesNames, parseJson, parseTrader, tokenizeXml, type Issue, type TypesDoc } from '@studio/core';
+import { checkTypesNames, parseJson, parseTrader, parseTradersMap, parseTypes, tokenizeXml, type Issue, type TypesDoc } from '@studio/core';
 import { Workspace, classify } from './workspace';
+import { strictXmlFaults } from './xml-strict';
 
 export type CheckId = 'outside' | 'changed-readable' | 'min-above-nominal' | 'names' | 'limits-untouched' | 'duplicates' | 'market-no-types' | 'other-unreadable';
 export interface CheckItem { path: string; detail: string }
-export interface Check { id: CheckId; level: 'ok' | 'look' | 'fix'; items: CheckItem[] }
+export interface Check { id: CheckId; level: 'ok' | 'look' | 'fix'; items: CheckItem[]; /** How many of `items`, the last ones, are only of a kind Studio does not check. */ unchecked?: number }
 export interface WorkingCopyChange { path: string; change: 'replace' | 'new' | 'delete'; again?: 'same' | 'unsure'; asAtStart?: true }
 
 export async function checkWorkingCopy(o: { repoRoot: string; workDir: string; files: WorkingCopyChange[]; outside: string[] }): Promise<Check[]> {
@@ -15,15 +16,21 @@ export async function checkWorkingCopy(o: { repoRoot: string; workDir: string; f
   const listed = await ws.list();
 
   const broken: CheckItem[] = []; // a file to copy that cannot be read
+  const faulty: CheckItem[] = []; // a file to copy that Studio reads, but with a fault a strict reader refuses
+  const unchecked: CheckItem[] = []; // a file to copy of a kind Studio does not check: never called fine (review S6-2)
   const notes: CheckItem[] = []; // cannot be read or edited by Studio, but no reason to stop
   const types: { path: string; doc: TypesDoc }[] = [];
   for (const path of listed) {
     const r = await readable(ws, path);
     if (r.types) types.push({ path, doc: r.types });
-    if (r.ok) continue;
-    // mixed line endings only stop Studio from editing; the readers go on past them, so any real fault is an issue of its own
-    const onlyLineEndings = r.issues.length > 0 && r.issues.every((i) => i.code === 'mixed-eol');
-    (toCopy.has(path) && !onlyLineEndings ? broken : notes).push({ path, detail: r.issues.map((i) => i.message).join(' ') || 'Studio cannot read this file.' });
+    if (toCopy.has(path) && !isChecked(path)) unchecked.push({ path, detail: 'Studio does not check this kind of file.' });
+    const said = r.issues.map((i) => i.message).join(' ');
+    // mixed line endings only stop Studio from editing; any real fault is an issue of its own
+    if (!r.ok && !onlyMixedEndings(r)) { (toCopy.has(path) ? broken : notes).push({ path, detail: said || 'Studio cannot read this file.' }); continue; }
+    // Studio reads it, but other programs may not: said, never a stop (block 6 review R-1), also when the line endings are mixed too (S6-1)
+    const fault = (await strictFaults(ws, path))[0]?.message;
+    if (fault && toCopy.has(path)) faulty.push({ path, detail: fault });
+    if (fault || !r.ok) notes.push({ path, detail: [fault, r.ok ? '' : said].filter(Boolean).join(' ') });
   }
   const there = new Set(listed);
   const missing = [...toCopy].filter((p) => !there.has(p)).map((path) => ({ path, detail: 'The file is not in the working copy.' }));
@@ -47,7 +54,8 @@ export async function checkWorkingCopy(o: { repoRoot: string; workDir: string; f
 
   return [
     check('outside', 'fix', o.outside.map((path) => ({ path, detail: 'Changed outside Studio and not saved in History.' }))),
-    check('changed-readable', 'fix', [...missing, ...broken]),
+    // a fault that is only a note must not leave this line saying that every file opens cleanly (Codex X-8)
+    missing.length || broken.length ? check('changed-readable', 'fix', [...missing, ...broken]) : { ...check('changed-readable', 'look', [...faulty, ...unchecked]), ...(unchecked.length ? { unchecked: unchecked.length } : {}) },
     check('min-above-nominal', 'look', [...minAbove, ...notRead('its nominal and min numbers are', toCopy)]),
     check('names', 'look', [...names, ...notRead('its category, usage and tier names are', toCopy)]),
     check('limits-untouched', 'look', limitsFiles),
@@ -59,15 +67,43 @@ export async function checkWorkingCopy(o: { repoRoot: string; workDir: string; f
 
 const check = (id: CheckId, bad: 'look' | 'fix', items: CheckItem[]): Check => ({ id, level: items.length ? bad : 'ok', items });
 
+/** Is this a kind of file `readable` judges at all? */
+export const isChecked = (path: string): boolean => classify(path) !== 'other' || /\.(xml|json)$/i.test(path);
+
 /** Files of a kind Studio knows go through that kind's own reader; other XML and JSON must at least be well formed; anything else is not judged. */
-async function readable(ws: Workspace, path: string): Promise<{ ok: boolean; issues: Issue[]; types?: TypesDoc }> {
+export async function readable(ws: Workspace, path: string): Promise<Reading> {
+  const r = await readAs(ws, path, (buf) => buf);
+  if (!onlyMixedEndings(r)) return r;
+  // some readers stop at mixed line endings, so what else is wrong is looked for in a copy, in memory, with the endings made the same (T6-1)
+  return { ...r, issues: [...(await readAs(ws, path, evenEndings)).issues, ...r.issues] };
+}
+interface Reading { ok: boolean; issues: Issue[]; types?: TypesDoc }
+const onlyMixedEndings = (r: { ok: boolean; issues: Issue[] }): boolean => !r.ok && r.issues.length > 0 && r.issues.every((i) => i.code === 'mixed-eol');
+const evenEndings = (buf: Uint8Array): Uint8Array => Buffer.from(Buffer.from(buf).toString('latin1').replace(/\r\n?/g, '\n'), 'latin1');
+
+async function readAs(ws: Workspace, path: string, as: (buf: Uint8Array) => Uint8Array): Promise<Reading> {
   const kind = classify(path);
-  if (kind === 'types') { const { doc } = await ws.types(path); return { ok: doc.ok, issues: doc.issues, types: doc }; }
-  if (kind === 'trader') return parseTrader(await ws.read(path));
-  if (kind !== 'other') return ws.parse(kind, await ws.read(path));
-  if (/\.xml$/i.test(path)) return tokenizeXml(await ws.read(path));
-  if (/\.json$/i.test(path)) return parseJson(await ws.read(path));
+  if (kind === 'types') { const doc = parseTypes(as(await ws.read(path))); return { ok: doc.ok, issues: doc.issues, types: doc }; }
+  if (kind === 'trader') return parseTrader(as(await ws.read(path)));
+  if (kind !== 'other') return ws.parse(kind, as(await ws.read(path)));
+  if (/\.xml$/i.test(path)) return tokenizeXml(as(await ws.read(path)));
+  if (/\.json$/i.test(path)) return parseJson(as(await ws.read(path)));
   return { ok: true, issues: [] };
+}
+
+/**
+ * Faults that Studio's own readers let pass, because editing around them is safe, but that a strict XML reader refuses; also trader lines Studio does not use.
+ * What counts as a fault in XML is in xml-strict.ts. In the order they stand in the file.
+ */
+export async function strictFaults(ws: Workspace, path: string): Promise<Issue[]> {
+  const out: Issue[] = [];
+  if (classify(path) === 'traders-map') {
+    const buf = await ws.read(path); const first = parseTradersMap(buf);
+    const doc = onlyMixedEndings(first) ? parseTradersMap(evenEndings(buf)) : first;
+    for (const e of doc.entries) if (e.locked) out.push({ code: 'unsupported-schema', message: `Line ${e.index + 1} is not laid out like a trader line, so Studio does not use it.`, offset: e.positionSpans[0].start });
+    return out;
+  }
+  return /\.xml$/i.test(path) ? strictXmlFaults(await ws.read(path)) : out;
 }
 
 /** A Market item in no types file never spawns. With a types file Studio cannot read, that is not known, so no item is named. */

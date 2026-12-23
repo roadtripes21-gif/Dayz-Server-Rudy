@@ -36,6 +36,14 @@ describe('Export and Validate: the list', () => {
     fireEvent.click(dup.getByRole('button', { name: 'Show' }));
     expect(dup.getByText(/Demo_Twin/)).toBeTruthy();
   });
+  it('Codex X-8: a changed file with a fault is said on the changed-files line, and the folder can still be made', async () => {
+    const checks = state().checks.map((c) => (c.id === 'changed-readable' ? { ...c, level: 'look' as const, items: [{ path: 'server-copy/a.xml', detail: 'x' }] } : c));
+    show({ getExport: async () => state({ checks }) });
+    const line = await screen.findByTestId('check-changed-readable');
+    expect(line.textContent).toMatch(/1 changed file has a fault/);
+    expect(line.textContent).not.toMatch(/cleanly/);
+    expect(makeBtn().disabled).toBe(false);
+  });
   it('a check to fix stops the folder and shows its files straight away', async () => {
     const checks = state().checks.map((c) => (c.id === 'outside' ? { ...c, level: 'fix' as const, items: [{ path: 'server-copy/a.xml', detail: 'x' }] } : c));
     show({ getExport: async () => state({ blocked: true, checks }) });
@@ -211,6 +219,15 @@ describe('the words', () => {
       const ok = checkText({ id, level: 'ok', items: [] }, 2).join(' '); const no = checkText({ id, level: 'look', items: [{ path: 'a', detail: 'b' }] }, 2).join(' ');
       expect(ok).not.toBe(no); expect(ok.startsWith(id)).toBe(false);
     }
+  });
+  it('a changed file Studio does not check, or cannot read, is never covered by an "every one" sentence (S6-2)', () => {
+    const item = (path: string) => ({ path, detail: 'x' });
+    const say = (names: string[], unchecked?: number) => checkText({ id: 'changed-readable', level: 'look', items: names.map(item), unchecked }, 5).join(' ');
+    expect(say(['init.c'], 1)).toBe('1 changed file was not checked. Studio does not check this kind of file. This does not stop you.');
+    expect(say(['a.c', 'b.cfg'], 2)).toBe('2 changed files were not checked. Studio does not check these kinds of file. This does not stop you.');
+    expect(say(['a.xml', 'b.c'], 1)).toBe('1 changed file has a fault. This does not stop you, but the server may refuse a file with a fault. Put it right if you can. 1 more was not checked: Studio does not check that kind of file.');
+    expect(say(['a.xml'])).toBe('1 changed file has a fault. This does not stop you, but the server may refuse a file with a fault. Put it right if you can.');
+    expect(checkText({ id: 'other-unreadable', level: 'ok', items: [] }, 2).join(' ')).toBe('Other files. No fault found in the kinds of file Studio checks.');
   });
   it('says where a change came from, also when it is not Studio or not known', () => {
     expect(whatChanged(file('a', { items: 1 }))).toBe('1 item (B-0007)');

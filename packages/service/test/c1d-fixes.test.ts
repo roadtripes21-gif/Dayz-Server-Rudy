@@ -86,6 +86,8 @@ describe('F-223 (X-11): a working copy that hides files from Git is refused befo
       const err = await caught(rollback(r, 'studio/B-0001-after'));
       expect(err.code).toBe('external-change');
       expect(err.message).toMatch(v.mention);
+      expect(err.message).toMatch(/Ask for help/); expect(err.message).not.toMatch(/terminal|\bgit [a-z-]+ -/); // no command (the owner, 19 Dec 2026)
+      expect(err.message).not.toMatch(/git (sparse-checkout|update-index)/);
       expect(r.git('rev-parse', 'HEAD').trim()).toBe(head);
       expect(tags(r)).toEqual(tagsBefore);
       expect(existsSync(join(r.root, 'studio/ledger/R-0001.json'))).toBe(false);

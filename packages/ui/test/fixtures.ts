@@ -70,6 +70,7 @@ export function fakeApi(over: Partial<StudioApi> = {}): FakeApi {
     getExport: async () => { throw new Error('not used in this test'); },
     makeExport: async () => { throw new Error('not used in this test'); },
     markCopied: async () => { throw new Error('not used in this test'); },
+    getModsHealth: async () => { throw new Error('not used in this test'); },
     ...over,
   };
   return api;

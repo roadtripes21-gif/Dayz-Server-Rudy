@@ -8,4 +8,5 @@ export * from './batch/fix';
 export * from './batch/failure';
 export { startService, type ServiceOptions, type RunningService } from './api/service';
 export { buildTypesChange } from './api/proposals';
+export { modsHealth, type ModHealth, type ModProblem, type ModState, type ModsHealth } from './api/mods';
 export { checkWorkingCopy, type Check, type CheckId, type CheckItem, type WorkingCopyChange } from './api/checks';

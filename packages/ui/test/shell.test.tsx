@@ -16,10 +16,10 @@ describe('app shell (v0.8 navigation and header)', () => {
     expect((await within(nav).findByTestId('proposal-badge')).textContent).toBe('2');
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('History and backups');
   });
-  it('only the built screens (Proposals, Economy, Traders, History, Export) are links; the rest are shown but not clickable', () => {
+  it('only the built screens (Mods, Proposals, Economy, Traders, History, Export) are links; the rest are shown but not clickable', () => {
     render(<Shell api={fakeApi()} title="History and backups"><div /></Shell>);
-    expect(screen.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['#/proposals', '#/economy', '#/traders', '#/history', '#/export']);
-    expect(screen.getByText('Mods').closest('li')!.getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['#/mods', '#/proposals', '#/economy', '#/traders', '#/history', '#/export']);
+    expect(screen.getByText('Mod settings').closest('li')!.getAttribute('aria-disabled')).toBe('true');
   });
   it('shows the AI spend widget from the service (no AI in M1: 0.00 of 20.00)', async () => {
     render(<Shell api={fakeApi()} title="x"><div /></Shell>);

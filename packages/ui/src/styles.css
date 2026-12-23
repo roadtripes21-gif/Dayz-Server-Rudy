@@ -410,3 +410,23 @@ tr.going .name,tr.going td:first-child .mono{text-decoration:line-through;opacit
 .exp-hand{margin-top:10px}
 fieldset.plain{display:contents}
 fieldset.plain:disabled input{opacity:.5}
+/* V1 (S-02 as the mod health view, D-025) */
+.mods-tiles{grid-template-columns:repeat(4,1fr)}
+.mods .eco-intro{max-width:none}
+.mods-list td,.mods-rest td{vertical-align:top}
+.mods>.exp-head,.mods>.alert{flex:none}
+.mods-list{padding:0}
+.mods-list th{position:sticky;top:0;z-index:1}
+.mods-list table,.mods-rest table{table-layout:fixed;font-size:21px}
+.mods-list th:first-child,.mods-rest td:first-child{width:27%}
+.mods-list th:last-child,.mods-rest td:last-child{width:24%}
+.mods-rest{flex:none;padding:0;max-height:360px;overflow:auto}
+.mods-rest td{border-bottom:0}
+.mods-name{font-weight:600;overflow-wrap:anywhere}
+.mods-health{display:flex;align-items:baseline;gap:14px}
+.mods-health .pill{width:132px;text-align:center;flex:none}
+.mods-help{margin-top:8px}
+.mods-known{width:640px;font-size:20px;line-height:1.45}
+.mods-known .h2{margin:0}
+.mods-known .card{flex:none;display:flex;flex-direction:column;gap:6px;padding:16px 20px}
+.mods-known .card .sub,.mods-known .link{font-size:18px}

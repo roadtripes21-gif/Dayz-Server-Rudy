@@ -155,7 +155,7 @@ export async function assertManagedClean(repoRoot: string, managedRoots: string[
 
 /**
  * F-223: a working copy that hides files from Git (sparse-checkout, or the skip-worktree or assume-unchanged flag on a managed file) makes every "the files on disk match" check blind,
- * so Studio refuses before it writes anything. It names the setting or the files and how to undo it, and never changes the setting itself.
+ * so Studio refuses before it writes anything. It names the setting or the files, gives no command (the owner, 19 Dec 2026), and never changes the setting itself.
  */
 export async function assertFullWorkingCopy(repoRoot: string, managedRoots: string[]): Promise<void> {
   const refuse = (m: string): never => { throw new BatchError('external-change', m); };
@@ -163,7 +163,7 @@ export async function assertFullWorkingCopy(repoRoot: string, managedRoots: stri
   if (cfg.code > 1) throw new BatchError('git-failed', `git config failed: ${cfg.stderr.trim() || 'exit ' + cfg.code}`);
   const sparse = cfg.code === 0 && cfg.stdout.toString('utf8').trim() === 'true';
   // only the setting counts: `git sparse-checkout disable` leaves its pattern file behind, so the file alone is not a sign that sparse-checkout is on
-  if (sparse) refuse('Git sparse-checkout is switched on in this working copy, so some managed files may be missing from the disk and Studio could not check them. Studio did not change the setting. To switch it off, run in a terminal in the project folder: git sparse-checkout disable');
+  if (sparse) refuse('Git sparse-checkout is switched on in this working copy, so some managed files may be missing from the disk and Studio could not check them. Studio did not change the setting. Ask for help to switch it off, then try again.');
   const listing = await git(repoRoot, ['ls-files', '-v', '-z', '--', ...managedRoots]);
   const skip: string[] = []; const assume: string[] = [];
   for (const rec of listing.stdout.toString('utf8').split('\0').filter(Boolean)) {
@@ -171,8 +171,7 @@ export async function assertFullWorkingCopy(repoRoot: string, managedRoots: stri
     if (tag === 'S' || tag === 's') skip.push(path); // 's' is skip-worktree together with assume-unchanged
     else if (tag >= 'a' && tag <= 'z') assume.push(path);
   }
-  const all = (a: string[]) => a.map((p) => `"${p}"`).join(' '); // the command prints every file; only the sentence is shortened
   const list = (a: string[]) => a.slice(0, 5).map((p) => `"${p}"`).join(' ') + (a.length > 5 ? ` and ${a.length - 5} more` : '');
-  if (skip.length) refuse(`Git has the skip-worktree flag on ${skip.length === 1 ? 'a managed file' : skip.length + ' managed files'} (${list(skip)}), so Git does not look at ${skip.length === 1 ? 'it' : 'them'} and Studio could not check ${skip.length === 1 ? 'it' : 'them'}. Studio did not change the flag. To remove it, run in a terminal in the project folder: git update-index --no-skip-worktree -- ${all(skip)}`);
-  if (assume.length) refuse(`Git has the assume-unchanged flag on ${assume.length === 1 ? 'a managed file' : assume.length + ' managed files'} (${list(assume)}), so Git does not look at ${assume.length === 1 ? 'it' : 'them'} and Studio could not check ${assume.length === 1 ? 'it' : 'them'}. Studio did not change the flag. To remove it, run in a terminal in the project folder: git update-index --no-assume-unchanged -- ${all(assume)}`);
+  if (skip.length) refuse(`Git has the skip-worktree flag on ${skip.length === 1 ? 'a managed file' : skip.length + ' managed files'} (${list(skip)}), so Git does not look at ${skip.length === 1 ? 'it' : 'them'} and Studio could not check ${skip.length === 1 ? 'it' : 'them'}. Studio did not change the flag. Ask for help to remove it, then try again.`);
+  if (assume.length) refuse(`Git has the assume-unchanged flag on ${assume.length === 1 ? 'a managed file' : assume.length + ' managed files'} (${list(assume)}), so Git does not look at ${assume.length === 1 ? 'it' : 'them'} and Studio could not check ${assume.length === 1 ? 'it' : 'them'}. Studio did not change the flag. Ask for help to remove it, then try again.`);
 }

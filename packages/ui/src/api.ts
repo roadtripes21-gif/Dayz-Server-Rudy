@@ -83,7 +83,7 @@ export interface OfferIssueRow { change: number | null; level: 'error' | 'warnin
 export interface OfferCheck { file: string; ok: boolean; issues: OfferIssueRow[]; lines: string[] }
 
 /** X1: what to copy to the server by hand, as the service's GET /api/export gives it. */
-export interface ExportCheck { id: string; level: 'ok' | 'look' | 'fix'; items: { path: string; detail: string }[] }
+export interface ExportCheck { id: string; level: 'ok' | 'look' | 'fix'; items: { path: string; detail: string }[]; /** How many of `items`, the last ones, are only of a kind Studio does not check. */ unchecked?: number }
 export interface ExportFile { path: string; name: string; change: 'replace' | 'new' | 'delete'; batches: string[] | null; undone: string[] | null; items: number | null; /** Listed only because an export folder held it: `same` = as it was at the start, `unsure` = no change Studio knows of. */ again?: 'same' | 'unsure' }
 export interface ExportState {
   since: { kind: 'none' | 'start' | 'first' } | { kind: 'copied'; id: string; at: string; after: string | null };
@@ -91,6 +91,14 @@ export interface ExportState {
   /** The newest folder made and not yet marked as copied. */
   latest: { id: string; folder: string; at: string; state: 'complete' | 'changed' | 'gone' | 'unknown'; problems: string[]; current: boolean; files: number; deletes: string[] } | null;
 }
+
+/** V1: the health of each mod folder in the working copy, as the service's GET /api/mods gives it. */
+export interface ModProblem { path: string; level: 'broken' | 'look'; detail: string; line: number | null }
+export interface ModHealth {
+  name: string; state: 'broken' | 'no-files' | 'look' | 'unchecked' | 'ok'; files: number; checked: number;
+  holds: { items: number; traderFiles: number; other: number }; problems: ModProblem[];
+}
+export interface ModsHealth { folder: 'found' | 'missing'; mods: ModHealth[]; rest: ModHealth }
 
 export interface StudioApi {
   getHistory(): Promise<HistoryData>;
@@ -125,6 +133,8 @@ export interface StudioApi {
   /** `notCopied`: the folder still waiting, when the owner said it was not (all) copied. */
   makeExport(token: string, all: boolean, notCopied?: string): Promise<ExportState>;
   markCopied(id: string): Promise<ExportState>;
+  /** V1. */
+  getModsHealth(): Promise<ModsHealth>;
 }
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -173,6 +183,7 @@ export const httpApi: StudioApi = {
   getExport: (all) => call('GET', `/api/export${all ? '?from=start' : ''}`),
   makeExport: (token, all, notCopied) => call('POST', '/api/export', { token, all, ...(notCopied ? { notCopied } : {}) }),
   markCopied: (id) => call('POST', '/api/export/copied', { id }),
+  getModsHealth: () => call('GET', '/api/mods'),
 };
 
 // ---- Block 4 D1: the first-start page (the Studio data folder). Not part of StudioApi: only the start of the app and the setup page use it.
