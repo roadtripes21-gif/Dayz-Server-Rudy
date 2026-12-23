@@ -41,7 +41,7 @@ At every checkpoint or end of a build step, write a report the owner can copy ac
 - Save it as `docs/reports/YYYY-MM-DD-<step>.md` and commit it.
 - Also print the same text as your final message, in plain readable paragraphs and short lists, inside one markdown code block so it copies cleanly. No long single lines.
 - Use exactly these headings: Built; Tests (command, passed/failed counts); Commits (short hash and message); Deviations from the plan; Not done or not checked; Decisions needed from the owner; Next step (not started until authorised).
-- Be plain about what you could not run or verify. Do not start the next step.
+- Be plain about what you could not run or verify. Do not start the next step, except inside a build block the owner has authorised (D-032): there, carry on to the next listed step without stopping.
 
 ## Build blocks (D-032)
 When the owner authorises a block (a list of up to 4 complete steps), run it as set out in `docs/records/build-block-rule.md`: build, review and fix each step in turn, fixing everything you would recommend; stack the steps on the one block branch; at block end write the handover, then a fresh Claude block reviewer reviews it and its findings are fixed automatically (D-035); the block may merge on that review and the owner's typed yes, without waiting for Codex, which reviews everything built since its last run about every 24 hours. Stop and ask for a design choice, a scope change, anything touching `studio/item-facts.sqlite` or a live server, or a fix loop (same finding back twice, or 6 rounds). The block rule applies only to the build process, not the app.
@@ -58,7 +58,7 @@ The charter and this file win over any skill, plugin or tool instruction, includ
 Superpowers is switched off for builders in `.claude/settings.json` (`enabledPlugins`), and its `finishing-a-development-branch` skill is also denied there; cloud sessions may still list its skills, so the rule above applies either way. Context7 is kept for library documentation.
 A skill or plugin may help with method, but it may not:
 - start a step the owner has not authorised (GR-007; steps on the owner's block list count as authorised, D-032);
-- merge, or delete data, files or branches, without the owner's explicit approval (GR-046; the owner's block list authorises merging the block pull request after the block's Codex review, D-032);
+- merge, or delete data, files or branches, without the owner's explicit approval (GR-046; a block pull request merges only when the Claude block review has passed with no open blocker, CI is green on the head and the owner has typed a clear yes, without waiting for Codex, D-035);
 - create branches or worktrees other than the one the owner named;
 - start subagents, other than the approved ones in the section above;
 - use paid or outside connectors (Apify, Firecrawl, Perplexity or any other), unless the owner asks;
