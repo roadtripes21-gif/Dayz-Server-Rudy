@@ -10,7 +10,7 @@ The charter and `CLAUDE.md` win over this. If a fact here no longer matches the 
 
 ## Commands
 - Types: `npx tsc --noEmit -p .` (TypeScript 7). Unit and component tests: `npx vitest run` (`vitest.config.ts` at the repo root; it includes `packages/*/test/**/*.test.{ts,tsx}`).
-- Browser tests live in `packages/ui/browser/*.browser.test.ts`. Build first: `cd packages/ui && npx vite build`. Then run from the REPO ROOT (the config is not in `packages/ui`): `STUDIO_SHOTS=<scratch dir> npx vitest run --config vitest.browser.config.ts`. They skip themselves if `packages/ui/dist` is missing. Chromium is preinstalled in cloud sessions; do not install Playwright.
+- Browser tests live in `packages/ui/browser/*.browser.test.ts`. Run all of them with `npm run clickthrough`; the `verify` skill has the details, including how to run one file. They skip themselves if `packages/ui/dist` is missing. Chromium is preinstalled in cloud sessions; do not install Playwright.
 - `npm run facts` is the only thing that changes `studio/item-facts.sqlite`.
 
 ## Test helpers
