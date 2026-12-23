@@ -14,7 +14,7 @@
 - 16 Dec 2026: deep code review (F-168 to F-189), overlap review and the owner's decisions recorded (`docs/records/decisions-2026-12-16.md`, merged with PR 74).
 - C1 to C4, R1, PW, P2 and the full Codex review with fix rounds FR1 to FR9: merged 17 to 19 Dec 2026 (PRs 78 to 107 of the old private repo). Notes left by the owner: `docs/reviews/2026-12-18-fr9-recheck/residual-notes.md`.
 
-## Where things stand (23 Dec 2026, main with pull requests 13, 14 and 12)
+## Where things stand (main daedddc, 23 Dec 2026)
 - **Repository:** `roadtripes21-gif/Dayz-Server-Rudy`, public since 19 Dec 2026. Third-party test files are in the private `Dayz-Server-Fixtures`. `main` takes pull requests only, with three green checks (Ubuntu, Windows, secret scan). The old private `Dayz-Server` is an archive.
 - **Merged, each on the owner's typed yes:**
 
@@ -27,13 +27,14 @@
 | 5 | Economy percentages (Simple), Export and Validate, "approve only what you saw" | PR 10, 22 Dec |
 | 6 | Mods health view, compliance register for milestone 1 | PR 11, 23 Dec |
 | - | Builder instructions: four disagreements put right | PR 14, 23 Dec |
-| E2 | Economy percentages from stock, remembered; fixes for the Codex review of 23 Dec | PR 13, just before this page's own PR 12 |
+| E2 | Economy percentages from stock, remembered; fixes for the Codex review of 23 Dec | PR 13, 23 Dec |
+| - | Records of blocks 1 to 6 and E2 brought up to date, D-036 to D-040 | PR 12, 23 Dec |
 
 - **Milestone 1 is built but NOT accepted.** Only the owner accepts it. What stands in the way is in section 1 of `docs/records/compliance-register-m1.md`.
 - **The working copy** now lives in Studio's own data folder, by default `D:\DayZ-Studio-Data` (D-038).
 - **100% in Economy is each item's stock amount** (D-040): 10 at 120% is 12, and then 110% gives 11. Each percentage is remembered, items set by hand are left alone, and "Back to stock" gives them back to the percentage. Until the milestone 2 engine exists, stock is the amount in the file when it first came into Studio, or one the owner types.
 - **Codex, 23 Dec:** it found main, pull request 13 and pull request 12 not ready. Everything it called a blocker or "should fix" is fixed (F-263 to F-277), and a fresh Claude review of the code fixes passed. Codex itself has not seen them yet. **Do not use Export for the real server** until its next daily run agrees that F-263 is fixed.
-- **Still open for the owner:** the Windows checks in section 6 of the compliance register, first of all approving a Traders change (F-163), eight small screen differences of step E2 (DV-103, DV-105 to DV-111), and the other lines in `docs/records/owner-actions.md`.
+- **Still open for the owner:** the Windows checks in section 6 of the compliance register, first of all approving a Traders change (F-163), and the other lines in `docs/records/owner-actions.md`.
 
 ## Not authorised
 Everything in `docs/records/plan.md` after E2: the small later steps, and milestones 2 and 3 (classification, tiers, the pricing and stock engine, Economy Intermediate, AI, mod settings, mod import, loot, loadouts, Home). Nothing starts without the owner's go-ahead (GR-007).

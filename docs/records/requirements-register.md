@@ -5,7 +5,7 @@
 **Changes since then.** The approval of 8 Dec does not cover these; each has its own authority:
 
 - **R-039** was added: the 0 to 999 limit (owner, 10 Dec 2026).
-- **R-005 and R-006** changed: the working copy is in Studio's own data folder (D-038; owner, 21 Dec 2026). The wording is Claude's and reaches main only with the owner's typed yes to pull request 12.
+- **R-005 and R-006** changed: the working copy is in Studio's own data folder (D-038; owner, 21 Dec 2026). The wording is Claude's; the owner approved it on 23 Dec 2026 with his yes to pull request 12.
 - **R-018** changed: 100% is the stock amount, remembered, 0 to 300%, and items set by hand are left alone (D-009 as amended by D-040; owner, 22 and 23 Dec 2026). The wording is Claude's, under the same yes.
 - **V-003** was added on 9 Dec 2026 (step 6b review), so it was not part of the approval. **V-004** was renumbered from a second V-003 (16 Dec 2026); its text did not change.
 - **O-007 to O-020** were added or changed after 8 Dec; each row names its authority and says what is approved.

@@ -74,3 +74,6 @@ Ed wants to approve both together ("Let me know when everything is ready to merg
 - **Not reviewed:** this last pass of the records has not been read by a second reviewer. The compliance results are still the builder's own.
 
 **From Ed:** a yes to the wording of D-036 to D-040 and D-009, a yes or no to DV-103 and DV-105 to DV-111, and a typed yes to merge pull request 13 and then 12.
+
+## After the merges (23 Dec 2026, 22:05 UTC)
+Ed answered "Yes happy with all you can merge". Pull request 13 was merged as dc12710 and this one as daedddc; main is file for file the version that was tested. A small records-only change after it writes down his yes to the eight screen differences (DV-103, DV-105 to DV-111) and to the wording of the decisions. With that, GR-010 and GR-011 are compliant again: 72 compliant, 0 non-compliant, 20 part checked, 11 not applicable, 1 exception.

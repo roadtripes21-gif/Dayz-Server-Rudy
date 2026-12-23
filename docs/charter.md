@@ -517,7 +517,7 @@ Once explicitly approved, this charter becomes the highest governing project doc
 | 1.1 | 2026-12-06 | Approved 2026-12-06 | Changes C-01 to C-11 above |
 | 1.1 amendments | 2026-12-19 | Approved by the owner 2026-12-19 | GR-085 wording aligned with D-026 ("exporting" instead of "deploying"); D-017 marked superseded by D-026; source added to D-033; D-034 added (realistic-use rule for reviews); "DRAFT" wording removed from D-032 (owner: "Yeah that's fine"). No other rule or decision changed |
 | 1.1 amendments (2) | 2026-12-20 | Approved by the owner 2026-12-20 | D-035 added (review rhythm: fresh Claude reviewer after every block, Codex about every 24 hours). D-032 points 6 to 8 and the "short verification pass" wording of D-029 amended by it. No other rule or decision changed |
-| 1.1 amendments (3) | 2026-12-23 | Decisions made by the owner 21 to 23 Dec 2026; the wording is Claude's and reaches main only with his typed yes to pull request 12 | D-036 to D-040 added (deleting trader places, refusing duplicate offers, the Studio data folder, Export rules, percentages from stock). D-009 amended by D-040; the place of the working copy in D-026 changed by D-038. No other rule or decision changed |
+| 1.1 amendments (3) | 2026-12-23 | Decisions made by the owner 21 to 23 Dec 2026; the wording is Claude's, approved by the owner on 23 Dec 2026 ("Yes happy with all you can merge", pull request 12) | D-036 to D-040 added (deleting trader places, refusing duplicate offers, the Studio data folder, Export rules, percentages from stock). D-009 amended by D-040; the place of the working copy in D-026 changed by D-038. No other rule or decision changed |
 
 ---
 

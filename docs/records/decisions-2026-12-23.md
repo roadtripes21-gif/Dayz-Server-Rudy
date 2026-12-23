@@ -32,9 +32,13 @@ Asked in the project chat on 23 Dec, 18:18 UTC, each with a recommended yes, and
 
 This is not a yes to merging pull request 12 or 13. He was told so in the same message: "Merging is never automatic."
 
+## His yes to the merges, 23 Dec 2026, 22:05 UTC
+Asked in the project chat at 21:05 UTC: (1) "Shall I merge both?" (pull requests 13 and 12), with "Your yes also approves how PR 12 words your recent decisions on deleting, duplicates, the data folder, Export and percentages"; (2) "Are you happy with what the fixes changed on screen?", followed by the eight changes one by one, six with pictures and two in words. His answer: "Yes happy with all you can merge"
+
+Recorded as: both merged (dc12710, daedddc); the wording of D-036 to D-040 and of D-009 approved; DV-103 and DV-105 to DV-111 approved.
+
 ## Not settled here
 - Which items the engine values on the owner's own server: all of them, or only mod items and the ones he picks. His answer 2 asks for a choice when files are loaded; the details are for the engine's own design step.
-- Eight changes on the screens that the fixes of 23 Dec made in the percentage step (DV-103 and DV-105 to DV-111 in the design register). They were made after his answer, so it does not cover them.
 
 ## Who does what
 The percentage step is built in its own thread, on its own branch, with its own authorisation record. This record holds the decision only.
