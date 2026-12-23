@@ -235,8 +235,8 @@ function Advisor({ p, typed: { nom, min }, onType, confirmed, onConfirm, onRejec
 
       {group ? (
         <div className="card tight dark" data-testid="group-items">
-          <div className="lab">Items it changes</div>
-          <div className="group-list">
+          <div className="lab">{group.items ? 'Items it changes' : 'It changes no number now'}</div>
+          <div className="group-list" hidden={!group.items}>
             <table>
               <thead><tr><th>Item</th><th>Nominal</th><th>Min</th></tr></thead>
               <tbody>{groupItems(p).map((i) => <tr key={i.item}><td className="mono">{i.item}</td><td>{i.nominal ?? 'stays'}</td><td>{i.min ?? 'stays'}</td></tr>)}</tbody>
@@ -248,7 +248,7 @@ function Advisor({ p, typed: { nom, min }, onType, confirmed, onConfirm, onRejec
 
       <div>
         <div className="lab">Why</div>
-        <div className="pnote">{group ? 'You set this percentage. Each nominal is worked out from the number in the file now and rounded up, and each min keeps its ratio to the nominal. There is no AI in this version, so there are no AI sources.' : basisLabel(p) === 'Arithmetic'
+        <div className="pnote">{group ? 'You set this percentage. Each nominal is worked out from its stock amount and rounded up, and each min keeps its ratio to the nominal. Studio remembers the percentage. There is no AI in this version, so there are no AI sources.' : basisLabel(p) === 'Arithmetic'
           ? 'The nominal was set by hand and the min was worked out by arithmetic from your rules. There is no AI in this version, so there are no AI sources.'
           : 'Made by hand. There is no AI in this version, so there are no AI sources.'}</div>
       </div>
@@ -263,7 +263,7 @@ function Advisor({ p, typed: { nom, min }, onType, confirmed, onConfirm, onRejec
         <div className="lab">Exact file change</div>
         <div className="mono exact">
           {paths.map((path) => <div key={path}>{path}</div>)}
-          {group ? <div className="exfield">Only the {p.preview.fields.length.toLocaleString('en-GB')} numbers in the list above. Nothing else in the file changes.</div> : p.preview.fields.map((f, i) => (
+          {group && !p.preview.fields.length ? <div className="exfield">Nothing in the file changes. Studio only remembers the percentage and the choices above.</div> : group ? <div className="exfield">Only the {p.preview.fields.length.toLocaleString('en-GB')} numbers in the list above. Nothing else in the file changes.</div> : p.preview.fields.map((f, i) => (
             <div key={i} className="exfield">field: {f.field} ({fieldLabel(f.field)})<br />old: {f.before === null ? '(none)' : String(f.before)}<br />new: {String(f.after)}</div>
           ))}
           {bytesLines(p).map((b, i) => <div key={i} className="exbytes">{b.range}: {b.around}</div>)}

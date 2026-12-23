@@ -19,7 +19,9 @@ export interface ProposalPreview {
   bytes: { path: string; start: number; end: number; before: string; after: string; contextBefore: string; contextAfter: string }[];
   notes: string[]; warnings: string[]; minInfo?: MinInfo;
   /** E1: a whole category's percentage at a glance. */
-  group?: { category: string | null; percent: number; items: number; before: number; after: number; zeros: number; unchanged: number; locked: string[]; excepted: string[]; overLimit: { name: string; wouldBe: number }[] };
+  group?: { category: string | null; percent: number; items: number; before: number; after: number; zeros: number; unchanged: number; locked: string[]; excepted: string[]; overLimit: { name: string; wouldBe: number }[];
+    /** Absent in proposals made before percentages were remembered. */
+    was?: number; own?: string[]; follow?: string[]; keep?: string[]; stock?: { name: string; from: number; to: number }[] };
 }
 export interface Proposal {
   id: string; kind: string; /** Identifies exactly what is shown; an approval names it (Codex X-5). */ revision: string; status: 'pending' | 'approved' | 'rejected' | 'applied' | 'stale' | 'unconfirmed'; summary: string;
@@ -31,6 +33,10 @@ export interface TypesEntryRow {
   name: string; nominal: number | null; min: number | null; locked: string | null; lockedReason: string | null;
   category: string | null; blankCategory: boolean; extraCategories: string[];
   tiers: string[]; usages: string[]; userTiers: string[]; userUsages: string[];
+  /** What 100% means for this item (`first`: the nominal it came into Studio with); null when it is locked or Studio could not tell. */
+  stock: { nominal: number; min: number; first: number } | null;
+  /** Percentages leave it alone: set by the owner in Studio, or changed outside Studio. */
+  own: 'hand' | 'outside' | null;
 }
 export interface TypesLimits {
   path: string; userPath: string | null; ok: boolean;
@@ -39,6 +45,8 @@ export interface TypesLimits {
 export interface NameWarning { entry: string; kind: 'category' | 'usage' | 'tier' | 'extra-category'; name: string; caseOf?: string; message: string }
 export interface TypesData {
   path: string; ok: boolean; issues: string[]; limits: TypesLimits | null; warnings: string[]; nameWarnings: NameWarning[]; entries: TypesEntryRow[];
+  /** The percentages in use, by category (one that is not here is at 100). Not ok: Studio could not work out the stock amounts, and says why. */
+  remembered: { ok: boolean; message?: string; percents: { category: string | null; percent: number }[] };
 }
 export interface TypesFile { path: string; kind: string; ok: boolean | null; issues: string[] }
 export interface MinPreview { name: string; nominalBefore: number; minBefore: number; nominalAfter: number; minComputed: number; rule: string }

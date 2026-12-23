@@ -52,6 +52,12 @@ export function timeline(h: HistoryData): TimelineItem[] {
   return items.sort((a, b) => (a.createdAt === b.createdAt ? (a.id < b.id ? 1 : -1) : a.createdAt < b.createdAt ? 1 : -1));
 }
 
+/** A batch that only made Studio remember something (an Economy percentage that changes no number) lists its file, but the file is the same before and after. */
+export function filesText(b: BatchRecord): string {
+  const n = b.files.filter((f) => f.sha256Before !== f.sha256After).length;
+  return n ? `${n} ${n === 1 ? 'file' : 'files'} changed` : 'No file changed';
+}
+
 export interface Row { path: string; item: string; field: string; fieldLabel: string; before: string; after: string; status: { label: string; tone: Tone } }
 export function batchRows(h: HistoryData, batch: string): Row[] {
   return h.entries.filter((e) => e.batch === batch).map((e) => ({

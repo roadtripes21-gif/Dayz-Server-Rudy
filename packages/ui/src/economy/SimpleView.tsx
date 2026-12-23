@@ -1,7 +1,7 @@
 import { memo, useDeferredValue, useState } from 'react';
 import { ruleText } from '../proposals/model';
 import { editState, type Edit } from './ItemRow';
-import { COUNT_MAX, COUNT_TEXT, type EcoRow } from './model';
+import { COUNT_MAX, COUNT_TEXT, parseWhole, type EcoRow } from './model';
 import { categoryLine, doubledItems, parsePercent, PERCENT_MAX, PERCENT_TEXT, roundingNote, type Category, type CategoryPlan, type PlannedItem } from './percent';
 
 const Pill = ({ tone, children }: { tone: string; children: React.ReactNode }) => <span className={`pill ${tone}`}>{children}</span>;
@@ -9,6 +9,12 @@ const n = (v: number) => v.toLocaleString('en-GB');
 
 export interface CategoryState {
   cat: Category; text: string; plan: CategoryPlan | null;
+  /** The percentage remembered for it, and how many of its items are not at it. */
+  was: number; behind: number;
+  /** A stock amount typed for one of its items is not a whole number. */
+  badStock: boolean;
+  /** Items kept at today's number while the percentage changes; items the owner set himself before. */
+  keep: string[]; own: number;
   /** The new nominal total, with the items set by hand. */
   after: number;
   typed: number; waiting: number;
@@ -20,11 +26,12 @@ interface Props {
   states: CategoryState[]; selected: string; busy: boolean;
   tiles: { items: number; locked: number; tiers: number; changes: number; categories: number; before: number; after: number; rounded: number };
   onSelect: (key: string) => void; onPercent: (key: string, text: string) => void; onFill: (percent: number) => void;
-  item: { edits: Record<string, Edit>; open: Record<string, string[]>; onNominal: (r: EcoRow, t: string) => void; onMin: (r: EcoRow, t: string) => void; onDrop: (r: EcoRow) => void; onFocus: (name: string) => void };
+  onRelease: (rows: EcoRow[]) => void;
+  item: { edits: Record<string, Edit>; open: Record<string, string[]>; released: Record<string, string | null>; onRelease: (r: EcoRow, text: string | null) => void; onUnrelease: (r: EcoRow) => void; onNominal: (r: EcoRow, t: string) => void; onMin: (r: EcoRow, t: string) => void; onDrop: (r: EcoRow) => void; onFocus: (name: string) => void };
 }
 
 /** Economy, Simple (E1, mock-up 10): a percentage for each category, and the items of the chosen one. */
-export function SimpleView({ states, selected, busy, tiles, onSelect, onPercent, onFill, item }: Props) {
+export function SimpleView({ states, selected, busy, tiles, onSelect, onPercent, onFill, onRelease, item }: Props) {
   const [fill, setFill] = useState('100');
   const fillN = parsePercent(fill);
   const current = states.find((s) => s.cat.key === selected) ?? states[0];
@@ -40,7 +47,7 @@ export function SimpleView({ states, selected, busy, tiles, onSelect, onPercent,
       </div>
       <div className="card table-card pct-card">
         <div className="pct-head">
-          <span className="lab">Percent of today's amount (100% = no change)</span>
+          <span className="lab">Percent of stock (100% = each item's stock amount)</span>
           <span className="pct-fill">Set every category to
             <input className="num" inputMode="numeric" aria-label="Percentage for every category" disabled={busy} value={fill} onChange={(e) => setFill(e.target.value)} /> %
             <button type="button" className="btn small" disabled={busy || fillN === null} onClick={() => fillN !== null && onFill(fillN)}>Fill</button>
@@ -51,7 +58,7 @@ export function SimpleView({ states, selected, busy, tiles, onSelect, onPercent,
           {states.map((s) => <CategoryRow key={s.cat.key} s={s} on={s === current} busy={busy} onSelect={onSelect} onPercent={onPercent} />)}
         </div>
       </div>
-      {shown ? <ItemsCard s={shown} busy={busy} item={item} /> : null}
+      {shown ? <ItemsCard s={shown} busy={busy} item={item} onRelease={onRelease} /> : null}
     </>
   );
 }
@@ -68,30 +75,32 @@ function CategoryRow({ s, on, busy, onSelect, onPercent }: { s: CategoryState; o
     <div className={`pct-row${on ? ' on' : ''}`} data-testid={`category-${cat.label}`}>
       <button type="button" className="pct-name" aria-pressed={on} onClick={() => onSelect(cat.key)}>{cat.label}</button>
       <span className="sub">{n(cat.rows.length)} item{cat.rows.length === 1 ? '' : 's'}</span>
-      <span className="pct-slide"><input type="range" min={0} max={PERCENT_MAX} step={1} aria-label={`Slider for ${cat.label}`} disabled={off} value={value ?? 100}
+      <span className="pct-slide"><input type="range" min={0} max={PERCENT_MAX} step={1} aria-label={`Slider for ${cat.label}`} disabled={off} value={value ?? s.was}
         onChange={(e) => { onSelect(cat.key); onPercent(cat.key, e.target.value); }} /></span>
       <span className="pct-box"><input className="num" inputMode="numeric" aria-label={`Percentage for ${cat.label}`} aria-invalid={value === null} disabled={off} value={text}
         onFocus={() => onSelect(cat.key)} onChange={(e) => onPercent(cat.key, e.target.value)} /> %</span>
       <span className="pct-total">{s.after === cat.total ? n(cat.total) : <>{n(cat.total)} → <b>{n(s.after)}</b></>}</span>
       {value === null ? <span className="sub badtext">{PERCENT_TEXT}</span>
-        : <span className="sub">{s.proposals ? <Pill tone="info">In Proposals: {s.proposals.join(', ')}</Pill> : categoryLine(cat, s.plan, s.typed, s.waiting)}</span>}
+        : <span className="sub">{s.proposals ? <Pill tone="info">In Proposals: {s.proposals.join(', ')}</Pill> : <>{categoryLine(cat, s.plan, s.typed + s.own, s.waiting, s.behind)}{s.behind ? <> <button type="button" className="link" disabled={busy} onClick={() => onPercent(cat.key, String(s.was))}>Bring along</button></> : null}{s.plan && value !== s.was ? <span className="pct-was"> (was {s.was}%)</span> : null}</>}</span>}
     </div>
   );
 }
 
-function ItemsCard({ s, busy, item }: { s: CategoryState; busy: boolean; item: Props['item'] }) {
+function ItemsCard({ s, busy, item, onRelease }: { s: CategoryState; busy: boolean; item: Props['item']; onRelease: Props['onRelease'] }) {
+  const mine = s.proposals ? [] : s.cat.rows.filter((r) => r.own && !item.open[r.name] && !(r.name in item.released));
   const doubled = s.plan ? doubledItems(s.plan) : 0;
   return (
     <div className="card grow table-card simple-items">
       <div className="pct-head">
         <span className="lab">Items in {s.cat.label} (click a category above to see its items)</span>
         {doubled ? <span className="sub warntext" data-testid="doubled-note">{n(doubled)} rare item{doubled === 1 ? '' : 's'} double{doubled === 1 ? 's' : ''} from 1 to 2, because Studio always rounds up.</span> : null}
+        {mine.length > 1 ? <button type="button" className="btn small" disabled={busy} onClick={() => onRelease(mine)}>Put all {n(mine.length)} set by you back to stock</button> : null}
       </div>
       <table>
-        <thead><tr><th>Item</th><th>Nominal now</th><th>Min now</th><th>New nominal</th><th>New min</th><th>Status</th></tr></thead>
+        <thead><tr><th>Item</th><th>Stock</th><th>Nominal now</th><th>Min now</th><th>New nominal</th><th>New min</th><th>Status</th></tr></thead>
         <tbody>
           {s.cat.rows.map((r) => (
-            <SimpleRow key={r.id} r={r} e={item.edits[r.name]} planned={s.plan?.items.get(r.name)} tooHigh={s.plan?.tooHigh.get(r.name)} proposals={item.open[r.name]} busy={busy}
+            <SimpleRow key={r.id} r={r} e={item.edits[r.name]} planned={s.plan?.items.get(r.name)} tooHigh={s.plan?.tooHigh.get(r.name)} proposals={item.open[r.name]} busy={busy} shut={!!s.proposals} back={item.released[r.name]} onRelease={item.onRelease} onUnrelease={item.onUnrelease}
               onNominal={item.onNominal} onMin={item.onMin} onDrop={item.onDrop} onFocus={item.onFocus} />
           ))}
         </tbody>
@@ -100,16 +109,22 @@ function ItemsCard({ s, busy, item }: { s: CategoryState; busy: boolean; item: P
   );
 }
 
-const SimpleRow = memo(function SimpleRow({ r, e, planned, tooHigh, proposals, busy, onNominal, onMin, onDrop, onFocus }: {
+const SimpleRow = memo(function SimpleRow({ r, e, planned, tooHigh, proposals, busy, shut, back, onRelease, onUnrelease, onNominal, onMin, onDrop, onFocus }: {
   r: EcoRow; e: Edit | undefined; planned: PlannedItem | undefined; tooHigh: number | undefined; proposals: string[] | undefined; busy: boolean;
-} & Pick<Props['item'], 'onNominal' | 'onMin' | 'onDrop' | 'onFocus'>) {
+  /** The category is in Proposals. */ shut: boolean; /** Put back to stock, not sent yet: the stock amount typed for it, or null. */ back: string | null | undefined;
+} & Pick<Props['item'], 'onRelease' | 'onUnrelease' | 'onNominal' | 'onMin' | 'onDrop' | 'onFocus'>) {
   const st = editState(r, e);
   const own = st || e?.keep ? e : undefined; // an edit put back to today's number, with no percentage to hold off, is no edit
   const off = !r.editable || busy;
   const note = own ? 'you typed this' : planned ? roundingNote(planned) : '';
+  const free = back !== undefined; const badStock = typeof back === 'string' && parseWhole(back) === null;
   return (
-    <tr data-testid={`simple-${r.name}`} className={own || planned ? 'pick' : undefined}>
+    <tr data-testid={`simple-${r.name}`} className={own || free || planned ? 'pick' : undefined}>
       <td><button type="button" className="fl mono" onClick={() => onFocus(r.name)}>{r.name}</button>{r.locked ? <div className="itemnote">{r.lockedReason}</div> : null}</td>
+      <td>
+        <input className="num" inputMode="numeric" aria-label={`Stock for ${r.name}`} disabled={off || shut || !!proposals || !r.stock} value={back ?? r.stock?.nominal ?? ''} onChange={(ev) => onRelease(r, ev.target.value)} />
+        {badStock ? <div className="itemnote badtext">Use a whole number from 0 to {COUNT_MAX}.</div> : r.stock && r.stock.first !== r.stock.nominal ? <span className="sub pct-note">came in as {r.stock.first}</span> : null}
+      </td>
       <td>{r.nominal ?? ''}</td>
       <td>{r.min ?? ''}</td>
       <td>
@@ -127,8 +142,10 @@ const SimpleRow = memo(function SimpleRow({ r, e, planned, tooHigh, proposals, b
         {proposals ? <Pill tone="info">In Proposals: {proposals.join(', ')}</Pill>
           : r.locked ? <Pill tone="mute">Locked</Pill>
           : own ? <><Pill tone="info">{st ? 'Set by you' : 'Kept as it is'}</Pill> <button type="button" className="link" disabled={busy} onClick={() => onDrop(r)}>Undo</button></>
+          : free ? <><Pill tone="ok">{typeof back === 'string' ? 'New stock amount' : 'Back to stock'}</Pill> <button type="button" className="link" disabled={busy} onClick={() => onUnrelease(r)}>Undo</button></>
+          : r.own ? <><Pill tone="info">{r.own === 'hand' ? 'Set by you' : 'Changed outside Studio'}</Pill>{shut ? null : <> <button type="button" className="link" aria-label={`Put ${r.name} back to stock`} disabled={busy} onClick={() => onRelease(r, null)}>Back to stock</button></>}</>
           : planned ? <Pill tone="ok">Ready</Pill>
-          : <span className="sub">{r.nominal === 0 ? 'At 0, stays 0' : 'No change'}</span>}
+          : <span className="sub">{(r.stock?.nominal ?? r.nominal) === 0 ? 'At 0, stays 0' : 'No change'}</span>}
       </td>
     </tr>
   );

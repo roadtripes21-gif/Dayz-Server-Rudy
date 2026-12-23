@@ -12,12 +12,25 @@ export interface ProposedEntry {
   proposal: string; source: 'arithmetic' | 'manual' | 'ai' | 'rule';
 }
 export interface LedgerEntry extends ProposedEntry { batch: string; path: string }
+export interface NamedCounts { name: string; nominal: number; min: number }
+/** One category percentage of one types file, as the owner approved it. What is remembered is worked out from these notes of the batches in effect (batch/economy.ts), so a restore brings it back too. */
+export interface EconomyNote {
+  path: string; category: string | null; percent: number;
+  /** Items put back to stock, with the numbers they then have. */
+  follow?: NamedCounts[];
+  /** Items the owner chose to leave at the number they have. */
+  keep?: string[];
+  /** Stock amounts the owner typed. */
+  stock?: NamedCounts[];
+}
 export interface BatchRecord {
   batch: string; createdAt: string; summary: string;
   /** `created` (T5): the batch made this file (it is not in the "before" snapshot; sha256Before is then the empty file's).
    *  `deleted` (T6): the batch deleted this file (it is not in the "after" snapshot; sha256After is then the empty file's). */
   files: { path: string; created?: true; deleted?: true; sha256Before: string; sha256After: string }[];
   entries: LedgerEntry[];
+  /** What the owner decided about the Economy percentages with this batch; absent when nothing (and in records from before this was kept). */
+  economy?: EconomyNote[];
   tags: { before: string; after: string };
 }
 export interface RollbackRecord {

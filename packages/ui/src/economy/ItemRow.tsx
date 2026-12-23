@@ -41,23 +41,30 @@ interface Props {
   r: EcoRow; e: Edit | undefined; proposals: string[] | undefined;
   /** E1: what the category percentage set in the Simple view does to this item, when it has no edit of its own. */
   planned?: PlannedItem;
+  /** Put back to stock, not sent yet. */
+  back: boolean;
+  /** False while the item or its category is in Proposals. */
+  canRelease: boolean;
+  onRelease: (r: EcoRow, text: null) => void; onUnrelease: (r: EcoRow) => void;
   /** A send is running: the boxes cannot be used (step 7c follow-up, F-001, F-002). */
   locked: boolean;
   onNominal: (r: EcoRow, text: string) => void; onMin: (r: EcoRow, text: string) => void; onUseComputed: (r: EcoRow) => void; onFocus: (name: string) => void;
 }
 
 /** One item row. Memoised: it is drawn again only when its own item, edit or open proposals change (step 7c, typing speed). */
-export const ItemRow = memo(function ItemRow({ r, e, proposals, planned, locked, onNominal, onMin, onUseComputed, onFocus }: Props) {
+export const ItemRow = memo(function ItemRow({ r, e, proposals, planned, back, canRelease, onRelease, onUnrelease, locked, onNominal, onMin, onUseComputed, onFocus }: Props) {
   if (rowRenders.on) rowRenders.counts.set(r.name, (rowRenders.counts.get(r.name) ?? 0) + 1);
   const s2 = editState(r, e);
   const overridden = !!(e?.hint && s2?.m !== undefined && s2.m !== null && s2.m !== e.hint.computed);
   return (
-    <tr data-testid={`item-${r.name}`} className={s2 || planned ? 'pick' : undefined}>
+    <tr data-testid={`item-${r.name}`} className={s2 || back || planned ? 'pick' : undefined}>
       <td>
         <button type="button" className="fl mono" onClick={() => onFocus(r.name)}>{r.name}</button>
         {r.locked ? <div className="itemnote"><Pill tone="mute">Locked</Pill> {r.lockedReason}</div> : null}
         {proposals ? <div className="itemnote"><Pill tone="info">In Proposals: {proposals.join(', ')}</Pill></div> : null}
-        {planned ? <div className="itemnote">{r.sectionLabel} at {planned.percent}%: nominal {planned.oldNominal} → {planned.newNominal}, min {planned.oldMin} → {planned.newMin}</div> : null}
+        {planned ? <div className="itemnote">{r.sectionLabel} at {planned.percent}% of stock {planned.stock}: nominal {planned.oldNominal} → {planned.newNominal}, min {planned.oldMin} → {planned.newMin}</div> : null}
+        {back ? <div className="itemnote"><Pill tone="ok">Back to stock</Pill> <button type="button" className="link" disabled={locked} onClick={() => onUnrelease(r)}>Undo</button></div>
+          : r.own && !s2 ? <div className="itemnote"><Pill tone="info">{r.own === 'hand' ? 'Set by you' : 'Changed outside Studio'}</Pill>{canRelease ? <> <button type="button" className="link" aria-label={`Put ${r.name} back to stock`} disabled={locked} onClick={() => onRelease(r, null)}>Back to stock</button></> : null}</div> : null}
         {r.notes.map((n) => <div key={n} className="itemnote warntext">{n}</div>)}
       </td>
       <td><input className="num" inputMode="numeric" aria-label={`Nominal for ${r.name}`} disabled={!r.editable || locked} value={e?.nominal ?? planned?.newNominal ?? r.nominal ?? ''} onChange={(ev) => onNominal(r, ev.target.value)} /></td>

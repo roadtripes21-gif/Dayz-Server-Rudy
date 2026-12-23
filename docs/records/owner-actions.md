@@ -107,3 +107,5 @@ One line per item: `- [ ] <what in plain words> (<source>, <date>)`. The Session
 - [ ] Block 6: Windows click-through in section 6 of the milestone 1 compliance register, including a Traders approve (2026-12-22-block6, 22 Dec 2026)
 - [ ] Block 6: decide on accepting milestone 1 once the open rules are cleared (2026-12-22-block6, 22 Dec 2026)
 - [ ] Block 6: typed yes to merge PR 11, after PR 10 (D-035) (2026-12-22-block6, 22 Dec 2026)
+- [ ] Percentages of stock: approve DV-096 to DV-101 as built (Economy, Proposals and History screens) (2026-12-23-stock-percent, 23 Dec 2026)
+- [ ] Percentages of stock: typed yes to merge its PR (D-035) (2026-12-23-stock-percent, 23 Dec 2026)

@@ -3,7 +3,7 @@ import type { HistoryData, RollbackPreview, RollbackResult, StudioApi, VerifyRes
 import { Shell } from '../shell/Shell';
 import { ModalDialog } from '../shell/ModalDialog';
 import { FixPanel, fixIdOf, plainOf } from '../shell/FixThisForMe';
-import { batchRows, fieldHistory, fieldLabel, formatWhen, restoreSentence, shortCommit, snapshotsOf, timeline, type Tone } from './model';
+import { batchRows, filesText, fieldHistory, fieldLabel, formatWhen, restoreSentence, shortCommit, snapshotsOf, timeline, type Tone } from './model';
 
 const Pill = ({ tone, children }: { tone: Tone; children: React.ReactNode }) => <span className={`pill ${tone}`}>{children}</span>;
 const msg = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
@@ -99,7 +99,7 @@ export function HistoryScreen({ api, now }: { api: StudioApi; now?: () => Date }
               onClick={() => { setSelected(t.id); setField(null); setResult(null); }}>
               <div className="row"><b className="mono big">{t.id}</b><span className="sub">{formatWhen(t.createdAt, clock())}</span></div>
               <div className="summary">{t.batch.summary}</div>
-              <Pill tone="mute">{t.batch.files.length} {t.batch.files.length === 1 ? 'file' : 'files'} changed</Pill>
+              <Pill tone="mute">{filesText(t.batch)}</Pill>
             </button>
           ) : (
             <div key={t.id} data-testid={`rollback-${t.id}`} className="bt rb">
@@ -129,6 +129,7 @@ export function HistoryScreen({ api, now }: { api: StudioApi; now?: () => Date }
                     ))}
                   </tbody>
                 </table>
+                {rows.length ? null : <div className="sub nochange">No file changed. Studio only remembers what you chose ({batch.summary}).</div>}
               </div>
               {fh && field ? (
                 <div className="card" data-testid="field-history">

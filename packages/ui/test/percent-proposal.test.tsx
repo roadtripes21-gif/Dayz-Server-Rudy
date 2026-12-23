@@ -26,7 +26,7 @@ describe('a category percentage on Proposals', () => {
   });
   it('names what it leaves alone, a long list cut to five', () => {
     expect(groupNotes(p().preview.group!)).toEqual([
-      '1 too small to go lower (rounded up, they stay the same).', '3 at 0 stay 0.', 'Locked, so left alone: Demo_L.',
+      '1 already has the number this gives (always rounded up).', '3 at 0 stay 0.', 'Locked, so left alone: Demo_L.',
       'Left out when this was made (set by hand, or in another proposal): a, b, c, d, e and 1 more.', 'Left alone because they would go above 999: Demo_H (1,125).',
     ]);
   });

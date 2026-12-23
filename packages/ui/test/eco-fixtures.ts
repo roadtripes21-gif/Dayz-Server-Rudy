@@ -5,7 +5,7 @@ import { fakeApi, type FakeApi } from './fixtures';
 
 export const FILE = 'server-copy/mpmissions/test.map/db/types.xml';
 const row = (name: string, o: Partial<TypesEntryRow> = {}): TypesEntryRow => ({
-  name, nominal: 10, min: 5, locked: null, lockedReason: null, category: null, blankCategory: false, extraCategories: [],
+  name, nominal: 10, min: 5, locked: null, lockedReason: null, category: null, blankCategory: false, extraCategories: [], own: null, stock: null,
   tiers: [], usages: [], userTiers: [], userUsages: [], ...o,
 });
 
@@ -13,7 +13,7 @@ export const typesData = (): TypesData => ({
   path: FILE, ok: true, issues: [],
   limits: { path: 'server-copy/mpmissions/test.map/cfglimitsdefinition.xml', userPath: null, ok: true,
     categories: ['weapons', 'food', 'tools'], usages: ['Military', 'Town', 'Farm'], tiers: ['Tier1', 'Tier2', 'Tier3', 'Unique'], userUsages: [], userTiers: ['Tier12'] },
-  warnings: ['x'],
+  warnings: ['x'], remembered: { ok: true, percents: [] },
   nameWarnings: [
     { entry: 'Demo_Cased', kind: 'tier', name: 'tier1', caseOf: 'Tier1', message: '"Demo_Cased": the tier "tier1" is not defined in cfglimitsdefinition.xml (it differs from "Tier1" only by case) (warning only).' },
     { entry: 'Demo_Far', kind: 'tier', name: 'Tier13', message: '"Demo_Far": the tier "Tier13" is not defined in cfglimitsdefinition.xml (warning only).' },
@@ -47,12 +47,14 @@ export const minRule = (oldNominal: number, oldMin: number, nominal: number): { 
 
 export interface EcoApi extends FakeApi { made: Record<string, unknown>[]; previews: [string, number][] }
 export function fakeEcoApi(over: Partial<StudioApi> = {}, data: TypesData = typesData(), open: Proposal[] = []): EcoApi {
+  // as the service does: an item Studio can edit has a stock amount (here the number it has now, unless the test says otherwise)
+  const full: TypesData = { ...data, entries: data.entries.map((e) => (e.stock || e.locked ? e : { ...e, stock: { nominal: e.nominal!, min: e.min!, first: e.nominal! } })) };
   const made: Record<string, unknown>[] = [];
   const previews: [string, number][] = [];
   let n = 0;
   const api = fakeApi({
     listTypesFiles: async () => [{ path: FILE, kind: 'types', ok: true, issues: [] }],
-    getTypes: async () => data,
+    getTypes: async () => full,
     previewMin: async (_f, name, nominal) => {
       previews.push([name, nominal]);
       const e = data.entries.find((x) => x.name === name)!;

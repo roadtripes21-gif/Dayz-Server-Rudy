@@ -17,6 +17,7 @@ import { verifySnapshotRestores } from '../batch/verify';
 import { serveStatic } from './static';
 import { readLedger, readLedgerRecords, computeStatuses, LEDGER_DIR } from '../batch/ledger';
 import { batchSummary } from '../batch/summary';
+import { economyHistory, remembered, type EconomyHistory } from '../batch/economy';
 import { BatchError } from '../batch/errors';
 import { previewFix, fixFromSnapshot } from '../batch/fix';
 import { FIX_TAIL, NO_FIX_TAIL } from '../batch/failure';
@@ -61,7 +62,9 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
   // T6: so do two that delete the same file. Two that take traders.map lines out can go together: the batch takes out all their lines at once (see POST /api/batches)
   // Review R-3 (block 5): the nominal and the min of one item belong together (min is never above nominal), so two proposals for the same item in a types file conflict,
   // also when one changes only its nominal and the other only its min
-  const keys = (b: Built) => b.files.flatMap((f) => [...new Set(f.entries.map((e) => (classify(f.path) === 'types' ? `${f.path}\0${e.item}\0nominal and min` : `${f.path}\0${e.item}\0${e.field}`))), ...(classify(f.path) === 'trader' ? [`${f.path}\0\0the whole trader file`] : []),
+  // A percentage is remembered for its category also when it changes no number, so two for one category always conflict; so do an item put back to stock (or kept) and a hand edit of it
+  const keys = (b: Built) => b.files.flatMap((f) => [...(f.economy ?? []).flatMap((n) => [`${f.path}\0${n.category ?? 'no category'}\0percentage`, ...[...(n.follow ?? []).map((x) => x.name), ...(n.keep ?? [])].map((x) => `${f.path}\0${x}\0nominal and min`)]),
+    ...new Set(f.entries.map((e) => (classify(f.path) === 'types' ? `${f.path}\0${e.item}\0nominal and min` : `${f.path}\0${e.item}\0${e.field}`))), ...(classify(f.path) === 'trader' ? [`${f.path}\0\0the whole trader file`] : []),
     ...(f.create ? [`${f.path.toLowerCase()}\0\0the new file (Windows file names ignore case)`] : []), ...(f.remove ? [`${f.path.toLowerCase()}\0\0the file it deletes`] : []), ...(classify(f.path) === 'traders-map' && f.edits.some((e) => e.start === e.end && e.text.length) ? [`${f.path}\0\0new lines at the end`] : []),
 ]);
   // T6: a proposal that deletes a file clashes with every other proposal that changes, makes or deletes that file (whatever value it changes)
@@ -76,14 +79,16 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
   const UNCONFIRMED_TEXT = (id: string) => `Studio started saving ${id} but did not record that the save finished, so it will not be applied again. Open History to see whether it was saved; do not make it again before you have looked. You can discard this proposal.`;
   // Step 8b (T1): the same request also reads the Market ONCE (each status of a trader-offer proposal re-plans against it). `verifiedMarket`
   // reads the Market files and compares their hashes (no size/time shortcut): used by approve and apply (F-141 round 2).
-  interface Reads { sha(path: string): Promise<string>; market(): Promise<MarketIndex>; once<T>(key: string, fn: () => Promise<T>): Promise<T> }
+  interface Reads { sha(path: string): Promise<string>; market(): Promise<MarketIndex>; once<T>(key: string, fn: () => Promise<T>): Promise<T>; economy(): Promise<EconomyHistory> }
   const reads = (verifiedMarket = false): Reads => {
     const seen = new Map<string, Promise<string>>();
     let m: Promise<MarketIndex> | undefined;
+    let h: Promise<EconomyHistory> | undefined;
     const done = new Map<string, Promise<unknown>>(); // review R-10: a proposal's rebuild is made once per request, not once for its status and again for its view
     return {
       once: <T,>(key: string, fn: () => Promise<T>) => { let r = done.get(key) as Promise<T> | undefined; if (!r) { r = fn(); done.set(key, r); } return r; },
       sha: (path) => { let r = seen.get(path); if (!r) { r = ws.sha(path); seen.set(path, r); } return r; },
+      economy: () => (h ??= economyHistory(opts.repoRoot)),
       market: () => (m ??= ws.marketIndex({ verify: verifiedMarket })),
     };
   };
@@ -103,18 +108,21 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     // Codex X-1 (block 3; GR-041, GR-100): a proposal that MAKES a file was built from other files too (the zone file it copies, the trader file a line names,
     // the mission folder, whether a traders.map exists). It is built again from its request, read only: if that fails, or gives other bytes or another file, it is stale.
     // T6: a delete was built from other files too (which traders stand in the zone, whether those are the last traders.map lines): built again the same way
-    if ((p.kind === 'zone-new' || p.kind === 'trader-place' || p.kind === 'zone-delete' || p.kind === 'trader-remove') && !(await rd.once(`rebuild|${p.id}|${p.updatedAt}`, () => placeStillBuildsTheSame(p)))) return 'stale';
+    if ((p.kind === 'zone-new' || p.kind === 'trader-place' || p.kind === 'zone-delete' || p.kind === 'trader-remove') && !(await rd.once(`rebuild|${p.id}|${p.updatedAt}`, () => stillBuildsTheSame(p, rd)))) return 'stale';
+    // a percentage rests on the stock amounts and on what is remembered, which can change without the file changing
+    if (p.kind === 'types-percent' && !(await rd.once(`rebuild|${p.id}|${p.updatedAt}`, () => stillBuildsTheSame(p, rd)))) return 'stale';
     return p.status;
   }
-  async function placeStillBuildsTheSame(p: StoredProposal): Promise<boolean> {
+  async function stillBuildsTheSame(p: StoredProposal, rd: Reads): Promise<boolean> {
     try {
-      const now = await build(ws, p.request as Record<string, unknown>);
+      const now = await build(ws, p.request as Record<string, unknown>, rd.economy);
       const was = (p.payload as Built).files;
+      if (p.kind === 'types-percent' && JSON.stringify(now.preview.group) !== JSON.stringify((p.payload as Built).preview.group)) return false;
       // Codex X-7: what a zone delete says about the traders standing in it must still be true (another batch may have moved or removed them)
       if (p.kind === 'zone-delete' && (now.summary !== (p.payload as Built).summary || JSON.stringify(now.preview.notes ?? []) !== JSON.stringify((p.payload as Built).preview.notes ?? []))) return false;
       return now.files.length === was.length && now.files.every((f, i) => {
         const w = was[i]!;
-        return f.path === w.path && !!f.create === !!w.create && !!f.remove === !!w.remove && f.baseSha256 === w.baseSha256 && f.edits.length === w.edits.length
+        return f.path === w.path && !!f.create === !!w.create && !!f.remove === !!w.remove && f.baseSha256 === w.baseSha256 && JSON.stringify(f.economy) === JSON.stringify(w.economy) && f.edits.length === w.edits.length
           && f.edits.every((e, k) => e.start === w.edits[k]!.start && e.end === w.edits[k]!.end && e.text === w.edits[k]!.text);
       });
     } catch { return false; }
@@ -208,8 +216,24 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
       ...(lim.doc.ok ? { categories: [...lim.doc.categories], usages: [...lim.doc.usages], tiers: [...lim.doc.values], userUsages: [...lim.doc.userUsages], userTiers: [...lim.doc.userValues] } : {}),
     } : null;
     const nameWarnings = found.map(({ entry, kind, name, caseOf, message }) => ({ entry, kind, name, ...(caseOf ? { caseOf } : {}), message }));
-    return { body: { path, ok: doc.ok, issues: doc.issues.map((i) => i.message), limits, warnings, nameWarnings, entries: typesRows(doc) } };
+    return { body: { path, ok: doc.ok, issues: doc.issues.map((i) => i.message), limits, warnings, nameWarnings, ...(await economyRows(path, doc)) } };
   });
+  /** The rows, with each item's stock amount and whether the owner set it himself, and the percentages remembered. When Git cannot say, that is said: never a guess (the items can still be changed one by one). */
+  async function economyRows(path: string, doc: TypesDoc) {
+    const rows = typesRows(doc);
+    if (!doc.ok) return { remembered: { ok: true, percents: [] }, entries: rows.map((r) => ({ ...r, stock: null, own: null })) };
+    try {
+      const m = await remembered(opts.repoRoot, await economyHistory(opts.repoRoot), path, doc);
+      return {
+        remembered: { ok: true, percents: [...m.percents].map(([category, percent]) => ({ category, percent })) },
+        entries: rows.map((r) => { const k = r.locked ? undefined : m.items.get(r.name); return { ...r, stock: k ? { ...k.stock, first: k.first.nominal } : null, own: k?.own ?? null }; }),
+      };
+    } catch (e) {
+      console.error('Studio: the stock amounts could not be worked out.', e);
+      const message = e instanceof BatchError && e.code === 'history-unavailable' ? e.message : 'Studio cannot work out the stock amounts: it could not read its history in Git.';
+      return { remembered: { ok: false, message, percents: [] }, entries: rows.map((r) => ({ ...r, stock: null, own: null })) };
+    }
+  }
   route('POST', '/api/types/min-preview', async ({ body }) => ({ body: await previewMin(ws, body as Record<string, unknown>) }));
   const typesRows = (doc: TypesDoc) => doc.entries.map((e) => ({
     name: e.name, nominal: e.nominal?.value ?? null, min: e.min?.value ?? null,
@@ -402,8 +426,8 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
       if (f.create && [...byPath.keys()].some((k) => k !== f.path && k.toLowerCase() === f.path.toLowerCase())) throw conflict('conflict', `${p.id} makes ${f.path}, and another proposal in this batch makes a file of the same name in different capitals (one file on Windows). Apply only one of them.`);
       if (cur && (cur.remove || f.remove)) throw conflict('conflict', `${p.id} and another proposal both change ${f.path}, and one of them deletes it. Apply only one of them.`);
       if (cur && (cur.create || f.create)) throw conflict('conflict', `${p.id} and another proposal both make or change the new file ${f.path}. Apply only one of them.`);
-      if (cur) { cur.edits.push(...fromStored(f.edits)); cur.entries.push(...f.entries.map((e) => ({ ...e, proposal: p.id }))); }
-      else byPath.set(f.path, { path: f.path, baseSha256: f.baseSha256, edits: fromStored(f.edits), entries: f.entries.map((e) => ({ ...e, proposal: p.id })), ...(f.create ? { create: true } : {}), ...(f.remove ? { remove: true } : {}) });
+      if (cur) { cur.edits.push(...fromStored(f.edits)); cur.entries.push(...f.entries.map((e) => ({ ...e, proposal: p.id }))); if (f.economy) cur.economy = [...(cur.economy ?? []), ...f.economy]; }
+      else byPath.set(f.path, { path: f.path, baseSha256: f.baseSha256, edits: fromStored(f.edits), entries: f.entries.map((e) => ({ ...e, proposal: p.id })), ...(f.create ? { create: true } : {}), ...(f.remove ? { remove: true } : {}), ...(f.economy ? { economy: [...f.economy] } : {}) });
     }
     for (const p of ps) for (const f of (p.payload as Built).files) if (lineCuts.has(f.path) && !f.removesLines) lineCuts.get(f.path)!.others.push(...fromStored(f.edits));
     // T6: every line the proposals take out goes at once, planned again on the file as it is (its hash is each proposal's base, checked above). When no
@@ -420,7 +444,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
       if (plan.deletesFile) { ch.remove = true; ch.edits = []; } else ch.edits = [...cut.others, ...cuts];
     }
     const changes = [...byPath.values()];
-    const summary = typeof body.summary === 'string' && body.summary ? body.summary : batchSummary(ps.map((p) => (p.payload as Built).summary), changes.length);
+    const summary = typeof body.summary === 'string' && body.summary ? body.summary : batchSummary(ps.map((p) => (p.payload as Built).summary), changes.filter((c) => c.edits.length || c.create || c.remove).length);
     const paths = changes.map((c) => c.path);
     const was = await repoState(paths);
     let r: Awaited<ReturnType<typeof applyBatch>>;

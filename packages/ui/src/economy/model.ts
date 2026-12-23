@@ -32,6 +32,8 @@ export interface EcoRow {
   tiers: NameRef[];
   usages: NameRef[];
   notes: string[];
+  stock: TypesData['entries'][number]['stock'];
+  own: TypesData['entries'][number]['own'];
 }
 
 const GROUP_SUFFIX = ' (group)';
@@ -65,7 +67,7 @@ export function buildRows(data: TypesData): EcoRow[] {
       locked: e.locked, lockedReason: e.lockedReason, category: e.category, groupKey, sectionLabel, rank,
       tiers: [...e.tiers.map((t) => ref(e.name, 'tier', t, false)), ...e.userTiers.map((t) => ref(e.name, 'tier', t, true))],
       usages: [...e.usages.map((t) => ref(e.name, 'usage', t, false)), ...e.userUsages.map((t) => ref(e.name, 'usage', t, true))],
-      notes,
+      notes, stock: e.stock, own: e.own,
     };
   });
 }

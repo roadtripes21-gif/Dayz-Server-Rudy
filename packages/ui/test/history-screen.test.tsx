@@ -21,6 +21,14 @@ describe('S-06 History: the list', () => {
     expect(within(listItem('B-0002')).getByText('Yesterday 17:40')).toBeTruthy();
     expect(listItem('B-0003').getAttribute('aria-current')).toBe('true');
   });
+  it('a batch that only changed what Studio remembers does not say a file changed (SYNTHETIC)', async () => {
+    const h = history(); const b = h.batches.find((x) => x.batch === 'B-0003')!;
+    b.summary = 'alpha: 200% of stock (0 items)'; b.files[0]!.sha256After = b.files[0]!.sha256Before; h.entries = h.entries.filter((e) => e.batch !== 'B-0003');
+    show(fakeApi({ getHistory: async () => h }));
+    expect(within(await screen.findByTestId('batch-B-0003')).getByText('No file changed')).toBeTruthy();
+    expect(within(listItem('B-0002')).getByText('1 file changed')).toBeTruthy();
+    expect(screen.getByText(/^No file changed\. Studio only remembers what you chose/)).toBeTruthy();
+  });
   it('shows a rollback in the list too', async () => {
     const h = history();
     h.rollbacks = [{ id: 'R-0001', createdAt: '2026-12-09T14:30:00', target: 'studio/B-0003-before', targetCommit: 'c', undone: ['B-0003'], tags: { before: 'studio/R-0001-before', after: 'studio/R-0001-after' } }];

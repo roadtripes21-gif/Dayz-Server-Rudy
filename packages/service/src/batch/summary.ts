@@ -8,9 +8,11 @@ export const cutText = (text: string, max: number): string => (text.length <= ma
 
 const counted = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-/** "N changes in M files: first; second; third; and K more". One change is one proposal. */
+/** "N changes in M files: first; second; third; and K more". One change is one proposal. A percentage that changes no number changes no file: then it is only the proposals. */
 export function batchSummary(proposalSummaries: string[], fileCount: number): string {
   const shown = proposalSummaries.slice(0, SHOWN).map((s) => cutText(s, EACH_MAX)).join('; ');
   const more = proposalSummaries.length - SHOWN;
-  return `${counted(proposalSummaries.length, 'change')} in ${counted(fileCount, 'file')}: ${shown}${more > 0 ? `; and ${more} more` : ''}`;
+  const all = `${shown}${more > 0 ? `; and ${more} more` : ''}`;
+  if (!fileCount) return all;
+  return `${counted(proposalSummaries.length, 'change')} in ${counted(fileCount, 'file')}: ${all}`;
 }

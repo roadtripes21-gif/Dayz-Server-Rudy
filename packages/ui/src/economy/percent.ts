@@ -1,4 +1,4 @@
-// Pure logic for the Economy "Simple" view (E1, mock-up 10): one percentage per category, 100% = what the file holds now.
+// Pure logic for the Economy "Simple" view (E1, mock-up 10): one percentage per category, 100% = the items' stock amounts.
 // The sums are the service's own (core), so what the screen shows is what the proposal will hold.
 import { planCategoryPercent, type PercentChange, type PercentPlan } from '@studio/core/src/percent';
 import { COUNT_MAX, NO_CATEGORY_LABEL, type EcoRow } from './model';
@@ -38,38 +38,40 @@ export interface CategoryPlan {
   roundedHundredths: number;
 }
 
-export function planCategory(c: Category, percent: number, except: string[]): CategoryPlan {
+export interface PlanOptions { except: string[]; follow?: string[]; stock?: Record<string, number> }
+export function planCategory(c: Category, percent: number, o: PlanOptions): CategoryPlan {
   const plan = planCategoryPercent(
-    { ok: true, entries: c.rows.map((r) => ({ name: r.name, category: r.category, locked: r.editable ? null : r.locked ?? 'locked', nominal: { value: r.nominal ?? 0 }, min: { value: r.min ?? 0 } })) },
-    { category: c.category, percent, except, limit: COUNT_MAX },
+    { ok: true, entries: c.rows.map((r) => ({ name: r.name, category: r.category, locked: r.editable ? null : r.locked ?? 'locked', nominal: { value: r.nominal ?? 0 }, min: { value: r.min ?? 0 }, ...(r.stock ? { stock: r.stock } : {}), own: !!r.own })) },
+    { category: c.category, percent, limit: COUNT_MAX, ...o },
   );
-  const stays = new Set(plan.unchanged);
-  const roundedHundredths = plan.changed.reduce((n, i) => n + i.newNominal * 100 - i.oldNominal * percent, 0)
-    + c.rows.reduce((n, r) => n + (stays.has(r.name) ? r.nominal! * (100 - percent) : 0), 0);
+  const stays = new Set(plan.unchanged); const typed = new Map(plan.stock.map((s) => [s.name, s.nominal]));
+  const roundedHundredths = plan.changed.reduce((n, i) => n + i.newNominal * 100 - i.stock * percent, 0)
+    + c.rows.reduce((n, r) => n + (stays.has(r.name) ? r.nominal! * 100 - (typed.get(r.name) ?? r.stock?.nominal ?? r.nominal!) * percent : 0), 0);
   return { key: c.key, percent, plan, items: new Map(plan.changed.map((i) => [i.name, { ...i, percent }])), tooHigh: new Map(plan.overLimit.map((o) => [o.name, o.wouldBe])), roundedHundredths };
 }
 
-/** Items that go from 1 to 2 below 200%: rounding up doubles them (owner's answer 3, 22 Dec 2026: keep the rule and point them out). */
-export const doubledItems = (p: CategoryPlan): number => (p.percent < 200 ? p.plan.changed.filter((i) => i.oldNominal === 1 && i.newNominal === 2).length : 0);
+/** Items with a stock of 1 that get 2 below 200%: rounding up doubles them (owner's answer 3, 22 Dec 2026: keep the rule and point them out). */
+export const doubledItems = (p: CategoryPlan): number => (p.percent < 200 ? p.plan.changed.filter((i) => i.stock === 1 && i.newNominal === 2).length : 0);
 
 /** "43.75 rounded up", or "" when the exact answer was whole. */
 export function roundingNote(i: PlannedItem): string {
   if (!i.roundedUp) return '';
-  return `${(i.oldNominal * i.percent) / 100} rounded up${i.percent < 200 && i.oldNominal === 1 && i.newNominal === 2 ? ': doubles' : ''}`;
+  return `${(i.stock * i.percent) / 100} rounded up${i.percent < 200 && i.stock === 1 && i.newNominal === 2 ? ': doubles' : ''}`;
 }
 
 const many = (n: number, one: string, more: string) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : more}`;
-/** What a category's percentage does, in words. `typed` = items the owner set by hand, `waiting` = items already in an open proposal. */
-export function categoryLine(c: Category, p: CategoryPlan | null, typed: number, waiting: number): string {
+/** What a category's percentage does, in words. `own` = items the owner set himself, now or before; `waiting` = items already in an open proposal; `behind` = items that are not at the remembered percentage. */
+export function categoryLine(c: Category, p: CategoryPlan | null, own: number, waiting: number, behind = 0): string {
   const out: string[] = [];
-  if (p && p.percent !== 100) {
+  if (p) {
     out.push(`${many(p.plan.changed.length, 'item changes', 'items change')}`);
-    if (p.plan.unchanged.length) out.push(`${p.plan.unchanged.length} too small to go lower`);
+    if (p.plan.unchanged.length) out.push(`${many(p.plan.unchanged.length, 'stays', 'stay')} the same`);
     if (p.plan.zeros.length) out.push(`${p.plan.zeros.length} at 0 stay 0`);
     if (p.plan.overLimit.length) out.push(`${p.plan.overLimit.length} left alone (above ${COUNT_MAX})`);
     if (c.locked) out.push(`${c.locked} locked`);
   }
-  if (typed) out.push(`${typed} set by you`);
+  if (behind) out.push(`${many(behind, 'item is', 'items are')} not at this percentage yet`);
+  if (own) out.push(`${own} set by you`);
   if (waiting) out.push(`${waiting} already in Proposals`);
   return out.join(', ') || 'unchanged';
 }
