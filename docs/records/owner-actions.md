@@ -108,7 +108,7 @@ One line per item: `- [ ] <what in plain words> (<source>, <date>)`. The Session
 - [ ] Block 6: decide on accepting milestone 1 once the open rules are cleared (2026-12-22-block6, 22 Dec 2026)
 - [x] Block 6: typed yes to merge PR 11, after PR 10 (D-035) (2026-12-22-block6, 22 Dec 2026) — Ed, 23 Dec 2026, 00:10 UTC ("4. Yes"); merged as 4b7422d
 - [x] Percentages of stock: approve DV-096 to DV-102 as built (Economy, Proposals and History screens) (2026-12-23-stock-percent, 23 Dec 2026) — approved by Ed, 23 Dec 2026, 19:00 UTC ("Yes happy with everything", in answer to five numbered questions; this was question 5)
-- [ ] Percentages of stock: typed yes to merge its PR (D-035) (2026-12-23-stock-percent, 23 Dec 2026)
+- [x] Percentages of stock: typed yes to merge its PR (D-035) (2026-12-23-stock-percent, 23 Dec 2026) — Ed, 23 Dec 2026, 22:05 UTC ("Yes happy with all you can merge"); PR 13, merged as dc12710
 - [x] Percentages of stock: when an item came in with its min above its nominal, may 100% lower the min to the nominal? recommended yes (DV-104) (2026-12-23-stock-percent-codex-fixes, 23 Dec 2026) — approved by Ed, 23 Dec 2026, 19:00 UTC ("Yes happy with everything", in answer to five numbered questions; this was question 4)
-- [ ] Percentages of stock: approve DV-103 and DV-105 to DV-111 as built (Economy, Proposals, History and Export screens) (2026-12-23-stock-percent-codex-fixes, 23 Dec 2026)
-- [ ] Records update: check the wording of D-036 to D-040 and the change to D-009 in the decision register, then a typed yes to merge that pull request (2026-12-23-records-update, 23 Dec 2026)
+- [x] Percentages of stock: approve DV-103 and DV-105 to DV-111 as built (Economy, Proposals, History and Export screens) (2026-12-23-stock-percent-codex-fixes, 23 Dec 2026) — approved by Ed, 23 Dec 2026, 22:05 UTC ("Yes happy with all you can merge")
+- [x] Records update: check the wording of D-036 to D-040 and the change to D-009 in the decision register, then a typed yes to merge that pull request (2026-12-23-records-update, 23 Dec 2026) — Ed, 23 Dec 2026, 22:05 UTC ("Yes happy with all you can merge"); PR 12, merged as daedddc

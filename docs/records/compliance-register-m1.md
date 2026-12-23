@@ -6,7 +6,7 @@
 - **Updated the same day** after the daily Codex review (X-1 to X-17) and the owner's answers of 22 Dec.
 - **Updated 23 Dec 2026** after PR 11 was merged (main 4b7422d) and the project records were brought up to date.
 - **Corrected 23 Dec 2026** after the Codex review of that day: three answers had been counted as a yes that were not (GR-003; the owner has answered them since), and GR-040, GR-027 and GR-099 were not met on main 4b7422d.
-- **Updated again 23 Dec 2026** for pull request 13, which fixes those faults. The rows it touches were judged again on its code. It holds once pull request 13 is on main, which comes first.
+- **Updated again 23 Dec 2026** for pull request 13, which fixes those faults. The rows it touches were judged again on its code. Both are on main (dc12710, daedddc). The same evening the owner approved the last eight screen differences, and GR-009, GR-010, GR-011 and GR-018 follow that.
 - A missing record is never counted as compliant (charter, section 6 of "Mandatory application").
 
 ## 1. Result in short
@@ -20,16 +20,16 @@ The loop works: read, propose, approve, write, back up, restore, export. On a co
 
 | Status | Rules |
 |---|---|
-| Compliant | 70 |
+| Compliant | 72 |
 | Non-compliant | 0 |
-| Partially verified | 22 |
+| Partially verified | 20 |
 | Unverified | 0 |
 | Formally approved exception | 1 |
 | Not applicable | 11 |
 
 The owner needs to look only at the rules that are not "Compliant" or "Not applicable":
 
-- **Partially verified:** GR-009, GR-010, GR-011, GR-013, GR-016, GR-017, GR-018, GR-021, GR-027, GR-030, GR-036, GR-061, GR-063, GR-065, GR-071, GR-073, GR-077, GR-078, GR-079, GR-095, GR-099, GR-103
+- **Partially verified:** GR-009, GR-013, GR-016, GR-017, GR-018, GR-021, GR-027, GR-030, GR-036, GR-061, GR-063, GR-065, GR-071, GR-073, GR-077, GR-078, GR-079, GR-095, GR-099, GR-103
 - **Formally approved exception:** GR-100
 
 ## 2. Exceptions the owner has already approved
@@ -49,8 +49,8 @@ F-222 was also accepted, then fixed in step C2, so it no longer applies.
 |---|---|---|
 | Authorised scope | Met | Each block has an authorisation record |
 | Approved requirements | Met, with one part later | Section 4. Economy Intermediate waits for subcategories |
-| Approved design | Part met | 34 of the 42 listed differences approved, on 22 and 23 Dec. Eight wait for the owner (DV-103, DV-105 to DV-111). He has not yet compared the running screens himself |
-| Golden Rules | Part met | None is known to be broken; 22 are part checked (section 1) |
+| Approved design | Part met | All 42 listed differences approved, on 22 and 23 Dec. The owner has not yet compared the running screens himself |
+| Golden Rules | Part met | None is known to be broken; 20 are part checked (section 1) |
 | Technical checks | Met here | Section 7 |
 | Functional checks | Part met | The scripted run passes, and the three faults Codex found on 23 Dec (F-263 to F-265) are fixed. Codex has still to check the fixes. Not repeated on the owner's PC |
 | Visual checks | Part met | Checked by builder and reviewers; the owner's look is outstanding |
@@ -92,13 +92,12 @@ The "Implemented" column in `requirements-register.md` says the same, row by row
 
 ## 5. What the owner needs to decide
 
-**Already answered, 22 and 23 Dec 2026:** DV-075 to DV-095 and block 4's five differences approved; unusual XML on Export becomes a warning in a later step (O-021); PR 10 and PR 11 approved and merged; the new file-writing calls approved; the records update agreed and done; the version check on approving agreed and built; what 100% means in Economy (D-040); the screens of the percentage step as first built (DV-096 to DV-102, DV-104).
+**Already answered, 22 and 23 Dec 2026:** DV-075 to DV-095 and block 4's five differences approved; unusual XML on Export becomes a warning in a later step (O-021); PR 10 and PR 11 approved and merged; the new file-writing calls approved; the records update agreed and done; the version check on approving agreed and built; what 100% means in Economy (D-040); the screens of the percentage step as first built (DV-096 to DV-102, DV-104), and the eight changes its fixes made (DV-103, DV-105 to DV-111).
 
 Still open:
 
 1. **The Windows click-through** in section 6. *Recommended: before accepting M1.*
-2. **Eight screen differences** that the fixes of 23 Dec made (DV-103, DV-105 to DV-111). *Recommended: yes to all; pictures are in `docs/reports/screenshots/stock-percent-codex/`.*
-3. **Accept M1**, once the points in section 1 are done and a review has shown it.
+2. **Accept M1**, once the points in section 1 are done and a review has shown it.
 
 The full list of what waits for the owner, with older open lines, is `owner-actions.md`.
 
@@ -191,17 +190,17 @@ These are the builder's answers. The owner's use of the screens decides them (GR
 | GR-006 | Work stays in scope | **Compliant** | Each block report lists its deviations. Block 6 changed the Mods view (route, link, styles), one shared file check that Export also uses, one Export browser test that failed at times, and records | - | - | - |
 | GR-007 | No step starts without authorisation | **Compliant** | Block 6 started under the owner's message of 22 Dec 2026, 01:54 (condition met 03:28) | - | - | - |
 | GR-008 | Only the owner accepts M1 | **Compliant** | Nothing here or in the plan marks M1 accepted | - | - | - |
-| GR-009 | Screens follow the approved designs | **Partially verified** | Browser suite compares behaviour, sizes and texts at 2560 x 1440; the 42 known differences are listed; the owner approved 34 of them on 22 and 23 Dec 2026 (`owner-actions.md`) | Eight wait for his answer (DV-103, DV-105 to DV-111). He has not compared the running screens with the mock-ups himself | Section 5, items 1 and 2 | - |
-| GR-010 | No design changes without approval | **Partially verified** | 34 of 42 differences approved: 24 on 22 Dec 2026, ten on 23 Dec 2026 (DV-092, DV-095, DV-096 to DV-102, DV-104), after they were built. The Mods screen was built without a picture first, on the owner's permission of 22 Dec 2026, 02:28 | Eight that the fixes of 23 Dec made wait for his answer (DV-103, DV-105 to DV-111) | Section 5, item 2 | - |
-| GR-011 | No unapproved controls | **Partially verified** | Controls added since the mock-ups are listed: DV-078, DV-079, DV-082 and DV-091 (Export), DV-085 (Mods "Show"), DV-094 (Proposals "Show it"), DV-097 to DV-099 (Economy "Stock", "Back to stock", "Bring along"), all approved on 22 and 23 Dec 2026 | "Drop what I typed" (DV-108) and "Show it" for a hidden proposal (DV-109) on Proposals wait for his answer | Section 5, item 2 | - |
+| GR-009 | Screens follow the approved designs | **Partially verified** | Browser suite compares behaviour, sizes and texts at 2560 x 1440; the 42 known differences are listed; the owner approved all of them, on 22 and 23 Dec 2026 (`owner-actions.md`) | He has not compared the running screens with the mock-ups himself | Section 5, item 1 | - |
+| GR-010 | No design changes without approval | **Compliant** | All 42 differences approved: 24 on 22 Dec 2026 and 18 on 23 Dec 2026, after they were built. The Mods screen was built without a picture first, on the owner's permission of 22 Dec 2026, 02:28 | - | - | - |
+| GR-011 | No unapproved controls | **Compliant** | Controls added since the mock-ups are listed: DV-078, DV-079, DV-082 and DV-091 (Export), DV-085 (Mods "Show"), DV-094, DV-108 and DV-109 (Proposals "Show it", "Drop what I typed"), DV-097 to DV-099 (Economy "Stock", "Back to stock", "Bring along"), all approved on 22 and 23 Dec 2026 | - | - | - |
 | GR-012 | Approved features are not removed | **Compliant** | Full test run passes. Things left out of a mock-up are listed (DV-087: no buttons to unbuilt pages; Economy Intermediate shown as "Later") and were approved on 22 Dec 2026 | - | - | - |
 | GR-013 | Hide unnecessary technical detail | **Partially verified** | Error texts give no command to type (DV-071 to DV-074 approved; the last four Git commands were taken out on 22 Dec); byte detail is only on Proposals. Export stopped showing Git's own text on 22 Dec | A save or restore that fails, for example because a lock file was left behind, can still show Git's own error text | Put those messages in plain words in a later step | - |
 | GR-014 | Experience before convenience | **Compliant** | Export order, folder-of-changes and Economy Simple follow the owner's seven answers of 22 Dec 2026 | - | - | - |
 | GR-015 | Made for 2560 x 1440 | **Compliant** | The browser suite runs every screen at 2560 x 1440; the Mods test checks the page does not overflow | - | - | - |
 | GR-016 | Design is checked by eye | **Partially verified** | Builder and block reviewers looked at screenshots (`docs/reports/screenshots/`) | The owner has not yet looked at the block 1 to 6 screens running on his PC | Owner click-through, section 6 | - |
 | GR-017 | Usability shown by real tasks | **Partially verified** | Scripted click-through of the whole loop (`journey.browser.test.ts`) and the acceptance run in section 7 | The owner has not yet done the real tasks with the rebuilt Traders, Export, Setup or Mods screens | Owner click-through, section 6 | - |
-| GR-018 | Unauthorised differences are corrected | **Partially verified** | Block reviews compare the screens with the mock-ups. 42 differences found that way were not corrected but put to the owner, who approved 34 of them on 22 and 23 Dec 2026 | Eight wait for his answer. He has not compared the running screens with the mock-ups himself | Section 5, items 1 and 2 | - |
-| GR-019 | Every decision is in the decision register | **Compliant** | Register ends at D-040. D-036 to D-040 were added on 23 Dec 2026 (their wording reaches main only with the owner's typed yes to pull request 12): deleting zones and traders, refusing duplicates, the Studio data folder, the Export rules, and percentages from stock | They were entered one to two days after they were made; until then they were in the authorisation records only | Enter a decision in the register in the block that makes it | - |
+| GR-018 | Unauthorised differences are corrected | **Partially verified** | Block reviews compare the screens with the mock-ups. 42 differences found that way were not corrected but put to the owner, who approved all of them on 22 and 23 Dec 2026 | He has not compared the running screens with the mock-ups himself | Section 5, item 1 | - |
+| GR-019 | Every decision is in the decision register | **Compliant** | Register ends at D-040. D-036 to D-040 were added on 23 Dec 2026 (the owner approved their wording that day with his yes to pull request 12): deleting zones and traders, refusing duplicates, the Studio data folder, the Export rules, and percentages from stock | They were entered one to two days after they were made; until then they were in the authorisation records only | Enter a decision in the register in the block that makes it | - |
 | GR-020 | Do not ask the same thing twice | **Compliant** | Decision records are read at the start of each block; this register refers to earlier answers | - | - | - |
 | GR-021 | Approved decisions get built | **Partially verified** | See section 4: requirements in M1 scope are built | Economy Intermediate (R-018) waits for subcategories (milestone 2 in the plan) | Keep listed as outstanding | - |
 | GR-022 | Unbuilt approvals stay listed | **Compliant** | Requirements register sections A to C, with the status of every row brought up to date on 23 Dec 2026; new rows O-019 to O-021. The design register holds every approved difference, blocks 2 to 4 included | - | - | - |
@@ -277,7 +276,7 @@ These are the builder's answers. The owner's use of the screens decides them (GR
 | GR-092 | No informal way round a rule | **Compliant** | No case found in the reports and reviews read | - | - | - |
 | GR-093 | Honesty is never waived | **Compliant** | Failures are reported, including those caused by the builder (see section 7) | - | - | - |
 | GR-094 | Violations are recorded | **Compliant** | This register; the findings log and the list of review misses, both brought up to date for blocks 1 to 6 and the Codex review of 23 Dec 2026 | - | - | - |
-| GR-095 | No acceptance with an open violation | **Partially verified** | This is the gate itself. No rule is known to be broken on 23 Dec 2026, and M1 has not been accepted | 22 rules, this one included, are only part checked: most wait for the owner's own Windows check or his answer, two for the next Codex run | Section 6, then the owner decides | - |
+| GR-095 | No acceptance with an open violation | **Partially verified** | This is the gate itself. No rule is known to be broken on 23 Dec 2026, and M1 has not been accepted | 20 rules, this one included, are only part checked: most wait for the owner's own Windows check, two for the next Codex run | Section 6, then the owner decides | - |
 | GR-096 | Nothing written without the owner approving that change | **Compliant** | Acceptance run: an unapproved proposal was refused and no file changed before approval. An approval now names the version seen: in the same run, a proposal changed after it was looked at was refused (F-142 and Codex X-5, fixed 22 Dec; `approve-seen.test.ts`) | - | - | - |
 | GR-097 | Every change is in the ledger | **Compliant** | Item, field, old, new, proposal and time are recorded; replaced and rolled-back changes are worked out from history (`rollback.test.ts`, `history-api.test.ts`). What Studio remembers for Economy is recorded the same way, also when no number changes (`stock-percent.test.ts`, "X-5") | - | - | - |
 | GR-098 | Checked snapshots around each change | **Compliant** | As GR-043 and GR-044. Git snapshots do not expire, so 30 days is met | - | - | - |
