@@ -33,13 +33,13 @@ export function strictXmlFaults(buf: Uint8Array): Issue[] {
   };
   const name = (n: string, offset: number) => { if (!NAME.test(n)) fault(`"${n}" is not a name XML allows for a tag or a setting.`, offset); };
 
-  /** Prefixes (the part before a colon) each open tag declares; xml is always known. */
-  const scopes: string[][] = [['xml']];
+  /** Prefixes (the part before a colon) each open tag declares, with the address each one stands for; xml is always known. */
+  const scopes: Map<string, string>[] = [new Map([['xml', 'http://www.w3.org/XML/1998/namespace']])];
   const prefix = (n: string, offset: number) => {
     const parts = n.split(':');
     if (parts.length === 1) return;
     if (parts.length > 2 || !parts[0] || !parts[1] || !NAME.test(parts[1])) fault(`"${n}" has a colon in the wrong place.`, offset);
-    else if (parts[0] !== 'xmlns' && !scopes.some((s) => s.includes(parts[0]!))) fault(`"${n}" uses the prefix "${parts[0]}", which the file never explains.`, offset);
+    else if (parts[0] !== 'xmlns' && !scopes.some((s) => s.has(parts[0]!))) fault(`"${n}" uses the prefix "${parts[0]}", which the file never explains.`, offset);
   };
 
   for (const t of tokens) {
@@ -53,13 +53,21 @@ export function strictXmlFaults(buf: Uint8Array): Issue[] {
       if (text(t.start + 4, t.end - 3).replace(/-$/, '--').includes('--')) fault('A comment has two dashes (--) inside it, which is not correct XML.', t.start);
     } else if (t.kind === 'start') {
       const attrs = t.attrs ?? [];
-      scopes.push(attrs.filter((a) => a.name.startsWith('xmlns:')).map((a) => a.name.slice(6)));
+      const declares = attrs.filter((a) => a.name.startsWith('xmlns:'));
+      scopes.push(new Map(declares.map((a) => [a.name.slice(6), text(a.valueStart, a.valueEnd)])));
+      for (const a of declares) if (a.valueStart === a.valueEnd) fault(`"${a.name}" is empty, so the prefix "${a.name.slice(6)}" stands for nothing. XML does not allow that.`, a.nameStart);
       name(t.name!, t.start); prefix(t.name!, t.start);
-      const seen = new Set<string>();
+      const seen = new Set<string>(); const same = new Map<string, string>();
       for (const a of attrs) {
         name(a.name, a.nameStart); prefix(a.name, a.nameStart);
         if (seen.has(a.name)) fault(`"${a.name}" is given twice in the same tag, which is not correct XML.`, a.nameStart);
         seen.add(a.name); references(a.valueStart, a.valueEnd);
+        // two prefixes that stand for the same address give the same setting twice (Codex X-18 of 23 Dec)
+        const at = a.name.indexOf(':'); const address = at > 0 && !a.name.startsWith('xmlns:') ? [...scopes].reverse().find((s) => s.has(a.name.slice(0, at)))?.get(a.name.slice(0, at)) : undefined;
+        if (address === undefined) continue;
+        const full = `${address} ${a.name.slice(at + 1)}`;
+        if (same.has(full) && same.get(full) !== a.name) fault(`"${same.get(full)}" and "${a.name}" are the same setting given twice in one tag, which is not correct XML.`, a.nameStart);
+        same.set(full, a.name);
       }
       if (t.selfClosing) scopes.pop();
     } else if (t.kind === 'end') scopes.pop();

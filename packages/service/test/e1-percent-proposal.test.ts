@@ -32,6 +32,7 @@ describe('types-percent proposals (synthetic)', () => {
     expect(onDisk()).toBe(xml.replace('<nominal>20</nominal>\r\n    <min>10</min>', '<nominal>25</nominal>\r\n    <min>13</min>').replace('<nominal>1</nominal>\r\n    <min>1</min>', '<nominal>2</nominal>\r\n    <min>2</min>'));
     const h = (await rig.get('/api/history')).body;
     expect(h.entries.map((e: any) => [e.item, e.field, e.oldValue, e.newValue, e.proposal, e.source])).toEqual([
+      ['alpha', 'percentOfStock', '100%', '125%', id, 'manual'], // what is remembered (Codex X-5 of 23 Dec)
       ['Common', 'nominal', '20', '25', id, 'arithmetic'], ['Common', 'min', '10', '13', id, 'arithmetic'], ['Rare', 'nominal', '1', '2', id, 'arithmetic'], ['Rare', 'min', '1', '2', id, 'arithmetic'],
     ]);
   });

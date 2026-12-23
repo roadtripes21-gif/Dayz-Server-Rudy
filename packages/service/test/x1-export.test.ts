@@ -116,6 +116,26 @@ describe('POST /api/export', () => {
     const r = await rig.post('/api/export', { token: (await state()).token });
     expect(r.body.error).toMatchObject({ code: 'export-blocked', message: expect.stringContaining('server-copy/mods/broken.json') });
   });
+  it('refuses when Git keeps other bytes than the working copy has, though Git itself sees no change; a folder made before is then not called identical either (Codex X-1 of 23 Dec)', async () => {
+    rig = await makeRig();
+    await nominal(31);
+    const folder = (await make()).body.latest;
+    expect(folder).toMatchObject({ state: 'complete', current: true });
+    const working = rig.repo.read(TYPES);
+    rig.repo.write('.gitattributes', '*.xml text eol=crlf\n');
+    rig.repo.git('add', '--renormalize', '.'); rig.repo.git('commit', '-q', '-m', 'normalise');
+    expect(rig.repo.git('status', '--porcelain', '--', 'server-copy').trim()).toBe('');
+    expect(Buffer.from(rig.repo.read(TYPES)).equals(Buffer.from(working))).toBe(true); // the file itself was not touched: only Git's copy is different now
+    const s = await state();
+    expect(s.blocked).toBe(true);
+    expect(s.checks.find((c: any) => c.id === 'other-bytes')).toMatchObject({ level: 'fix', items: [{ path: TYPES, detail: expect.stringContaining('.gitattributes') }] });
+    const r = await make();
+    expect(r.status).toBe(409);
+    expect(r.body.error).toMatchObject({ code: 'export-blocked', message: expect.stringContaining(TYPES) });
+    expect(readdirSync(exportDir()).filter((f) => f.startsWith('E-'))).toEqual(['E-0001']);
+    rig.repo.write('.gitattributes', '* -text\n'); rig.repo.git('add', '-A', '--', '.gitattributes', 'server-copy'); rig.repo.git('add', '--renormalize', '.'); rig.repo.git('commit', '-q', '-m', 'and back');
+    expect(await state()).toMatchObject({ blocked: false, latest: { id: 'E-0001', state: 'complete', current: true } });
+  });
   it('leaves nothing behind when it fails half-way, and never says the folder is made', async () => {
     rig = await makeRig(); await nominal(30);
     const s = await state();

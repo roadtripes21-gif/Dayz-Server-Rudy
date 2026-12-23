@@ -1,8 +1,8 @@
 // What Studio remembers for the Economy percentages: each item's stock amount, each category's percentage and which items the owner set himself.
 // Nothing is stored on its own. It is worked out from Git and from the batches in effect, so it always goes with the files, also after a restore.
-import { parseTypes, type TypesDoc } from '@studio/core';
+import { parseTypes, PERCENT_MAX, type TypesDoc } from '@studio/core';
 import { git, gitText } from './git';
-import { undoneBatches, type BatchRecord, type NamedCounts } from './ledger';
+import { LEDGER_DIR, PUT_BACK, undoneBatches, type BatchRecord, type EconomyNote, type NamedCounts, type RollbackRecord } from './ledger';
 import { startingPoint, wholeRecords } from './changes';
 import { BatchError } from './errors';
 
@@ -15,10 +15,15 @@ export interface RememberedItem {
   /** The percentage leaves it alone: the owner set it in Studio (`hand`), or its number was changed outside Studio (`outside`). */
   own: 'hand' | 'outside' | null;
 }
-export interface Remembered { items: Map<string, RememberedItem>; percents: Map<string | null, number> }
+export interface Remembered { items: Map<string, RememberedItem>; percents: Map<string | null, number>;
+  /** The name Git has for this file, when it differs by capitals only. Studio can then show it, but not save it (git.ts, assertCaseMatches). */
+  knownAs?: string;
+  /** Files Studio changed before and that are gone, while this one came in later: it may be one of them under a new name, which Studio could not tell. */
+  mayBe?: string[] }
 
-export interface EconomyHistory { head: string; base: string; batches: BatchRecord[] }
+export interface EconomyHistory { head: string; base: string; batches: BatchRecord[]; rollbacks: RollbackRecord[] }
 const TASK = 'work out the stock amounts';
+const damaged = (id: string) => new BatchError('history-unavailable', `Studio cannot ${TASK}: its own record of ${id} in ${LEDGER_DIR} holds something Studio never writes. ${PUT_BACK}`);
 
 /** Studio's records and where they begin: the first save of the data folder, else the moment before Studio's first batch, else now. */
 export async function economyHistory(repoRoot: string): Promise<EconomyHistory> {
@@ -26,61 +31,151 @@ export async function economyHistory(repoRoot: string): Promise<EconomyHistory> 
   const { ledger } = await wholeRecords(repoRoot, head, TASK);
   if (ledger.unavailable) throw new BatchError('history-unavailable', ledger.unavailable);
   const undone = undoneBatches(ledger);
+  const batches = ledger.batches.filter((b) => !undone.has(b.batch));
+  for (const b of batches) if (!meant(b)) throw damaged(b.batch);
   const at = `${repoRoot}\0${head}`; let begin = starts.get(at);
   if (begin === undefined) begin = keepIn(starts, at, await startingPoint(repoRoot, head), 20);
   const point = begin ?? ledger.batches[0]?.tags.before ?? head;
   const found = await git(repoRoot, ['rev-parse', '--verify', '--quiet', '--end-of-options', `${point}^{commit}`], { allowFail: true });
   if (found.code !== 0) throw new BatchError('history-unavailable', `Studio cannot ${TASK}: the saved point ${point} could not be found in Git history.`);
-  return { head, base: found.stdout.toString('utf8').trim(), batches: ledger.batches.filter((b) => !undone.has(b.batch)) };
+  return { head, base: found.stdout.toString('utf8').trim(), batches, rollbacks: ledger.rollbacks };
+}
+
+/** Could Studio have written this? A record can be damaged and still be readable (Codex X-9 of 23 Dec). */
+function meant(b: BatchRecord): boolean {
+  const whole = (v: unknown) => Number.isSafeInteger(v) && (v as number) >= 0;
+  const percent = (v: unknown) => whole(v) && (v as number) <= PERCENT_MAX;
+  const list = (v: unknown) => v === undefined || (Array.isArray(v) && v.every((c) => c && typeof c.name === 'string' && whole(c.nominal) && whole(c.min)));
+  const notes: unknown = b.economy ?? [];
+  return Array.isArray(notes) && (notes as EconomyNote[]).every((n) => n && typeof n.path === 'string' && list(n.follow) && list(n.keep) && list(n.stock)
+    && (n.percent === undefined || (percent(n.percent) && percent(n.was) && (n.category === null || (typeof n.category === 'string' && n.category !== '')))))
+    && b.entries.every((e) => (e.field !== 'nominal' && e.field !== 'min') || /^\d+$/.test(e.newValue));
 }
 
 const countsOf = (doc: TypesDoc): Map<string, Counts> => new Map(doc.entries.flatMap((e) => (e.locked || !e.nominal || !e.min ? [] : [[e.name, { nominal: e.nominal.value, min: e.min.value }] as const])));
 
-/** What is saved in Git never changes, so what was read of it is kept: parsed files by blob, first numbers by file and commit. Approving ten categories then reads the first save once, not some hundred times. */
+/** What is saved in Git never changes, so what was read of it is kept: parsed files by blob, the history by commit, first numbers by file and commit. Approving ten categories then reads the first save once, not some hundred times. */
 const parsed = new Map<string, Map<string, Counts>>();
 const starts = new Map<string, string | null>();
+const logs = new Map<string, Step[]>();
+const lives = new Map<string, Life>();
 const firsts = new Map<string, { counts: Map<string, Counts>; all: boolean }>();
 const keepIn = <V>(m: Map<string, V>, key: string, v: V, max: number): V => { m.delete(key); m.set(key, v); while (m.size > max) m.delete(m.keys().next().value!); return v; };
 
+/** One commit since the base: the XML files it touched, and the batch or restore it is the commit of. */
+interface Step { commit: string; files: { status: string; path: string; from?: string }[]; record?: string }
+/** The commits since the base that touched an XML file or Studio's records, newest first. A restore is followed to the point it went back to: what lies between is undone. */
+async function stepsSince(repoRoot: string, h: EconomyHistory): Promise<Step[]> {
+  if (h.base === h.head) return [];
+  const key = [repoRoot, h.base, h.head].join('\0'); const hit = logs.get(key);
+  if (hit) return hit;
+  // a renamed file is recognised by what is in it, so a file that is moved or gets a new name keeps its memory (Codex X-11 of 23 Dec)
+  const out = await gitText(repoRoot, ['log', '--topo-order', '-z', '-M', '--name-status', '--format=%x01%H', `${h.base}..${h.head}`, '--', ':(icase)*.xml', `${LEDGER_DIR}/`]);
+  const steps: Step[] = []; const toks = out.split('\0');
+  for (let i = 0; i < toks.length; i++) {
+    const t = toks[i]!.replace(/^\n/, '');
+    if (!t) continue;
+    if (t.startsWith('\x01')) { steps.push({ commit: t.slice(1), files: [] }); continue; }
+    const step = steps[steps.length - 1]!; const status = t[0]!; const from = status === 'R' || status === 'C' ? toks[++i]! : undefined; const path = toks[++i]!;
+    const record = status === 'A' && path.startsWith(`${LEDGER_DIR}/`) ? /\/([BR]-\d{4,})\.json$/.exec(path)?.[1] : undefined;
+    if (record) step.record = record; else if (/\.xml$/i.test(path)) step.files.push({ status, path, ...(from === undefined ? {} : { from }) });
+  }
+  const target = (s: Step) => (s.record?.startsWith('R-') ? h.rollbacks.find((r) => r.id === s.record)?.targetCommit : undefined);
+  if (!steps.some(target)) return keepIn(logs, key, steps, 5);
+  const order = new Map((await gitText(repoRoot, ['rev-list', '--topo-order', `${h.base}..${h.head}`])).split('\n').filter(Boolean).map((c, i) => [c, i] as const));
+  const kept: Step[] = []; let after = -1;
+  for (const s of steps) {
+    if (order.get(s.commit)! < after) continue;
+    const to = target(s);
+    if (to) after = order.get(to) ?? Infinity; else kept.push(s);
+  }
+  return keepIn(logs, key, kept, 5);
+}
+
+/** One file through the history: what it was called when each batch was saved, and the versions that were not Studio's own (oldest first). */
+interface Life { names: Map<string, string>; versions: { commit: string; path: string }[]; /** It came in after the base, so older batches are not about it. */ cameIn: boolean; mayBe: string[]; knownAs?: string }
+async function lifeOf(repoRoot: string, h: EconomyHistory, path: string): Promise<Life> {
+  const key = [repoRoot, h.base, h.head, path].join('\0'); const hit = lives.get(key);
+  if (hit) return hit;
+  let name = path;
+  const tracked = async (only: string[]) => (await gitText(repoRoot, ['ls-tree', '-r', '-z', '--name-only', '--full-tree', h.head, ...only])).split('\0').filter(Boolean);
+  if (!(await tracked(['--', `:(literal)${path}`])).length) {
+    // on Windows a file renamed by capitals only is still the file Git knows under its old name
+    const same = (await tracked([])).filter((p) => p.toLowerCase() === path.toLowerCase());
+    if (same.length === 1) name = same[0]!;
+  }
+  const knownAs = name === path ? undefined : name;
+  const steps = await stepsSince(repoRoot, h);
+  const names = new Map<string, string>(); const versions: Life['versions'] = []; let cameIn = false; let other: string | undefined;
+  for (const s of steps) {
+    if (s.record) names.set(s.record, name); // a batch of Studio's: it never adds an item, so its version is not read
+    const f = s.files.find((x) => x.path === name && x.status !== 'D');
+    if (!f || s.record) continue;
+    versions.unshift({ commit: s.commit, path: name });
+    if (f.from !== undefined && f.status === 'R') {
+      // every item is written with much the same lines, so two mods' files can look alike to Git: only the items tell (Windows pre-mortem)
+      const was = await countsAt(repoRoot, `${s.commit}^`, f.from); const now = await countsAt(repoRoot, s.commit, name);
+      const shared = was && now ? [...was.keys()].filter((n) => now.has(n)).length : 0;
+      if (shared * 2 >= Math.max(was?.size ?? 0, now?.size ?? 0)) { name = f.from; continue; }
+      other = f.from;
+    }
+    if (f.status !== 'M' && f.status !== 'T') { cameIn = true; break; } // it came in here: whatever had its name before was another file
+  }
+  if (!cameIn) versions.unshift({ commit: h.base, path: name });
+  let mayBe: string[] = [];
+  if (cameIn && !h.batches.some((b) => names.has(b.batch) && about(b, names.get(b.batch)!))) {
+    const before = [...new Set(h.batches.flatMap((b) => [...(b.economy ?? []).map((n) => n.path), ...b.entries.filter((e) => e.field === 'nominal' || e.field === 'min').map((e) => e.path)]))];
+    const followed = new Set(steps.flatMap((s) => s.files.flatMap((f) => (f.status === 'R' ? [f.from!] : []))));
+    const there = before.length ? new Set(await tracked([])) : new Set<string>();
+    mayBe = before.filter((p) => !there.has(p) && (p === other || !followed.has(p))).sort();
+  }
+  return keepIn(lives, key, { names, versions, cameIn, mayBe, ...(knownAs === undefined ? {} : { knownAs }) }, 40);
+}
+const about = (b: BatchRecord, path: string) => !!b.economy?.some((n) => n.path === path) || b.entries.some((e) => e.path === path);
+
+/** The numbers of each item in a types file as saved in a commit; null when the file was not there. A file Studio cannot read has none. */
+async function countsAt(repoRoot: string, commit: string, path: string): Promise<Map<string, Counts> | null> {
+  const at = (await gitText(repoRoot, ['ls-tree', '-z', '--full-tree', commit, '--', `:(literal)${path}`])).split('\0')[0];
+  const oid = at ? /^\d+ blob ([0-9a-f]+)\t/.exec(at)?.[1] : undefined;
+  if (!oid) return null;
+  const hit = parsed.get(oid);
+  if (hit) return hit;
+  const doc = parseTypes(new Uint8Array((await git(repoRoot, ['cat-file', 'blob', oid])).stdout));
+  return keepIn(parsed, oid, doc.ok ? countsOf(doc) : new Map<string, Counts>(), 40);
+}
+
 /** Each item's numbers in the first saved version of the file that has it (from the base on). */
-async function firstCounts(repoRoot: string, h: EconomyHistory, path: string, wanted: ReadonlySet<string>): Promise<Map<string, Counts>> {
+async function firstCounts(repoRoot: string, h: EconomyHistory, path: string, life: Life, wanted: ReadonlySet<string>): Promise<Map<string, Counts>> {
   const key = [repoRoot, h.base, h.head, path].join('\0');
   const hit = firsts.get(key);
   if (hit && (hit.all || [...wanted].every((n) => hit.counts.has(n)))) return hit.counts;
   const out = new Map<string, Counts>();
-  const done = (all: boolean) => keepIn(firsts, key, { counts: out, all }, 20).counts;
-  const take = async (commit: string) => {
-    const at = (await gitText(repoRoot, ['ls-tree', '-z', '--full-tree', commit, '--', `:(literal)${path}`])).split('\0')[0];
-    const oid = at ? /^\d+ blob ([0-9a-f]+)\t/.exec(at)?.[1] : undefined;
-    if (!oid) return;
-    let counts = parsed.get(oid);
-    if (!counts) { const doc = parseTypes(new Uint8Array((await git(repoRoot, ['cat-file', 'blob', oid])).stdout)); counts = keepIn(parsed, oid, doc.ok ? countsOf(doc) : new Map<string, Counts>(), 40); }
-    for (const [name, c] of counts) if (!out.has(name)) out.set(name, c);
-  };
-  const missing = () => [...wanted].some((n) => !out.has(n));
-  await take(h.base);
-  if (!missing() || h.base === h.head) return done(h.base === h.head);
-  // items that came later: a mod's file, or a new item in it, saved in Git by hand. Studio's own batches and restores never add an item, so those versions are not read
-  const own = new Set((await gitText(repoRoot, ['for-each-ref', '--format=%(objectname) %(*objectname)', 'refs/tags/studio/*-after'])).split(/\s+/).filter(Boolean));
-  const later = (await gitText(repoRoot, ['rev-list', '--reverse', '--topo-order', `${h.base}..${h.head}`, '--', `:(literal)${path}`])).split('\n').filter(Boolean);
-  for (const c of later) if (!own.has(c)) { await take(c); if (!missing()) return done(false); }
-  return done(true);
+  // after the first one: items that came later, a mod's file or a new item in it, saved in Git by hand
+  for (const v of life.versions) {
+    if ([...wanted].every((n) => out.has(n))) return keepIn(firsts, key, { counts: out, all: false }, 20).counts;
+    for (const [name, c] of (await countsAt(repoRoot, v.commit, v.path)) ?? []) if (!out.has(name)) out.set(name, c);
+  }
+  return keepIn(firsts, key, { counts: out, all: true }, 20).counts;
 }
 
 /** For the editable items of `doc`, which is the file at `path` as it is on disk now. */
 export async function remembered(repoRoot: string, h: EconomyHistory, path: string, doc: TypesDoc): Promise<Remembered> {
   const now = countsOf(doc);
-  const first = await firstCounts(repoRoot, h, path, new Set(now.keys()));
+  const life = await lifeOf(repoRoot, h, path);
+  const first = await firstCounts(repoRoot, h, path, life, new Set(now.keys()));
   const stock = new Map<string, Counts>(); const last = new Map<string, Partial<Counts>>(); const hand = new Set<string>(); const percents = new Map<string | null, number>();
   const plain = ({ nominal, min }: NamedCounts): Counts => ({ nominal, min });
   for (const b of h.batches) {
+    const mine = life.names.get(b.batch);
+    if (mine === undefined && life.cameIn) continue; // saved before this file was there
+    if (mine === undefined) throw new BatchError('history-unavailable', `Studio cannot ${TASK}: it could not find in Git history where ${b.batch} was saved. Nothing was changed.`);
     for (const e of b.entries) {
-      if (e.path !== path || (e.field !== 'nominal' && e.field !== 'min')) continue;
+      if (e.path !== mine || (e.field !== 'nominal' && e.field !== 'min')) continue;
       last.set(e.item, { ...last.get(e.item), [e.field]: Number(e.newValue) });
       if (e.source === 'manual') hand.add(e.item); // a nominal or min typed for this one item; a percentage's numbers are 'arithmetic'
     }
     for (const n of b.economy ?? []) {
-      if (n.path !== path) continue;
+      if (n.path !== mine) continue;
       if (n.percent !== undefined) percents.set(n.category ?? null, n.percent);
       for (const s of n.stock ?? []) stock.set(s.name, plain(s));
       for (const f of n.follow ?? []) { hand.delete(f.name); last.set(f.name, plain(f)); }
@@ -92,5 +187,5 @@ export async function remembered(repoRoot: string, h: EconomyHistory, path: stri
     const f = first.get(name) ?? c; const written = { ...f, ...last.get(name) };
     items.set(name, { stock: stock.get(name) ?? f, first: f, own: written.nominal !== c.nominal || written.min !== c.min ? 'outside' : hand.has(name) ? 'hand' : null }); // a number that is not the one the owner set is not "set by you"
   }
-  return { items, percents };
+  return { items, percents, ...(life.mayBe.length ? { mayBe: life.mayBe } : {}), ...(life.knownAs === undefined ? {} : { knownAs: life.knownAs }) };
 }

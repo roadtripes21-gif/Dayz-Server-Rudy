@@ -6,7 +6,7 @@ import { readdirSync } from 'node:fs';
 import { checkTypesNames, isExchangeCategory, zoneDisplayName, offerLine, tokenizeLines, parseTradersMap, sha256Hex, type ByteEdit, type TypesDoc, type TraderEntry, type MarketIndex } from '@studio/core';
 import { Store, type StoredProposal } from './store';
 import { Workspace, classify } from './workspace';
-import { build, fromStored, previewMin, planOffer, type Built, type TypesReads } from './proposals';
+import { build, fromStored, named, previewMin, planOffer, type Built, type TypesReads } from './proposals';
 import { exportState, makeExport, markCopied } from './export';
 import { modsHealth } from './mods';
 import { newPlaces, removeMapLines } from './places';
@@ -125,7 +125,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
   }
   async function stillBuildsTheSame(p: StoredProposal, rd: Reads): Promise<boolean> {
     try {
-      const now = await build(ws, p.request as Record<string, unknown>, rd.from);
+      const now = named(await build(ws, p.request as Record<string, unknown>, rd.from), p.id);
       const was = (p.payload as Built).files;
       if (p.kind === 'types-percent' && JSON.stringify(now.preview.group) !== JSON.stringify((p.payload as Built).preview.group)) return false;
       // Codex X-7: what a zone delete says about the traders standing in it must still be true (another batch may have moved or removed them)
@@ -233,6 +233,8 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     const nameWarnings = found.map(({ entry, kind, name, caseOf, message }) => ({ entry, kind, name, ...(caseOf ? { caseOf } : {}), message }));
     return { body: { path, ok: doc.ok, issues: doc.issues.map((i) => i.message), limits, warnings, nameWarnings, ...(await economyRows(path, doc)) } };
   });
+  const maybeRenamed = (gone: string[]) => `Studio changed ${gone.slice(0, 3).join(', ')}${gone.length > 3 ? ` and ${gone.length - 3} more` : ''} before, and ${gone.length === 1 ? 'that file is' : 'those files are'} gone now. If this is the same file under a new name, Studio could not tell. It starts again here: the numbers this file came in with are its stock, and every percentage is 100%.`;
+  const otherCapitals = (git: string) => `Git knows this file as ${git}, with other capital letters. Studio can show it, but it cannot save a change to it. Give the file that name again first.`;
   /** The rows, with each item's stock amount and whether the owner set it himself, and the percentages remembered. When Git cannot say, that is said: never a guess (the items can still be changed one by one). */
   async function economyRows(path: string, doc: TypesDoc) {
     const rows = typesRows(doc);
@@ -240,7 +242,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     try {
       const m = await rememberedNow(path, doc);
       return {
-        remembered: { ok: true, percents: [...m.percents].map(([category, percent]) => ({ category, percent })) },
+        remembered: { ok: true, percents: [...m.percents].map(([category, percent]) => ({ category, percent })), ...(m.mayBe || m.knownAs ? { note: [m.knownAs ? otherCapitals(m.knownAs) : '', m.mayBe ? maybeRenamed(m.mayBe) : ''].filter(Boolean).join(' ') } : {}) },
         entries: rows.map((r) => { const k = r.locked ? undefined : m.items.get(r.name); return { ...r, stock: k ? { ...k.stock, first: k.first.nominal, firstMin: k.first.min } : null, own: k?.own ?? null }; }),
       };
     } catch (e) {
@@ -332,7 +334,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
       const built = await build(ws, body, rd.from);
       await assertTraderFileFree(built, undefined, rd);
       const id = store.nextId();
-      for (const f of built.files) for (const e of f.entries) e.proposal = id;
+      named(built, id);
       store.insert({ id, kind: body.kind, status: 'pending', request: body, payload: built, requiresConfirmation: built.requiresConfirmation }, now());
       return { status: 201, body: await viewOne(id, rd) };
     });
@@ -354,7 +356,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     if ('nominal' in changes && !('min' in changes)) delete req.min; // a new nominal gets a freshly computed min
     const built = await build(ws, req, rd.from);
     await assertTraderFileFree(built, p.id, rd);
-    for (const f of built.files) for (const e of f.entries) e.proposal = p.id;
+    named(built, p.id);
     store.update(p.id, { request: req, payload: built, requiresConfirmation: built.requiresConfirmation, confirmed: false }, now());
     return { body: await viewOne(p.id, reads()) };
   }));
@@ -502,7 +504,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
   route('GET', '/api/history', async () => {
     const l = readLedger(opts.repoRoot);
     const snapshots = await snapshotCommits();
-    return { body: { batches: l.batches, rollbacks: l.rollbacks, entries: computeStatuses(l).map((r) => ({ ...r.entry, status: r.status })), snapshots } };
+    return { body: { batches: l.batches, rollbacks: l.rollbacks, entries: computeStatuses(l).map((r) => ({ ...r.entry, status: r.status })), snapshots, ...(l.unavailable ? { unavailable: l.unavailable } : {}) } };
   });
   route('POST', '/api/rollbacks', async ({ body }) => exclusive(async () => {
     if (typeof body?.target !== 'string' || !body.target) throw bad('Give the snapshot to roll back to.');

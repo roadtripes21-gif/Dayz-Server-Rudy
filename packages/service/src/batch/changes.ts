@@ -1,6 +1,6 @@
 // X1: which server files differ from an earlier point, for copying by hand (D-026). Read only: it asks Git and the ledger, and writes nothing.
 import { git, gitText, managedChanges, STARTING_POINT } from './git';
-import { readLedgerWithHistory, type BatchRecord } from './ledger';
+import { PUT_BACK, readLedgerWithHistory, type BatchRecord } from './ledger';
 import { checkRoots } from './paths';
 import { BatchError } from './errors';
 
@@ -94,18 +94,15 @@ async function filesAt(repoRoot: string, commit: string, roots: string[]): Promi
   }));
 }
 
-/** Studio's own records, only when they are whole: with a batch missing from them the list could start too late, or name too little (review R-7). */
+/** Studio's own records, only when they are whole: with one missing or damaged the list could start too late, or name too little (review R-7; Codex X-4 and X-9 of 23 Dec). */
 export async function wholeRecords(repoRoot: string, head: string, task: string): Promise<ReturnType<typeof readLedgerWithHistory>> {
-  const saved = (await gitText(repoRoot, ['tag', '--merged', head, '--list', 'studio/B-*-after'])).split('\n').flatMap((t) => /^studio\/(B-\d+)-after$/.exec(t.trim())?.[1] ?? []);
   let read: ReturnType<typeof readLedgerWithHistory>;
   try { read = readLedgerWithHistory(repoRoot, head); }
   catch (e) {
     if (e instanceof BatchError) throw e;
     throw new BatchError('history-unavailable', `Studio cannot ${task}: one of its own records in studio/ledger cannot be read (${(e as Error).message}). Nothing was changed.`);
   }
-  const have = new Set(read.ledger.batches.map((b) => b.batch));
-  const lost = saved.filter((id) => !have.has(id));
-  if (lost.length) throw new BatchError('history-unavailable', `Studio cannot ${task}: its own record of ${lost.join(', ')} is missing from studio/ledger. Put the file back from Git (it is saved there), then check again. Nothing was changed.`);
+  if (read.ledger.damaged) throw new BatchError('history-unavailable', `Studio cannot ${task}: ${read.ledger.damaged}. ${PUT_BACK}`);
   return read;
 }
 

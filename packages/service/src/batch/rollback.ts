@@ -61,7 +61,10 @@ async function plan(o: { repoRoot: string; managedRoots: string[]; target: strin
   const undone = ledger.batches.map((b) => b.batch).filter((id) => nowIn.has(id) && !atTarget.has(id));
   const differs = (await git(o.repoRoot, ['diff', '--quiet', commit, head, '--', ...roots], { allowFail: true })).code !== 0;
   // a percentage that changed no number leaves no difference in the files: it can be the only thing that goes back, or that comes back (review B-2)
-  const economy = ledger.batches.some((b) => nowIn.has(b.batch) !== atTarget.has(b.batch) && b.economy?.some((n) => n.percent !== undefined));
+  const other = ledger.batches.filter((b) => nowIn.has(b.batch) !== atTarget.has(b.batch));
+  const economy = other.some((b) => b.economy?.some((n) => n.percent !== undefined))
+    // so can the mark "set by you", with a number set by hand and set back (Codex X-10 of 23 Dec); beside other changes it goes without saying
+    || (!undone.length && !differs && other.some((b) => b.economy?.length || b.entries.some((e) => e.source === 'manual' && (e.field === 'nominal' || e.field === 'min'))));
   return { head, roots, commit, ledger, undone, differs, economy };
 }
 

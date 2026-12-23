@@ -2,6 +2,9 @@
 // Only works out the new numbers; it never edits. Category names come from the file itself (D-016).
 import { ceilPercent, isWholePercent, proposeMin, type MinRule } from './exact';
 
+/** The highest percentage Studio offers, and so the highest one it can have remembered. */
+export const PERCENT_MAX = 300;
+
 /** What the sums need of a types file. A TypesDoc fits; so does what a screen holds of one, so that screen and service use the same sums. */
 export interface PercentEntry {
   name: string;
@@ -73,8 +76,8 @@ export interface PercentPlan {
   own: string[];
   /** Put back to stock, so that the percentage decides from now on: the numbers each one gets (the file's own when they stay as they are). */
   follow: (Counts & { name: string })[];
-  /** Stock amounts the owner typed that differ from the ones known. */
-  stock: (Counts & { name: string; was: number })[];
+  /** Stock amounts the owner typed that differ from the ones known. On its own such an amount never releases an item he set himself. */
+  stock: (Counts & { name: string; was: Counts })[];
   /** Left out because the result would be above `limit`. Going back to the stock amount itself is always allowed. */
   overLimit: { name: string; wouldBe: number }[];
   /** Nominal of every editable entry of the category, now and after the change. */
@@ -84,10 +87,10 @@ export interface PercentPlan {
 /** The stock amount when the owner types a nominal for it: its min follows from the amount it came in with, by the same rules as any nominal change. */
 export const typedStock = (was: Counts, nominal: number): Counts => (nominal === was.nominal ? was : { nominal, min: proposeMin(was.nominal, was.min, nominal).min });
 
-/** Owner rules: nominal rounded up to a whole number, 0 stays 0; min as in proposeMin; an answer equal to the stock nominal takes the stock min. Entries that cannot or should not change are listed, never dropped silently. */
+/** Owner rules: nominal rounded up to a whole number, 0 stays 0; min as in proposeMin; an answer equal to the stock nominal takes the stock min, but never one above the nominal (R-035; Codex X-12 of 23 Dec). Entries that cannot or should not change are listed, never dropped silently. */
 export function planCategoryPercent(
   doc: PercentDoc,
-  o: { category: string | null; percent: string | number; except?: readonly string[]; limit?: number; follow?: readonly string[]; /** new stock nominals, by name; such an item is also put back to stock */ stock?: Readonly<Record<string, number>> },
+  o: { category: string | null; percent: string | number; except?: readonly string[]; limit?: number; follow?: readonly string[]; /** new stock nominals, by name */ stock?: Readonly<Record<string, number>> },
 ): PercentPlan {
   const plan: PercentPlan = { errors: [], changed: [], unchanged: [], zeros: [], locked: [], excepted: [], own: [], follow: [], stock: [], overLimit: [], totals: { before: 0, after: 0 } };
   if (!doc.ok) { plan.errors.push('This file is read-only (unsafe or not a types file).'); return plan; }
@@ -106,21 +109,22 @@ export function planCategoryPercent(
     const was = e.stock ?? now;
     const wanted = typed.get(e.name);
     const base = wanted === undefined ? was : typedStock(e.first ?? was, wanted);
-    const released = follow.has(e.name) || wanted !== undefined;
     let end = now;
-    if (except.has(e.name)) plan.excepted.push(e.name);
-    else if (e.own && !released) plan.own.push(e.name);
+    if (except.has(e.name)) { plan.excepted.push(e.name); plan.totals.after += nominal; continue; }
+    if (base.nominal !== was.nominal) plan.stock.push({ name: e.name, ...base, was: { nominal: was.nominal, min: was.min } });
+    if (e.own && !follow.has(e.name)) plan.own.push(e.name);
     else {
-      if (base.nominal !== was.nominal) plan.stock.push({ name: e.name, ...base, was: was.nominal });
       const next = ceilPercent(base.nominal, o.percent);
-      const m = next === base.nominal ? { min: base.min, rule: 'keep-ratio' as const } : proposeMin(base.nominal, base.min, next);
-      if (next === nominal && m.min === min) (base.nominal === 0 ? plan.zeros : plan.unchanged).push(e.name);
-      else if (next !== base.nominal && next > (o.limit ?? Number.MAX_SAFE_INTEGER)) plan.overLimit.push({ name: e.name, wouldBe: next }); // the min is never above the nominal here
+      const atStock = next === base.nominal;
+      const m = !atStock ? proposeMin(base.nominal, base.min, next) : base.min > next ? { min: next, rule: 'keep-ratio-clipped' as const } : { min: base.min, rule: 'keep-ratio' as const };
+      // an item that came in with its min above its nominal, and still has both numbers, is left as it is: nothing is written for it
+      if (next === nominal && (m.min === min || (atStock && min === base.min))) (base.nominal === 0 ? plan.zeros : plan.unchanged).push(e.name);
+      else if (!atStock && next > (o.limit ?? Number.MAX_SAFE_INTEGER)) plan.overLimit.push({ name: e.name, wouldBe: next }); // the min is never above the nominal here
       else {
         end = { nominal: next, min: m.min };
         plan.changed.push({ name: e.name, oldNominal: nominal, oldMin: min, newNominal: next, newMin: m.min, stock: base.nominal, rule: m.rule, roundedUp: !isWholePercent(base.nominal, o.percent) });
       }
-      if (released) plan.follow.push({ name: e.name, ...end });
+      if (follow.has(e.name)) plan.follow.push({ name: e.name, ...end });
     }
     plan.totals.after += end.nominal;
   }
