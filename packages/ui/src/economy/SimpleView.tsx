@@ -104,7 +104,7 @@ function ItemsCard({ s, busy, item, onRelease }: { s: CategoryState; busy: boole
         <thead><tr><th>Item</th><th>Stock</th><th>Nominal now</th><th>Min now</th><th>New nominal</th><th>New min</th><th>Status</th></tr></thead>
         <tbody>
           {s.cat.rows.map((r) => (
-            <SimpleRow key={r.id} r={r} e={item.edits[r.name]} planned={s.plan?.items.get(r.name)} tooHigh={s.tooHigh.get(r.name)} proposals={item.open[r.name]} busy={busy} shut={!!s.proposals} back={item.released[r.name]} onRelease={item.onRelease} onUnrelease={item.onUnrelease}
+            <SimpleRow key={r.id} r={r} e={item.edits[r.name]} active={s.active} planned={s.plan?.items.get(r.name)} tooHigh={s.tooHigh.get(r.name)} proposals={item.open[r.name]} busy={busy} shut={!!s.proposals} back={item.released[r.name]} onRelease={item.onRelease} onUnrelease={item.onUnrelease}
               onNominal={item.onNominal} onMin={item.onMin} onDrop={item.onDrop} onFocus={item.onFocus} />
           ))}
         </tbody>
@@ -113,12 +113,12 @@ function ItemsCard({ s, busy, item, onRelease }: { s: CategoryState; busy: boole
   );
 }
 
-const SimpleRow = memo(function SimpleRow({ r, e, planned, tooHigh, proposals, busy, shut, back, onRelease, onUnrelease, onNominal, onMin, onDrop, onFocus }: {
-  r: EcoRow; e: Edit | undefined; planned: PlannedItem | undefined; tooHigh: number | undefined; proposals: string[] | undefined; busy: boolean;
+const SimpleRow = memo(function SimpleRow({ r, e, active, planned, tooHigh, proposals, busy, shut, back, onRelease, onUnrelease, onNominal, onMin, onDrop, onFocus }: {
+  r: EcoRow; e: Edit | undefined; active: boolean; planned: PlannedItem | undefined; tooHigh: number | undefined; proposals: string[] | undefined; busy: boolean;
   /** The category is in Proposals. */ shut: boolean; /** Put back to stock, not sent yet: the stock amount typed for it, or null. */ back: string | null | undefined;
 } & Pick<Props['item'], 'onRelease' | 'onUnrelease' | 'onNominal' | 'onMin' | 'onDrop' | 'onFocus'>) {
   const st = editState(r, e);
-  const own = st || e?.keep ? e : undefined; // an edit put back to today's number, with no percentage to hold off, is no edit
+  const own = st || (e?.keep && active) ? e : undefined; // an edit put back to today's number, with no percentage to hold off, is no edit
   const off = !r.editable || busy;
   const note = own ? 'you typed this' : planned ? roundingNote(planned) : '';
   const free = back !== undefined; const badStock = typeof back === 'string' && parseWhole(back) === null;
@@ -136,7 +136,7 @@ const SimpleRow = memo(function SimpleRow({ r, e, planned, tooHigh, proposals, b
         {note ? <span className="sub pct-note">{note}</span> : null}
         {own?.failed ? <div className="itemnote badtext">The min could not be worked out for this nominal, so this change cannot be sent. Change the nominal to try again.</div> : null}
         {st && !st.valid ? <div className="itemnote badtext">{st.minOverLimit ? `The min (${st.m}) is above the 0 to ${COUNT_MAX} limit.` : COUNT_TEXT}</div> : null}
-        {tooHigh !== undefined ? <div className="itemnote warntext">Would be {n(tooHigh)}, above the {COUNT_MAX} limit, so it is left as it is.</div> : null}
+        {tooHigh !== undefined && !own ? <div className="itemnote warntext">Would be {n(tooHigh)}, above the {COUNT_MAX} limit, so it is left as it is.</div> : null}
       </td>
       <td>
         <input className="num" inputMode="numeric" aria-label={`New min for ${r.name}`} disabled={off} value={own?.min ?? planned?.newMin ?? r.min ?? ''} title={planned && !own ? ruleText(planned.rule) : undefined} onChange={(ev) => onMin(r, ev.target.value)} />

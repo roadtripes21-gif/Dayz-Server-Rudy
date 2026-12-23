@@ -7,7 +7,9 @@ export interface RestoreCheck { ok: boolean; files: number; mismatches: string[]
 export interface VerifyResult { batch: string; ok: boolean; before: RestoreCheck; after: RestoreCheck }
 export interface RollbackPreview {
   target: string; blocked: string | null; nothingToDo: boolean;
-  undone: { batch: string; summary: string; entryCount: number; /** It holds an Economy percentage, which Studio remembers. */ economy?: true }[];
+  undone: { batch: string; summary: string; entryCount: number }[];
+  /** What Studio remembers for the Economy percentages changes too. */
+  economy?: true;
   files: { path: string; change: 'added' | 'modified' | 'deleted' }[];
   /** FR2 (X-5): identifies exactly this plan; sent back when the restore is confirmed. */
   token: string;

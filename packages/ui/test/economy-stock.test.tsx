@@ -184,6 +184,38 @@ describe('review of 23 Dec 2026', () => {
     fireEvent.click(sendBtn());
     await waitFor(() => expect(api.made).toEqual([{ kind: 'types-percent', file: FILE, category: 'weapons', percent: 120, except: [], keep: ['Demo_Rifle'] }]));
   });
+  it('B-1: with "Back to stock" undone, an item kept at its number no longer moves the others', async () => {
+    const d = data(); d.entries[0]!.nominal = 10; d.entries[0]!.min = 5; d.entries[2] = { ...d.entries[2]!, nominal: 20, min: 10, stock: s(20, 10) };
+    await show(d); await settle();
+    release('Demo_Pistol'); await settle();
+    type(box('Demo_Rifle', 'New nominal'), '10'); await settle();
+    expect(both('Demo_Rare')).toEqual(['24', '12']);
+    fireEvent.click(screen.getByRole('button', { name: /^Advanced/ }));
+    const adv = within(await screen.findByTestId('item-Demo_Rifle'));
+    expect(adv.getByText('Kept as it is')).toBeTruthy(); // B-3
+    fireEvent.click(screen.getByRole('button', { name: /^Simple/ })); await screen.findByTestId('simple-Demo_Pistol');
+    fireEvent.click(row('Demo_Pistol').getByRole('button', { name: 'Undo' })); await settle();
+    expect([both('Demo_Rifle'), both('Demo_Rare')]).toEqual([['10', '5'], ['20', '10']]);
+    expect(row('Demo_Rifle').queryByText('Kept as it is')).toBeNull();
+    expect(unsent()).toBe(false); expect(line('weapons')).toContain('2 items are not at this percentage yet');
+    type(box('Demo_Rare', 'New nominal'), '21'); type(box('Demo_Rare', 'New nominal'), '20'); await settle();
+    expect(both('Demo_Rare')).toEqual(['20', '10']); expect(unsent()).toBe(false);
+  });
+  it('B-3: an item above 999 with a number typed for it says only that', async () => {
+    const d = data([{ category: 'weapons', percent: 300 }]); d.entries = [{ ...d.entries[0]!, nominal: 800, min: 400, stock: s(400, 200) }];
+    await show(d); await settle();
+    type(box('Demo_Rifle', 'New nominal'), '700'); await settle();
+    expect(row('Demo_Rifle').queryByText(/above the 999 limit/)).toBeNull();
+    expect(line('weapons')).toContain('1 set by you'); expect(line('weapons')).not.toContain('left alone');
+  });
+  it('B-3: a hand edit beside a percentage that changes no number: both are named before sending', async () => {
+    const d = data(); d.entries = [d.entries[1]!, d.entries[2]!]; // Pistol (set by hand) and Rare (2 at 120% and at 150%)
+    const api = await show(d); await settle();
+    type(pct('weapons'), '150'); type(box('Demo_Pistol', 'New nominal'), '40'); await settle();
+    expect(screen.getByText('1 change ready to send. Studio will also remember what you chose for 1 category')).toBeTruthy();
+    await waitFor(() => expect(sendBtn().disabled).toBe(false)); fireEvent.click(sendBtn());
+    await waitFor(() => expect(api.made).toHaveLength(2));
+  });
   it('A-3: the amount an item came in with, typed back, gives back its min too', async () => {
     const d = data([]); d.entries[0] = { ...d.entries[0]!, nominal: 11, min: 4, stock: s(11, 4, 10, 3) };
     await show(d); await settle();

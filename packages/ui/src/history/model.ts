@@ -92,6 +92,6 @@ export function restoreSentence(p: RollbackPreview, selected: string): string {
     parts.push(u.entryCount === 1 ? `The 1 change in ${u.batch} is undone too, because it came later.` : `The ${u.entryCount} changes in ${u.batch} are undone too, because they came later.`);
   }
   // an Economy percentage is also remembered; a batch may hold nothing else
-  if (p.undone.some((u) => u.economy)) parts.push(`What Studio remembers for Economy (percentages, stock amounts and "set by you") goes back to how it was then.`);
+  if (p.economy) parts.push(`What Studio remembers for Economy (percentages, stock amounts and "set by you") goes back to how it was then.`);
   return parts.join(' ');
 }

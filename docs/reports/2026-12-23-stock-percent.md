@@ -13,16 +13,19 @@ Step E2 (plan), 23 Dec 2026. Branch `claude/project-thread-mq0af0`, from main 4b
 
 ## Tests
 - `npx tsc --noEmit -p .`: clean.
-- New: `stock-percent.test.ts` (25), `stock-percent-reads.test.ts` (1), `economy-stock.test.tsx` (25) and `stock-percent.browser.test.ts` (4, on a copy of the real types file, with a real restart half way).
+- New: `stock-percent.test.ts` (28), `stock-percent-reads.test.ts` (2), `economy-stock.test.tsx` (28) and `stock-percent.browser.test.ts` (4, on a copy of the real types file, with a real restart half way).
 - Last runs here: 963 screen, saving, export, restore and speed tests in one run, of which 3 failed. Two were test expectations that lacked a new field. The third showed a note was written more often than needed, and that was fixed. The three files then passed (46 of 46).
-- Browser: 36 of 36 on six files.
+- After the second review's fixes: 1,027 of 1,027 screen, saving and restore tests passed.
+- Browser: 36 of 36 on six files after the first fixes. After the second ones, `stock-percent`, `typing-speed`, `history` and `economy` were run again and passed.
+- CI on 8c5dc76 (before the second review's fixes): Ubuntu, Windows and gitleaks green.
 - The full suite runs in CI on the head commit.
 - Tests changed: expectations that spelled out "today's amount", the old stale text and the exact preview fields. None was removed, loosened or skipped.
 - `records.mjs` and `no-third-party.mjs`: OK.
 
 ## Commits
 - 33c5999 the step
-- The commit after it: the fixes from the review, and this report
+- 8c5dc76 the fixes from the first review, and this report
+- The commit after it: the fixes from the second review
 
 ## Deviations from the plan
 None in scope. No approved picture existed for the changed screen, so DV-096 to DV-102 are all PROPOSED.
@@ -83,3 +86,13 @@ A fresh Claude reviewer (deepest tier) worked in a throw-away copy, with a rando
 | A-8 | "The files changed" was not always the reason | Fixed (DV-102) |
 | A-9 | Five gaps in the tests | Four tests added; the fifth was a check that could never matter, removed |
 | Windows 2 | A short Git failure showed as "out of date" | Fixed, test "could not tell" |
+
+A second fresh reviewer checked the fixes: PASS, no blocker. Two random model tests, one through the service and one through the real screen, matched at every step.
+
+| Finding | What | Answer |
+|---|---|---|
+| B-1 | An item kept at its number went on moving the rest of the category after "Back to stock" was undone | Fixed, test "B-1" |
+| B-2 | Restore said "Already at this point" when only the remembered percentage differed | Fixed, test "B-2" |
+| B-3 | Three wordings on the Economy screen | Fixed, tests "B-3" |
+| B-4 | Three fixed lines had no test | Tests "B-4" and "a short Git failure" |
+| B-5 | Speed with two large files | In line with the first measurement |

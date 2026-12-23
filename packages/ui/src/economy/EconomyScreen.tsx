@@ -114,31 +114,32 @@ export function EconomyScreen({ api }: { api: StudioApi }) {
   const categories = useMemo(() => buildCategories(rows), [rows]);
   const planMemo = useRef(new Map<string, { cat: Category; sig: string; plan: CategoryPlan }>()); // the same rows (of this file, as read now: Codex X-3), percentage and items give the same objects, so unchanged rows are not drawn again
   const states = useMemo((): CategoryState[] => categories.map((cat) => {
-    const typedRows = cat.rows.filter((r) => r.editable && !open[r.name] && (edits[r.name]?.keep || editState(r, edits[r.name])));
     const waiting = cat.rows.filter((r) => r.editable && open[r.name]).map((r) => r.name);
     const proposals = openGroups[cat.key];
     const was = remembered.get(cat.key) ?? 100;
     const text = proposals ? String(was) : percents[cat.key] ?? String(was);
     const percent = parsePercent(text);
     const back = proposals ? [] : cat.rows.filter((r) => r.editable && !open[r.name] && r.name in released);
+    /** Its percentage was set just now, or one of its items put back to stock. Only then does an item typed back to today's number hold something off. */
+    const active = percents[cat.key] !== undefined || back.length > 0;
+    const typedRows = cat.rows.filter((r) => r.editable && !open[r.name] && ((active && edits[r.name]?.keep) || editState(r, edits[r.name])));
     const badStock = back.some((r) => released[r.name] !== null && parseWhole(released[r.name]!) === null);
     let plan: CategoryPlan | null = null; let behind = 0; let ready = false; let tooHigh: CategoryState['tooHigh'] = new Map();
     const keep = typedRows.filter((r) => !editState(r, edits[r.name])).map((r) => r.name);
     if (percent !== null && !badStock) {
-      const touched = percents[cat.key] !== undefined || back.length > 0 || keep.length > 0;
-      const except = [...(touched ? typedRows.map((r) => r.name) : []), ...waiting];
+      const except = [...typedRows.map((r) => r.name), ...waiting];
       const follow = back.filter((r) => released[r.name] === null).map((r) => r.name);
       const stock = Object.fromEntries(back.flatMap((r) => (released[r.name] === null ? [] : [[r.name, parseWhole(released[r.name]!)!]])));
       const sig = JSON.stringify([percent, except, follow, stock]); const hit = planMemo.current.get(cat.key);
       const p = hit?.cat === cat && hit.sig === sig ? hit.plan : planCategory(cat, percent, { except, follow, stock });
       planMemo.current.set(cat.key, { cat, sig, plan: p });
-      ready = !proposals && touched && (p.plan.changed.length > 0 || percent !== was || p.plan.stock.length > 0 || back.some((r) => r.own) || typedRows.some((r) => r.own !== 'hand' && keep.includes(r.name)));
+      ready = !proposals && active && (p.plan.changed.length > 0 || percent !== was || p.plan.stock.length > 0 || back.some((r) => r.own) || typedRows.some((r) => r.own !== 'hand' && keep.includes(r.name)));
       tooHigh = p.tooHigh;
       if (ready) plan = p; else behind = p.plan.changed.length; // untouched: how many items are not at the remembered percentage
     }
     const byHand = cat.rows.reduce((sum, r) => { const s = r.editable ? editState(r, edits[r.name]) : null; return s?.valid ? sum + s.n! - r.nominal! : sum; }, 0);
     const left = proposals ? [] : cat.rows.filter((r) => r.own && !typedRows.includes(r) && !back.includes(r) && !open[r.name]);
-    return { cat, text, was, plan, behind, tooHigh, badStock, active: percents[cat.key] !== undefined || back.length > 0, keep: plan ? keep : [], own: left.filter((r) => r.own === 'hand').length, outside: left.filter((r) => r.own === 'outside').length, after: (plan?.plan.totals.after ?? cat.total) + byHand, typed: typedRows.length, waiting: waiting.length, proposals };
+    return { cat, text, was, plan, behind, tooHigh, badStock, active, keep: plan ? keep : [], own: left.filter((r) => r.own === 'hand').length, outside: left.filter((r) => r.own === 'outside').length, after: (plan?.plan.totals.after ?? cat.total) + byHand, typed: typedRows.length, waiting: waiting.length, proposals };
   }), [categories, edits, open, openGroups, percents, released, remembered]);
   const plannedOf = useCallback((r: EcoRow) => states.find((s) => s.cat.key === catKey(r.category))?.plan?.items.get(r.name), [states]);
   const plannedRef = useRef(plannedOf);
@@ -334,7 +335,7 @@ export function EconomyScreen({ api }: { api: StudioApi }) {
                         <tbody>
                           {sections.map((s) => (
                             <SectionRows key={s.label} label={s.label} rows={s.rows} undef={s.rows[0]!.groupKey === 'undef'}>
-                              {(r) => { const planned = plannedOf(r); return <ItemRow key={r.id} r={r} e={planned ? undefined : edits[r.name]} planned={planned} back={r.name in released} canRelease={!openGroups[catKey(r.category)] && !open[r.name]} onRelease={onRelease} onUnrelease={onUnrelease} proposals={open[r.name]} locked={busy} onNominal={onNominal} onMin={onMin} onUseComputed={useComputed} onFocus={setFocusName} />; }}
+                              {(r) => { const planned = plannedOf(r); return <ItemRow key={r.id} r={r} e={planned ? undefined : edits[r.name]} planned={planned} back={r.name in released} canRelease={!openGroups[catKey(r.category)] && !open[r.name]} onRelease={onRelease} onUnrelease={onUnrelease} proposals={open[r.name]} kept={!!edits[r.name]?.keep && activeRef.current.has(catKey(r.category))} onDrop={onDrop} locked={busy} onNominal={onNominal} onMin={onMin} onUseComputed={useComputed} onFocus={setFocusName} />; }}
                             </SectionRows>
                           ))}
                         </tbody>
@@ -344,7 +345,7 @@ export function EconomyScreen({ api }: { api: StudioApi }) {
                   </>}
                   <div className="card foot ecofoot">
                     {sent ? <SentBanner made={sent.made} /> : <span className="selected-line">{quiet && !plannedCount && !dirty.length ? `No number changes now. Studio will remember what you chose for ${quiet} categor${quiet === 1 ? 'y' : 'ies'}.` : plannedCount ? `${(dirty.length + plannedCount).toLocaleString('en-GB')} item change${dirty.length + plannedCount === 1 ? '' : 's'} ready, in ${changedCategories} categor${changedCategories === 1 ? 'y' : 'ies'}. Nothing is written until you approve them.`
-                      : dirty.length ? `${dirty.length} change${dirty.length === 1 ? '' : 's'} ready to send` : 'No changes yet'}</span>}
+                      : dirty.length ? `${dirty.length} change${dirty.length === 1 ? '' : 's'} ready to send${quiet ? `. Studio will also remember what you chose for ${quiet} categor${quiet === 1 ? 'y' : 'ies'}` : ''}` : 'No changes yet'}</span>}
                     <button type="button" className="btn pri" disabled={!canSend} onClick={() => void send()}>{plannedCount || quiet ? 'Send to Proposals' : dirty.length ? `Send ${dirty.length} change${dirty.length === 1 ? '' : 's'} to Proposals` : 'Send changes to Proposals'}</button>
                   </div>
                 </>

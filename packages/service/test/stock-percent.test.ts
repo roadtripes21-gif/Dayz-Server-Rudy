@@ -280,6 +280,36 @@ describe('review of 23 Dec 2026', () => {
     expect(await item('Common')).toEqual({ now: [40, 5], stock: [10, 5], own: 'hand' });
     expect(onDisk()).toMatch(count('Common', 40, 5));
   });
+  it('B-4: a nominal set by hand on an item whose min was changed outside: the item is his', async () => {
+    await start();
+    swap('<nominal>10</nominal>\r\n    <min>5', '<nominal>10</nominal>\r\n    <min>7');
+    expect((await item('Common')).own).toBe(null); // before Studio's first batch: that is how it came in
+    await set(120, { except: ['Common'] });
+    swap('<nominal>10</nominal>\r\n    <min>7', '<nominal>10</nominal>\r\n    <min>8');
+    expect((await item('Common')).own).toBe('outside');
+    await hand('Common', { nominal: 11, min: 8 });
+    expect(await item('Common')).toEqual({ now: [11, 8], stock: [10, 7], own: 'hand' });
+  });
+  it('B-4: two files with the same item names have their own stock amounts', async () => {
+    await start(doc(t('Same', 10, 5, 'alpha')));
+    const other = 'server-copy/mods/Some-Mod/types.xml';
+    rig.repo.write(other, doc(t('Same', 50, 20, 'alpha'))); rig.repo.git('add', '-A', '--', 'server-copy'); rig.repo.git('commit', '-q', '-m', 'a mod');
+    const stock = async (f: string) => { const e = (await rig.get(`/api/types?file=${encodeURIComponent(f)}`)).body.entries[0]; return [e.stock.nominal, e.stock.min]; };
+    expect([await stock(TYPES), await stock(other), await stock(TYPES)]).toEqual([[10, 5], [50, 20], [10, 5]]);
+  });
+  it('B-2: a restore can bring back only a percentage', async () => {
+    await start(doc(t('Rare', 1, 1, 'alpha'), t('Other', 40, 20, 'beta')));
+    await set(150); await set(200); await hand('Other', { nominal: 50 });
+    await back('studio/B-0002-before');
+    expect(await percents()).toEqual([{ category: 'alpha', percent: 150 }]);
+    const was = onDisk();
+    const { body } = await rig.post('/api/rollbacks/preview', { target: 'studio/B-0003-before' });
+    expect(body).toMatchObject({ undone: [], files: [], nothingToDo: false, economy: true });
+    await back('studio/B-0003-before');
+    expect(onDisk()).toBe(was);
+    expect(await percents()).toEqual([{ category: 'alpha', percent: 200 }]);
+    expect((await rig.post('/api/rollbacks/preview', { target: 'studio/B-0003-before' })).body).toMatchObject({ nothingToDo: true });
+  });
   it('A-3: a stock amount typed and typed back gives the original file, byte for byte', async () => {
     await start(doc(t('Odd', 10, 3, 'alpha'), t('MinAbove', 10, 30, 'alpha'), t('Common', 10, 5, 'alpha')));
     const was = onDisk();
