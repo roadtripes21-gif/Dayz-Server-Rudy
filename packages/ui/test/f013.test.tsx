@@ -68,7 +68,7 @@ describe('the over-limit message ends by what the row can offer (F-033, DV-053)'
       expect(s.minOverLimit).toBe(true); expect(s.valid).toBe(false);
     });
     it(`rendered row: ${name}: "${ending}"`, () => {
-      render(<table><tbody><ItemRow r={r} e={edit} proposals={undefined} back={false} canRelease onRelease={() => {}} onUnrelease={() => {}} locked={false} onNominal={() => {}} onMin={() => {}} onUseComputed={() => {}} onFocus={() => {}} /></tbody></table>);
+      render(<table><tbody><ItemRow r={r} e={edit} proposals={undefined} back={undefined} canRelease onRelease={() => {}} onUnrelease={() => {}} locked={false} onNominal={() => {}} onMin={() => {}} onUseComputed={() => {}} onFocus={() => {}} /></tbody></table>);
       expect(screen.getByText(`${OVER} ${ending}`)).toBeTruthy();
       for (const other of [ENDING_HINT, ENDING_PENDING, ENDING_FAILED].filter((x) => x !== ending && !ending.includes(x))) expect(screen.queryByText(new RegExp(`${other.replace(/[.]/g, '\\.')}$`))).toBeNull();
     });

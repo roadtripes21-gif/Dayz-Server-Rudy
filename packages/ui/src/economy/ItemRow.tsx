@@ -1,7 +1,7 @@
 import { memo } from 'react';
 import { ruleText } from '../proposals/model';
 import { COUNT_MAX, COUNT_TEXT, parseWhole, type EcoRow, type NameRef } from './model';
-import type { PlannedItem } from './percent';
+import type { PlannedItem, Release } from './percent';
 
 export interface Edit { nominal: string; min: string; minTouched: boolean; hint: { computed: number; rule: string } | null; pending: boolean;
   /** F-162: the latest price preview failed, so the computed min is unknown: Send stays off until a new nominal gets a good preview. */
@@ -41,8 +41,8 @@ interface Props {
   r: EcoRow; e: Edit | undefined; proposals: string[] | undefined;
   /** E1: what the category percentage set in the Simple view does to this item, when it has no edit of its own. */
   planned?: PlannedItem;
-  /** Put back to stock, not sent yet. */
-  back: boolean;
+  /** Put back to stock, or given another stock amount, not sent yet. */
+  back: Release | undefined;
   /** False while the item or its category is in Proposals. */
   canRelease: boolean;
   /** Typed back to today's number, so the category's percentage leaves it alone. */
@@ -65,9 +65,9 @@ export const ItemRow = memo(function ItemRow({ r, e, proposals, planned, back, c
         {r.locked ? <div className="itemnote"><Pill tone="mute">Locked</Pill> {r.lockedReason}</div> : null}
         {proposals ? <div className="itemnote"><Pill tone="info">In Proposals: {proposals.join(', ')}</Pill></div> : null}
         {planned ? <div className="itemnote">{r.sectionLabel} at {planned.percent}% of stock {planned.stock}: nominal {planned.oldNominal} → {planned.newNominal}, min {planned.oldMin} → {planned.newMin}</div> : null}
-        {back ? <div className="itemnote"><Pill tone="ok">Back to stock</Pill> <button type="button" className="link" disabled={locked} onClick={() => onUnrelease(r)}>Undo</button></div>
-          : kept && !s2 ? <div className="itemnote"><Pill tone="info">Kept as it is</Pill> <button type="button" className="link" disabled={locked} onClick={() => onDrop?.(r)}>Undo</button></div>
-          : r.own && !s2 ? <div className="itemnote"><Pill tone="info">{r.own === 'hand' ? 'Set by you' : 'Changed outside Studio'}</Pill>{canRelease ? <> <button type="button" className="link" aria-label={`Put ${r.name} back to stock`} disabled={locked} onClick={() => onRelease(r, null)}>Back to stock</button></> : null}</div> : null}
+        {back ? <div className="itemnote"><Pill tone="ok">{back.back ? 'Back to stock' : 'New stock amount'}</Pill> <button type="button" className="link" disabled={locked} onClick={() => onUnrelease(r)}>Undo</button></div>
+          : kept && !s2 ? <div className="itemnote"><Pill tone="info">Kept as it is</Pill> <button type="button" className="link" disabled={locked} onClick={() => onDrop?.(r)}>Undo</button></div> : null}
+        {r.own && !s2 && !kept && !back?.back ? <div className="itemnote"><Pill tone="info">{r.own === 'hand' ? 'Set by you' : 'Changed outside Studio'}</Pill>{canRelease ? <> <button type="button" className="link" aria-label={`Put ${r.name} back to stock`} disabled={locked} onClick={() => onRelease(r, null)}>Back to stock</button></> : null}</div> : null}
         {r.notes.map((n) => <div key={n} className="itemnote warntext">{n}</div>)}
       </td>
       <td><input className="num" inputMode="numeric" aria-label={`Nominal for ${r.name}`} disabled={!r.editable || locked} value={e?.nominal ?? planned?.newNominal ?? r.nominal ?? ''} onChange={(ev) => onNominal(r, ev.target.value)} /></td>

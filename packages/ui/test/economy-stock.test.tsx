@@ -303,6 +303,52 @@ describe('typing a stock amount', () => {
   });
 });
 
+describe('Codex review of 23 Dec 2026', () => {
+  const other = 'server-copy/mods/demo/types.xml';
+  const two = { listTypesFiles: async () => [{ path: FILE, kind: 'types' as const, ok: true, issues: [] }, { path: other, kind: 'types' as const, ok: true, issues: [] }] };
+  it('X-3: a late answer about the file that was open before does not touch what is typed for this one', async () => {
+    const d = data(); d.entries.push({ ...d.entries[0]!, name: 'Demo_Bow' });
+    // the first file has an open percentage for weapons; the second has nothing open
+    const p = { id: 'P-0001', kind: 'types-percent', status: 'pending', request: { kind: 'types-percent', file: FILE, category: 'weapons', percent: 150, except: [] }, preview: { fields: [], bytes: [], notes: [], warnings: [] }, conflictsWith: [] } as unknown as Proposal;
+    const answers: (() => void)[] = [];
+    const api = fakeEcoApi({ ...two, listProposals: () => new Promise((r) => { answers.push(() => r([p])); }) }, d);
+    render(<EconomyScreen api={api} />); await screen.findByTestId('category-weapons');
+    expect(answers).toHaveLength(1);
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: other } });
+    await waitFor(() => expect(answers).toHaveLength(2)); await screen.findByTestId('category-weapons');
+    type(pct('weapons'), '135'); await settle();
+    expect([pct('weapons').value, unsent()]).toEqual(['135', true]);
+    answers[0]!(); await settle();
+    expect([pct('weapons').value, unsent(), pct('weapons').disabled]).toEqual(['135', true, false]);
+    answers[1]!(); await settle(); // its own answer: nothing is open for this file
+    expect([pct('weapons').value, unsent(), pct('weapons').disabled]).toEqual(['135', true, false]);
+  });
+  it('X-6: a stock amount typed for an item set by the owner never takes the mark away; the one it has, written another way, does nothing', async () => {
+    const api = await show();
+    for (const same of ['20 ', '020', '20']) { type(box('Demo_Pistol', 'Stock'), same); await settle(); expect(unsent()).toBe(false); }
+    expect(both('Demo_Pistol')).toEqual(['33', '20']);
+    type(box('Demo_Pistol', 'Stock'), '25'); await settle();
+    expect(both('Demo_Pistol')).toEqual(['33', '20']); // his number stays
+    expect(row('Demo_Pistol').getByText('Set by you')).toBeTruthy(); expect(row('Demo_Pistol').getByText('New stock amount')).toBeTruthy();
+    fireEvent.click(sendBtn());
+    await waitFor(() => expect(api.made).toEqual([{ kind: 'types-percent', file: FILE, category: 'weapons', percent: 120, except: [], stock: { Demo_Pistol: 25 } }]));
+  });
+  it('X-6: "Back to stock" and a typed stock amount go together when he asks for both', async () => {
+    const api = await show();
+    type(box('Demo_Pistol', 'Stock'), '25'); release('Demo_Pistol'); await settle();
+    expect(both('Demo_Pistol')).toEqual(['30', '18']);
+    fireEvent.click(sendBtn());
+    await waitFor(() => expect(api.made).toEqual([{ kind: 'types-percent', file: FILE, category: 'weapons', percent: 120, except: [], follow: ['Demo_Pistol'], stock: { Demo_Pistol: 25 } }]));
+  });
+  it('X-11: says when a types file has another name than one Studio changed before', async () => {
+    const d = data(); await show(d); expect(screen.queryByTestId('renamed-note')).toBeNull(); cleanup();
+    const e = data(); e.remembered.note = 'This may be old_types.xml under another name.'; await show(e);
+    expect(screen.getByTestId('renamed-note').textContent).toBe('This may be old_types.xml under another name.');
+    fireEvent.click(screen.getByRole('button', { name: /^Advanced/ })); await settle();
+    expect(screen.getByTestId('renamed-note')).toBeTruthy();
+  });
+});
+
 describe('on Proposals', () => {
   const p = (group: Partial<NonNullable<Proposal['preview']['group']>>, fields = 1) => ({ kind: 'types-percent', preview: { fields: Array(fields).fill({}), bytes: [], notes: [], warnings: [],
     group: { category: 'weapons', percent: 110, items: fields, before: 12, after: 11, zeros: 0, unchanged: 0, locked: [], excepted: [], overLimit: [], was: 120, own: [], follow: [], keep: [], stock: [], ...group } } }) as unknown as Proposal;

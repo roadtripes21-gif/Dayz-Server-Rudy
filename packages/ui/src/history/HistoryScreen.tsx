@@ -3,7 +3,7 @@ import type { HistoryData, RollbackPreview, RollbackResult, StudioApi, VerifyRes
 import { Shell } from '../shell/Shell';
 import { ModalDialog } from '../shell/ModalDialog';
 import { FixPanel, fixIdOf, plainOf } from '../shell/FixThisForMe';
-import { batchRows, filesText, fieldHistory, fieldLabel, formatWhen, restoreSentence, shortCommit, snapshotsOf, timeline, type Tone } from './model';
+import { batchRows, filesText, onlyRemembers, fieldHistory, fieldLabel, formatWhen, restoreSentence, shortCommit, snapshotsOf, timeline, type Tone } from './model';
 
 const Pill = ({ tone, children }: { tone: Tone; children: React.ReactNode }) => <span className={`pill ${tone}`}>{children}</span>;
 const msg = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
@@ -89,6 +89,7 @@ export function HistoryScreen({ api, now }: { api: StudioApi; now?: () => Date }
   return (
     <Shell api={api} title="History and backups">
       {error ? <div role="alert" className="alert">{error}</div> : null}
+      {data?.unavailable ? <div role="alert" className="alert">{data.unavailable}</div> : null}
       <FixPanel api={api} hint={hint} refresh={failures} onFixed={() => { setHint(null); return load(); }} />
       <div className="body">
         <section className="list" aria-label="Approved batches">
@@ -129,7 +130,7 @@ export function HistoryScreen({ api, now }: { api: StudioApi; now?: () => Date }
                     ))}
                   </tbody>
                 </table>
-                {rows.length ? null : <div className="sub nochange">No file changed. Studio only remembers what you chose ({batch.summary}).</div>}
+                {onlyRemembers(batch) ? <div className="sub nochange">No file changed. Studio only remembers what you chose ({batch.summary}).</div> : null}
               </div>
               {fh && field ? (
                 <div className="card" data-testid="field-history">

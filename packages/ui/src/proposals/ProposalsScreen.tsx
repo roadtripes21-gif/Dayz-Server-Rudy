@@ -4,6 +4,7 @@ import { Shell } from '../shell/Shell';
 import { FixPanel, fixIdOf, plainOf } from '../shell/FixThisForMe';
 import { bytesLines, basisLabel, changeText, countsByFilter, filterRows, groupItems, groupNotes, kindLabel, openProposals, rowState, ruleText, titleOf, type Filter } from './model';
 import { fieldLabel } from '../history/model';
+import { useLeaveProtection } from '../shell/unsent';
 
 const Pill = ({ tone, children }: { tone: string; children: React.ReactNode }) => <span className={`pill ${tone}`}>{children}</span>;
 const WHOLE = /^\d+$/;
@@ -28,6 +29,7 @@ export function ProposalsScreen({ api }: { api: StudioApi }) {
   // the revision is made from the content, so an old one can come back: what was typed must go once it is saved, or once the proposal changed (Y-1)
   const forget = (ids: string[]) => setTyped((c) => Object.fromEntries(Object.entries(c).filter(([id]) => !ids.includes(id))));
   const typedIn = (p: Proposal) => typed[p.id] ?? savedNumbers(p);
+  const notSaved = (p: Proposal) => { const t = typedIn(p); const s = savedNumbers(p); return t.nom !== s.nom || t.min !== s.min; };
 
   /** The revision of each proposal as the owner has seen it here: on the list, or as the owner's own change made it. */
   const shown = useRef(new Map<string, string>());
@@ -53,7 +55,11 @@ export function ProposalsScreen({ api }: { api: StudioApi }) {
   const selected = open.filter(isSelected);
   const isConfirmed = (p: Proposal) => confirmed[p.id] === p.revision;
   const unconfirmed = selected.filter((p) => rowState(p).needsConfirm && !isConfirmed(p));
-  const unsaved = selected.filter((p) => { const t = typedIn(p); const s = savedNumbers(p); return p.status === 'pending' && (t.nom !== s.nom || t.min !== s.min); });
+  const unsaved = selected.filter(notSaved);
+  // ticked or not, on the list or hidden by the filter: leaving would lose what was typed (Codex X-2 of 23 Dec)
+  const toLose = open.filter(notSaved).length;
+  const leaveDialog = useLeaveProtection({ unsent: toLose, busy: false, what: `You typed numbers for ${toLose === 1 ? 'a proposal' : `${toLose} proposals`} and did not save them. Leave and lose them? ${toLose === 1 ? 'The proposal stays' : 'The proposals stay'} as saved.` });
+  const lookAgain = open.filter((p) => changed[p.id] && rowState(p).selectable);
   const openCount = all ? all.filter((p) => p.status === 'pending' || p.status === 'approved').length : undefined;
 
   async function approve() {
@@ -129,6 +135,7 @@ export function ProposalsScreen({ api }: { api: StudioApi }) {
               <b>{selected.length}</b> selected. A backup is taken before anything is written.
               {unconfirmed.length ? <span className="badtext"> {unconfirmed.length} {unconfirmed.length === 1 ? 'needs' : 'need'} your confirmation first (tick it on the right).</span> : null}
               {unsaved.length ? <span className="badtext"> {titleOf(unsaved[0]!)} ({unsaved[0]!.id}) has a number you typed but did not save. Press "Save change" on the right, or put the old number back. <button type="button" className="btn" onClick={() => { setFilter('All'); setFocusId(unsaved[0]!.id); }}>Show it</button></span> : null}
+              {lookAgain.length ? <span className="badtext" data-testid="look-again"> {titleOf(lookAgain[0]!)} ({lookAgain[0]!.id}){lookAgain.length > 1 ? ` and ${lookAgain.length - 1} more` : ''} changed after you looked, so {lookAgain.length > 1 ? 'they are' : 'it is'} not ticked. Look again, then tick {lookAgain.length > 1 ? 'them' : 'it'}. <button type="button" className="btn" onClick={() => { setFilter('All'); setFocusId(lookAgain[0]!.id); }}>Show it</button></span> : null}
             </div>
             <button type="button" className="btn pri" disabled={!selected.length || !!unconfirmed.length || !!unsaved.length || busy} onClick={() => void approve()}>Approve {selected.length} selected</button>
           </div>
@@ -140,11 +147,20 @@ export function ProposalsScreen({ api }: { api: StudioApi }) {
             <fieldset className="plain" disabled={busy}><Advisor key={`${focus.id}:${focus.revision}:${focus.status}`} p={focus} typed={typedIn(focus)} onType={(t) => setTyped((c) => ({ ...c, [focus.id]: t }))}
               confirmed={isConfirmed(focus)} onConfirm={(v) => setConfirmed((c) => ({ ...c, [focus.id]: v ? focus.revision : '' }))}
               onReject={() => void act(() => api.rejectProposal(focus.id))}
-              onRemake={() => void act(async () => { await api.createProposal(focus.request); await api.rejectProposal(focus.id); })}
+              onForget={() => forget([focus.id])}
+              onRemake={() => void act(async () => {
+                const next = await api.createProposal(focus.request);
+                // what was typed goes along, still to be saved (Codex X-13 of 23 Dec); a box he did not touch shows the new proposal's own number
+                const t = typedIn(focus); const was = savedNumbers(focus); const now = savedNumbers(next);
+                if (notSaved(focus)) setTyped((c) => ({ ...c, [next.id]: { nom: t.nom === was.nom ? now.nom : t.nom, min: t.min === was.min ? now.min : t.min } }));
+                setFocusId(next.id);
+                await api.rejectProposal(focus.id);
+              })}
               onChange={(changes) => act(async () => { const p = await api.changeProposal(focus.id, changes, focus.revision); shown.current.set(p.id, p.revision); forget([p.id]); setAll((l) => l && l.map((x) => (x.id === p.id ? p : x))); })} /></fieldset>
           ) : <div className="sub">Select a proposal to see why it was made and exactly what it changes.</div>}
         </aside>
       </div>
+      {leaveDialog}
     </Shell>
   );
 }
@@ -152,8 +168,10 @@ export function ProposalsScreen({ api }: { api: StudioApi }) {
 interface Typed { nom: string; min: string }
 const savedNumbers = (p: Proposal): Typed => ({ nom: String(p.preview.minInfo?.nominalAfter ?? ''), min: String(p.preview.minInfo?.minProposed ?? '') });
 
-function Advisor({ p, typed: { nom, min }, onType, confirmed, onConfirm, onReject, onRemake, onChange }: {
-  p: Proposal; typed: Typed; onType: (t: Typed) => void; confirmed: boolean; onConfirm: (v: boolean) => void; onReject: () => void; onRemake: () => void; onChange: (c: Record<string, unknown>) => Promise<void>;
+const CLOSED: Partial<Record<Proposal['status'], string>> = { approved: 'Approved proposals cannot be edited.', stale: 'It is out of date, so it cannot be edited.' };
+
+function Advisor({ p, typed: { nom, min }, onType, onForget, confirmed, onConfirm, onReject, onRemake, onChange }: {
+  p: Proposal; typed: Typed; onType: (t: Typed) => void; onForget: () => void; confirmed: boolean; onConfirm: (v: boolean) => void; onReject: () => void; onRemake: () => void; onChange: (c: Record<string, unknown>) => Promise<void>;
 }) {
   const st = rowState(p);
   const mi = p.preview.minInfo;
@@ -161,6 +179,8 @@ function Advisor({ p, typed: { nom, min }, onType, confirmed, onConfirm, onRejec
   const item = titleOf(p);
   const group = p.preview.group;
   const paths = [...new Set(p.preview.fields.map((f) => f.path))];
+  const was = savedNumbers(p);
+  const typedOnly = [nom !== was.nom ? `nominal ${nom || '(empty)'}` : '', min !== was.min ? `min ${min || '(empty)'}` : ''].filter(Boolean).join(' and ');
 
   async function save() {
     if (!mi) return;
@@ -219,7 +239,14 @@ function Advisor({ p, typed: { nom, min }, onType, confirmed, onConfirm, onRejec
               </div>
               <div className="sub">Nominal was {mi.nominalBefore}. Min was {mi.minBefore}.</div>
             </>
-          ) : <div className="pnote">Nominal {mi.nominalBefore} → {mi.nominalAfter}. Min {mi.minBefore} → {mi.minProposed}. (Approved proposals cannot be edited.)</div>}
+          ) : (
+            <>
+              <div className="pnote">Nominal {mi.nominalBefore} → {mi.nominalAfter}. Min {mi.minBefore} → {mi.minProposed}. {CLOSED[p.status] ?? 'It cannot be edited.'}</div>
+              {typedOnly ? (
+                <div className="itemnote warntext" data-testid="typed-not-saved">You typed {typedOnly} here and did not save it. {p.status === 'stale' ? 'It goes along when you press "Make it again"; then press "Save change".' : ''} <button type="button" className="link" onClick={onForget}>Drop what I typed</button></div>
+              ) : null}
+            </>
+          )}
           {mi.minComputed !== null ? (
             <div className="pnote">The computed min is {mi.minComputed} (was {mi.minBefore}). {ruleText(mi.rule)}{mi.overridden ? ` You have set your own min, ${mi.minProposed}.` : ''}</div>
           ) : <div className="pnote">Only the min is changing, so no min is worked out.</div>}

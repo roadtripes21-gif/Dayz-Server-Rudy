@@ -7,7 +7,7 @@ import { ItemRow, editState, sameEditText, type Edit } from './ItemRow';
 import { ruleText } from '../proposals/model';
 import { loadFilters, saveFilters } from './filterMemory';
 import { SimpleView, type CategoryState } from './SimpleView';
-import { buildCategories, catKey, loadMode, parsePercent, planCategory, saveMode, type Category, type CategoryPlan, type EconomyMode } from './percent';
+import { buildCategories, catKey, loadMode, parsePercent, planCategory, saveMode, type Category, type CategoryPlan, type EconomyMode, type Release } from './percent';
 import { ALL, applyFilters, buildFilters, buildGroups, buildRows, isVanillaFile, keptOnlyByEdit, parseWhole, sectionsOf, warningSummary, type EcoRow } from './model';
 
 const Pill = ({ tone, children, title }: { tone: string; children: React.ReactNode; title?: string }) => <span className={`pill ${tone}`} title={title}>{children}</span>;
@@ -33,8 +33,8 @@ export function EconomyScreen({ api }: { api: StudioApi }) {
   // E1: the percentages typed or dragged since the file was read (every other box shows the remembered one), and the categories with an open percentage proposal
   const [mode, setMode] = useState<EconomyMode>(loadMode);
   const [percents, setPercents] = useState<Record<string, string>>({});
-  /** Items to put back to stock with the next percentage proposal: the stock nominal typed for it, or null to use the one it has. */
-  const [released, setReleased] = useState<Record<string, string | null>>({});
+  /** Items put back to stock, and stock amounts typed, that go with the next percentage proposal. */
+  const [released, setReleased] = useState<Record<string, Release>>({});
   const [openGroups, setOpenGroups] = useState<Record<string, string[]>>({});
   const [chosenCat, setChosenCat] = useState('');
   const [sent, setSent] = useState<{ made: Proposal[] } | null>(null);
@@ -56,9 +56,13 @@ export function EconomyScreen({ api }: { api: StudioApi }) {
     return () => { live = false; };
   }, [api]);
 
+  /** Only the answer to the latest question counts: one for the file that was open before must not touch what is typed for this one (Codex X-3 of 23 Dec). */
+  const openSeq = useRef(0);
   const loadOpen = useCallback(async (path: string) => {
+    const mine = ++openSeq.current;
     try {
       const all = await api.listProposals();
+      if (mine !== openSeq.current) return;
       const map: Record<string, string[]> = {}; const groups: Record<string, string[]> = {};
       for (const p of all) {
         if (!['pending', 'approved', 'stale', 'unconfirmed'].includes(p.status) || p.request.file !== path) continue;
@@ -119,26 +123,26 @@ export function EconomyScreen({ api }: { api: StudioApi }) {
     const was = remembered.get(cat.key) ?? 100;
     const text = proposals ? String(was) : percents[cat.key] ?? String(was);
     const percent = parsePercent(text);
-    const back = proposals ? [] : cat.rows.filter((r) => r.editable && !open[r.name] && r.name in released);
-    /** Its percentage was set just now, or one of its items put back to stock. Only then does an item typed back to today's number hold something off. */
-    const active = percents[cat.key] !== undefined || back.length > 0;
+    const touched = proposals ? [] : cat.rows.filter((r) => r.editable && !open[r.name] && r.name in released);
+    const follow = touched.filter((r) => released[r.name]!.back).map((r) => r.name);
+    /** Its percentage was set just now, or one of its items put back to stock or given another stock amount. Only then does an item typed back to today's number hold something off. */
+    const active = percents[cat.key] !== undefined || touched.length > 0;
     const typedRows = cat.rows.filter((r) => r.editable && !open[r.name] && ((active && edits[r.name]?.keep) || editState(r, edits[r.name])));
-    const badStock = back.some((r) => released[r.name] !== null && parseWhole(released[r.name]!) === null);
+    const badStock = touched.some((r) => released[r.name]!.stock !== null && parseWhole(released[r.name]!.stock!) === null);
     let plan: CategoryPlan | null = null; let behind = 0; let ready = false; let tooHigh: CategoryState['tooHigh'] = new Map();
     const keep = typedRows.filter((r) => !editState(r, edits[r.name])).map((r) => r.name);
     if (percent !== null && !badStock) {
       const except = [...typedRows.map((r) => r.name), ...waiting];
-      const follow = back.filter((r) => released[r.name] === null).map((r) => r.name);
-      const stock = Object.fromEntries(back.flatMap((r) => (released[r.name] === null ? [] : [[r.name, parseWhole(released[r.name]!)!]])));
+      const stock = Object.fromEntries(touched.flatMap((r) => (released[r.name]!.stock === null ? [] : [[r.name, parseWhole(released[r.name]!.stock!)!]])));
       const sig = JSON.stringify([percent, except, follow, stock]); const hit = planMemo.current.get(cat.key);
       const p = hit?.cat === cat && hit.sig === sig ? hit.plan : planCategory(cat, percent, { except, follow, stock });
       planMemo.current.set(cat.key, { cat, sig, plan: p });
-      ready = !proposals && active && (p.plan.changed.length > 0 || percent !== was || p.plan.stock.length > 0 || back.some((r) => r.own) || typedRows.some((r) => r.own !== 'hand' && keep.includes(r.name)));
+      ready = !proposals && active && (p.plan.changed.length > 0 || percent !== was || p.plan.stock.length > 0 || touched.some((r) => r.own && follow.includes(r.name)) || typedRows.some((r) => r.own !== 'hand' && keep.includes(r.name)));
       tooHigh = p.tooHigh;
       if (ready) plan = p; else behind = p.plan.changed.length; // untouched: how many items are not at the remembered percentage
     }
     const byHand = cat.rows.reduce((sum, r) => { const s = r.editable ? editState(r, edits[r.name]) : null; return s?.valid ? sum + s.n! - r.nominal! : sum; }, 0);
-    const left = proposals ? [] : cat.rows.filter((r) => r.own && !typedRows.includes(r) && !back.includes(r) && !open[r.name]);
+    const left = proposals ? [] : cat.rows.filter((r) => r.own && !typedRows.includes(r) && !follow.includes(r.name) && !open[r.name]);
     return { cat, text, was, plan, behind, tooHigh, badStock, active, keep: plan ? keep : [], own: left.filter((r) => r.own === 'hand').length, outside: left.filter((r) => r.own === 'outside').length, after: (plan?.plan.totals.after ?? cat.total) + byHand, typed: typedRows.length, waiting: waiting.length, proposals };
   }), [categories, edits, open, openGroups, percents, released, remembered]);
   const plannedOf = useCallback((r: EcoRow) => states.find((s) => s.cat.key === catKey(r.category))?.plan?.items.get(r.name), [states]);
@@ -171,11 +175,19 @@ export function EconomyScreen({ api }: { api: StudioApi }) {
   activeRef.current = new Set(states.filter((s) => s.active).map((s) => s.cat.key));
   /** Is this item's category being worked out now (its percentage was set, or one of its items put back to stock)? Then its own number, even today's, holds the percentage off. */
   const underPercent = (r: EcoRow) => activeRef.current.has(catKey(r.category));
-  /** Puts an item back to stock (null), or gives it another stock amount (text): the category's percentage decides its number again. The last thing done to an item counts. */
+  const releasedRef = useRef(released);
+  releasedRef.current = released;
+  /** Puts an item back to stock (null), so that the category's percentage decides its number again; or gives it another stock amount (text), which never does that for an item the owner set himself (Codex X-6 of 23 Dec). The last thing done to an item counts. */
   const onRelease = useCallback((r: EcoRow, text: string | null) => {
     if (busyRef.current) return;
+    const same = text !== null && parseWhole(text) === r.stock?.nominal; // the stock amount it has: nothing is asked
+    if (same && !(r.name in releasedRef.current)) return;
     onDrop(r);
-    setReleased((cur) => { const { [r.name]: _gone, ...rest } = cur; return text !== null && !r.own && text.trim() === String(r.stock?.nominal) ? rest : { ...cur, [r.name]: text }; });
+    setReleased((cur) => {
+      const { [r.name]: was = { stock: null, back: false }, ...rest } = cur;
+      const next: Release = text === null ? { ...was, back: true } : { ...was, stock: same ? null : text };
+      return next.back || next.stock !== null ? { ...cur, [r.name]: next } : rest;
+    });
   }, [busyRef]); // eslint-disable-line react-hooks/exhaustive-deps
   const onUnrelease = useCallback((r: EcoRow) => { if (!busyRef.current) setReleased((cur) => { if (!(r.name in cur)) return cur; const { [r.name]: _gone, ...rest } = cur; return rest; }); }, [busyRef]);
   const onPercent = useCallback((key: string, text: string) => { if (!busyRef.current) setPercents((cur) => ({ ...cur, [key]: text })); }, [busyRef]);
@@ -222,7 +234,7 @@ export function EconomyScreen({ api }: { api: StudioApi }) {
     // E1: one proposal for each category percentage; the items left out are the ones with their own number or their own open proposal
     for (const { cat, plan, keep } of groupsReady) {
       const names = cat.rows.map((r) => r.name).filter((x) => x in released && !open[x]);
-      const follow = names.filter((x) => released[x] === null); const stock = Object.fromEntries(names.filter((x) => released[x] !== null).map((x) => [x, parseWhole(released[x]!)!]));
+      const follow = names.filter((x) => released[x]!.back); const stock = Object.fromEntries(names.filter((x) => released[x]!.stock !== null).map((x) => [x, parseWhole(released[x]!.stock!)!]));
       const sentPercent = percents[cat.key]; const sentBack = released;
       jobs.push({
         request: { kind: 'types-percent', file: sendFile, category: cat.category, percent: plan!.percent, except: plan!.plan.excepted.filter((x) => !keep.includes(x)),
@@ -283,6 +295,7 @@ export function EconomyScreen({ api }: { api: StudioApi }) {
               {data && !data.ok ? <div role="alert" className="alert flat">This file is read-only: {data.issues.join(' ')}</div> : null}
               {data?.ok ? (
                 <>
+                  {data.remembered.note ? <div role="note" className="note warn" data-testid="renamed-note">{data.remembered.note}</div> : null}
                   {mode === 'simple' && !data.remembered.ok ? (
                     <div role="alert" className="alert flat">Percentages cannot be used right now. {data.remembered.message} You can still change items one by one in Advanced.</div>
                   ) : mode === 'simple' ? (
@@ -335,7 +348,7 @@ export function EconomyScreen({ api }: { api: StudioApi }) {
                         <tbody>
                           {sections.map((s) => (
                             <SectionRows key={s.label} label={s.label} rows={s.rows} undef={s.rows[0]!.groupKey === 'undef'}>
-                              {(r) => { const planned = plannedOf(r); return <ItemRow key={r.id} r={r} e={planned ? undefined : edits[r.name]} planned={planned} back={r.name in released} canRelease={!openGroups[catKey(r.category)] && !open[r.name]} onRelease={onRelease} onUnrelease={onUnrelease} proposals={open[r.name]} kept={!!edits[r.name]?.keep && activeRef.current.has(catKey(r.category))} onDrop={onDrop} locked={busy} onNominal={onNominal} onMin={onMin} onUseComputed={useComputed} onFocus={setFocusName} />; }}
+                              {(r) => { const planned = plannedOf(r); return <ItemRow key={r.id} r={r} e={planned ? undefined : edits[r.name]} planned={planned} back={released[r.name]} canRelease={!openGroups[catKey(r.category)] && !open[r.name]} onRelease={onRelease} onUnrelease={onUnrelease} proposals={open[r.name]} kept={!!edits[r.name]?.keep && activeRef.current.has(catKey(r.category))} onDrop={onDrop} locked={busy} onNominal={onNominal} onMin={onMin} onUseComputed={useComputed} onFocus={setFocusName} />; }}
                             </SectionRows>
                           ))}
                         </tbody>

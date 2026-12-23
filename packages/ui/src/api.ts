@@ -2,7 +2,7 @@
 export interface LedgerEntryRow { batch: string; path: string; item: string; field: string; oldValue: string; newValue: string; proposal: string; source: string; status: string }
 export interface BatchRecord { batch: string; createdAt: string; summary: string; files: { path: string; sha256Before: string; sha256After: string }[]; entries: unknown[]; tags: { before: string; after: string } }
 export interface RollbackRecord { id: string; createdAt: string; target: string; targetCommit: string; undone: string[]; tags: { before: string; after: string } }
-export interface HistoryData { batches: BatchRecord[]; rollbacks: RollbackRecord[]; entries: LedgerEntryRow[]; snapshots: { tag: string; commit: string }[] }
+export interface HistoryData { batches: BatchRecord[]; rollbacks: RollbackRecord[]; entries: LedgerEntryRow[]; snapshots: { tag: string; commit: string }[]; /** Why no status can be given: one of Studio's own records, or its place in Git history, cannot be found or was changed. */ unavailable?: string }
 export interface RestoreCheck { ok: boolean; files: number; mismatches: string[] }
 export interface VerifyResult { batch: string; ok: boolean; before: RestoreCheck; after: RestoreCheck }
 export interface RollbackPreview {
@@ -48,7 +48,7 @@ export interface NameWarning { entry: string; kind: 'category' | 'usage' | 'tier
 export interface TypesData {
   path: string; ok: boolean; issues: string[]; limits: TypesLimits | null; warnings: string[]; nameWarnings: NameWarning[]; entries: TypesEntryRow[];
   /** The percentages in use, by category (one that is not here is at 100). Not ok: Studio could not work out the stock amounts, and says why. */
-  remembered: { ok: boolean; message?: string; percents: { category: string | null; percent: number }[] };
+  remembered: { ok: boolean; message?: string; /** Something to know about it: the file may be an earlier one under a new name. */ note?: string; percents: { category: string | null; percent: number }[] };
 }
 export interface TypesFile { path: string; kind: string; ok: boolean | null; issues: string[] }
 export interface MinPreview { name: string; nominalBefore: number; minBefore: number; nominalAfter: number; minComputed: number; rule: string }

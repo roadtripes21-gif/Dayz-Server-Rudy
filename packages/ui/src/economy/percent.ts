@@ -1,9 +1,9 @@
 // Pure logic for the Economy "Simple" view (E1, mock-up 10): one percentage per category, 100% = the items' stock amounts.
 // The sums are the service's own (core), so what the screen shows is what the proposal will hold.
-import { planCategoryPercent, type PercentChange, type PercentPlan } from '@studio/core/src/percent';
+import { PERCENT_MAX, planCategoryPercent, type PercentChange, type PercentPlan } from '@studio/core/src/percent';
 import { COUNT_MAX, NO_CATEGORY_LABEL, type EcoRow } from './model';
 
-export const PERCENT_MAX = 300;
+export { PERCENT_MAX };
 export const PERCENT_TEXT = `Use a whole number from 0 to ${PERCENT_MAX}.`;
 
 /** A whole percentage from 0 to 300, or null. */
@@ -27,6 +27,9 @@ export function buildCategories(rows: EcoRow[]): Category[] {
   }
   return [...by.values()].sort((a, b) => a.rank - b.rank || (a.label < b.label ? -1 : 1)).map(({ rank: _rank, ...c }) => c);
 }
+
+/** Not sent yet: the stock amount typed for an item (null: the one it has), and whether it was put back to stock. */
+export interface Release { stock: string | null; back: boolean }
 
 /** An item a percentage changes, as the item lists show it. */
 export interface PlannedItem extends PercentChange { percent: number }

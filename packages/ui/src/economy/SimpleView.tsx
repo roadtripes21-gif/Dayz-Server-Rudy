@@ -2,7 +2,7 @@ import { memo, useDeferredValue, useState } from 'react';
 import { ruleText } from '../proposals/model';
 import { editState, type Edit } from './ItemRow';
 import { COUNT_MAX, COUNT_TEXT, parseWhole, type EcoRow } from './model';
-import { categoryLine, doubledItems, parsePercent, PERCENT_MAX, PERCENT_TEXT, roundingNote, type Category, type CategoryPlan, type PlannedItem } from './percent';
+import { categoryLine, doubledItems, parsePercent, PERCENT_MAX, PERCENT_TEXT, roundingNote, type Category, type CategoryPlan, type PlannedItem, type Release } from './percent';
 
 const Pill = ({ tone, children }: { tone: string; children: React.ReactNode }) => <span className={`pill ${tone}`}>{children}</span>;
 const n = (v: number) => v.toLocaleString('en-GB');
@@ -31,7 +31,7 @@ interface Props {
   tiles: { items: number; locked: number; tiers: number; changes: number; categories: number; before: number; after: number; rounded: number };
   onSelect: (key: string) => void; onPercent: (key: string, text: string) => void; onFill: (percent: number) => void;
   onRelease: (rows: EcoRow[]) => void;
-  item: { edits: Record<string, Edit>; open: Record<string, string[]>; released: Record<string, string | null>; onRelease: (r: EcoRow, text: string | null) => void; onUnrelease: (r: EcoRow) => void; onNominal: (r: EcoRow, t: string) => void; onMin: (r: EcoRow, t: string) => void; onDrop: (r: EcoRow) => void; onFocus: (name: string) => void };
+  item: { edits: Record<string, Edit>; open: Record<string, string[]>; released: Record<string, Release>; onRelease: (r: EcoRow, text: string | null) => void; onUnrelease: (r: EcoRow) => void; onNominal: (r: EcoRow, t: string) => void; onMin: (r: EcoRow, t: string) => void; onDrop: (r: EcoRow) => void; onFocus: (name: string) => void };
 }
 
 /** Economy, Simple (E1, mock-up 10): a percentage for each category, and the items of the chosen one. */
@@ -91,7 +91,7 @@ function CategoryRow({ s, on, busy, onSelect, onPercent }: { s: CategoryState; o
 }
 
 function ItemsCard({ s, busy, item, onRelease }: { s: CategoryState; busy: boolean; item: Props['item']; onRelease: Props['onRelease'] }) {
-  const mine = s.proposals ? [] : s.cat.rows.filter((r) => r.own && !item.open[r.name] && !(r.name in item.released));
+  const mine = s.proposals ? [] : s.cat.rows.filter((r) => r.own && !item.open[r.name] && !item.released[r.name]?.back);
   const doubled = s.plan ? doubledItems(s.plan) : 0;
   return (
     <div className="card grow table-card simple-items">
@@ -115,18 +115,19 @@ function ItemsCard({ s, busy, item, onRelease }: { s: CategoryState; busy: boole
 
 const SimpleRow = memo(function SimpleRow({ r, e, active, planned, tooHigh, proposals, busy, shut, back, onRelease, onUnrelease, onNominal, onMin, onDrop, onFocus }: {
   r: EcoRow; e: Edit | undefined; active: boolean; planned: PlannedItem | undefined; tooHigh: number | undefined; proposals: string[] | undefined; busy: boolean;
-  /** The category is in Proposals. */ shut: boolean; /** Put back to stock, not sent yet: the stock amount typed for it, or null. */ back: string | null | undefined;
+  /** The category is in Proposals. */ shut: boolean; /** Put back to stock, or given another stock amount, not sent yet. */ back: Release | undefined;
 } & Pick<Props['item'], 'onRelease' | 'onUnrelease' | 'onNominal' | 'onMin' | 'onDrop' | 'onFocus'>) {
   const st = editState(r, e);
   const own = st || (e?.keep && active) ? e : undefined; // an edit put back to today's number, with no percentage to hold off, is no edit
   const off = !r.editable || busy;
   const note = own ? 'you typed this' : planned ? roundingNote(planned) : '';
-  const free = back !== undefined; const badStock = typeof back === 'string' && parseWhole(back) === null;
+  const badStock = !!back && back.stock !== null && parseWhole(back.stock) === null;
+  const setBy = r.own && !back?.back ? <><Pill tone="info">{r.own === 'hand' ? 'Set by you' : 'Changed outside Studio'}</Pill>{shut ? null : <> <button type="button" className="link" aria-label={`Put ${r.name} back to stock`} disabled={busy} onClick={() => onRelease(r, null)}>Back to stock</button></>}</> : null;
   return (
-    <tr data-testid={`simple-${r.name}`} className={own || free || planned ? 'pick' : undefined}>
+    <tr data-testid={`simple-${r.name}`} className={own || back || planned ? 'pick' : undefined}>
       <td><button type="button" className="fl mono" onClick={() => onFocus(r.name)}>{r.name}</button>{r.locked ? <div className="itemnote">{r.lockedReason}</div> : null}</td>
       <td>
-        <input className="num" inputMode="numeric" aria-label={`Stock for ${r.name}`} disabled={off || shut || !!proposals || !r.stock} value={back ?? r.stock?.nominal ?? ''} onChange={(ev) => onRelease(r, ev.target.value)} />
+        <input className="num" inputMode="numeric" aria-label={`Stock for ${r.name}`} disabled={off || shut || !!proposals || !r.stock} value={back?.stock ?? r.stock?.nominal ?? ''} onChange={(ev) => onRelease(r, ev.target.value)} />
         {badStock ? <div className="itemnote badtext">Use a whole number from 0 to {COUNT_MAX}.</div> : r.stock && r.stock.first !== r.stock.nominal ? <span className="sub pct-note">came in as {r.stock.first}</span> : null}
       </td>
       <td>{r.nominal ?? ''}</td>
@@ -146,8 +147,8 @@ const SimpleRow = memo(function SimpleRow({ r, e, active, planned, tooHigh, prop
         {proposals ? <Pill tone="info">In Proposals: {proposals.join(', ')}</Pill>
           : r.locked ? <Pill tone="mute">Locked</Pill>
           : own ? <><Pill tone="info">{st ? 'Set by you' : 'Kept as it is'}</Pill> <button type="button" className="link" disabled={busy} onClick={() => onDrop(r)}>Undo</button></>
-          : free ? <><Pill tone="ok">{typeof back === 'string' ? 'New stock amount' : 'Back to stock'}</Pill> <button type="button" className="link" disabled={busy} onClick={() => onUnrelease(r)}>Undo</button></>
-          : r.own ? <><Pill tone="info">{r.own === 'hand' ? 'Set by you' : 'Changed outside Studio'}</Pill>{shut ? null : <> <button type="button" className="link" aria-label={`Put ${r.name} back to stock`} disabled={busy} onClick={() => onRelease(r, null)}>Back to stock</button></>}</>
+          : back ? <><Pill tone="ok">{back.back ? 'Back to stock' : 'New stock amount'}</Pill> <button type="button" className="link" disabled={busy} onClick={() => onUnrelease(r)}>Undo</button>{setBy ? <> {setBy}</> : null}</>
+          : setBy ? setBy
           : planned ? <Pill tone="ok">Ready</Pill>
           : <span className="sub">{(r.stock?.nominal ?? r.nominal) === 0 ? 'At 0, stays 0' : 'No change'}</span>}
       </td>

@@ -4,6 +4,7 @@ import type { HistoryData, RollbackPreview, RollbackRecord, BatchRecord } from '
 const FIELDS: Record<string, string> = {
   nominal: 'Nominal', min: 'Min', MinPriceThreshold: 'Min price', MaxPriceThreshold: 'Max price',
   SellPricePercent: 'Sell percentage', BuyPricePercent: 'Buy percentage', Radius: 'Radius',
+  percentOfStock: 'Percentage of stock', stockNominal: 'Stock nominal', stockMin: 'Stock min', setBy: 'Number set by', // what a batch made Studio remember for Economy
 };
 export function fieldLabel(field: string): string {
   const pos = /^Position\[(\d)\]$/.exec(field);
@@ -53,8 +54,10 @@ export function timeline(h: HistoryData): TimelineItem[] {
 }
 
 /** A batch that only made Studio remember something (an Economy percentage that changes no number) lists its file, but the file is the same before and after. */
+const filesChanged = (b: BatchRecord): number => b.files.filter((f) => f.sha256Before !== f.sha256After).length;
+export const onlyRemembers = (b: BatchRecord): boolean => !filesChanged(b);
 export function filesText(b: BatchRecord): string {
-  const n = b.files.filter((f) => f.sha256Before !== f.sha256After).length;
+  const n = filesChanged(b);
   return n ? `${n} ${n === 1 ? 'file' : 'files'} changed` : 'No file changed';
 }
 

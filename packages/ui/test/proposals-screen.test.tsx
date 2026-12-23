@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { describe, it, expect, afterEach } from 'vitest';
-import { render, screen, within, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import { render, screen, within, fireEvent, waitFor, cleanup, act } from '@testing-library/react';
 import './wait';
 import { ProposalsScreen } from '../src/proposals/ProposalsScreen';
+import { getLeaveGuard } from '../src/shell/leaveGuard';
 import { fakeProposalApi, openSet, typesProposal, priceProposal, sellProposal } from './proposal-fixtures';
 
 afterEach(cleanup);
@@ -11,6 +12,7 @@ const row = (id: string) => screen.getByTestId(`proposal-${id}`);
 const box = (id: string) => within(row(id)).getByRole('checkbox') as HTMLInputElement;
 const approveBtn = () => screen.getByRole('button', { name: /^Approve \d+ selected$/ }) as HTMLButtonElement;
 const focus = (id: string) => fireEvent.click(within(row(id)).getByTestId('focus-' + id));
+const changeElsewhere = (api: ReturnType<typeof fakeProposalApi>, id: string, after: number) => { const p = api.list.find((x) => x.id === id)!; p.revision = 'other'; p.preview.fields[0]!.after = after; };
 async function ready() { await screen.findByTestId('proposal-P-0001'); }
 
 describe('S-03 Proposals: the list', () => {
@@ -121,7 +123,6 @@ describe('S-03 Proposals: selection and what can be approved', () => {
 });
 
 describe('S-03 Proposals: an approval is for the version on the screen (Codex X-5)', () => {
-  const changeElsewhere = (api: ReturnType<typeof fakeProposalApi>, id: string, after: number) => { const p = api.list.find((x) => x.id === id)!; p.revision = 'other'; p.preview.fields[0]!.after = after; };
   it('a proposal changed in another window is not approved: the new version is shown, unticked, and nothing is applied until the owner ticks it again', async () => {
     const api = show(fakeProposalApi([typesProposal('P-0001', 'Ratio', [15, 30], [10, 20]), priceProposal('P-0002', 'demo_carbine_01', 900, 1150)])); await ready();
     changeElsewhere(api, 'P-0001', 99);
@@ -445,5 +446,96 @@ describe('S-03 Proposals: approve and apply as one batch', () => {
     fireEvent.click(approveBtn()); fireEvent.click(approveBtn());
     await screen.findByTestId('batch-banner');
     expect(api.calls.filter((c) => c.startsWith('apply'))).toHaveLength(1);
+  });
+});
+
+describe('Codex review of 23 Dec 2026: numbers typed but not saved, and proposals that changed', () => {
+  const adv = () => within(screen.getByRole('complementary', { name: 'Advisor' }));
+  const value = (n: string) => (adv().getByLabelText(n) as HTMLInputElement).value;
+  const type = (n: string, v: string) => fireEvent.change(adv().getByLabelText(n), { target: { value: v } });
+  const idle = () => waitFor(() => expect(adv().getByRole('button', { name: 'Save change' }).matches(':disabled')).toBe(false));
+  const reloadStopped = () => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; };
+  const two = () => [typesProposal('P-0001', 'Ratio', [15, 30], [10, 20]), typesProposal('P-0002', 'Big', [100, 200], [50, 100])];
+
+  it('X-2: leaving asks first while a typed number is not saved, ticked or not, and Cancel keeps it', async () => {
+    show(fakeProposalApi(two())); await ready(); focus('P-0001');
+    expect([getLeaveGuard()!.dirty(), reloadStopped()]).toEqual([false, false]);
+    fireEvent.click(box('P-0001')); type('Min', '25');
+    expect([getLeaveGuard()!.dirty(), reloadStopped()]).toEqual([true, true]);
+    act(() => getLeaveGuard()!.ask('#/economy', 'push'));
+    const d = within(screen.getByRole('dialog'));
+    expect(screen.getByRole('dialog').textContent).toContain('You typed numbers for a proposal and did not save them. Leave and lose them? The proposal stays as saved.');
+    fireEvent.click(d.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull(); expect(value('Min')).toBe('25');
+    focus('P-0002'); type('Nominal', '250');
+    act(() => getLeaveGuard()!.ask('#/economy', 'push'));
+    expect(screen.getByRole('dialog').textContent).toContain('You typed numbers for 2 proposals and did not save them.');
+  });
+  it('X-2: a number that is saved, or put back, no longer asks; nor does one of a proposal that was discarded', async () => {
+    show(fakeProposalApi(two())); await ready(); focus('P-0001');
+    type('Min', '25'); type('Min', '20'); expect(getLeaveGuard()!.dirty()).toBe(false);
+    type('Min', '25'); fireEvent.click(adv().getByRole('button', { name: 'Save change' }));
+    await screen.findByText(/You have set your own min, 25/); await idle();
+    expect(getLeaveGuard()!.dirty()).toBe(false);
+    type('Min', '26'); expect(getLeaveGuard()!.dirty()).toBe(true);
+    fireEvent.click(adv().getByRole('button', { name: 'Reject this proposal' }));
+    await waitFor(() => expect(screen.queryByTestId('proposal-P-0001')).toBeNull());
+    await waitFor(() => expect(getLeaveGuard()!.dirty()).toBe(false));
+  });
+  /** Ratio is typed on and left out; approving Big, in the same file, makes it stale, as the service does. */
+  async function madeStale() {
+    const api = fakeProposalApi(two());
+    const apply = api.applyBatch; api.applyBatch = async (ids) => { const r = await apply(ids); for (const p of api.list) if (p.status === 'pending') p.status = 'stale'; return r; };
+    api.createProposal = async (req) => { api.calls.push(`create ${JSON.stringify(req)}`); const p = typesProposal('P-0003', 'Ratio', [15, 30], [12, 24]); api.list.push(p); return structuredClone(p); };
+    show(api); await ready(); focus('P-0001');
+    type('Min', '25'); fireEvent.click(box('P-0001'));
+    fireEvent.click(approveBtn());
+    await screen.findByTestId('batch-banner');
+    await waitFor(() => expect(within(row('P-0001')).getByText('Stale')).toBeTruthy());
+    return api;
+  }
+  it('X-13: a number typed on an unticked proposal is still there when another approval makes it out of date, and goes along with "Make it again"', async () => {
+    const api = await madeStale();
+    expect(screen.getByTestId('typed-not-saved').textContent).toContain('You typed min 25 here and did not save it. It goes along when you press "Make it again"; then press "Save change".');
+    const text = screen.getByRole('complementary', { name: 'Advisor' }).textContent!;
+    expect(text).toContain('It is out of date, so it cannot be edited.'); expect(text).not.toContain('Approved proposals cannot be edited');
+    expect(getLeaveGuard()!.dirty()).toBe(true);
+    fireEvent.click(adv().getByRole('button', { name: 'Make it again' }));
+    await waitFor(() => expect(api.calls).toContain('reject P-0001')); await idle();
+    expect([value('Nominal'), value('Min')]).toEqual(['30', '25']); // on the new proposal; the box he did not touch has its own number
+    expect(row('P-0003').className).toBe('pick'); expect(screen.queryByTestId('proposal-P-0001')).toBeNull();
+    expect(screen.getByTestId('selected-line').textContent).toContain('Ratio (P-0003) has a number you typed but did not save.');
+    expect(approveBtn().matches(':disabled')).toBe(true);
+    fireEvent.click(adv().getByRole('button', { name: 'Save change' }));
+    await waitFor(() => expect(api.calls).toContain('change P-0003 {"min":25}')); await idle();
+    expect(getLeaveGuard()!.dirty()).toBe(false);
+  });
+  it('X-13: "Drop what I typed" forgets it, and a new proposal then starts with its own numbers', async () => {
+    const api = await madeStale();
+    fireEvent.click(adv().getByRole('button', { name: 'Drop what I typed' }));
+    expect(screen.queryByTestId('typed-not-saved')).toBeNull(); expect(getLeaveGuard()!.dirty()).toBe(false);
+    fireEvent.click(adv().getByRole('button', { name: 'Make it again' }));
+    await waitFor(() => expect(api.calls).toContain('reject P-0001')); await idle();
+    expect([value('Nominal'), value('Min')]).toEqual(['30', '24']); expect(getLeaveGuard()!.dirty()).toBe(false);
+  });
+  it('X-13: when it cannot be made again, what was typed stays', async () => {
+    const api = await madeStale(); api.createProposal = async () => { throw new Error('No room on the disk.'); };
+    fireEvent.click(adv().getByRole('button', { name: 'Make it again' }));
+    await screen.findByText(/No room on the disk/);
+    expect(screen.getByTestId('typed-not-saved').textContent).toContain('You typed min 25 here');
+  });
+  it('X-14: a proposal that changed is named below the list, also when a filter hides it, and "Show it" brings it back', async () => {
+    const api = show(fakeProposalApi([typesProposal('P-0001', 'Ratio', [15, 30], [10, 20]), priceProposal('P-0002', 'AKM', 100, 200)])); await ready();
+    fireEvent.click(screen.getByRole('button', { name: /^Pricing/ }));
+    expect(screen.queryByTestId('look-again')).toBeNull();
+    changeElsewhere(api, 'P-0001', 99);
+    fireEvent.click(approveBtn());
+    const note = await screen.findByTestId('look-again');
+    expect(note.textContent).toContain('Ratio (P-0001) changed after you looked, so it is not ticked. Look again, then tick it.');
+    expect(screen.queryByTestId('proposal-P-0001')).toBeNull(); // the filter still hides it
+    fireEvent.click(within(note).getByRole('button', { name: 'Show it' }));
+    expect(row('P-0001').className).toBe('pick'); expect(within(row('P-0001')).getByText('Changed, look again')).toBeTruthy();
+    fireEvent.click(box('P-0001'));
+    expect(screen.queryByTestId('look-again')).toBeNull();
   });
 });

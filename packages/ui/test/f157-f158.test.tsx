@@ -184,12 +184,12 @@ describe('F-157: while a preview loads, no computed min from an older nominal an
     expect(s.minOverLimit).toBe(true); expect(s.valid).toBe(false);
   });
   it('rendered row with a hint and pending together: the message ends "being worked out", not "or use the computed min"', () => {
-    render(<table><tbody><ItemRow r={r} e={both} proposals={undefined} back={false} canRelease onRelease={() => {}} onUnrelease={() => {}} locked={false} onNominal={() => {}} onMin={() => {}} onUseComputed={() => {}} onFocus={() => {}} /></tbody></table>);
+    render(<table><tbody><ItemRow r={r} e={both} proposals={undefined} back={undefined} canRelease onRelease={() => {}} onUnrelease={() => {}} locked={false} onNominal={() => {}} onMin={() => {}} onUseComputed={() => {}} onFocus={() => {}} /></tbody></table>);
     expect(screen.getByText(PENDING)).toBeTruthy();
     expect(screen.queryByText(/or use the computed min/)).toBeNull();
   });
   it('rendered row with a hint and not pending keeps the computed ending', () => {
-    render(<table><tbody><ItemRow r={r} e={{ ...both, pending: false }} proposals={undefined} back={false} canRelease onRelease={() => {}} onUnrelease={() => {}} locked={false} onNominal={() => {}} onMin={() => {}} onUseComputed={() => {}} onFocus={() => {}} /></tbody></table>);
+    render(<table><tbody><ItemRow r={r} e={{ ...both, pending: false }} proposals={undefined} back={undefined} canRelease onRelease={() => {}} onUnrelease={() => {}} locked={false} onNominal={() => {}} onMin={() => {}} onUseComputed={() => {}} onFocus={() => {}} /></tbody></table>);
     expect(screen.getByText(`${OVER} Type a min from 0 to 999, or use the computed min.`)).toBeTruthy();
   });
   it('screen (the 7e review sequence): nominal 40 gives 30, min typed back to 1500, nominal 50 held: "being worked out", no "Computed min 30" line', async () => {
