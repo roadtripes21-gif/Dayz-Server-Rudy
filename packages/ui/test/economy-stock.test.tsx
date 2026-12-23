@@ -197,9 +197,21 @@ describe('review of 23 Dec 2026', () => {
     fireEvent.click(row('Demo_Pistol').getByRole('button', { name: 'Undo' })); await settle();
     expect([both('Demo_Rifle'), both('Demo_Rare')]).toEqual([['10', '5'], ['20', '10']]);
     expect(row('Demo_Rifle').queryByText('Kept as it is')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^Advanced/ }));
+    expect(within(await screen.findByTestId('item-Demo_Rifle')).queryByText('Kept as it is')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^Simple/ })); await screen.findByTestId('simple-Demo_Pistol');
     expect(unsent()).toBe(false); expect(line('weapons')).toContain('2 items are not at this percentage yet');
     type(box('Demo_Rare', 'New nominal'), '21'); type(box('Demo_Rare', 'New nominal'), '20'); await settle();
     expect(both('Demo_Rare')).toEqual(['20', '10']); expect(unsent()).toBe(false);
+  });
+  it('C-2: "Kept as it is" can be undone in Advanced', async () => {
+    const d = data(); d.entries[0]!.nominal = 10; d.entries[0]!.min = 5;
+    await show(d); await settle();
+    fireEvent.click(cat('weapons').getByRole('button', { name: 'Bring along' })); type(box('Demo_Rifle', 'New nominal'), '10'); await settle();
+    fireEvent.click(screen.getByRole('button', { name: /^Advanced/ }));
+    fireEvent.click(within(await screen.findByTestId('item-Demo_Rifle')).getByRole('button', { name: 'Undo' })); await settle();
+    fireEvent.click(screen.getByRole('button', { name: /^Simple/ })); await screen.findByTestId('simple-Demo_Rifle');
+    expect(both('Demo_Rifle')).toEqual(['12', '6']);
   });
   it('B-3: an item above 999 with a number typed for it says only that', async () => {
     const d = data([{ category: 'weapons', percent: 300 }]); d.entries = [{ ...d.entries[0]!, nominal: 800, min: 400, stock: s(400, 200) }];

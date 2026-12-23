@@ -13,7 +13,7 @@ Step E2 (plan), 23 Dec 2026. Branch `claude/project-thread-mq0af0`, from main 4b
 
 ## Tests
 - `npx tsc --noEmit -p .`: clean.
-- New: `stock-percent.test.ts` (28), `stock-percent-reads.test.ts` (2), `economy-stock.test.tsx` (28) and `stock-percent.browser.test.ts` (4, on a copy of the real types file, with a real restart half way).
+- New: `stock-percent.test.ts` (28), `stock-percent-reads.test.ts` (2), `economy-stock.test.tsx` (29) and `stock-percent.browser.test.ts` (4, on a copy of the real types file, with a real restart half way).
 - Last runs here: 963 screen, saving, export, restore and speed tests in one run, of which 3 failed. Two were test expectations that lacked a new field. The third showed a note was written more often than needed, and that was fixed. The three files then passed (46 of 46).
 - After the second review's fixes: 1,027 of 1,027 screen, saving and restore tests passed.
 - Browser: 36 of 36 on six files after the first fixes. After the second ones, `stock-percent`, `typing-speed`, `history` and `economy` were run again and passed.
@@ -25,7 +25,8 @@ Step E2 (plan), 23 Dec 2026. Branch `claude/project-thread-mq0af0`, from main 4b
 ## Commits
 - 33c5999 the step
 - 8c5dc76 the fixes from the first review, and this report
-- The commit after it: the fixes from the second review
+- 21348fd the fixes from the second review
+- The commit after it: two test additions and this report
 
 ## Deviations from the plan
 None in scope. No approved picture existed for the changed screen, so DV-096 to DV-102 are all PROPOSED.
@@ -36,6 +37,7 @@ My reading of "back to stock": the item gets its category's percentage of its st
 - Not in this step, as agreed: stock amounts from the engine, the choice when a types file is loaded, and the Intermediate view.
 - A types file that is renamed or moved counts as new: its amounts at that moment become its stock, and its percentage starts at 100% (review A-7). The same holds on Windows when only the capitals change. It is rare. The numbers are shown before anything is approved.
 - Nothing was tried on Ed's PC. Speed there is not measured. Here, with 2,500 items, ten categories took about 3 seconds to send and 6 to approve.
+- Restore can still say "Already at this point" when only a "Set by you" mark differs (review C-1). It takes an edit and its exact opposite, then two restores. No number is wrong, and setting the item again puts the mark back.
 - Merged Git histories were not tested. Studio never makes one.
 - R-018 in the requirements register is also being changed in PR 12, so its status column is set after that is merged.
 
@@ -96,3 +98,5 @@ A second fresh reviewer checked the fixes: PASS, no blocker. Two random model te
 | B-3 | Three wordings on the Economy screen | Fixed, tests "B-3" |
 | B-4 | Three fixed lines had no test | Tests "B-4" and "a short Git failure" |
 | B-5 | Speed with two large files | In line with the first measurement |
+
+A third fresh reviewer looked only at those last fixes: PASS. It drove the real screen through 140 random runs, and what was sent always equalled what was shown. C-1 is left (see "Not done"). C-2, two missing test checks, is added.
