@@ -1,4 +1,4 @@
-# Owner decisions of 22 and 23 December 2026: stock amounts and percentages
+# Owner decisions of 22 and 23 December 2026: stock amounts and percentages, and five answers
 
 Written by Claude from the owner's own words in the project chat. If the owner meant something different, this record is wrong and must be corrected. The decision is D-040 in `docs/charter.md`; the requirement is R-018.
 
@@ -18,6 +18,19 @@ Written by Claude from the owner's own words in the project chat. If the owner m
 | The percentage step | An item set by hand keeps its number, is marked "set by you", and has a button to put it back to stock. After that the category's percentage controls it again. |
 | Milestone 2, the engine | It suggests a stock amount for each item. On the owner's approval that becomes stock; the percentage already set stays and works from the new number. |
 | Milestone 2, the engine | When types files are loaded, the owner chooses: use the current values, or put them through the engine. |
+
+## Five answers, 23 Dec 2026, 19:00 UTC
+Asked in the project chat on 23 Dec, 18:18 UTC, each with a recommended yes, and explained again at 18:52 UTC ("If you're happy with my recommendations, reply 'yes to all five'"). The owner's answer to that message: "Yes happy with everything"
+
+| # | The question, as he was asked it | Recorded as |
+|---|---|---|
+| 1 | "should 'List everything since the start' also show unchanged files from earlier export folders?" | DV-092 approved |
+| 2 | "should Export tell you when a changed file has a fault, or is a type Studio doesn't check, without stopping?" | DV-095 approved |
+| 3 | "if a changed XML file is valid but in a form Studio can't edit, should that be a warning instead of stopping the whole export?" | O-021 and D-039: agreed for a later step, not started |
+| 4 | "if an item's stock minimum is higher than its nominal, should Studio lower the minimum to match? Going back to 100% would then not restore that item's original minimum." | D-040, point 5; R-035 |
+| 5 | "are you happy with the pictures I sent this morning, including their small differences from the agreed design?" | DV-096 to DV-102, which are in pull request 13 |
+
+This is not a yes to merging pull request 12 or 13. He was told so in the same message: "Merging is never automatic."
 
 ## Not settled here
 - Which items the engine values on the owner's own server: all of them, or only mod items and the ones he picks. His answer 2 asks for a choice when files are loaded; the details are for the engine's own design step.

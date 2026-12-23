@@ -31,7 +31,6 @@
 - **The working copy** now lives in Studio's own data folder, by default `D:\DayZ-Studio-Data` (D-038).
 - **100% in Economy is still today's saved amount on main**, so percentages build on each other: 10 at 120% is 12, and then 110% gives 14, not 11. The owner chose the stock amount instead, with each percentage remembered (D-040, `docs/records/decisions-2026-12-23.md`). That step, E2 in `plan.md`, is in pull request 13 and not merged.
 - **Codex, 23 Dec: main is NOT READY.** Export can call files identical when they are not (F-263), and unsent work can be lost in two ways (F-264, F-265). They are being fixed on pull request 13. **Do not use Export for the real server** until a later review shows F-263 fixed.
-- **Waiting for the owner's explicit yes:** DV-092 and DV-095 (both built and on main) and the later step O-021. They were wrongly recorded as answered on 22 Dec (GR-003).
 - **Still open for the owner:** the Windows checks in section 6 of the compliance register, first of all approving a Traders change (F-163), and the other lines in `docs/records/owner-actions.md`.
 
 ## Not authorised
@@ -41,7 +40,7 @@ Everything in `docs/records/plan.md` after E2: the small later steps, and milest
 Full list: `docs/records/findings-log.md` (closed ones: `docs/records/findings-archive.md`); blocks 1 to 6 and the Codex review of 23 Dec are in its last two sections. Worth knowing:
 - **F-263 to F-265** (blockers, 23 Dec), see above.
 - **F-163** (must fix): approving a Traders change failed on the owner's PC on 14 Dec. Rebuilt since; there is no record of it being repeated there.
-- F-257 (Git's own text when a save fails early), F-254 and F-255 (two small gaps on Proposals), F-259 (UTF-16 file stops an export; making it a note waits for the owner, O-021).
+- F-257 (Git's own text when a save fails early), F-254 and F-255 (two small gaps on Proposals), F-259 (UTF-16 file stops an export; making it a note is agreed for a later step, O-021).
 - F-026 and F-031 matter for classification: patched classes are separate rows (rule A), and CfgVehicles holds things that are not items.
 - F-066, F-139, F-261: browser tests that depend on timing.
 Review misses: `docs/records/review-misses.md` (M-44 to M-56 are from 20 to 23 Dec). Accepted risk A-01: `docs/records/parked-items.md`.

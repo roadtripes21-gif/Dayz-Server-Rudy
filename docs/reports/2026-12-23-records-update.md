@@ -14,12 +14,12 @@ Branch `claude/project-thread-ywn820`, from main 4b7422d. Records only: no app c
 - **Ed's words** on stock and percentages: `docs/records/decisions-2026-12-23.md`.
 - **`CLAUDE.md`:** three lines. The register range; the working copy is in Studio's data folder; a block merges after its Claude review and on Ed's typed yes (it still named the old Codex rule).
 - **Requirements register:** every "Not started" row now has its real status. R-006 and R-018 follow D-038 and D-040. New rows O-019 to O-021 for what is agreed but not built.
-- **Design register:** DV-075 to DV-091, DV-093 and DV-094 marked approved, with Ed's words and dates. DV-092 and DV-095 wait for his yes. Eleven differences of blocks 2 to 4 that were only in reports are now listed (B2-1 to B4-5).
+- **Design register:** DV-075 to DV-091, DV-093 and DV-094 marked approved, with Ed's words and dates. DV-092 and DV-095 followed on 23 Dec 2026, 19:00 UTC, after he was asked again. Eleven differences of blocks 2 to 4 that were only in reports are now listed (B2-1 to B4-5).
 - **Plan and current state** describe main 4b7422d. Milestone 1 stays not accepted.
 - **Findings log:** what blocks 1 to 6 fixed, by block, and 23 open points with their own numbers (F-240 to F-262). Seven older findings closed: F-110, F-127, F-134, F-142, F-143, F-164, F-165. F-163 (approving a Traders change on Ed's PC) stays open.
 - **Review misses:** M-44 to M-54.
 - **Test floor** raised from 3,050 tests in 106 files to 3,795 in 146.
-- **Compliance register:** GR-019, 022, 051, 060 and 094 are now compliant. After the Codex review: 69 compliant, 4 non-compliant (GR-027, 040, 095, 099), 19 part checked, 11 not applicable, 1 exception. The advice is still not to accept milestone 1 yet.
+- **Compliance register:** GR-019, 022, 051, 060 and 094 are now compliant. After the Codex review: 71 compliant, 4 non-compliant (GR-027, 040, 095, 099), 17 part checked, 11 not applicable, 1 exception. The advice is still not to accept milestone 1 yet.
 
 ## Tests (command, passed/failed counts)
 - `npx tsc --noEmit -p .`: clean.
@@ -41,15 +41,14 @@ Branch `claude/project-thread-ywn820`, from main 4b7422d. Records only: no app c
 
 ## Decisions needed from the owner
 1. Check the wording of D-036 to D-040 and D-009, then a typed yes to merge this pull request.
-2. DV-092, DV-095 and the later step O-021: yes or no to each (the question is in the project chat).
 
 ## Next step (not started until authorised)
 Pull request 13 is fixed, reviewed and merged first, on Ed's yes. Then this branch takes in main, keeps both sets of added lines, and checks R-018, GR-040 and GR-097 against the merged code.
 
 ## Codex review round (23 Dec 2026)
-- **X-7 (blocker): right.** DV-092, DV-095 and the UTF-16 step were marked approved because Ed's answer left them out. All three are open again in the design register, `owner-actions.md`, D-039 (the later step is taken out of the decision), O-021 and the plan. The other approvals in these records were checked for the owner's own words; no other relies on an answer that leaves the item out.
+- **X-7 (blocker): right.** DV-092, DV-095 and the UTF-16 step were marked approved because Ed's answer left them out. All three were opened again (the row O-021 itself was missed in 55bf018). Ed was then asked about each and answered "Yes happy with everything" (23 Dec 2026, 19:00 UTC), so they are now recorded with those words. The same answer covers a stock min above its nominal (D-040, point 5) and the percentage screens (DV-096 to DV-102, in pull request 13). The other approvals in these records were checked for the owner's own words; no other relies on an answer that leaves the item out.
 - **X-8 (blocker): right.** GR-040 rested on Ed's older answer. Main builds percentages on each other: 10 at 120% is 12, then 110% gives 14, not 11. The rule is now "not met", and `current-state.md` says so.
-- **X-15: right.** GR-003 and GR-010 are now part checked, and the gate GR-095 is not met. Because Codex's X-1 is on main, GR-027 and GR-099 are not met either.
+- **X-15: right.** GR-003 and GR-010 were set to part checked until Ed answered, and the gate GR-095 is not met. Because Codex's X-1 is on main, GR-027 and GR-099 are not met either.
 - **X-16: right.** The heading of the requirements register now separates the approval of 8 Dec from every later change.
 - **X-17: open.** It waits for pull request 13.
 - Every finding of the review is in the findings log (F-263 to F-278, or the older number it repeats). Two new review misses: M-55 and M-56.

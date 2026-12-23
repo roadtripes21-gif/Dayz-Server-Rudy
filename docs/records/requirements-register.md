@@ -9,7 +9,8 @@
 - **R-018** changed: 100% is the stock amount, remembered, 0 to 300%, and items set by hand are left alone (D-009 as amended by D-040; owner, 22 and 23 Dec 2026). The wording is Claude's and waits for the same yes.
 - **V-003** was added on 9 Dec 2026 (step 6b review), so it was not part of the approval. **V-004** was renumbered from a second V-003 (16 Dec 2026); its text did not change.
 - **O-007 to O-020** were added or changed after 8 Dec; each row names its authority and says what is approved.
-- **O-021** was added on 23 Dec 2026 and is not approved: it waits for the owner.
+- **O-021** was added on 23 Dec 2026; the owner agreed it for a later step the same day.
+- **R-035** gained one sentence, on an item that came in with its min above its nominal (D-040, point 5; owner, 23 Dec 2026).
 
 The last column of section A is a record of what is built. It is not an approval of anything.
 
@@ -53,7 +54,7 @@ The last column of section A is a record of what is built. It is not an approval
 | R-032 | Remote deployment (SFTP/FTPS) is a possible later feature only, behind the same interface, and only if separately authorised | D-003, GR-103 | - | Not started; not authorised |
 | R-033 | Price reading, clarifying "Expansion zone > trader > stock model" (owner-confirmed 8 Dec 2026). Sell percentage: the item's own `SellPricePercent` if not -1, then the zone's if not -1, then the global `SellPricePercent` in `MarketSettings.json`. Buy percentage: zone `BuyPricePercent` only. The trader controls only which items are offered. Stock model: Min and Max price and stock thresholds | D-011, D-023, CLAUDE.md, owner clarification 8 Dec 2026 | S-05 | Built. Unverified: whether sell is taken before or after `BuyPricePercent` (no difference at 100) |
 | R-034 | Fixed prices: a price change sets `MinPriceThreshold` and `MaxPriceThreshold` to the same number. The global `SellPricePercent` is the only sell percentage Studio sets by default; zone and item `SellPricePercent` stay -1.0 and zone `BuyPricePercent` stays 100 unless the owner asks. Example: 20000 with global sell 65 sells back at 13000 | Owner, 8 Dec 2026 | S-05 | Built |
-| R-035 | M1 writes only `nominal` and `min` in types files. Raising nominal from 0: propose `min` = 60% of the new nominal, rounded up to a whole number. Any other nominal change keeps the item's existing min-to-nominal ratio, rounded up and never above nominal. The result is shown in the before-and-after so the owner can change it before approving | Owner, 8 Dec 2026, R-020 | S-03, S-04 | Built |
+| R-035 | M1 writes only `nominal` and `min` in types files. Raising nominal from 0: propose `min` = 60% of the new nominal, rounded up to a whole number. Any other nominal change keeps the item's existing min-to-nominal ratio, rounded up and never above nominal. When a percentage works from a stock min that is above its nominal, the min is lowered to match (D-040, point 5). The result is shown in the before-and-after so the owner can change it before approving | Owner, 8 Dec 2026, R-020; D-040 | S-03, S-04 | Built on main, except the sentence on stock min, which is in pull request 13 |
 | R-036 | Variants without their own market entry follow the base item's price. The before-and-after states how many variants follow | Owner, 8 Dec 2026, Expansion docs | S-03, S-05 | Built |
 | R-037 | Validation rule: an item's own `SellPricePercent` has limited precision (bfloat16 per the Expansion docs). A proposed item-level value that cannot be represented exactly shows the value the game will actually use and needs the owner's confirmation | Owner, 8 Dec 2026, Expansion docs | S-03, S-05 | Built |
 | R-038 | Line-ending protection: `.gitattributes` marks `server-copy/**` and `reference/**` as `-text`, and Studio runs Git with `core.autocrlf=false`, so server files are never converted (GR-099). Studio refuses to write if a managed file differs from its commit (for example a repo converted by `autocrlf=true` without `.gitattributes`) | Owner, 8 Dec 2026; GR-099 | Service batch layer (M1 step 3), all write paths | Built. In Studio's data folder the rule is `* -text` for every file (D-038) |
@@ -85,7 +86,7 @@ These remain outstanding (GR-022). The design register states they are out of sc
 | O-018 | The 5 Expansion entries that carry Tier13 only (cannot spawn naturally): give them real tiers or leave as non-loot | Research, 9 Dec 2026 | Deferred by the owner, 10 Dec 2026: decide at server setup if and when they come up. Not a build or test blocker |
 | O-019 | The engine suggests a stock amount for each item, which becomes stock on the owner's approval; percentages already set stay | D-040, owner 23 Dec 2026 | Approved, milestone 2. Not designed or built |
 | O-020 | When types files are loaded, a choice: use the current values, or put them through the engine | D-040, owner 23 Dec 2026 | Approved, milestone 2. Not designed or built |
-| O-021 | A changed XML file in a valid form Studio cannot edit (for example UTF-16) is a note on Export, not a stop | D-039, owner 22 Dec 2026 | Approved as a later step. Not started; no real file is like that today |
+| O-021 | A changed XML file in a valid form Studio cannot edit (for example UTF-16) is a note on Export, not a stop | D-039; owner, 23 Dec 2026 ("Yes happy with everything") | Approved for a later step. Not started; no real file is like that today. Today it stops the export |
 
 ## C. Deferred verification (GR-052)
 
