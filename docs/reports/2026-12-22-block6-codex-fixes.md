@@ -56,7 +56,7 @@ None in scope. DV-091 to DV-094 come from block 5's fixes. DV-095 is new here: E
 2. How the stock amount and the remembered percentage should work (a separate step; the questions are in the project chat).
 3. The Windows click-through in section 6 of the register, before milestone 1 is accepted.
 
-Already answered by the owner on 22 Dec: DV-091, DV-093 and DV-094 (14:54 UTC); DV-092, DV-095 and the later step for valid XML that Studio cannot edit (21:40 UTC, no objection).
+Already answered by the owner on 22 Dec: DV-091, DV-093 and DV-094 (14:54 UTC); DV-092, DV-095 and the later step for valid XML that Studio cannot edit (21:40 UTC, no objection). **Correction, 23 Dec 2026:** the last three were not answered. The owner's message did not mention them, and no objection is not a yes (GR-003). He was asked again and said yes to each on 23 Dec 2026, 19:00 UTC.
 
 ## Next step (not started until authorised)
 
