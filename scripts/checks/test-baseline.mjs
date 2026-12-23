@@ -8,7 +8,7 @@
 //   stopped registering its tests); a test that is skipped, todo, or left out by .only and is not on the allowlist; `.only(` left in a test file; a failed test.
 // WHAT IT DOES NOT CATCH: a test whose assertions were weakened or removed (the test still passes); a test replaced by a different one (the count is the same);
 //   a baseline that was lowered on purpose in the same commit (that shows in the diff, it is the reviewer's check); a filtered run (`vitest run <file>`), which is not
-//   judged because only a full run can be compared; the browser suite (its own config, run by hand); the count can rise without the baseline being raised (a notice is printed).
+//   judged because only a full run can be compared; the browser suite (its own config and its own CI job); the count can rise without the baseline being raised (a notice is printed).
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';

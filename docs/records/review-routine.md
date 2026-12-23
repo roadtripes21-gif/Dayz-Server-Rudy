@@ -12,7 +12,7 @@
 | Full test run (`tsc`, `vitest`, browser suite) | **Once at the end of the build**; the report reuses that run (`/checkpoint-report` does not run it again) | Builder | The report; the reviewer when CI is green on the head commit |
 | Clean-machine run on Ubuntu and Windows, secret scan | CI on the head commit | CI | Claude (reads the result); Codex checklist only confirms "CI Windows green" |
 | Independent test run in a clean container, with counts | Codex's own container | Codex | Claude (unless a spot-check fails) |
-| Browser suite | CI on every pull request, as information only until the owner makes it a required check (D-041 pull request, 23 Dec 2026); a red run is always looked into | CI | Claude, when it is green on the head commit |
+| Browser suite | CI on every pull request, as information only until the owner makes it a required check (`decisions-2026-12-23.md`, change 9); a red run is always looked into | CI | Claude, when it is green on the head commit, except to make the pictures (next row) |
 | Screenshots looked at and compared (deep steps) | Claude's own cloud, with the same-environment baseline comparison | Claude | Codex (cannot run them) |
 | Windows risks, read from the code | The `windows-premortem` agent on `origin/main...HEAD` (step 13 is then not repeated) | Builder side agent | Step 13 pre-mortem; the Codex checklist |
 | Windows, run | CI Windows job | CI | |
@@ -126,7 +126,7 @@ The charter rules and decisions to check the diff against are the Non-negotiable
 
 **7. Output.** Your FINAL MESSAGE is the whole review. Put the ENTIRE final message inside ONE fenced code block that starts with a line of four backticks and ends with a line of four backticks, with nothing before or after it, so the owner can use the copy button; plain text and short lists inside, no triple-backtick fences inside. Inside the block: the tier applied and why; the acceptance checklist with each line marked met, not met or not checked; findings numbered X-1, X-2 and so on (X for external review, never clashing with the F-numbers in `findings-log.md`, which you never edit), most serious first, each with a severity (blocker, should fix, note), one plain sentence, and exact steps to reproduce (or "read only"); the claims table; the commands you ran with results; the mutation table (DEEP); and two lists at the end: what you checked (with the commands and what happened) and what you could not check and why. If you find nothing, say what you tried. Say roughly how long the task took and what in the environment got in the way. Do not post to GitHub, approve, request changes, resolve threads, push or merge. Then stop.
 
-## Governing principle (owner, 11 Dec 2026; amended by D-041, 23 Dec 2026): match the effort to the risk
+## Governing principle (owner, 11 Dec 2026; amended by him 23 Dec 2026, `decisions-2026-12-23.md`, change 7): match the effort to the risk
 
 Match the effort to the risk. For anything that writes, restores or exports server files, or tells the owner something is saved or verified, keep looking until new checks stop finding anything. For everything else, do the full list for its tier once.
 

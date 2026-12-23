@@ -68,6 +68,6 @@ On 23 Dec the owner asked for a review of two Anthropic articles ("Rethinking Cl
 | 11 | Turn Superpowers off for his whole Claude account | No: he uses it elsewhere. Instead, a line in the project instructions tells Claude not to use its skills in this project (owner, 23 Dec 2026, 23:05 UTC: "Yes add the line") |
 | 12 to 18 | Less paperwork, bigger goals in smaller pull requests, ordinary merges without a yes, a shorter review guide, small screen details, Windows checks, read-only helpers | Approved in principle. He was told: "I'd write the exact wording for you to approve before anything changes." **Nothing of 12 to 18 is in force until he approves that wording** |
 
-He was also told that changes 5 to 10 go into one pull request and "I'd ask you again before merging them". This approval is therefore not a yes to merging it.
+He was also told, of changes 4 to 10: "I'd make these changes, and ask you again before merging them." Changes 5 to 10 go into one pull request. This approval is therefore not a yes to merging it.
 
 Change 7 softens his instruction of 11 Dec 2026 to keep looking until nothing more is found. It still applies in full to anything that writes, restores or exports server files, or tells him something is saved or verified.
