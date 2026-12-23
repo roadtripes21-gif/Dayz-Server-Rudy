@@ -1,6 +1,18 @@
 # DayZ Server Studio - Requirements register (charter section N, record 2)
 
-**Status:** APPROVED by the owner, 8 Dec 2026 (sections A and C as written, plus R-033 to R-038 added 8 Dec 2026 from the owner's clarifications; section B items are out of scope for milestone 1, whether they enter a later milestone is still pending). Prepared by Claude. Prepared 2026-12-08 from the charter v1.1 (with D-001 to D-026 and the D-026 clarification), CLAUDE.md, docs/brief.md and docs/design/design-register.md only.
+**Original approval:** the owner approved this register on 8 Dec 2026: sections A and C as they were written that day, and R-033 to R-038, added the same day from his clarifications. Section B was out of scope for milestone 1; whether its items enter a later milestone is still pending. It was prepared by Claude on 2026-12-08 from the charter v1.1 (with D-001 to D-026 and the D-026 clarification), CLAUDE.md, docs/brief.md and docs/design/design-register.md only.
+
+**Changes since then.** The approval of 8 Dec does not cover these; each has its own authority:
+
+- **R-039** was added: the 0 to 999 limit (owner, 10 Dec 2026).
+- **R-005 and R-006** changed: the working copy is in Studio's own data folder (D-038; owner, 21 Dec 2026). The wording is Claude's and waits for the owner's yes on pull request 12.
+- **R-018** changed: 100% is the stock amount, remembered, 0 to 300%, and items set by hand are left alone (D-009 as amended by D-040; owner, 22 and 23 Dec 2026). The wording is Claude's and waits for the same yes.
+- **V-003** was added on 9 Dec 2026 (step 6b review), so it was not part of the approval. **V-004** was renumbered from a second V-003 (16 Dec 2026); its text did not change.
+- **O-007 to O-020** were added or changed after 8 Dec; each row names its authority and says what is approved.
+- **O-021** was added on 23 Dec 2026 and is not approved: it waits for the owner.
+
+The last column of section A is a record of what is built. It is not an approval of anything.
+
 **Rule:** unimplemented approvals stay listed here until implemented (GR-021, GR-022). "Implemented / verified" was brought up to date on 23 Dec 2026 from section 4 of `docs/records/compliance-register-m1.md` (main 4b7422d). "Built" means built and tested on Linux and in Windows CI; nothing has been tried in the game, and the owner's own Windows check of blocks 1 to 6 is still open. Milestone 1 is not accepted.
 
 ## A. Approved requirements
@@ -55,7 +67,7 @@ These remain outstanding (GR-022). The design register states they are out of sc
 |---|---|---|---|
 | O-001 | Category screen | brief, design register | Not designed. PENDING OWNER APPROVAL |
 | O-002 | Blocking-checks screen | brief, design register | Part met: Export and Validate shows the checks and says what stops an export (block 5). A screen of its own is not designed. PENDING OWNER APPROVAL |
-| O-003 | Mod health view: broken files, mods with no files, known 1.30 issues; Workshop update dates only if easy | D-025 | BUILT in block 6 (22 Dec 2026, DV-085 to DV-090 approved). Workshop dates left out: it did not prove easy |
+| O-003 | Mod health view: broken files, mods with no files, known 1.30 issues; Workshop update dates only if easy | D-025 | BUILT in block 6 (22 Dec 2026; DV-085 to DV-090 approved). Workshop dates left out: it did not prove easy |
 | O-004 | "Where can this item be traded" view | brief, design register | Not designed. PENDING OWNER APPROVAL |
 | O-005 | Expected category-count preview | D-022 | Decision approved, screen not designed. PENDING OWNER APPROVAL (scope) |
 | O-006 | Grouped bulk review on Proposals | brief, design register | Part met: several proposals can be ticked and approved together, and a percentage is one proposal per category (block 5). A separate grouped screen is not designed. PENDING OWNER APPROVAL |
