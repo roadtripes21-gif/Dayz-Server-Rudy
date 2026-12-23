@@ -113,7 +113,7 @@ describe('Economy Simple: items set by hand', () => {
     expect(min('Demo_Rifle').value).toBe('12');
     expect(row('Demo_Rifle').getByText('Kept as it is')).toBeTruthy();
     fireEvent.click(sendBtn());
-    await waitFor(() => expect(api.made).toEqual([{ kind: 'types-percent', file: FILE, category: 'weapons', percent: 125, except: ['Demo_Rifle'] }]));
+    await waitFor(() => expect(api.made).toEqual([{ kind: 'types-percent', file: FILE, category: 'weapons', percent: 125, except: [], keep: ['Demo_Rifle'] }]));
   });
   it('typing only a new min on an item the percentage changes keeps the new nominal it showed', async () => {
     const api = await show();
@@ -193,7 +193,7 @@ describe('Economy: Simple and Advanced share the changes', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Advanced/ }));
     const adv = within(await screen.findByTestId('item-Demo_Rifle'));
     expect((adv.getByLabelText('Nominal for Demo_Rifle') as HTMLInputElement).value).toBe('25');
-    expect(adv.getByText('weapons at 125%: nominal 20 → 25, min 12 → 15')).toBeTruthy();
+    expect(adv.getByText('weapons at 125% of stock 20: nominal 20 → 25, min 12 → 15')).toBeTruthy();
     fireEvent.change(adv.getByLabelText('Nominal for Demo_Rifle'), { target: { value: '30' } });
     await settle();
     expect(adv.queryByText(/weapons at 125%/)).toBeNull();

@@ -1,9 +1,10 @@
 // Builds proposals from requests using the core planners. Nothing here writes to the working copy.
 import {
   proposeNominal, planTypesChanges, planCategoryPercent, planFixedPrice, planItemSellPercent, planGlobalSellPercent,
-  planZoneEdits, planTraderPosition, isExchangeCategory, sha256Hex, planTraderOffers, offerLine, MODE_WORDS, type TraderChange, type OfferPlan, type MarketIndex, type ByteEdit, type TypesEntry, type TypesChange, type FixedPricePlan,
+  PERCENT_MAX, planZoneEdits, planTraderPosition, isExchangeCategory, sha256Hex, planTraderOffers, offerLine, MODE_WORDS, type TraderChange, type OfferPlan, type MarketIndex, type ByteEdit, type TypesDoc, type TypesEntry, type TypesChange, type FixedPricePlan,
 } from '@studio/core';
-import type { ProposedEntry } from '../batch/ledger';
+import type { EconomyNote, ProposedEntry } from '../batch/ledger';
+import { economyHistory, remembered, type Remembered } from '../batch/economy';
 import { bad, notFound, unprocessable } from './errors';
 import type { Workspace } from './workspace';
 import { buildZoneNew, buildTraderPlace, buildZoneDelete, buildTraderRemove } from './places';
@@ -13,7 +14,7 @@ export interface StoredEdit { start: number; end: number; text: string }
  * `create` (T5): the file does not exist yet and the change makes it (its base is the empty file). `remove` (T6): the change deletes the file (no edits).
  * `removesLines` (T6): the traders.map lines (0-based) the change takes out, so that two proposals taking out lines of one traders.map can be applied together.
  */
-export interface FileChangeData { path: string; baseSha256: string; edits: StoredEdit[]; entries: ProposedEntry[]; create?: true; remove?: true; removesLines?: number[] }
+export interface FileChangeData { path: string; baseSha256: string; edits: StoredEdit[]; entries: ProposedEntry[]; create?: true; remove?: true; removesLines?: number[]; economy?: EconomyNote[] }
 export interface PreviewField { path: string; item: string; field: string; before: number | string | null; after: number | string; overridden?: boolean }
 export interface Preview {
   fields: PreviewField[];
@@ -22,7 +23,16 @@ export interface Preview {
   /** Types proposals only: the min that goes with the nominal, always shown so the owner can change it (owner rules, 8 Dec 2026). */
   minInfo?: { nominalBefore: number; nominalAfter: number; minBefore: number; minComputed: number | null; minProposed: number; rule: string | null; overridden: boolean };
   /** E1, types-percent proposals only: the whole category at a glance. `before` and `after` are the nominal totals of its editable items, without the ones left out. */
-  group?: { category: string | null; percent: number; items: number; before: number; after: number; zeros: number; unchanged: number; locked: string[]; excepted: string[]; overLimit: { name: string; wouldBe: number }[] };
+  group?: { category: string | null; percent: number; items: number; before: number; after: number; zeros: number; unchanged: number; locked: string[]; excepted: string[]; overLimit: { name: string; wouldBe: number }[];
+    /** The percentage remembered until now. */
+    was: number;
+    /** Left alone because the owner set them himself; because their number was changed outside Studio; put back to stock with this proposal; kept at their number with it; stock amounts typed with it. */
+    own: string[]; outside: string[]; follow: string[]; keep: string[]; stock: { name: string; from: number; to: number }[] };
+}
+/** Writes the proposal's id with everything it will record: each changed field, and what is remembered for Economy (GR-097). */
+export function named(b: Built, id: string): Built {
+  for (const f of b.files) { for (const e of f.entries) e.proposal = id; for (const n of f.economy ?? []) n.proposal = id; }
+  return b;
 }
 export interface Built { files: FileChangeData[]; preview: Preview; requiresConfirmation: boolean; summary: string }
 
@@ -95,10 +105,12 @@ function previewBytes(path: string, buf: Uint8Array, edits: ByteEdit[]): Preview
 
 type Req = Record<string, unknown>;
 
-export async function build(ws: Workspace, req: Req): Promise<Built> {
+/** What a percentage is worked out from. One request reads it once for all its proposals. */
+export interface TypesReads { types(path: string): Promise<{ buf: Uint8Array; doc: TypesDoc }>; remembered(path: string, doc: TypesDoc): Promise<Remembered> }
+export async function build(ws: Workspace, req: Req, from: TypesReads = { types: (p) => ws.types(p), remembered: async (p, doc) => remembered(ws.repoRoot, await economyHistory(ws.repoRoot), p, doc) }): Promise<Built> {
   switch (req.kind) {
     case 'types': return buildTypes(ws, req);
-    case 'types-percent': return buildTypesPercent(ws, req);
+    case 'types-percent': return buildTypesPercent(ws, req, from);
     case 'market-price': return buildPrice(ws, req);
     case 'market-item-sell': return buildItemSell(ws, req);
     case 'market-global-sell': return buildGlobalSell(ws, req);
@@ -152,7 +164,9 @@ async function buildTypes(ws: Workspace, req: Req): Promise<Built> {
   if (rule) notes.push(`Min rule: ${rule.rule} (computed min ${rule.newMin}${overridden ? `, you set ${min}` : ''}).`);
   return {
     files: [{ path, baseSha256: sha256Hex(buf), edits: toStored(plan.edits),
-      entries: planned.map((i) => ({ item: i.name, field: i.field, oldValue: String(i.before), newValue: String(i.after), proposal: '', source: sourceOf(i.field) })) }],
+      entries: planned.map((i) => ({ item: i.name, field: i.field, oldValue: String(i.before), newValue: String(i.after), proposal: '', source: sourceOf(i.field) })),
+      // both numbers belong to what he set: the one that stays is not in the entries, so it is noted (batch/economy.ts)
+      ...(planned.length < 2 ? { economy: [{ path, proposal: '', keep: [{ name, nominal: change.nominal ?? entry.nominal!.value, min: change.min ?? entry.min!.value }] }] } : {}) }],
     preview: {
       fields: planned.map((i) => ({ path, item: i.name, field: i.field, before: i.before, after: i.after!, ...(i.field === 'min' && overridden ? { overridden: true } : {}) })),
       bytes: previewBytes(path, buf, plan.edits), notes, warnings: plan.warnings,
@@ -163,41 +177,70 @@ async function buildTypes(ws: Workspace, req: Req): Promise<Built> {
   };
 }
 
-/** E1 (D-009): one percentage for one category, 100% = what the file holds now. The owner approves it as one proposal; every item is listed and recorded on its own. */
-export const PERCENT_MAX = 300;
-async function buildTypesPercent(ws: Workspace, req: Req): Promise<Built> {
+/** E1 (D-009): one percentage for one category, 100% = the stock amounts (batch/economy.ts), remembered with the batch. The owner approves it as one proposal; every item is listed and recorded on its own. */
+const nameList = (v: unknown, what: string): string[] => {
+  if (v === undefined) return [];
+  if (!Array.isArray(v) || !v.every((n) => typeof n === 'string')) throw bad(`${what} must be a list of names.`);
+  return [...new Set(v as string[])];
+};
+async function buildTypesPercent(ws: Workspace, req: Req, from: TypesReads): Promise<Built> {
   const path = ws.path(req.file, 'types');
   const { category, percent } = req;
   if (category !== null && (typeof category !== 'string' || !category)) throw bad('The category is needed (null for the items without one).');
   if (!isInt(percent) || percent > PERCENT_MAX) throw bad(`The percentage must be a whole number from 0 to ${PERCENT_MAX}.`);
-  const except = req.except ?? [];
-  if (!Array.isArray(except) || !except.every((n) => typeof n === 'string')) throw bad('The items to leave out must be a list of names.');
-  const { buf, doc } = await ws.types(path);
+  const except = nameList(req.except, 'The items to leave out');
+  const keep = nameList(req.keep, 'The items to keep as they are');
+  const follow = nameList(req.follow, 'The items to put back to stock');
+  const typed = req.stock ?? {};
+  if (typeof typed !== 'object' || Array.isArray(typed)) throw bad('The stock amounts must be given by item name.');
+  const stock = Object.fromEntries(Object.entries(typed as Record<string, unknown>).map(([n, v]) => [n, count(v, `The stock amount of "${n}"`)]));
+  const released = [...new Set([...follow, ...Object.keys(stock)])];
+  const twice = released.find((n) => except.includes(n) || keep.includes(n)); // a stock amount may go with `follow`, and does not put an item back by itself (Codex X-6 of 23 Dec)
+  if (twice !== undefined) throw bad(`"${twice}" cannot be put back to stock and left out at the same time.`);
+  const { buf, doc } = await from.types(path);
   if (!doc.ok) throw unprocessable('read-only-file', `${path} is read-only: ${doc.issues.map((i) => i.message).join(' ')}`);
-  const plan = planCategoryPercent(doc, { category, percent, except, limit: COUNT_MAX });
+  const known = await from.remembered(path, doc);
+  const entries = doc.entries.map((e) => { const k = known.items.get(e.name); return { name: e.name, category: e.category, locked: e.locked, nominal: e.nominal, min: e.min, ...(k ? { stock: k.stock, first: k.first, own: !!k.own } : {}) }; });
+  const plan = planCategoryPercent({ ok: true, entries }, { category, percent, except: [...except, ...keep], follow, stock, limit: COUNT_MAX });
   if (plan.errors.length) throw unprocessable('invalid', plan.errors.join(' '));
-  const left = doc.entries.filter((e) => e.category === category && except.includes(e.name));
-  const unknown = except.find((n) => !left.some((e) => e.name === n));
-  if (unknown !== undefined) throw unprocessable('invalid', `"${unknown}" is not in ${category === null ? 'the items without a category' : `the category "${category}"`}, so it cannot be left out.`);
-  if (!plan.changed.length) throw unprocessable('no-change', 'That would not change anything.');
+  const mine = doc.entries.filter((e) => e.category === category);
+  const where = category === null ? 'the items without a category' : `the category "${category}"`;
+  const unknown = [...except, ...keep].find((n) => !mine.some((e) => e.name === n));
+  if (unknown !== undefined) throw unprocessable('invalid', `"${unknown}" is not in ${where}, so it cannot be left out.`);
+  const notMine = released.find((n) => !mine.some((e) => e.name === n));
+  if (notMine !== undefined) throw unprocessable('invalid', `"${notMine}" is not in ${where}, so it cannot be put back to stock here.`);
+  const shut = mine.find((e) => e.locked && (released.includes(e.name) || keep.includes(e.name)));
+  if (shut) throw unprocessable('locked-entry', lockText(shut.name, shut.locked!));
+  const was = known.percents.get(category) ?? 100;
+  const freed = plan.follow.filter((f) => known.items.get(f.name)?.own);
+  const kept = mine.filter((e) => keep.includes(e.name) && known.items.get(e.name)?.own !== 'hand').map((e) => ({ name: e.name, nominal: e.nominal!.value, min: e.min!.value, was: known.items.get(e.name)?.own ? 'outside' as const : 'percent' as const }));
+  const ownBy = (who: 'hand' | 'outside') => plan.own.filter((n) => known.items.get(n)?.own === who);
+  if (!plan.changed.length && percent === was && !freed.length && !kept.length && !plan.stock.length) throw unprocessable('no-change', 'That would not change anything.');
+  const note: EconomyNote = {
+    path, proposal: '', category, percent, was,
+    ...(plan.follow.length ? { follow: plan.follow.map((f) => { const by = known.items.get(f.name)?.own; return by ? { ...f, was: by } : f; }) } : {}), ...(kept.length ? { keep: kept } : {}),
+    ...(plan.stock.length ? { stock: plan.stock } : {}),
+  };
   const edits = planTypesChanges(doc, plan.changed.map((c) => ({ name: c.name, nominal: c.newNominal, min: c.newMin })));
   if (edits.errors.length || edits.items.some((i) => i.status !== 'planned' && i.status !== 'unchanged')) throw new Error('A percentage must only change items Studio can edit.');
   const planned = edits.items.filter((i) => i.status === 'planned');
-  const leftOut = left.reduce((n, e) => n + (e.locked ? 0 : e.nominal?.value ?? 0), 0);
+  const aside = new Set([...plan.excepted, ...plan.own]);
+  const leftOut = mine.reduce((n, e) => n + (aside.has(e.name) && !e.locked ? e.nominal?.value ?? 0 : 0), 0);
   const n = plan.changed.length;
   return {
     files: [{ path, baseSha256: sha256Hex(buf), edits: toStored(edits.edits),
-      entries: planned.map((i) => ({ item: i.name, field: i.field, oldValue: String(i.before), newValue: String(i.after), proposal: '', source: 'arithmetic' })) }],
+      entries: planned.map((i) => ({ item: i.name, field: i.field, oldValue: String(i.before), newValue: String(i.after), proposal: '', source: 'arithmetic' })), economy: [note] }],
     preview: {
       fields: planned.map((i) => ({ path, item: i.name, field: i.field, before: i.before, after: i.after! })),
       bytes: [], notes: [], warnings: edits.warnings, // no byte lines: hundreds of them, each saying what its row in the item list says
       group: {
         category, percent, items: n, before: plan.totals.before - leftOut, after: plan.totals.after - leftOut, zeros: plan.zeros.length, unchanged: plan.unchanged.length,
-        locked: [...new Set(plan.locked.map((l) => l.name))], excepted: plan.excepted, overLimit: plan.overLimit,
+        locked: [...new Set(plan.locked.map((l) => l.name))], excepted: except, overLimit: plan.overLimit,
+        was, own: ownBy('hand'), outside: ownBy('outside'), follow: plan.follow.map((f) => f.name), keep: kept.map((k) => k.name), stock: plan.stock.map((s) => ({ name: s.name, from: s.was.nominal, to: s.nominal })),
       },
     },
     requiresConfirmation: false,
-    summary: `${category ?? 'No category'}: ${percent}% (${n} item${n === 1 ? '' : 's'})`,
+    summary: `${category ?? 'No category'}: ${percent}% of stock (${n} item${n === 1 ? '' : 's'})`,
   };
 }
 

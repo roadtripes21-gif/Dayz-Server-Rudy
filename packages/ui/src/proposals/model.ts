@@ -45,8 +45,14 @@ export function groupItems(p: Proposal): GroupItem[] {
 /** E1: what the percentage leaves alone, one sentence each. */
 export function groupNotes(g: NonNullable<Proposal['preview']['group']>): string[] {
   const list = (names: string[]) => `${names.slice(0, 5).join(', ')}${names.length > 5 ? ` and ${n(names.length - 5)} more` : ''}`;
+  const back = (g.follow ?? []).filter((x) => !g.stock?.some((s) => s.name === x)); // a typed stock amount says it already
   return [
-    ...(g.unchanged ? [`${n(g.unchanged)} too small to go lower (rounded up, they stay the same).`] : []),
+    ...(g.stock?.length ? [`Stock amounts you typed: ${list(g.stock.map((s) => `${s.name} (${n(s.from)} → ${n(s.to)})`))}.`] : []),
+    ...(back.length ? [`Back to stock, so the percentage decides again: ${list(back)}.`] : []),
+    ...(g.own?.length ? [`Set by you before, so left alone: ${list(g.own)}.`] : []),
+    ...(g.outside?.length ? [`Changed outside Studio, so left alone: ${list(g.outside)}.`] : []),
+    ...(g.keep?.length ? [`Kept at the number they have: ${list(g.keep)}.`] : []),
+    ...(g.unchanged ? [`${n(g.unchanged)} already ${g.unchanged === 1 ? 'has' : 'have'} the number this gives (always rounded up).`] : []),
     ...(g.zeros ? [`${n(g.zeros)} at 0 stay 0.`] : []),
     ...(g.locked.length ? [`Locked, so left alone: ${list(g.locked)}.`] : []),
     ...(g.excepted.length ? [`Left out when this was made (set by hand, or in another proposal): ${list(g.excepted)}.`] : []),
@@ -56,7 +62,8 @@ export function groupNotes(g: NonNullable<Proposal['preview']['group']>): string
 
 export function changeText(p: Proposal): string {
   const g = p.preview.group;
-  if (g) return `${n(g.items)} item${g.items === 1 ? '' : 's'}, nominal total ${n(g.before)} → ${n(g.after)}`;
+  if (g && !g.items) return `No number changes now, only what Studio remembers${g.was === undefined ? '' : `: ${g.was}% → ${g.percent}%`}`;
+  if (g) return `${g.was !== undefined && g.was !== g.percent ? `${g.was}% → ${g.percent}% of stock, ` : ''}${n(g.items)} item${g.items === 1 ? '' : 's'}, nominal total ${n(g.before)} → ${n(g.after)}`;
   const parts = p.preview.fields.map((f) => `${fieldLabel(f.field)}: ${f.before === null ? '(none)' : formatValue(String(f.before))} → ${formatValue(String(f.after))}`);
   const mi = p.preview.minInfo;
   if (mi && !p.preview.fields.some((f) => f.field === 'min')) parts.push(`Min: stays ${formatValue(String(mi.minBefore))}`);

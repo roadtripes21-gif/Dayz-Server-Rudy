@@ -49,7 +49,7 @@ export function useSender(api: StudioApi) {
  * Leaving with unsent work: the sidebar and the browser's Back button ask first; reload and closing the tab get the
  * browser's own prompt. A send that is still running counts as unsent work. Returns the dialog to draw (or null).
  */
-export function useLeaveProtection({ unsent, busy, otherDialogOpen = false }: { unsent: number; busy: boolean; otherDialogOpen?: boolean }) {
+export function useLeaveProtection({ unsent, busy, otherDialogOpen = false, what }: { unsent: number; busy: boolean; otherDialogOpen?: boolean; /** What would be lost, when it is not a change waiting to be sent */ what?: string }) {
   const [leaveTo, setLeaveTo] = useState<{ target: string; how: LeaveHow } | null>(null);
   const hasWork = unsent > 0 || busy;
   const state = useRef({ hasWork, dialog: false });
@@ -73,7 +73,7 @@ export function useLeaveProtection({ unsent, busy, otherDialogOpen = false }: { 
     </ModalDialog>
   ) : (
     <ModalDialog title="Leave this screen and lose your edits?" confirmLabel="Leave and discard the edits" onCancel={() => setLeaveTo(null)} onConfirm={leave}>
-      {unsent
+      {unsent && what ? what : unsent
         ? <>You have {unsent} unsent change{unsent === 1 ? '' : 's'}. Leave and lose {unsent === 1 ? 'it' : 'them'}? {unsent === 1 ? 'It has' : 'They have'} not been written or proposed.</>
         : <>The send has finished and nothing is left to lose.</>}
     </ModalDialog>

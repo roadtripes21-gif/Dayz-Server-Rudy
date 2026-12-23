@@ -10,7 +10,7 @@ import { BatchError } from '../batch/errors';
 import { assertFullWorkingCopy, git, gitCatBlobs, gitText } from '../batch/git';
 import { checkManagedPath } from '../batch/paths';
 import { gitBlobOid } from '../batch/verify';
-import { checkWorkingCopy, type Check } from './checks';
+import { checkWorkingCopy, type Check, type CheckItem } from './checks';
 
 export interface ExportFile extends ChangedFile { /** The path without the working copy's own folder: where it goes on the server, and in the export folder. */ name: string }
 export interface ExportFolder {
@@ -172,6 +172,8 @@ async function lookOver(o: Where & { all?: boolean }): Promise<Looked> {
   const { newest, used } = await readMarks(o.repoRoot);
   const changed = await changedFilesSince({ repoRoot: o.repoRoot, managedRoots: [o.workDir], onServer: onServerNow(newest), every: o.all });
   const checks = await checkWorkingCopy({ ...o, files: changed.files, outside: changed.outside });
+  const other = await otherBytes(o.repoRoot, changed.files.filter((f) => !changed.outside.includes(f.path)));
+  if (other.length) checks.splice(1, 0, { id: 'other-bytes', level: 'fix', items: other });
   const files = changed.files.map((f) => ({ ...f, name: nameOf(f.path, o.workDir) }));
   const last = o.all ? null : newest?.last ?? null;
   const made = waiting(newest);
@@ -184,6 +186,20 @@ async function lookOver(o: Where & { all?: boolean }): Promise<Looked> {
       token: createHash('sha256').update(JSON.stringify([changed.since, changed.head, newest?.object ?? null, !!o.all, content(changed.files), checks.filter((c) => c.level === 'fix')])).digest('hex'),
     },
   };
+}
+
+/**
+ * The folder is made from the copies in Git, so each of those must be the file in the working copy, byte for byte. Git can call a file unchanged while its own copy is different:
+ * a setting in a .gitattributes file makes it change the line endings (Codex X-1 of 23 Dec). So the bytes themselves are compared, every time.
+ */
+async function otherBytes(repoRoot: string, files: ChangedFile[]): Promise<CheckItem[]> {
+  const out: CheckItem[] = [];
+  for (const { path, oid } of files) {
+    if (oid === null) continue;
+    try { if (gitBlobOid(await readPatiently(join(repoRoot, path))) !== oid) out.push({ path, detail: 'The copy of this file in Git is not the same as the file itself. Usually a setting in a file named .gitattributes makes Git change the line endings.' }); }
+    catch (e) { out.push({ path, detail: `Not compared: Studio could not read this file just now (${(e as NodeJS.ErrnoException).code ?? (e as Error).message}).` }); }
+  }
+  return out;
 }
 
 async function folderOf(o: Where, made: Mark, now: string): Promise<ExportFolder> {
@@ -298,6 +314,14 @@ async function writeCopy(full: string, data: Buffer): Promise<void> {
 async function writeNew(full: string, data: Buffer): Promise<void> {
   const h = await open(full, 'wx');
   try { await h.writeFile(data); await h.sync(); } finally { await h.close(); }
+}
+/** Another program can hold a file for a moment. */
+async function readPatiently(full: string): Promise<Buffer> {
+  for (let i = 0; ; i++) {
+    try { return await readFile(full); }
+    catch (e) { if (i >= 5 || !['EPERM', 'EBUSY', 'EACCES'].includes((e as NodeJS.ErrnoException).code ?? '')) throw e; }
+    await new Promise((r) => setTimeout(r, 200));
+  }
 }
 /** Windows can refuse a rename for a moment while antivirus looks at the new files. */
 async function renamePatiently(from: string, to: string): Promise<void> {

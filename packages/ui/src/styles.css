@@ -92,6 +92,7 @@ tr.pick td:first-child{box-shadow:inset 4px 0 0 var(--acc)}
 .filter:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 .card.grow{flex:1;overflow:auto;min-height:0}
 .empty{padding:40px 32px}
+.nochange{padding:14px 22px 6px}
 .chk{width:28px;height:28px;accent-color:var(--acc-solid);cursor:pointer}
 .chk:disabled{cursor:default;opacity:.4}
 .fl{display:block;width:100%;text-align:left;background:none;border:none;font-size:20px;cursor:pointer;padding:0;color:#dfe6e9}

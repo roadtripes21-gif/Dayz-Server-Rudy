@@ -4,6 +4,7 @@ import type { HistoryData, RollbackPreview, RollbackRecord, BatchRecord } from '
 const FIELDS: Record<string, string> = {
   nominal: 'Nominal', min: 'Min', MinPriceThreshold: 'Min price', MaxPriceThreshold: 'Max price',
   SellPricePercent: 'Sell percentage', BuyPricePercent: 'Buy percentage', Radius: 'Radius',
+  percentOfStock: 'Percentage of stock', stockNominal: 'Stock nominal', stockMin: 'Stock min', setBy: 'Number set by', // what a batch made Studio remember for Economy
 };
 export function fieldLabel(field: string): string {
   const pos = /^Position\[(\d)\]$/.exec(field);
@@ -52,6 +53,14 @@ export function timeline(h: HistoryData): TimelineItem[] {
   return items.sort((a, b) => (a.createdAt === b.createdAt ? (a.id < b.id ? 1 : -1) : a.createdAt < b.createdAt ? 1 : -1));
 }
 
+/** A batch that only made Studio remember something (an Economy percentage that changes no number) lists its file, but the file is the same before and after. */
+const filesChanged = (b: BatchRecord): number => b.files.filter((f) => f.sha256Before !== f.sha256After).length;
+export const onlyRemembers = (b: BatchRecord): boolean => !filesChanged(b);
+export function filesText(b: BatchRecord): string {
+  const n = filesChanged(b);
+  return n ? `${n} ${n === 1 ? 'file' : 'files'} changed` : 'No file changed';
+}
+
 export interface Row { path: string; item: string; field: string; fieldLabel: string; before: string; after: string; status: { label: string; tone: Tone } }
 export function batchRows(h: HistoryData, batch: string): Row[] {
   return h.entries.filter((e) => e.batch === batch).map((e) => ({
@@ -80,10 +89,12 @@ export function restoreSentence(p: RollbackPreview, selected: string): string {
   const mine = p.undone.find((u) => u.batch === selected);
   if (mine) {
     const n = mine.entryCount;
-    parts.push(n === 1 ? `1 change from ${selected} goes back to its old value.` : `${n} changes from ${selected} go back to their old values.`);
+    if (n) parts.push(n === 1 ? `1 change from ${selected} goes back to its old value.` : `${n} changes from ${selected} go back to their old values.`);
   }
-  for (const u of p.undone.filter((x) => x.batch !== selected)) {
+  for (const u of p.undone.filter((x) => x.batch !== selected && x.entryCount)) {
     parts.push(u.entryCount === 1 ? `The 1 change in ${u.batch} is undone too, because it came later.` : `The ${u.entryCount} changes in ${u.batch} are undone too, because they came later.`);
   }
+  // an Economy percentage is also remembered; a batch may hold nothing else
+  if (p.economy) parts.push(`What Studio remembers for Economy (percentages, stock amounts and "set by you") goes back to how it was then.`);
   return parts.join(' ');
 }

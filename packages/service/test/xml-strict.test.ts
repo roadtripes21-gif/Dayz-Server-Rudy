@@ -18,12 +18,14 @@ const REFUSED: [string, RegExp][] = [
   ['<?xml encoding="UTF-8"?><a/>', /<\?xml line/], ['<?xml version="1.0"encoding="UTF-8"?><a/>', /<\?xml line/], ['<?xml version="2.0"?><a/>', /<\?xml line/], ['<?xml version=1.0?><a/>', /<\?xml line/],
   ['<?xml version="1.0" standalone="maybe"?><a/>', /<\?xml line/], ['<?xml standalone="yes" version="1.0"?><a/>', /<\?xml line/], ['<?xml version="1.0" foo="1"?><a/>', /<\?xml line/],
   // names and prefixes
+  ['<a xmlns:p=""><p:b/></a>', /stands for nothing/], ['<a xmlns:x="u" xmlns:y="u" x:b="1" y:b="2"/>', /same setting given twice/], ['<a xmlns:x="u"><b xmlns:y="u" x:b="1" y:b="2"/></a>', /same setting given twice/],
   ['<x\u00d7/>', /not a name/], ['<x a\u00d7="1"/>', /not a name/], ['<b:c/>', /never explains/], ['<x b:c="1"/>', /never explains/], ['<x><b xmlns:b="u"/><b:c/></x>', /never explains/], ['<a:b:c/>', /colon/], ['<a:/>', /colon/], ['<:a/>', /colon/],
 ];
 const CORRECT = [
   '<x>&#9;&#65;&#x10FFFF;&#0000000000065;&amp;&lt;&gt;&quot;&apos;</x>', '<x>]] > ]></x>', '<x a="]]>"/>', '<x>\u007f \u0085 \ufffd \u{1F600}</x>', '<!-- ]]> & <b> - --><x/>',
   '<?xml version="1.0"?>\n<x/>', "<?xml version='1.0' encoding='utf-8' standalone='yes' ?><x/>", '\ufeff<?xml version="1.0" encoding="UTF-8"?>\r\n<x/>', '\ufeff<x/>',
   '<\u00e9t\u00e9 na\u00efve="1"/>', '<b.c-d_1/>', '<b:c xmlns:b="u" b:d="1"><b:e/></b:c>', '<x xmlns="u" xml:space="preserve"/>',
+  '<a xmlns:x="u" xmlns:y="v" x:b="1" y:b="2" b="3"/>', '<a xmlns:x="u" xmlns:y="u" x:b="1" y:c="2"/>', '<a xmlns:x="u"><b xmlns:x="v" xmlns:y="u" x:b="1" y:b="2"/></a>', '<a xmlns=""/>', '<a xmlns:x="u" xmlns:y="u"/>',
 ];
 
 describe('strictXmlFaults', () => {
