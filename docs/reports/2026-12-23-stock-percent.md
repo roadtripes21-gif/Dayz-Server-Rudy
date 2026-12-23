@@ -2,6 +2,8 @@
 
 Step E2 (plan), 23 Dec 2026. Branch `claude/project-thread-mq0af0`, from main 4b7422d. Authorised by Ed, 23 Dec 2026, 00:10 UTC (`docs/records/stock-percent-authorisation.md`).
 
+**Changed later the same day:** the Codex review found faults in this version. What was done about them, and what is different from the text below, is in `2026-12-23-stock-percent-codex-fixes.md`. In short: a renamed types file keeps its memory (A-7), a lone "Set by you" mark can be restored (C-1), a typed stock amount no longer releases an item Ed set himself, and 100% lowers a min that came in above its nominal.
+
 ## Built
 - 100% is each item's stock amount. If weapons goes to 120% and then to 110%, it is 110% of stock. 100% gives back the exact stock numbers.
 - Each category's percentage is remembered for each types file, also after Studio is closed. After a restore, the percentage that belongs to those files is back too.
