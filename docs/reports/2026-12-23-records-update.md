@@ -12,7 +12,7 @@ Branch `claude/project-thread-ywn820`, from main 4b7422d. Records only: no app c
   - D-039: the Export rules.
   - D-040: percentages work from stock and are remembered. It amends D-009.
 - **Ed's words** on stock and percentages: `docs/records/decisions-2026-12-23.md`.
-- **`CLAUDE.md`:** three lines. The register range; the working copy is in Studio's data folder; a block merges after its Claude review and on Ed's typed yes (it still named the old Codex rule).
+- **`CLAUDE.md`:** two lines. The register range, and that the working copy is in Studio's data folder. (The merge rule was changed here too; pull request 14 has since put it in Ed's confirmed words, and those are kept.)
 - **Requirements register:** every "Not started" row now has its real status. R-006 and R-018 follow D-038 and D-040. New rows O-019 to O-021 for what is agreed but not built.
 - **Design register:** DV-075 to DV-091, DV-093 and DV-094 marked approved, with Ed's words and dates. DV-092 and DV-095 followed on 23 Dec 2026, 19:00 UTC, after he was asked again. Eleven differences of blocks 2 to 4 that were only in reports are now listed (B2-1 to B4-5).
 - **Plan and current state** describe main 4b7422d. Milestone 1 stays not accepted.
@@ -32,7 +32,7 @@ Branch `claude/project-thread-ywn820`, from main 4b7422d. Records only: no app c
 - The commit after it: the fixes for the Codex review of 23 Dec
 
 ## Deviations from the plan
-- `CLAUDE.md` line on merging was corrected to match D-035. It was not on the list Ed agreed, but it contradicted the decision.
+- None left. The change to the merge rule in `CLAUDE.md` is now pull request 14's.
 
 ## Not done or not checked
 - No independent review before Codex's. The builder of block 6 wrote this and checked the quotes and links by script and by reading. The compliance results are therefore the builder's own.

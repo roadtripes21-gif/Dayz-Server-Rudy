@@ -13,7 +13,7 @@ The charter (`docs/charter.md`) and `CLAUDE.md` win over this skill. This skill 
 - If either is missing, or the prompt's own authorisation line is empty or still in square brackets, STOP and tell the owner. Write nothing.
 
 ## 2. Branch
-- Use the branch name the owner's prompt gives, made new from `origin/main`. If this session insists on its own branch name (cloud sessions often do), use that, reset to `origin/main` only if it holds nothing that is not already in main, and say so. Never force-push, never touch another branch.
+- Use the branch name the owner's prompt gives, made new from `origin/main`. If this session insists on its own branch name (cloud sessions often do), use that, reset to `origin/main` only if it holds nothing that is not already in main, and say so. Never force-push, never touch another branch. Inside a build block the owner has authorised (D-032), all steps stack on one block branch: make it from `origin/main` at the first step only, and for later steps stay on it without resetting.
 
 ## 3. Baseline, by running the commands
 - `npm ci`, then `npx tsc --noEmit -p .`, then `npx vitest run`, then for a step that touches `packages/ui`: `cd packages/ui && npx vite build`, and from the repo root `STUDIO_SHOTS=<scratchpad dir> npx vitest run --config vitest.browser.config.ts` (the browser config is at the repo root).
@@ -21,4 +21,4 @@ The charter (`docs/charter.md`) and `CLAUDE.md` win over this skill. This skill 
 
 ## 4. Record and stop
 - Write `docs/records/step-baselines/<step>.md`: step name, date, the `origin/main` commit it started from, the branch, and the counts table. Commit it on the branch ("Step <step>: baseline counts") and push the branch.
-- Then STOP and say: "Preflight done. Ready to start step <step>." List anything that failed. `/checkpoint-report` reads this file for the "before" counts.
+- Then STOP and say: "Preflight done. Ready to start step <step>." List anything that failed. `/checkpoint-report` reads this file for the "before" counts. Inside a build block the owner has authorised (D-032), do not stop here: report anything that failed and carry on with the step.

@@ -24,11 +24,11 @@ The charter (`docs/charter.md`) and `CLAUDE.md` win over this skill. This skill 
 ## 3. Write the report
 Save as `docs/reports/YYYY-MM-DD-<step>.md`. Use exactly these headings, in this order: **Built; Tests; Commits; Deviations from the plan; Not done or not checked; Decisions needed from the owner; Next step (not started until authorised)**. Then the template's additions: test counts before and after, files changed with the tier answers, screenshots, CI, could-not-check list (say plainly what was not run, for example Windows), claims table, data-safety statement, DV rows (proposed only, never approved). Be plain about anything not run or verified. Plain short lines; no long single lines.
 
-If the diff touches `packages/*/src` or `scripts/` (code touching files or paths), the `windows-premortem` subagent is one of the two approved subagents in `CLAUDE.md` and may run without the owner's approval: start it on `origin/main...HEAD` (three dots), show its findings unchanged, and tick nothing yourself. If this skill is run on a branch where `CLAUDE.md` on `origin/main` does not yet name it as approved, do not start it: add the line `Run windows-premortem on this diff? yes/no` to "Decisions needed from the owner" instead.
+If the diff touches `packages/*/src` or `scripts/` (code touching files or paths), the `windows-premortem` subagent is one of the approved subagents in `CLAUDE.md` and may run without the owner's approval: start it on `origin/main...HEAD` (three dots), show its findings unchanged, and tick nothing yourself.
 
 Then append each line of "Decisions needed from the owner" to `docs/records/owner-actions.md` as `- [ ] <text> (<report name>, <date>)`, so the SessionStart reminder lists it until the owner ticks it. Do not tick anything yourself.
 
 ## 4. Publish and print
 - Commit the report on the current branch, with the attribution lines the session instructs, and push that branch. Never push to `main`.
 - Print the same text as the final message inside one markdown code block.
-- Then STOP. State the next step as "not started until authorised".
+- Then STOP. State the next step as "not started until authorised". Inside a build block the owner has authorised (D-032), carry on to the next listed step instead, and stop after the block end (`docs/records/build-block-rule.md`).
