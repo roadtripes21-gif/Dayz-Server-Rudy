@@ -7,7 +7,7 @@ export interface RestoreCheck { ok: boolean; files: number; mismatches: string[]
 export interface VerifyResult { batch: string; ok: boolean; before: RestoreCheck; after: RestoreCheck }
 export interface RollbackPreview {
   target: string; blocked: string | null; nothingToDo: boolean;
-  undone: { batch: string; summary: string; entryCount: number }[];
+  undone: { batch: string; summary: string; entryCount: number; /** It holds an Economy percentage, which Studio remembers. */ economy?: true }[];
   files: { path: string; change: 'added' | 'modified' | 'deleted' }[];
   /** FR2 (X-5): identifies exactly this plan; sent back when the restore is confirmed. */
   token: string;
@@ -21,7 +21,7 @@ export interface ProposalPreview {
   /** E1: a whole category's percentage at a glance. */
   group?: { category: string | null; percent: number; items: number; before: number; after: number; zeros: number; unchanged: number; locked: string[]; excepted: string[]; overLimit: { name: string; wouldBe: number }[];
     /** Absent in proposals made before percentages were remembered. */
-    was?: number; own?: string[]; follow?: string[]; keep?: string[]; stock?: { name: string; from: number; to: number }[] };
+    was?: number; own?: string[]; outside?: string[]; follow?: string[]; keep?: string[]; stock?: { name: string; from: number; to: number }[] };
 }
 export interface Proposal {
   id: string; kind: string; /** Identifies exactly what is shown; an approval names it (Codex X-5). */ revision: string; status: 'pending' | 'approved' | 'rejected' | 'applied' | 'stale' | 'unconfirmed'; summary: string;
@@ -33,8 +33,8 @@ export interface TypesEntryRow {
   name: string; nominal: number | null; min: number | null; locked: string | null; lockedReason: string | null;
   category: string | null; blankCategory: boolean; extraCategories: string[];
   tiers: string[]; usages: string[]; userTiers: string[]; userUsages: string[];
-  /** What 100% means for this item (`first`: the nominal it came into Studio with); null when it is locked or Studio could not tell. */
-  stock: { nominal: number; min: number; first: number } | null;
+  /** What 100% means for this item (`first` and `firstMin`: what it came into Studio with); null when it is locked or Studio could not tell. */
+  stock: { nominal: number; min: number; first: number; firstMin: number } | null;
   /** Percentages leave it alone: set by the owner in Studio, or changed outside Studio. */
   own: 'hand' | 'outside' | null;
 }

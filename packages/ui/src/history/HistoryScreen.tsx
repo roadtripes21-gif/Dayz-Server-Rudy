@@ -209,7 +209,7 @@ function ConfirmDialog({ d, onCancel, onRestore }: { d: { target: { batch: strin
         <>
           <p className="what">{restoreSentence(p, batch) || 'Files are put back as they were at that point.'}</p>
           <p className="what">Restoring undoes every later change, not just this one.</p>
-          <p>{p.files.length} {p.files.length === 1 ? 'file changes' : 'files change'}:</p>
+          <p>{p.files.length ? `${p.files.length} ${p.files.length === 1 ? 'file changes' : 'files change'}:` : 'No file changes.'}</p>
           <ul className="files mono">{p.files.map((f) => <li key={f.path}>{f.path} <span className="sub">({f.change})</span></li>)}</ul>
           <p className="safe">Studio takes a new backup of today's state first, so this can itself be undone. Then it restores and reads the files back to confirm.</p>
           {p.blocked ? <p className="badtext">{p.blocked}</p> : null}

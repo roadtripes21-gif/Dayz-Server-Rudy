@@ -6,7 +6,7 @@ import { readdirSync } from 'node:fs';
 import { checkTypesNames, isExchangeCategory, zoneDisplayName, offerLine, tokenizeLines, parseTradersMap, sha256Hex, type ByteEdit, type TypesDoc, type TraderEntry, type MarketIndex } from '@studio/core';
 import { Store, type StoredProposal } from './store';
 import { Workspace, classify } from './workspace';
-import { build, fromStored, previewMin, planOffer, type Built } from './proposals';
+import { build, fromStored, previewMin, planOffer, type Built, type TypesReads } from './proposals';
 import { exportState, makeExport, markCopied } from './export';
 import { modsHealth } from './mods';
 import { newPlaces, removeMapLines } from './places';
@@ -17,7 +17,7 @@ import { verifySnapshotRestores } from '../batch/verify';
 import { serveStatic } from './static';
 import { readLedger, readLedgerRecords, computeStatuses, LEDGER_DIR } from '../batch/ledger';
 import { batchSummary } from '../batch/summary';
-import { economyHistory, remembered, type EconomyHistory } from '../batch/economy';
+import { economyHistory, remembered } from '../batch/economy';
 import { BatchError } from '../batch/errors';
 import { previewFix, fixFromSnapshot } from '../batch/fix';
 import { FIX_TAIL, NO_FIX_TAIL } from '../batch/failure';
@@ -63,7 +63,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
   // Review R-3 (block 5): the nominal and the min of one item belong together (min is never above nominal), so two proposals for the same item in a types file conflict,
   // also when one changes only its nominal and the other only its min
   // A percentage is remembered for its category also when it changes no number, so two for one category always conflict; so do an item put back to stock (or kept) and a hand edit of it
-  const keys = (b: Built) => b.files.flatMap((f) => [...(f.economy ?? []).flatMap((n) => [`${f.path}\0${n.category ?? 'no category'}\0percentage`, ...[...(n.follow ?? []).map((x) => x.name), ...(n.keep ?? [])].map((x) => `${f.path}\0${x}\0nominal and min`)]),
+  const keys = (b: Built) => b.files.flatMap((f) => [...(f.economy ?? []).flatMap((n) => [...(n.percent === undefined ? [] : [`${f.path}\0${n.category ?? 'no category'}\0percentage`]), ...[...(n.follow ?? []), ...(n.keep ?? [])].map((x) => `${f.path}\0${x.name}\0nominal and min`)]),
     ...new Set(f.entries.map((e) => (classify(f.path) === 'types' ? `${f.path}\0${e.item}\0nominal and min` : `${f.path}\0${e.item}\0${e.field}`))), ...(classify(f.path) === 'trader' ? [`${f.path}\0\0the whole trader file`] : []),
     ...(f.create ? [`${f.path.toLowerCase()}\0\0the new file (Windows file names ignore case)`] : []), ...(f.remove ? [`${f.path.toLowerCase()}\0\0the file it deletes`] : []), ...(classify(f.path) === 'traders-map' && f.edits.some((e) => e.start === e.end && e.text.length) ? [`${f.path}\0\0new lines at the end`] : []),
 ]);
@@ -79,19 +79,29 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
   const UNCONFIRMED_TEXT = (id: string) => `Studio started saving ${id} but did not record that the save finished, so it will not be applied again. Open History to see whether it was saved; do not make it again before you have looked. You can discard this proposal.`;
   // Step 8b (T1): the same request also reads the Market ONCE (each status of a trader-offer proposal re-plans against it). `verifiedMarket`
   // reads the Market files and compares their hashes (no size/time shortcut): used by approve and apply (F-141 round 2).
-  interface Reads { sha(path: string): Promise<string>; market(): Promise<MarketIndex>; once<T>(key: string, fn: () => Promise<T>): Promise<T>; economy(): Promise<EconomyHistory> }
+  interface Reads { sha(path: string): Promise<string>; market(): Promise<MarketIndex>; once<T>(key: string, fn: () => Promise<T>): Promise<T>; from: TypesReads;
+    /** Percentages that could not be checked against Git just now, and why. That is not "stale": what they were made from may well be the same. */
+    unsure: Map<string, string> }
   const reads = (verifiedMarket = false): Reads => {
     const seen = new Map<string, Promise<string>>();
     let m: Promise<MarketIndex> | undefined;
-    let h: Promise<EconomyHistory> | undefined;
     const done = new Map<string, Promise<unknown>>(); // review R-10: a proposal's rebuild is made once per request, not once for its status and again for its view
+    const once = <T,>(key: string, fn: () => Promise<T>) => { let r = done.get(key) as Promise<T> | undefined; if (!r) { r = fn(); done.set(key, r); } return r; };
     return {
-      once: <T,>(key: string, fn: () => Promise<T>) => { let r = done.get(key) as Promise<T> | undefined; if (!r) { r = fn(); done.set(key, r); } return r; },
+      once, unsure: new Map(),
+      from: { types: (path) => once(`types|${path}`, () => ws.types(path)), remembered: (path, doc) => once(`remembered|${path}`, () => rememberedNow(path, doc)) },
       sha: (path) => { let r = seen.get(path); if (!r) { r = ws.sha(path); seen.set(path, r); } return r; },
-      economy: () => (h ??= economyHistory(opts.repoRoot)),
       market: () => (m ??= ws.marketIndex({ verify: verifiedMarket })),
     };
   };
+  /** What Studio remembers for a types file. When Git cannot say, that is said plainly: never a guess. */
+  async function rememberedNow(path: string, doc: TypesDoc) {
+    try { return await remembered(opts.repoRoot, await economyHistory(opts.repoRoot), path, doc); }
+    catch (e) {
+      console.error('Studio: the stock amounts could not be worked out.', e);
+      throw e instanceof BatchError && e.code === 'history-unavailable' ? e : new BatchError('history-unavailable', 'Studio cannot work out the stock amounts: it could not read its history in Git. Nothing was changed. Try again.');
+    }
+  }
   async function currentStatus(p: StoredProposal, rd: Reads): Promise<string> {
     if (p.status === 'applying') return 'unconfirmed'; // FR6 (X-59), FR7 (X-75): never approvable or applicable again; the owner can discard it. Its own status: it is NOT "the files changed", and "make it again" is the wrong advice
     if (p.status !== 'pending' && p.status !== 'approved') return p.status;
@@ -115,7 +125,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
   }
   async function stillBuildsTheSame(p: StoredProposal, rd: Reads): Promise<boolean> {
     try {
-      const now = await build(ws, p.request as Record<string, unknown>, rd.economy);
+      const now = await build(ws, p.request as Record<string, unknown>, rd.from);
       const was = (p.payload as Built).files;
       if (p.kind === 'types-percent' && JSON.stringify(now.preview.group) !== JSON.stringify((p.payload as Built).preview.group)) return false;
       // Codex X-7: what a zone delete says about the traders standing in it must still be true (another batch may have moved or removed them)
@@ -125,7 +135,10 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
         return f.path === w.path && !!f.create === !!w.create && !!f.remove === !!w.remove && f.baseSha256 === w.baseSha256 && JSON.stringify(f.economy) === JSON.stringify(w.economy) && f.edits.length === w.edits.length
           && f.edits.every((e, k) => e.start === w.edits[k]!.start && e.end === w.edits[k]!.end && e.text === w.edits[k]!.text);
       });
-    } catch { return false; }
+    } catch (e) {
+      if (p.kind === 'types-percent' && e instanceof BatchError && e.code === 'history-unavailable') { rd.unsure.set(p.id, e.message); return true; } // could not tell: said in the list, and refused on approve and apply
+      return false;
+    }
   }
   // The answer of the last re-plan for each trader-offer proposal. A plan depends only on the trader file's bytes (already shown to be the
   // proposal's own by the hash check above) and on the Market, and `ws.marketIndex()` hands out the same object for as long as no Market
@@ -185,6 +198,8 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     }
     // Codex X-5 (F-142): identifies exactly what is shown here and what would be written; an approval has to name it
     const revision = sha256Hex(Buffer.from(JSON.stringify([p.kind, p.request, b.summary, preview, p.requiresConfirmation, b.files])));
+    const unsure = status === 'pending' || status === 'approved' ? rd.unsure.get(p.id) : undefined;
+    if (unsure) preview = { ...preview, warnings: [...preview.warnings, unsure] }; // not in the revision: it says nothing about the change itself
     return { id: p.id, kind: p.kind, status, revision, summary: b.summary, request: p.request, preview, requiresConfirmation: p.requiresConfirmation,
       confirmed: p.confirmed, batch: p.batch, conflictsWith: status === 'pending' || status === 'approved' ? conflictsWith : [], createdAt: p.createdAt, updatedAt: p.updatedAt };
   }
@@ -223,15 +238,14 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     const rows = typesRows(doc);
     if (!doc.ok) return { remembered: { ok: true, percents: [] }, entries: rows.map((r) => ({ ...r, stock: null, own: null })) };
     try {
-      const m = await remembered(opts.repoRoot, await economyHistory(opts.repoRoot), path, doc);
+      const m = await rememberedNow(path, doc);
       return {
         remembered: { ok: true, percents: [...m.percents].map(([category, percent]) => ({ category, percent })) },
-        entries: rows.map((r) => { const k = r.locked ? undefined : m.items.get(r.name); return { ...r, stock: k ? { ...k.stock, first: k.first.nominal } : null, own: k?.own ?? null }; }),
+        entries: rows.map((r) => { const k = r.locked ? undefined : m.items.get(r.name); return { ...r, stock: k ? { ...k.stock, first: k.first.nominal, firstMin: k.first.min } : null, own: k?.own ?? null }; }),
       };
     } catch (e) {
-      console.error('Studio: the stock amounts could not be worked out.', e);
-      const message = e instanceof BatchError && e.code === 'history-unavailable' ? e.message : 'Studio cannot work out the stock amounts: it could not read its history in Git.';
-      return { remembered: { ok: false, message, percents: [] }, entries: rows.map((r) => ({ ...r, stock: null, own: null })) };
+      if (!(e instanceof BatchError)) throw e;
+      return { remembered: { ok: false, message: e.message, percents: [] }, entries: rows.map((r) => ({ ...r, stock: null, own: null })) };
     }
   }
   route('POST', '/api/types/min-preview', async ({ body }) => ({ body: await previewMin(ws, body as Record<string, unknown>) }));
@@ -313,9 +327,9 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
   // ---- proposals
   route('POST', '/api/proposals', async ({ body }) => {
     if (!body || typeof body !== 'object') throw bad('A proposal request is needed.');
-    const built = await build(ws, body);
     return exclusive(async () => {
       const rd = reads();
+      const built = await build(ws, body, rd.from);
       await assertTraderFileFree(built, undefined, rd);
       const id = store.nextId();
       for (const f of built.files) for (const e of f.entries) e.proposal = id;
@@ -338,7 +352,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     if (revision !== (await viewOne(p.id, rd)).revision) throw conflict('proposal-changed', `${p.id} was changed after you looked at it, so this change was not made. Look at it as it is now, then change it.`);
     const req = { ...(p.request as Record<string, unknown>), ...changes };
     if ('nominal' in changes && !('min' in changes)) delete req.min; // a new nominal gets a freshly computed min
-    const built = await build(ws, req);
+    const built = await build(ws, req, rd.from);
     await assertTraderFileFree(built, p.id, rd);
     for (const f of built.files) for (const e of f.entries) e.proposal = p.id;
     store.update(p.id, { request: req, payload: built, requiresConfirmation: built.requiresConfirmation, confirmed: false }, now());
@@ -348,9 +362,10 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     const p = need(params[0]!);
     const rd = reads(true); // F-141 round 2: approve reads the Market files and compares hashes
     const st = await currentStatus(p, rd);
-    if (st === 'stale') throw conflict('stale-proposal', `${p.id} was made against files that have changed since. Make the proposal again.`);
+    if (st === 'stale') throw conflict('stale-proposal', `${p.id} was made from files or percentages that have changed since. Make the proposal again.`);
     if (st === 'unconfirmed') throw conflict('save-unconfirmed', UNCONFIRMED_TEXT(p.id));
     if (st !== 'pending') throw conflict('not-pending', `${p.id} is ${st} and cannot be approved.`);
+    if (rd.unsure.has(p.id)) throw new BatchError('history-unavailable', rd.unsure.get(p.id)!);
     if (typeof body?.revision !== 'string' || !body.revision) throw bad('Look at the proposal first: the request must carry the revision it was shown with.');
     const { revision, conflictsWith: clash } = await viewOne(p.id, rd);
     if (body.revision !== revision) throw conflict('proposal-changed', `${p.id} was changed after you looked at it, so it was not approved. Nothing was written. Look at it as it is now, then approve it.`);
@@ -398,9 +413,10 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     const rd = reads(true); // F-172: each file is read once for the checks below; applyBatch reads and checks the files again itself. F-141 round 2: the Market is read and hashed
     for (const p of ps) {
       const st = await currentStatus(p, rd);
-      if (st === 'stale') throw conflict('stale-proposal', `${p.id} was made against files that have changed since. Make the proposal again.`);
+      if (st === 'stale') throw conflict('stale-proposal', `${p.id} was made from files or percentages that have changed since. Make the proposal again.`);
       if (st === 'unconfirmed') throw conflict('save-unconfirmed', UNCONFIRMED_TEXT(p.id));
       if (st !== 'approved') throw conflict('not-approved', `${p.id} is ${st}; only approved proposals can be applied.`);
+      if (rd.unsure.has(p.id)) throw new BatchError('history-unavailable', rd.unsure.get(p.id)!);
     }
     const everything = await statusesOfAll(rd);
     for (const p of ps) {

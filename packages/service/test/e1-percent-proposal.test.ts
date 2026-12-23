@@ -21,7 +21,7 @@ describe('types-percent proposals (synthetic)', () => {
     expect(r.body.preview.fields.map((f: any) => [f.item, f.field, f.before, f.after])).toEqual([
       ['Common', 'nominal', 20, 25], ['Common', 'min', 10, 13], ['Rare', 'nominal', 1, 2], ['Rare', 'min', 1, 2],
     ]);
-    expect(r.body.preview.group).toEqual({ category: 'alpha', percent: 125, items: 2, before: 921, after: 927, zeros: 1, unchanged: 0, locked: ['Twin'], excepted: [], overLimit: [{ name: 'Huge', wouldBe: 1125 }], was: 100, own: [], follow: [], keep: [], stock: [] });
+    expect(r.body.preview.group).toEqual({ category: 'alpha', percent: 125, items: 2, before: 921, after: 927, zeros: 1, unchanged: 0, locked: ['Twin'], excepted: [], overLimit: [{ name: 'Huge', wouldBe: 1125 }], was: 100, own: [], outside: [], follow: [], keep: [], stock: [] });
     expect(onDisk()).toBe(xml);
   });
   it('approved and applied, only those numbers change, and History has an entry for each item', async () => {

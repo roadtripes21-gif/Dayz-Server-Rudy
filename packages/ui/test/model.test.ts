@@ -74,6 +74,12 @@ describe('restoreSentence', () => {
     expect(s).toMatch(/3 changes from B-0002 go back to their old values/);
     expect(s).toMatch(/2 changes in B-0003 are undone too, because they came later/);
   });
+  it('says that what is remembered for Economy goes back too, and nothing about "0 changes" (review A-5)', () => {
+    const back = 'What Studio remembers for Economy (percentages, stock amounts and "set by you") goes back to how it was then.';
+    const u = (batch: string, entryCount: number) => ({ batch, summary: 'x', entryCount, economy: true as const });
+    expect(restoreSentence(preview({ undone: [u('B-0002', 0), u('B-0003', 0)] }), 'B-0002')).toBe(back);
+    expect(restoreSentence(preview({ undone: [u('B-0002', 2), u('B-0003', 0)] }), 'B-0002')).toBe(`2 changes from B-0002 go back to their old values. ${back}`);
+  });
   it('uses singular words for one change', () => {
     const s = restoreSentence(preview({ undone: [{ batch: 'B-0003', summary: 'x', entryCount: 1 }] }), 'B-0003');
     expect(s).toMatch(/1 change from B-0003 goes back to its old value/);

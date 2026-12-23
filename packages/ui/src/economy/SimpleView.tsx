@@ -13,8 +13,12 @@ export interface CategoryState {
   was: number; behind: number;
   /** A stock amount typed for one of its items is not a whole number. */
   badStock: boolean;
-  /** Items kept at today's number while the percentage changes; items the owner set himself before. */
-  keep: string[]; own: number;
+  /** Its percentage was set just now, or one of its items put back to stock. */
+  active: boolean;
+  /** Items the percentage would take above the limit, with the number they would get. */
+  tooHigh: Map<string, number>;
+  /** Items kept at today's number while the percentage changes; items the owner set himself before; items changed outside Studio. */
+  keep: string[]; own: number; outside: number;
   /** The new nominal total, with the items set by hand. */
   after: number;
   typed: number; waiting: number;
@@ -81,7 +85,7 @@ function CategoryRow({ s, on, busy, onSelect, onPercent }: { s: CategoryState; o
         onFocus={() => onSelect(cat.key)} onChange={(e) => onPercent(cat.key, e.target.value)} /> %</span>
       <span className="pct-total">{s.after === cat.total ? n(cat.total) : <>{n(cat.total)} → <b>{n(s.after)}</b></>}</span>
       {value === null ? <span className="sub badtext">{PERCENT_TEXT}</span>
-        : <span className="sub">{s.proposals ? <Pill tone="info">In Proposals: {s.proposals.join(', ')}</Pill> : <>{categoryLine(cat, s.plan, s.typed + s.own, s.waiting, s.behind)}{s.behind ? <> <button type="button" className="link" disabled={busy} onClick={() => onPercent(cat.key, String(s.was))}>Bring along</button></> : null}{s.plan && value !== s.was ? <span className="pct-was"> (was {s.was}%)</span> : null}</>}</span>}
+        : <span className="sub">{s.proposals ? <Pill tone="info">In Proposals: {s.proposals.join(', ')}</Pill> : <>{categoryLine(cat, s.plan, { own: s.typed + s.own, outside: s.outside, waiting: s.waiting, behind: s.behind, tooHigh: s.tooHigh.size })}{s.behind ? <> <button type="button" className="link" disabled={busy} onClick={() => onPercent(cat.key, String(s.was))}>Bring along</button></> : null}{s.plan && value !== s.was ? <span className="pct-was"> (was {s.was}%)</span> : null}</>}</span>}
     </div>
   );
 }
@@ -94,13 +98,13 @@ function ItemsCard({ s, busy, item, onRelease }: { s: CategoryState; busy: boole
       <div className="pct-head">
         <span className="lab">Items in {s.cat.label} (click a category above to see its items)</span>
         {doubled ? <span className="sub warntext" data-testid="doubled-note">{n(doubled)} rare item{doubled === 1 ? '' : 's'} double{doubled === 1 ? 's' : ''} from 1 to 2, because Studio always rounds up.</span> : null}
-        {mine.length > 1 ? <button type="button" className="btn small" disabled={busy} onClick={() => onRelease(mine)}>Put all {n(mine.length)} set by you back to stock</button> : null}
+        {mine.length > 1 ? <button type="button" className="btn small" disabled={busy} onClick={() => onRelease(mine)}>Put all {n(mine.length)} back to stock</button> : null}
       </div>
       <table>
         <thead><tr><th>Item</th><th>Stock</th><th>Nominal now</th><th>Min now</th><th>New nominal</th><th>New min</th><th>Status</th></tr></thead>
         <tbody>
           {s.cat.rows.map((r) => (
-            <SimpleRow key={r.id} r={r} e={item.edits[r.name]} planned={s.plan?.items.get(r.name)} tooHigh={s.plan?.tooHigh.get(r.name)} proposals={item.open[r.name]} busy={busy} shut={!!s.proposals} back={item.released[r.name]} onRelease={item.onRelease} onUnrelease={item.onUnrelease}
+            <SimpleRow key={r.id} r={r} e={item.edits[r.name]} planned={s.plan?.items.get(r.name)} tooHigh={s.tooHigh.get(r.name)} proposals={item.open[r.name]} busy={busy} shut={!!s.proposals} back={item.released[r.name]} onRelease={item.onRelease} onUnrelease={item.onUnrelease}
               onNominal={item.onNominal} onMin={item.onMin} onDrop={item.onDrop} onFocus={item.onFocus} />
           ))}
         </tbody>

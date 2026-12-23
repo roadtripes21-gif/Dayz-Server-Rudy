@@ -11,7 +11,7 @@ import { fakeEcoApi, typesData, FILE } from './eco-fixtures';
 
 afterEach(cleanup);
 beforeEach(() => { localStorage.clear(); });
-const s = (nominal: number, min: number, first = nominal) => ({ nominal, min, first });
+const s = (nominal: number, min: number, first = nominal, firstMin = min) => ({ nominal, min, first, firstMin });
 /** weapons is at 120%: Rifle 10 to 12, Pistol was typed by hand, Rare (stock 1) is 2, Out was changed outside Studio. */
 const data = (percents: TypesData['remembered']['percents'] = [{ category: 'weapons', percent: 120 }]): TypesData => {
   const d = typesData(); const w = (name: string, o: Partial<TypesEntryRow>): TypesEntryRow => ({ ...d.entries[0]!, name, ...o });
@@ -38,7 +38,7 @@ describe('the remembered percentage', () => {
     await show(); await settle();
     expect([pct('weapons').value, pct('food').value]).toEqual(['120', '100']);
     expect((cat('weapons').getByLabelText('Slider for weapons') as HTMLInputElement).value).toBe('120');
-    expect(line('weapons')).toContain('2 set by you');
+    expect(line('weapons')).toContain('1 set by you, 1 changed outside Studio');
     expect(sendBtn().disabled).toBe(true); expect(unsent()).toBe(false);
   });
   it('120% changed to 110% is 110% of stock, not of today', async () => {
@@ -67,7 +67,7 @@ describe('the remembered percentage', () => {
     const d = data(); d.entries = d.entries.filter((e) => e.category !== 'weapons' || e.name === 'Demo_Rare');
     const api = await show(d);
     type(pct('weapons'), '150'); await settle();
-    expect(screen.getByText('1 percentage to remember. No number changes now.')).toBeTruthy();
+    expect(screen.getByText('No number changes now. Studio will remember what you chose for 1 category.')).toBeTruthy();
     expect(unsent()).toBe(true);
     fireEvent.click(sendBtn());
     await waitFor(() => expect(api.made).toEqual([{ kind: 'types-percent', file: FILE, category: 'weapons', percent: 150, except: [] }]));
@@ -101,7 +101,7 @@ describe('items set by the owner', () => {
     release('Demo_Pistol'); await settle();
     expect(both('Demo_Pistol')).toEqual(['24', '15']); // 120% of 20 and 12
     expect(both('Demo_Rifle')).toEqual(['12', '6']);
-    expect(line('weapons')).toContain('1 item changes'); expect(line('weapons')).toContain('1 set by you');
+    expect(line('weapons')).toContain('1 item changes'); expect(line('weapons')).toContain('1 changed outside Studio'); expect(line('weapons')).not.toContain('set by you');
     type(pct('weapons'), '150'); await settle();
     expect(both('Demo_Pistol')).toEqual(['30', '18']);
     fireEvent.click(sendBtn());
@@ -116,7 +116,7 @@ describe('items set by the owner', () => {
   });
   it('all of a category can go back at once', async () => {
     const api = await show(); await settle();
-    fireEvent.click(screen.getByRole('button', { name: 'Put all 2 set by you back to stock' })); await settle();
+    fireEvent.click(screen.getByRole('button', { name: 'Put all 2 back to stock' })); await settle();
     expect([both('Demo_Pistol'), both('Demo_Out')]).toEqual([['24', '15'], ['6', '2']]);
     fireEvent.click(sendBtn());
     await waitFor(() => expect(api.made[0]).toMatchObject({ percent: 120, follow: ['Demo_Pistol', 'Demo_Out'] }));
@@ -162,6 +162,73 @@ describe('items set by the owner', () => {
   });
 });
 
+describe('review of 23 Dec 2026', () => {
+  it('A-4: an item can be held at its number while another one goes back to stock', async () => {
+    const d = data(); d.entries[0]!.nominal = 10; d.entries[0]!.min = 5; // Rifle is behind: 10, not 12
+    const api = await show(d); await settle();
+    release('Demo_Pistol'); await settle();
+    expect(both('Demo_Rifle')).toEqual(['12', '6']);
+    type(box('Demo_Rifle', 'New nominal'), '10'); await settle();
+    expect(both('Demo_Rifle')).toEqual(['10', '5']); expect(row('Demo_Rifle').getByText('Kept as it is')).toBeTruthy();
+    fireEvent.click(sendBtn());
+    await waitFor(() => expect(api.made).toEqual([{ kind: 'types-percent', file: FILE, category: 'weapons', percent: 120, except: [], keep: ['Demo_Rifle'], follow: ['Demo_Pistol'] }]));
+    await waitFor(() => expect(row('Demo_Rifle').queryByText('Kept as it is')).toBeNull()); // it went with the category (A-9)
+    expect(unsent()).toBe(false);
+  });
+  it('A-4: "kept as it is" alone can be sent', async () => {
+    const d = data(); d.entries[0]!.nominal = 10; d.entries[0]!.min = 5;
+    const api = await show(d); await settle();
+    fireEvent.click(cat('weapons').getByRole('button', { name: 'Bring along' })); await settle();
+    type(box('Demo_Rifle', 'New nominal'), '10'); await settle();
+    expect(unsent()).toBe(true);
+    fireEvent.click(sendBtn());
+    await waitFor(() => expect(api.made).toEqual([{ kind: 'types-percent', file: FILE, category: 'weapons', percent: 120, except: [], keep: ['Demo_Rifle'] }]));
+  });
+  it('A-3: the amount an item came in with, typed back, gives back its min too', async () => {
+    const d = data([]); d.entries[0] = { ...d.entries[0]!, nominal: 11, min: 4, stock: s(11, 4, 10, 3) };
+    await show(d); await settle();
+    type(box('Demo_Rifle', 'Stock'), '10'); await settle();
+    expect(both('Demo_Rifle')).toEqual(['10', '3']);
+  });
+  it('A-6: an item the remembered percentage would take above 999 is still said', async () => {
+    const d = data([{ category: 'weapons', percent: 300 }]); d.entries = [{ ...d.entries[0]!, nominal: 800, min: 400, stock: s(400, 200) }];
+    await show(d); await settle();
+    expect(line('weapons')).toContain('1 left alone (above 999)');
+    expect(row('Demo_Rifle').getByText('Would be 1,200, above the 999 limit, so it is left as it is.')).toBeTruthy();
+    expect(unsent()).toBe(false);
+  });
+  it('A-9: a typed min also takes back "Back to stock"', async () => {
+    const api = await show();
+    release('Demo_Pistol'); await settle();
+    type(box('Demo_Pistol', 'New min'), '9'); await settle();
+    expect(row('Demo_Pistol').queryByText('Back to stock', { selector: '.pill' })).toBeNull();
+    fireEvent.click(sendBtn());
+    await waitFor(() => expect(api.made.length).toBeGreaterThan(0));
+    expect(api.made.filter((m) => m.follow)).toEqual([]);
+  });
+  it('A-9: an item with its own open proposal is not put back to stock', async () => {
+    const p = { id: 'P-0009', kind: 'types', status: 'pending', request: { file: FILE, name: 'Demo_Pistol', nominal: 50 }, preview: { fields: [{ path: FILE, item: 'Demo_Pistol', field: 'nominal', before: 33, after: 50 }], bytes: [], notes: [], warnings: [] } } as unknown as Proposal;
+    let answer: (v: Proposal[]) => void = () => {};
+    const api = fakeEcoApi({ listProposals: () => new Promise((r) => { answer = r; }) }, data()); render(<EconomyScreen api={api} />); await screen.findByTestId('category-weapons');
+    release('Demo_Pistol'); await settle(); // pressed before the open proposals were known
+    await act(async () => { answer([p]); }); await settle();
+    expect(unsent()).toBe(false);
+    type(pct('weapons'), '150'); await settle(); fireEvent.click(sendBtn());
+    await waitFor(() => expect(api.made).toEqual([{ kind: 'types-percent', file: FILE, category: 'weapons', percent: 150, except: ['Demo_Pistol'] }]));
+  });
+  it('A-9: "Back to stock" and typed stock amounts do not go along to another types file', async () => {
+    const other = 'server-copy/mods/demo/types.xml';
+    const api = fakeEcoApi({ listTypesFiles: async () => [{ path: FILE, kind: 'types', ok: true, issues: [] }, { path: other, kind: 'types', ok: true, issues: [] }] }, data());
+    render(<EconomyScreen api={api} />); await screen.findByTestId('category-weapons');
+    release('Demo_Pistol'); await settle();
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: other } });
+    fireEvent.click(await screen.findByRole('button', { name: /^(Leave|Discard|Switch)/ }));
+    await waitFor(() => expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe(other));
+    await screen.findByTestId('category-weapons'); await settle();
+    expect(unsent()).toBe(false); expect(row('Demo_Pistol').getByText('Set by you')).toBeTruthy();
+  });
+});
+
 describe('typing a stock amount', () => {
   it('the percentage works from it, and it goes with the category', async () => {
     const api = await show();
@@ -186,7 +253,7 @@ describe('typing a stock amount', () => {
     expect(unsent()).toBe(false);
   });
   it('says what the item came in as when the owner typed another amount before', async () => {
-    const d = data(); d.entries[2]!.stock = s(12, 12, 1);
+    const d = data(); d.entries[2]!.stock = s(12, 12, 1, 1);
     await show(d); await settle();
     expect(row('Demo_Rare').getByText('came in as 1')).toBeTruthy();
   });
@@ -200,8 +267,8 @@ describe('on Proposals', () => {
     expect(changeText(p({}, 0))).toBe('No number changes now, only what Studio remembers: 120% → 110%');
   });
   it('names the items set by the owner, put back, kept, and the stock amounts typed', () => {
-    expect(groupNotes(p({ own: ['A'], follow: ['B', 'D'], keep: ['C'], stock: [{ name: 'D', from: 1, to: 12 }] }).preview.group!)).toEqual([
-      'Stock amounts you typed: D (1 → 12).', 'Back to stock, so the percentage decides again: B.', 'Set by you before, so left alone: A.', 'Kept at the number they have: C.',
+    expect(groupNotes(p({ own: ['A'], outside: ['E'], follow: ['B', 'D'], keep: ['C'], stock: [{ name: 'D', from: 1, to: 12 }] }).preview.group!)).toEqual([
+      'Stock amounts you typed: D (1 → 12).', 'Back to stock, so the percentage decides again: B.', 'Set by you before, so left alone: A.', 'Changed outside Studio, so left alone: E.', 'Kept at the number they have: C.',
     ]);
   });
 });

@@ -188,7 +188,7 @@ function Advisor({ p, typed: { nom, min }, onType, confirmed, onConfirm, onRejec
         </div>
       ) : p.status === 'stale' ? (
         <div className="card tight badbox" role="status">
-          The files changed after this was made, so it cannot be approved. Make it again from the current files, or discard it.
+          What this was made from has changed since, so it cannot be approved. Make it again, or discard it.
           <div className="actions-row"><button type="button" className="btn" onClick={onRemake}>Make it again</button><button type="button" className="btn" onClick={onReject}>Discard</button></div>
         </div>
       ) : p.conflictsWith.length ? (

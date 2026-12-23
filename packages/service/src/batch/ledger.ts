@@ -13,13 +13,13 @@ export interface ProposedEntry {
 }
 export interface LedgerEntry extends ProposedEntry { batch: string; path: string }
 export interface NamedCounts { name: string; nominal: number; min: number }
-/** One category percentage of one types file, as the owner approved it. What is remembered is worked out from these notes of the batches in effect (batch/economy.ts), so a restore brings it back too. */
+/** What the owner approved for one types file: a category percentage, or (without `percent`) an item he set himself. What is remembered is worked out from these notes of the batches in effect (batch/economy.ts), so a restore brings it back too. */
 export interface EconomyNote {
-  path: string; category: string | null; percent: number;
+  path: string; category?: string | null; percent?: number;
   /** Items put back to stock, with the numbers they then have. */
   follow?: NamedCounts[];
-  /** Items the owner chose to leave at the number they have. */
-  keep?: string[];
+  /** Items the owner set himself, or chose to leave at the number they have: the numbers they then have. */
+  keep?: NamedCounts[];
   /** Stock amounts the owner typed. */
   stock?: NamedCounts[];
 }

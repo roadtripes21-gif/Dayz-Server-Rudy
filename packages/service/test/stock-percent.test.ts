@@ -175,7 +175,7 @@ describe('stock amounts', () => {
     await apply(p.id);
     expect(await item('Rare')).toEqual({ now: [15, 15], stock: [12, 12], own: null });
     expect(await item('Off')).toEqual({ now: [12, 8], stock: [10, 6], own: null });
-    expect((await read()).entries.find((e: any) => e.name === 'Rare').stock).toEqual({ nominal: 12, min: 12, first: 1 });
+    expect((await read()).entries.find((e: any) => e.name === 'Rare').stock).toEqual({ nominal: 12, min: 12, first: 1, firstMin: 1 });
     await set(100);
     expect((await item('Rare')).now).toEqual([12, 12]);
     await set(100, { stock: { Rare: 1 } });
@@ -257,5 +257,56 @@ describe('proposals', () => {
     expect((await ask(120, { follow: ['Other'] })).body.error.message).toContain('so it cannot be put back to stock here');
     expect((await ask(120, { follow: ['Twin'] })).body.error.code).toBe('locked-entry');
     expect((await ask(100, { follow: ['Common'] })).body.error.code).toBe('no-change');
+  });
+});
+
+describe('review of 23 Dec 2026', () => {
+  const swap = (from: string, to: string) => save(onDisk().replace(from, to), 'a new version of the mod');
+  const count = (name: string, nominal: number, min: number) => new RegExp(`name="${name}">\\r\\n    <nominal>${nominal}</nominal>\\r\\n    <min>${min}<`);
+  it('A-1: an item set by hand and then changed outside Studio is not called "set by you"', async () => {
+    await start();
+    await hand('Common', { nominal: 33, min: 17 });
+    expect((await item('Common')).own).toBe('hand');
+    swap('<nominal>33</nominal>\r\n    <min>17', '<nominal>25</nominal>\r\n    <min>5');
+    expect(await item('Common')).toEqual({ now: [25, 5], stock: [10, 5], own: 'outside' });
+    const p = (await ask(150)).body;
+    expect(p.preview.group).toMatchObject({ own: [], outside: ['Common'] });
+    await rig.post(`/api/proposals/${p.id}/reject`, {});
+    await set(100, { keep: ['Common'] }); // the owner keeps the outside number: from now on it is his
+    expect((await item('Common')).own).toBe('hand');
+    swap('<nominal>25</nominal>\r\n    <min>5', '<nominal>26</nominal>\r\n    <min>5');
+    expect((await item('Common')).own).toBe('outside');
+    await hand('Common', { nominal: 40, min: 5 }); // only the nominal changes; the min from outside is part of what he set
+    expect(await item('Common')).toEqual({ now: [40, 5], stock: [10, 5], own: 'hand' });
+    expect(onDisk()).toMatch(count('Common', 40, 5));
+  });
+  it('A-3: a stock amount typed and typed back gives the original file, byte for byte', async () => {
+    await start(doc(t('Odd', 10, 3, 'alpha'), t('MinAbove', 10, 30, 'alpha'), t('Common', 10, 5, 'alpha')));
+    const was = onDisk();
+    await set(100, { stock: { Odd: 11, MinAbove: 12, Common: 0 } });
+    expect(onDisk()).not.toBe(was);
+    await set(100, { stock: { Odd: 10, MinAbove: 10, Common: 10 } });
+    expect(onDisk()).toBe(was);
+  });
+  it('"could not tell" is not "stale": when the history cannot be read just now, the list says so and nothing is approved or applied', async () => {
+    await start();
+    await set(120);
+    const a = (await ask(150)).body; const b = (await rig.post('/api/proposals', { kind: 'types-percent', file: TYPES, category: 'beta', percent: 150 })).body;
+    await rig.post(`/api/proposals/${b.id}/reject`, {});
+    const file = join(rig.repo.root, 'studio', 'ledger', 'B-0001.json'); const text = readFileSync(file, 'utf8');
+    writeFileSync(file, '{ "batch"');
+    const seen = (await rig.get(`/api/proposals/${a.id}`)).body;
+    expect(seen.status).toBe('pending'); expect(seen.revision).toBe(a.revision);
+    expect(seen.preview.warnings.join()).toMatch(/Studio cannot work out the stock amounts/);
+    const no = await rig.post(`/api/proposals/${a.id}/approve`, {});
+    expect(no.status).toBeGreaterThanOrEqual(400); expect(no.body.error.message ?? no.body.message).toMatch(/Studio cannot work out the stock amounts/);
+    writeFileSync(file, text);
+    expect((await rig.post(`/api/proposals/${a.id}/approve`, {})).status).toBe(200);
+    writeFileSync(file, '{ "batch"');
+    const was = onDisk();
+    expect((await rig.post('/api/batches', { proposalIds: [a.id] })).status).toBeGreaterThanOrEqual(400);
+    expect(onDisk()).toBe(was);
+    writeFileSync(file, text);
+    expect((await rig.post('/api/batches', { proposalIds: [a.id] })).status).toBe(201);
   });
 });

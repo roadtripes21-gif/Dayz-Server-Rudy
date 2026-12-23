@@ -11,6 +11,8 @@ export interface PercentEntry {
   min?: { value: number };
   /** The amount 100% stands for. */
   stock?: Counts;
+  /** The amount it came in with, when the owner typed another stock amount since. Typed amounts are worked out from this one, so typing it back gives it back exactly. */
+  first?: Counts;
   /** The owner set this item's numbers himself: a percentage leaves it alone until it is put back to stock. */
   own?: boolean;
 }
@@ -79,7 +81,7 @@ export interface PercentPlan {
   totals: { before: number; after: number };
 }
 
-/** The stock amount after the owner typed a new nominal for it: its min follows by the same rules as any nominal change. */
+/** The stock amount when the owner types a nominal for it: its min follows from the amount it came in with, by the same rules as any nominal change. */
 export const typedStock = (was: Counts, nominal: number): Counts => (nominal === was.nominal ? was : { nominal, min: proposeMin(was.nominal, was.min, nominal).min });
 
 /** Owner rules: nominal rounded up to a whole number, 0 stays 0; min as in proposeMin; an answer equal to the stock nominal takes the stock min. Entries that cannot or should not change are listed, never dropped silently. */
@@ -103,7 +105,7 @@ export function planCategoryPercent(
     plan.totals.before += nominal;
     const was = e.stock ?? now;
     const wanted = typed.get(e.name);
-    const base = wanted === undefined ? was : typedStock(was, wanted);
+    const base = wanted === undefined ? was : typedStock(e.first ?? was, wanted);
     const released = follow.has(e.name) || wanted !== undefined;
     let end = now;
     if (except.has(e.name)) plan.excepted.push(e.name);
@@ -113,7 +115,7 @@ export function planCategoryPercent(
       const next = ceilPercent(base.nominal, o.percent);
       const m = next === base.nominal ? { min: base.min, rule: 'keep-ratio' as const } : proposeMin(base.nominal, base.min, next);
       if (next === nominal && m.min === min) (base.nominal === 0 ? plan.zeros : plan.unchanged).push(e.name);
-      else if (next !== base.nominal && Math.max(next, m.min) > (o.limit ?? Number.MAX_SAFE_INTEGER)) plan.overLimit.push({ name: e.name, wouldBe: Math.max(next, m.min) });
+      else if (next !== base.nominal && next > (o.limit ?? Number.MAX_SAFE_INTEGER)) plan.overLimit.push({ name: e.name, wouldBe: next }); // the min is never above the nominal here
       else {
         end = { nominal: next, min: m.min };
         plan.changed.push({ name: e.name, oldNominal: nominal, oldMin: min, newNominal: next, newMin: m.min, stock: base.nominal, rule: m.rule, roundedUp: !isWholePercent(base.nominal, o.percent) });

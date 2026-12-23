@@ -122,21 +122,23 @@ export function EconomyScreen({ api }: { api: StudioApi }) {
     const percent = parsePercent(text);
     const back = proposals ? [] : cat.rows.filter((r) => r.editable && !open[r.name] && r.name in released);
     const badStock = back.some((r) => released[r.name] !== null && parseWhole(released[r.name]!) === null);
-    let plan: CategoryPlan | null = null; let behind = 0; let ready = false;
+    let plan: CategoryPlan | null = null; let behind = 0; let ready = false; let tooHigh: CategoryState['tooHigh'] = new Map();
     const keep = typedRows.filter((r) => !editState(r, edits[r.name])).map((r) => r.name);
     if (percent !== null && !badStock) {
-      const touched = percents[cat.key] !== undefined || back.length > 0;
+      const touched = percents[cat.key] !== undefined || back.length > 0 || keep.length > 0;
       const except = [...(touched ? typedRows.map((r) => r.name) : []), ...waiting];
       const follow = back.filter((r) => released[r.name] === null).map((r) => r.name);
       const stock = Object.fromEntries(back.flatMap((r) => (released[r.name] === null ? [] : [[r.name, parseWhole(released[r.name]!)!]])));
       const sig = JSON.stringify([percent, except, follow, stock]); const hit = planMemo.current.get(cat.key);
       const p = hit?.cat === cat && hit.sig === sig ? hit.plan : planCategory(cat, percent, { except, follow, stock });
       planMemo.current.set(cat.key, { cat, sig, plan: p });
-      ready = !proposals && touched && (p.plan.changed.length > 0 || percent !== was || p.plan.stock.length > 0 || back.some((r) => r.own));
+      ready = !proposals && touched && (p.plan.changed.length > 0 || percent !== was || p.plan.stock.length > 0 || back.some((r) => r.own) || typedRows.some((r) => r.own !== 'hand' && keep.includes(r.name)));
+      tooHigh = p.tooHigh;
       if (ready) plan = p; else behind = p.plan.changed.length; // untouched: how many items are not at the remembered percentage
     }
     const byHand = cat.rows.reduce((sum, r) => { const s = r.editable ? editState(r, edits[r.name]) : null; return s?.valid ? sum + s.n! - r.nominal! : sum; }, 0);
-    return { cat, text, was, plan, behind, badStock, keep: plan ? keep : [], own: plan ? plan.plan.own.length : cat.rows.filter((r) => r.own && !typedRows.includes(r) && !(r.name in released)).length, after: (plan?.plan.totals.after ?? cat.total) + byHand, typed: typedRows.length, waiting: waiting.length, proposals };
+    const left = proposals ? [] : cat.rows.filter((r) => r.own && !typedRows.includes(r) && !back.includes(r) && !open[r.name]);
+    return { cat, text, was, plan, behind, tooHigh, badStock, active: percents[cat.key] !== undefined || back.length > 0, keep: plan ? keep : [], own: left.filter((r) => r.own === 'hand').length, outside: left.filter((r) => r.own === 'outside').length, after: (plan?.plan.totals.after ?? cat.total) + byHand, typed: typedRows.length, waiting: waiting.length, proposals };
   }), [categories, edits, open, openGroups, percents, released, remembered]);
   const plannedOf = useCallback((r: EcoRow) => states.find((s) => s.cat.key === catKey(r.category))?.plan?.items.get(r.name), [states]);
   const plannedRef = useRef(plannedOf);
@@ -164,10 +166,10 @@ export function EconomyScreen({ api }: { api: StudioApi }) {
       const from = cur[name] && (cur[name].keep || editState(r, cur[name]) || !p) ? cur[name] : { nominal: String(p?.newNominal ?? r.nominal), min: String(p?.newMin ?? r.min), minTouched: false, hint: null, pending: false };
       return { ...cur, [name]: f(from) };
     }), []);
-  const percentsRef = useRef(percents);
-  percentsRef.current = percents;
-  /** Was a category percentage set for this item just now? Then its own number, even today's, holds the percentage off. */
-  const underPercent = (r: EcoRow) => percentsRef.current[catKey(r.category)] !== undefined;
+  const activeRef = useRef(new Set<string>());
+  activeRef.current = new Set(states.filter((s) => s.active).map((s) => s.cat.key));
+  /** Is this item's category being worked out now (its percentage was set, or one of its items put back to stock)? Then its own number, even today's, holds the percentage off. */
+  const underPercent = (r: EcoRow) => activeRef.current.has(catKey(r.category));
   /** Puts an item back to stock (null), or gives it another stock amount (text): the category's percentage decides its number again. The last thing done to an item counts. */
   const onRelease = useCallback((r: EcoRow, text: string | null) => {
     if (busyRef.current) return;
@@ -341,7 +343,7 @@ export function EconomyScreen({ api }: { api: StudioApi }) {
                   </div>
                   </>}
                   <div className="card foot ecofoot">
-                    {sent ? <SentBanner made={sent.made} /> : <span className="selected-line">{quiet && !plannedCount && !dirty.length ? `${quiet} percentage${quiet === 1 ? '' : 's'} to remember. No number changes now.` : plannedCount ? `${(dirty.length + plannedCount).toLocaleString('en-GB')} item change${dirty.length + plannedCount === 1 ? '' : 's'} ready, in ${changedCategories} categor${changedCategories === 1 ? 'y' : 'ies'}. Nothing is written until you approve them.`
+                    {sent ? <SentBanner made={sent.made} /> : <span className="selected-line">{quiet && !plannedCount && !dirty.length ? `No number changes now. Studio will remember what you chose for ${quiet} categor${quiet === 1 ? 'y' : 'ies'}.` : plannedCount ? `${(dirty.length + plannedCount).toLocaleString('en-GB')} item change${dirty.length + plannedCount === 1 ? '' : 's'} ready, in ${changedCategories} categor${changedCategories === 1 ? 'y' : 'ies'}. Nothing is written until you approve them.`
                       : dirty.length ? `${dirty.length} change${dirty.length === 1 ? '' : 's'} ready to send` : 'No changes yet'}</span>}
                     <button type="button" className="btn pri" disabled={!canSend} onClick={() => void send()}>{plannedCount || quiet ? 'Send to Proposals' : dirty.length ? `Send ${dirty.length} change${dirty.length === 1 ? '' : 's'} to Proposals` : 'Send changes to Proposals'}</button>
                   </div>

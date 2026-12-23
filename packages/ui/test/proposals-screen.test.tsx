@@ -91,7 +91,7 @@ describe('S-03 Proposals: selection and what can be approved', () => {
     expect(within(row('P-0006')).getByText('Stale')).toBeTruthy();
     focus('P-0006');
     const adv = screen.getByRole('complementary', { name: 'Advisor' });
-    expect(adv.textContent).toMatch(/files changed after this was made/i);
+    expect(adv.textContent).toMatch(/made from has changed since/i);
     fireEvent.click(within(adv).getByRole('button', { name: 'Make it again' }));
     await waitFor(() => expect(api.calls).toContain('reject P-0006'));
     expect(api.calls.find((c) => c.startsWith('create '))).toContain('"className":"demo_smg_01"');

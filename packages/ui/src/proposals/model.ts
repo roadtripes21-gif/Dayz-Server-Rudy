@@ -50,6 +50,7 @@ export function groupNotes(g: NonNullable<Proposal['preview']['group']>): string
     ...(g.stock?.length ? [`Stock amounts you typed: ${list(g.stock.map((s) => `${s.name} (${n(s.from)} → ${n(s.to)})`))}.`] : []),
     ...(back.length ? [`Back to stock, so the percentage decides again: ${list(back)}.`] : []),
     ...(g.own?.length ? [`Set by you before, so left alone: ${list(g.own)}.`] : []),
+    ...(g.outside?.length ? [`Changed outside Studio, so left alone: ${list(g.outside)}.`] : []),
     ...(g.keep?.length ? [`Kept at the number they have: ${list(g.keep)}.`] : []),
     ...(g.unchanged ? [`${n(g.unchanged)} already ${g.unchanged === 1 ? 'has' : 'have'} the number this gives (always rounded up).`] : []),
     ...(g.zeros ? [`${n(g.zeros)} at 0 stay 0.`] : []),

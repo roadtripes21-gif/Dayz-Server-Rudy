@@ -24,7 +24,7 @@ export interface RollbackPreview {
   /** Why a rollback would be refused right now (hand-edited files, staged changes), or null. */
   blocked: string | null;
   nothingToDo: boolean;
-  undone: { batch: string; summary: string; entryCount: number }[];
+  undone: { batch: string; summary: string; entryCount: number; /** It holds an Economy percentage, which Studio remembers. */ economy?: true }[];
   files: { path: string; change: 'added' | 'modified' | 'deleted' }[];
   /** FR2 (X-5): identifies exactly this plan (where HEAD is, the chosen point, the batches undone and the files). The rollback must be started with it and is refused when the plan has changed since. */
   token: string;
@@ -93,7 +93,7 @@ export async function previewRollback(o: { repoRoot: string; managedRoots: strin
   const byId = new Map(p.ledger.batches.map((b) => [b.batch, b]));
   return {
     target: o.target, blocked, nothingToDo: !p.undone.length && !p.differs,
-    undone: p.undone.map((id) => ({ batch: id, summary: byId.get(id)!.summary, entryCount: byId.get(id)!.entries.length })),
+    undone: p.undone.map((id) => ({ batch: id, summary: byId.get(id)!.summary, entryCount: byId.get(id)!.entries.length, ...(byId.get(id)!.economy?.some((n) => n.percent !== undefined) ? { economy: true as const } : {}) })),
     files, token: planToken(p.head, p, files),
   };
 }

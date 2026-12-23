@@ -1,10 +1,10 @@
 // Builds proposals from requests using the core planners. Nothing here writes to the working copy.
 import {
   proposeNominal, planTypesChanges, planCategoryPercent, planFixedPrice, planItemSellPercent, planGlobalSellPercent,
-  planZoneEdits, planTraderPosition, isExchangeCategory, sha256Hex, planTraderOffers, offerLine, MODE_WORDS, type TraderChange, type OfferPlan, type MarketIndex, type ByteEdit, type TypesEntry, type TypesChange, type FixedPricePlan,
+  planZoneEdits, planTraderPosition, isExchangeCategory, sha256Hex, planTraderOffers, offerLine, MODE_WORDS, type TraderChange, type OfferPlan, type MarketIndex, type ByteEdit, type TypesDoc, type TypesEntry, type TypesChange, type FixedPricePlan,
 } from '@studio/core';
 import type { EconomyNote, ProposedEntry } from '../batch/ledger';
-import { economyHistory, remembered, type EconomyHistory } from '../batch/economy';
+import { economyHistory, remembered, type Remembered } from '../batch/economy';
 import { bad, notFound, unprocessable } from './errors';
 import type { Workspace } from './workspace';
 import { buildZoneNew, buildTraderPlace, buildZoneDelete, buildTraderRemove } from './places';
@@ -26,8 +26,8 @@ export interface Preview {
   group?: { category: string | null; percent: number; items: number; before: number; after: number; zeros: number; unchanged: number; locked: string[]; excepted: string[]; overLimit: { name: string; wouldBe: number }[];
     /** The percentage remembered until now. */
     was: number;
-    /** Left alone because the owner set them himself; put back to stock with this proposal; kept at their number with it; stock amounts typed with it. */
-    own: string[]; follow: string[]; keep: string[]; stock: { name: string; from: number; to: number }[] };
+    /** Left alone because the owner set them himself; because their number was changed outside Studio; put back to stock with this proposal; kept at their number with it; stock amounts typed with it. */
+    own: string[]; outside: string[]; follow: string[]; keep: string[]; stock: { name: string; from: number; to: number }[] };
 }
 export interface Built { files: FileChangeData[]; preview: Preview; requiresConfirmation: boolean; summary: string }
 
@@ -100,11 +100,12 @@ function previewBytes(path: string, buf: Uint8Array, edits: ByteEdit[]): Preview
 
 type Req = Record<string, unknown>;
 
-/** `history`: what Git says, read once for many proposals of one request. */
-export async function build(ws: Workspace, req: Req, history: () => Promise<EconomyHistory> = () => economyHistory(ws.repoRoot)): Promise<Built> {
+/** What a percentage is worked out from. One request reads it once for all its proposals. */
+export interface TypesReads { types(path: string): Promise<{ buf: Uint8Array; doc: TypesDoc }>; remembered(path: string, doc: TypesDoc): Promise<Remembered> }
+export async function build(ws: Workspace, req: Req, from: TypesReads = { types: (p) => ws.types(p), remembered: async (p, doc) => remembered(ws.repoRoot, await economyHistory(ws.repoRoot), p, doc) }): Promise<Built> {
   switch (req.kind) {
     case 'types': return buildTypes(ws, req);
-    case 'types-percent': return buildTypesPercent(ws, req, history);
+    case 'types-percent': return buildTypesPercent(ws, req, from);
     case 'market-price': return buildPrice(ws, req);
     case 'market-item-sell': return buildItemSell(ws, req);
     case 'market-global-sell': return buildGlobalSell(ws, req);
@@ -158,7 +159,9 @@ async function buildTypes(ws: Workspace, req: Req): Promise<Built> {
   if (rule) notes.push(`Min rule: ${rule.rule} (computed min ${rule.newMin}${overridden ? `, you set ${min}` : ''}).`);
   return {
     files: [{ path, baseSha256: sha256Hex(buf), edits: toStored(plan.edits),
-      entries: planned.map((i) => ({ item: i.name, field: i.field, oldValue: String(i.before), newValue: String(i.after), proposal: '', source: sourceOf(i.field) })) }],
+      entries: planned.map((i) => ({ item: i.name, field: i.field, oldValue: String(i.before), newValue: String(i.after), proposal: '', source: sourceOf(i.field) })),
+      // both numbers belong to what he set: the one that stays is not in the entries, so it is noted (batch/economy.ts)
+      ...(planned.length < 2 ? { economy: [{ path, keep: [{ name, nominal: change.nominal ?? entry.nominal!.value, min: change.min ?? entry.min!.value }] }] } : {}) }],
     preview: {
       fields: planned.map((i) => ({ path, item: i.name, field: i.field, before: i.before, after: i.after!, ...(i.field === 'min' && overridden ? { overridden: true } : {}) })),
       bytes: previewBytes(path, buf, plan.edits), notes, warnings: plan.warnings,
@@ -176,7 +179,7 @@ const nameList = (v: unknown, what: string): string[] => {
   if (!Array.isArray(v) || !v.every((n) => typeof n === 'string')) throw bad(`${what} must be a list of names.`);
   return [...new Set(v as string[])];
 };
-async function buildTypesPercent(ws: Workspace, req: Req, history: () => Promise<EconomyHistory>): Promise<Built> {
+async function buildTypesPercent(ws: Workspace, req: Req, from: TypesReads): Promise<Built> {
   const path = ws.path(req.file, 'types');
   const { category, percent } = req;
   if (category !== null && (typeof category !== 'string' || !category)) throw bad('The category is needed (null for the items without one).');
@@ -190,10 +193,10 @@ async function buildTypesPercent(ws: Workspace, req: Req, history: () => Promise
   const released = [...new Set([...follow, ...Object.keys(stock)])];
   const twice = released.find((n) => except.includes(n) || keep.includes(n));
   if (twice !== undefined) throw bad(`"${twice}" cannot be put back to stock and left out at the same time.`);
-  const { buf, doc } = await ws.types(path);
+  const { buf, doc } = await from.types(path);
   if (!doc.ok) throw unprocessable('read-only-file', `${path} is read-only: ${doc.issues.map((i) => i.message).join(' ')}`);
-  const known = await remembered(ws.repoRoot, await history(), path, doc);
-  const entries = doc.entries.map((e) => { const k = known.items.get(e.name); return { name: e.name, category: e.category, locked: e.locked, nominal: e.nominal, min: e.min, ...(k ? { stock: k.stock, own: !!k.own } : {}) }; });
+  const known = await from.remembered(path, doc);
+  const entries = doc.entries.map((e) => { const k = known.items.get(e.name); return { name: e.name, category: e.category, locked: e.locked, nominal: e.nominal, min: e.min, ...(k ? { stock: k.stock, first: k.first, own: !!k.own } : {}) }; });
   const plan = planCategoryPercent({ ok: true, entries }, { category, percent, except: [...except, ...keep], follow, stock, limit: COUNT_MAX });
   if (plan.errors.length) throw unprocessable('invalid', plan.errors.join(' '));
   const mine = doc.entries.filter((e) => e.category === category);
@@ -206,7 +209,8 @@ async function buildTypesPercent(ws: Workspace, req: Req, history: () => Promise
   if (shut) throw unprocessable('locked-entry', lockText(shut.name, shut.locked!));
   const was = known.percents.get(category) ?? 100;
   const freed = plan.follow.filter((f) => known.items.get(f.name)?.own);
-  const kept = keep.filter((n) => known.items.get(n)?.own !== 'hand');
+  const kept = mine.filter((e) => keep.includes(e.name) && known.items.get(e.name)?.own !== 'hand').map((e) => ({ name: e.name, nominal: e.nominal!.value, min: e.min!.value }));
+  const ownBy = (who: 'hand' | 'outside') => plan.own.filter((n) => known.items.get(n)?.own === who);
   if (!plan.changed.length && percent === was && !freed.length && !kept.length && !plan.stock.length) throw unprocessable('no-change', 'That would not change anything.');
   const note: EconomyNote = {
     path, category, percent, ...(plan.follow.length ? { follow: plan.follow } : {}), ...(kept.length ? { keep: kept } : {}),
@@ -227,7 +231,7 @@ async function buildTypesPercent(ws: Workspace, req: Req, history: () => Promise
       group: {
         category, percent, items: n, before: plan.totals.before - leftOut, after: plan.totals.after - leftOut, zeros: plan.zeros.length, unchanged: plan.unchanged.length,
         locked: [...new Set(plan.locked.map((l) => l.name))], excepted: except, overLimit: plan.overLimit,
-        was, own: plan.own, follow: plan.follow.map((f) => f.name), keep: kept, stock: plan.stock.map((s) => ({ name: s.name, from: s.was, to: s.nominal })),
+        was, own: ownBy('hand'), outside: ownBy('outside'), follow: plan.follow.map((f) => f.name), keep: kept.map((k) => k.name), stock: plan.stock.map((s) => ({ name: s.name, from: s.was, to: s.nominal })),
       },
     },
     requiresConfirmation: false,

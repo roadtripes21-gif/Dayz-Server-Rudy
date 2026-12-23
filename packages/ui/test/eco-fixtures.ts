@@ -48,7 +48,7 @@ export const minRule = (oldNominal: number, oldMin: number, nominal: number): { 
 export interface EcoApi extends FakeApi { made: Record<string, unknown>[]; previews: [string, number][] }
 export function fakeEcoApi(over: Partial<StudioApi> = {}, data: TypesData = typesData(), open: Proposal[] = []): EcoApi {
   // as the service does: an item Studio can edit has a stock amount (here the number it has now, unless the test says otherwise)
-  const full: TypesData = { ...data, entries: data.entries.map((e) => (e.stock || e.locked ? e : { ...e, stock: { nominal: e.nominal!, min: e.min!, first: e.nominal! } })) };
+  const full: TypesData = { ...data, entries: data.entries.map((e) => (e.stock || e.locked ? e : { ...e, stock: { nominal: e.nominal!, min: e.min!, first: e.nominal!, firstMin: e.min! } })) };
   const made: Record<string, unknown>[] = [];
   const previews: [string, number][] = [];
   let n = 0;

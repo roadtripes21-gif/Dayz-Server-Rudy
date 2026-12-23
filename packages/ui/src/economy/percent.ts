@@ -41,7 +41,7 @@ export interface CategoryPlan {
 export interface PlanOptions { except: string[]; follow?: string[]; stock?: Record<string, number> }
 export function planCategory(c: Category, percent: number, o: PlanOptions): CategoryPlan {
   const plan = planCategoryPercent(
-    { ok: true, entries: c.rows.map((r) => ({ name: r.name, category: r.category, locked: r.editable ? null : r.locked ?? 'locked', nominal: { value: r.nominal ?? 0 }, min: { value: r.min ?? 0 }, ...(r.stock ? { stock: r.stock } : {}), own: !!r.own })) },
+    { ok: true, entries: c.rows.map((r) => ({ name: r.name, category: r.category, locked: r.editable ? null : r.locked ?? 'locked', nominal: { value: r.nominal ?? 0 }, min: { value: r.min ?? 0 }, ...(r.stock ? { stock: r.stock, first: { nominal: r.stock.first, min: r.stock.firstMin } } : {}), own: !!r.own })) },
     { category: c.category, percent, limit: COUNT_MAX, ...o },
   );
   const stays = new Set(plan.unchanged); const typed = new Map(plan.stock.map((s) => [s.name, s.nominal]));
@@ -60,18 +60,20 @@ export function roundingNote(i: PlannedItem): string {
 }
 
 const many = (n: number, one: string, more: string) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : more}`;
-/** What a category's percentage does, in words. `own` = items the owner set himself, now or before; `waiting` = items already in an open proposal; `behind` = items that are not at the remembered percentage. */
-export function categoryLine(c: Category, p: CategoryPlan | null, own: number, waiting: number, behind = 0): string {
+export interface LeftAlone { /** items the owner set himself, now or before */ own: number; /** changed outside Studio */ outside: number; /** already in an open proposal */ waiting: number; /** not at the remembered percentage */ behind: number; /** the percentage would take them above the limit */ tooHigh: number }
+/** What a category's percentage does, in words. */
+export function categoryLine(c: Category, p: CategoryPlan | null, { own, outside, waiting, behind, tooHigh }: LeftAlone): string {
   const out: string[] = [];
   if (p) {
     out.push(`${many(p.plan.changed.length, 'item changes', 'items change')}`);
     if (p.plan.unchanged.length) out.push(`${many(p.plan.unchanged.length, 'stays', 'stay')} the same`);
     if (p.plan.zeros.length) out.push(`${p.plan.zeros.length} at 0 stay 0`);
-    if (p.plan.overLimit.length) out.push(`${p.plan.overLimit.length} left alone (above ${COUNT_MAX})`);
     if (c.locked) out.push(`${c.locked} locked`);
   }
+  if (tooHigh) out.push(`${tooHigh} left alone (above ${COUNT_MAX})`);
   if (behind) out.push(`${many(behind, 'item is', 'items are')} not at this percentage yet`);
   if (own) out.push(`${own} set by you`);
+  if (outside) out.push(`${outside} changed outside Studio`);
   if (waiting) out.push(`${waiting} already in Proposals`);
   return out.join(', ') || 'unchanged';
 }
