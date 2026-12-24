@@ -140,7 +140,7 @@ jobs:
       - run: node scripts/checks/no-third-party.mjs
 
   # Every screen, driven in real Chromium on throwaway copies of the server files (the same as `npm run clickthrough` on a PC).
-  # The public log shows screen names and the titles of failed checks only; no pictures are kept, because they show the owner's server files.
+  # The public log shows screen names, the titles of failed checks, and the error code, file and line of a failed set-up or clean-up; no pictures are kept, because they show the owner's server files.
   # Two entries with written-out names, so that "Browser tests (Chromium)", the one that becomes a required check, keeps exactly that name.
   browser:
     name: ${{ matrix.name }}

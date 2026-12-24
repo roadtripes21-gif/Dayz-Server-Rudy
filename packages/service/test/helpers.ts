@@ -36,7 +36,7 @@ export interface TestRepo {
   write(rel: string, data: Uint8Array | string): void;
   exists(rel: string): boolean;
   cleanup(): void;
-  /** cleanup() for a test that had the service running: it waits without stopping Node. The service may still be running Git for a page that was just closed, and Windows does not delete a folder in use. */
+  /** cleanup() for a test that had the service running, which may still be running Git here for a page that was just closed. Windows does not delete a folder in use: Node's rmSync then gives up at once (EBUSY), and the promise version tries again for about 11 seconds. */
   removeWhenFree(): Promise<void>;
 }
 
@@ -81,7 +81,7 @@ export function makeRepo(opts: { autocrlf?: boolean; attributes?: boolean; files
     read: (rel) => new Uint8Array(readFileSync(join(root, rel))),
     write: (rel, data) => { mkdirSync(dirname(join(root, rel)), { recursive: true }); writeFileSync(join(root, rel), data); },
     exists: (rel) => existsSync(join(root, rel)),
-    cleanup: () => rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }), // FR8: on Windows a file in the throw-away folder can still be held for a moment (EPERM in Ed's click-through, 18 Dec 2026); Node retries EPERM and EBUSY
+    cleanup: () => rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }), // FR8: on Windows a file in the throw-away folder can still be held for a moment (EPERM in Ed's click-through, 18 Dec 2026); rmSync tries again for a busy file, not for a busy folder (removeWhenFree does)
     removeWhenFree: () => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }),
   };
   if (opts.attributes) t.write('.gitattributes', 'server-copy/** -text\nreference/** -text\n');

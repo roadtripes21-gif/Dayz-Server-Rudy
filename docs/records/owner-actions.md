@@ -116,5 +116,5 @@ One line per item: `- [ ] <what in plain words> (<source>, <date>)`. The Session
 - [x] GitHub: tick "Require branches to be up to date before merging" in the Protect main rule (decisions-2026-12-23, 23 Dec 2026) — done by the owner, read from GitHub on 24 Dec 2026
 - [ ] On your PC, after an update: ask Claude Code to run `git clean -n` and then `npm run facts-check`. It must refuse both (decisions-2026-12-23, 23 Dec 2026; both are harmless if it does not refuse: the first only lists files and the second does not exist)
 - [ ] Typed yes to merge the pull request with rule changes 12 to 19 (D-042 to D-049) (decisions-2026-12-24, 24 Dec 2026)
-- [ ] GitHub, after five clean browser runs in a row: make "Browser tests (Chromium)" a required check in the Protect main rule. Claude will say when (D-044, 24 Dec 2026)
+- [ ] GitHub: make "Browser tests (Chromium)" a required check in the Protect main rule. It has had its five clean runs in a row (D-044; runs on 083d8b3, 59ec2b5, 4395c85, d3ea3c5, 7f2333a and fd28a8d, 23 and 24 Dec 2026)
 - [ ] Connect the PC to Claude when it is on, so Claude can repeat the Traders approval that failed on 14 Dec, on a copy (D-047, F-163, 24 Dec 2026)
