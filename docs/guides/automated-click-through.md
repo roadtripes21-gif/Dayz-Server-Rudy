@@ -4,7 +4,7 @@ Run `npm run clickthrough` in the project folder (PowerShell works). It builds t
 
 First time on a PC (once, after `npm ci`): run `npx playwright install chromium` in the project folder. It downloads the browser the checks drive (added 18 Dec 2026).
 
-Since 23 Dec 2026 GitHub also runs it on every pull request, as the check "Browser tests (Chromium)". For now that check is information only: a red one does not stop a merge, but Claude looks into it. After three clean runs in a row you will be asked to make it a required check.
+Since 23 Dec 2026 GitHub also runs it on every pull request, as the check "Browser tests (Chromium)". For now that check is information only: a red one does not stop a merge, but Claude looks into it. After five clean runs in a row you will be asked to make it a required check.
 
 ## What it replaces from your manual passes
 | Manual check | Scripted by |
