@@ -18,7 +18,7 @@ One page: what is accepted, what is authorised and what comes next. The charter 
 - The way of working: pull requests 16 (D-041) and 17 (D-042 to D-049), 24 December 2026. Ordinary work inside an authorised goal now merges without the owner's yes; `build-block-rule.md`, section 4, says what always needs one.
 
 ## Authorised now
-- Two small additions for builders (owner, 24 December): the random tests that reviewers write are kept in the test suite, and one command sets up a new copy with the private test files hidden from Git. Their pull request needs the owner's own yes.
+- Two small additions (owner, 24 December, 09:20 UTC; `decisions-2026-12-24.md`): keep the reviewers' random tests in the test suite, and make one set-up command that also hides the private test files from Git. Their pull request needs the owner's own yes.
 - Checks on Windows by Claude (D-047): on GitHub's machine now, and on the owner's PC once the owner has connected it and agreed on the prompt. First there: approving a Traders change, which failed on the owner's PC on 14 December (F-163).
 
 Nothing else is authorised (GR-007).

@@ -28,9 +28,10 @@ So pull request 16 (changes 5 to 10) was merged, and point 2 of D-049 now says t
 
 That sentence of D-049 was written after the owner's message, to carry it out, so the owner is shown it when asked for the merge yes.
 
-**09:20 UTC**, in the thread on automations, the owner answered three numbered questions: "1. Yes agreed 2. Yes 3. Agree". Question 2 was: "Add the two sentences above to 15?" They are in `review-guide.md` now:
-- "The reviewer works in its own throwaway copy of the exact version under review."
-- "This guide is the least a review covers: look for anything else that could hurt the owner, and report it."
+**09:20 UTC**, in the thread on automations, the owner answered three numbered questions: "1. Yes agreed 2. Yes 3. Agree". The questions were:
+1. "**Keep the reviewers' random tests** in the permanent test suite, instead of throwing them away each time?" Not built yet: it starts after pull request 17 is merged.
+2. "**Add the two sentences above** to 15?" They are in `review-guide.md` now: "The reviewer works in its own throwaway copy of the exact version under review." and "This guide is the least a review covers: look for anything else that could hurt the owner, and report it."
+3. "**Make one set-up command** that installs everything, copies in the private test files and hides them from Git, so they can't end up in the public repo by accident?" Not built yet: it starts after pull request 17 is merged.
 
 **10:19 UTC**, Claude asked for two things: a typed yes or no to merging pull request 17, and to make "Browser tests (Chromium)" a required check. The question named three things to know first: the sentence of D-049 above, the short extra Codex run that goes, and the list of files that need a yes, which is wider than the wording page showed (both explained below). It also said that Claude would still wait for that day's Codex result and for GitHub's last Windows check.
 
