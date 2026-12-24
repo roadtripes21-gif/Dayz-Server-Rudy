@@ -1,7 +1,8 @@
 // npm run setup: makes a fresh copy of this project ready to test (owner, 24 Dec 2026). Plain Node, so it runs before anything is installed, and the same in Windows PowerShell.
 //   npm run setup                          the private files are looked for next to this folder, in Dayz-Server-Fixtures
 //   npm run setup "<folder>"                or in the folder you name
-// 1. Looks at everything first: a private file that is already there and different stops it before anything is changed. It never overwrites and never deletes.
+// 1. Looks at everything first: a private file that is already there and different stops it before anything is changed. It never overwrites or deletes one of them.
+//    (npm ci, in step 3, does put node_modules/ back as new.)
 // 2. Hides the private files from Git (.git/info/exclude), because this repository is public. They cannot go in .gitignore: Studio itself saves server-copy/ in Git, in its own data folder.
 // 3. npm ci, then the copy, then the browser for the screen tests if it is missing.
 // 4. Asks Git whether it can see any of them, and only then says READY.
@@ -9,7 +10,7 @@
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url)).replace(/[\\/]$/, '');
@@ -51,6 +52,10 @@ const main = dirname(resolve(root, git('rev-parse', '--git-common-dir').stdout.t
 // Windows PowerShell 5.1 makes "D:\that folder\" end in a quotation mark, which no Windows path can hold
 const from = args.length ? resolve(process.env.INIT_CWD ?? process.cwd(), args[0].replace(/"$/, '')) : join(dirname(main), 'Dayz-Server-Fixtures');
 if (!existsSync(from)) stop(`The private test files were not found. Looked for this folder:\n  ${from}\nGet them with\n  git clone ${REPO} "${from}"\nor name the folder: npm run setup "<folder>". ${NOTHING}`);
+const inside = (dir, p) => { const way = relative(realpathSync.native(dir), realpathSync.native(p)); return !/^\.\.([\\/]|$)/.test(way) && !isAbsolute(way); };
+if (inside(root, from) || inside(main, from)) stop(`The folder with the private files lies inside the project, where Git can see it:\n  ${from}\nThis repository is public. Move that folder out of the project, then run this again. ${NOTHING}`);
+const gone = git('-C', from, 'ls-files', '--deleted', '-z', '--', ...PLACES.map(([name]) => name)); // only a clone can tell; a plain folder is taken as it is
+if (gone.status === 0 && gone.stdout) stop(`The private test files are not whole. Missing in ${from}:${list(gone.stdout.split('\0').filter(Boolean))}\nPut them back there with "git restore ." or clone them again from ${REPO}. ${NOTHING}`);
 const files = PLACES.flatMap(([name, to]) => {
   const dir = join(from, ...name.split('/')); const found = existsSync(dir) ? filesIn(dir, (p) => stop(`${join(dir, p)} is a link, not a file, so the private files cannot be used. ${NOTHING}`)) : [];
   if (!found.length) stop(`The private test files are not whole: there is nothing in\n  ${dir}\nGet them again with "git pull" in ${from}, or clone them again from ${REPO}. ${NOTHING}`);
@@ -58,7 +63,7 @@ const files = PLACES.flatMap(([name, to]) => {
 });
 
 const tracked = git('ls-files', '-z', '--', ...PLACES.map(([, to]) => `:(top)${to}`)).stdout.split('\0').filter(Boolean);
-if (tracked.length) stop(`Git already keeps ${tracked.length} file(s) in these folders, so hiding them would not help:${list(tracked)}\nThis repository is public. Take them out of Git with "git rm --cached <file>", and ask for help if one of them was pushed. ${NOTHING}`);
+if (tracked.length) stop(`Git already keeps ${tracked.length} file(s) in these folders, so hiding them would not help:${list(tracked)}\nIf Studio works in this folder, that is as it should be: leave it alone, and use a fresh copy of the project for the tests. If not, ask for help before you commit or push anything, because this repository is public. ${NOTHING}`);
 
 /** The part of the way to a file that is not a plain folder, if there is one. */
 const blocked = (target) => { const parts = []; for (let d = dirname(target); d.length > root.length; d = dirname(d)) parts.unshift(d); return parts.map((p) => [p, kind(p)]).find(([, k]) => k !== null && k !== 'folder'); };

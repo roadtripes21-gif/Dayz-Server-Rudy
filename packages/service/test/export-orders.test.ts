@@ -42,8 +42,8 @@ const step: fc.Arbitrary<Step> = fc.oneof(
   { weight: 1, arbitrary: fc.record({ do: fc.constant('restart' as const) }) },
 );
 /** A change in two files first, so there is something to copy, whole or in part, and something to go back to. */
-const order = fc.tuple(saved(amount), saved(price), fc.array(step, { minLength: 8, maxLength: 8 })).map(([a, b, more]) => [a, b, ...more]);
-const ORDERS = 6; // the owner's example and five random ones
+const order = fc.tuple(saved(amount), saved(price), fc.array(step, { minLength: 6, maxLength: 6 })).map(([a, b, more]) => [a, b, ...more]);
+const ORDERS = 7; // the two written out below and five random ones
 
 /** What the orders did together: a random test that never copies a part, or never restores, would prove nothing. */
 const did = new Map<string, number>();
@@ -160,12 +160,17 @@ async function play(steps: Step[]): Promise<void> {
 
 describe('Export in random orders, against a pretend server', () => {
   it('after every step, each file that differs from the server is on the list', async () => {
-    const ratio30: Step = { do: 'save', req: { kind: 'types', file: TYPES, name: 'Ratio', nominal: 30 } };
-    const copyAll: Step = { do: 'export', fromStart: false, copy: 'all', part: 0, say: true };
+    const ratio = (nominal: number): Step => ({ do: 'save', req: { kind: 'types', file: TYPES, name: 'Ratio', nominal } });
+    const make = (copy: Copy): Step => ({ do: 'export', fromStart: false, copy, part: 0, say: true });
+    const back: Step = { do: 'restore', point: 1 }; // to before the first batch
+    const copyLater: Step = { do: 'copy', copy: 'all', part: 0, say: true };
     const p = params(ORDERS);
     await fc.assert(fc.asyncProperty(order, play), {
       seed: p.seed, numRuns: p.numRuns, endOnFailure: true, // no search for a shorter order: every try takes seconds, and the same seed plays the same orders again
-      examples: [[[ratio30, copyAll, { do: 'restore', point: 1 }, copyAll]]], // the owner's example: copied a 30, then restored to 15 (point 1 = before the first batch)
+      examples: [
+        [[ratio(30), make('all'), back, make('all')]], // the owner's example: copied a 30, then restored to 15
+        [[ratio(30), make('none'), ratio(40), copyLater, make('none'), back, copyLater]], // the folder is copied only after Studio's own numbers have moved on: the server has what the FOLDER held
+      ],
     });
     if (process.env.PROPERTY_SEED || process.env.PROPERTY_RUNS) return;
     // with the fixed seed: the orders really did all of this

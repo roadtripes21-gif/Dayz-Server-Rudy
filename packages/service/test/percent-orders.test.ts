@@ -38,8 +38,8 @@ const step: fc.Arbitrary<Step> = fc.oneof(
   { weight: 3, arbitrary: fc.record({ do: fc.constant('restore' as const), point: fc.nat() }) },
   { weight: 1, arbitrary: fc.record({ do: fc.constant('restart' as const) }) },
 );
-const order = fc.array(step, { minLength: 11, maxLength: 11 });
-const ORDERS = 6; // the owner's example and five random ones
+const order = fc.array(step, { minLength: 8, maxLength: 8 });
+const ORDERS = 7; // the two written out below and five random ones
 
 const text = (w: World) => '<types>\r\n' + w.items.map((i) => `  <type name="${i.name}">\r\n    <nominal>${i.now.nominal}</nominal>\r\n    <min>${i.now.min}</min>\r\n    <category name="${i.cat}"/>\r\n  </type>\r\n`).join('') + '</types>';
 const came = (name: string, cat: string, nominal: number, min: number): Item => ({ name, cat, now: { nominal, min }, first: { nominal, min }, stock: { nominal, min }, last: { nominal, min }, hand: false });
@@ -149,12 +149,15 @@ describe('Percentages in random orders, against a separate sum', () => {
     percentage(w, 'alpha', 100, () => 'takes part', 0); expect(w.items.map((i) => [i.now.nominal, i.now.min])).toEqual([[10, 5], [1, 1], [0, 0], [10, 10], [7, 3], [40, 20]]);
   });
   it('after every step, each number, stock amount, mark and remembered percentage is what the separate sum gives', async () => {
-    const of = (percent: number): Step => ({ do: 'percent', cats: ['alpha'], percent, parts: Array<Part>(7).fill('takes part'), stock: 0 });
+    const of = (percent: number, ten: Part = 'takes part'): Step => ({ do: 'percent', cats: ['alpha'], percent, parts: [ten, ...Array<Part>(6).fill('takes part')], stock: 0 });
     did.clear();
     const p = params(ORDERS);
     await fc.assert(fc.asyncProperty(order, play), {
       seed: p.seed, numRuns: p.numRuns, endOnFailure: true, // no search for a shorter order: every try takes seconds, and the same seed plays the same orders again
-      examples: [[[of(120), { do: 'restart' }, of(110)]]], // the owner's example: 10 at 120% is 12, and then 110% gives 11
+      examples: [
+        [[of(120), { do: 'restart' }, of(110)]], // the owner's example: 10 at 120% is 12, and then 110% gives 11
+        [[{ do: 'outside', at: 0, nominal: 0, min: 0 }, of(0, 'back to stock'), of(50)]], // put back to stock at 0% while it was 0 already: no number moves, but it follows the percentage again
+      ],
     });
     if (process.env.PROPERTY_SEED || process.env.PROPERTY_RUNS) return;
     // with the fixed seed: the orders really did all of this
