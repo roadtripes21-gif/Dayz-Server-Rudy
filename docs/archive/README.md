@@ -8,6 +8,7 @@ Older records, moved here on 24 December 2026 (D-042). Nothing was deleted and n
 | `reports/` | The builders' reports, 9 to 23 December 2026 |
 | `reviews/` | The reviews, 10 to 19 December 2026, with their scripts |
 | `superpowers-plans/` | One tooling plan of 15 December 2026 |
+| `skills/` | The old `review-handoff` skill. The pull request description does its job now |
 
 - **Old paths.** These files, and comments in the code, still name each other by their old places. `docs/records/X`, `docs/reports/X` and `docs/reviews/X` are now `docs/archive/records/X`, `docs/archive/reports/X` and `docs/archive/reviews/X`.
 - **Pictures.** The approved screenshots did not move: they are in `docs/reports/screenshots/`.

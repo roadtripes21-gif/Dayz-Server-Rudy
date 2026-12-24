@@ -1,0 +1,86 @@
+{
+  "note": "Which files make a pull request need the owner's typed yes, whatever else is true (D-044, owner, 24 Dec 2026). Read by scripts/checks/owner-yes.mjs. A path that ends in / means everything under it. 'when' narrows a group: 'changed' = changed, renamed or removed, but not new; 'removed' = removed or renamed. Every file in approved-write-sites.json counts as well, without being repeated here. The full merge rule, with the points no list of files can decide, is docs/records/build-block-rule.md, section 4. Changing this list needs the owner's yes too: scripts/ is on it.",
+  "groups": [
+    {
+      "why": "Code that writes, restores, exports or deletes server files, that keeps the record of them, or that decides which file is touched and what an approval writes",
+      "paths": [
+        "packages/core/",
+        "packages/service/src/batch/",
+        "packages/service/src/setup/",
+        "packages/service/src/api/export.ts",
+        "packages/service/src/api/checks.ts",
+        "packages/service/src/api/proposals.ts",
+        "packages/service/src/api/places.ts",
+        "packages/service/src/api/service.ts",
+        "packages/service/src/api/workspace.ts",
+        "packages/service/src/launch.ts",
+        ".gitattributes"
+      ]
+    },
+    {
+      "why": "The charter, or a rule file that says how Claude and Codex work",
+      "paths": [
+        "docs/charter.md",
+        "CLAUDE.md",
+        "AGENTS.md",
+        "docs/records/review-guide.md",
+        "docs/records/codex-review.md",
+        "docs/records/codex-review-checklist.md",
+        "docs/records/codex-review-standing-prompt.md",
+        "docs/records/review-routine.md",
+        "docs/records/build-block-rule.md",
+        "docs/records/builder-standing-rules.md",
+        "docs/records/owner-operating-assumption.md"
+      ]
+    },
+    {
+      "why": "What the owner approved as the starting point of the project (GR-025)",
+      "paths": [
+        "docs/brief.md",
+        "docs/records/baseline-record.md"
+      ]
+    },
+    {
+      "why": "What decides whether work passes: the automatic checks, GitHub's workflows, hooks, permissions and test settings",
+      "paths": [
+        "scripts/",
+        ".github/",
+        ".claude/",
+        ".gitleaks.toml",
+        "tsconfig.json",
+        "vitest.config.ts",
+        "vitest.browser.config.ts",
+        "docs/records/test-baseline.json",
+        "packages/service/test/global-setup.ts",
+        "packages/service/test/run-guards.ts"
+      ]
+    },
+    {
+      "why": "A test file that is removed or renamed",
+      "when": "removed",
+      "paths": [
+        "packages/service/test/",
+        "packages/ui/test/",
+        "packages/ui/browser/"
+      ]
+    },
+    {
+      "why": "A dependency or an outside service",
+      "paths": [
+        "package.json",
+        "package-lock.json",
+        "packages/core/package.json",
+        "packages/service/package.json",
+        "packages/ui/package.json",
+        ".mcp.json"
+      ]
+    },
+    {
+      "why": "An approved picture of a screen that is changed or removed (a new picture is fine)",
+      "when": "changed",
+      "paths": [
+        "docs/reports/screenshots/"
+      ]
+    }
+  ]
+}

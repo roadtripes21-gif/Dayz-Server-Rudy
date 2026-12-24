@@ -1,6 +1,6 @@
 # Findings log
 
-Every review finding, with a number, a severity and steps to reproduce (routine step 23). A finding stays open until a later review shows, by running it, that it is fixed; the reviewer who closes it writes how. Only the owner decides what gets built.
+Every review finding, with a number, a severity and steps to reproduce (routine step 23). A finding stays open until a later review shows, by running it, that it is fixed; the reviewer who closes it writes how. Only the owner decides what gets built. A note under D-033 or D-034 goes in this list too: the owner is not asked about each one, and sees the list before accepting a milestone (D-049).
 
 **Closed findings (from F-008 on) were moved to `docs/records/findings-archive.md` on 16 Dec 2026 (step P1); this file keeps the open ones, and F-001 to F-007 stay because a past review script reads them. To find an F-number, search both files. The review sections below are history and still name closed findings.**
 

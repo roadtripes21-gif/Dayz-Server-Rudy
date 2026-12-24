@@ -9,8 +9,8 @@ try {
   const prompt = input && typeof input === 'object' && typeof input.prompt === 'string' ? input.prompt : '';
   if (START.test(prompt.slice(0, 200))) {
     console.log([
-      'This prompt starts a build step. Before any other work, run /step-preflight: confirm the step\'s prompt and authorisation files are on origin/main,',
-      'record the baseline test counts, and set up the branch. If a check fails, stop and tell the owner. Do not start the step until the preflight is done.',
+      'This prompt starts a build step. Before any other work, run /step-preflight: confirm that the owner authorised the goal and agreed its "Done means" list,',
+      'start the branch from the current origin/main, and check the baseline (the tests pass before anything changes). If a check fails, stop and tell the owner.',
     ].join(' '));
   }
 } catch { /* not JSON, empty, or unreadable: say nothing */ }

@@ -19,7 +19,7 @@ A merged pull request keeps its description in the merge commit: `git log --merg
 
 | Check | Where it is done | Who | Not repeated by |
 |---|---|---|---|
-| Tests first, baseline counts, branch from main | `/step-preflight` at the start of a step | Builder | The report (it reads the baseline file) |
+| Tests first, baseline counts, branch from main | `/step-preflight` at the start of a step | Builder | The pull request description (it copies the counts) |
 | Full test run (`tsc`, `vitest`, browser suite) | **Once at the end of the build**; the report reuses that run (`/checkpoint-report` does not run it again) | Builder | The report; the reviewer when CI is green on the head commit |
 | Clean-machine run on Ubuntu and Windows, secret scan | CI on the head commit | CI | Claude (reads the result); Codex checklist only confirms "CI Windows green" |
 | Independent test run in a clean container, with counts | Codex's own container | Codex | Claude (unless a spot-check fails) |
@@ -210,7 +210,7 @@ Six mechanical checks now run without anyone asking (`scripts/checks/`, tests in
 | No-write | Hashes `server-copy/` and `studio/item-facts.sqlite` before and after every full test run and fails the run if either changed; fails if `packages/*/src` calls a file-writing function outside `scripts/checks/approved-write-sites.json` | A write undone before the end; writes by git or other programs; SQL through `node:sqlite`; the target path of an approved site (a reviewer reads the reason in the list) |
 | Test-count baseline | `docs/records/test-baseline.json` holds the number of test files and tests; a full run fails if either falls, if a test is skipped or todo and not listed with a reason, if a test fails, or if `.only(` is in a test file | A weakened assertion; one test swapped for another; a lowered baseline (visible in the diff); filtered runs; the browser suite |
 | Live-server | Fails if code or tests name `steamapps\common\DayZServer` or `steamapps\workshop` outside the listed files (`scripts/checks/live-server-allowed.json`); in strict files not on a line that calls a write function | Paths built at run time; other install folders; text in `docs/` |
-| Approved screenshots | Fails if a screenshot already on main under `docs/reports/screenshots/` is changed or deleted, unless the pull request carries the label `restyle` | A pull request that changes only `docs/` (CI does not start for it); new screenshots (not judged) |
+| Approved screenshots | Fails if a screenshot already on main under `docs/reports/screenshots/` is changed or deleted, unless the pull request carries the label `restyle` | New screenshots (not judged); the label used when it should not be (the reviewer sees it) |
 | Owner's yes (24 Dec 2026, D-044) | Reads the names of the files a pull request changes and compares them with `scripts/checks/owner-yes.json`. The GitHub check "Owner's yes needed" runs when one is listed, and is skipped when none is | A changed decision, a loosened test, a big change underneath or a cost in a file that is not listed: the reviewer and Claude judge those |
 | Records | D-numbers in the charter register unbroken, and the range named in `CLAUDE.md` and `current-state.md` ends at the highest; every requirement has an authority; a design-register row that says approved names a date or decision id | Whether an approval is real; other status words; prose that contradicts other prose |
 

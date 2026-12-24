@@ -4,7 +4,7 @@ description: Background facts about the DayZ Server Studio repo (how to run test
 user-invocable: false
 ---
 
-# DayZ Server Studio: working facts (checked against the repo, 15 Dec 2026)
+# DayZ Server Studio: working facts (checked against the repo, 24 Dec 2026)
 
 The charter and `CLAUDE.md` win over this. If a fact here no longer matches the repo, the repo wins and this file needs fixing.
 
@@ -21,11 +21,11 @@ The charter and `CLAUDE.md` win over this. If a fact here no longer matches the 
 ## Quirks
 - React ignores a change event that sets the value the box already holds, so a jsdom test that "types" the same text sees no `onChange`.
 - Known timing flakes: `send-lock.test.tsx` "until the list of open proposals is refreshed ..." (F-159, F-196). `modal-leave.test.tsx` "is set only while there are unsent edits" failed once in a full run on 14 Dec and passed on rerun; an earlier load failure of that file is F-065. Rerun a failing file once before calling a failure real.
-- Windows cannot be tried in the cloud; say so in every report.
+- Windows cannot be tried in the cloud. GitHub runs the tests on Windows for every pull request; the owner's PC is used only as D-047 says. Say what was not tried.
 
 ## Safety nets
 - `scripts/guard.mjs` (PreToolUse) blocks writes to the live server and workshop folders (`.claude/protected-paths.txt`), `.pbo` writes outside temp folders, and deleting or overwriting `studio/item-facts.sqlite`. It fails open. `server-copy/` is the working copy and may be edited by the app's own writers.
 - Every hook script must exit 0 on bad input and never block by accident.
 
 ## Records
-Findings: `docs/records/findings-log.md`. Review misses: `docs/records/review-misses.md`. Open owner items: `docs/records/owner-actions.md`. Reports: `docs/reports/YYYY-MM-DD-<step>.md`. Design: `docs/design/design-register.md`.
+Findings: `docs/records/findings-log.md`. Review misses: `docs/records/review-misses.md`. Open owner items: `docs/records/owner-actions.md`. Reports: the description of each pull request, kept in its merge commit (`git log --merges`); before 24 Dec 2026 they are in `docs/archive/reports/`. Design: `docs/design/design-register.md`.

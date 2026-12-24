@@ -1,6 +1,8 @@
 # Tooling Stage 4 (D-027): type check, tests and secret scan on clean Ubuntu and Windows machines. A build aid only.
-# The browser tests run too (job "browser", 23 Dec 2026, owner's yes), as INFORMATION ONLY: they are not in the "Protect main" ruleset, so a red run does not stop a merge.
-# Look into every red run. After five clean runs in a row the owner is asked to make them a required check. A green run does not say that the screens look right.
+# The browser tests run too (job "browser", 23 Dec 2026, owner's yes; on Windows since 24 Dec 2026, D-047), as INFORMATION ONLY: they are not in the "Protect main" ruleset,
+# so a red run does not stop a merge. Look into every red run. After five clean Linux runs in a row the owner is asked to make "Browser tests (Chromium)" a required check;
+# the Windows one stays information only for now. A green run does not say that the screens look right.
+# "Owner's yes needed" (D-044, 24 Dec 2026) runs only when a pull request touches a file on the list in scripts/checks/owner-yes.json, and is skipped otherwise. It is a mark, not a lock.
 # No secrets are used and the token can only read. Actions are pinned to a full commit SHA; see docs/records/dependency-licences.md.
 name: CI
 
@@ -30,6 +32,7 @@ jobs:
       pull-requests: read
     outputs:
       os: ${{ steps.pick.outputs.os }}
+      owner_yes: ${{ steps.owner.outputs.needed }}
     steps:
       - id: pick
         env:
@@ -56,6 +59,42 @@ jobs:
         run: |
           set -euo pipefail
           gh api "repos/$REPO/pulls/$PR/files" --paginate --jq '.[] | [.status, .filename, (.previous_filename // "")] | @tsv' | node scripts/checks/approved-screenshots.mjs --stdin
+      # D-044: does this pull request touch a file for which the owner's typed yes is always needed? Judged with the list on MAIN, so a pull request cannot take itself off it.
+      - name: The list on main
+        if: ${{ !cancelled() }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: .base
+          persist-credentials: false
+      - name: Does it need the owner's yes
+        id: owner
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
+        run: |
+          set -euo pipefail
+          if [ ! -f .base/scripts/checks/owner-yes.mjs ]; then
+            echo "Main has no list yet, so this pull request is treated as needing the owner's yes."
+            echo 'needed=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          gh api "repos/$REPO/pulls/$PR/files" --paginate --jq '.[] | [.status, .filename, (.previous_filename // "")] | @tsv' | node .base/scripts/checks/owner-yes.mjs --stdin
+
+  # A mark for whoever merges: it RUNS when the owner's typed yes is needed, and is SKIPPED when no listed file is touched. If the answer is missing for any reason, it runs.
+  # It is green either way, because it only reports: the merge rule is docs/records/build-block-rule.md, section 4.
+  owner-yes:
+    name: Owner's yes needed
+    needs: changes
+    if: ${{ !cancelled() && github.event.pull_request.draft == false && needs.changes.outputs.owner_yes != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - run: echo "Merge this pull request only after the owner has typed yes. The files and the reasons are in the job 'Which systems to test', under 'Does it need the owner's yes'."
 
   test:
     name: Type check and tests (${{ matrix.os }})
@@ -100,11 +139,18 @@ jobs:
 
   # Every screen, driven in real Chromium on throwaway copies of the server files (the same as `npm run clickthrough` on a PC).
   # The public log shows screen names and the titles of failed checks only; no pictures are kept, because they show the owner's server files.
+  # Two entries with written-out names, so that "Browser tests (Chromium)", the one that becomes a required check, keeps exactly that name.
   browser:
-    name: Browser tests (Chromium)
+    name: ${{ matrix.name }}
     if: github.event.pull_request.draft == false
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Browser tests (Chromium), os: ubuntu-latest, minutes: 30 }
+          - { name: "Browser tests (Chromium, Windows)", os: windows-latest, minutes: 60 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ matrix.minutes }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -117,6 +163,7 @@ jobs:
           path: .fixtures
           persist-credentials: false
       - name: Place fixtures
+        shell: bash
         run: |
           cp -R .fixtures/server-copy ./server-copy
           cp -R .fixtures/reference ./reference

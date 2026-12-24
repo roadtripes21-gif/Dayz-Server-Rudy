@@ -6,8 +6,7 @@
 // CI uses the second form: the pull request's own file list from GitHub (no history is needed, and the checkout there is shallow).
 //
 // WHAT IT CATCHES: a modified, deleted or renamed approved screenshot (any file already on main under that folder), unless the restyle label/flag is set.
-// WHAT IT DOES NOT CATCH: a pull request that changes ONLY files under docs/ (CI does not start for docs-only pull requests, so this check never runs for them: a screenshot-only
-//   change is not checked); a screenshot replaced by a new file with a new name while the old one is deleted (the delete is caught, the new name is not judged); whether
+// WHAT IT DOES NOT CATCH: a screenshot replaced by a new file with a new name while the old one is deleted (the delete is caught, the new name is not judged); whether
 //   a new screenshot looks right; screenshots kept anywhere else; the restyle label being used when it should not be (the reviewer sees the label).
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
