@@ -44,7 +44,7 @@ describe("owner-yes: which pull requests always need the owner's typed yes", () 
   });
   it('a dependency, and an approved picture that is changed or removed (a new picture is fine)', async () => {
     for (const p of ['package.json', 'package-lock.json', 'packages/ui/package.json']) expect((await real(M(p)))[0]?.why, p).toMatch(/dependenc/i);
-    for (const p of ['docs/reports/screenshots/s03-1-overview.png', 'docs/design/traders-blend-v2/2-traders-main.png', 'docs/design/v0.9-draft/proposals-mockup.png', 'docs/design/v0.8/Mods.dc.html']) {
+    for (const p of ['docs/reports/screenshots/s03-1-overview.png', 'docs/design/traders-blend-v2/2-traders-main.png', 'docs/design/v0.9-draft/proposals-mockup.png', 'docs/design/v0.8/Mods.dc.html', 'docs/design/a-later-folder/x.png', 'docs/design/design-register.md']) {
       expect((await real(M(p)))[0]?.why, p).toMatch(/approved picture/i); expect((await real({ status: 'D', path: p })).length, p).toBe(1);
       expect(await real({ status: 'A', path: p.replace(/[^/]+$/, 'new.png') })).toEqual([]);
     }
@@ -78,6 +78,6 @@ describe("owner-yes: which pull requests always need the owner's typed yes", () 
   });
   it("CI judges with main's version of the list and runs the mark unless the answer is a clear no", () => {
     const y = readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8');
-    expect(y).toContain("name: Owner's yes needed"); expect(y).toMatch(/ref: main\n\s+path: \.base/); expect(y).toContain('TARGET: ${{ github.event.pull_request.base.ref }}'); expect(y).toContain("needs.changes.outputs.owner_yes != 'false'");
+    expect(y).toContain("name: Owner's yes needed"); expect(y).toMatch(/ref: main\n\s+path: \.base/); expect(y).toContain('TARGET: ${{ github.event.pull_request.base.ref }}'); expect(y).toContain("if: ${{ !cancelled() && github.event.pull_request.draft == false && needs.changes.outputs.owner_yes != 'false' }}"); // also when the answer is missing
   });
 });

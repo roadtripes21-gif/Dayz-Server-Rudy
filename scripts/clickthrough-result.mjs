@@ -1,9 +1,19 @@
 // FR2 (X-11): decides whether a browser click-through run counts as a pass. A pass needs everything below; anything else is reported as NOT COMPLETE or FAILED and the exit code is 1.
 // Plain Node, no dependencies, so scripts/clickthrough.mjs and its tests share it.
 
-/** True when a test file failed although none of its checks did: its set-up or clean-up broke (on Windows usually a file still in use). The report does not say why. */
+/** True when a test file failed although none of its checks did: its set-up or clean-up broke (on Windows usually a file still in use). The report does not say why; safeReason does. */
 export function brokeOutsideChecks(f) {
   return f?.status === 'failed' && !(f.assertionResults ?? []).some((t) => t?.status === 'failed');
+}
+/** Why a set-up or clean-up broke, fit for a public log: the system's error code, the file inside the throw-away folder and the line of the test. Never the message, which can quote a server file. */
+export function safeReason(e) {
+  const text = String(e?.message ?? '');
+  const code = /^[A-Z][A-Z0-9_]+$/.test(String(e?.code ?? '')) ? String(e.code) : '';
+  const timeout = /timed out in \d+ ?ms/.exec(text)?.[0];
+  const where = /[\\/](studio-[a-z0-9]+)-[^\\/]+(?:[\\/](.*))?$/.exec(String(e?.path ?? ''));
+  const frame = (Array.isArray(e?.stacks) ? e.stacks : []).map((s) => /(packages[\\/].*)$/.exec(String(s?.file ?? ''))?.[1] && `${/(packages[\\/].*)$/.exec(String(s.file))[1].replaceAll('\\', '/')}:${s.line}`).find(Boolean);
+  return [code || timeout || (/^\w+$/.test(String(e?.name ?? '')) ? e.name : 'Error'), code && /^\w+$/.test(String(e?.syscall ?? '')) ? `(${e.syscall})` : '',
+    where ? `on ${where[2] ? where[2].replaceAll('\\', '/') : 'the folder itself'} in ${where[1]}` : '', frame ? `at ${frame}` : ''].filter(Boolean).join(' ');
 }
 
 /**

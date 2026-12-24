@@ -77,13 +77,11 @@
       ]
     },
     {
-      "why": "An approved picture of a screen that is changed or removed (a new picture is fine)",
+      "why": "An approved picture of a screen, or the register that says which picture counts, changed or removed (a new picture is fine)",
       "when": "changed",
       "paths": [
         "docs/reports/screenshots/",
-        "docs/design/v0.8/",
-        "docs/design/v0.9-draft/",
-        "docs/design/traders-blend-v2/"
+        "docs/design/"
       ]
     }
   ]
