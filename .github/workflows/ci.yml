@@ -1,6 +1,6 @@
 # Tooling Stage 4 (D-027): type check, tests and secret scan on clean Ubuntu and Windows machines. A build aid only.
 # The browser tests run too (job "browser", 23 Dec 2026, owner's yes), as INFORMATION ONLY: they are not in the "Protect main" ruleset, so a red run does not stop a merge.
-# Look into every red run. After ten clean runs in a row the owner is asked to make them a required check. A green run does not say that the screens look right.
+# Look into every red run. After three clean runs in a row the owner is asked to make them a required check. A green run does not say that the screens look right.
 # No secrets are used and the token can only read. Actions are pinned to a full commit SHA; see docs/records/dependency-licences.md.
 name: CI
 

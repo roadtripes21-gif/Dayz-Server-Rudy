@@ -126,7 +126,7 @@ The charter rules and decisions to check the diff against are the Non-negotiable
 
 **7. Output.** Your FINAL MESSAGE is the whole review. Put the ENTIRE final message inside ONE fenced code block that starts with a line of four backticks and ends with a line of four backticks, with nothing before or after it, so the owner can use the copy button; plain text and short lists inside, no triple-backtick fences inside. Inside the block: the tier applied and why; the acceptance checklist with each line marked met, not met or not checked; findings numbered X-1, X-2 and so on (X for external review, never clashing with the F-numbers in `findings-log.md`, which you never edit), most serious first, each with a severity (blocker, should fix, note), one plain sentence, and exact steps to reproduce (or "read only"); the claims table; the commands you ran with results; the mutation table (DEEP); and two lists at the end: what you checked (with the commands and what happened) and what you could not check and why. If you find nothing, say what you tried. Say roughly how long the task took and what in the environment got in the way. Do not post to GitHub, approve, request changes, resolve threads, push or merge. Then stop.
 
-## Governing principle (owner, 11 Dec 2026; amended by him 23 Dec 2026, `decisions-2026-12-23.md`, change 7): match the effort to the risk
+## Governing principle (owner, 11 Dec 2026; amended by the owner 23 Dec 2026, `decisions-2026-12-23.md`, change 7): match the effort to the risk
 
 Match the effort to the risk. For anything that writes, restores or exports server files, or tells the owner something is saved or verified, keep looking until new checks stop finding anything. For everything else, do the full list for its tier once.
 
