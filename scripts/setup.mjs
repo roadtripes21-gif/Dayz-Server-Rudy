@@ -1,0 +1,108 @@
+// npm run setup: makes a fresh copy of this project ready to test (owner, 24 Dec 2026). Plain Node, so it runs before anything is installed, and the same in Windows PowerShell.
+//   npm run setup                          the private files are looked for next to this folder, in Dayz-Server-Fixtures
+//   npm run setup -- --from <folder>       or in the folder you name
+// 1. Looks at everything first: a private file that is already there and different stops it before anything is changed. It never overwrites and never deletes.
+// 2. Hides the private files from Git (.git/info/exclude), because this repository is public. They cannot go in .gitignore: Studio itself saves server-copy/ in Git, in its own data folder.
+// 3. npm ci, then the copy, then the browser for the screen tests if it is missing.
+// 4. Asks Git whether it can see any of them, and only then says READY.
+// GitHub does not use this: there the private files must come last (docs/records/public-repo-ci.md).
+import { spawnSync } from 'node:child_process';
+import { appendFileSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const root = fileURLToPath(new URL('..', import.meta.url)).replace(/[\\/]$/, '');
+const REPO = 'https://github.com/roadtripes21-gif/Dayz-Server-Fixtures.git';
+/** A folder of the private repository, and where its files go in the project. */
+const PLACES = [['server-copy', 'server-copy'], ['reference', 'reference'], ['golden-inputs', 'packages/core/test/golden/inputs']];
+/** What Git must not see. The golden inputs are in .gitignore already. Without a last slash, so that a link with this name is hidden too. */
+const HIDE = ['/server-copy', '/reference'];
+const NOTHING = 'Nothing was changed.';
+
+const stop = (text) => { console.error(`\nNOT READY. ${text}\n`); process.exit(1); };
+const kind = (p) => { let s; try { s = lstatSync(p); } catch (e) { if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return null; throw e; } return s.isSymbolicLink() ? 'link' : s.isDirectory() ? 'folder' : s.isFile() ? 'file' : 'other'; };
+const list = (names) => `${names.slice(0, 5).map((n) => `\n  ${n}`).join('')}${names.length > 5 ? `\n  and ${names.length - 5} more` : ''}`;
+function git(...args) {
+  const r = spawnSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 });
+  if (r.error) stop(`Git could not be started (${r.error.code}). Install Git, then run this again. ${NOTHING}`);
+  return r;
+}
+/** Every file under a folder, as a path with forward slashes; a link is named, never followed. */
+function filesIn(dir, at = '') {
+  return readdirSync(join(dir, at), { withFileTypes: true }).flatMap((e) => {
+    const p = at ? `${at}/${e.name}` : e.name;
+    if (e.isDirectory()) return filesIn(dir, p);
+    if (!e.isFile()) stop(`${join(dir, p)} is a link, not a file, so the private files cannot be used. ${NOTHING}`);
+    return [p];
+  });
+}
+
+// ---- 1. look first
+const args = process.argv.slice(2);
+if (args.length && (args[0] !== '--from' || args.length !== 2)) stop(`Use "npm run setup", or "npm run setup -- --from <folder with the private files>". ${NOTHING}`);
+const top = git('rev-parse', '--show-toplevel');
+if (top.status !== 0 || realpathSync.native(top.stdout.trim()) !== realpathSync.native(root)) stop(`${root} is not a Git copy of the project by itself, so the private files could not be hidden. Get the project with "git clone".${top.status !== 0 ? `\nGit says: ${top.stderr.trim()}\n` : ' '}${NOTHING}`);
+
+const from = args.length ? resolve(process.env.INIT_CWD ?? process.cwd(), args[1]) : join(dirname(root), 'Dayz-Server-Fixtures');
+if (!existsSync(from)) stop(`The private test files were not found. Looked for this folder:\n  ${from}\nGet them with\n  git clone ${REPO} "${from}"\nor name the folder: npm run setup -- --from <folder>. ${NOTHING}`);
+const files = PLACES.flatMap(([name, to]) => {
+  const dir = join(from, name); const found = existsSync(dir) ? filesIn(dir) : [];
+  if (!found.length) stop(`The private test files are not whole: there is nothing in\n  ${dir}\nGet them again with "git pull" in ${from}, or clone them again from ${REPO}. ${NOTHING}`);
+  return found.map((f) => ({ source: join(dir, ...f.split('/')), rel: `${to}/${f}`, target: join(root, ...to.split('/'), ...f.split('/')) }));
+});
+
+const tracked = git('ls-files', '-z', '--', ...PLACES.map(([, to]) => `:(top)${to}`)).stdout.split('\0').filter(Boolean);
+if (tracked.length) stop(`Git already keeps ${tracked.length} file(s) in these folders, so hiding them would not help:${list(tracked)}\nThis repository is public. Take them out of Git with "git rm --cached <file>", and ask for help if one of them was pushed. ${NOTHING}`);
+
+/** The part of the way to a file that is not a plain folder, if there is one. */
+const blocked = (target) => { const parts = []; for (let d = dirname(target); d.length > root.length; d = dirname(d)) parts.unshift(d); return parts.map((p) => [p, kind(p)]).find(([, k]) => k !== null && k !== 'folder'); };
+const missing = []; const different = new Set(); const links = new Set();
+for (const f of files) {
+  if (existsSync(f.target) && kind(f.target) !== 'folder') { if (!readFileSync(f.target).equals(readFileSync(f.source))) different.add(f.target); continue; }
+  const way = blocked(f.target); // the file is not there
+  if (way?.[1] === 'link') links.add(way[0]); else if (way) different.add(way[0]); else if (kind(f.target) !== null) different.add(f.target); else missing.push(f);
+}
+if (different.size) stop(`${different.size} of the private test files ${different.size === 1 ? 'is' : 'are'} already there, but not the same:${list([...different])}\nIf you did not change ${different.size === 1 ? 'it' : 'them'} yourself, move ${different.size === 1 ? 'it' : 'them'} away and run this again. ${NOTHING}`);
+if (links.size) stop(`This is a link to another place, and files are missing there. Studio's set-up never writes through a link:${list([...links])}\nRemove the link and run this again. ${NOTHING}`);
+
+// ---- 2. hide them, before there is anything to see
+const exclude = resolve(root, git('rev-parse', '--git-path', 'info/exclude').stdout.trim());
+const lines = existsSync(exclude) ? readFileSync(exclude, 'utf8') : '';
+const add = HIDE.filter((h) => !lines.split(/\r?\n/).includes(h));
+if (add.length) {
+  mkdirSync(dirname(exclude), { recursive: true });
+  appendFileSync(exclude, `${lines && !lines.endsWith('\n') ? '\n' : ''}# Private test files, never in this public repository (npm run setup)\n${add.join('\n')}\n`);
+}
+
+// ---- 3. install and copy
+console.log('Installing the packages (npm ci)...');
+const npm = process.env.npm_execpath; // the npm that runs this script; without it, npm from the PATH (on Windows that is a .cmd file, which needs a shell)
+const ci = npm ? spawnSync(process.execPath, [npm, 'ci'], { cwd: root, stdio: 'inherit' }) : spawnSync('npm ci', { cwd: root, stdio: 'inherit', shell: true });
+if (ci.status !== 0) stop('The packages could not be installed: "npm ci" failed, and its own message is above. If Studio is running, close it first. No private files were copied.');
+
+console.log(`Copying the private test files from ${from}...`);
+for (const f of missing) {
+  mkdirSync(dirname(f.target), { recursive: true });
+  copyFileSync(f.source, f.target, constants.COPYFILE_EXCL); // never over a file that is there
+}
+const wrong = files.filter((f) => !readFileSync(f.target).equals(readFileSync(f.source)));
+if (wrong.length) stop(`Not the same after copying:${list(wrong.map((f) => f.target))}\nDelete ${wrong.length === 1 ? 'it' : 'them'} and run this again.`);
+const known = new Set(files.map((f) => f.rel));
+const extra = PLACES.flatMap(([, to]) => filesIn(join(root, ...to.split('/'))).map((f) => `${to}/${f}`)).filter((f) => !known.has(f));
+
+// ---- 4. can Git see them?
+const seen = git('status', '--porcelain', '-z', '--untracked-files=all', '--', ...PLACES.map(([, to]) => `:(top)${to}`));
+if (seen.status !== 0 || seen.stdout) stop(`Git can still see private files, so do not commit anything:${list(seen.stdout.split('\0').filter(Boolean))}\n${seen.stderr}Ask for help with this.`);
+console.log(`${files.length} private test files: ${missing.length ? `${missing.length} copied${missing.length < files.length ? `, ${files.length - missing.length} already there` : ''}` : 'all already there'}. Git does not see them.`);
+if (extra.length) console.log(`${extra.length} more ${extra.length === 1 ? 'file is' : 'files are'} in these folders and not among the private test files. ${extra.length === 1 ? 'It was' : 'They were'} left alone:${list(extra)}`);
+
+const require = createRequire(join(root, 'package.json'));
+const starts = async () => { try { const { chromium } = await import(pathToFileURL(require.resolve('playwright')).href); await (await chromium.launch()).close(); return null; } catch (e) { return e instanceof Error ? e.message.split('\n')[0] : String(e); } };
+if (await starts()) {
+  console.log('Installing the browser for the screen tests...');
+  spawnSync(process.execPath, [join(dirname(require.resolve('playwright/package.json')), 'cli.js'), 'install', 'chromium'], { cwd: root, stdio: 'inherit' });
+  const why = await starts();
+  if (why) stop(`The browser for the screen tests (npm run clickthrough) does not start: ${why}\nEverything else is ready, so "npx vitest run" works.`);
+}
+console.log('\nREADY. Next: "npx vitest run" for the tests, "npm run clickthrough" for the screens, "npm start" for Studio.');
