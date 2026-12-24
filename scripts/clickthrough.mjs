@@ -33,22 +33,25 @@ const result = (file) => { // read and removed; a file that cannot be removed no
   return found;
 };
 const report = result(json);
-const faults = result(faultsFile)?.files ?? []; // what failed and why, by test file
+const faults = result(faultsFile) ?? { files: [], unhandled: [] }; // what failed and why, by test file
+const outside = faults.unhandled.map((why) => `an error outside every check: ${why}`);
 const guards = result(guardsFile)?.problems ?? []; // what the no-write check around the run found
+const nameOf = (file) => file.replace(/^.*[\\/]browser[\\/]/, '').replace('.browser.test.ts', '');
 if (!report) {
-  const busy = faults.filter((f) => !f.done).map((f) => f.file);
+  for (const f of faults.files) for (const line of faultLines(f)) console.log(`  FAIL  ${nameOf(f.file)}: ${line}`);
+  const busy = faults.files.filter((f) => !f.done).map((f) => nameOf(f.file));
   console.error(`\nThe checks did not produce a result${run.error?.code === 'ETIMEDOUT' ? ': they took too long and were stopped' : ''}.${busy.length ? ` Still busy: ${busy.join(', ')}.` : ''} Run "npm run clickthrough" again, or ask Claude to look.`);
+  for (const p of [...outside, ...guards]) console.log(`  - ${p}`);
   process.exit(1);
 }
 
-const nameOf = (file) => file.replace(/^.*[\\/]browser[\\/]/, '').replace('.browser.test.ts', '');
 const files = report.testResults.map((f) => ({ name: nameOf(f.name), tests: f.assertionResults, broke: brokeOutsideChecks(f) }));
 console.log('\nResult by screen:');
 for (const f of files) {
   const failed = f.tests.filter((t) => t.status === 'failed');
   const skipped = f.tests.filter((t) => t.status !== 'passed' && t.status !== 'failed').length;
   console.log(`  ${failed.length || f.broke ? 'FAIL' : ' ok '}  ${f.name}: ${f.tests.length - failed.length - skipped} passed${failed.length ? `, ${failed.length} FAILED` : ''}${skipped ? `, ${skipped} skipped` : ''}${f.broke ? '; its set-up or clean-up FAILED' : ''}`);
-  const details = faults.find((x) => nameOf(x.file) === f.name);
+  const details = faults.files.find((x) => nameOf(x.file) === f.name);
   if (failed.length || f.broke) for (const line of details ? faultLines(details) : ['no reason was recorded']) console.log(`        - ${line}`);
 }
 // X-11: a pass needs a clean exit, a successful report, no failed or skipped checks and every browser test file reporting (see clickthrough-result.mjs)
@@ -56,7 +59,7 @@ const expectedFiles = readdirSync(join(root, 'packages', 'ui', 'browser')).filte
 const verdict = judgeRun(run, report, expectedFiles);
 const skippedAll = report.numPendingTests ?? 0;
 console.log(`\n${verdict.ok ? 'ALL CHECKS PASSED' : verdict.failed > 0 ? `${verdict.failed} CHECK(S) FAILED` : 'NOT COMPLETE: this run cannot be counted as a pass'}: ${report.numPassedTests} passed, ${verdict.failed} failed, ${skippedAll} skipped.`);
-for (const p of [...verdict.problems, ...guards]) console.log(`  - ${p}`);
+for (const p of [...verdict.problems, ...outside, ...guards]) console.log(`  - ${p}`);
 console.log(`Screenshots: ${shots}`);
 console.log('Still for you to judge by eye: the look and feel (colours, spacing, wording) in the screenshots, and anything on the guide\'s "your eyes only" list.');
 process.exit(verdict.ok ? 0 : 1);

@@ -15,9 +15,11 @@ The test job checks the fixtures repo out with a read-only fine-grained access t
 Anyone can read the logs, and the tests read private files. So on GitHub nothing that the test run prints is shown. The main tests run through `scripts/github-tests.mjs` and the browser tests through `npm run clickthrough`; both show only what `scripts/checks/public-log.mjs` lets through:
 - how many tests passed, failed and were skipped;
 - for a failed test: its file, its line, the kind of error or the system's error code, and its title when that stands word for word in the public test file;
+- for an error outside every test: its kind, and its file when that is known;
+- for a run that stopped too early: the test files that were still busy;
 - what the checks around the run found, in fixed sentences with counts.
 
-A failure is never hidden: the run is red, and says which line failed. For the full message, run that test in a thread or on a PC.
+A failure is never hidden: the run is red. When the test runner itself breaks, the log can say no more than its exit code. For the full message, run the test in a thread or on a PC.
 
 No pictures, reports or other files of a run are uploaded, because they show the owner's server files. The npm cache that is kept between runs holds only downloaded packages.
 
@@ -43,7 +45,7 @@ The last one reads the list on main, not the one in the pull request, and always
 
 ## Rules
 - Never commit `server-copy/` or `reference/` here (`scripts/checks/no-third-party.mjs` fails CI if Git tracks a `server-copy/` or `reference/` folder at any depth, or a mod binary; they are not in `.gitignore` because the app commits inside `server-copy/` and tests depend on that; on your PC add both to `.git/info/exclude`). Never add a mod file to a test as a fixture inside this repo.
-- In the workflow, never call Vitest directly, never add a step after the tests, and never upload anything from a run. `public-log.test.ts` checks the first two.
+- In the workflow, never call Vitest directly, never add a step after the tests, and never upload anything from a run. `public-log.test.ts` fails on any of these.
 - The token must only ever read the fixtures repo.
 
 ## On a PC

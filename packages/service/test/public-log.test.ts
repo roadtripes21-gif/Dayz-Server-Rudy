@@ -21,6 +21,7 @@ describe('what a public log may say', () => {
     expect(safeReason({ name: 'Error', message: 'Hook timed out in 120000ms.\nIf this is a long-running hook' })).toBe('timed out in 120000ms');
     expect(safeReason({ name: 'AssertionError', message: 'expected 3 to be 4', stacks })).toBe('AssertionError at packages/service/test/helpers.ts:81');
     expect(safeReason({ name: 'Error', code: 'UNKNOWN', syscall: 'open' })).toBe('UNKNOWN (open)'); // Windows, for some locked files
+    expect(safeReason({ name: 'TypeError', message: 'x', stack: 'TypeError: x\n    at node:fs:1:1\n    at Timeout._onTimeout (D:/a/Rudy/packages/ui/test/a.test.tsx:7:9)' })).toBe('TypeError in packages/ui/test/a.test.tsx');
     expect(safeReason(undefined)).toBe('Error');
   });
   it('a reason never holds a message, a name, a code or a path that somebody else made', () => {
@@ -102,7 +103,7 @@ for (const k of ['GITHUB_STEP_SUMMARY', 'GITHUB_OUTPUT']) if (process.env[k]) ap
     const r = spawnSync(process.execPath, [join(dir, script)], { cwd: dir, encoding: 'utf8', env, timeout: 100000 });
     return { code: r.status, out: `${r.stdout}\n${r.stderr}`, page: readFileSync(page, 'utf8') };
   }
-  const GREEN = `import { it } from 'vitest';${PRINTS}it('one', () => { console.error(mark); });\nit('two', () => {});\n`;
+  const GREEN = `import { it } from 'vitest';${PRINTS}it('one', () => { console.error(mark); });\nit('two', () => { if (process.env.STUDIO_FAULTS || process.env.STUDIO_GUARDS) throw new Error('a test could write in the result'); });\n`;
   const RED = `import { it, expect, describe, afterAll } from 'vitest';${PRINTS}
 it('a plain title', () => { expect(mark).toBe('x'); });
 it.each([mark])('reads %s', (m) => { throw Object.assign(new Error(m), { name: m, code: m, path: '/tmp/studio-test-x/' + m }); });
@@ -127,17 +128,35 @@ describe('set', () => { it('fine', () => {}); afterAll(() => { throw new TypeErr
       const r = run(dir, script); expect(r.code, r.out).not.toBe(0); expect(r.out).toMatch(said); expect(r.out + r.page).not.toMatch(/PRIVATE/);
     }
   }, 240000);
+  it.each([['main', 'scripts/github-tests.mjs'], ['browser', 'scripts/clickthrough.mjs']] as const)('%s tests: an error outside every test is red, with its kind and its file', (kind, script) => {
+    const r = run(scratch(kind, `import { it } from 'vitest';\nit('one', () => {});\nit('two', async () => { setTimeout(() => { throw new TypeError(${MARK}); }, 1); await new Promise((done) => setTimeout(done, 200)); });\n`), script);
+    expect(r.code, r.out).not.toBe(0); expect(r.out).toMatch(/an error outside every (test|check): TypeError (at|in) packages\/[\w/.]+\.test\.ts/); expect(r.out).not.toMatch(/PRIVATE/);
+  }, 120000);
+  it('a stopped browser run still names what had failed and what was busy', () => {
+    const dir = scratch('browser', `import { it, expect } from 'vitest';\nit('one', () => { expect(${MARK}).toBe(1); });\n`);
+    // the test runner is stopped from inside, as a crash or a time limit would, once the first file is in the summary
+    writeFileSync(join(dir, 'packages/ui/browser/b.browser.test.ts'), `import { it } from 'vitest';\nimport { readFileSync } from 'node:fs';\nit('waits', async () => {
+  for (let i = 0; i < 600 && !/AssertionError/.test(readFileSync(process.env.RUNNER_FAULTS, 'utf8')); i++) await new Promise((done) => setTimeout(done, 100));
+  process.kill(Number(process.env.RUNNER_PID), 'SIGKILL'); await new Promise((done) => setTimeout(done, 5000));\n});\n`);
+    writeFileSync(join(dir, 'vitest.browser.config.ts'), `process.env.RUNNER_PID = String(process.pid); process.env.RUNNER_FAULTS = process.env.STUDIO_FAULTS;\n${readFileSync(join(root, 'vitest.browser.config.ts'), 'utf8')}`);
+    const r = run(dir, 'scripts/clickthrough.mjs'); expect(r.code, r.out).not.toBe(0); expect(r.out).not.toMatch(/PRIVATE/);
+    expect(r.out).toMatch(/FAIL {2}a: line 2: one \[AssertionError at packages\/ui\/browser\/a\.browser\.test\.ts:2\]/); expect(r.out).toMatch(/did not produce a result.* Still busy: b\./);
+  }, 120000);
   it('the checks around the run still make it red and are named: a changed server file, a lost test, a skipped test', () => {
     const change = "import { it } from 'vitest';\nimport { writeFileSync } from 'node:fs';\nit('one', () => {}); it('two', () => { writeFileSync('server-copy/mpmissions/types.xml', 'x'); });\n";
     const wrote = run(scratch('main', change), 'scripts/github-tests.mjs'); expect(wrote.code, wrote.out).not.toBe(0); expect(wrote.out).toMatch(/server-copy\/ changed during the test run/);
     const seen = run(scratch('browser', change), 'scripts/clickthrough.mjs'); expect(seen.code, seen.out).not.toBe(0); expect(seen.out).toMatch(/server-copy\/ changed during the test run/);
     const skip = run(scratch('main', `import { it } from 'vitest';\nit('one', () => {}); it.skip('two ' + ${MARK}, () => {});\n`, { testFiles: 1, tests: 3, allowedSkips: [] }), 'scripts/github-tests.mjs');
     expect(skip.code, skip.out).not.toBe(0); expect(skip.out).toMatch(/Only 2 tests were registered; the baseline has 3/); expect(skip.out).toMatch(/A skipped or todo test in packages\/service\/test\/a\.test\.ts is not listed/); expect(skip.out).not.toMatch(/PRIVATE/);
+    const list = scratch('main', GREEN); writeFileSync(join(list, 'docs/records/test-baseline.json'), 'PRIVATE');
+    const broken = run(list, 'scripts/github-tests.mjs'); expect(broken.code, broken.out).not.toBe(0); expect(broken.out).toMatch(/test-baseline\.json could not be read or compared/); expect(broken.out).not.toMatch(/PRIVATE/);
   }, 300000);
-  it('GitHub runs the tests only through these scripts, as the last step, with the private files put in place just before', () => {
-    const ci = readFileSync(join(root, '.github', 'workflows', 'ci.yml'), 'utf8').replaceAll('\r\n', '\n');
-    expect(ci).not.toMatch(/^\s*(?:- )?run:.*\bvitest\b/m);
-    const ends = [...ci.matchAll(/- name: Place fixtures\n[\s\S]*?\n((?:      - |      #|\n  [\w-]+:)[\s\S]*?)(?=\n\n|$)/g)].map((m) => m[1]!.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n'));
-    expect(ends).toEqual(['      - run: node scripts/github-tests.mjs', '      - run: npm run clickthrough']);
+  it('GitHub runs the tests only through these scripts, as the last step of the job, with the private files put in place just before; it uploads nothing', () => {
+    const lines = readFileSync(join(root, '.github', 'workflows', 'ci.yml'), 'utf8').split(/\r?\n/).filter((l) => l.trim() && !/^\s*#/.test(l));
+    expect(lines.filter((l) => /vitest|upload|artifact|actions\/cache/i.test(l))).toEqual([]);
+    const jobs = lines.join('\n').split(/\n(?=  [\w-]+:$)/m).filter((j) => /FIXTURES_TOKEN/.test(j));
+    const steps = jobs.map((j) => j.split(/\n(?=      - )/).slice(-3).map((s) => s.trim().split('\n')[0]));
+    expect(steps).toEqual(['node scripts/github-tests.mjs', 'npm run clickthrough'].map((tests) => ['- name: Fetch private fixtures', '- name: Place fixtures', `- run: ${tests}`]));
+    for (const j of jobs) expect(j.match(/FIXTURES_TOKEN/g)).toHaveLength(1);
   });
 });

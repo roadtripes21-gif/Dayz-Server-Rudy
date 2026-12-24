@@ -1,5 +1,5 @@
 // Vitest reporter used by scripts/github-tests.mjs and scripts/clickthrough.mjs: writes what failed, and why, to the file named in STUDIO_FAULTS. Every text in it comes from
-// scripts/checks/public-log.mjs, so the file is fit for a public log. It is written again after every test file, so a run that is stopped still says how far it came.
+// scripts/checks/public-log.mjs, so the file is fit for a public log. It is written again whenever a test file starts or ends, so a run that is stopped still says how far it came.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { relative } from 'node:path';
 import { publicTitle, safeReason } from './checks/public-log.mjs';
@@ -23,10 +23,8 @@ export default class TestFaults {
   }
   put(mod, facts) { const file = relative(this.root, mod.moduleId).replaceAll('\\', '/'); this.files.set(file, { file, ...facts }); }
   save(finished, unhandled) { if (this.out) writeFileSync(this.out, JSON.stringify({ finished, files: [...this.files.values()], unhandled })); }
-  onTestModuleStart(mod) { this.put(mod, { done: false, passed: 0, skipped: 0, broke: [], failed: [] }); }
-  onTestModuleEnd(mod) {
-    this.put(mod, this.read(mod));
-    try { this.save(false, []); } catch { /* only the last write counts */ }
-  }
+  sofar() { try { this.save(false, []); } catch { /* only the last write counts */ } }
+  onTestModuleStart(mod) { this.put(mod, { done: false, passed: 0, skipped: 0, broke: [], failed: [] }); this.sofar(); }
+  onTestModuleEnd(mod) { this.put(mod, this.read(mod)); this.sofar(); }
   onTestRunEnd(mods, unhandled) { for (const m of mods) this.put(m, this.read(m)); this.save(true, reasons(unhandled)); }
 }

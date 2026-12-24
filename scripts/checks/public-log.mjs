@@ -22,8 +22,10 @@ export function safeReason(e) {
   const timeout = /\btimed out in \d+ ?ms/.exec(String(e?.message ?? ''))?.[0];
   const place = /[\\/](studio-[a-z0-9]+)-[^\\/]+(?:[\\/](.*))?$/.exec(String(e?.path ?? '')); // Studio's throw-away folders; a file in one is named only when Studio made it itself (its databases)
   const inside = place?.[2] === undefined ? 'the folder itself' : /(?:^|[\\/])([a-z-]+\.sqlite(?:-wal|-shm|-journal)?)$/.exec(place[2])?.[1] ?? 'a file';
-  const frame = (Array.isArray(e?.stacks) ? e.stacks : []).map((s) => { const f = OWN_CODE.exec(String(s?.file ?? ''))?.[1]; return f && `${slashes(f)}:${Number(s.line)}`; }).find(Boolean);
-  return [known ? code : timeout || (NAMES.has(e?.name) ? e.name : 'Error'), known && /^[a-z]+$/.test(String(e?.syscall ?? '')) ? `(${e.syscall})` : '', place ? `on ${inside} in ${place[1]}` : '', frame ? `at ${frame}` : ''].filter(Boolean).join(' ');
+  const own = (file) => { const f = OWN_CODE.exec(String(file ?? ''))?.[1]; return f && slashes(f); };
+  const frame = (Array.isArray(e?.stacks) ? e.stacks : []).map((s) => own(s?.file) && `at ${own(s.file)}:${Number(s.line)}`).find(Boolean)
+    ?? String(e?.stack ?? '').split('\n').map((l) => own(/^\s+at (?:.*\()?(.*?):\d+:\d+\)?\s*$/.exec(l)?.[1])).filter(Boolean).map((f) => `in ${f}`)[0]; // an error outside every test has no worked-out lines
+  return [known ? code : timeout || (NAMES.has(e?.name) ? e.name : 'Error'), known && /^[a-z]+$/.test(String(e?.syscall ?? '')) ? `(${e.syscall})` : '', place ? `on ${inside} in ${place[1]}` : '', frame ?? ''].filter(Boolean).join(' ');
 }
 
 /** A test's title when it stands word for word in its public test file. A title made while the test runs can hold a name from a server file, so then only the line is given. */
@@ -45,6 +47,7 @@ export function publicProblem(text) {
   const skipped = /^Skipped or todo test not on the allowlist: (packages\/[\w./-]+\.tsx?) > /.exec(text);
   if (skipped) return `A skipped or todo test in ${skipped[1]} is not listed in docs/records/test-baseline.json.`;
   if (/^The no-write check could not read /.test(text)) return 'The no-write check could not read one of the files it guards.';
+  if (/^docs\/records\/test-baseline\.json could not be compared: /.test(text)) return 'docs/records/test-baseline.json could not be read or compared.';
   return SENTENCES.some((r) => r.test(text)) ? text : 'Another check around the test run failed. Run "npx vitest run" on a PC or in a thread to see which.';
 }
 
