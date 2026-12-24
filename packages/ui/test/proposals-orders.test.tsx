@@ -315,7 +315,7 @@ async function play(steps: Step[]): Promise<void> {
 afterEach(cleanup);
 describe('The Proposals screen in random orders', () => {
   it('approves only what the rows showed, and never loses a typed number (known faults X-4, F-293, F-294 and F-296 are marked)', async () => {
-    const p = params(ORDERS); const now = (what: Press): Step => ({ do: 'press', what, twice: false }); const nominal = (text: string): Step => ({ do: 'type', box: 'nominal', text });
+    const p = params(ORDERS); const now = (what: Press): Step => ({ do: 'press', what, twice: false }); const type = (box: Box, text: string): Step => ({ do: 'type', box, text }), nominal = (text: string) => type('nominal', text);
     const fails = (call: Call, done: boolean): Step => ({ do: 'next answer fails', call, done });
     const focus = (at: number): Step => ({ do: 'focus', at }), filter = (at: number): Step => ({ do: 'filter', at }); // filters: All, Economy, Pricing, Needs attention
     const written: [Step[]][] = [
@@ -331,6 +331,8 @@ describe('The Proposals screen in random orders', () => {
       [[focus(3), now('Reject'), { do: 'new elsewhere', at: 2, nominal: 45 }, { do: 'approved elsewhere', at: 4 }, now('Approve')]],
       // a sell percentage he confirmed on the right but did not tick, and then hid: Approve must leave it alone
       [[focus(2), { do: 'confirm' }, filter(1), now('Approve')]],
+      // "Use the computed min" sends the nominal he typed, and nothing at all while that box is empty
+      [[type('min', '5'), now('Save change'), nominal(''), now('Use the computed min'), nominal('25'), now('Use the computed min')]],
     ];
     await fc.assert(fc.asyncProperty(order, async (steps) => { try { await play(steps); } finally { cleanup(); } }), { seed: p.seed, numRuns: written.length + p.numRuns!, endOnFailure: p.endOnFailure, examples: written });
     if (process.env.PROPERTY_SEED || process.env.PROPERTY_RUNS) return;
