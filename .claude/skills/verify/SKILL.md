@@ -14,8 +14,8 @@ The charter (`docs/charter.md`) and `CLAUDE.md` win over this skill. It only run
 - **Pictures:** set `STUDIO_SHOTS` to a scratch folder. Never point it at `docs/reports/screenshots/`: those are the approved pictures.
 
 ## What it needs
-- `npm ci`, and the private test files in place (`docs/records/public-repo-ci.md`). Without them most screens have nothing to show.
-- Chromium. Cloud sessions have it already, so do not install it there. On a PC, run `npx playwright install chromium` once.
+- `npm run setup`, once in each fresh copy: the packages, the private test files and the browser (`docs/records/public-repo-ci.md`). Without the private files most screens have nothing to show.
+- Cloud sessions have Chromium already, and the set-up command leaves it alone. Do not install it there yourself.
 
 ## Read the result
 - It is a pass only when it prints `ALL CHECKS PASSED`. `NOT COMPLETE`, a skipped check or a screen that did not report is not a pass.

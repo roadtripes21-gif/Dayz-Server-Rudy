@@ -2,7 +2,7 @@
 
 Run `npm run clickthrough` in the project folder (PowerShell works). It builds the screens, drives every screen in real Chromium at 2560 x 1440 against throw-away copies (never the live server, never `server-copy/` itself except the read-only real-file checks, never the facts database) and prints a plain result per screen, then the folder with the screenshots. It takes a few minutes.
 
-First time on a PC (once, after `npm ci`): run `npx playwright install chromium` in the project folder. It downloads the browser the checks drive (added 18 Dec 2026).
+First time on a PC: run `npm run setup` in the project folder, once. It installs what is needed, puts the private test files in place and downloads the browser the checks drive (`docs/records/public-repo-ci.md`).
 
 Since 23 Dec 2026 GitHub also runs it on every pull request, as the check "Browser tests (Chromium)", and since 24 Dec 2026 on Windows too, as "Browser tests (Chromium, Windows)" (D-047). You made the first one a required check on 24 Dec 2026, so nothing merges while it is red. The Windows one is information only for now: a red one does not stop a merge, but Claude looks into it and tells you what it was.
 

@@ -19,7 +19,7 @@ The charter (`docs/charter.md`) and `CLAUDE.md` win over this skill. It only che
 - Never force-push over work that is not in main, and never touch another branch.
 
 ## 3. The baseline
-- `npm ci`, then `npx tsc --noEmit -p .` and `npx vitest run`, and `npm run clickthrough` if the step changes screens. If GitHub's checks already passed on that exact commit of main's code, use their counts instead of running it all again, and say so.
+- `npm run setup` in a fresh copy (`npm ci` in one that was set up before), then `npx tsc --noEmit -p .` and `npx vitest run`, and `npm run clickthrough` if the step changes screens. If GitHub's checks already passed on that exact commit of main's code, use their counts instead of running it all again, and say so.
 - Keep the counts for the pull request description ("before"). Write only numbers you saw.
 - If something already fails, find out why and tell the owner before you build on it.
 

@@ -29,9 +29,9 @@ So pull request 16 (changes 5 to 10) was merged, and point 2 of D-049 now says t
 That sentence of D-049 was written after the owner's message, to carry it out, so the owner is shown it when asked for the merge yes.
 
 **09:20 UTC**, in the thread on automations, the owner answered three numbered questions: "1. Yes agreed 2. Yes 3. Agree". The questions were:
-1. "**Keep the reviewers' random tests** in the permanent test suite, instead of throwing them away each time?" Not built yet: it starts after pull request 17 is merged.
+1. "**Keep the reviewers' random tests** in the permanent test suite, instead of throwing them away each time?" Built after pull request 17: see 18:23 UTC below.
 2. "**Add the two sentences above** to 15?" They are in `review-guide.md` now: "The reviewer works in its own throwaway copy of the exact version under review." and "This guide is the least a review covers: look for anything else that could hurt the owner, and report it."
-3. "**Make one set-up command** that installs everything, copies in the private test files and hides them from Git, so they can't end up in the public repo by accident?" Not built yet: it starts after pull request 17 is merged.
+3. "**Make one set-up command** that installs everything, copies in the private test files and hides them from Git, so they can't end up in the public repo by accident?" Built after pull request 17: see 18:23 UTC below.
 
 **10:19 UTC**, Claude asked for two things: a typed yes or no to merging pull request 17, and to make "Browser tests (Chromium)" a required check. The question named three things to know first: the sentence of D-049 above, the short extra Codex run that goes, and the list of files that need a yes, which is wider than the wording page showed (both explained below). It also said that Claude would still wait for that day's Codex result and for GitHub's last Windows check.
 
@@ -50,6 +50,10 @@ The old way is the length rule of 17 December: numbered parts under about 12,000
 **15:42 UTC**, the owner pasted that day's Codex review. It covered pull request 16, already merged, and found six things in it (F-287 to F-292). All six were put right in pull request 17, after the owner's yes of 11:51 UTC, so the owner is asked again before it merges. Two of them change something that the owner had agreed or that decides whether work passes:
 - **GitHub's test jobs show less** (F-287). Their log is public and the tests read private files. The log now gives counts, places and kinds of error, and no messages.
 - **The notes at D-032 and D-035 on the review rounds** (F-288) now point to point 2 of D-041 instead of saying "3 rounds, not 6". D-041 itself is not changed.
+
+**17:47 UTC**, asked again whether pull request 17 could merge with those changes in it, the owner answered: "Yes all approved". It was merged as 4f7bd1b.
+
+**18:23 UTC**, the owner answered "Yes all approved" to the "Done means" list for the two things agreed at 09:20 UTC: the random tests and the set-up command. The list is in the description of their pull request. It names one known fault that the Proposals test may meet until it is fixed: a typed number is lost when the proposal is changed somewhere else (Codex X-4 of 24 December). That is never recorded as right behaviour. The yes was to building this, not to merging it.
 
 | Change | Decision |
 |---|---|
