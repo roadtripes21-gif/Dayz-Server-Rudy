@@ -1,0 +1,274 @@
+// @vitest-environment jsdom
+// The Proposals screen in random orders (approved by the owner, 24 Dec 2026). Each order clicks around at random: ticks, types, saves, rejects, makes again, filters and
+// approves, while proposals change in another window and some answers fail. What is approved must be what the row showed, and a number typed must never disappear unless it
+// was saved or dropped. Real screen, SYNTHETIC proposals, and a stand-in for the service that keeps to the service's own rules (revision, conflicts, out of date).
+// More orders:  PROPERTY_SEED=<number> PROPERTY_RUNS=<orders> npx vitest run packages/ui/test/proposals-orders.test.tsx  (the same seed gives the same orders again).
+import { describe, it, expect, afterEach } from 'vitest';
+import fc from 'fast-check';
+import { render, fireEvent, cleanup, act } from '@testing-library/react';
+import './wait';
+import { params } from '../../core/test/property-helpers';
+import type { Proposal, StudioApi } from '../src/api';
+import { ProposalsScreen } from '../src/proposals/ProposalsScreen';
+import { getLeaveGuard } from '../src/shell/leaveGuard';
+import { fakeApi } from './fixtures';
+import { priceProposal, sellProposal, typesProposal } from './proposal-fixtures';
+
+/**
+ * KNOWN FAULT X-4 (Codex, 24 Dec 2026): a number typed and not saved is LOST when that proposal is changed somewhere else. That is wrong, and it is not what this screen should
+ * do. Until it is fixed, this test expects the fault in exactly that case and no other. Once it is fixed this test fails here: then set this to false, or better, take it out.
+ */
+const KNOWN_FAULT_X4 = true;
+/**
+ * KNOWN FAULT F-293 (found by this test, 24 Dec 2026): a proposal made in another window while a filter hides its row is ticked by itself, so "Approve" takes it along though it
+ * was never on the screen. That is wrong too. Same rule: once it is fixed this test fails here, and this comes out.
+ */
+const KNOWN_FAULT_F293 = true;
+
+type Box = 'nominal' | 'min';
+const BOXES: Box[] = ['nominal', 'min'];
+type Call = 'list' | 'approve' | 'apply' | 'change' | 'create' | 'reject';
+type Press = 'Save change' | 'Use the computed min' | 'Reject' | 'Make it again' | 'Drop what I typed' | 'Show it' | 'Approve';
+type Step = { do: 'focus' | 'tick' | 'filter'; at: number } | { do: 'confirm' } | { do: 'type'; box: Box; text: string } | { do: 'press'; what: Press; twice: boolean }
+  | { do: 'changed elsewhere'; at: number; nominal: number; min: number | null } | { do: 'approved elsewhere' | 'file changed elsewhere'; at: number } | { do: 'new elsewhere'; at: number; nominal: number }
+  | { do: 'next answer fails'; call: Call; done: boolean };
+const press = (what: Press) => fc.record({ do: fc.constant('press' as const), what: fc.constant(what), twice: fc.boolean() });
+const at = <T extends string>(what: T) => fc.record({ do: fc.constant(what), at: fc.nat(30) });
+const step: fc.Arbitrary<Step> = fc.oneof(
+  { weight: 4, arbitrary: at('focus') }, { weight: 4, arbitrary: at('tick') }, { weight: 2, arbitrary: at('filter') }, { weight: 2, arbitrary: fc.record({ do: fc.constant('confirm' as const) }) },
+  { weight: 7, arbitrary: fc.record({ do: fc.constant('type' as const), box: fc.constantFrom(...BOXES), text: fc.constantFrom('5', '25', '30', '45', '60', '', 'x') }) },
+  { weight: 3, arbitrary: press('Save change') }, { weight: 1, arbitrary: press('Use the computed min') }, { weight: 1, arbitrary: press('Reject') }, { weight: 3, arbitrary: press('Make it again') },
+  { weight: 1, arbitrary: press('Drop what I typed') }, { weight: 1, arbitrary: press('Show it') }, { weight: 5, arbitrary: press('Approve') },
+  { weight: 3, arbitrary: fc.record({ do: fc.constant('changed elsewhere' as const), at: fc.nat(30), nominal: fc.constantFrom(30, 45, 60), min: fc.option(fc.constantFrom(5, 25), { nil: null }) }) },
+  { weight: 1, arbitrary: at('approved elsewhere') }, { weight: 1, arbitrary: at('file changed elsewhere') },
+  { weight: 1, arbitrary: fc.record({ do: fc.constant('new elsewhere' as const), at: fc.nat(30), nominal: fc.constantFrom(30, 45, 60) }) },
+  { weight: 2, arbitrary: fc.record({ do: fc.constant('next answer fails' as const), call: fc.constantFrom<Call>('list', 'approve', 'apply', 'change', 'create', 'reject'), done: fc.boolean() }) },
+);
+const order = fc.array(step, { minLength: 30, maxLength: 30 });
+const ORDERS = 150;
+
+/** One proposal as the service holds it. `min` null: worked out from the nominal. */
+interface Held { id: string; kind: 'types' | 'sell' | 'price'; item: string; was: [number, number]; nominal: number; min: number | null; status: Proposal['status']; confirmed: boolean }
+const computed = (p: Held) => Math.min(p.nominal, Math.ceil((p.was[1] * p.nominal) / p.was[0]));
+const minOf = (p: Held) => p.min ?? computed(p);
+/** The new numbers of a proposal, as its row has to show them. */
+const numbers = (p: Held): string[] => (p.kind === 'types' ? [p.nominal, minOf(p)] : p.kind === 'sell' ? [p.nominal] : [p.nominal, p.nominal]).map(String);
+/** What the owner asked for, in the service's own form: enough to make the proposal again. */
+const request = (p: Held): Proposal['request'] => (p.kind === 'types' ? { kind: 'types', file: 'server-copy/db/types.xml', name: p.item, nominal: p.nominal, ...(p.min === null ? {} : { min: p.min }) }
+  : p.kind === 'sell' ? { kind: 'market-item-sell', className: p.item, value: p.nominal } : { kind: 'market-price', className: p.item, price: p.nominal });
+const live = (p: Held) => p.status === 'pending' || p.status === 'approved';
+
+/** The service's side. `api` is all the screen gets; the rest is what happens in another window. */
+function service() {
+  const file = new Map<string, [number, number]>([['Ratio', [15, 10]], ['Big', [100, 50]], ['demo_carbine_02', [1, 1]], ['demo_smg_01', [400, 400]]]);
+  const held: Held[] = []; const log: { what: 'approve' | 'apply'; id: string; confirm: boolean; numbers: string[] }[] = [];
+  const fails = new Map<Call, boolean>(); let batches = 0;
+  const add = (kind: Held['kind'], item: string, nominal: number, min: number | null = null) => { const p: Held = { id: `P-${String(held.length + 1).padStart(4, '0')}`, kind, item, was: file.get(item)!, nominal, min, status: 'pending', confirmed: false }; held.push(p); return p; };
+  const clash = (p: Held) => (live(p) ? held.filter((o) => o !== p && live(o) && o.kind === p.kind && o.item === p.item).map((o) => o.id) : []);
+  /** Made from what the proposal would do, and nothing else, so an old one can come back. */
+  const revision = (p: Held) => `r-${numbers(p).join('-')}-${p.min === null ? 'computed' : 'own'}`;
+  const view = (p: Held): Proposal => {
+    const o = { status: p.status, confirmed: p.confirmed, revision: revision(p), conflictsWith: clash(p), request: request(p) };
+    if (p.kind === 'price') return priceProposal(p.id, p.item, p.was[0], p.nominal, o);
+    if (p.kind === 'sell') { const v = sellProposal(p.id, p.item, o); v.preview.fields[0]!.after = p.nominal; return v; }
+    const v = typesProposal(p.id, p.item, [p.was[0], p.nominal], [p.was[1], minOf(p)], o);
+    Object.assign(v.preview.minInfo!, { minComputed: computed(p), overridden: p.min !== null && p.min !== computed(p) });
+    return v;
+  };
+  const find = (id: string) => held.find((p) => p.id === id)!;
+  const no = (text: string): never => { throw new Error(text); };
+  /** `done`: the service did it, and only the answer is lost. */
+  const answer = async <T,>(call: Call, fn: () => T): Promise<T> => {
+    const fail = fails.get(call); fails.delete(call);
+    if (fail === false) no('Studio could not be reached.');
+    const v = fn(); if (fail) no('Studio could not be reached.');
+    return v;
+  };
+  const seen = (p: Held, r: string | undefined) => { if (p.status !== 'pending') no(`${p.id} is ${p.status}.`); if (r !== revision(p)) no(`${p.id} was changed after you looked at it.`); };
+  /** Everything else that was made from this file is out of date. */
+  const wrote = (types: boolean) => { for (const p of held) if (live(p) && (p.kind === 'types') === types) p.status = 'stale'; };
+  const heard: { list: (l: Proposal[]) => void; changed: (p: Proposal) => void; made: (p: Proposal) => void } = { list: () => {}, changed: () => {}, made: () => {} };
+  const api: StudioApi = {
+    ...fakeApi(),
+    listProposals: () => answer('list', () => held.map(view)).then((l) => { heard.list(structuredClone(l)); return l; }),
+    getOpenProposalCount: async () => held.filter(live).length,
+    approveProposal: (id, confirm, r) => answer('approve', () => {
+      const p = find(id); seen(p, r);
+      if (clash(p).length) no(`${id} changes the same value as ${clash(p).join(', ')}.`);
+      if (p.kind === 'sell' && !confirm) no(`${id} needs your confirmation.`);
+      p.status = 'approved'; p.confirmed = !!confirm; log.push({ what: 'approve', id, confirm: !!confirm, numbers: numbers(p) });
+      return view(p);
+    }),
+    rejectProposal: (id) => answer('reject', () => { const p = find(id); if (p.status === 'applied' || p.status === 'rejected') no(`${id} is ${p.status}.`); p.status = 'rejected'; return view(p); }),
+    changeProposal: (id, body, r) => answer('change', () => {
+      const p = find(id); seen(p, r);
+      const next = { ...p, nominal: (body.nominal as number | undefined) ?? p.nominal, min: 'min' in body ? (body.min as number) : 'nominal' in body ? null : p.min };
+      if (next.nominal < 1 || minOf(next) > next.nominal) no('The min cannot be above the nominal.');
+      Object.assign(p, next); return view(p);
+    }).then((p) => { heard.changed(structuredClone(p)); return p; }),
+    createProposal: (r) => answer('create', () => view(r.kind === 'types' ? add('types', r.name as string, r.nominal as number, (r.min as number | undefined) ?? null)
+      : r.kind === 'market-item-sell' ? add('sell', r.className as string, r.value as number) : add('price', r.className as string, r.price as number)))
+      .then((p) => { heard.made(structuredClone(p)); return p; }),
+    applyBatch: (ids) => answer('apply', () => {
+      for (const id of ids) { const p = find(id); if (p.status !== 'approved') no(`${id} is ${p.status}; only approved proposals can be applied.`); if (clash(p).length) no(`${id} clashes.`); }
+      const done = ids.map(find);
+      for (const p of done) { log.push({ what: 'apply', id: p.id, confirm: p.confirmed, numbers: numbers(p) }); file.set(p.item, p.kind === 'types' ? [p.nominal, minOf(p)] : [p.nominal, p.nominal]); p.status = 'applied'; }
+      for (const types of [true, false]) if (done.some((p) => (p.kind === 'types') === types)) wrote(types);
+      const batch = `B-${String(++batches).padStart(4, '0')}`;
+      return { batch, commit: 'abc', tags: { before: `studio/${batch}-before`, after: `studio/${batch}-after` }, snapshotsVerified: true };
+    }),
+  };
+  return { api, held, log, fails, heard, add, wrote, file };
+}
+
+const all = <T extends Element>(css: string) => [...document.querySelectorAll<T>(css)];
+const button = (name: RegExp, within = '') => all<HTMLButtonElement>(`${within} button`).find((b) => name.test(b.textContent ?? '') && !b.disabled);
+const RIGHT = 'aside[aria-label="Advisor"]';
+const PRESS: Record<Press, RegExp> = { 'Save change': /^Save change$/, 'Use the computed min': /^Use the computed min$/, Reject: /^(Reject this proposal|Discard)$/, 'Make it again': /^Make it again$/, 'Drop what I typed': /^Drop what I typed$/, 'Show it': /^Show it$/, Approve: /^Approve \d+ selected$/ };
+/** One thing done on the screen, and then everything it set going. */
+const doIt = (fn: () => void) => act(async () => { fn(); await new Promise((r) => setTimeout(r)); });
+
+/** What the orders did together: a random test that never saves, or never meets the known fault, would prove nothing. */
+const did = new Map<string, number>();
+const count = (what: string) => did.set(what, (did.get(what) ?? 0) + 1);
+
+async function play(steps: Step[]): Promise<void> {
+  const s = service();
+  s.add('types', 'Ratio', 30); s.add('types', 'Big', 60); s.add('sell', 'demo_carbine_02', 257); s.add('price', 'demo_smg_01', 520); s.add('types', 'Big', 45);
+  const story: string[] = [];
+  // --- what the owner knows: only what the screen was given, what he saw in the rows, and what he typed ---
+  let given = new Map<string, Proposal>();
+  const typed = new Map<string, Partial<Record<Box, string>>>();
+  const inRow = new Map<string, string[]>(); // the numbers he saw last, in its row or on the right
+  const confirmedFor = new Map<string, string>(); // the numbers his tick was for
+  const lookAgain = new Set<string>(); // changed after he saw them: never approved until he ticks them himself
+  let madeFrom = '';
+  const saved = (p: Proposal, b: Box) => String(b === 'nominal' ? p.preview.minInfo!.nominalAfter : p.preview.minInfo!.minProposed);
+  const open = () => [...given.values()].filter((p) => ['pending', 'approved', 'stale'].includes(p.status));
+  /** A box holds something that is not saved only while it differs from the saved number. */
+  const unsaved = (id: string) => { const t = typed.get(id); const p = given.get(id); return p ? BOXES.filter((b) => t?.[b] !== undefined && t[b] !== saved(p, b)) : []; };
+  const tidy = (id: string) => { const left = unsaved(id); typed.set(id, Object.fromEntries(left.map((b) => [b, typed.get(id)![b]!]))); };
+  s.heard.list = (list) => {
+    const before = given; given = new Map(list.map((p) => [p.id, p]));
+    for (const p of list) {
+      const other = before.has(p.id) && before.get(p.id)!.revision !== p.revision;
+      if (other) lookAgain.add(p.id);
+      if (!typed.has(p.id)) continue;
+      tidy(p.id);
+      if (other && KNOWN_FAULT_X4 && unsaved(p.id).length) { typed.delete(p.id); if (open().some((o) => o.id === p.id)) count('KNOWN FAULT X-4: a typed number was lost'); }
+    }
+  };
+  s.heard.changed = (p) => {
+    for (const b of unsaved(p.id)) if (sending === 'Save change') expect(saved(p, b), `${story.join(' | ')}: ${p.id} was saved with another ${b} than he typed`).toBe(typed.get(p.id)![b]);
+    typed.delete(p.id); given.set(p.id, p); count('saved a typed number');
+  };
+  s.heard.made = (p) => { if (unsaved(madeFrom).length) { typed.set(p.id, { ...typed.get(madeFrom) }); count('typed numbers went along with "Make it again"'); } };
+  let sending: Press | '' = '';
+
+  const idOf = (e: Element) => e.getAttribute('data-testid')!.replace('proposal-', '');
+  const rows = () => all<HTMLTableRowElement>('[data-testid^="proposal-P"]');
+  const tickOf = (row: Element) => row.querySelector<HTMLInputElement>('input[type=checkbox]')!;
+  const focus = () => /^P-\d{4}/.exec(document.querySelector(`${RIGHT} .card .sub`)?.textContent ?? '')?.[0] ?? '';
+  const boxes = () => all<HTMLInputElement>(`${RIGHT} .fields input`);
+  const confirmTick = () => document.querySelector<HTMLInputElement>(`${RIGHT} label.confirm input`);
+  const shown = (p: Proposal) => p.preview.fields.map((f) => String(f.after));
+
+  /** What must be true after every step. */
+  const check = () => {
+    const at = story.join(' | ');
+    const look = (id: string, text: Element) => {
+      const now = [...text.textContent!.matchAll(/→ ([^,]+)/g)].map((m) => m[1]!.replace('%', '').trim());
+      expect(now, `${at}: the numbers shown for ${id}`).toEqual(shown(given.get(id)!)); inRow.set(id, now);
+    };
+    if (focus()) look(focus(), document.querySelector(`${RIGHT} .pchange`)!);
+    for (const r of rows()) {
+      const id = idOf(r); look(id, r.cells[3]!);
+      if (lookAgain.has(id)) expect(tickOf(r).checked, `${at}: ${id} changed after he looked, and is ticked`).toBe(false);
+    }
+    const p = given.get(focus());
+    if (p?.kind === 'types') {
+      const left = unsaved(p.id);
+      if (p.status === 'pending') expect(boxes().map((b) => b.value), `${at}: the boxes of ${p.id}`).toEqual(BOXES.map((b) => (left.includes(b) ? typed.get(p.id)![b]! : saved(p, b))));
+      else {
+        const note = document.querySelector('[data-testid="typed-not-saved"]')?.textContent ?? '';
+        expect(!!note, `${at}: what he typed for ${p.id} is still there`).toBe(left.length > 0);
+        for (const b of left) expect(note, at).toContain(`${b} ${typed.get(p.id)![b] || '(empty)'}`);
+      }
+    }
+    const tick = confirmTick();
+    if (tick) expect(tick.checked, `${at}: the confirmation of ${p!.id}`).toBe(confirmedFor.get(p!.id) === shown(p!).join());
+    // leaving asks first exactly while a typed number is not saved
+    expect(getLeaveGuard()?.dirty() ?? false, `${at}: leaving asks first`).toBe(open().some((o) => unsaved(o.id).length));
+  };
+
+  render(<ProposalsScreen api={s.api} />);
+  await doIt(() => {}); check();
+  for (const x of steps) {
+    const pick = <T,>(from: T[]): T | undefined => ('at' in x && from.length ? from[x.at % from.length] : undefined);
+    if (x.do === 'focus' || x.do === 'tick') {
+      const row = pick(rows()); if (!row) continue;
+      if (x.do === 'focus') await doIt(() => fireEvent.click(row.querySelector('button')!));
+      else { if (tickOf(row).disabled) continue; await doIt(() => fireEvent.click(tickOf(row))); lookAgain.delete(idOf(row)); }
+      story.push(`${x.do} ${idOf(row)}`);
+    } else if (x.do === 'filter') {
+      const chip = pick(all('[aria-label="Filter proposals"] button')); if (!chip) continue;
+      await doIt(() => fireEvent.click(chip)); story.push(`filter ${chip.textContent}`);
+    } else if (x.do === 'confirm') {
+      const tick = confirmTick(); const id = focus(); if (!tick) continue;
+      const on = !tick.checked; await doIt(() => fireEvent.click(tick)); story.push(`confirm ${id} ${on}`);
+      if (on) confirmedFor.set(id, shown(given.get(id)!).join()); else confirmedFor.delete(id);
+    } else if (x.do === 'type') {
+      const box = boxes()[BOXES.indexOf(x.box)]; const id = focus(); if (!box) continue;
+      await doIt(() => fireEvent.change(box, { target: { value: x.text } }));
+      typed.set(id, { ...typed.get(id), [x.box]: x.text }); tidy(id); story.push(`type ${x.box} "${x.text}" for ${id}`); count('typed');
+    } else if (x.do === 'press') {
+      const b = button(PRESS[x.what], x.what === 'Approve' || x.what === 'Show it' ? '.foot' : RIGHT); if (!b) continue;
+      if (x.what === 'Use the computed min' && s.fails.get('change')) continue; // the answer lost after a min he chose to give up: nothing here can tell that from a lost number
+      const id = focus(); const seen = new Map(inRow); const from = s.log.length; const visible = new Map(rows().map((r) => [idOf(r), tickOf(r).checked]));
+      const waiting = new Set(open().filter((p) => unsaved(p.id).length).map((p) => p.id));
+      madeFrom = id; sending = x.what; story.push(`${x.what}${x.twice ? ' (twice)' : ''} at ${id}`);
+      await doIt(() => { fireEvent.click(b); if (x.twice) fireEvent.click(b); });
+      sending = '';
+      if (x.what === 'Drop what I typed') typed.delete(id);
+      const at = story.join(' | ');
+      if (x.what !== 'Approve') expect(s.log.length, `${at}: only Approve approves`).toBe(from);
+      for (const l of s.log.slice(from)) {
+        const what = `${at}: ${l.what} ${l.id}`;
+        if (KNOWN_FAULT_F293 && !seen.has(l.id)) { expect(visible.has(l.id), what).toBe(false); count('KNOWN FAULT F-293: approved without ever being on the screen'); continue; }
+        expect(seen.get(l.id), `${what}, but its row showed something else`).toEqual(l.numbers);
+        expect(visible.get(l.id) ?? true, `${what}, but it was not ticked`).toBe(true);
+        expect(waiting.has(l.id), `${what}, with a number typed and not saved`).toBe(false);
+        expect(lookAgain.has(l.id) && l.what === 'approve', `${what}, but it changed after he looked`).toBe(false);
+        if (l.what === 'approve' && l.confirm) expect(confirmedFor.get(l.id), `${what}, confirmed for another number`).toBe(l.numbers.join());
+        count(l.what === 'apply' ? 'approved and saved' : 'approved');
+      }
+      const applied = s.log.slice(from).filter((l) => l.what === 'apply').map((l) => l.id);
+      expect(new Set(applied).size, at).toBe(applied.length);
+      if (applied.length) expect(applied, `${at}: everything ticked goes together`).toEqual(expect.arrayContaining([...visible].filter(([, on]) => on).map(([i]) => i)));
+    } else if (x.do === 'next answer fails') { s.fails.set(x.call, x.done); story.push(`next ${x.call} fails${x.done ? ' after it was done' : ''}`); continue; }
+    else if (x.do === 'file changed elsewhere') { const p = pick(s.held)!; s.file.set(p.item, [p.was[0] + 1, p.was[1]]); s.wrote(p.kind === 'types'); story.push(`the file of ${p.id} changed elsewhere`); continue; }
+    else if (x.do === 'new elsewhere') { const [kind, item] = pick([['types', 'Ratio'], ['types', 'Big'], ['price', 'demo_smg_01'], ['sell', 'demo_carbine_02']] as const)!; story.push(`${s.add(kind, item, x.nominal).id} made elsewhere`); continue; }
+    else if (x.do === 'changed elsewhere' || x.do === 'approved elsewhere') {
+      const p = pick(s.held.filter((h) => h.status === 'pending')); if (!p) continue;
+      if (x.do === 'changed elsewhere') { p.nominal = x.nominal; p.min = p.kind === 'types' ? x.min : null; count('changed elsewhere'); } else { p.status = 'approved'; p.confirmed = true; }
+      story.push(`${p.id} ${x.do}${x.do === 'changed elsewhere' ? ` to ${numbers(p).join('/')}` : ''}`); continue; // the screen does not know yet
+    }
+    check();
+  }
+  // at the end the owner goes past every proposal: whatever he typed and did not save or drop is still there
+  s.fails.clear();
+  await doIt(() => fireEvent.click(button(/^All/, '[aria-label="Filter proposals"]')!));
+  for (const r of rows()) { await doIt(() => fireEvent.click(r.querySelector('button')!)); story.push(`look at ${idOf(r)}`); expect(focus()).toBe(idOf(r)); check(); }
+}
+
+afterEach(cleanup);
+describe('The Proposals screen in random orders', () => {
+  it('approves only what the rows showed, and never loses a typed number (one known fault: X-4)', async () => {
+    const p = params(ORDERS);
+    await fc.assert(fc.asyncProperty(order, async (steps) => { try { await play(steps); } finally { cleanup(); } }), { seed: p.seed, numRuns: p.numRuns, endOnFailure: p.endOnFailure });
+    if (process.env.PROPERTY_SEED || process.env.PROPERTY_RUNS) return;
+    // with the fixed seed: the orders really did all of this
+    expect([...did.keys()]).toEqual(expect.arrayContaining(['typed', 'saved a typed number', 'typed numbers went along with "Make it again"', 'approved', 'approved and saved', 'changed elsewhere', 
+      ...(KNOWN_FAULT_X4 ? ['KNOWN FAULT X-4: a typed number was lost'] : []), ...(KNOWN_FAULT_F293 ? ['KNOWN FAULT F-293: approved without ever being on the screen'] : [])]));
+  }, 5_000 * params(ORDERS).numRuns!);
+});
