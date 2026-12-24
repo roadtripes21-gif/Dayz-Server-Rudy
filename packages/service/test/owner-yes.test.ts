@@ -77,7 +77,7 @@ describe("owner-yes: which pull requests always need the owner's typed yes", () 
     const empty = run(''); expect(empty.code).toBe(1); expect(empty.gh).not.toContain('needed=false'); // no list of files: never a "no"
   });
   it("CI judges with main's version of the list and runs the mark unless the answer is a clear no", () => {
-    const y = readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8');
+    const y = readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8').replace(/\r\n/g, '\n'); // a Windows checkout has \r\n line endings
     expect(y).toContain("name: Owner's yes needed"); expect(y).toMatch(/ref: main\n\s+path: \.base/); expect(y).toContain('TARGET: ${{ github.event.pull_request.base.ref }}'); expect(y).toContain("if: ${{ !cancelled() && github.event.pull_request.draft == false && needs.changes.outputs.owner_yes != 'false' }}"); // also when the answer is missing
   });
 });
