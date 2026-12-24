@@ -149,14 +149,15 @@ describe('Percentages in random orders, against a separate sum', () => {
     percentage(w, 'alpha', 100, () => 'takes part', 0); expect(w.items.map((i) => [i.now.nominal, i.now.min])).toEqual([[10, 5], [1, 1], [0, 0], [10, 10], [7, 3], [40, 20]]);
   });
   it('after every step, each number, stock amount, mark and remembered percentage is what the separate sum gives', async () => {
-    const of = (percent: number, ten: Part = 'takes part'): Step => ({ do: 'percent', cats: ['alpha'], percent, parts: [ten, ...Array<Part>(6).fill('takes part')], stock: 0 });
+    const of = (percent: number, ...back: number[]): Step => ({ do: 'percent', cats: ['alpha'], percent, parts: Array.from({ length: 7 }, (_, i) => (back.includes(i) ? 'back to stock' : 'takes part')), stock: 0 });
     did.clear();
     const p = params(ORDERS);
     await fc.assert(fc.asyncProperty(order, play), {
       seed: p.seed, numRuns: p.numRuns, endOnFailure: true, // no search for a shorter order: every try takes seconds, and the same seed plays the same orders again
       examples: [
         [[of(120), { do: 'restart' }, of(110)]], // the owner's example: 10 at 120% is 12, and then 110% gives 11
-        [[{ do: 'outside', at: 0, nominal: 0, min: 0 }, of(0, 'back to stock'), of(50)]], // put back to stock at 0% while it was 0 already: no number moves, but it follows the percentage again
+        // Ten changed outside Studio, One set by the owner: 120% leaves both alone. Put back to stock at 0%, they follow the percentages again, also Ten, whose number does not move because it was 0 already.
+        [[{ do: 'outside', at: 0, nominal: 0, min: 0 }, { do: 'typed', at: 1, nominal: 5, min: null }, of(120), of(0, 0, 1), of(50)]],
       ],
     });
     if (process.env.PROPERTY_SEED || process.env.PROPERTY_RUNS) return;

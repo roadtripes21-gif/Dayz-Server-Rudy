@@ -54,4 +54,4 @@ The last one reads the list on main, not the one in the pull request, and always
 
 It hides `server-copy/` and `reference/` from Git (in `.git/info/exclude`), installs the packages, copies the 860 private test files into their three places, checks that Git shows none of them, and gets the browser for the screen tests if there is none. It ends with `READY`, or with `NOT READY` and the reason.
 
-It never overwrites and never deletes. If one of the files is already there with something else in it, it stops, names the file and changes nothing. If it cannot find the fixtures repo, it says where it looked. Running it again is safe.
+It never overwrites or deletes a private file (`node_modules/` is put back as new). If one of the files is already there with something else in it, it stops, names the file and changes nothing. If it cannot find the fixtures repo, it says where it looked. It also stops when that repo lies inside this project, where Git would see it, or when a file is missing from it. Running it again is safe.
