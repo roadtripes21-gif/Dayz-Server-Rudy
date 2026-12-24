@@ -31,7 +31,7 @@ Nothing else is authorised (GR-007).
 6. **Milestone 3** (draft): mod settings, mod import, loot, loadouts and the Home screen.
 
 ## Worth knowing
-- `npm run setup` makes a fresh copy ready, private test files included. Three tests play random orders of what the owner can do: Export, the percentages and Proposals (`decisions-2026-12-24.md`, 18:23 UTC). The Proposals one marks two known faults, X-4 of Codex's 24 December review and F-293; F-294 is open too.
+- `npm run setup` makes a fresh copy ready, private test files included. Three tests play random orders of what the owner can do: Export, the percentages and Proposals (`decisions-2026-12-24.md`, 18:23 UTC). The Proposals one marks faults of today's screen that are not fixed yet: X-4 of Codex's 24 December review, F-293, F-294 and F-296.
 - Findings: `docs/records/findings-log.md`, and closed ones in `findings-archive.md`. F-163 must be fixed or shown fixed. F-279 to F-284 are small limits left in the percentage step. F-026 and F-031 matter for sorting items: patched classes are separate rows, and CfgVehicles holds things that are not items. F-066, F-139 and F-261 are browser tests that depend on timing.
 - The step-by-step plan until 23 December: `docs/archive/records/plan.md`.
 

@@ -39,7 +39,7 @@ const step: fc.Arbitrary<Step> = fc.oneof(
   { weight: 1, arbitrary: fc.record({ do: fc.constant('restart' as const) }) },
 );
 const order = fc.array(step, { minLength: 8, maxLength: 8 });
-const ORDERS = 7; // the two written out below and five random ones
+const ORDERS = 5; // random ones; the two written out below come on top
 
 const text = (w: World) => '<types>\r\n' + w.items.map((i) => `  <type name="${i.name}">\r\n    <nominal>${i.now.nominal}</nominal>\r\n    <min>${i.now.min}</min>\r\n    <category name="${i.cat}"/>\r\n  </type>\r\n`).join('') + '</types>';
 const came = (name: string, cat: string, nominal: number, min: number): Item => ({ name, cat, now: { nominal, min }, first: { nominal, min }, stock: { nominal, min }, last: { nominal, min }, hand: false });
@@ -152,16 +152,17 @@ describe('Percentages in random orders, against a separate sum', () => {
     const of = (percent: number, ...back: number[]): Step => ({ do: 'percent', cats: ['alpha'], percent, parts: Array.from({ length: 7 }, (_, i) => (back.includes(i) ? 'back to stock' : 'takes part')), stock: 0 });
     did.clear();
     const p = params(ORDERS);
+    const written: [Step[]][] = [
+      [[of(120), { do: 'restart' }, of(110)]], // the owner's example: 10 at 120% is 12, and then 110% gives 11
+      // Ten changed outside Studio, One set by the owner: 120% leaves both alone. Put back to stock at 0%, they follow the percentages again, also Ten, whose number does not move because it was 0 already.
+      [[{ do: 'outside', at: 0, nominal: 0, min: 0 }, { do: 'typed', at: 1, nominal: 5, min: null }, of(120), of(0, 0, 1), of(50)]],
+    ];
     await fc.assert(fc.asyncProperty(order, play), {
-      seed: p.seed, numRuns: p.numRuns, endOnFailure: true, // no search for a shorter order: every try takes seconds, and the same seed plays the same orders again
-      examples: [
-        [[of(120), { do: 'restart' }, of(110)]], // the owner's example: 10 at 120% is 12, and then 110% gives 11
-        // Ten changed outside Studio, One set by the owner: 120% leaves both alone. Put back to stock at 0%, they follow the percentages again, also Ten, whose number does not move because it was 0 already.
-        [[{ do: 'outside', at: 0, nominal: 0, min: 0 }, { do: 'typed', at: 1, nominal: 5, min: null }, of(120), of(0, 0, 1), of(50)]],
-      ],
+      seed: p.seed, numRuns: written.length + p.numRuns!, endOnFailure: true, // no search for a shorter order: every try takes seconds, and the same seed plays the same orders again
+      examples: written,
     });
     if (process.env.PROPERTY_SEED || process.env.PROPERTY_RUNS) return;
     // with the fixed seed: the orders really did all of this
     expect([...did.keys()]).toEqual(expect.arrayContaining(['percent', 'typed', 'outside', 'added', 'restored', 'restarted', 'left alone', 'put back to stock']));
-  }, 180_000 * params(ORDERS).numRuns!);
+  }, 180_000 * (params(ORDERS).numRuns! + 2));
 });

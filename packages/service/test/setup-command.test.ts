@@ -2,7 +2,7 @@
 // Every test runs the real scripts/setup.mjs in a throw-away project with SYNTHETIC private files. npm and Playwright are stand-ins, so nothing is downloaded.
 import { describe, it, expect, afterEach } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { dirname, join, sep } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -103,9 +103,12 @@ describe('npm run setup', () => {
     expect(code).toBe(1); expect(out).toContain(join(r.fixtures, 'reference')); expect(r.seen()).toEqual(was);
     // in a clone, Git knows which files belong there: one missing file is enough
     const c = rig(); const at = (...a: string[]) => spawnSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', ...a], { cwd: c.fixtures, env: isolatedGitEnv() }).status;
-    expect([at('init', '-q'), at('add', '-A', '-f'), at('commit', '-q', '-m', 'x')]).toEqual([0, 0, 0]); rmSync(join(c.fixtures, TYPES)); const before = c.seen();
-    const x = c.run(); expect(x.code).toBe(1); expect(x.out).toContain(TYPES); expect(x.out).toMatch(/not whole/); expect(c.seen()).toEqual(before); expect(c.log()).toEqual([]);
-    expect(at('restore', '.')).toBe(0); expect(c.run().code).toBe(0); placed(c);
+    expect([at('init', '-q'), at('add', '-A', '-f'), at('commit', '-q', '-m', 'x')]).toEqual([0, 0, 0]); const before = c.seen();
+    const no = (file: string) => { const x = c.run(); expect(x.code).toBe(1); expect(x.out).toContain(file); expect(x.out).toMatch(/not whole/); expect(c.seen()).toEqual(before); expect(c.log()).toEqual([]); };
+    rmSync(join(c.fixtures, TYPES)); no(TYPES);
+    writeFileSync(join(c.fixtures, TYPES), 'cut sh'); no(TYPES);
+    expect(at('restore', '.')).toBe(0); renameSync(join(c.fixtures, '.git', 'index'), join(c.fixtures, '.git', 'away')); no('server-copy/desktop.ini'); // what a full disk leaves: the files, some of them cut short, and no index
+    renameSync(join(c.fixtures, '.git', 'away'), join(c.fixtures, '.git', 'index')); expect(c.run().code).toBe(0); placed(c);
   });
   it('never writes through a link, and hides a link to the private files as well', () => {
     const r = rig(); const away = join(dirname(r.project), 'away'); mkdirSync(away); symlinkSync(away, join(r.project, 'server-copy'), 'junction');
@@ -119,18 +122,23 @@ describe('npm run setup', () => {
     const { code, out } = r.run();
     expect(code).toBe(1); expect(out).toContain('reference/x.json'); expect(out).toMatch(/before you commit or push/); expect(r.seen()).toEqual(was);
   });
-  it('refuses private files that lie inside the project, where Git sees them, also when a second working folder is set up', () => {
-    const r = rig(); const inner = join(r.project, 'Dayz-Server-Fixtures'); renameSync(r.fixtures, inner); const was = r.seen();
+  it('refuses private files that lie inside the project, where Git sees them: from any working folder, and also through a link', () => {
+    const r = rig(); const inner = join(r.project, 'Dayz-Server-Fixtures'); cpSync(r.fixtures, inner, { recursive: true }); const was = r.seen();
     const { code, out } = r.run([inner]);
     expect(code).toBe(1); expect(out).toContain(inner); expect(out).toMatch(/inside the project/); expect(out).not.toMatch(/^READY/m); expect(r.seen()).toEqual(was); expect(r.log()).toEqual([]);
     const second = join(dirname(r.project), 'second'); r.git('worktree', 'add', '-q', '--detach', second);
     const x = spawnSync(process.execPath, [join(second, 'scripts', 'setup.mjs'), inner], { env: { ...isolatedGitEnv(), npm_execpath: join(dirname(r.project), 'npm-stand-in.cjs') }, encoding: 'utf8' });
     expect(x.status).toBe(1); expect(x.stderr).toMatch(/inside the project/); expect(r.log()).toEqual([]);
+    const no = (folder: string) => { const y = r.run([folder]); expect(y.code, folder).toBe(1); expect(y.out, folder).toMatch(/inside the project/); expect(r.log()).toEqual([]); };
+    const link = join(dirname(r.project), 'link to it'); symlinkSync(inner, link, 'junction'); no(link); // outside, and leads inside
+    for (const there of [join(r.project, '..x'), join(second, 'private')]) { cpSync(r.fixtures, there, { recursive: true }); no(there); } // an odd name; and in another working folder of the same copy
+    symlinkSync(r.fixtures, join(r.project, 'way out'), 'junction'); no(join(r.project, 'way out')); // inside, and leads out: Git on Windows may look through it
+    expect(r.run().code).toBe(0); placed(r);
   });
   it('asks Git at the end whether it sees them: when something else in the project un-hides them it does not say READY', () => {
-    const r = rig(); writeFileSync(join(r.project, '.gitignore'), `${readFileSync(join(r.project, '.gitignore'), 'utf8')}\n!/reference\n`);
+    const r = rig(); writeFileSync(join(r.project, '.gitignore'), `${readFileSync(join(r.project, '.gitignore'), 'utf8')}\n!/reference\n!/packages/core/test/golden/inputs/server-copy/\n`);
     const { code, out } = r.run();
-    expect(code).toBe(1); expect(out).toMatch(/Git can still see private files, so do not commit/); expect(out).toContain('reference/expansion-deerisle/a.json'); expect(out).not.toMatch(/^READY/m);
+    expect(code).toBe(1); expect(out).toMatch(/Git can still see private files, so do not commit/); for (const f of ['reference/expansion-deerisle/a.json', `${GOLDEN}server-copy/db/types.xml`]) expect(out).toContain(f); expect(out).not.toMatch(/^READY/m);
   });
   it('compares every file again after copying: one that is not the same any more is named', () => {
     const r = rig(); r.run();

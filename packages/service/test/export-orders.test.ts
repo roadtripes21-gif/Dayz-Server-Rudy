@@ -43,7 +43,7 @@ const step: fc.Arbitrary<Step> = fc.oneof(
 );
 /** A change in two files first, so there is something to copy, whole or in part, and something to go back to. */
 const order = fc.tuple(saved(amount), saved(price), fc.array(step, { minLength: 6, maxLength: 6 })).map(([a, b, more]) => [a, b, ...more]);
-const ORDERS = 7; // the two written out below and five random ones
+const ORDERS = 5; // random ones; the two written out below come on top
 
 /** What the orders did together: a random test that never copies a part, or never restores, would prove nothing. */
 const did = new Map<string, number>();
@@ -165,15 +165,16 @@ describe('Export in random orders, against a pretend server', () => {
     const back: Step = { do: 'restore', point: 1 }; // to before the first batch
     const copyLater: Step = { do: 'copy', copy: 'all', part: 0, say: true };
     const p = params(ORDERS);
+    const written: [Step[]][] = [
+      [[ratio(30), make('all'), back, make('all')]], // the owner's example: copied a 30, then restored to 15
+      [[ratio(30), make('none'), ratio(40), copyLater, make('none'), back, copyLater]], // the folder is copied only after Studio's own numbers have moved on: the server has what the FOLDER held
+    ];
     await fc.assert(fc.asyncProperty(order, play), {
-      seed: p.seed, numRuns: p.numRuns, endOnFailure: true, // no search for a shorter order: every try takes seconds, and the same seed plays the same orders again
-      examples: [
-        [[ratio(30), make('all'), back, make('all')]], // the owner's example: copied a 30, then restored to 15
-        [[ratio(30), make('none'), ratio(40), copyLater, make('none'), back, copyLater]], // the folder is copied only after Studio's own numbers have moved on: the server has what the FOLDER held
-      ],
+      seed: p.seed, numRuns: written.length + p.numRuns!, endOnFailure: true, // no search for a shorter order: every try takes seconds, and the same seed plays the same orders again
+      examples: written,
     });
     if (process.env.PROPERTY_SEED || process.env.PROPERTY_RUNS) return;
     // with the fixed seed: the orders really did all of this
     expect([...did.keys()]).toEqual(expect.arrayContaining(['made', 'copied whole', 'copied in part', 'not copied', 'called copied', 'answered no', 'a file to delete', 'restored', 'by hand', 'saved types', 'saved market-price', 'saved zone-delete']));
-  }, 180_000 * params(ORDERS).numRuns!);
+  }, 180_000 * (params(ORDERS).numRuns! + 2));
 });
