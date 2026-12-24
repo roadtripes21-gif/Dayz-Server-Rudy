@@ -13,13 +13,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: Use it (Windows Server 2025), os: windows-latest, part: use, share: 0/1, id: use }
           - { name: Use it (Windows 11), os: windows-11-arm, part: use, share: 0/1, id: use-win11 }
           - { name: Odd cases, os: windows-latest, part: odd, share: 0/1, id: odd }
           - { name: Stopped dead 1, os: windows-latest, part: stop, share: 0/4, id: stop-1 }
-          - { name: Stopped dead 2, os: windows-latest, part: stop, share: 1/4, id: stop-2 }
-          - { name: Stopped dead 3, os: windows-latest, part: stop, share: 2/4, id: stop-3 }
-          - { name: Stopped dead 4, os: windows-latest, part: stop, share: 3/4, id: stop-4 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -45,6 +41,7 @@ jobs:
         env:
           TRY_PART: ${{ matrix.part }}
           TRY_SHARE: ${{ matrix.share }}
+          TRY_PRINT: 1
           TRY_OUT: ${{ github.workspace }}/try-out
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()

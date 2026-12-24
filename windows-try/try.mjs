@@ -63,7 +63,8 @@ const restoreTo = async (target) => { const pv = await api('POST', '/api/rollbac
 
 const part = process.env.TRY_PART ?? 'use'; // 'use' = the owner's own steps, 'odd' = a locked file and a left-over name, 'stop' = stopped dead
 let browser; let page; const problems = []; let shotNo = 0;
-const shot = async (name) => { await page.screenshot({ path: join(out, `${String(++shotNo).padStart(2, '0')}-${name}.png`) }); };
+const printed = [];
+const shot = async (name) => { const full = `${String(++shotNo).padStart(2, '0')}-${name}`; await page.screenshot({ path: join(out, `${full}.png`) }); if (process.env.TRY_PRINT) printed.push([full, await page.screenshot({ type: 'jpeg', quality: 80 })]); };
 async function step(name, run, only = 'use') {
   if (only !== part && only !== 'all') return;
   const t0 = Date.now();
@@ -272,4 +273,7 @@ await step('Hard: Studio stopped dead at different moments of a save, then start
 await step('The screens had no script errors', async () => { ok(!problems.length, problems.join('; ')); }, 'all');
 
 await page.close(); await browser.close(); await kill().catch(() => {});
-const bad = results.filter((r) => !r.ok).length; say(`\n${results.length - bad} of ${results.length} steps passed.`); process.exit(bad ? 1 : 0);
+const bad = results.filter((r) => !r.ok).length; say(`\n${results.length - bad} of ${results.length} steps passed.`); 
+// the pictures (made-up data only) go in the log too, as text, so that they can be read back through GitHub's own log
+for (const [name, jpg] of printed) { const t = jpg.toString('base64'); for (let i = 0; i < t.length; i += 20000) console.log(`PICTURE ${name} ${t.slice(i, i + 20000)}`); console.log(`PICTURE-END ${name} ${sha(jpg)}`); }
+process.exitCode = bad ? 1 : 0;
