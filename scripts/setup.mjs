@@ -58,8 +58,9 @@ const inside = (dir, p) => { const way = relative(dir, p); return !/^\.\.([\\/]|
 const folders = [root, main, ...git('worktree', 'list', '--porcelain').stdout.split(/\r?\n/).filter((l) => l.startsWith('worktree ')).map((l) => l.slice(9))].filter((d) => existsSync(d));
 if (folders.some((d) => inside(resolve(d), from) || inside(real(d), real(from)))) stop(`The folder with the private files lies inside the project, where Git can see it:\n  ${from}\nThis repository is public. Move that folder out of the project, then run this again. ${NOTHING}`);
 // a download that was cut short: only a clone can tell, by its own last commit. A plain folder is taken as it is
-const other = git('--no-optional-locks', '-C', from, 'diff', '--name-only', '-z', 'HEAD', '--', ...PLACES.map(([name]) => name));
-if (other.status === 0 && other.stdout) stop(`The private test files are not whole. Missing or changed in ${from}:${list(other.stdout.split('\0').filter(Boolean))}\nIf you did not change them yourself, give that folder another name, and get them again with\n  git clone ${REPO} "${from}"\n${NOTHING}`);
+const other = git('--no-optional-locks', '-c', 'core.fileMode=false', '-C', from, 'diff', '--name-only', '-z', 'HEAD', '--', ...PLACES.map(([name]) => name));
+if (other.status !== 0 && existsSync(join(from, '.git'))) stop(`Git cannot read the folder with the private files, so nothing can tell whether they are whole:\n  ${from}\nGit says: ${other.stderr.trim()}\n${NOTHING}`);
+if (other.status === 0 && other.stdout) stop(`The private test files are not whole. Missing or changed in ${from}:${list(other.stdout.split('\0').filter(Boolean))}\nIf you did not change them yourself, give that folder another name, and get them again with\n  git clone ${REPO} "${from}"\nIf you did, commit them there first. ${NOTHING}`);
 const files = PLACES.flatMap(([name, to]) => {
   const dir = join(from, ...name.split('/')); const found = existsSync(dir) ? filesIn(dir, (p) => stop(`${join(dir, p)} is a link, not a file, so the private files cannot be used. ${NOTHING}`)) : [];
   if (!found.length) stop(`The private test files are not whole: there is nothing in\n  ${dir}\nGet them again with "git pull" in ${from}, or clone them again from ${REPO}. ${NOTHING}`);

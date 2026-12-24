@@ -30,6 +30,7 @@ const KNOWN_FAULT_F293 = true;
  */
 const KNOWN_FAULT_F296 = true;
 const X4 = 'KNOWN FAULT X-4: a typed number was lost', F293 = 'KNOWN FAULT F-293: approved, though never seen ticked', F296 = 'KNOWN FAULT F-296: an old number shown as typed';
+const F293_WORST = 'KNOWN FAULT F-293 at its worst: approved with numbers that were never on the screen';
 /** KNOWN FAULT F-294: rejected in another window. The row is gone and nothing tells him. What the screen should do then is not agreed yet, so this is only counted. */
 const F294 = 'KNOWN FAULT F-294: a typed number went with a proposal that was rejected in another window';
 const FIXED = (fault: string) => `If ${fault} no longer happens, it is FIXED: take its marking out of this test. Never put the fault back.`;
@@ -285,7 +286,7 @@ async function play(steps: Step[]): Promise<void> {
         if (visible.has(l.id)) expect(visible.get(l.id), `${what}, but it was not ticked`).toBe(true);
         else {
           const box = tickBox.get(l.id); const byItself = !box || box.grey || approvedElsewhere.has(l.id); // it could not be ticked when he saw it last, or needed something else first
-          if (KNOWN_FAULT_F293 && !box?.on && byItself) { count(F293); continue; } // its numbers may be new to him too: an own min that was worked out after he saved a nominal
+          if (KNOWN_FAULT_F293 && !box?.on && byItself) { count(F293); if (box && String(seen.get(l.id)) !== String(l.numbers)) count(F293_WORST); continue; }
           expect(box?.on, `${what}, hidden by the filter, and he never saw it ticked`).toBe(true);
         }
         expect(seen.get(l.id), `${what}, but its row showed something else`).toEqual(l.numbers);
@@ -321,8 +322,9 @@ describe('The Proposals screen in random orders', () => {
     const written: [Step[]][] = [
       // F-293 in one window: only what needs attention is shown, and one of the two proposals for Big is rejected
       [[filter(3), focus(0), now('Reject'), now('Approve')]],
-      // F-293 at its worst: the other one for Big was rejected in another window, so his own save makes the row leave the list, ticked, with a min he never saw
-      [[{ do: 'rejected elsewhere', at: 4 }, filter(3), focus(0), nominal('5'), now('Save change'), now('Approve')]],
+      // F-293 at its worst: the other one for Big was rejected in another window, so his own save makes the row leave the list, ticked, with a min he never saw.
+      // He did not click the row (it was open on the right by itself), or the right side would still show it
+      [[{ do: 'rejected elsewhere', at: 4 }, filter(3), nominal('5'), now('Save change'), now('Approve')]],
       // X-4 in one window: his save went through, but neither its answer nor the list came back. What he types next is lost
       [[nominal('5'), fails('change', true), fails('list', false), now('Save change'), nominal('25'), now('Save change')]],
       // F-296
@@ -331,6 +333,8 @@ describe('The Proposals screen in random orders', () => {
       [[focus(3), now('Reject'), { do: 'new elsewhere', at: 2, nominal: 45 }, { do: 'approved elsewhere', at: 4 }, now('Approve')]],
       // a sell percentage he confirmed on the right but did not tick, and then hid: Approve must leave it alone
       [[focus(2), { do: 'confirm' }, filter(1), now('Approve')]],
+      // a price made again asks for the same price
+      [[{ do: 'file changed elsewhere', at: 3 }, now('Reject'), focus(2), now('Make it again')]],
       // "Use the computed min" sends the nominal he typed, and nothing at all while that box is empty
       [[type('min', '5'), now('Save change'), nominal(''), now('Use the computed min'), nominal('25'), now('Use the computed min')]],
     ];
@@ -339,7 +343,7 @@ describe('The Proposals screen in random orders', () => {
     // with the fixed seed: the orders really did all of this
     expect([...did.keys()]).toEqual(expect.arrayContaining(['typed', 'saved a typed number', 'typed numbers went along with "Make it again"', 'approved', 'approved and saved', 'changed elsewhere']));
     if (KNOWN_FAULT_X4) expect(did.has(X4), FIXED(X4)).toBe(true);
-    if (KNOWN_FAULT_F293) expect(did.has(F293), FIXED(F293)).toBe(true);
+    if (KNOWN_FAULT_F293) for (const f of [F293, F293_WORST]) expect(did.has(f), FIXED(f)).toBe(true);
     if (KNOWN_FAULT_F296) expect(did.has(F296), FIXED(F296)).toBe(true);
   }, 5_000 * (params(ORDERS).numRuns! + 10));
 });

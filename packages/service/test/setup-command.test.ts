@@ -2,7 +2,7 @@
 // Every test runs the real scripts/setup.mjs in a throw-away project with SYNTHETIC private files. npm and Playwright are stand-ins, so nothing is downloaded.
 import { describe, it, expect, afterEach } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { dirname, join, sep } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -24,13 +24,14 @@ const FILES: [from: string, to: string, data: Buffer][] = [
   ['golden-inputs/server-copy/db/types.xml', `${GOLDEN}server-copy/db/types.xml`, Buffer.from('<types/>')],
 ];
 
-interface Rig { project: string; fixtures: string; log: () => string[]; git: (...a: string[]) => string; run: (args?: string[], env?: Record<string, string>) => { code: number | null; out: string }; seen: () => Record<string, string> }
+interface Rig { project: string; fixtures: string; /** Puts them in one more folder. */ privateFiles: (dir: string) => void; log: () => string[]; git: (...a: string[]) => string; run: (args?: string[], env?: Record<string, string>) => { code: number | null; out: string }; seen: () => Record<string, string> }
 /** `browser`: what the stand-in for Playwright does. 'missing' = it starts only after "playwright install". */
 function rig(o: { browser?: 'there' | 'missing' | 'broken'; npm?: 'fails'; fixtures?: string } = {}): Rig {
   const base = mkdtempSync(join(tmpdir(), 'studio-setup-')); dirs.push(base);
   const project = join(base, "Ed's project"), fixtures = join(base, o.fixtures ?? 'Dayz-Server-Fixtures'), log = join(base, 'log.txt'), npm = join(base, 'npm-stand-in.cjs');
   const put = (p: string, d: Buffer | string) => { mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, d); };
-  for (const [from, , data] of FILES) put(join(fixtures, from), data);
+  const privateFiles = (dir: string) => { for (const [from, , data] of FILES) put(join(dir, from), data); };
+  privateFiles(fixtures);
   put(join(project, 'package.json'), '{ "name": "x", "private": true }'); put(join(project, GOLDEN, 'README.md'), 'public, and in Git, as in the real project'); copyFileSync(join(root, '.gitignore'), join(project, '.gitignore'));
   mkdirSync(join(project, 'scripts')); copyFileSync(join(root, 'scripts', 'setup.mjs'), join(project, 'scripts', 'setup.mjs'));
   put(npm, `const fs = require('fs'), path = require('path'); fs.appendFileSync(${JSON.stringify(log)}, 'npm ' + process.argv.slice(2).join(' ') + (fs.existsSync('server-copy') ? ' (private files already there)' : '') + '\\n');
@@ -46,7 +47,7 @@ function rig(o: { browser?: 'there' | 'missing' | 'broken'; npm?: 'fails'; fixtu
   git('init', '-q', '-b', 'main'); git('add', '-A'); git('-c', 'user.name=T', '-c', 'user.email=t@example.invalid', 'commit', '-q', '-m', 'initial');
   const all = (d: string): string[] => (existsSync(d) ? readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() && !['.git', 'node_modules'].includes(e.name) ? all(join(d, e.name)) : e.isDirectory() ? [] : [join(d, e.name)])) : []);
   return {
-    project, fixtures, git, log: () => (existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean) : []),
+    project, fixtures, privateFiles, git, log: () => (existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean) : []),
     run: (args = [], more = {}) => { const r = spawnSync(process.execPath, [join(project, 'scripts', 'setup.mjs'), ...args], { cwd: base, env: { ...env, npm_execpath: npm, ...more }, encoding: 'utf8' }); return { code: r.status, out: r.stdout + r.stderr }; },
     seen: () => Object.fromEntries([...all(project), join(project, '.git', 'info', 'exclude')].filter(existsSync).map((f) => [f, readFileSync(f).toString('base64')])),
   };
@@ -104,11 +105,13 @@ describe('npm run setup', () => {
     // in a clone, Git knows which files belong there: one missing file is enough
     const c = rig(); const at = (...a: string[]) => spawnSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', ...a], { cwd: c.fixtures, env: isolatedGitEnv() }).status;
     expect([at('init', '-q'), at('add', '-A', '-f'), at('commit', '-q', '-m', 'x')]).toEqual([0, 0, 0]); const before = c.seen();
-    const no = (file: string) => { const x = c.run(); expect(x.code).toBe(1); expect(x.out).toContain(file); expect(x.out).toMatch(/not whole/); expect(c.seen()).toEqual(before); expect(c.log()).toEqual([]); };
+    const no = (file: string, why = /not whole/) => { const x = c.run(); expect(x.code).toBe(1); expect(x.out).toContain(file); expect(x.out).toMatch(why); expect(c.seen()).toEqual(before); expect(c.log()).toEqual([]); };
     rmSync(join(c.fixtures, TYPES)); no(TYPES);
     writeFileSync(join(c.fixtures, TYPES), 'cut sh'); no(TYPES);
     expect(at('restore', '.')).toBe(0); renameSync(join(c.fixtures, '.git', 'index'), join(c.fixtures, '.git', 'away')); no('server-copy/desktop.ini'); // what a full disk leaves: the files, some of them cut short, and no index
-    renameSync(join(c.fixtures, '.git', 'away'), join(c.fixtures, '.git', 'index')); expect(c.run().code).toBe(0); placed(c);
+    renameSync(join(c.fixtures, '.git', 'away'), join(c.fixtures, '.git', 'index'));
+    renameSync(join(c.fixtures, '.git', 'HEAD'), join(c.fixtures, '.git', 'away')); no(c.fixtures, /Git cannot read[^]*Git says: \S/); // a clone, and Git gives no answer: that is not "whole"
+    renameSync(join(c.fixtures, '.git', 'away'), join(c.fixtures, '.git', 'HEAD')); chmodSync(join(c.fixtures, TYPES), 0o755); expect(c.run().code).toBe(0); placed(c); // the same bytes are enough
   });
   it('never writes through a link, and hides a link to the private files as well', () => {
     const r = rig(); const away = join(dirname(r.project), 'away'); mkdirSync(away); symlinkSync(away, join(r.project, 'server-copy'), 'junction');
@@ -123,7 +126,7 @@ describe('npm run setup', () => {
     expect(code).toBe(1); expect(out).toContain('reference/x.json'); expect(out).toMatch(/before you commit or push/); expect(r.seen()).toEqual(was);
   });
   it('refuses private files that lie inside the project, where Git sees them: from any working folder, and also through a link', () => {
-    const r = rig(); const inner = join(r.project, 'Dayz-Server-Fixtures'); cpSync(r.fixtures, inner, { recursive: true }); const was = r.seen();
+    const r = rig(); const inner = join(r.project, 'Dayz-Server-Fixtures'); r.privateFiles(inner); const was = r.seen();
     const { code, out } = r.run([inner]);
     expect(code).toBe(1); expect(out).toContain(inner); expect(out).toMatch(/inside the project/); expect(out).not.toMatch(/^READY/m); expect(r.seen()).toEqual(was); expect(r.log()).toEqual([]);
     const second = join(dirname(r.project), 'second'); r.git('worktree', 'add', '-q', '--detach', second);
@@ -131,7 +134,7 @@ describe('npm run setup', () => {
     expect(x.status).toBe(1); expect(x.stderr).toMatch(/inside the project/); expect(r.log()).toEqual([]);
     const no = (folder: string) => { const y = r.run([folder]); expect(y.code, folder).toBe(1); expect(y.out, folder).toMatch(/inside the project/); expect(r.log()).toEqual([]); };
     const link = join(dirname(r.project), 'link to it'); symlinkSync(inner, link, 'junction'); no(link); // outside, and leads inside
-    for (const there of [join(r.project, '..x'), join(second, 'private')]) { cpSync(r.fixtures, there, { recursive: true }); no(there); } // an odd name; and in another working folder of the same copy
+    for (const there of [join(r.project, '..x'), join(second, 'private')]) { r.privateFiles(there); no(there); } // an odd name; and in another working folder of the same copy
     symlinkSync(r.fixtures, join(r.project, 'way out'), 'junction'); no(join(r.project, 'way out')); // inside, and leads out: Git on Windows may look through it
     expect(r.run().code).toBe(0); placed(r);
   });
