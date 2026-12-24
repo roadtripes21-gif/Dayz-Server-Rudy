@@ -91,7 +91,7 @@ It does not do edge-case hunting, the fresh second reviewer, mutation checks, fu
 - **The builder report supplies the facts** (counts, files changed, screenshots, CI links, could-not-check list); the reviewer still checks evidence, not claims.
 - **Still by hand:** looking at the screenshots (CI runs the browser tests but keeps no pictures, and Codex's container cannot run them, so **Claude runs them** for deep steps in its own cloud, with the same-environment baseline comparison), CI results for the head commit (Claude reads them), and anything needing the owner's Windows PC (on the owner's numbered list). A deep step is not accepted until these are done and recorded.
 
-**First cloud test, 13 Dec 2026:** see `docs/archive/reviews/2026-12-13-codex-cloud-test/review.md`. It led to these rules: Codex gets an exact commit ID and must stop if it cannot check it out; Codex writes the sourced acceptance checklist before reading the builder's report; Codex never runs `npm run facts`; the final message is one code block.
+**First cloud test, 13 Dec 2026:** see `docs/archive/reviews/2026-12-13-codex-cloud-test/review.md`. It led to these rules: Codex gets an exact commit ID and must stop if it cannot check it out; Codex writes the sourced acceptance checklist before reading the builder's report; Codex never runs `npm run facts`; the final message is in code blocks, so the owner can copy it (step 7 of the instructions says how).
 
 **Automatic checks:** built as part of step P2 and merged 17 Dec 2026 (PR 78; `docs/archive/records/automatic-checks-step-prompt.md` was the draft): records check, no-write check and test-count baseline in `scripts/checks/`.
 
