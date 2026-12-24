@@ -1,0 +1,100 @@
+# Owner decisions of 24 December 2026: how the project is run (D-042 to D-049)
+
+Written by Claude from the owner's own words in the project. If the owner meant something different, this record is wrong and must be corrected. The rules themselves are in `docs/charter.md`.
+
+## What was asked and answered
+On 23 December the owner approved changes 12 to 18 in principle (`decisions-2026-12-23.md`), on the condition that the exact wording was shown first. That wording was shown on one page on 23 and 24 December, with its changes marked.
+
+**06:09 UTC**, on that wording: quoted in full in `decisions-2026-12-23.md`. It led to "there is no live server until the owner says there is one" (D-043, point 7) and to harder tests on copies (D-047, point 4).
+
+**06:13 UTC**, the answer to "is there anything that is conflicting?": one real conflict. GR-009 made every approved picture binding, so it would have forbidden the small details of change 16.
+
+**06:29 UTC**, the owner, in full:
+
+> Conflicts, thank you for checking I thought there might have been. Final on this are there any charter rules/golden rules that are currently in place that either you believe are no longer necessary and/or during this project I have clearly told you to break multiple times?
+> 14. Make it 5 if it happens along side the 17 minute check anyway
+> 17. That's fine we can set that up.
+>
+> Once we have agreed the above you can merge
+
+**06:35 UTC**, the answer: seven rules, listed one by one, with the exact wording as change 19 on the same page. The question put was: "Do you agree to change 19 and the wording for 12 to 18? If you do, I'll merge changes 5 to 10 once its checks pass. I'll then build 12 to 19 as a second pull request and ask you before merging that one."
+
+**09:07 UTC**, the owner, in full:
+
+> D14 just make it doesn't rule out the Claude review. Codex only does that daily review. This is also 5 above.
+> Otherwise I agree with everything above
+
+So pull request 16 (changes 5 to 10) was merged, and point 2 of D-049 now says that the fresh Claude review stays. **This is not a yes to merging the pull request that adds D-042 to D-049.**
+
+| Change | Decision |
+|---|---|
+| 12 Less paperwork | D-042 |
+| 13 Bigger goals, smaller pull requests | D-043 |
+| 14 Ordinary work merges without a yes, after five clean browser runs | D-044 |
+| 15 A two-page review guide | D-045 |
+| 16 Small screen details | D-046 |
+| 17 Windows checks by Claude | D-047 |
+| 18 Read-only helpers | D-048 |
+| 19 Rules that no longer fit | D-049 |
+
+## Why change 19: what the owner had said before
+Claude compared all 104 Golden Rules and D-001 to D-041 with the owner's messages in the main project chat from 8 to 23 December. For replies inside other threads only the saved notes were read.
+
+| Rule | What had happened |
+|---|---|
+| A screen difference needs a yes before it is built (GR-010, section 4) | All 42 in milestone 1 were built first and approved on 22 and 23 December. The Mods screen went ahead without a picture: "You can build the screen, you seem to have the design philosophy correct now." |
+| Freak-timing findings come to the owner one by one (D-033, D-034) | The risk was accepted on 10, 16, 17, 18 and 19 December |
+| No high autonomy (section 2) | The owner asked for more to run by itself on 17, 18, 20 and 22 December |
+| Work waits for a PC check (a habit) | The owner asked to carry on without it on 10, 11, 14, 16 and 19 December |
+| All AI work through Claude, not Codex (D-014) | Codex has reviewed since 13 December, through D-028, D-029 and D-035 |
+| Snapshots kept for 30 days (GR-098, D-008) | Git keeps every one; approved on 9 December (DV-003) |
+| The v0.8 pictures are binding | The v0.9 look was merged on 20 December, and newer pictures were approved since |
+
+The rules on writing and restoring server files (GR-096 to GR-100) and on clear approval (GR-003, GR-007) stay as strict as they were. About 20 Golden Rules repeat another one; merging them waits for the fresh review after milestone 1.
+
+## Formal amendment records (charter, "Mandatory application", section 8)
+
+### AM-01: GR-009, Approved design fidelity
+
+| Detail | |
+|---|---|
+| Current wording | "Approved designs must be implemented faithfully. Approved reference images, annotations and detailed design specifications are binding implementation requirements." |
+| New wording | "Approved designs must be implemented faithfully. Approved reference images, annotations and detailed design specifications are binding implementation requirements. A small detail settled under GR-010, or a difference the owner has approved, does not break this rule." |
+| Reason | An approved picture is binding down to its spacing, so GR-009 on its own would forbid what GR-010 now allows |
+| Alternatives | Leave both rules as they are, and keep asking about every detail |
+| Impact | None beyond the change to GR-010. Approved pictures stay binding for everything else. No effect on requirements, data or security |
+| Scope and duration | Permanent, until the owner changes it |
+| Owner decision | Approved (D-046) |
+| Approval evidence | The message of 24 Dec 2026, 09:07 UTC, above |
+| Effective date | The day the pull request that adds it is merged, on the owner's typed yes |
+| Charter version | 1.1 amendments (5) |
+
+### AM-02: GR-010, Independent design changes
+
+| Detail | |
+|---|---|
+| Current wording | "No independent design changes are permitted. Changes to the approved user-facing design require explicit owner approval." |
+| New wording | "No independent design changes are permitted. Changes to the approved user-facing design require explicit owner approval. The one exception is a small detail within the approved look: spacing, alignment, size, or a small change of wording that keeps the meaning. The builder may settle it and must show the owner a picture afterwards, and the owner can have it changed back. Adding, removing, renaming or moving a control, or changing what something does or means, is never a small detail. Any other difference may be built first and shown in a picture, but it is never merged without the owner's yes." |
+| Reason | The design register has more than 100 entries. Many are small details, and each one needs an answer from the owner. All 42 differences in milestone 1 were built first and approved afterwards |
+| Alternatives | Keep asking about each one before it is built, or ask about them in batches |
+| Impact | Fewer questions. A detail may look different from what the owner expected until the picture is shown. No effect on requirements, data or security |
+| Scope and duration | Permanent, until the owner changes it |
+| Owner decision | Approved (D-046) |
+| Approval evidence | The message of 24 Dec 2026, 09:07 UTC, above |
+| Effective date | The day the pull request that adds it is merged, on the owner's typed yes |
+| Charter version | 1.1 amendments (5) |
+
+### AM-03: GR-098, Snapshots around every change
+
+| Detail | |
+|---|---|
+| Current wording | "Studio must take a verified snapshot of the affected files before and after each approved batch of changes. A snapshot is never the only copy of a file, and restoring from it must be verified. The retention period is set by the owner (initially 30 days). Studio must never delete the only remaining copy of an original source file." |
+| New wording | "Studio must take a verified snapshot of the affected files before and after each approved batch of changes. A snapshot is never the only copy of a file, and restoring from it must be verified. Snapshots are kept for good. Studio must never delete the only remaining copy of an original source file." |
+| Reason | Git history is the backup and nothing in it expires. The old sentence would allow snapshots to be deleted after 30 days |
+| Alternatives | Leave it, with a rule that says less than Studio does |
+| Impact | None on what Studio does today. It protects the owner's history better |
+| Scope and duration | Permanent, until the owner changes it |
+| Owner decision | Approved (D-049) |
+| Approval evidence | The message of 24 Dec 2026, 09:07 UTC, above |
+| Effective date | The day the pull request that adds it is merged, on the owner's typed yes |
+| Charter version | 1.1 amendments (5) |

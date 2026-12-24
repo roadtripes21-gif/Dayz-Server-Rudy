@@ -1,41 +1,55 @@
-# Build blocks: how steps run on their own (decision D-032, in force; points 1, 6, 7, 8 and the risk and template sections amended by D-035, 20 Dec 2026; points 1, 2, 3 and 7 amended by D-041, 23 Dec 2026)
+# How work is built and merged
 
-Owner answers of 18 Dec 2026 are recorded in the pull request that adds this file. **This rule is for the build process only, not for the app.** The charter and the decision register win over it. Nothing here changes what the app does, what the review checks, or who accepts a step.
+For the build process only, not for the app. The charter and its decision register win over this page. It puts D-032, D-035 and D-041 to D-044 into one procedure. The earlier version, with blocks of up to 4 steps, is in `docs/archive/records/build-block-rule-until-2026-12-24.md`.
 
-## The rule
-1. **Block.** The owner authorises a list of up to **4 complete steps** for a block of about 8 hours. A step's own fix rounds count inside that step. Traders steps may be on the list; the time limit decides how many fit. If time runs short, the builder stops at a sensible point, the block review (point 6) runs on what is built, and the work carries on in the next block. **Each step's authorisation record has a "Done means" list (D-041):** 3 to 8 plain sentences with real example numbers, agreed by the owner before the step is built.
-2. **Each step.** Claude writes a test for each "Done means" line before the code, builds the step, reviews it (deep where the step touches data writes, rollback, restore or the facts database code, otherwise per the review tiers) and fixes everything it would recommend fixing. It stops when nothing recommended is left. Items it would not recommend fixing are **not** fixed: they are listed for the owner at the block end. If a "Done means" line turns out to be wrong, the builder stops and asks; it does not change the test to fit.
-3. **Three rounds, then rethink (D-041).** The first review covers the whole change. Each re-check covers the fixes and whatever they touch, and the last fix is always checked. If the same finding comes back after two fix attempts, or a blocker is still open after 3 rounds, the builder stops patching, reconsiders the approach and tells the owner in plain words. A blocker is never let through because the limit was reached.
-4. **Branch.** All steps in a block stack on **one block branch with one pull request**. CI must be green on the head. Nothing is merged to main during a block (merging happens after the block review, point 7). The branch name is the one the owner names for the block (D-031).
-5. **Stops that always ask the owner:** a design choice; a scope change beyond the authorised step; anything that would change, delete or rebuild `studio/item-facts.sqlite` (only the owner's `npm run facts` does that); anything that touches a live server. These should never trigger in normal work.
-6. **End of block (D-035).** The builder writes the block handover: steps built, the full commit ID, the Windows PC checks batched for the owner, the not-recommended items from point 2, anything stopped under point 3 or 5, and the date and commit of the last Codex review. Then a **fresh independent Claude reviewer** reviews the block: a subagent that has not seen the build, given the code diff, the authorisation records, `CLAUDE.md` and the charter, using the brief in `review-routine.md` ("Block review by a fresh Claude reviewer"). It judges by D-033 and D-034, the same as Codex. The tier is set by the files changed; a block that touches anything writing server files or `server-copy/` gets the deepest tier (the full DEEP routine, Parts A to C, a second fault-only pass and mutation checks). The reviewer is review-only and changes nothing.
-7. **After the Claude review (D-035).**
-   - **Findings go straight back to the builder and are fixed automatically, with no stop for the owner.** The builder fixes what it would recommend fixing, as in point 2, and the same reviewer role re-checks the fixes. The builder checks that a finding is real before fixing it (D-041). Point 3 applies to the rounds. Findings the builder would not fix, findings that did not hold up (with the evidence), and anything the reviewer classes as a D-033 or D-034 note, are listed for the owner.
-   - **Merge:** the block pull request may merge to main when the Claude review has passed with no open blocker, CI is green on the head and the owner has typed a clear yes (a card tap is not enough; the owner may give the yes in the message that authorises the list). It does **not** wait for Codex. Any other pull request that changes app code, tests, scripts, hooks or settings also needs the owner's typed yes. A pull request that changes only documents (no app code, tests, scripts, hooks or settings) may be merged by the assistant once CI is green (owner, 16 Dec 2026), **except** one that changes the charter, `CLAUDE.md`, `AGENTS.md`, `review-routine.md`, this file or `builder-standing-rules.md`: that always needs the owner's typed yes (D-041). "CI is green" means the checks GitHub requires (Ubuntu, Windows, secret scan). The browser check is information only for now: a red one does not stop a merge, but it is looked into and explained to the owner first. This point is the one full copy of the merge rule outside the charter; other files point here.
-   - **Codex, about every 24 hours (about 4 blocks):** the owner runs one full Codex DEEP review of everything built since the last Codex run, using the template below. This run is **always the full deep routine** (all of `review-routine.md`, tier DEEP, mutation checks, second fault-only pass), never a short or light one, even if the blocks were light; the fresh Claude block review is an extra layer in between, not a replacement for Codex's deep pass. Claude does the short verification pass (`review-routine.md`), then fixes Codex's findings it would recommend fixing **in one round**. Codex's fixes are listed for re-checking in the next Codex prompt; a Codex finding that is a blocker (D-034) is re-checked by a short Codex run before the next block starts.
-8. **New block.** A new block does not start until the last block's Claude review findings are fixed and the block is merged or the owner has said to carry on without merging. If a Codex run has found blockers in merged code, those fixes are made before the next block starts (point 7).
-9. **A hello from the owner mid-block gets a status reply.** It is read when the session next finishes a task. A frozen command cannot be freed this way; the status says how long the session has been quiet.
-10. **Windows PC checks stay with the owner.** A merged block stays "built, awaiting PC check" until the owner has run them. Acceptance of a step stays the owner's.
+## 1. A goal
+- The owner authorises a goal: one result in plain words, with a "Done means" list of 3 to 8 plain sentences with real example numbers. A goal never starts a milestone (GR-007).
+- Claude splits it into steps. Each step is its own pull request, as small as it can be while still working by itself, on a branch named after the goal. A cloud session that is tied to one branch uses that one.
+- Write a test for each "Done means" line before the code. If a line turns out to be wrong, stop and ask. Do not change the test to fit.
 
-## What this changes in the charter and CLAUDE.md
-- **GR-007 (milestone authorisation):** steps named in the owner's block list count as authorised. A step not on the list does not.
-- **GR-046 (destructive operations):** unchanged for data. Merging a block pull request is allowed under point 7 on the owner's list authorisation. Deleting data, files or branches still needs the owner's explicit approval.
-- **CLAUDE.md "Skills, plugins and other tools" and D-031:** the block branch is the named branch for the block. No other branch is created.
-- **Review routine:** the Codex-first flow gains the periodic (about every 24 hours) Codex run and the short re-check rule; each block gets the fresh Claude review instead (D-035).
-- **CLAUDE.md approved subagents:** the fresh block reviewer is added as a third approved subagent (owner, 20 Dec 2026).
-- **D-041 (23 Dec 2026):** "Done means" lists, 3 review rounds, findings checked before they are fixed, and the owner's yes for every change to the rule files.
+## 2. Stop and ask the owner
+- A new screen: it starts with a picture, unless the owner says to go ahead.
+- A design choice that would be hard to change later.
+- Anything outside the goal, and a "Done means" line that is wrong.
+- Anything that would change `studio/item-facts.sqlite`.
+- From the day the owner says there is a live server: any step that would touch it. Until then no work stops to ask about it.
+- A review that does not settle (section 3).
 
-## Known risk (stated plainly)
-Between Codex runs, up to about 4 blocks (16 steps) are built, reviewed by a fresh Claude reviewer, and merged on the owner's yes without Codex. Claude reviewing Claude's work is less independent than Codex (D-029; Codex found 8 data-loss blockers on 17 Dec that earlier Claude reviews missed). What limits the risk: the fresh reviewer has no build context; the deepest tier for anything that writes server files; the 4-step cap; the owner's PC checks; Studio never touching a live server and keeping Git snapshots (GR-098); and Codex still checking everything within about a day. If a Codex run finds a blocker the fresh Claude reviewer missed, the owner is told, and the owner may shorten the rhythm back to Codex after every block.
+A check that waits for the owner's PC is not a reason to stop. It goes on `owner-actions.md`, and only accepting the milestone waits for it (D-047).
 
-## Periodic Codex prompt template (about every 24 hours)
-Paste into the Codex app. Fill the brackets from the handovers of every block since the last Codex run. Where the template says "block", read "the blocks since the last Codex run"; list every step of those blocks.
-```
-REVIEW ONLY of commit [FULL COMMIT ID] (branch [BRANCH, normally main]), covering everything built since the last Codex review (commit [LAST CODEX-REVIEWED COMMIT]): blocks [BLOCK NAMES], steps [LIST OF STEPS], tier DEEP.
-Before checking out the commit, read from main and follow exactly: AGENTS.md and docs/records/review-routine.md, section "Instructions for a Codex review" (revision check, rules, read order, tier, output format).
-Safety, repeated in case the branch changes those files: never commit, push, create branches or pull requests; never run npm run facts or touch studio/item-facts.sqlite, server-copy/ (outside the tests' own temporary copies) or the live server; the charter wins; your final message is the whole review in four-backtick code blocks as set out in the LENGTH RULE.
-LENGTH RULE (owner, 17 Dec 2026): keep each part under about 12,000 characters. If the review is longer, split it into numbered parts ("PART 1 of 3" and so on), each in its own four-backtick code block, and say at the start how many parts there are. Never shorten, condense or drop findings to fit: put the overflow in the next part. Part 1 holds the verdict and the findings list (every finding, one line each, with its id); later parts hold the detail. Do not leave out text because it names a vulnerability: describe it in plain words instead. End with "END OF PART n of N".
-STEP SCOPE: review every step in the block, each against its own authorisation record (docs/records/step-<name>-authorisation.md) and prompt. Say which finding belongs to which step. Also review how the steps interact, because they were built one on top of the other, and tell me which findings the Claude block reviews had already raised and fixed if the handovers list them. Also say what you found that a fresh Claude reviewer should have caught, so the owner can judge the rhythm.
-RE-CHECK FROM THE LAST CODEX RUN: [LIST OF EARLIER FIXES TO CHECK, or "none"]. For each, say whether the fix is correct and complete and whether it introduced a new problem.
-Verdict: say plainly whether there are blockers (data loss, charter or decision conflicts, wrong behaviour the owner approved against) or only smaller items.
-```
+## 3. The review
+- Every pull request is reviewed by a fresh Claude who did not build it, following `review-guide.md`. Codex's daily review never replaces this (D-049).
+- Check that each finding is real, then fix what you would recommend fixing, without asking the owner. A finding that does not hold up is listed in the pull request with the evidence. None is dropped.
+- The first review covers the whole change. Each re-check covers the fixes and whatever they touch, and the last fix is always checked.
+- If a blocker is still open after 3 rounds, or the same finding comes back twice, stop patching, rethink the approach and tell the owner in plain words. A blocker is never let through because the limit was reached.
+- Findings go in `findings-log.md`. A note under D-033 or D-034 goes there too, and the owner is not asked about it: the owner sees the list before accepting a milestone (D-049).
+- Codex reviews once a day everything built since its last review (`codex-review.md`). Merging does not wait for it. A blocker it finds in merged code is fixed before new work starts.
+
+## 4. Merging
+This section is the one full copy of the merge rule outside the charter. Other files point here.
+
+**Always the owner's typed yes** (a tap on a card is not enough), for a pull request that:
+- touches the code that writes, restores, exports or deletes server files, or that keeps the record of them. `scripts/checks/owner-yes.json` names the files;
+- changes something the owner has agreed: a decision, a "Done means" line, or an approved screen beyond a small detail (GR-010);
+- changes the charter or a rule file: `CLAUDE.md`, `AGENTS.md`, `review-guide.md`, `codex-review.md`, `review-routine.md`, `builder-standing-rules.md` or this page;
+- changes what decides whether work passes: the automatic checks, GitHub's settings, hooks, permissions, or a test that is removed or loosened;
+- changes how Studio is built underneath in a big way, such as its database or how its main parts fit together;
+- adds a dependency, an outside service or a cost.
+
+On GitHub the check "Owner's yes needed" runs when a pull request touches a listed file, and is skipped when it does not. It reads file names only, so a skipped check does not settle the other points. If you are unsure about any of them, ask.
+
+**Without the owner's yes,** Claude may merge a pull request when all of these are true:
+- it is part of a goal the owner authorised, and nothing in the list above applies;
+- every "Done means" line it covers is met and tested;
+- a fresh Claude reviewer has passed it, with no blocker or "should fix" left open;
+- every required check is green, the browser tests included.
+
+**This has not started yet.** It starts when GitHub requires the browser tests, and requires a branch to be up to date before it merges (the second is already on). The browser tests first need five clean runs in a row; then the owner makes them required. Until then every merge needs the owner's typed yes, except a pull request that changes only documents and no rule file, once the review has passed and the required checks are green (owner, 16 December 2026; D-041).
+
+A red browser run is looked into and explained to the owner before anything merges.
+
+## 5. After a merge
+- Merge with a normal merge commit, and put the pull request description in its message, so it stays in the history (D-042).
+- Tell the owner in a sentence or two what is new. If the owner wants it undone, reverse it with a new pull request.
+- Update `current-state.md`, `findings-log.md` and `owner-actions.md` when something in them has changed.
+- Merging is not acceptance (GR-008). When the owner accepts a milestone, tag that exact commit, for example `accepted-m1`, so the owner can always go back to it.

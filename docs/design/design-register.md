@@ -1,6 +1,23 @@
 # Design register (charter section N)
 
-Binding version: **v0.8 (dark, 2560 x 1440, demo data)**. First approval of all twelve screens was at v0.6 on 8 Dec 2026; the dark restyle (D-024) was approved by the owner on 8 Dec 2026. Source files: `docs/design/v0.8/*.dc.html` (Claude Design canvas format, open them in the Claude Design artifact: https://claude.ai/artifact/RpMziyq6RYDMAy91Vq8aZJ).
+**For each screen, the newest picture the owner approved is the binding one (D-049, 24 Dec 2026).** Dark theme and 2560 x 1440 only (D-024). A small detail may differ (GR-010). Claude made this table from the approvals in the rows further down; where they disagree, the rows win.
+
+| Screen | Newest approved picture |
+|---|---|
+| S-04 Economy | `docs/reports/screenshots/stock-percent/` and `stock-percent-codex/` (Simple, Advanced; DV-096 to DV-111). Filters: `docs/design/v0.9-draft/`. Intermediate, not built yet: `docs/design/traders-blend-v2/1-economy-intermediate.png` |
+| S-05 Traders | `docs/design/traders-blend-v2/`. Add a zone, place or delete a trader: `docs/reports/screenshots/block3-t5/` and `block4/` |
+| S-03 Proposals | `docs/design/v0.9-draft/proposals-mockup.png`, with `docs/reports/screenshots/block5/`, `stock-percent/` and `stock-percent-codex/` for what came after |
+| S-06 History | v0.8 below, in the v0.9 look, with `docs/reports/screenshots/stock-percent/8-history.png` and `stock-percent-codex/5-history-percentage.png` |
+| Export and Validate | `docs/reports/screenshots/block5/` |
+| S-02 Mods | `docs/reports/screenshots/block6/` |
+| First start | `docs/reports/screenshots/block4/` |
+| S-01, S-02b, S-07 to S-11 | v0.8 below. Not built yet; they will take the v0.9 look (D-030) |
+
+The rows further down say in words where a built screen differs from its first picture, and when the owner approved it.
+
+## The first pictures (v0.8, 8 Dec 2026)
+
+Version v0.8 is dark, 2560 x 1440, with demo data. First approval of all twelve screens was at v0.6 on 8 Dec 2026; the dark restyle (D-024) was approved by the owner on 8 Dec 2026. Source files: `docs/design/v0.8/*.dc.html` (Claude Design canvas format, open them in the Claude Design artifact: https://claude.ai/artifact/RpMziyq6RYDMAy91Vq8aZJ).
 
 | ID | Screen | File | Version | Approval |
 |---|---|---|---|---|
@@ -132,7 +149,7 @@ Built 12 Dec 2026 on `claude/step8-traders`. Screenshots: `docs/reports/screensh
 
 ## v0.9 look (DV-057, DV-058): owner decisions 15 Dec 2026 (D-030)
 
-v0.8 stays the binding look until a v0.9 build is authorised, built, reviewed and accepted. Mock-up source: `docs/design/v0.9-draft/` (draft PR 59: `economy-mockup.png`, `economy-mockup-expanded.png`, `proposals-mockup.png`, the HTML files and the two control traces). Every row of the two control traces must stay as it is, except row 45. Dark theme and 2560 x 1440 stay (D-024). Decisions: `docs/archive/records/v09-look-decisions.md`. The build is on hold (owner, 15 Dec 2026), to be done with the Traders redesign; the rows below stay approved.
+(Since then: built and merged on 20 Dec 2026, block 1.) v0.8 stays the binding look until a v0.9 build is authorised, built, reviewed and accepted. Mock-up source: `docs/design/v0.9-draft/` (draft PR 59: `economy-mockup.png`, `economy-mockup-expanded.png`, `proposals-mockup.png`, the HTML files and the two control traces). Every row of the two control traces must stay as it is, except row 45. Dark theme and 2560 x 1440 stay (D-024). Decisions: `docs/archive/records/v09-look-decisions.md`. The build is on hold (owner, 15 Dec 2026), to be done with the Traders redesign; the rows below stay approved.
 
 | ID | Screen | Mock-up shows | Built screen does | Why | Status |
 |---|---|---|---|---|---|

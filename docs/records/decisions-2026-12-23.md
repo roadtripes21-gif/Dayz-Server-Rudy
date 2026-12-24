@@ -59,14 +59,14 @@ On 23 Dec the owner asked for a review of two Anthropic articles ("Rethinking Cl
 |---|---|---|
 | 1 | Take the old `Dayz-Server` repository out of the project | Done by the owner |
 | 2 | Take the Steam folder off the list Claude may use without asking | No: the owner wants Claude to read server and mod files there. There is no live server yet |
-| 3 | GitHub: "Require branches to be up to date before merging" | The owner will do it |
+| 3 | GitHub: "Require branches to be up to date before merging" | Done by the owner, 24 Dec 2026 |
 | 4 | Project instructions | Approved; set in the project's own settings, not in this repository |
 | 5 | `CLAUDE.md`: commands, how much to check, other agents; the merge rule written out once | Approved |
 | 6, 7, 8 | "Done means" lists, 3 review rounds, rule files always need the owner's yes | Approved: D-041 |
 | 9 | Browser tests on every pull request, information only at first; the `verify` skill | Approved |
 | 10 | Deny rules for Claude Code on the owner's PC | Approved |
 | 11 | Turn Superpowers off for the owner's whole Claude account | No: it is used elsewhere. Instead, a line in the project instructions tells Claude not to use its skills in this project (owner, 23 Dec 2026, 23:05 UTC: "Yes add the line") |
-| 12 to 18 | Less paperwork, bigger goals in smaller pull requests, ordinary merges without a yes, a shorter review guide, small screen details, Windows checks, read-only helpers | Approved in principle. The owner was told: "I'd write the exact wording for you to approve before anything changes." **Nothing of 12 to 18 is in force until the owner approves that wording** |
+| 12 to 18 | Less paperwork, bigger goals in smaller pull requests, ordinary merges without a yes, a shorter review guide, small screen details, Windows checks, read-only helpers | Approved in principle. The owner was told: "I'd write the exact wording for you to approve before anything changes." **Nothing of 12 to 18 is in force until the owner approves that wording** (approved 24 Dec 2026, `decisions-2026-12-24.md`) |
 
 The owner was also told, of changes 4 to 10: "I'd make these changes, and ask you again before merging them." Changes 5 to 10 go into one pull request. This approval is therefore not a yes to merging it.
 
@@ -81,4 +81,4 @@ On the wording for changes 12 to 18 the owner wrote, in full:
 > If the charter wins, is there anything that is conflicting?
 > 14. Do we need 10 runs, how long does each run take?
 
-Recorded as: until the owner says otherwise, there is no live server. The rest is for the wording of 12 to 18, which is still waiting for a yes. The browser check becomes a required check after five clean runs in a row, not ten (owner, 24 Dec 2026, 06:29 UTC: "Make it 5 if it happens along side the 17 minute check anyway"). The first run on GitHub, 23 Dec 2026, took 2 minutes 48 seconds.
+Recorded as: until the owner says otherwise, there is no live server. The rest is for the wording of 12 to 18, which the owner agreed later that day (`decisions-2026-12-24.md`). The browser check becomes a required check after five clean runs in a row, not ten (owner, 24 Dec 2026, 06:29 UTC: "Make it 5 if it happens along side the 17 minute check anyway"). The first run on GitHub, 23 Dec 2026, took 2 minutes 48 seconds.

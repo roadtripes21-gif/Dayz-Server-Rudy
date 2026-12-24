@@ -1,6 +1,6 @@
 # Owner actions (open items for the owner)
 
-One line per item: `- [ ] <what in plain words> (<source>, <date>)`. The SessionStart reminder prints only the text before the first " (" (at most 140 characters), so put the source and date in the brackets and nothing the owner needs after them. Tick it `- [x]` when done. The master list: nothing waits on the owner unless it is here. The SessionStart hook (`scripts/owner-reminders.mjs`) prints the open lines at the start of every session. `/checkpoint-report` adds each "Decisions needed from the owner" line. Only the owner approves, merges app code or authorises; the one exception, for some docs-only pull requests, is in `docs/records/build-block-rule.md`, point 7. The charter and `CLAUDE.md` win over this file.
+One line per item: `- [ ] <what in plain words> (<source>, <date>)`. The SessionStart reminder prints only the text before the first " (" (at most 140 characters), so put the source and date in the brackets and nothing the owner needs after them. Tick it `- [x]` when done. The master list: nothing waits on the owner unless it is here. The SessionStart hook (`scripts/owner-reminders.mjs`) prints the open lines at the start of every session. Claude adds a line whenever something needs the owner. Only the owner approves and authorises. When Claude may merge: `docs/records/build-block-rule.md`, section 4. The charter and `CLAUDE.md` win over this file.
 
 ## Open
 - [x] GitHub, later: make the main-branch rule enforce "require a pull request", 0 approvals, no required checks (owner, 16 Dec 2026; steps in the chat of 16 Dec 2026) — in place on Dayz-Server-Rudy, with three required checks (read from GitHub, 22 Dec 2026)
@@ -8,7 +8,7 @@ One line per item: `- [ ] <what in plain words> (<source>, <date>)`. The Session
 - [ ] Step C1: confirm the plain wording of the restore-failed message, DV-060 (2026-12-16-step-c1, 16 Dec 2026)
 - [ ] Windows PC checks, one pass on main: `npx vitest run` (3 times in a row), `npm run clickthrough` (run `npx playwright install chromium` once), time one apply and History on the real server copy, the 6-error click-through from the thread; plus the hand checks listed in the step reports and Codex reviews for C1, C2, C2b, R1, FR1 to FR3, FR6, FR7 (merged from 14 separate lines, 19 Dec 2026) (several steps, 16 to 18 Dec 2026)
 - [ ] Step C1: plan the premortem items: retry on EPERM/EBUSY, windowsHide, HTTP status for restore-failed (2026-12-16-step-c1, 16 Dec 2026)
-- [ ] Authorise each later step in `docs/archive/records/plan.md` when you are ready (GR-007)
+- [ ] Authorise what comes next in `docs/records/current-state.md` when you are ready (GR-007)
 - [ ] Step P2: fix the Git Bash `/c/...` path handling in git-rules (windows-premortem item 5) in a later step? yes/no (2026-12-16-step-p2, 16 Dec 2026)
 - [ ] Step P2: add a retry for file locks in the no-write snapshot (premortem item 3)? yes/no (2026-12-16-step-p2, 16 Dec 2026)
 - [ ] Step P2b: plan a fix for the flaky UI test send-lock.test.tsx (failed in 2 of 5 full runs, never alone)? yes/no (2026-12-16-step-p2b, 16 Dec 2026)
@@ -112,6 +112,9 @@ One line per item: `- [ ] <what in plain words> (<source>, <date>)`. The Session
 - [x] Percentages of stock: when an item came in with its min above its nominal, may 100% lower the min to the nominal? recommended yes (DV-104) (2026-12-23-stock-percent-codex-fixes, 23 Dec 2026) — approved by Ed, 23 Dec 2026, 19:00 UTC ("Yes happy with everything", in answer to five numbered questions; this was question 4)
 - [x] Percentages of stock: approve DV-103 and DV-105 to DV-111 as built (Economy, Proposals, History and Export screens) (2026-12-23-stock-percent-codex-fixes, 23 Dec 2026) — approved by Ed, 23 Dec 2026, 22:05 UTC ("Yes happy with all you can merge")
 - [x] Records update: check the wording of D-036 to D-040 and the change to D-009 in the decision register, then a typed yes to merge that pull request (2026-12-23-records-update, 23 Dec 2026) — Ed, 23 Dec 2026, 22:05 UTC ("Yes happy with all you can merge"); PR 12, merged as daedddc
-- [ ] Typed yes to merge the pull request with the rule changes of 23 Dec (D-041, browser tests in CI, deny rules) (decisions-2026-12-23, 23 Dec 2026)
-- [ ] GitHub: tick "Require branches to be up to date before merging" in the Protect main rule (decisions-2026-12-23, 23 Dec 2026)
+- [x] Typed yes to merge the pull request with the rule changes of 23 Dec (D-041, browser tests in CI, deny rules) (decisions-2026-12-23, 23 Dec 2026) — the owner, 24 Dec 2026, 09:07 UTC ("Otherwise I agree with everything above"); PR 16, merged as 3fc41fc
+- [x] GitHub: tick "Require branches to be up to date before merging" in the Protect main rule (decisions-2026-12-23, 23 Dec 2026) — done by the owner, read from GitHub on 24 Dec 2026
 - [ ] On your PC, after an update: ask Claude Code to run `git clean -n` and then `npm run facts-check`. It must refuse both (decisions-2026-12-23, 23 Dec 2026; both are harmless if it does not refuse: the first only lists files and the second does not exist)
+- [ ] Typed yes to merge the pull request with rule changes 12 to 19 (D-042 to D-049) (decisions-2026-12-24, 24 Dec 2026)
+- [ ] GitHub, after five clean browser runs in a row: make "Browser tests (Chromium)" a required check in the Protect main rule. Claude will say when (D-044, 24 Dec 2026)
+- [ ] Connect the PC to Claude when it is on, so Claude can repeat the Traders approval that failed on 14 Dec, on a copy (D-047, F-163, 24 Dec 2026)

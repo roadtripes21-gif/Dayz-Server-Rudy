@@ -1,0 +1,64 @@
+# Review guide for Claude's reviews (D-045)
+
+The charter wins over this page. A review is there to find what would hurt the owner, not to fill in a form.
+
+## What failure means here, worst first
+
+1. The owner's server files are lost, damaged, or changed without approval.
+2. Studio says "saved", "verified" or "identical" when it is not true.
+3. A wrong price, amount or item is written, or the number on the screen is not the number in the file.
+4. Something typed but not yet sent is lost.
+5. A change cannot be undone, or the owner cannot tell what happened.
+6. Something the owner agreed is missing or different.
+
+## How much to check
+
+| The change | The review |
+| --- | --- |
+| Writes, restores or exports server files, or says something is saved or verified | Everything on this page, then a second pass that looks only for faults. Keep looking until new checks stop finding anything |
+| Any other app code | Everything except "File writing", once |
+| Only documents, tests or tools | Read all of it, check it against the decisions, and check that no test was weakened |
+
+The files in the change decide the row. If in doubt, use the stricter one.
+
+## How to review
+
+1. Read the "Done means" list, the decisions and the approved pictures. Do this before you read what the builder says.
+2. Read the whole change. Mark each "Done means" line met, not met or not checked.
+3. Use the app on a copy of the real files. Reading the code is not enough.
+4. Break the code on purpose in five places that matter. A test must fail each time. Put the code back.
+5. Open the pictures. Compare each changed screen with its approved picture and list every difference. If shared styles changed, compare every screen with how it looked before.
+6. For a new or changed screen, answer the ten simplicity questions in the charter (Mandatory application, section 5).
+7. Check each claim yourself. A claim without evidence is "not checked".
+8. When you find a fault, name the kind of fault and look for every other case of it.
+
+**File writing.** Change a real file and compare the bytes, with both kinds of line ending. Restore it and compare again. Feed it damaged and random files. Make each step fail halfway, and make the recovery itself fail. Nothing may be left half done without saying so.
+
+## What has broken before
+
+- **Two edits to the same item,** in either order, and then Undo or Send.
+- **Every way out of a screen** with something typed: links, Back, reload, closing the tab, another file.
+- **Late answers.** The file changed on disk, or an answer arrived after the owner moved on.
+- **Actions still running** when the owner clicks something else, or clicks twice.
+- **Odd input:** empty, minus, decimals, letters, pasted text, huge numbers.
+- **A limit** that also blocks a value already in the file, or is lower than a real value.
+- **Reassuring sentences.** List every case the sentence covers, and test each one.
+- **"The same as".** Compare the two things the sentence names, not a copy of one of them.
+- **A fix that caused a new fault.** Always review the last fix.
+- **Made-up test data.** Try the real files, every line of them.
+- **Windows.** Paths, line endings, capital letters, locked files and short folder names.
+- **Approvals.** Find the words in which the owner said yes to that exact thing.
+
+The full list is in `review-misses.md`. Add each new miss there.
+
+## What a finding needs
+
+- The steps that show it, or the words "read only" if you did not run it.
+- One plain sentence on what goes wrong for the owner.
+- A class. **Blocker:** it does real harm in the owner's normal use, or it is number 1 or 2 above. **Should fix:** wrong, but not dangerous. **Note:** it happens only when another program changes the same file at the same moment, whatever the result (D-033), or it needs two or more unusual things at once and is not number 1 or 2 above (D-034). Say how likely it is and what it would do.
+
+Finding nothing is a good result: say what you tried. Give at most five points on style or naming, as notes. Put each real finding in `findings-log.md`, and never drop or soften one. The builder checks it is real before fixing it, and stops to rethink after three rounds (D-041).
+
+## What to hand back
+
+The verdict first: pass, or fix and check again. Then the findings, most serious first, what you checked, and what you could not check and why. A reviewer changes nothing, approves nothing and merges nothing.
