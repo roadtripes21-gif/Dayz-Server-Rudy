@@ -47,6 +47,10 @@ GitHub shows the check as required since 11:50 UTC. So D-044 starts when pull re
 
 The old way is the length rule of 17 December: numbered parts under about 12,000 characters, each in its own code block, with nothing shortened or dropped. After the owner's yes of 11:51 UTC it was put back in the prompt form, and written into the three pages that had asked for one block since before pull request 17 (`AGENTS.md`, step 7 of `codex-review.md`, and the Codex set-up guide).
 
+**15:42 UTC**, the owner pasted that day's Codex review. It covered pull request 16, already merged, and found six things in it (F-287 to F-292). All six were put right in pull request 17, after the owner's yes of 11:51 UTC, so the owner is asked again before it merges. Two of them change something that the owner had agreed or that decides whether work passes:
+- **GitHub's test jobs show less** (F-287). Their log is public and the tests read private files. The log now gives counts, places and kinds of error, and no messages.
+- **The notes at D-032 and D-035 on the review rounds** (F-288) now point to point 2 of D-041 instead of saying "3 rounds, not 6". D-041 itself is not changed.
+
 | Change | Decision |
 |---|---|
 | 12 Less paperwork | D-042 |

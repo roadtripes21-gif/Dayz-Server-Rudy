@@ -1,6 +1,6 @@
 // Step FR2 (X-11): the click-through script counts a run as a pass only when the whole run is clean. Pure logic, no browser.
 import { describe, it, expect } from 'vitest';
-import { brokeOutsideChecks, judgeRun, safeReason } from '../../../scripts/clickthrough-result.mjs';
+import { brokeOutsideChecks, judgeRun } from '../../../scripts/clickthrough-result.mjs';
 
 const file = (name: string, n = 1) => ({ name: `/x/browser/${name}.browser.test.ts`, assertionResults: Array.from({ length: n }, () => ({ status: 'passed' })) });
 const good = () => ({ success: true, numFailedTests: 0, numFailedTestSuites: 0, numPassedTests: 3, numPendingTests: 0, numTotalTests: 3, testResults: [file('a'), file('b', 2)] });
@@ -51,16 +51,6 @@ describe('X-11: judging a click-through run', () => {
     expect(brokeOutsideChecks({ status: 'failed', assertionResults: [] })).toBe(true);
     expect(brokeOutsideChecks({ status: 'failed', assertionResults: [{ status: 'passed' }, { status: 'failed' }] })).toBe(false); // the failed check is already named
     expect(brokeOutsideChecks({ status: 'passed', assertionResults: [{ status: 'passed' }] })).toBe(false);
-  });
-  it('the reason names the code, the file in the throw-away folder and the line, and never quotes the message (the log is public)', () => {
-    const stacks = [{ file: 'node:fs', line: 1 }, { file: 'D:\\a\\Rudy\\packages\\service\\test\\helpers.ts', line: 81 }];
-    const busy = { name: 'Error', code: 'EBUSY', syscall: 'rmdir', path: 'C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\studio-test-Ab12Cd', message: "EBUSY: resource busy or locked, rmdir 'C:\\Users\\someone'", stacks };
-    expect(safeReason(busy)).toBe('EBUSY (rmdir) on the folder itself in studio-test at packages/service/test/helpers.ts:81');
-    expect(safeReason({ ...busy, path: '/tmp/studio-db-x/pending.sqlite', stacks: [] })).toBe('EBUSY (rmdir) on pending.sqlite in studio-db');
-    expect(safeReason({ name: 'Error', message: 'Hook timed out in 120000ms.\nIf this is a long-running hook' })).toBe('timed out in 120000ms');
-    expect(safeReason({ name: 'AssertionError', message: 'expected <type name="SECRET"> to be' })).toBe('AssertionError');
-    expect(safeReason({ name: 'a "quoted" name', code: 'not a code', path: 'C:\\Users\\someone\\file.xml', message: 'x' })).toBe('Error');
-    expect(safeReason(undefined)).toBe('Error');
   });
   it('a missing report counts as not complete, not as a pass', () => { expect(judgeRun(ran, undefined, files).ok).toBe(false); });
 });

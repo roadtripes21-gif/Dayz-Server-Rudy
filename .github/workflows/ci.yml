@@ -2,7 +2,9 @@
 # The browser tests run too (job "browser", 23 Dec 2026, owner's yes; on Windows since 24 Dec 2026, D-047). The owner made "Browser tests (Chromium)" a required check on 24 Dec 2026, after five clean runs in a row (D-044).
 # The Windows one is INFORMATION ONLY for now: a red run does not stop a merge. Look into every red run of either. A green run does not say that the screens look right.
 # "Owner's yes needed" (D-044, 24 Dec 2026) runs only when a pull request touches a file on the list in scripts/checks/owner-yes.json, and is skipped otherwise. It is a mark, not a lock.
-# No secrets are used and the token can only read. Actions are pinned to a full commit SHA; see docs/records/dependency-licences.md.
+# X-5 (24 Dec 2026): this log is public and the tests read the owner's private server files. So those files are put in place only for the test step itself, after everything else has run,
+# and that step shows only counts, names from this repository, lines and error codes (scripts/checks/public-log.mjs). Do not add a step after it, and do not call Vitest here directly.
+# One secret is used: FIXTURES_TOKEN, which can only read the private fixtures repository, and only the "Fetch private fixtures" steps see it. GitHub's own token can only read. Actions are pinned to a full commit SHA; see docs/records/dependency-licences.md.
 name: CI
 
 # Public repo (19 Dec 2026, owner: "CI can run every time"): CI is free here, so every pull request runs everything, docs-only ones included.
@@ -105,11 +107,19 @@ jobs:
       matrix:
         os: ${{ fromJSON(needs.changes.outputs.os) }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45 # Windows needs up to 28; scripts/github-tests.mjs stops the tests after 40, so that it can still say which file was busy
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsc --noEmit -p .
+      - run: node scripts/checks/records.mjs
+      - run: node scripts/checks/no-third-party.mjs
       # Public repo: the owner's server files and the reference copy live in a private fixtures repo (docs/records/public-repo-ci.md).
       # Read-only fine-grained token (Contents: read, fixtures repo only) in the secret FIXTURES_TOKEN. Pull requests from forks get no secrets, so this step fails for them (by design).
       - name: Fetch private fixtures
@@ -127,19 +137,11 @@ jobs:
           mkdir -p packages/core/test/golden/inputs
           cp -R .fixtures/golden-inputs/. packages/core/test/golden/inputs/
           rm -rf .fixtures
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npx tsc --noEmit -p .
-      - run: npx vitest run
-      # Step P2: the no-write check and the test-count baseline run inside the test run above (packages/service/test/global-setup.ts) and fail it. The records check is separate:
-      - run: node scripts/checks/records.mjs
-      - run: node scripts/checks/no-third-party.mjs
+      # Every test, as in `npx vitest run`. Step P2: the no-write check and the test-count baseline run inside it (packages/service/test/global-setup.ts) and fail it.
+      - run: node scripts/github-tests.mjs
 
   # Every screen, driven in real Chromium on throwaway copies of the server files (the same as `npm run clickthrough` on a PC).
-  # The public log shows screen names, the titles of failed checks, and the error code, file and line of a failed set-up or clean-up; no pictures are kept, because they show the owner's server files.
+  # The public log shows screen names, the titles and lines of failed checks, and the kind of error; no pictures are kept, because they show the owner's server files.
   # Two entries with written-out names, so that "Browser tests (Chromium)", the one that is a required check, keeps exactly that name.
   browser:
     name: ${{ matrix.name }}
@@ -156,6 +158,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps --only-shell chromium # the version pinned in package.json
+      - name: Build the screens # the click-through builds them again; here a mistake can be shown in full
+        run: npx vite build packages/ui
       - name: Fetch private fixtures
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -169,12 +179,6 @@ jobs:
           cp -R .fixtures/server-copy ./server-copy
           cp -R .fixtures/reference ./reference
           rm -rf .fixtures
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npx playwright install --with-deps --only-shell chromium # the version pinned in package.json
       - run: npm run clickthrough
 
   secret-scan:
