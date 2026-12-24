@@ -10,12 +10,12 @@ import { spawnSync } from 'node:child_process';
 import { appendFileSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url)).replace(/[\\/]$/, '');
 const REPO = 'https://github.com/roadtripes21-gif/Dayz-Server-Fixtures.git';
 /** A folder of the private repository, and where its files go in the project. */
-const PLACES = [['server-copy', 'server-copy'], ['reference', 'reference'], ['golden-inputs', 'packages/core/test/golden/inputs']];
+const PLACES = [['server-copy', 'server-copy'], ['reference', 'reference'], ['golden-inputs/server-copy', 'packages/core/test/golden/inputs/server-copy']];
 /** What Git must not see. The golden inputs are in .gitignore already. Without a last slash, so that a link with this name is hidden too. */
 const HIDE = ['/server-copy', '/reference'];
 const NOTHING = 'Nothing was changed.';
@@ -47,7 +47,7 @@ if (top.status !== 0 || realpathSync.native(top.stdout.trim()) !== realpathSync.
 const from = args.length ? resolve(process.env.INIT_CWD ?? process.cwd(), args[1]) : join(dirname(root), 'Dayz-Server-Fixtures');
 if (!existsSync(from)) stop(`The private test files were not found. Looked for this folder:\n  ${from}\nGet them with\n  git clone ${REPO} "${from}"\nor name the folder: npm run setup -- --from <folder>. ${NOTHING}`);
 const files = PLACES.flatMap(([name, to]) => {
-  const dir = join(from, name); const found = existsSync(dir) ? filesIn(dir) : [];
+  const dir = join(from, ...name.split('/')); const found = existsSync(dir) ? filesIn(dir) : [];
   if (!found.length) stop(`The private test files are not whole: there is nothing in\n  ${dir}\nGet them again with "git pull" in ${from}, or clone them again from ${REPO}. ${NOTHING}`);
   return found.map((f) => ({ source: join(dir, ...f.split('/')), rel: `${to}/${f}`, target: join(root, ...to.split('/'), ...f.split('/')) }));
 });
@@ -98,7 +98,7 @@ console.log(`${files.length} private test files: ${missing.length ? `${missing.l
 if (extra.length) console.log(`${extra.length} more ${extra.length === 1 ? 'file is' : 'files are'} in these folders and not among the private test files. ${extra.length === 1 ? 'It was' : 'They were'} left alone:${list(extra)}`);
 
 const require = createRequire(join(root, 'package.json'));
-const starts = async () => { try { const { chromium } = await import(pathToFileURL(require.resolve('playwright')).href); await (await chromium.launch()).close(); return null; } catch (e) { return e instanceof Error ? e.message.split('\n')[0] : String(e); } };
+const starts = async () => { try { await (await require('playwright').chromium.launch()).close(); return null; } catch (e) { return e instanceof Error ? e.message.split('\n')[0] : String(e); } };
 if (await starts()) {
   console.log('Installing the browser for the screen tests...');
   spawnSync(process.execPath, [join(dirname(require.resolve('playwright/package.json')), 'cli.js'), 'install', 'chromium'], { cwd: root, stdio: 'inherit' });

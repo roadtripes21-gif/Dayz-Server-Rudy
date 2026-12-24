@@ -30,7 +30,7 @@ function rig(o: { browser?: 'there' | 'missing' | 'broken'; npm?: 'fails'; fixtu
   const project = join(base, "Ed's project"), fixtures = join(base, o.fixtures ?? 'Dayz-Server-Fixtures'), log = join(base, 'log.txt'), npm = join(base, 'npm-stand-in.cjs');
   const put = (p: string, d: Buffer | string) => { mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, d); };
   for (const [from, , data] of FILES) put(join(fixtures, from), data);
-  put(join(project, 'package.json'), '{ "name": "x", "private": true }'); copyFileSync(join(root, '.gitignore'), join(project, '.gitignore'));
+  put(join(project, 'package.json'), '{ "name": "x", "private": true }'); put(join(project, GOLDEN, 'README.md'), 'public, and in Git, as in the real project'); copyFileSync(join(root, '.gitignore'), join(project, '.gitignore'));
   mkdirSync(join(project, 'scripts')); copyFileSync(join(root, 'scripts', 'setup.mjs'), join(project, 'scripts', 'setup.mjs'));
   put(npm, `const fs = require('fs'), path = require('path'); fs.appendFileSync(${JSON.stringify(log)}, 'npm ' + process.argv.slice(2).join(' ') + (fs.existsSync('server-copy') ? ' (private files already there)' : '') + '\\n');
     ${o.npm === 'fails' ? 'process.exit(7);' : ''}
