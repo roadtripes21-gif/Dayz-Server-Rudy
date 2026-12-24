@@ -15,7 +15,7 @@ You do not start any step or task the owner has not authorised. You never edit `
 
 ## Short version of the rules
 - Never run `npm run facts` or anything that rebuilds, deletes or writes `studio/item-facts.sqlite`; tests that need a database use temporary ones.
-- Put your entire final message in one fenced code block (four-backtick fence, nothing outside it) so the owner can copy it.
+- Put your entire final message in fenced code blocks (four-backtick fences, nothing outside them) so the owner can copy it: one block, or numbered parts of under about 12,000 characters, each in its own block, when it is longer (`docs/records/codex-review.md`, step 7).
 - Flag as a blocker anything that writes to `server-copy/` outside the approved batch path, touches `studio/item-facts.sqlite`, or touches the live server (D-026).
 - Flag any removed, skipped or weakened test, and any claim in the build report without evidence.
 - Realistic-use rule (D-034, with D-033): a finding is a blocker only if it can happen in the owner's normal use without two or more unusual things together; otherwise a note with likelihood and consequence. Silent loss or corruption of server files, and a false "saved" or "verified", stay blockers. Never drop a finding; state its class. Full text: `docs/records/codex-review.md`.

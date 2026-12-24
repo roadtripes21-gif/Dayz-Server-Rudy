@@ -41,6 +41,12 @@ That sentence of D-049 was written after the owner's message, to carry it out, s
 
 GitHub shows the check as required since 11:50 UTC. So D-044 starts when pull request 17 is merged.
 
+**15:04 UTC**, on how Codex lays out a long review. That day's review came back as one block, too long for the owner to copy. An earlier version of pull request 17 had asked for one block and said that the owner wanted it, which was wrong. Asked about it, the owner answered:
+
+> Oh yes that wasn’t a new rule that was just what I had been given by codex. The old way of laying it out worked well so let’s go back to that please
+
+The old way is the length rule of 17 December: numbered parts under about 12,000 characters, each in its own code block, with nothing shortened or dropped. After the owner's yes of 11:51 UTC it was put back in the prompt form, and written into the three pages that had asked for one block since before pull request 17 (`AGENTS.md`, step 7 of `codex-review.md`, and the Codex set-up guide).
+
 | Change | Decision |
 |---|---|
 | 12 Less paperwork | D-042 |
