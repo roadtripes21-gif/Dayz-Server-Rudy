@@ -270,6 +270,23 @@ await step('Hard: Studio stopped dead at different moments of a save, then start
   rmSync(data, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); cpSync(keep, data, { recursive: true }); await start({ direct: true });
   return `${JSON.stringify(count)}\n        ${rows.join('\n        ')}`;
 }, 'stop');
+await step('Hard: Studio stopped dead at different moments of a RESTORE, then started again', async () => {
+  await page.goto('about:blank'); const first = await nextSave(61); ok(first.ok, first.said); const second = await nextSave(62); ok(second.ok, second.said); clean(); await kill();
+  const keep = join(tmpdir(), 'pristine-data'); rmSync(keep, { recursive: true, force: true }); cpSync(data, keep, { recursive: true });
+  const back = async () => { rmSync(data, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); cpSync(keep, data, { recursive: true }); await start({ direct: true }); };
+  const target = 'studio/B-0002-before'; await start({ direct: true }); const pv0 = await api('POST', '/api/rollbacks/preview', { target }); const t0 = Date.now(); const whole = await api('POST', '/api/rollbacks', { target, token: pv0.body.token }); const took = Date.now() - t0; ok(whole.status === 201, JSON.stringify(whole.body)); await kill();
+  const n = Number(process.env.TRY_KILLS ?? 10); const [k, of] = (process.env.TRY_SHARE ?? '0/1').split('/').map(Number); const rows = []; const count = {}; const seen = new Set();
+  for (let i = 0; i < n; i++) {
+    await back(); const pv = await api('POST', '/api/rollbacks/preview', { target }); const wait = Math.round((took * (i * of + k + 0.5)) / (n * of)); const going = api('POST', '/api/rollbacks', { target, token: pv.body.token }).catch(() => null); await sleep(wait); await kill(); await going;
+    const value = nominal('Demo_Tool_05'); ok(value === 62 || value === 61, `after ${wait} ms the file holds ${value}`); const dirty = git('status', '--porcelain', '--untracked-files=all').replace(/\s+/g, ' ');
+    await start({ direct: true }); const fixes = (await api('GET', '/api/fixes/open')).body.failures.length; const again = value === 62 || dirty ? await restoreTo(target) : { status: 201, body: {} }; const s = await nextSave(70 + i);
+    const kind = s.ok && (again.status === 201 || again.body.error?.code === 'nothing-to-roll-back') ? 'carries on' : s.ok ? 'STUCK for restores only' : 'STUCK'; count[kind] = (count[kind] ?? 0) + 1;
+    rows.push(`stopped after ${String(wait).padStart(5)} ms of ${took}: file ${value === 61 ? 'restored' : 'not restored'}, left in Git "${dirty}", fix buttons ${fixes}, the restore again: ${again.status === 201 ? 'works' : `REFUSED: ${String(again.body.error?.message).slice(0, 150)}`}; next save ${s.ok ? `works (${s.said})` : `REFUSED: ${String(s.said).slice(0, 150)}`}`);
+    if (kind !== 'carries on' && !seen.has(kind)) { seen.add(kind); await open('history'); await sleep(800); await shot(`restore-${kind.replace(/\W+/g, '-')}`); await page.goto('about:blank'); }
+    await kill();
+  }
+  await back(); return `${JSON.stringify(count)}\n        ${rows.join('\n        ')}`;
+}, 'stop-restore');
 await step('The screens had no script errors', async () => { ok(!problems.length, problems.join('; ')); }, 'all');
 
 await page.close(); await browser.close(); await kill().catch(() => {});
