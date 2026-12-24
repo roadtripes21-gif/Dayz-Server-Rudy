@@ -22,6 +22,7 @@ describe('what a public log may say', () => {
     expect(safeReason({ name: 'AssertionError', message: 'expected 3 to be 4', stacks })).toBe('AssertionError at packages/service/test/helpers.ts:81');
     expect(safeReason({ name: 'Error', code: 'UNKNOWN', syscall: 'open' })).toBe('UNKNOWN (open)'); // Windows, for some locked files
     expect(safeReason({ name: 'TypeError', message: 'x', stack: 'TypeError: x\n    at node:fs:1:1\n    at Timeout._onTimeout (D:/a/Rudy/packages/ui/test/a.test.tsx:7:9)' })).toBe('TypeError in packages/ui/test/a.test.tsx');
+    const like = 'x\n    at packages/PRIVATE.ts:1:1'; expect(safeReason({ name: 'Error', message: like, stack: `Error: ${like}\n    at node:fs:1:1` })).toBe('Error'); // the stack starts with the message
     expect(safeReason(undefined)).toBe('Error');
   });
   it('a reason never holds a message, a name, a code or a path that somebody else made', () => {
@@ -134,11 +135,11 @@ describe('set', () => { it('fine', () => {}); afterAll(() => { throw new TypeErr
   }, 120000);
   it('a stopped browser run still names what had failed and what was busy', () => {
     const dir = scratch('browser', `import { it, expect } from 'vitest';\nit('one', () => { expect(${MARK}).toBe(1); });\n`);
-    // the test runner is stopped from inside, as a crash or a time limit would, once the first file is in the summary
-    writeFileSync(join(dir, 'packages/ui/browser/b.browser.test.ts'), `import { it } from 'vitest';\nimport { readFileSync } from 'node:fs';\nit('waits', async () => {
-  for (let i = 0; i < 600 && !/AssertionError/.test(readFileSync(process.env.RUNNER_FAULTS, 'utf8')); i++) await new Promise((done) => setTimeout(done, 100));
+    // the test runner is stopped from inside, as a crash or a time limit would, once the summary has both the failure of the first file and the start of the second
+    writeFileSync(join(dir, 'packages/ui/browser/b.browser.test.ts'), `import { it } from 'vitest';\nimport { readFileSync } from 'node:fs';\nconst sofar = () => { try { return readFileSync(process.env.RUNNER_FAULTS, 'utf8'); } catch { return ''; } };\nit('waits', async () => {
+  for (let i = 0; i < 600 && !(sofar().includes('AssertionError') && sofar().includes('b.browser')); i++) await new Promise((done) => setTimeout(done, 100));
   process.kill(Number(process.env.RUNNER_PID), 'SIGKILL'); await new Promise((done) => setTimeout(done, 5000));\n});\n`);
-    writeFileSync(join(dir, 'vitest.browser.config.ts'), `process.env.RUNNER_PID = String(process.pid); process.env.RUNNER_FAULTS = process.env.STUDIO_FAULTS;\n${readFileSync(join(root, 'vitest.browser.config.ts'), 'utf8')}`);
+    writeFileSync(join(dir, 'vitest.browser.config.ts'), `process.env.RUNNER_PID = String(process.pid); process.env.RUNNER_FAULTS = process.env.STUDIO_FAULTS;\n${readFileSync(join(root, 'vitest.browser.config.ts'), 'utf8').replace('test: {', 'test: { maxWorkers: 2,')}`); // two at once, also on a machine with one processor
     const r = run(dir, 'scripts/clickthrough.mjs'); expect(r.code, r.out).not.toBe(0); expect(r.out).not.toMatch(/PRIVATE/);
     expect(r.out).toMatch(/FAIL {2}a: line 2: one \[AssertionError at packages\/ui\/browser\/a\.browser\.test\.ts:2\]/); expect(r.out).toMatch(/did not produce a result.* Still busy: b\./);
   }, 120000);
@@ -153,9 +154,9 @@ describe('set', () => { it('fine', () => {}); afterAll(() => { throw new TypeErr
   }, 300000);
   it('GitHub runs the tests only through these scripts, as the last step of the job, with the private files put in place just before; it uploads nothing', () => {
     const lines = readFileSync(join(root, '.github', 'workflows', 'ci.yml'), 'utf8').split(/\r?\n/).filter((l) => l.trim() && !/^\s*#/.test(l));
-    expect(lines.filter((l) => /vitest|upload|artifact|actions\/cache/i.test(l))).toEqual([]);
+    expect(lines.filter((l) => /vitest|upload|artifact|actions\/cache|continue-on-error/i.test(l))).toEqual([]);
     const jobs = lines.join('\n').split(/\n(?=  [\w-]+:$)/m).filter((j) => /FIXTURES_TOKEN/.test(j));
-    const steps = jobs.map((j) => j.split(/\n(?=      - )/).slice(-3).map((s) => s.trim().split('\n')[0]));
+    const steps = jobs.map((j) => j.split(/\n(?=      - )/).slice(-3).map((s, i) => i === 2 ? s.trim() : s.trim().split('\n')[0])); // the test step is compared whole: nothing may be added to it
     expect(steps).toEqual(['node scripts/github-tests.mjs', 'npm run clickthrough'].map((tests) => ['- name: Fetch private fixtures', '- name: Place fixtures', `- run: ${tests}`]));
     for (const j of jobs) expect(j.match(/FIXTURES_TOKEN/g)).toHaveLength(1);
   });

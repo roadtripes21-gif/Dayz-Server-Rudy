@@ -44,8 +44,8 @@ export function startGuards(project: TestProject): () => Promise<void> {
         const res = compareBaseline(JSON.parse(readFileSync(file, 'utf8')) as Baseline, fromModules(vitest.state.getTestModules(), root));
         problems.push(...res.problems);
         notes.push(...res.notes); for (const n of res.notes) console.warn(`test baseline: ${n}`);
-        for (const f of findOnly(testSourceFiles(root))) problems.push(`.only( found in ${f}: it silently leaves the other tests out.`);
       } catch (e) { problems.push(`docs/records/test-baseline.json could not be compared: ${e instanceof Error ? e.message : String(e)}`); }
+      for (const f of findOnly(testSourceFiles(root))) problems.push(`.only( found in ${f}: it silently leaves the other tests out.`);
     }
     if (found) writeFileSync(found, JSON.stringify({ problems: problems.map(publicProblem), notes: notes.map(publicProblem) }));
     if (problems.length) {

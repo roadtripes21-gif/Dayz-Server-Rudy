@@ -24,7 +24,7 @@ export function safeReason(e) {
   const inside = place?.[2] === undefined ? 'the folder itself' : /(?:^|[\\/])([a-z-]+\.sqlite(?:-wal|-shm|-journal)?)$/.exec(place[2])?.[1] ?? 'a file';
   const own = (file) => { const f = OWN_CODE.exec(String(file ?? ''))?.[1]; return f && slashes(f); };
   const frame = (Array.isArray(e?.stacks) ? e.stacks : []).map((s) => own(s?.file) && `at ${own(s.file)}:${Number(s.line)}`).find(Boolean)
-    ?? String(e?.stack ?? '').split('\n').map((l) => own(/^\s+at (?:.*\()?(.*?):\d+:\d+\)?\s*$/.exec(l)?.[1])).filter(Boolean).map((f) => `in ${f}`)[0]; // an error outside every test has no worked-out lines
+    ?? String(e?.stack ?? '').replace(String(e?.message ?? ''), () => '').split('\n').map((l) => own(/^\s+at (?:.*\()?(.*?):\d+:\d+\)?\s*$/.exec(l)?.[1])).filter(Boolean).map((f) => `in ${f}`)[0]; // an error outside every test has no worked-out lines; its stack starts with the message, which is cut off first
   return [known ? code : timeout || (NAMES.has(e?.name) ? e.name : 'Error'), known && /^[a-z]+$/.test(String(e?.syscall ?? '')) ? `(${e.syscall})` : '', place ? `on ${inside} in ${place[1]}` : '', frame ?? ''].filter(Boolean).join(' ');
 }
 
