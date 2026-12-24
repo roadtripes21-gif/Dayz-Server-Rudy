@@ -7,7 +7,7 @@ import { mkdirSync, readFileSync, rmSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { judgeRun } from './clickthrough-result.mjs';
+import { brokeOutsideChecks, judgeRun } from './clickthrough-result.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const shots = process.env.STUDIO_SHOTS ?? join(tmpdir(), 'studio-clickthrough');
@@ -26,12 +26,12 @@ let report;
 try { report = JSON.parse(readFileSync(json, 'utf8')); } catch { console.error('\nThe checks did not produce a result. Run "npm run clickthrough" again, or ask Claude to look.'); process.exit(1); }
 rmSync(json, { force: true });
 
-const files = report.testResults.map((f) => ({ name: f.name.replace(/^.*[\\/]browser[\\/]/, '').replace('.browser.test.ts', ''), tests: f.assertionResults }));
+const files = report.testResults.map((f) => ({ name: f.name.replace(/^.*[\\/]browser[\\/]/, '').replace('.browser.test.ts', ''), tests: f.assertionResults, broke: brokeOutsideChecks(f) }));
 console.log('\nResult by screen:');
 for (const f of files) {
   const failed = f.tests.filter((t) => t.status === 'failed');
   const skipped = f.tests.filter((t) => t.status !== 'passed' && t.status !== 'failed').length;
-  console.log(`  ${failed.length ? 'FAIL' : ' ok '}  ${f.name}: ${f.tests.length - failed.length - skipped} passed${failed.length ? `, ${failed.length} FAILED` : ''}${skipped ? `, ${skipped} skipped` : ''}`);
+  console.log(`  ${failed.length || f.broke ? 'FAIL' : ' ok '}  ${f.name}: ${f.tests.length - failed.length - skipped} passed${failed.length ? `, ${failed.length} FAILED` : ''}${skipped ? `, ${skipped} skipped` : ''}${f.broke ? '; its set-up or clean-up FAILED (run this file alone to see why)' : ''}`);
   for (const t of failed) console.log(`        - ${t.title}`);
 }
 // X-11: a pass needs a clean exit, a successful report, no failed or skipped checks and every browser test file reporting (see clickthrough-result.mjs)

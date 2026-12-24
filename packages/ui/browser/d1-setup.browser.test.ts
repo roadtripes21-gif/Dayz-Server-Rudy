@@ -32,7 +32,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))('D1: the first-start page
     page.on('console', (m: any) => { if (m.type() === 'error' && !/503|Service Unavailable/.test(m.text())) problems.push(m.text()); });
     page.on('pageerror', (e: Error) => problems.push(`pageerror: ${e.message}`));
   });
-  afterAll(async () => { await page?.close(); await browser?.close(); for (const c of closers.reverse()) await c().catch(() => {}); rmSync(base, { recursive: true, force: true }); });
+  afterAll(async () => { await page?.close(); await browser?.close(); for (const c of closers.reverse()) await c().catch(() => {}); rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); });
 
   it('shows the page and fits the screen; Use another folder; Make the folder makes it', async () => {
     await page.goto(`http://127.0.0.1:${port}/`);

@@ -26,6 +26,12 @@ On 23 December the owner approved changes 12 to 18 in principle (`decisions-2026
 
 So pull request 16 (changes 5 to 10) was merged, and point 2 of D-049 now says that the fresh Claude review stays. **This is not a yes to merging the pull request that adds D-042 to D-049.**
 
+That sentence of D-049 was written after the owner's message, to carry it out, so the owner is shown it when asked for the merge yes.
+
+**09:20 UTC**, in the thread on automations, the owner answered three numbered questions: "1. Yes agreed 2. Yes 3. Agree". Question 2 was: "Add the two sentences above to 15?" They are in `review-guide.md` now:
+- "The reviewer works in its own throwaway copy of the exact version under review."
+- "This guide is the least a review covers: look for anything else that could hurt the owner, and report it."
+
 | Change | Decision |
 |---|---|
 | 12 Less paperwork | D-042 |
@@ -49,6 +55,10 @@ Claude compared all 104 Golden Rules and D-001 to D-041 with the owner's message
 | All AI work through Claude, not Codex (D-014) | Codex has reviewed since 13 December, through D-028, D-029 and D-035 |
 | Snapshots kept for 30 days (GR-098, D-008) | Git keeps every one; approved on 9 December (DV-003) |
 | The v0.8 pictures are binding | The v0.9 look was merged on 20 December, and newer pictures were approved since |
+
+**A line left out of the new build page.** The old one said that a blocker found by Codex gets a short extra Codex run before the next block. That is gone, because the owner asked for one Codex review a day. 20 December: "a codex review every 24 hours [...] not at every steps because it interrupts to much". 21 December, 22:48 UTC, during a third Codex run on one block: "I thought we had switched to daily codex reviews?" As D-035 says, the fix is checked again in the next daily run. The line that the owner is told when Codex finds a blocker the Claude review missed stays.
+
+**The list of files that need a yes is a little wider than the start named in D-044.** It covers all of the service's code, not only the parts for batches, setup and export, so that code moved to a new file cannot drop off it. It also covers the approved pictures, the starting point of the project, and the tiers and prices approach the owner agreed.
 
 The rules on writing and restoring server files (GR-096 to GR-100) and on clear approval (GR-003, GR-007) stay as strict as they were. About 20 Golden Rules repeat another one; merging them waits for the fresh review after milestone 1.
 

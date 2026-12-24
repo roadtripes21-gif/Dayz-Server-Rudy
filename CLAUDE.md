@@ -50,7 +50,7 @@ A local Windows browser app (React/TypeScript/Vite, small Node service, SQLite, 
 - Do not guess DayZ/Expansion file formats: check the real files supplied by the owner.
 - Facts left for install day (do not assume): profile-folder mods load test, ADMParachute with Expansion-Core.
 - Categories, tiers, item classification and prices: read `docs/research/tiers-and-classification.md` before any work on them. It is the owner-agreed approach (9 Dec 2026). Items can have several tiers. Never write undefined tier or category names and never reorder `cfglimitsdefinition.xml`.
-- Do not use paid or outside connectors (Apify, Firecrawl, Perplexity) unless the owner asks. If you ever do, say so in the checkpoint report.
+- Do not use paid or outside connectors (Apify, Firecrawl, Perplexity) unless the owner asks. If you ever do, say so in the pull request description.
 
 ## Reports
 The pull request description is the report. Use these headings: Done means; What changed; How it was tested; Not checked; Risk, and how to undo it.

@@ -60,11 +60,12 @@ jobs:
           set -euo pipefail
           gh api "repos/$REPO/pulls/$PR/files" --paginate --jq '.[] | [.status, .filename, (.previous_filename // "")] | @tsv' | node scripts/checks/approved-screenshots.mjs --stdin
       # D-044: does this pull request touch a file for which the owner's typed yes is always needed? Judged with the list on MAIN, so a pull request cannot take itself off it.
+      # A pull request into another branch always gets a yes: it could be pointed at main later without a new run.
       - name: The list on main
         if: ${{ !cancelled() }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
+          ref: main
           path: .base
           persist-credentials: false
       - name: Does it need the owner's yes
@@ -75,6 +76,7 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
+          TARGET: ${{ github.event.pull_request.base.ref }}
         run: |
           set -euo pipefail
           if [ ! -f .base/scripts/checks/owner-yes.mjs ]; then

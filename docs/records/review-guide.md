@@ -1,6 +1,6 @@
 # Review guide for Claude's reviews (D-045)
 
-The charter wins over this page. A review is there to find what would hurt the owner, not to fill in a form.
+The charter wins over this page. A review is there to find what would hurt the owner, not to fill in a form. This guide is the least a review covers: look for anything else that could hurt the owner, and report it.
 
 ## What failure means here, worst first
 
@@ -22,6 +22,8 @@ The charter wins over this page. A review is there to find what would hurt the o
 The files in the change decide the row. If in doubt, use the stricter one.
 
 ## How to review
+
+The reviewer works in its own throwaway copy of the exact version under review.
 
 1. Read the "Done means" list, the decisions and the approved pictures. Do this before you read what the builder says.
 2. Read the whole change. Mark each "Done means" line met, not met or not checked.

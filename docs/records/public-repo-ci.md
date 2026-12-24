@@ -21,7 +21,7 @@ The test job checks the fixtures repo out with a read-only fine-grained access t
 | Which systems to test | No, but the tests wait for it | Approved pictures unchanged; whether a listed file is touched |
 | Owner's yes needed | No, a mark only (D-044) | Runs when the pull request touches a file in `scripts/checks/owner-yes.json`; skipped when it does not |
 
-The last one reads the list on main, not the one in the pull request. It cannot see what a change does, so the rest of the merge rule (`build-block-rule.md`, section 4) still needs a look.
+The last one reads the list on main, not the one in the pull request, and always runs for a pull request that goes into another branch. It cannot see what a change does, so the rest of the merge rule (`build-block-rule.md`, section 4) still needs a look.
 
 ## Rules
 - Never commit `server-copy/` or `reference/` here (`scripts/checks/no-third-party.mjs` fails CI if Git tracks a `server-copy/` or `reference/` folder at any depth, or a mod binary; they are not in `.gitignore` because the app commits inside `server-copy/` and tests depend on that; on your PC add both to `.git/info/exclude`). Never add a mod file to a test as a fixture inside this repo.

@@ -2,18 +2,10 @@
   "note": "Which files make a pull request need the owner's typed yes, whatever else is true (D-044, owner, 24 Dec 2026). Read by scripts/checks/owner-yes.mjs. A path that ends in / means everything under it. 'when' narrows a group: 'changed' = changed, renamed or removed, but not new; 'removed' = removed or renamed. Every file in approved-write-sites.json counts as well, without being repeated here. The full merge rule, with the points no list of files can decide, is docs/records/build-block-rule.md, section 4. Changing this list needs the owner's yes too: scripts/ is on it.",
   "groups": [
     {
-      "why": "Code that writes, restores, exports or deletes server files, that keeps the record of them, or that decides which file is touched and what an approval writes",
+      "why": "Code that writes, restores, exports or deletes server files, that keeps the record of them, or that decides what is written. All of Studio's code except the screens, so that code moved to a new file cannot drop off this list",
       "paths": [
         "packages/core/",
-        "packages/service/src/batch/",
-        "packages/service/src/setup/",
-        "packages/service/src/api/export.ts",
-        "packages/service/src/api/checks.ts",
-        "packages/service/src/api/proposals.ts",
-        "packages/service/src/api/places.ts",
-        "packages/service/src/api/service.ts",
-        "packages/service/src/api/workspace.ts",
-        "packages/service/src/launch.ts",
+        "packages/service/src/",
         ".gitattributes"
       ]
     },
@@ -34,10 +26,11 @@
       ]
     },
     {
-      "why": "What the owner approved as the starting point of the project (GR-025)",
+      "why": "What the owner agreed: the starting point of the project (GR-025), and how items, tiers and prices are worked out",
       "paths": [
         "docs/brief.md",
-        "docs/records/baseline-record.md"
+        "docs/records/baseline-record.md",
+        "docs/research/tiers-and-classification.md"
       ]
     },
     {
@@ -65,6 +58,14 @@
       ]
     },
     {
+      "why": "The saved results that tests compare with, changed or removed",
+      "when": "changed",
+      "paths": [
+        "packages/service/test/golden/",
+        "packages/service/test/__snapshots__/"
+      ]
+    },
+    {
       "why": "A dependency or an outside service",
       "paths": [
         "package.json",
@@ -79,7 +80,10 @@
       "why": "An approved picture of a screen that is changed or removed (a new picture is fine)",
       "when": "changed",
       "paths": [
-        "docs/reports/screenshots/"
+        "docs/reports/screenshots/",
+        "docs/design/v0.8/",
+        "docs/design/v0.9-draft/",
+        "docs/design/traders-blend-v2/"
       ]
     }
   ]

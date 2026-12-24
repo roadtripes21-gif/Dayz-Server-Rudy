@@ -14,12 +14,12 @@ One page: what is accepted, what is authorised and what comes next. The charter 
 
 ## Accepted by the owner
 - Milestone 1, steps 1 to 7d and step 8 (reading and writing the files, saving in batches, restore, History, Proposals, Economy, the first Traders screen), the mod reader, the tooling and step P1, 9 to 16 December 2026.
-- Merged on the owner's yes, and part of the decision on milestone 1: small Economy fixes (steps 7e and 7f); the clean-up steps and Codex fixes (17 to 19 December); the Traders rebuild and the v0.9 look (pull requests 5, 6, 8 and 9); Economy percentages and Export (10 and 13); Mods (11); the records (12, 14 and 15).
+- Merged on the owner's yes, and part of the decision on milestone 1: small Economy fixes (steps 7e and 7f); the clean-up steps and Codex fixes (17 to 19 December); the Traders rebuild and the v0.9 look (pull requests 5, 6, 8 and 9); Economy percentages and Export (10 and 13); Mods (11); the records and instruction files (12 and 14). Pull request 15 changed only documents, and merged under the documents-only rule of 16 December.
 - The way of working: pull request 16 (D-041), 24 December 2026.
 
 ## Authorised now
 - The rule changes D-042 to D-049. Their wording is approved; the pull request that adds them needs the owner's own yes.
-- Checks on Windows by Claude (D-047). First: approving a Traders change, which failed on the owner's PC on 14 December (F-163).
+- Checks on Windows by Claude (D-047): on GitHub's machine now, and on the owner's PC once the owner has connected it and agreed on the prompt. First there: approving a Traders change, which failed on the owner's PC on 14 December (F-163).
 
 Nothing else is authorised (GR-007).
 

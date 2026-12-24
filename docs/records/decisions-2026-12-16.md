@@ -19,7 +19,7 @@ Recorded from the owner's answers in the project chat on 16 Dec 2026 to the mast
 - `docs/records/owner-actions.md` is the single master list of things waiting on the owner.
 - Standing rules point to `/step-preflight` and `/checkpoint-report`.
 - The four overlapping review texts (routine, Codex checklist, AGENTS.md, standing prompt) become one source plus short wrappers.
-- Builders stop editing `current-state.md` and `milestone-plan.md`; they write only their report. The reviewer updates `current-state.md` at merge. `milestone-plan.md` is frozen as a log; `docs/archive/records/plan.md` is the new one-page plan.
+- Builders stop editing `current-state.md` and `milestone-plan.md`; they write only their report. The reviewer updates `current-state.md` at merge. **[Replaced by D-042, 24 Dec 2026: Claude updates `current-state.md` after a merge, and the pull request description is the report.]** `milestone-plan.md` is frozen as a log; `docs/archive/records/plan.md` is the new one-page plan.
 - `CLAUDE.md` names the only approved subagents: `windows-premortem` (may run automatically, without the owner's approval, when code touching files or paths changes) and the review second reviewer (Codex, outside Claude Code). Any new subagent needs a review first.
 - Superpowers off for builders, and its `finishing-a-development-branch` skill blocked. Three builder-rule lines are added: watch a new test fail first; run the check before claiming a result; find the root cause before fixing. `claude-code-setup` off, Playwright plugin on, Context7 kept, Graphify off pull-request checks.
 

@@ -3,7 +3,8 @@
 //   node scripts/checks/owner-yes.mjs [--base origin/main]      locally: this branch's own committed changes (three dots)
 //   gh api repos/OWNER/REPO/pulls/N/files --paginate --jq '.[] | [.status, .filename, (.previous_filename // "")] | @tsv' | node scripts/checks/owner-yes.mjs --stdin
 // It prints the answer with the reasons, and in GitHub Actions writes needed=true or needed=false. It ends with 1 only when it cannot tell, never because the answer is yes.
-// CI runs the copy of this script and its lists that is on MAIN, so a pull request cannot take itself off the list.
+// CI runs the copy of this script and its lists that is on MAIN, so a pull request cannot take itself off the list. A pull request into any other branch always gets a yes
+//   (TARGET), because it could be pointed at main later without a new run, and would then carry that branch's changes too.
 //
 // WHAT IT CANNOT SEE: what a change does. A decision, a "Done means" line or an approved screen that changes without one of these files; a test that is loosened inside its
 //   file; a big change to how Studio is built. A "no" here is therefore not a yes to merging. Nor can it stop a pull request that edits the workflow which starts this check:
@@ -54,6 +55,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const expected = Number(process.env.CHANGED_FILES || 0); // GitHub lists at most 3,000 files; it also says how many there are
   const list = readList(fileURLToPath(new URL('../../', import.meta.url)));
   const reasons = ownerYes(changes, list.groups, list.writeSites);
+  const target = process.env.TARGET || 'main';
+  if (target !== 'main') reasons.push({ why: `It goes into the branch ${target}, not into main, so what reaches main with it cannot be judged here`, files: [] });
   if (expected > rows) reasons.push({ why: `GitHub listed only ${rows} of the ${expected} changed files, so the rest could not be checked`, files: [] });
   const lines = reasons.length ? ["YES: this pull request needs the owner's typed yes before it is merged."] : ['No file in this pull request is on the list. The other points of docs/records/build-block-rule.md, section 4, still need a look.'];
   for (const r of reasons) {

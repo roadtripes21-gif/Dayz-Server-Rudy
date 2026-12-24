@@ -23,7 +23,7 @@ A check that waits for the owner's PC is not a reason to stop. It goes on `owner
 - The first review covers the whole change. Each re-check covers the fixes and whatever they touch, and the last fix is always checked.
 - If a blocker is still open after 3 rounds, or the same finding comes back twice, stop patching, rethink the approach and tell the owner in plain words. A blocker is never let through because the limit was reached.
 - Findings go in `findings-log.md`. A note under D-033 or D-034 goes there too, and the owner is not asked about it: the owner sees the list before accepting a milestone (D-049).
-- Codex reviews once a day everything built since its last review (`codex-review.md`). Merging does not wait for it. A blocker it finds in merged code is fixed before new work starts.
+- Codex reviews once a day everything built since its last review (`codex-review.md`). Merging does not wait for it. A blocker it finds in merged code is fixed before new work starts, and Claude tells the owner when the fresh Claude review had missed it. The fix is checked again in the next daily run; there is no extra Codex run in between.
 
 ## 4. Merging
 This section is the one full copy of the merge rule outside the charter. Other files point here.
@@ -31,12 +31,14 @@ This section is the one full copy of the merge rule outside the charter. Other f
 **Always the owner's typed yes** (a tap on a card is not enough), for a pull request that:
 - touches the code that writes, restores, exports or deletes server files, or that keeps the record of them. `scripts/checks/owner-yes.json` names the files;
 - changes something the owner has agreed: a decision, a "Done means" line, or an approved screen beyond a small detail (GR-010);
-- changes the charter or a rule file: `CLAUDE.md`, `AGENTS.md`, `review-guide.md`, `codex-review.md`, `review-routine.md`, `builder-standing-rules.md` or this page;
+- changes the charter or a rule file: `CLAUDE.md`, `AGENTS.md`, `review-guide.md`, `codex-review.md`, `review-routine.md`, `builder-standing-rules.md`, the other files named in the list, or this page;
 - changes what decides whether work passes: the automatic checks, GitHub's settings, hooks, permissions, or a test that is removed or loosened;
 - changes how Studio is built underneath in a big way, such as its database or how its main parts fit together;
 - adds a dependency, an outside service or a cost.
 
-On GitHub the check "Owner's yes needed" runs when a pull request touches a listed file, and is skipped when it does not. It reads file names only, so a skipped check does not settle the other points. If you are unsure about any of them, ask.
+The yes does not replace the review or the checks. Such a pull request merges only when a fresh Claude review has passed with no blocker open, every required check is green, and the owner has typed the yes.
+
+On GitHub the check "Owner's yes needed" runs when a pull request touches a listed file, and is skipped when it does not. The list covers all of Studio's code except the screens. It reads file names only, so a skipped check does not settle the other points. If you are unsure about any of them, ask.
 
 **Without the owner's yes,** Claude may merge a pull request when all of these are true:
 - it is part of a goal the owner authorised, and nothing in the list above applies;

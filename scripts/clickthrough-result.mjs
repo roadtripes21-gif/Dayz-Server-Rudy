@@ -1,6 +1,11 @@
 // FR2 (X-11): decides whether a browser click-through run counts as a pass. A pass needs everything below; anything else is reported as NOT COMPLETE or FAILED and the exit code is 1.
 // Plain Node, no dependencies, so scripts/clickthrough.mjs and its tests share it.
 
+/** True when a test file failed although none of its checks did: its set-up or clean-up broke (on Windows usually a file still in use). The report does not say why. */
+export function brokeOutsideChecks(f) {
+  return f?.status === 'failed' && !(f.assertionResults ?? []).some((t) => t?.status === 'failed');
+}
+
 /**
  * @param {{ status: number | null, error?: unknown, signal?: string | null }} run  the finished child process
  * @param {any} report  the parsed JSON report of the test runner

@@ -14,7 +14,7 @@ The charter and `CLAUDE.md` win over this page. How a goal runs, when to stop an
 - Small commits. No secrets.
 
 ## Before you hand it over
-- Run the full set once: `npx tsc --noEmit -p .`, `npx vitest run`, and `npm run clickthrough` when a screen or the service changed. The number of passed tests must not fall.
+- Run the full set once: `npx tsc --noEmit -p .`, `npx vitest run`, and `npm run clickthrough` when a screen or the service changed. The number of passed tests must not fall. Raise the lowest number allowed (`test-baseline.json`) only in a pull request that needs the owner's yes anyway.
 - Open the pictures of the screens you changed, and say in the pull request what you see.
 - When code that touches files or paths changed, run `windows-premortem`.
 - Run `/checkpoint-report`: it writes the pull request description.
