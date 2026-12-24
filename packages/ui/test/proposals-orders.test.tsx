@@ -296,7 +296,7 @@ describe('The Proposals screen in random orders', () => {
     const p = params(ORDERS); const now = (what: Press): Step => ({ do: 'press', what, twice: false });
     await fc.assert(fc.asyncProperty(order, async (steps) => { try { await play(steps); } finally { cleanup(); } }), { seed: p.seed, numRuns: p.numRuns, endOnFailure: p.endOnFailure, examples: [
       // F-293 in one window: only what needs attention is shown, and one of the two proposals for Big is rejected
-      [[{ do: 'filter', at: 4 }, { do: 'focus', at: 0 }, now('Reject'), now('Approve')]],
+      [[{ do: 'filter', at: 3 }, { do: 'focus', at: 0 }, now('Reject'), now('Approve')]],
       // a price made and approved in another window, and the screen does not know of it yet: Approve must leave it alone
       [[{ do: 'focus', at: 3 }, now('Reject'), { do: 'new elsewhere', at: 2, nominal: 45 }, { do: 'approved elsewhere', at: 4 }, now('Approve')]],
     ] });
