@@ -110,7 +110,7 @@ describe('FR7 (X-69, X-70, X-78): the owner\'s staging area is finished only fro
     expect(refused.message).toMatch(/has not finished updating Git's staging area/);
     unlock(r, '.git/index.lock');
     expect((await applyBatch({ repoRoot: r.root, managedRoots: MANAGED, changes: [typesChange(r, 'BetaItem', 30, 20, 'P-2')], summary: 's' })).batch).toBe('B-0002');
-  }, 20000);
+  });
   it('a note whose commit was taken back is dropped, never "finished"', async () => {
     const r = fresh();
     const made = head(r);
@@ -152,7 +152,7 @@ describe('FR7 (X-69, X-70, X-78): the owner\'s staging area is finished only fro
     vi.restoreAllMocks();
     expect(await healIndex(r.root)).toBe(true);
     expect(staged(r)).toBe('');
-  }, 20000);
+  });
   it('FR8 (X-87): a note whose commit is no longer HEAD is dropped and its change is never replayed over a later reversal', async () => {
     const r = fresh();
     await save(r);
@@ -176,7 +176,7 @@ describe('FR7 (X-69, X-70, X-78): the owner\'s staging area is finished only fro
     expect(staged(r)).toBe('');
     expect(r.git('status', '--porcelain').trim()).toBe('');
     expect(await pendingStaging(r.root)).toBeNull();
-  }, 20000);
+  });
   it('FR8 (X-89): the history question inside the heal fails: the note stays and nothing is called finished', async () => {
     const r = fresh();
     lock(r, '.git/index.lock');
@@ -190,7 +190,7 @@ describe('FR7 (X-69, X-70, X-78): the owner\'s staging area is finished only fro
     vi.restoreAllMocks();
     expect(await healIndex(r.root)).toBe(true);
     expect(staged(r)).toBe('');
-  }, 20000);
+  });
   it('FR8 (pre-mortem): the note cannot be READ (Git could not start, for example antivirus): that is not "no note", so nothing is called finished and the note stays', async () => {
     const r = fresh();
     lock(r, '.git/index.lock');
@@ -204,7 +204,7 @@ describe('FR7 (X-69, X-70, X-78): the owner\'s staging area is finished only fro
     expect(await pendingStaging(r.root)).toBe(res.commit);
     expect(await healIndex(r.root)).toBe(true);
     expect(staged(r)).toBe('');
-  }, 30000);
+  });
   it('FR8 (X-86), FR9: the note cannot be removed (a lock) after the staging update was finished: the update is recorded as done, so nothing is ever replayed, and the note is removed later', async () => {
     const r = fresh();
     const real = G.git;
@@ -217,7 +217,7 @@ describe('FR7 (X-69, X-70, X-78): the owner\'s staging area is finished only fro
     expect(await healIndex(r.root)).toBe(true);
     expect(await pendingStaging(r.root)).toBeNull();
     expect(staged(r)).toBe('');
-  }, 20000);
+  });
 });
 
 describe('FR7 (X-71): a failure does not write the owner\'s index', () => {
@@ -372,7 +372,7 @@ describe('FR8: tags, record files and the wording', () => {
     await fixFromSnapshot(o, err.recovery, v.token);
     expect(await pendingStaging(r.root)).toBeNull();
     expect(staged(r)).toBe('');
-  }, 30000);
+  });
   it('X-88 (Codex\'s steps): the note of a failed restore cannot be removed, a restore preview is opened, then "Fix this for me": nothing is left staged and the note is gone', async () => {
     const r = fresh();
     await save(r);
@@ -389,7 +389,7 @@ describe('FR8: tags, record files and the wording', () => {
     expect(staged(r)).toBe('');
     expect(r.git('status', '--porcelain').trim()).toBe('');
     expect(await pendingStaging(r.root)).toBeNull();
-  }, 30000);
+  });
   it('X-90: a file changed on disk during a restore: the restore is not verified and the owner\'s index is not written', async () => {
     const r = fresh();
     await save(r);

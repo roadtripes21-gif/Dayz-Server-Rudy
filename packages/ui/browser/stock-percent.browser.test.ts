@@ -44,7 +44,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')) || !have)('Economy percent
     page.on('console', (m: any) => { if (['error', 'warning'].includes(m.type())) problems.push(`${m.type()}: ${m.text()}`); });
     page.on('pageerror', (e: Error) => problems.push(`pageerror: ${e.message}`));
   });
-  afterAll(async () => { await page?.close(); await svc?.close(); repo?.cleanup(); await browser?.close(); });
+  afterAll(async () => { await page?.close(); await svc?.close(); await repo?.removeWhenFree(); await browser?.close(); });
 
   it('120% approved, Studio closed and started again: the box says 120%, and 110% is 110% of stock', async () => {
     expect(picks).toHaveLength(3);

@@ -63,7 +63,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')) || !haveReal)('step 7c fol
     svc = await startService({ repoRoot: repo.root, workDir: 'server-copy', dbPath: ':memory:', port: 0, staticDir: dist });
     browser = await chromium.launch();
   });
-  afterAll(async () => { await browser?.close(); await svc?.close(); repo?.cleanup(); });
+  afterAll(async () => { await browser?.close(); await svc?.close(); await repo?.removeWhenFree(); });
 
   it('fix 1 and 2: during a slow send everything is locked, leaving asks with the right words, and the proposals are made for the right file', async () => {
     const page = await newPage();

@@ -39,7 +39,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')) || !haveReal)('F-158 and F
     svc = await startService({ repoRoot: repo.root, workDir: 'server-copy', dbPath: ':memory:', port: 0, staticDir: dist });
     browser = await chromium.launch();
   });
-  afterAll(async () => { await browser?.close(); await svc?.close(); repo?.cleanup(); });
+  afterAll(async () => { await browser?.close(); await svc?.close(); await repo?.removeWhenFree(); });
 
   async function open(item: string) {
     const ctx = await browser.newContext({ viewport: { width: 2560, height: 1440 }, deviceScaleFactor: 1 });

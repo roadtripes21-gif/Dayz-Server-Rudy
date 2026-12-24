@@ -28,7 +28,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')) || !existsSync(join(root, 
     page.on('console', (m: any) => { if (['error', 'warning'].includes(m.type())) problems.push(`${m.type()}: ${m.text()}`); });
     page.on('pageerror', (e: Error) => problems.push(`pageerror: ${e.message}`));
   });
-  afterAll(async () => { await page?.close(); await svc?.close(); repo?.cleanup(); await browser?.close(); });
+  afterAll(async () => { await page?.close(); await svc?.close(); await repo?.removeWhenFree(); await browser?.close(); });
 
   it('lists every mod folder, what needs attention first, and fits the screen', async () => {
     const before = repo.git('status', '--porcelain');

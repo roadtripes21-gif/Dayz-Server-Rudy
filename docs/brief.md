@@ -8,9 +8,9 @@
 
 **Stack:** React/TypeScript/Vite UI, small Node service, SQLite, Git (repo roadtripes21-gif/Dayz-Server-Rudy).
 
-**Screens (approved, mock-up v0.8, dark, 2560x1440):** Main, Mods, Mod settings, Proposals, Economy, Traders, History, three mod screens (AI A/B, Loot, Loadouts), Mod import.
+**Screens (dark, 2560x1440; the newest approved picture of each is in `docs/design/design-register.md`):** Main, Mods, Mod settings, Proposals, Economy, Traders, History, three mod screens (AI A/B, Loot, Loadouts), Mod import.
 
-**Core loop:** read files -> AI proposes -> owner reviews ("Why?" shows sources) -> approve -> write to the working copy in this repo -> Git commit -> rollback possible. Studio never touches the live server; the owner copies files across by hand (D-026).
+**Core loop:** read files -> AI proposes -> owner reviews ("Why?" shows sources) -> approve -> write to the working copy in Studio's own data folder (D-038) -> Git commit -> rollback possible. Studio never touches the live server; the owner copies files across by hand (D-026).
 
 **Traders planned:** main, two boat, vehicle, heli, black market. Coordinates and vehicle positions supplied by owner.
 

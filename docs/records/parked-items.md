@@ -38,7 +38,7 @@ The 7c follow-up fix has exactly three things: (a) send-time problem (P-01 / M-1
 
 ## Step 7c review of the built branch: owner decisions (10 Dec 2026)
 
-The 7c review (`docs/reviews/2026-12-10-step7c/review.md`, findings F-001 to F-010 in `findings-log.md`) found the follow-up fix was not yet built. Owner answers ("Yes agree", 10 Dec 2026):
+The 7c review (`docs/archive/reviews/2026-12-10-step7c/review.md`, findings F-001 to F-010 in `findings-log.md`) found the follow-up fix was not yet built. Owner answers ("Yes agree", 10 Dec 2026):
 
 1. Add F-002 (anything typed during a send is lost) to the 7c follow-up: lock the boxes and the Types file while a send runs, so nothing typed is lost. Agreed.
 2. Add F-007 (a late price preview must not land on the wrong file) to the follow-up. Agreed.
@@ -53,7 +53,7 @@ P-01 closed (the file box is locked during a send; shown by running). P-02 close
 
 | # | Date | What | Status |
 |---|---|---|---|
-| P-03 | 11 Dec 2026 | The Windows click-through for step 7c (the 8 numbered steps at the end of `docs/reviews/2026-12-10-step7c-fix/review.md`). Owner agreed on 11 Dec 2026 that 7c is merged now as "built and reviewed, click-through outstanding" instead of accepted. | **Must be run by the owner before step 8 is accepted.** If it finds anything, it is fixed then. Step 7c is not accepted until it passes. **11 Dec 2026: owner ran all 8 steps on Windows, no issues** (`docs/records/p03-click-through-evidence.md`); **CLOSED 11 Dec 2026: owner accepted 7c.** |
+| P-03 | 11 Dec 2026 | The Windows click-through for step 7c (the 8 numbered steps at the end of `docs/archive/reviews/2026-12-10-step7c-fix/review.md`). Owner agreed on 11 Dec 2026 that 7c is merged now as "built and reviewed, click-through outstanding" instead of accepted. | **Must be run by the owner before step 8 is accepted.** If it finds anything, it is fixed then. Step 7c is not accepted until it passes. **11 Dec 2026: owner ran all 8 steps on Windows, no issues** (`docs/archive/records/p03-click-through-evidence.md`); **CLOSED 11 Dec 2026: owner accepted 7c.** |
 
 Also open: F-011 to F-016 (minor, see `findings-log.md`), awaiting owner decisions on which to fix. DV-035 approved 11 Dec 2026.
 

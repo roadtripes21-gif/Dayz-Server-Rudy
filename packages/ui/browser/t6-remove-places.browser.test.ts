@@ -50,7 +50,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')) || !have)('T6: delete a zo
     page.on('console', (m: any) => { if (['error', 'warning'].includes(m.type())) problems.push(`${m.type()}: ${m.text()}`); });
     page.on('pageerror', (e: Error) => problems.push(`pageerror: ${e.message}`));
   });
-  afterAll(async () => { await page?.close(); await svc?.close(); repo?.cleanup(); await browser?.close(); });
+  afterAll(async () => { await page?.close(); await svc?.close(); await repo?.removeWhenFree(); await browser?.close(); });
 
   it('Delete zone asks, with "keep" chosen first; the question fits the screen', async () => {
     await page.goto(`http://127.0.0.1:${svc.port}/#/traders`); await page.getByTestId('trader-title').waitFor();

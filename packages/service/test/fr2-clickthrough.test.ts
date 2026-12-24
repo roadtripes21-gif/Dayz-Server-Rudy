@@ -1,6 +1,6 @@
 // Step FR2 (X-11): the click-through script counts a run as a pass only when the whole run is clean. Pure logic, no browser.
 import { describe, it, expect } from 'vitest';
-import { judgeRun } from '../../../scripts/clickthrough-result.mjs';
+import { brokeOutsideChecks, judgeRun } from '../../../scripts/clickthrough-result.mjs';
 
 const file = (name: string, n = 1) => ({ name: `/x/browser/${name}.browser.test.ts`, assertionResults: Array.from({ length: n }, () => ({ status: 'passed' })) });
 const good = () => ({ success: true, numFailedTests: 0, numFailedTestSuites: 0, numPassedTests: 3, numPendingTests: 0, numTotalTests: 3, testResults: [file('a'), file('b', 2)] });
@@ -45,6 +45,12 @@ describe('X-11: judging a click-through run', () => {
     expect(judgeRun(ran, x, files).problems.join(' ')).toMatch(/not passes/);
     const q = good(); q.numPassedTests = 4; // reported passed more than the total
     expect(judgeRun(ran, q, files).ok).toBe(false);
+  });
+  it('a file that broke in its set-up or clean-up is named, although every check in it passed or was skipped', () => {
+    expect(brokeOutsideChecks({ status: 'failed', assertionResults: [{ status: 'passed' }] })).toBe(true);
+    expect(brokeOutsideChecks({ status: 'failed', assertionResults: [] })).toBe(true);
+    expect(brokeOutsideChecks({ status: 'failed', assertionResults: [{ status: 'passed' }, { status: 'failed' }] })).toBe(false); // the failed check is already named
+    expect(brokeOutsideChecks({ status: 'passed', assertionResults: [{ status: 'passed' }] })).toBe(false);
   });
   it('a missing report counts as not complete, not as a pass', () => { expect(judgeRun(ran, undefined, files).ok).toBe(false); });
 });

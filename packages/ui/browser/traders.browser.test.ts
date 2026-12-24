@@ -36,7 +36,7 @@ async function rig(files: Record<string, Uint8Array>): Promise<Rig> {
   page.on('request', (r: any) => { if (!r.url().startsWith(`http://127.0.0.1:${svc.port}`) && !r.url().startsWith('data:')) problems.push(`outside request: ${r.url()}`); });
   return { repo, svc, page };
 }
-const done = async (r: Rig | undefined) => { await r?.page.close(); await r?.svc.close(); r?.repo.cleanup(); };
+const done = async (r: Rig | undefined) => { await r?.page.close(); await r?.svc.close(); await r?.repo.removeWhenFree(); };
 const fits = (page: any) => page.evaluate(() => ({ w: document.documentElement.scrollWidth, h: document.documentElement.scrollHeight }));
 const open = async (r: Rig) => { await r.page.goto(`http://127.0.0.1:${r.svc.port}/#/traders`); await r.page.getByTestId('trader-title').waitFor(); };
 const unloadBlocked = (page: any) => page.evaluate(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });

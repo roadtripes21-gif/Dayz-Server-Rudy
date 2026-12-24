@@ -1,6 +1,6 @@
 # Traders screen: approved blend v2 (binding spec)
 
-Approved by the owner on 16 Dec 2026 ("so much better, across the board"). Layout A (15 Dec) in the v0.9 look (D-030), with the Item Assignment flow borrowed from the other-AI images. Mock-ups in this folder: `2-traders-main`, `2b-traders-expanded`, `3-traders-add-items`, `4-review-and-history`, `1-economy-intermediate` (each .html and .png). Analysis: `docs/reviews/2026-12-16/03-new-screenshots-evaluation.md` (section 5.5 and 10). Sample data only. D-026 applies: working copy only. Mock-up wording is a guide; the builder shows exact text for the owner's check (GR-007).
+Approved by the owner on 16 Dec 2026 ("so much better, across the board"). Layout A (15 Dec) in the v0.9 look (D-030), with the Item Assignment flow borrowed from the other-AI images. Mock-ups in this folder: `2-traders-main`, `2b-traders-expanded`, `3-traders-add-items`, `4-review-and-history`, `1-economy-intermediate` (each .html and .png). Analysis: `docs/archive/reviews/2026-12-16/03-new-screenshots-evaluation.md` (section 5.5 and 10). Sample data only. D-026 applies: working copy only. Mock-up wording is a guide; the builder shows exact text for the owner's check (GR-007).
 
 ## Traders main (2 and 2b)
 - Left: tree of Places. Zone, then traders under it, each with its item count. "+ trader" under a zone, "+ Add zone" at the bottom. A note counts trader files not placed in a zone, and says the World zone is a note, not a trading place.

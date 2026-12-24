@@ -1,0 +1,88 @@
+{
+  "note": "Which files make a pull request need the owner's typed yes, whatever else is true (D-044, owner, 24 Dec 2026). Read by scripts/checks/owner-yes.mjs. A path that ends in / means everything under it. 'when' narrows a group: 'changed' = changed, renamed or removed, but not new; 'removed' = removed or renamed. Every file in approved-write-sites.json counts as well, without being repeated here. The full merge rule, with the points no list of files can decide, is docs/records/build-block-rule.md, section 4. Changing this list needs the owner's yes too: scripts/ is on it.",
+  "groups": [
+    {
+      "why": "Code that writes, restores, exports or deletes server files, that keeps the record of them, or that decides what is written. All of Studio's code except the screens, so that code moved to a new file cannot drop off this list",
+      "paths": [
+        "packages/core/",
+        "packages/service/src/",
+        ".gitattributes"
+      ]
+    },
+    {
+      "why": "The charter, or a rule file that says how Claude and Codex work",
+      "paths": [
+        "docs/charter.md",
+        "CLAUDE.md",
+        "AGENTS.md",
+        "docs/records/review-guide.md",
+        "docs/records/codex-review.md",
+        "docs/records/codex-review-checklist.md",
+        "docs/records/codex-review-standing-prompt.md",
+        "docs/records/review-routine.md",
+        "docs/records/build-block-rule.md",
+        "docs/records/builder-standing-rules.md",
+        "docs/records/owner-operating-assumption.md"
+      ]
+    },
+    {
+      "why": "What the owner agreed: the starting point of the project (GR-025), and how items, tiers and prices are worked out",
+      "paths": [
+        "docs/brief.md",
+        "docs/records/baseline-record.md",
+        "docs/research/tiers-and-classification.md"
+      ]
+    },
+    {
+      "why": "What decides whether work passes: the automatic checks, GitHub's workflows, hooks, permissions and test settings",
+      "paths": [
+        "scripts/",
+        ".github/",
+        ".claude/",
+        ".gitleaks.toml",
+        "tsconfig.json",
+        "vitest.config.ts",
+        "vitest.browser.config.ts",
+        "docs/records/test-baseline.json",
+        "packages/service/test/global-setup.ts",
+        "packages/service/test/run-guards.ts"
+      ]
+    },
+    {
+      "why": "A test file that is removed or renamed",
+      "when": "removed",
+      "paths": [
+        "packages/service/test/",
+        "packages/ui/test/",
+        "packages/ui/browser/"
+      ]
+    },
+    {
+      "why": "The saved results that tests compare with, changed or removed",
+      "when": "changed",
+      "paths": [
+        "packages/service/test/golden/",
+        "packages/service/test/__snapshots__/"
+      ]
+    },
+    {
+      "why": "A dependency or an outside service",
+      "paths": [
+        "package.json",
+        "package-lock.json",
+        "packages/core/package.json",
+        "packages/service/package.json",
+        "packages/ui/package.json",
+        ".mcp.json"
+      ]
+    },
+    {
+      "why": "An approved picture of a screen, or the register that says which picture counts, changed or removed (a new picture is fine)",
+      "when": "changed",
+      "paths": [
+        "docs/reports/screenshots/",
+        "docs/design/"
+      ]
+    }
+  ]
+}

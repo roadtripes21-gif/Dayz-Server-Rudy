@@ -1,6 +1,6 @@
 # Owner PC checks guide (written 11 Dec 2026)
 
-**Status (19 Dec 2026): historical.** Check 1 (7c click-through) was run and passed on 11 Dec 2026 (P-03 closed, `docs/records/p03-click-through-evidence.md`), and the 6c real run (Check 2) was accepted on 12 Dec 2026. The open Windows checks today are the single line in `docs/records/owner-actions.md`; the commands there (`npx vitest run`, `npm run clickthrough`) are in `docs/guides/automated-click-through.md`. Keep this guide for Part 0 to Part A (getting real files) and the junction test, not as the list of what is outstanding.
+**Status (19 Dec 2026): historical.** Check 1 (7c click-through) was run and passed on 11 Dec 2026 (P-03 closed, `docs/archive/records/p03-click-through-evidence.md`), and the 6c real run (Check 2) was accepted on 12 Dec 2026. The open Windows checks today are the single line in `docs/records/owner-actions.md`; the commands there (`npx vitest run`, `npm run clickthrough`) are in `docs/guides/automated-click-through.md`. Keep this guide for Part 0 to Part A (getting real files) and the junction test, not as the list of what is outstanding.
 
 (Where these checks are tracked: the one master list of what waits for the owner is `docs/records/owner-actions.md`; this guide only explains how to do them.) Two checks are waiting for Ed's Windows PC. This guide is plain English and in the order to do them. Nothing here changes the live DayZ server, and nothing here needs your Steam password. Never type or paste your Steam login into Claude chat, a file in this repo, or Git (CLAUDE.md and `.gitignore` forbid committing it).
 
@@ -53,7 +53,7 @@ This tests the code merged to `main`.
 5. `npm start`. Wait for `Studio is running at http://127.0.0.1:4180`. A yellow "SQLite is an experimental feature" warning is normal.
 6. Open **Chrome or Edge** at `http://127.0.0.1:4180/#/proposals`. Screen should be 2560 x 1440 or it will scroll.
 
-Now the eight tests (from the end of `docs/reviews/2026-12-10-step7c-fix/review.md`). After each, note "ok" or what you saw.
+Now the eight tests (from the end of `docs/archive/reviews/2026-12-10-step7c-fix/review.md`). After each, note "ok" or what you saw.
 
 1. **Dialog.** Click **Economy**, type `5` in any Nominal box. Click **Proposals** in the left sidebar. A warning dialog appears. Press **Esc**: it closes. Open it again, press **Tab** several times: the focus stays on the two buttons in the dialog (it must not wander behind it).
 2. **Back, Cancel, Back.** From Proposals click Economy, type `5` in a box, press the browser **Back** button. A dialog appears. Click **Cancel**. Press Back again: the dialog appears again. Click **Leave and discard the edits**: you land on Proposals. Press the browser **Forward** button: you are on Economy again.
@@ -70,7 +70,7 @@ Stop Studio: click the PowerShell window and press **Ctrl+C**. Then `git status`
 
 ## Part C. Check 2: the step 6c real run (`npm run facts`)
 
-Step 6c is **not on `main` yet**; it is on the build branch `claude/fervent-curie-6e1udt` (at the 6c-fix2 commit, report `docs/reports/2026-12-11-step6c-fix2.md`). That branch only adds files (reader code and tests, plus one new line in `package.json`); the screens are untouched. Run `git log -1` after the checkout: the top line should start with `6c-fix2:`. If it does not, run `git pull` again.
+Step 6c is **not on `main` yet**; it is on the build branch `claude/fervent-curie-6e1udt` (at the 6c-fix2 commit, report `docs/archive/reports/2026-12-11-step6c-fix2.md`). That branch only adds files (reader code and tests, plus one new line in `package.json`); the screens are untouched. Run `git log -1` after the checkout: the top line should start with `6c-fix2:`. If it does not, run `git pull` again.
 
 1. Make sure Studio from Part B is stopped (Ctrl+C), and `git status` is clean.
 2. `git fetch origin`

@@ -35,7 +35,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')) || !haveReal)('Economy typ
     page = await browser.newPage({ viewport: { width: 2560, height: 1440 }, deviceScaleFactor: 1 });
     await page.addInitScript(() => { try { localStorage.setItem('studio.economy.mode.v1', 'advanced'); } catch { /* no storage on a blank page */ } }); // E1: these tests are about the item list, which is now the Advanced view
   });
-  afterAll(async () => { await browser?.close(); await svc?.close(); repo?.cleanup(); });
+  afterAll(async () => { await browser?.close(); await svc?.close(); await repo?.removeWhenFree(); });
 
   const typed = (label: string, text: string): Promise<number[]> => page.evaluate(async ({ label, text }: { label: string; text: string }) => {
     const el = document.querySelector(`[aria-label="${label}"]`) as HTMLInputElement;

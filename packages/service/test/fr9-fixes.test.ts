@@ -44,7 +44,7 @@ describe('FR9 (X-86): a staging update that was finished is never replayed becau
     await previewRollback({ repoRoot: r.root, managedRoots: MANAGED, target: 'studio/B-0001-before' });
     expect(staged(r)).toBe(TYPES_PATH);
     expect(await pendingStaging(r.root)).toBeNull(); // the leftover note itself is tidied away
-  }, 30000);
+  });
 });
 
 describe('FR9 (X-96): "no note" only when its absence is proven', () => {
@@ -60,7 +60,7 @@ describe('FR9 (X-96): "no note" only when its absence is proven', () => {
     expect(await clearPending(r.root)).toBe(false);
     expect(staged(r)).toBe(before);
     expect(existsSync(join(r.root, '.git', REF))).toBe(true);
-  }, 30000);
+  });
   it('an unreadable note (Git answers exit 1 with nothing printed, as Codex saw for a file it may not read; the same answer on Windows): not "no note"', async () => {
     const r = fresh();
     const res = await leaveNote(r);
@@ -72,7 +72,7 @@ describe('FR9 (X-96): "no note" only when its absence is proven', () => {
     expect(await pendingStaging(r.root)).toBe(res.commit);
     expect(await healIndex(r.root)).toBe(true);
     expect(staged(r)).toBe('');
-  }, 30000);
+  });
   it('the note kept in packed-refs (after the owner\'s git gc), with the same unreadable answer: not "no note"', async () => {
     const r = fresh();
     const res = await leaveNote(r);
@@ -83,13 +83,13 @@ describe('FR9 (X-96): "no note" only when its absence is proven', () => {
     expect(await healIndex(r.root)).toBe(false);
     vi.restoreAllMocks();
     expect(await pendingStaging(r.root)).toBe(res.commit);
-  }, 30000);
+  });
   it('no note at all is still "no note" (an ordinary save after a finished one works)', async () => {
     const r = fresh();
     await save(r);
     expect(await pendingStaging(r.root)).toBeNull();
     expect(await healIndex(r.root)).toBe(true);
-  }, 30000);
+  });
 });
 
 describe('FR9 (X-97): "Fix this for me" never reports success while the failed run\'s note is left', () => {
@@ -123,5 +123,5 @@ describe('FR9 (windows-premortem): a note that Windows holds for a moment is rea
     expect(await healIndex(r.root)).toBe(true);
     expect(staged(r)).toBe('');
     expect(await pendingStaging(r.root)).toBeNull();
-  }, 30000);
+  });
 });

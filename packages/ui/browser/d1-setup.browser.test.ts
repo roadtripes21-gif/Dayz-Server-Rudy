@@ -3,7 +3,8 @@
 // them" saves the starting point, and the main service takes over on the same port, as the launcher does. Screenshots go to $STUDIO_SHOTS.
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { createRequire } from 'node:module';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -32,7 +33,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))('D1: the first-start page
     page.on('console', (m: any) => { if (m.type() === 'error' && !/503|Service Unavailable/.test(m.text())) problems.push(m.text()); });
     page.on('pageerror', (e: Error) => problems.push(`pageerror: ${e.message}`));
   });
-  afterAll(async () => { await page?.close(); await browser?.close(); for (const c of closers.reverse()) await c().catch(() => {}); rmSync(base, { recursive: true, force: true }); });
+  afterAll(async () => { await page?.close(); await browser?.close(); for (const c of closers.reverse()) await c().catch(() => {}); await rm(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); });
 
   it('shows the page and fits the screen; Use another folder; Make the folder makes it', async () => {
     await page.goto(`http://127.0.0.1:${port}/`);

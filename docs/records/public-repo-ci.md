@@ -9,11 +9,43 @@ This repo is public. It holds only code and documents written for the project. T
 They live in the private repo `roadtripes21-gif/Dayz-Server-Fixtures` (same folder layout: `server-copy/` and `reference/` at its top). 81 test files read them.
 
 ## How CI gets them
-The test job checks the fixtures repo out with a read-only fine-grained access token (secret `FIXTURES_TOKEN`, Contents: read on the fixtures repo only; it expires and must be renewed) and copies the two folders into place before `npm ci`. The browser test job (23 Dec 2026) does the same. Pull requests from forks get no secrets, so their test job fails; Actions is set to "require approval for all outside collaborators" and nobody outside is approved.
+The test job checks the fixtures repo out with a read-only fine-grained access token (secret `FIXTURES_TOKEN`, Contents: read on the fixtures repo only; it expires and must be renewed) and copies the folders into place **just before the tests, as the last thing it does**. Installing, the type check, the records checks and the build of the screens run before that, without the private files. The two browser test jobs (Linux 23 Dec 2026, Windows 24 Dec 2026) do the same.
+
+## What the public log shows (F-287, 24 Dec 2026)
+Anyone can read the logs, and the tests read private files. So on GitHub nothing that the test run prints is shown. The main tests run through `scripts/github-tests.mjs` and the browser tests through `npm run clickthrough`; both show only what `scripts/checks/public-log.mjs` lets through:
+- how many tests passed, failed and were skipped;
+- for a failed test: its file, its line, the kind of error or the system's error code, and its title when that stands word for word in the public test file;
+- for an error outside every test: its kind, and its file when that is known;
+- for a run that stopped too early: the test files that were still busy;
+- what the checks around the run found, in fixed sentences with counts.
+
+A failure is never hidden: the run is red. When the test runner itself breaks, the log can say no more than its exit code. For the full message, run the test in a thread or on a PC.
+
+No pictures, reports or other files of a run are uploaded, because they show the owner's server files. The npm cache that is kept between runs holds only downloaded packages.
+
+## Who could still read the private files
+- **People outside.** A pull request from a fork gets no secrets, so its test jobs stop before the private files arrive. Actions is also set to "require approval for all outside collaborators", and nobody outside is approved.
+- **Anyone who can push a branch to this repository.** Their code runs beside the private files, and code written on purpose to publish them could do it. The rules above stop accidents, not that. Today only the owner, and Claude on the owner's behalf, can push.
+- **The token.** It can only read, which protects the private repository from being changed. It does not keep its contents secret from code that runs after they have been fetched.
+- **The packages the tests use** run beside the files too, as on any PC. That is one reason a new package always needs the owner's yes (D-044).
+
+The browser tests need all of `server-copy/`. They also get all of `reference/`, which is a copy of a repository that is public already.
+
+## The checks on a pull request
+| Check | Required? | What it says |
+|---|---|---|
+| Type check and tests (ubuntu-latest), (windows-latest) | Yes | Types, every test, the records check and the public-repo check |
+| gitleaks (full history) | Yes | No secret in any commit |
+| Browser tests (Chromium) | Yes, since 24 Dec 2026 (D-044) | Every screen works in a real browser |
+| Browser tests (Chromium, Windows) | No, information only (D-047) | The same on Windows |
+| Which systems to test | No, but the tests wait for it | Approved pictures unchanged; whether a listed file is touched |
+| Owner's yes needed | No, a mark only (D-044) | Runs when the pull request touches a file in `scripts/checks/owner-yes.json`; skipped when it does not |
+
+The last one reads the list on main, not the one in the pull request, and always runs for a pull request that goes into another branch. It cannot see what a change does, so the rest of the merge rule (`build-block-rule.md`, section 4) still needs a look.
 
 ## Rules
 - Never commit `server-copy/` or `reference/` here (`scripts/checks/no-third-party.mjs` fails CI if Git tracks a `server-copy/` or `reference/` folder at any depth, or a mod binary; they are not in `.gitignore` because the app commits inside `server-copy/` and tests depend on that; on your PC add both to `.git/info/exclude`). Never add a mod file to a test as a fixture inside this repo.
-- Public CI logs are readable by anyone. A failing test must not print whole fixture files (keep assertion messages to names and counts). The browser job prints screen names and failed titles only and uploads no pictures, because they show the owner's server files.
+- In the workflow, never call Vitest directly, never add a step after the tests, and never upload anything from a run. `public-log.test.ts` fails on any of these.
 - The token must only ever read the fixtures repo.
 
 ## On a PC

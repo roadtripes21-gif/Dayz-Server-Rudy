@@ -40,7 +40,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))('Codex review of 23 Dec 2
     page.on('console', (m: any) => { if (['error', 'warning'].includes(m.type())) problems.push(`${m.type()}: ${m.text()}`); });
     page.on('pageerror', (e: Error) => problems.push(`pageerror: ${e.message}`));
   });
-  afterAll(async () => { await page?.close(); await svc?.close(); repo?.cleanup(); await browser?.close(); });
+  afterAll(async () => { await page?.close(); await svc?.close(); await repo?.removeWhenFree(); await browser?.close(); });
 
   it('X-2: a number typed on Proposals and not saved is not lost by leaving: the menu, Back and a reload all ask first', async () => {
     await call('POST', '/api/proposals', { kind: 'types', file: TYPES, name: 'Demo_Rifle', nominal: 30 }); // P-0001, min 20

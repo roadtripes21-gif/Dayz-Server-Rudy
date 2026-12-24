@@ -86,6 +86,9 @@ Each command has one rule for Bash and one for PowerShell. `git checkout -- <fil
 
 There is no live server yet (owner, 23 Dec 2026). These folders are protected now so that nothing has to change when there is one.
 
-**Not tried on Windows yet.** The check for the owner's PC is in `docs/records/owner-actions.md`.
+**Not proven on Windows yet (Codex, X-11).** `guard-hooks.test.ts` shows that the rules are in the settings file, not that Claude Code on Windows obeys them. Until the owner's PC check in `docs/records/owner-actions.md` is done (`git clean -n` and `npm run facts-check` must both be refused), do not count on them there. These are known or likely to get past them:
+- another way of writing the command: `npm.cmd`, `git.exe`, a full path to either, `npm run-script facts`, or a Git option before the command (`git -C . clean`);
+- a shell command that writes into a Steam folder: the `Edit` rules cover the file-editing tools only. The hook in `scripts/guard.mjs` looks at shell commands as well, with the limits listed above;
+- a junction or another name for a protected folder. Capital letters and drive letters in a path are not tried either.
 
 A new folder in `.claude/protected-paths.txt` needs its own `Edit(...)` rule here; `guard-hooks.test.ts` fails if the two lists differ.
