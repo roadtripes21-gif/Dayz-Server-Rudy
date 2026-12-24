@@ -8,7 +8,7 @@ One line per item: `- [ ] <what in plain words> (<source>, <date>)`. The Session
 - [ ] Step C1: confirm the plain wording of the restore-failed message, DV-060 (2026-12-16-step-c1, 16 Dec 2026)
 - [ ] Windows PC checks, one pass on main: `npx vitest run` (3 times in a row), `npm run clickthrough` (run `npx playwright install chromium` once), time one apply and History on the real server copy, the 6-error click-through from the thread; plus the hand checks listed in the step reports and Codex reviews for C1, C2, C2b, R1, FR1 to FR3, FR6, FR7 (merged from 14 separate lines, 19 Dec 2026) (several steps, 16 to 18 Dec 2026)
 - [ ] Step C1: plan the premortem items: retry on EPERM/EBUSY, windowsHide, HTTP status for restore-failed (2026-12-16-step-c1, 16 Dec 2026)
-- [ ] Authorise each later step in `docs/records/plan.md` when you are ready (GR-007)
+- [ ] Authorise each later step in `docs/archive/records/plan.md` when you are ready (GR-007)
 - [ ] Step P2: fix the Git Bash `/c/...` path handling in git-rules (windows-premortem item 5) in a later step? yes/no (2026-12-16-step-p2, 16 Dec 2026)
 - [ ] Step P2: add a retry for file locks in the no-write snapshot (premortem item 3)? yes/no (2026-12-16-step-p2, 16 Dec 2026)
 - [ ] Step P2b: plan a fix for the flaky UI test send-lock.test.tsx (failed in 2 of 5 full runs, never alone)? yes/no (2026-12-16-step-p2b, 16 Dec 2026)
@@ -25,7 +25,7 @@ One line per item: `- [ ] <what in plain words> (<source>, <date>)`. The Session
 - [x] Step FR6: approve DV-072 (no printed Git commands; "committed, not verified" text; locked proposal after a save started)? yes/no (2026-12-18-step-fr6, 18 Dec 2026) — approved by Ed, 19 Dec 2026
 - [x] Step FR6: approve the new write site in scripts/checks/approved-write-sites.json (Studio's own private index file inside .git is deleted by Studio; never the owner's .git/index)? yes/no (2026-12-18-step-fr6, 18 Dec 2026) — approved by Ed, 19 Dec 2026 (recommended yes)
 - [x] Step FR6: decide whether the refusal texts that tell you how to switch off sparse-checkout or a skip-worktree flag (before anything is changed, git.ts) keep their command or lose it too (2026-12-18-step-fr6, 18 Dec 2026) — decided by Ed, 19 Dec 2026: lose the command too (never print a command); built 22 Dec 2026 (block 6)
-- [x] Step FR7: decide whether X-65 to X-68 (see docs/reviews/2026-12-18-fr6-recheck/residual-notes.md) stay as notes, as you said on 18 Dec 2026, once you have seen the Codex re-check (2026-12-18-step-fr7, 18 Dec 2026) — confirmed by Ed, 19 Dec 2026: they stay notes
+- [x] Step FR7: decide whether X-65 to X-68 (see docs/archive/reviews/2026-12-18-fr6-recheck/residual-notes.md) stay as notes, as you said on 18 Dec 2026, once you have seen the Codex re-check (2026-12-18-step-fr7, 18 Dec 2026) — confirmed by Ed, 19 Dec 2026: they stay notes
 - [x] After the short Codex re-check of FR8: are the stated residuals acceptable as notes? (2026-12-18-step-fr8, 18 Dec 2026) — confirmed by Ed, 19 Dec 2026: acceptable as notes
 - [x] A damaged staging note blocks saves until removed ("ask for help"): enough for now, or a later step with a Studio button? (2026-12-18-step-fr9, 18 Dec 2026) — decided by Ed, 19 Dec 2026: enough for now
 - [x] D-035 review rhythm approved by Ed, 20 Dec 2026 (fresh Claude reviewer after every block, auto-fixed; Codex about every 24 hours; deepest Claude tier for server-file writes; merge on Claude review plus typed yes) and recorded in the charter, build-block-rule, review-routine, CLAUDE.md, AGENTS.md, current-state, builder-standing-rules and the Codex prompt
@@ -35,8 +35,8 @@ One line per item: `- [ ] <what in plain words> (<source>, <date>)`. The Session
 - [x] C1c run and Codex re-checked (FIX BEFORE MERGE, X-10 to X-14).
 - [x] C1d run and Codex re-checked: ACCEPT.
 - [x] C1e run, PR 83 merged 17 Dec 2026.
-- [x] Run step C2 (prompt `docs/records/step-c2-prompt.md`, authorised 17 Dec 2026), then the Codex pass — run and merged (PR 97), 17 Dec 2026
-- [x] Windows PC hook check for step P2 (merge of PR 78 waits for it; owner away 16 Dec 2026): the 8 steps in `docs/reports/2026-12-16-step-p2.md` plus the 5 extra steps in `docs/reports/2026-12-16-step-p2b.md` (PowerShell push of main must be refused) (P2 review, 16 Dec 2026) — DONE 17 Dec 2026, PR 78 merged
+- [x] Run step C2 (prompt `docs/archive/records/step-c2-prompt.md`, authorised 17 Dec 2026), then the Codex pass — run and merged (PR 97), 17 Dec 2026
+- [x] Windows PC hook check for step P2 (merge of PR 78 waits for it; owner away 16 Dec 2026): the 8 steps in `docs/archive/reports/2026-12-16-step-p2.md` plus the 5 extra steps in `docs/archive/reports/2026-12-16-step-p2b.md` (PowerShell push of main must be refused) (P2 review, 16 Dec 2026) — DONE 17 Dec 2026, PR 78 merged
 - [x] Step C1: run the Codex deep review, then yes/no to merge (2026-12-16-step-c1, 16 Dec 2026) — Codex run, PR 83 merged 17 Dec 2026
 - [x] Step P1 report: allow the one-line change to guard-hooks.test.ts and the Superpowers deny in settings.json? yes/no (2026-12-16-step-p1, 16 Dec 2026) — moot: P1 merged (PR 75)
 - [x] Step P1 report: F-015 still returns 500 on a null body; say which step fixes it (suggested C4) (2026-12-16-step-p1, 16 Dec 2026) — moot: F-015 fixed in C3+C4 (PR 101)
@@ -77,10 +77,10 @@ One line per item: `- [ ] <what in plain words> (<source>, <date>)`. The Session
 - [x] Step FR6: run the Codex DEEP re-check of FR6, then decide each remaining finding (likelihood, consequence, recommended class) and yes/no to merge PR 106 and PR 107 (2026-12-18-step-fr6, 18 Dec 2026) — PRs 106 and 107 merged 19 Dec 2026
 - [x] Step FR7: approve DV-073 (Ed approved 18 Dec 2026) ("Save not confirmed" proposal state; one sentence when the staging update is unfinished)? yes/no (2026-12-18-step-fr7, 18 Dec 2026)
 - [x] Step FR7: run the short Codex re-check of FR7 (X-64, X-69 to X-78), then yes/no to merge PR 106 and PR 107 (2026-12-18-step-fr7, 18 Dec 2026) — PRs 106 and 107 merged 19 Dec 2026
-- [x] Step FR7 review: Codex FR7 re-check found X-82 to X-95 (docs/reviews/2026-12-18-fr7-recheck/); FR8 (recommended scope, built on Opus) is next; D-033 recorded (2026-12-18-step-fr7, 18 Dec 2026) — informational; FR8 built and merged with PR 107
+- [x] Step FR7 review: Codex FR7 re-check found X-82 to X-95 (docs/archive/reviews/2026-12-18-fr7-recheck/); FR8 (recommended scope, built on Opus) is next; D-033 recorded (2026-12-18-step-fr7, 18 Dec 2026) — informational; FR8 built and merged with PR 107
 - [x] DV-074 APPROVED 19 Dec 2026 (wording: "Save not confirmed"; the Fix staging sentence) (2026-12-18-step-fr8, 18 Dec 2026)
 - [x] PRs 106 and 107 merged 19 Dec 2026 on your yes (107 without CI: billing). Was: Merge PR 106 then 107 only after a clean Codex verdict and your yes (2026-12-18-step-fr8, 18 Dec 2026)
-- [x] Manual Windows checks on 4b5d9a2 DONE 18 Dec 2026: save with the types file open (saved and verified, no studio-index-* left in .git) and restore with an unsaved edit (the edit survived; Notepad++ offered a reload, declined). Details: docs/reports/2026-12-18-fr7-windows-checks.md
+- [x] Manual Windows checks on 4b5d9a2 DONE 18 Dec 2026: save with the types file open (saved and verified, no studio-index-* left in .git) and restore with an unsaved edit (the edit survived; Notepad++ offered a reload, declined). Details: docs/archive/reports/2026-12-18-fr7-windows-checks.md
 - [x] DV-074 APPROVED 19 Dec 2026 (wording, items 1 to 6) (2026-12-18-step-fr9, 18 Dec 2026)
 - [ ] Block 1 (T1, T2): Windows click-through: Economy folded and open, a filter kept after closing and reopening Studio, Proposals, History and Traders in the v0.9 look (2026-12-19-block1-t1-t2, 19 Dec 2026)
 - [ ] Block 1: Windows pre-mortem points 1 to 5 in the report: keep as notes (recommended) or fix (2026-12-19-block1-t1-t2, 19 Dec 2026)

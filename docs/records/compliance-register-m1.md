@@ -125,7 +125,7 @@ The full list of what waits for the owner, with older open lines, is `owner-acti
 
 ## 7. How this was checked
 
-**Test runs** (22 Dec 2026, Linux, on d990a0e; details in `docs/reports/2026-12-22-block6-codex-fixes.md`):
+**Test runs** (22 Dec 2026, Linux, on d990a0e; details in `docs/archive/reports/2026-12-22-block6-codex-fixes.md`):
 
 | Check | Result |
 |---|---|
@@ -182,7 +182,7 @@ These are the builder's answers. The owner's use of the screens decides them (GR
 
 | Rule | Applied to M1 | Status | Evidence | Violation or gap | Action | Exception |
 |---|---|---|---|---|---|---|
-| GR-001 | Owner decisions are followed | **Compliant** | Every block has an authorisation record in the owner's words (`docs/records/block4-authorisation.md`, `block5-authorisation.md`, `block6-authorisation.md`, `step-t1` to `step-t5`) | - | - | - |
+| GR-001 | Owner decisions are followed | **Compliant** | Every block has an authorisation record in the owner's words (`docs/archive/records/block4-authorisation.md`, `block5-authorisation.md`, `block6-authorisation.md`, `step-t1` to `step-t5`) | - | - | - |
 | GR-002 | Charter wins over other instructions | **Compliant** | `CLAUDE.md` and `current-state.md` both say so; `scripts/checks/records.mjs` passes | - | - | - |
 | GR-003 | Approval is explicit | **Compliant** | PRs 5, 6, 8, 9, 10 and 11 merged on a typed yes; the other approvals in the registers quote the owner's words | On 22 Dec three items were recorded as approved from a message that did not mention them (DV-092, DV-095, O-021), and the first two went to main that way. Corrected on 23 Dec; the owner was then asked about each and said yes (`decisions-2026-12-23.md`) | - | - |
 | GR-004 | Approved decisions change only with approval | **Compliant** | D-017 to D-026, v0.8 to v0.9 (D-030) and D-035 are recorded as approved changes. So are the working copy move (D-038) and the meaning of 100% (D-040, which amends D-009) | - | - | - |
@@ -206,7 +206,7 @@ These are the builder's answers. The owner's use of the screens decides them (GR
 | GR-022 | Unbuilt approvals stay listed | **Compliant** | Requirements register sections A to C, with the status of every row brought up to date on 23 Dec 2026; new rows O-019 to O-021. The design register holds every approved difference, blocks 2 to 4 included | - | - | - |
 | GR-023 | Conflicts are not settled by guessing | **Compliant** | Open choices went to the owner as questions in blocks 3 to 5; section 5 holds the ones left | - | - | - |
 | GR-024 | Built items trace to an authority | **Compliant** | Authorisation records, DV rows and report headings name the step and the decision for each feature | - | - | - |
-| GR-025 | Work starts from the baseline | **Compliant** | Each block records its starting commit (`docs/records/step-baselines/`); this one is block 5's head 5e9c965 | - | - | - |
+| GR-025 | Work starts from the baseline | **Compliant** | Each block records its starting commit (`docs/archive/records/step-baselines/`); this one is block 5's head 5e9c965 | - | - | - |
 | GR-026 | Nothing is made up | **Compliant** | Prices, names and coordinates come from the files or from the owner. Known 1.30 problems each carry a source | - | - | - |
 | GR-027 | Unknown is said to be unknown | **Partially verified** | "Cannot tell", "Not checked" and "unavailable" states are tested (Export, History, Mods, and Economy when one of Studio's own records is missing or damaged). Export compares the bytes of the files themselves (`x1-export.test.ts`), and the two badly formed XML kinds that were called clean are reported (`xml-strict.test.ts`) | On 23 Dec Codex found Export saying "identical" when it was not (F-263). Fixed in pull request 13; Codex has not checked the fix yet | The next daily Codex run | - |
 | GR-028 | File formats are checked first | **Compliant** | Readers are tested on the real files; unknown layouts are flagged, never guessed (`patch-real-files.test.ts`, `real-files.test.ts`) | - | - | - |

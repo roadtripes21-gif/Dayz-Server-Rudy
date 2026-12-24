@@ -6,20 +6,20 @@ Every review finding, with a number, a severity and steps to reproduce (routine 
 
 | # | Date | Step | Severity | Finding | Reproduce | Status |
 |---|---|---|---|---|---|---|
-| F-001 | 10 Dec 2026 | 7c | Should fix (owner already agreed to fix; was blocker-level for acceptance) | Send in progress: the Types file box and the number boxes stay live. Switching file mid-send and confirming "discard" still creates every remaining proposal, and the banner then shows on the other file. The dialog's "Nothing has been written or proposed" is false. (= M-12 / P-01) | Edit 4 rows, press Send (slow network), within the send change the Types file, press "Discard the edits and switch". Run: 4 proposals made, banner "4 proposals made" shown on the Expansion file. | Closed 10 Dec 2026 (fix review, `docs/reviews/2026-12-10-step7c-fix/review.md`): shown fixed by running: slow send, boxes and file box disabled, sidebar click during a send shows "A send is still running"; mutations on the lock all caught. |
-| F-002 | 10 Dec 2026 | 7c | Should fix (new, not in the owner's fix list) | Typing during a send is lost silently. When a row's request returns, its whole edit is deleted, including text typed after the send started. | Edit 2 rows, Send, while the first request is pending type 1 in the Min box of the second row. Run: the box ends at 0, the proposal holds the older values (nominal 0 -> 2, min 0 -> 2). | Closed 10 Dec 2026 (fix review, `docs/reviews/2026-12-10-step7c-fix/review.md`): fixed by locking the boxes during a send (disabled, mutations caught). Nothing can be typed. |
-| F-003 | 10 Dec 2026 | 7c | Should fix | Back button skips a screen. (= M-16) | Proposals -> Economy, edit, Back, Cancel, Back. Run: second Back leaves the app (about:blank); Proposals is not shown. | Closed 10 Dec 2026 (fix review, `docs/reviews/2026-12-10-step7c-fix/review.md`): Back, Leave, Forward run in Chromium: stack kept (idx 3, length 5). Multi-step cases are the new F-011, F-012. |
-| F-004 | 10 Dec 2026 | 7c | Should fix (owner agreed; low priority) | An existing value above 999 locks its row, even when only the other box is edited. (= M-13) | Planted ACOGOptic nominal 1200, edit only min to 7. Run: Send disabled, "Use a whole number from 0 to 999 in both boxes." Largest real nominal in all 5,717 items under server-copy is 120, so no real item is affected today. | Closed 10 Dec 2026 (fix review, `docs/reviews/2026-12-10-step7c-fix/review.md`): planted nominal 2000: edit min only, Send enabled, proposal made. Residual case is F-013. |
+| F-001 | 10 Dec 2026 | 7c | Should fix (owner already agreed to fix; was blocker-level for acceptance) | Send in progress: the Types file box and the number boxes stay live. Switching file mid-send and confirming "discard" still creates every remaining proposal, and the banner then shows on the other file. The dialog's "Nothing has been written or proposed" is false. (= M-12 / P-01) | Edit 4 rows, press Send (slow network), within the send change the Types file, press "Discard the edits and switch". Run: 4 proposals made, banner "4 proposals made" shown on the Expansion file. | Closed 10 Dec 2026 (fix review, `docs/archive/reviews/2026-12-10-step7c-fix/review.md`): shown fixed by running: slow send, boxes and file box disabled, sidebar click during a send shows "A send is still running"; mutations on the lock all caught. |
+| F-002 | 10 Dec 2026 | 7c | Should fix (new, not in the owner's fix list) | Typing during a send is lost silently. When a row's request returns, its whole edit is deleted, including text typed after the send started. | Edit 2 rows, Send, while the first request is pending type 1 in the Min box of the second row. Run: the box ends at 0, the proposal holds the older values (nominal 0 -> 2, min 0 -> 2). | Closed 10 Dec 2026 (fix review, `docs/archive/reviews/2026-12-10-step7c-fix/review.md`): fixed by locking the boxes during a send (disabled, mutations caught). Nothing can be typed. |
+| F-003 | 10 Dec 2026 | 7c | Should fix | Back button skips a screen. (= M-16) | Proposals -> Economy, edit, Back, Cancel, Back. Run: second Back leaves the app (about:blank); Proposals is not shown. | Closed 10 Dec 2026 (fix review, `docs/archive/reviews/2026-12-10-step7c-fix/review.md`): Back, Leave, Forward run in Chromium: stack kept (idx 3, length 5). Multi-step cases are the new F-011, F-012. |
+| F-004 | 10 Dec 2026 | 7c | Should fix (owner agreed; low priority) | An existing value above 999 locks its row, even when only the other box is edited. (= M-13) | Planted ACOGOptic nominal 1200, edit only min to 7. Run: Send disabled, "Use a whole number from 0 to 999 in both boxes." Largest real nominal in all 5,717 items under server-copy is 120, so no real item is affected today. | Closed 10 Dec 2026 (fix review, `docs/archive/reviews/2026-12-10-step7c-fix/review.md`): planted nominal 2000: edit min only, Send enabled, proposal made. Residual case is F-013. |
 | F-005 | 10 Dec 2026 | 7c | Note | Typing "00" (or "07") counts as a change although the value is the same. (= M-14) | Item with nominal 0: type 00. Run: send enabled, "Send 1 change". Second reviewer found the same for "07". | Open, known, owner left it. Not retried in the fix review (code unchanged). |
 | F-006 | 10 Dec 2026 | 7c | Note | Ctrl-click on a sidebar link with unsent edits opens the dialog rather than a new tab. Middle-click behaves correctly (opens a new tab, no dialog). (= M-14) | Edit a box, Ctrl-click "Proposals". | Open, known, owner left it. Retried 10 Dec 2026: unchanged (Ctrl-click opens the dialog, middle-click opens a new tab). |
-| F-007 | 10 Dec 2026 | 7c | Should fix (second reviewer, read only, not run) | Late price preview can land in the wrong file: `latest` is not cleared when the file changes. | Type a nominal, switch file and confirm before the preview answers, with a same-named item in the new file. Not reproduced by running. | Closed 10 Dec 2026 (fix review, `docs/reviews/2026-12-10-step7c-fix/review.md`): browser test (run) and mutation caught; not reproduced by hand. |
+| F-007 | 10 Dec 2026 | 7c | Should fix (second reviewer, read only, not run) | Late price preview can land in the wrong file: `latest` is not cleared when the file changes. | Type a nominal, switch file and confirm before the preview answers, with a same-named item in the new file. Not reproduced by running. | Closed 10 Dec 2026 (fix review, `docs/archive/reviews/2026-12-10-step7c-fix/review.md`): browser test (run) and mutation caught; not reproduced by hand. |
 | F-009 | 10 Dec 2026 | 7c | Note | s04-13 and s04-14: the table's sticky header overlaps the row above it; in s04-13 the nominal box clips its text (")12345"). | See the two screenshots. | Open, cosmetic. |
 | F-011 | 10 Dec 2026 | 7c fix | Note (rare) | Jumping back several history entries at once with unsent edits is undone by one step only, so the stack ends at the wrong entry (a later Back skips screens). | Stack Proposals, Economy, History, Economy. Edit a box. `history.go(-3)` (or long-press Back and pick the first entry). Run: dialog shown, stack idx 1 (should be 3). | Open. |
 | F-012 | 10 Dec 2026 | 7c fix | Note | Two quick Backs (or key repeat) with unsent edits: the second is swallowed, edit is kept, but the stack ends at the wrong entry. | Same stack, edit, `history.back(); history.back()`. Run: idx 1 (should be 3), no dialog at first, next Back asks. No edit lost. | Open. |
-| F-013 | 10 Dec 2026 | 7c fix | Should fix (low; needs an existing min above 999) | The UI offers Send for a row whose existing min is above 999 when the nominal is changed and the min is typed back to its old value; the service refuses it ("Min must be a whole number from 0 to 999"), no proposal made. | Item nominal 2000, min 1500. Type min 1, nominal 40, min 1500. Run: "Send 1 change" enabled, error after pressing it, 0 proposals. | Fixed 11 Dec 2026 (step 7d, branch `claude/step7d-f013`), awaiting review; not closed. A min that goes with a nominal change must be 0 to 999 on screen too: Send stays off and the row says why. Report `docs/reports/2026-12-11-step7d.md`. |
+| F-013 | 10 Dec 2026 | 7c fix | Should fix (low; needs an existing min above 999) | The UI offers Send for a row whose existing min is above 999 when the nominal is changed and the min is typed back to its old value; the service refuses it ("Min must be a whole number from 0 to 999"), no proposal made. | Item nominal 2000, min 1500. Type min 1, nominal 40, min 1500. Run: "Send 1 change" enabled, error after pressing it, 0 proposals. | Fixed 11 Dec 2026 (step 7d, branch `claude/step7d-f013`), awaiting review; not closed. A min that goes with a nominal change must be 0 to 999 on screen too: Send stays off and the row says why. Report `docs/archive/reports/2026-12-11-step7d.md`. |
 | F-014 | 10 Dec 2026 | 7c fix | Note (wording) | If the send ends while the "A send is still running" dialog is open, the dialog turns into "Leave this screen and lose your edits?" with button "Leave and discard the edits" and the text "nothing is left to lose". | Slow send, click a sidebar link, wait. Run: wording above. | Open. |
 | F-015 | 10 Dec 2026 | 7 prep (found in fix review) | Note (nothing written) | `POST /api/types/min-preview` with the JSON body `null` returns a 500 "Something went wrong inside Studio" instead of a clear 400. Not caused by the fix. | Send body `null` to the endpoint (fuzz seed 20261211). | Open. Checked again by running on 16 Dec 2026 (step P1, origin/main 0384aaa): `POST /api/types/min-preview` with the body `null` still returns 500 "Something went wrong inside Studio". The deep review's "fixed" note (04-deep-code-review.md, E8) is not borne out for this body; F-187 and the owner's decision assumed it was fixed. Left open; needs a service fix (owner to say which step). |
-| F-016 | 10 Dec 2026 | 7c fix | Note (tests) | No test covers the 1 s "already undoing" guard in the Back handling (mutation M7 survives), the line that clears previews on file change is covered only by its twin (M6 survives), and the service over-999 tests do not check the planting worked. | `mutation.py` M6, M7 in `docs/reviews/2026-12-10-step7c-fix/`. | Open. |
+| F-016 | 10 Dec 2026 | 7c fix | Note (tests) | No test covers the 1 s "already undoing" guard in the Back handling (mutation M7 survives), the line that clears previews on file change is covered only by its twin (M6 survives), and the service over-999 tests do not check the planting worked. | `mutation.py` M6, M7 in `docs/archive/reviews/2026-12-10-step7c-fix/`. | Open. |
 | F-032 | 11 Dec 2026 | 7d | Note (tests) | No test uses an existing min of exactly 999 or 1000, so changing `m > 999` to `m >= 999` in `editState` passes all 1502 tests. The service test for F-013 only restates the service rule and its file edit has no "did it change" check. | Change `>` to `>=` in `ItemRow.tsx`, run `npx vitest run`: all pass (review mutation M2). | Open. |
 | F-033 | 11 Dec 2026 | 7d | Note (wording) | The new message says "or use the computed min" while the price preview is pending (about 1.5 s when slow) and for good if the preview fails, when no computed min exists. The cell also stacks five messages. | Planted nominal 2000 / min 1500 row, nominal 40, with a delayed or failing `/api/types/min-preview`. | Open. |
 | F-034 | 11 Dec 2026 | 7d | Note (older wording) | The footer says "1 change ready to send" while Send is off because an entry is invalid. Not caused by 7d. | Any invalid edit, for example nominal 1001. | Open. |
@@ -34,7 +34,7 @@ Every review finding, with a number, a severity and steps to reproduce (routine 
 | F-025 | 11 Dec 2026 | 6c | Should fix | Unreadable values (macros, `scope = public`, raw array entries) leave a fact empty or incomplete with no flag. | `weight = SOME_MACRO`. | Fixed in build, awaiting review (step 6c-fix, 11 Dec 2026). |
 | F-026 | 11 Dec 2026 | 6c | Note (owner decision) | Patched classes are separate rows, no effective row marked, load order and `delete` ignored. | Reopen a class in a second mod. | Open, decision pending. |
 | F-027 | 11 Dec 2026 | 6c | Note (tests) | Mutations M3 and M7 survive; no tests for CRLF, `-=`, macro calls, symlinks, loose plus PBO. | `mutation.sh`. | Fixed in build, awaiting review (step 6c-fix, 11 Dec 2026). |
-| F-028 | 11 Dec 2026 | 6c | Note (partly closed) | raP and PBO readers were only tested against the author's own synthetic writer. | Real-file test, 11 Dec 2026, see `docs/reviews/2026-12-11-step6c/review.md` section "Real-file test". | **Partly closed 11 Dec 2026.** Ran on 7 real public files (5 Mikero-packed DayZ PBOs from kerkkoh/nyheim, one Arma 3 config.bin, one 95 KB plain config.cpp). An independent Python decoder agreed exactly on all 4 raP files (class tree, parents, properties); class count of the cpp matched an independent count (933). 4,500 damaged copies: 0 crashes, 0 slow (max 4 ms). Still NOT covered: the owner's mods, vanilla DayZ configs (weapons, magazines, ammo, clothing), compressed entries (none seen), encrypted or signed PBOs, Windows paths, files over 45 MB config, `+=` in a real binary. Owner PC run still needed. |
+| F-028 | 11 Dec 2026 | 6c | Note (partly closed) | raP and PBO readers were only tested against the author's own synthetic writer. | Real-file test, 11 Dec 2026, see `docs/archive/reviews/2026-12-11-step6c/review.md` section "Real-file test". | **Partly closed 11 Dec 2026.** Ran on 7 real public files (5 Mikero-packed DayZ PBOs from kerkkoh/nyheim, one Arma 3 config.bin, one 95 KB plain config.cpp). An independent Python decoder agreed exactly on all 4 raP files (class tree, parents, properties); class count of the cpp matched an independent count (933). 4,500 damaged copies: 0 crashes, 0 slow (max 4 ms). Still NOT covered: the owner's mods, vanilla DayZ configs (weapons, magazines, ammo, clothing), compressed entries (none seen), encrypted or signed PBOs, Windows paths, files over 45 MB config, `+=` in a real binary. Owner PC run still needed. |
 | F-029 | 11 Dec 2026 | 6c | Note | `#ifdef` branches all read, `#include` not expanded, affected items not named. | Same script. | Open. |
 | F-030 | 11 Dec 2026 | 6c | Note | The summary does not name PBOs that hold no config.bin inside a mod that was otherwise read (they are only in the `config_sources` table as `no-config`). In the real test 2 of 5 PBOs (texture-only vanilla data PBOs) were silently skipped. Correct here, but unseen. | Run `npm run facts` on a folder with `school_equipment.pbo` and `sidewalks.pbo` (see real-files test) and compare "Config files read: 3" with 5 PBOs. | Fixed in build, awaiting review (step 6c-fix, 11 Dec 2026). |
 | F-031 | 11 Dec 2026 | 6c | Note (for the classification step) | CfgVehicles holds non-items (buildings, zombies, vehicles). All 12 "items" in the real test were buildings (parent `HouseNoDestruct`). A later step must filter before classification. | Real-file test. | Open, for the classification step. |
@@ -56,15 +56,15 @@ F-001, F-003, F-004 stay in the 7c follow-up (owner, earlier). F-002 and F-007 a
 
 ## Fix review, 10 Dec 2026
 
-F-001, F-002, F-003, F-004, F-007, F-008 and F-010 closed by `docs/reviews/2026-12-10-step7c-fix/review.md` (how each was shown is in its Status column). New F-011 to F-016, none a blocker. Owner to decide which, if any, to fix. Nothing is accepted: 7c still needs the owner's DV-035 decision and the Windows click-through.
+F-001, F-002, F-003, F-004, F-007, F-008 and F-010 closed by `docs/archive/reviews/2026-12-10-step7c-fix/review.md` (how each was shown is in its Status column). New F-011 to F-016, none a blocker. Owner to decide which, if any, to fix. Nothing is accepted: 7c still needs the owner's DV-035 decision and the Windows click-through.
 
 ## Fix review of 6c-fix, owner decisions (11 Dec 2026)
 
-Owner approved all recommendations (`docs/records/step-6c-fix2-authorisation.md`). F-035, F-036, F-037, F-038 (limit lowered to about 64 MB, no streaming), F-039 and F-044 go into the next fix step. F-040 to F-043 left open as notes. F-026, F-029, F-031 stay parked.
+Owner approved all recommendations (`docs/archive/records/step-6c-fix2-authorisation.md`). F-035, F-036, F-037, F-038 (limit lowered to about 64 MB, no streaming), F-039 and F-044 go into the next fix step. F-040 to F-043 left open as notes. F-026, F-029, F-031 stay parked.
 
 ## Fix review of 6c-fix2 (11 Dec 2026)
 
-Review: `docs/reviews/2026-12-11-step6c-fix2/review.md`. Statuses: F-035 Closed. F-036 Closed. F-037 Partly fixed, see F-045 to F-049. F-038 Closed as decided (limit only; peak memory risk remains). F-039 Closed. F-044 Partly closed (the config.bin work cap has no test).
+Review: `docs/archive/reviews/2026-12-11-step6c-fix2/review.md`. Statuses: F-035 Closed. F-036 Closed. F-037 Partly fixed, see F-045 to F-049. F-038 Closed as decided (limit only; peak memory risk remains). F-039 Closed. F-044 Partly closed (the config.bin work cap has no test).
 
 | # | Date | Step | Severity | What | How to reproduce | Status |
 |---|---|---|---|---|---|---|
@@ -73,7 +73,7 @@ Review: `docs/reviews/2026-12-11-step6c-fix2/review.md`. Statuses: F-035 Closed.
 
 ## Review of 6c-fix3 (11 Dec 2026)
 
-Review: `docs/reviews/2026-12-11-step6c-fix3/review.md`. F-045, F-046, F-047 closed on Linux (Windows pending). New findings:
+Review: `docs/archive/reviews/2026-12-11-step6c-fix3/review.md`. F-045, F-046, F-047 closed on Linux (Windows pending). New findings:
 
 | # | Date | Step | Severity | What | How to reproduce | Status |
 |---|---|---|---|---|---|---|
@@ -84,7 +84,7 @@ Review: `docs/reviews/2026-12-11-step6c-fix3/review.md`. F-045, F-046, F-047 clo
 
 ## Review of 6c-fix4 (11 Dec 2026)
 
-Review: `docs/reviews/2026-12-11-step6c-fix4/review.md`. F-050 and F-054 closed on Linux; F-051 and F-052 partly fixed. New findings:
+Review: `docs/archive/reviews/2026-12-11-step6c-fix4/review.md`. F-050 and F-054 closed on Linux; F-051 and F-052 partly fixed. New findings:
 
 | # | Date | Step | Severity | What | How to reproduce | Status |
 |---|---|---|---|---|---|---|
@@ -99,7 +99,7 @@ Review: `docs/reviews/2026-12-11-step6c-fix4/review.md`. F-050 and F-054 closed 
 
 ## Review of 6c-fix5 (11 Dec 2026)
 
-Review: `docs/reviews/2026-12-11-step6c-fix5/review.md`. F-056 and F-057 closed on Linux (Windows pending). New findings:
+Review: `docs/archive/reviews/2026-12-11-step6c-fix5/review.md`. F-056 and F-057 closed on Linux (Windows pending). New findings:
 
 | # | Date | Step | Severity | What | How to reproduce | Status |
 |---|---|---|---|---|---|---|
@@ -117,7 +117,7 @@ PR 16 approved for merge. The owner chose to go straight to the real run on his 
 
 ## First Windows test run (11 Dec 2026)
 
-Review: `docs/reviews/2026-12-11-windows-test-run/review.md`. 134 of 1663 tests failed on the owner's PC, all test set-up problems. New findings:
+Review: `docs/archive/reviews/2026-12-11-windows-test-run/review.md`. 134 of 1663 tests failed on the owner's PC, all test set-up problems. New findings:
 
 | # | Date | Step | Severity | What | How to reproduce | Status |
 |---|---|---|---|---|---|---|
@@ -125,11 +125,11 @@ Review: `docs/reviews/2026-12-11-windows-test-run/review.md`. 134 of 1663 tests 
 
 ## Review of step W1 (11 Dec 2026)
 
-Review: `docs/reviews/2026-12-11-stepW1/review.md`. F-073 and F-074 closed; F-075 stays open. New findings:
+Review: `docs/archive/reviews/2026-12-11-stepW1/review.md`. F-073 and F-074 closed; F-075 stays open. New findings:
 
 ## Review of step W2 (11 Dec 2026)
 
-Review: `docs/reviews/2026-12-11-stepW2/review.md`. F-076 to F-081 closed. F-075 stays open but smaller. New findings:
+Review: `docs/archive/reviews/2026-12-11-stepW2/review.md`. F-076 to F-081 closed. F-075 stays open but smaller. New findings:
 
 | # | Date | Step | Severity | What | How to reproduce | Status |
 |---|---|---|---|---|---|---|
@@ -138,7 +138,7 @@ Review: `docs/reviews/2026-12-11-stepW2/review.md`. F-076 to F-081 closed. F-075
 
 ## Review of the real 6c run (11 Dec 2026)
 
-Review: `docs/reviews/2026-12-11-6c-real-run/review.md`. New findings:
+Review: `docs/archive/reviews/2026-12-11-6c-real-run/review.md`. New findings:
 
 | # | Date | Step | Severity | What | How to reproduce | Status |
 |---|---|---|---|---|---|---|
@@ -146,20 +146,20 @@ Review: `docs/reviews/2026-12-11-6c-real-run/review.md`. New findings:
 
 ## Review of step 6d (11 Dec 2026)
 
-Review: `docs/reviews/2026-12-11-step6d/review.md`. F-087, F-088, F-089, F-090 and F-092 closed; F-091 open and larger. New findings:
+Review: `docs/archive/reviews/2026-12-11-step6d/review.md`. F-087, F-088, F-089, F-090 and F-092 closed; F-091 open and larger. New findings:
 
 | # | Date | Step | Severity | What | How to reproduce | Status |
 |---|---|---|---|---|---|---|
 | F-094 | 11 Dec 2026 | 6d | Note (tests) | Nothing tests that extra data after a compressed entry's checksum is refused. | `extra-mutations.mjs` N14 | Open. |
 | F-095 | 11 Dec 2026 | 6d | Note | Any PBO header text over 1,024 bytes is called "deliberately protected (obfuscated)", even if the file is only corrupt. | Code reading | Open. |
 | F-096 | 11 Dec 2026 | 6d | Note (robustness) | A compressed entry's packed size is not capped before it is read into memory. | Code reading | Open. |
-| F-097 | 11 Dec 2026 | W3 | Note | The new "changed outside Studio" advice says delete or move "them" for every listed file, even when real edits are mixed with junk. | `docs/reviews/2026-12-11-stepW3/external-change-probe.mts` | Open. |
+| F-097 | 11 Dec 2026 | W3 | Note | The new "changed outside Studio" advice says delete or move "them" for every listed file, even when real edits are mixed with junk. | `docs/archive/reviews/2026-12-11-stepW3/external-change-probe.mts` | Open. |
 | F-098 | 11 Dec 2026 | W3 | Note | Running vitest from inside a package folder now fails (plain message) instead of using a fallback. | `cd packages/service && npx vitest run` | Open (intended behaviour; recorded). |
 | F-099 | 11 Dec 2026 | W3 | Note | Repo-wide `*.bak`/`*.tmp`/`*.orig` ignores would hide real files with those names; already-tracked junk is not hidden. | Code reading | Open. |
-| F-100 | 11 Dec 2026 | 6e | Note (tests) | The merge cost cap (4,000,000) has no test; removing it passes every test. | `docs/reviews/2026-12-11-step6e/extra-mutations-6e.md` X2 | Open. |
+| F-100 | 11 Dec 2026 | 6e | Note (tests) | The merge cost cap (4,000,000) has no test; removing it passes every test. | `docs/archive/reviews/2026-12-11-step6e/extra-mutations-6e.md` X2 | Open. |
 | F-101 | 11 Dec 2026 | 6e | Note (design) | 19 of the 145 conflicts are vanilla against a mod whose patch does not require the vanilla patch (NBC clothing, FAL_Base, ScientificBriefcase); the other 126 are two AI mods. Left flagged; vanilla-first is not proven by any file. | Report conflict table | Open. |
 | F-103 | 11 Dec 2026 | 6e | Note (process) | Tests written after the code; "red first" evidence weak. | Report | Open. |
-| F-105 | 12 Dec 2026 | Tooling 1 | Note (tests) | Decompressor properties do not catch removal of the checksum, distance-0 or size-cap checks (older tests do); per-case time limit is not hard. | `docs/reviews/2026-12-12-tooling-stage1/review.md` mutation table | Open. |
+| F-105 | 12 Dec 2026 | Tooling 1 | Note (tests) | Decompressor properties do not catch removal of the checksum, distance-0 or size-cap checks (older tests do); per-case time limit is not hard. | `docs/archive/reviews/2026-12-12-tooling-stage1/review.md` mutation table | Open. |
 | F-106 | 12 Dec 2026 | Tooling 1 | Note | gitleaks scan covers the local clone's refs only; other platforms' checksums untried. CI (Stage 4) should scan a fresh full clone. | Code reading | Open. |
 | F-107 | 12 Dec 2026 | Tooling 1 | Note | npm 11 may re-churn the lockfile's `peer` flags on a later install. | Their report | Open. |
 | F-108 | 12 Dec 2026 | Tooling 1b | Note (tests) | Nothing in the suite fails if the golden helper goes back to reading the live `server-copy/` files. | Change `readInput` to `join(repoRoot, rel)`; all 13 golden tests still pass | Open. |
@@ -167,7 +167,7 @@ Review: `docs/reviews/2026-12-11-step6d/review.md`. F-087, F-088, F-089, F-090 a
 
 | F-110 | 12 Dec 2026 | Tooling 2 | Note | `CLAUDE.md` line 3 still says "decision register D-001 to D-026" (the register now runs to D-028). Stage 2 rightly left existing lines alone. | Read `CLAUDE.md` line 3 | Closed: the range is checked by `records.mjs` since step P2, and is D-001 to D-040 on 23 Dec 2026. |
 | F-111 | 12 Dec 2026 | Tooling 2 | Note | The new CLAUDE.md section and AGENTS.md are wording only. Nothing checks that a skill, plugin or Codex obeys them; Codex has not been run, so how it reads AGENTS.md is unknown. | Report ("Not done or not checked") | Open. Stage 3 hooks cover only part of the CLAUDE.md list. |
-| F-112 | 12 Dec 2026 | Tooling 3 | Note | `>|` redirect to a protected path is not blocked by the guard. | `docs/reviews/2026-12-12-tooling-stage3-4/review.md` | Open. |
+| F-112 | 12 Dec 2026 | Tooling 3 | Note | `>|` redirect to a protected path is not blocked by the guard. | `docs/archive/reviews/2026-12-12-tooling-stage3-4/review.md` | Open. |
 | F-113 | 12 Dec 2026 | Tooling 3 | Note | A Bash backslash inside a word (`item-facts.sql\ite`) gets past the database-name check. | Same review | Open. |
 | F-114 | 12 Dec 2026 | Tooling 4 | Note | CI for final commit a422913 was still running at review; last code commit 9e73631 green on Ubuntu, Windows and gitleaks. | Same review | Open until the final run is green. |
 | F-115 | 12 Dec 2026 | Tooling 3 | Note | PowerShell refusal, commit/push through PowerShell and the Windows temp rule were proved on Ed's PC only (report). | Owner PC check in the review | Open. |
@@ -212,7 +212,7 @@ Review: `docs/reviews/2026-12-11-step6d/review.md`. F-087, F-088, F-089, F-090 a
 
 
 ## Deep code review, 16 Dec 2026 (F-168 to F-189)
-Source: `docs/reviews/2026-12-16/04-deep-code-review.md`. Main at 73a858b; step 8b (PR 48) not reviewed there. Owner decisions recorded 16 Dec 2026 in `docs/records/decisions-2026-12-16.md`.
+Source: `docs/archive/reviews/2026-12-16/04-deep-code-review.md`. Main at 73a858b; step 8b (PR 48) not reviewed there. Owner decisions recorded 16 Dec 2026 in `docs/records/decisions-2026-12-16.md`.
 
 | # | Date | Step | Severity | Finding | Reproduce | Status |
 |---|---|---|---|---|---|---|
@@ -258,7 +258,7 @@ Source: `docs/reviews/2026-12-16/04-deep-code-review.md`. Main at 73a858b; step 
 | F-207 | 16 Dec 2026 | C1 | Should fix (C1, X-6) | Mutations survive: `restoreVerified: true`, ignoring the restore-failure check, and a broken recovery command text; the F-170 test runs its own hard-coded commands, not the message's. | Codex mutation table. | Fixed in C1b; merged to main 17 Dec 2026 (PR 83, 8d1283b), Codex accepted at C1d. |
 | F-208 | 16 Dec 2026 | C1 | Should fix (C1, X-7) | A NUL or a 140,000-character rollback target returns HTTP 500 instead of a clear refusal. | POST /api/rollbacks/preview. | Fixed in C1b; merged to main 17 Dec 2026 (PR 83, 8d1283b), Codex accepted at C1d. |
 | F-209 | 16 Dec 2026 | C1 | Note (C1, X-8) | With fixtures missing, `api-real.test.ts` also throws a teardown error (svc undefined). | Run without reference folders. | Fixed in C1b; merged to main 17 Dec 2026 (PR 83, 8d1283b), Codex accepted at C1d. |
-| F-210 | 16 Dec 2026 | C1 | Note (C1, X-9) | Report stats differ (14 files 558 insertions vs reported 13 and 552); registers lag (R-007 to R-011 status, owner-actions). | git diff --shortstat. | Reconciled at merge: final C1 diff and counts are in docs/reports/2026-12-16-step-c1*.md (C1: 2276, C1b: 2311, C1c: 2332, C1d: 2341 passed); the earlier C1 report figures are superseded. |
+| F-210 | 16 Dec 2026 | C1 | Note (C1, X-9) | Report stats differ (14 files 558 insertions vs reported 13 and 552); registers lag (R-007 to R-011 status, owner-actions). | git diff --shortstat. | Reconciled at merge: final C1 diff and counts are in docs/archive/reports/2026-12-16-step-c1*.md (C1: 2276, C1b: 2311, C1c: 2332, C1d: 2341 passed); the earlier C1 report figures are superseded. |
 | F-211 | 16 Dec 2026 | C1b | Decision | The restore-failed message is now multi-line and names what is left (changed from the text approved as DV-060). | Read recovery.ts. | Merged as interim wording 17 Dec 2026; owner to confirm, or R1 replaces it with the "Fix this for me" button. |
 | F-212 | 16 Dec 2026 | C1b | Note | `restore-failed` and `history-unavailable` return HTTP 500 (service.ts status table). | Read service.ts. | Fixed in C2; merged to main 17 Dec 2026 (PR 97, 63a55ec), Codex accepted at C2b. |
 | F-213 | 16 Dec 2026 | C1b | Note | UI not checked for the multi-line message and the new "unavailable" status. | Not run. | Open; C3 or Windows click-through. Fix built in C3+C4 (PR 101, 17 Dec 2026); closes when a review shows it fixed (FR). |
@@ -299,12 +299,12 @@ Until now these findings were only in the block reports (GR-094). The first tabl
 
 | Block | Reviews | Fixed | Where |
 |---|---|---|---|
-| 1 (T1, T2; PR 5) | Codex, one re-check | X-1 to X-3 (should fix), X-6, X-7, X-14, X-15 | `docs/reports/2026-12-20-block1-codex-fixes.md` |
-| 2 (T3, T4; PR 6) | Codex, one re-check | 7 blockers and 6 should-fix (X-1 to X-13), notes X-14, X-15 and X-19; X-18 (blocker found by the re-check) | `docs/reports/2026-12-20-block2-codex-fixes.md` |
-| 3 (T5; PR 8) | Fresh Claude, two rounds; Codex; Claude re-check | R-1, R-3 to R-6, R-8 to R-10; X-1 and X-2 (blockers), X-3 to X-7 | `docs/reports/2026-12-21-block3-t5.md` |
-| 4 (T6, T7, D1, W1; PR 9) | Fresh Claude, several rounds; Codex, three rounds | R-11 (blocker), R-13, R-15 to R-21, R-24; Codex round 1 X-1 to X-3 (blockers) and X-4 to X-10; R-25 and R-26 (blockers), R-27 to R-30, R-32 to R-35; Codex round 2 X-1 to X-9 (four blockers); R-1 to R-6 of its re-check; Codex round 3 X-1 (blocker), X-2, X-3; M-1, M-2 and the last stuck-page faults | `docs/reports/2026-12-21-block4.md` |
-| 5 (E1, X1; PR 10) | Fresh Claude, two re-checks; Codex; Claude, five more looks | R-1 and R-2 (blockers), R-3 to R-11, R-13 to R-15; Codex X-1, 2, 3, 5, 6, 7, 12 to 16; S-1 to S-6, T-1 to T-5, V-1 (blocker), V-2, V-3, W-1 (blocker), W-2, W-3, Y-1 (blocker), Y-2, Z-1 | `docs/reports/2026-12-22-block5.md`, `2026-12-22-block5-codex-fixes.md` |
-| 6 (V1, step 9; PR 11) | Fresh Claude, one re-check; Codex; Claude, two more looks | R-1 (blocker), R-2 to R-12; Codex X-4, 8, 9, 10, 11, 17; S6-1 to S6-6, T6-1 to T6-4, U6-1 to U6-3 | `docs/reports/2026-12-22-block6.md`, `2026-12-22-block6-codex-fixes.md` |
+| 1 (T1, T2; PR 5) | Codex, one re-check | X-1 to X-3 (should fix), X-6, X-7, X-14, X-15 | `docs/archive/reports/2026-12-20-block1-codex-fixes.md` |
+| 2 (T3, T4; PR 6) | Codex, one re-check | 7 blockers and 6 should-fix (X-1 to X-13), notes X-14, X-15 and X-19; X-18 (blocker found by the re-check) | `docs/archive/reports/2026-12-20-block2-codex-fixes.md` |
+| 3 (T5; PR 8) | Fresh Claude, two rounds; Codex; Claude re-check | R-1, R-3 to R-6, R-8 to R-10; X-1 and X-2 (blockers), X-3 to X-7 | `docs/archive/reports/2026-12-21-block3-t5.md` |
+| 4 (T6, T7, D1, W1; PR 9) | Fresh Claude, several rounds; Codex, three rounds | R-11 (blocker), R-13, R-15 to R-21, R-24; Codex round 1 X-1 to X-3 (blockers) and X-4 to X-10; R-25 and R-26 (blockers), R-27 to R-30, R-32 to R-35; Codex round 2 X-1 to X-9 (four blockers); R-1 to R-6 of its re-check; Codex round 3 X-1 (blocker), X-2, X-3; M-1, M-2 and the last stuck-page faults | `docs/archive/reports/2026-12-21-block4.md` |
+| 5 (E1, X1; PR 10) | Fresh Claude, two re-checks; Codex; Claude, five more looks | R-1 and R-2 (blockers), R-3 to R-11, R-13 to R-15; Codex X-1, 2, 3, 5, 6, 7, 12 to 16; S-1 to S-6, T-1 to T-5, V-1 (blocker), V-2, V-3, W-1 (blocker), W-2, W-3, Y-1 (blocker), Y-2, Z-1 | `docs/archive/reports/2026-12-22-block5.md`, `2026-12-22-block5-codex-fixes.md` |
+| 6 (V1, step 9; PR 11) | Fresh Claude, one re-check; Codex; Claude, two more looks | R-1 (blocker), R-2 to R-12; Codex X-4, 8, 9, 10, 11, 17; S6-1 to S6-6, T6-1 to T6-4, U6-1 to U6-3 | `docs/archive/reports/2026-12-22-block6.md`, `2026-12-22-block6-codex-fixes.md` |
 
 Codex has not looked at the fixes in the two `block5-codex-fixes` and `block6-codex-fixes` reports; its run of 23 Dec did: see the next section.
 
@@ -361,7 +361,7 @@ Verdict: none of the three is ready. Earlier findings of 22 Dec: X-4, X-8, X-11 
 
 ## Pull request 13: what is left (23 Dec 2026)
 
-From its report `docs/reports/2026-12-23-stock-percent-codex-fixes.md`, "Not done or not checked". None of them writes a wrong number.
+From its report `docs/archive/reports/2026-12-23-stock-percent-codex-fixes.md`, "Not done or not checked". None of them writes a wrong number.
 
 | # | Date | Step | Severity | Finding | Reproduce | Status |
 |---|---|---|---|---|---|---|

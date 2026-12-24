@@ -1,6 +1,6 @@
 ---
 name: step-preflight
-description: Start-of-step checks for DayZ Server Studio. Confirms the step's prompt and authorisation files are on origin/main, creates the branch, records the baseline test counts in docs/records/step-baselines/<step>.md. Use when the owner's prompt starts a build step ("STEP ..."), before any work.
+description: Start-of-step checks for DayZ Server Studio. Confirms the step's prompt and authorisation files are on origin/main, creates the branch, records the baseline test counts in docs/archive/records/step-baselines/<step>.md. Use when the owner's prompt starts a build step ("STEP ..."), before any work.
 argument-hint: "<step name, e.g. 7f>"
 ---
 
@@ -21,5 +21,5 @@ The charter (`docs/charter.md`) and `CLAUDE.md` win over this skill. This skill 
 - Record, for each: command, passed, failed, skipped and the number of test files. Write only numbers you saw. If a command fails or cannot run, record that, with the first error line.
 
 ## 4. Record and stop
-- Write `docs/records/step-baselines/<step>.md`: step name, date, the `origin/main` commit it started from, the branch, and the counts table. Commit it on the branch ("Step <step>: baseline counts") and push the branch.
+- Write `docs/archive/records/step-baselines/<step>.md`: step name, date, the `origin/main` commit it started from, the branch, and the counts table. Commit it on the branch ("Step <step>: baseline counts") and push the branch.
 - Then STOP and say: "Preflight done. Ready to start step <step>." List anything that failed. `/checkpoint-report` reads this file for the "before" counts. Inside a build block the owner has authorised (D-032), do not stop here: report anything that failed and carry on with the step.

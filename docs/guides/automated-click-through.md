@@ -18,7 +18,7 @@ Since 23 Dec 2026 GitHub also runs it on every pull request, as the check "Brows
 
 ## Your eyes only (a script cannot judge these)
 - Look and feel: colours, spacing, wording, whether a screen is easy to understand. Open the screenshots folder.
-- The Windows hook checks in `docs/reports/2026-12-16-step-p2.md` and `step-p2b.md` (they test your PC's protected folders).
+- The Windows hook checks in `docs/archive/reports/2026-12-16-step-p2.md` and `step-p2b.md` (they test your PC's protected folders).
 - Anything that needs the real live server or your real mods folder.
 
 ## Limits

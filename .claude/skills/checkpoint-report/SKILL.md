@@ -1,6 +1,6 @@
 ---
 name: checkpoint-report
-description: Write the end-of-step builder report for DayZ Server Studio (docs/reports/YYYY-MM-DD-<step>.md) in the exact headings of CLAUDE.md and docs/records/builder-report-template.md. Use at a checkpoint or at the end of a build step, when the owner asks for the report.
+description: Write the end-of-step builder report for DayZ Server Studio (docs/reports/YYYY-MM-DD-<step>.md) in the exact headings of CLAUDE.md and docs/archive/records/builder-report-template.md. Use at a checkpoint or at the end of a build step, when the owner asks for the report.
 argument-hint: "<step name, e.g. 7f>"
 ---
 
@@ -9,7 +9,7 @@ argument-hint: "<step name, e.g. 7f>"
 The charter (`docs/charter.md`) and `CLAUDE.md` win over this skill. This skill only writes and publishes the report. It never starts the next step, never merges, and never touches any branch other than the current one.
 
 ## 1. Read first
-- `docs/records/builder-report-template.md` (the required headings and the additions)
+- `docs/archive/records/builder-report-template.md` (the required headings and the additions)
 - the "Checkpoint reports" section of `CLAUDE.md`
 - the step's prompt and authorisation in `docs/records/` if they exist
 
@@ -17,7 +17,7 @@ The charter (`docs/charter.md`) and `CLAUDE.md` win over this skill. This skill 
 - Step name: the argument, else ask the owner. Date: today's date.
 - `git log --oneline origin/main..HEAD`, `git diff --stat origin/main...HEAD`, `git status --short` (say if the tree is not clean).
 - Tests: reuse the builder's last full run (`npx tsc --noEmit -p .`, `npx vitest run`, and the browser suite if the step touched `packages/ui`) when it was made on the current head commit with a clean tree (`git status --short` empty); copy its passed, failed, skipped and file counts from this conversation or the step's records, and say which run they come from. Run the commands yourself only if no such run exists or the head commit has changed since (the browser suite: `npm run clickthrough`, see the `verify` skill). Never write counts you did not see.
-- Baseline ("before") counts: use `docs/records/step-baselines/<step>.md` if it exists (written by `/step-preflight`), else only numbers recorded earlier in this conversation or in the step's earlier commits. If there is none, write "baseline not recorded" and do not guess or reconstruct it.
+- Baseline ("before") counts: use `docs/archive/records/step-baselines/<step>.md` if it exists (written by `/step-preflight`), else only numbers recorded earlier in this conversation or in the step's earlier commits. If there is none, write "baseline not recorded" and do not guess or reconstruct it.
 - CI for the head commit: `gh api repos/{owner}/{repo}/commits/<head>/check-runs`. If none ran or it is still running, say so.
 - The tier questions: does the diff touch `packages/*/src`, `server-copy/` or the facts database; does it change the charter, the decision register or an approved decision.
 
