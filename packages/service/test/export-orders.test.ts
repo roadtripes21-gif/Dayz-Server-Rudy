@@ -1,7 +1,7 @@
 // Export in random orders (approved by the owner, 24 Dec 2026). Each order makes changes, restores and export folders, and copies all, part or none of each folder to a
 // PRETEND SERVER: a list of files and their bytes, kept here and never seen by Studio. After every step, each file that differs from that server must be on Studio's list.
 // Reviewers wrote tests like this by hand and threw them away; this one stays. Real HTTP service, throw-away repo, SYNTHETIC files.
-// More orders:  PROPERTY_SEED=<number> PROPERTY_RUNS=<orders> npx vitest run packages/service/test/export-orders.test.ts  (the same seed gives the same orders again).
+// More orders:  PROPERTY_SEED=<number> PROPERTY_RUNS=<orders> npx vitest run packages/service/test/export-orders.test.ts  (the same seed gives the same orders again; PowerShell: see the project-conventions skill).
 import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
 import { createHash } from 'node:crypto';
@@ -154,7 +154,8 @@ async function play(steps: Step[]): Promise<void> {
     expect(sorted(server.keys())).toEqual(sorted(now.keys()));
     for (const [p, b] of now) expect(same(server.get(p), b), `${story.join(' | ')}: ${p} at the end`).toBe(true);
     expect((await look()).files).toEqual([]);
-  } finally { await rig.cleanup(); }
+  } catch (e) { await rig.cleanup().catch(() => {}); throw e; } // a folder Windows will not delete must not hide what went wrong
+  await rig.cleanup();
 }
 
 describe('Export in random orders, against a pretend server', () => {

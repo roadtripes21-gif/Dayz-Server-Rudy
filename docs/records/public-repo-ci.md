@@ -50,7 +50,7 @@ The last one reads the list on main, not the one in the pull request, and always
 
 ## On a PC, or in a thread
 1. Have the fixtures repo next to this one, in a folder named `Dayz-Server-Fixtures`. In a project thread it is there already.
-2. In the project folder, run `npm run setup`. If the fixtures repo is somewhere else: `npm run setup -- --from "D:\that folder"`.
+2. In the project folder, run `npm run setup`. If the fixtures repo is somewhere else: `npm run setup "D:\that folder"`.
 
 It hides `server-copy/` and `reference/` from Git (in `.git/info/exclude`), installs the packages, copies the 860 private test files into their three places, checks that Git shows none of them, and gets the browser for the screen tests if there is none. It ends with `READY`, or with `NOT READY` and the reason.
 

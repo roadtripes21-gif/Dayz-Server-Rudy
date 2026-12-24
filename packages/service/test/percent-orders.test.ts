@@ -1,7 +1,7 @@
 // Percentages in random orders (approved by the owner, 24 Dec 2026). Each order mixes percentages, typed numbers, changes made outside Studio, restores and restarts.
 // After every step, each number in the file, each stock amount, each mark and each remembered percentage must be what a SEPARATE SUM in this file gives.
 // The sum is written from the owner's rules (D-009, D-040) and uses none of Studio's code. Real HTTP service, throw-away repo, SYNTHETIC files.
-// More orders:  PROPERTY_SEED=<number> PROPERTY_RUNS=<orders> npx vitest run packages/service/test/percent-orders.test.ts  (the same seed gives the same orders again).
+// More orders:  PROPERTY_SEED=<number> PROPERTY_RUNS=<orders> npx vitest run packages/service/test/percent-orders.test.ts  (the same seed gives the same orders again; PowerShell: see the project-conventions skill).
 import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
 import { readFileSync } from 'node:fs';
@@ -137,7 +137,8 @@ async function play(steps: Step[]): Promise<void> {
       } else { await rig.restart(); story.push('restarted'); count('restarted'); }
       await see();
     }
-  } finally { await rig.cleanup(); }
+  } catch (e) { await rig.cleanup().catch(() => {}); throw e; } // a folder Windows will not delete must not hide what went wrong
+  await rig.cleanup();
 }
 
 describe('Percentages in random orders, against a separate sum', () => {

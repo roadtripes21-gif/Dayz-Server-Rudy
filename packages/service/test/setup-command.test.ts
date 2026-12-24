@@ -2,15 +2,16 @@
 // Every test runs the real scripts/setup.mjs in a throw-away project with SYNTHETIC private files. npm and Playwright are stand-ins, so nothing is downloaded.
 import { describe, it, expect, afterEach } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
+import { dirname, join, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { isolatedGitEnv } from './helpers';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const dirs: string[] = [];
-afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); });
+afterEach(async () => { for (const d of dirs.splice(0)) await rm(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }); // not rmSync, which gives up at once on Windows while a folder is in use (F-285)
 
 const TYPES = 'server-copy/mpmissions/empty.deerisle/db/types.xml';
 const GOLDEN = 'packages/core/test/golden/inputs/';
@@ -90,9 +91,10 @@ describe('npm run setup', () => {
   it('without the private files it says where it looked and how to get them, and changes nothing', () => {
     const r = rig({ fixtures: 'somewhere else' }); const was = r.seen();
     const { code, out } = r.run();
-    expect(code).toBe(1); expect(out).toContain(join(dirname(r.project), 'Dayz-Server-Fixtures')); expect(out).toContain('--from'); expect(out).toContain('git clone'); expect(r.seen()).toEqual(was); expect(r.log()).toEqual([]);
-    expect(r.run(['--from', r.fixtures]).code).toBe(0); placed(r); expect(status(r)).toBe('');
-    for (const bad of [['--from'], ['--from', join(r.fixtures, 'nope')], ['--form', r.fixtures]]) { const x = r.run(bad); expect(x.code, bad.join()).toBe(1); expect(x.out).toMatch(/Nothing was changed/); }
+    expect(code).toBe(1); expect(out).toContain(join(dirname(r.project), 'Dayz-Server-Fixtures')); expect(out).toContain('npm run setup "<folder>"'); expect(out).toContain('git clone'); expect(r.seen()).toEqual(was); expect(r.log()).toEqual([]);
+    expect(r.run([r.fixtures]).code).toBe(0); placed(r); expect(status(r)).toBe('');
+    expect(r.run([`${r.fixtures}${sep}"`]).code).toBe(0); // what Windows PowerShell 5.1 makes of "D:\that folder\"
+    for (const bad of [[join(r.fixtures, 'nope')], ['--force'], [r.fixtures, 'more']]) { const x = r.run(bad); expect(x.code, bad.join()).toBe(1); expect(x.out).toMatch(/Nothing was changed/); }
   });
   it('a folder of private files that is not whole is not used', () => {
     const r = rig(); rmSync(join(r.fixtures, 'reference'), { recursive: true }); mkdirSync(join(r.fixtures, 'reference')); const was = r.seen();
@@ -119,6 +121,20 @@ describe('npm run setup', () => {
     const second = join(dirname(r.project), 'second'); r.git('worktree', 'add', '-q', '--detach', second);
     const x = spawnSync(process.execPath, [join(second, 'scripts', 'setup.mjs')], { env: { ...isolatedGitEnv(), npm_execpath: join(dirname(r.project), 'npm-stand-in.cjs') }, encoding: 'utf8' });
     expect(x.status, x.stdout + x.stderr).toBe(0); expect(r.git('-C', second, 'status', '--porcelain', '--untracked-files=all').trim()).toBe('');
+  });
+  it('in a second working folder inside the project it looks next to the project, and never sends the private files into it', () => {
+    const r = rig({ fixtures: 'somewhere else' }); const inner = join(r.project, '.claude', 'worktrees', 'x'); r.git('worktree', 'add', '-q', '--detach', inner);
+    const run = () => { const x = spawnSync(process.execPath, [join(inner, 'scripts', 'setup.mjs')], { env: { ...isolatedGitEnv(), npm_execpath: join(dirname(r.project), 'npm-stand-in.cjs') }, encoding: 'utf8' }); return { code: x.status, out: x.stdout + x.stderr }; };
+    const no = run(); expect(no.code).toBe(1); expect(no.out).toContain('Dayz-Server-Fixtures'); expect(no.out).not.toContain(join('worktrees', 'Dayz-Server-Fixtures'));
+    renameSync(r.fixtures, join(dirname(r.project), 'Dayz-Server-Fixtures')); const yes = run(); expect(yes.code, yes.out).toBe(0);
+  });
+  it('a link deeper in one of the folders is left alone and named', () => {
+    const r = rig(); r.run(); const away = join(dirname(r.project), 'away'); mkdirSync(away); symlinkSync(away, join(r.project, 'reference', 'link'), 'junction');
+    const { code, out } = r.run(); expect(code, out).toBe(0); expect(out).toContain('reference/link'); expect(status(r)).toBe(''); expect(readdirSync(away)).toEqual([]);
+  });
+  it('when the disk refuses, it says NOT READY in words, names the file and says that it can be run again', () => {
+    const r = rig(); rmSync(join(r.project, '.git', 'info'), { recursive: true, force: true }); writeFileSync(join(r.project, '.git', 'info'), 'in the way');
+    const { code, out } = r.run(); expect(code).toBe(1); expect(out).toMatch(/^NOT READY\./m); expect(out).toContain('info'); expect(out).toMatch(/run this again/); expect(out).not.toMatch(/^\s+at /m);
   });
   it('when the packages cannot be installed it says so, and does not go on', () => {
     const r = rig({ npm: 'fails' });

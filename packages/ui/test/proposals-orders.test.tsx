@@ -2,7 +2,7 @@
 // The Proposals screen in random orders (approved by the owner, 24 Dec 2026). Each order clicks around at random: ticks, types, saves, rejects, makes again, filters and
 // approves, while proposals change in another window and some answers fail. What is approved must be what the row showed, and a number typed must never disappear unless it
 // was saved or dropped. Real screen, SYNTHETIC proposals, and a stand-in for the service that keeps to the service's own rules (revision, conflicts, out of date).
-// More orders:  PROPERTY_SEED=<number> PROPERTY_RUNS=<orders> npx vitest run packages/ui/test/proposals-orders.test.tsx  (the same seed gives the same orders again).
+// More orders:  PROPERTY_SEED=<number> PROPERTY_RUNS=<orders> npx vitest run packages/ui/test/proposals-orders.test.tsx  (the same seed gives the same orders again; PowerShell: see the project-conventions skill).
 import { describe, it, expect, afterEach } from 'vitest';
 import fc from 'fast-check';
 import { render, fireEvent, cleanup, act } from '@testing-library/react';
