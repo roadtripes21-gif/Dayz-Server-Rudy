@@ -66,7 +66,19 @@
   },
   "permissions": {
     "deny": [
-      "Skill(superpowers:finishing-a-development-branch)"
+      "Skill(superpowers:finishing-a-development-branch)",
+      "Edit(//**/steamapps/common/DayZServer/**)",
+      "Edit(//**/steamapps/workshop/**)",
+      "Bash(npm run facts*)",
+      "PowerShell(npm run facts*)",
+      "Bash(git reset --hard*)",
+      "PowerShell(git reset --hard*)",
+      "Bash(git clean *)",
+      "PowerShell(git clean *)",
+      "Bash(git stash drop*)",
+      "PowerShell(git stash drop*)",
+      "Bash(git stash clear*)",
+      "PowerShell(git stash clear*)"
     ]
   },
   "extraKnownMarketplaces": {

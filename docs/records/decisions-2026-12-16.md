@@ -3,7 +3,7 @@
 Recorded from the owner's answers in the project chat on 16 Dec 2026 to the master list in `docs/reviews/2026-12-16/05-everything-that-needs-ed.md` (items T, P, J, S, O). The owner then said "Great that is so much better. Across the board. You have my approval to continue". This file records decisions only. It authorises no build step: each step in `docs/records/plan.md` still needs the owner's go-ahead before it starts (GR-007). The charter and `CLAUDE.md` win over this file. The owner's "Ed prefers doing everything now" means the work is planned now, in order, not run all at once.
 
 ## Standing rule added
-- **Docs-only pull requests may be merged by the assistant once CI is green** (owner, 16 Dec 2026, list item 31 / J8). Pull requests that change app code, tests, scripts, hooks or settings still need the owner's yes.
+- **Docs-only pull requests may be merged by the assistant once CI is green** (owner, 16 Dec 2026, list item 31 / J8). Pull requests that change app code, tests, scripts, hooks or settings still need the owner's yes. **[NARROWED by D-041, 23 Dec 2026: so does any change to the charter, `CLAUDE.md`, `AGENTS.md`, the review routine, the build block rule or the builder rules.]**
 
 ## Code review of 16 Dec (findings F-168 to F-189, `docs/reviews/2026-12-16/04-deep-code-review.md`)
 - A. Fix F-168, F-169, F-170, F-175, tidy F-180, add the tests in F-181. Yes.

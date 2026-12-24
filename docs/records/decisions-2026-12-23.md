@@ -1,4 +1,4 @@
-# Owner decisions of 22 and 23 December 2026: stock amounts and percentages, and five answers
+# Owner decisions of 22 and 23 December 2026: stock amounts and percentages, five answers, and how the project is run
 
 Written by Claude from the owner's own words in the project chat. If the owner meant something different, this record is wrong and must be corrected. The decision is D-040 in `docs/charter.md`; the requirement is R-018.
 
@@ -42,3 +42,43 @@ Recorded as: both merged (dc12710, daedddc); the wording of D-036 to D-040 and o
 
 ## Who does what
 The percentage step is built in its own thread, on its own branch, with its own authorisation record. This record holds the decision only.
+
+## How the project is run: changes from two Anthropic articles, 23 Dec 2026, 23:00 UTC
+On 23 Dec the owner asked for a review of two Anthropic articles ("Rethinking Claude Code best practices" and "Getting the most out of Opus 5.6"): "Come back to me with any changes we should make, this can be across any document in the project, including rules/the charter." Eighteen numbered changes were put to him, with the exact wording of 4 to 10. His answer, in full:
+
+> 1. I have done
+> 2. I'm happy with that for now as it mean you can access server files and mod files. There is no actual live server yet
+> 3. I'll do that
+> 11. I use superpowers elsewhere so don't want to do this.
+>
+> Everything else I approve and you can make the necessary changes.
+> One thing I just noticed this project is running in a default environment, not the Dayz-server environment should I change this or no?
+> Happy to come back once milestone 1 is completed and do a fresh review.
+
+| No. | Change | Result |
+|---|---|---|
+| 1 | Take the old `Dayz-Server` repository out of the project | Done by the owner |
+| 2 | Take the Steam folder off the list Claude may use without asking | No: the owner wants Claude to read server and mod files there. There is no live server yet |
+| 3 | GitHub: "Require branches to be up to date before merging" | The owner will do it |
+| 4 | Project instructions | Approved; set in the project's own settings, not in this repository |
+| 5 | `CLAUDE.md`: commands, how much to check, other agents; the merge rule written out once | Approved |
+| 6, 7, 8 | "Done means" lists, 3 review rounds, rule files always need the owner's yes | Approved: D-041 |
+| 9 | Browser tests on every pull request, information only at first; the `verify` skill | Approved |
+| 10 | Deny rules for Claude Code on the owner's PC | Approved |
+| 11 | Turn Superpowers off for the owner's whole Claude account | No: it is used elsewhere. Instead, a line in the project instructions tells Claude not to use its skills in this project (owner, 23 Dec 2026, 23:05 UTC: "Yes add the line") |
+| 12 to 18 | Less paperwork, bigger goals in smaller pull requests, ordinary merges without a yes, a shorter review guide, small screen details, Windows checks, read-only helpers | Approved in principle. The owner was told: "I'd write the exact wording for you to approve before anything changes." **Nothing of 12 to 18 is in force until the owner approves that wording** |
+
+The owner was also told, of changes 4 to 10: "I'd make these changes, and ask you again before merging them." Changes 5 to 10 go into one pull request. This approval is therefore not a yes to merging it.
+
+Change 7 softens the owner's instruction of 11 Dec 2026 to keep looking until nothing more is found. It still applies in full to anything that writes, restores or exports server files, or tells the owner something is saved or verified.
+
+### Follow-up, 24 Dec 2026, 06:09 UTC
+On the wording for changes 12 to 18 the owner wrote, in full:
+
+> Wording changes 12-18
+> 13.4 assume we are not on a live server until I tell you we are
+> 17 think this could make a massive difference, if you are able to run these tests I am happy whilst we have no live server for you to run more in depth/detailed tests as well, and if needed.
+> If the charter wins, is there anything that is conflicting?
+> 14. Do we need 10 runs, how long does each run take?
+
+Recorded as: until the owner says otherwise, there is no live server. The rest is for the wording of 12 to 18, which is still waiting for a yes. The browser check becomes a required check after five clean runs in a row, not ten (owner, 24 Dec 2026, 06:29 UTC: "Make it 5 if it happens along side the 17 minute check anyway"). The first run on GitHub, 23 Dec 2026, took 2 minutes 48 seconds.

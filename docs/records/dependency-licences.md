@@ -15,7 +15,7 @@ Direct dependencies only; all are development tools, none is redistributed. Vers
 | @types/react-dom | 19.3.0 | MIT | Type definitions |
 | jsdom | 31.0.1 | MIT | Component tests (fake browser) |
 | @testing-library/react | 16.3.3 | MIT | Component tests |
-| playwright | 1.63.0 | Apache-2.0 | (brings playwright-core 1.63.0, Apache-2.0, as its own dependency) Browser click-through tests (`npm run clickthrough`); dev only, never shipped. Added 18 Dec 2026 on Ed's yes: it was missing, so `npm ci` on his PC did not install it |
+| playwright | 1.63.0 | Apache-2.0 | (brings playwright-core 1.63.0, Apache-2.0, as its own dependency) Browser click-through tests (`npm run clickthrough`); dev only, never shipped. Added 18 Dec 2026 on Ed's yes: it was missing, so `npm ci` on his PC did not install it. Since 23 Dec 2026 CI also downloads the Chromium build that this version pins (BSD-3-Clause, from Playwright's own download site) to run those tests; it is not redistributed |
 | @testing-library/dom | 10.4.2 | MIT | Component tests |
 | tsx | 4.23.15 | MIT | Runs the TypeScript service for `npm start` (dev tool; brings esbuild and get-tsconfig, both MIT, as its own dependencies) |
 | fast-check | 4.11.0 | MIT | Property tests (Stage 1; brings pure-rand 8.4.2, MIT, as its own dependency; licences checked from the installed packages' package.json) |

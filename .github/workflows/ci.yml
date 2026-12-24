@@ -1,11 +1,11 @@
 # Tooling Stage 4 (D-027): type check, tests and secret scan on clean Ubuntu and Windows machines. A build aid only.
-# NOT RUN HERE: the browser suite (vitest.browser.config.ts, packages/ui/browser/) - Playwright is not a project dependency and is not installed.
-# A green run therefore says nothing about how the screens look or behave in a real browser.
+# The browser tests run too (job "browser", 23 Dec 2026, owner's yes), as INFORMATION ONLY: they are not in the "Protect main" ruleset, so a red run does not stop a merge.
+# Look into every red run. After five clean runs in a row the owner is asked to make them a required check. A green run does not say that the screens look right.
 # No secrets are used and the token can only read. Actions are pinned to a full commit SHA; see docs/records/dependency-licences.md.
 name: CI
 
 # Public repo (19 Dec 2026, owner: "CI can run every time"): CI is free here, so every pull request runs everything, docs-only ones included.
-# This matters because the "Protect main" ruleset REQUIRES the three checks below (Ubuntu, Windows, gitleaks); a pull request that starts no run could never merge.
+# This matters because the "Protect main" ruleset REQUIRES three of the checks below (Ubuntu, Windows, gitleaks); a pull request that starts no run could never merge.
 #  - pull requests only (no push trigger, so one run per update, not two)
 #  - draft PRs are skipped until marked ready for review (so a draft cannot be merged either)
 on:
@@ -97,6 +97,37 @@ jobs:
       # Step P2: the no-write check and the test-count baseline run inside the test run above (packages/service/test/global-setup.ts) and fail it. The records check is separate:
       - run: node scripts/checks/records.mjs
       - run: node scripts/checks/no-third-party.mjs
+
+  # Every screen, driven in real Chromium on throwaway copies of the server files (the same as `npm run clickthrough` on a PC).
+  # The public log shows screen names and the titles of failed checks only; no pictures are kept, because they show the owner's server files.
+  browser:
+    name: Browser tests (Chromium)
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fetch private fixtures
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: roadtripes21-gif/Dayz-Server-Fixtures
+          token: ${{ secrets.FIXTURES_TOKEN }}
+          path: .fixtures
+          persist-credentials: false
+      - name: Place fixtures
+        run: |
+          cp -R .fixtures/server-copy ./server-copy
+          cp -R .fixtures/reference ./reference
+          rm -rf .fixtures
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps --only-shell chromium # the version pinned in package.json
+      - run: npm run clickthrough
 
   secret-scan:
     name: gitleaks (full history)
