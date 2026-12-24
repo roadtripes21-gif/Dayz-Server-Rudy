@@ -46,7 +46,9 @@ On GitHub the check "Owner's yes needed" runs when a pull request touches a list
 - a fresh Claude reviewer has passed it, with no blocker or "should fix" left open;
 - every required check is green, the browser tests included.
 
-**This has not started yet.** It starts when GitHub requires the browser tests, and requires a branch to be up to date before it merges (the second is already on). The browser tests had their five clean runs in a row on 24 December; the owner still has to make them required. Until then every merge needs the owner's typed yes, except a pull request that changes only documents and no rule file, once the review has passed and the required checks are green (owner, 16 December 2026; D-041).
+**This starts with the merge of pull request 17** (owner, 24 December 2026, 11:51 UTC: "Merges can happen"). What it waited for is in place: GitHub requires the browser tests since that day, after five clean runs in a row, and it requires a branch to be up to date before it merges.
+
+A pull request that changes only documents and no rule file may also merge without a yes, once its review has passed and every required check is green (owner, 16 December 2026; D-041).
 
 A red browser run is looked into and explained to the owner before anything merges.
 

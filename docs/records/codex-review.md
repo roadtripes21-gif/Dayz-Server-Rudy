@@ -25,7 +25,7 @@ A merged pull request keeps its description in the merge commit: `git log --merg
 | Full test run (`tsc`, `vitest`, browser suite) | **Once at the end of the build**; the report reuses that run (`/checkpoint-report` does not run it again) | Builder | The report; the reviewer when CI is green on the head commit |
 | Clean-machine run on Ubuntu and Windows, secret scan | CI on the head commit | CI | Claude (reads the result); Codex checklist only confirms "CI Windows green" |
 | Independent test run in a clean container, with counts | Codex's own container | Codex | Claude (unless a spot-check fails) |
-| Browser suite | CI on every pull request, as information only until the owner makes it a required check (`decisions-2026-12-23.md`, change 9); a red run is always looked into | CI | Claude, when it is green on the head commit, except to make the pictures (next row) |
+| Browser suite | CI on every pull request, as a required check since 24 Dec 2026 (D-044); a red run is always looked into | CI | Claude, when it is green on the head commit, except to make the pictures (next row) |
 | Screenshots looked at and compared (deep steps) | Claude's own cloud, with the same-environment baseline comparison | Claude | Codex (cannot run them) |
 | Windows risks, read from the code | The `windows-premortem` agent on `origin/main...HEAD` (step 13 is then not repeated) | Builder side agent | Step 13 pre-mortem; the Codex checklist |
 | Windows, run | CI Windows job, and the browser tests on Windows (information only) | CI | |

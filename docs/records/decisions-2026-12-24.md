@@ -24,13 +24,21 @@ On 23 December the owner approved changes 12 to 18 in principle (`decisions-2026
 > D14 just make it doesn't rule out the Claude review. Codex only does that daily review. This is also 5 above.
 > Otherwise I agree with everything above
 
-So pull request 16 (changes 5 to 10) was merged, and point 2 of D-049 now says that the fresh Claude review stays. **This is not a yes to merging the pull request that adds D-042 to D-049.**
+So pull request 16 (changes 5 to 10) was merged, and point 2 of D-049 now says that the fresh Claude review stays. **That was not a yes to merging the pull request that adds D-042 to D-049**; the yes came at 11:51 UTC, below.
 
 That sentence of D-049 was written after the owner's message, to carry it out, so the owner is shown it when asked for the merge yes.
 
 **09:20 UTC**, in the thread on automations, the owner answered three numbered questions: "1. Yes agreed 2. Yes 3. Agree". Question 2 was: "Add the two sentences above to 15?" They are in `review-guide.md` now:
 - "The reviewer works in its own throwaway copy of the exact version under review."
 - "This guide is the least a review covers: look for anything else that could hurt the owner, and report it."
+
+**10:19 UTC**, Claude asked for two things: a typed yes or no to merging pull request 17, and to make "Browser tests (Chromium)" a required check. The question named three things to know first: the sentence of D-049 above, the short extra Codex run that goes, and the list of files that need a yes, which is wider than the wording page showed (both explained below). It also said that Claude would still wait for that day's Codex result and for GitHub's last Windows check.
+
+**11:51 UTC**, the owner, in full:
+
+> Yes happy with all and approved. Merges can happen and I has added that browsers test to GitHub
+
+GitHub shows the check as required since 11:50 UTC. So D-044 starts when pull request 17 is merged.
 
 | Change | Decision |
 |---|---|
@@ -56,7 +64,7 @@ Claude compared all 104 Golden Rules and D-001 to D-041 with the owner's message
 | Snapshots kept for 30 days (GR-098, D-008) | Git keeps every one; approved on 9 December (DV-003) |
 | The v0.8 pictures are binding | The v0.9 look was merged on 20 December, and newer pictures were approved since |
 
-**A rule left out of the new build page: the owner is asked about it with the merge.** The old page said that a blocker found by Codex gets a short extra Codex run before the next block. The owner agreed to that on 20 December. (Claude: "The only short Codex runs are re-checks of its own fixes. I'm making the rule say that in so many words." The owner, 23:33 UTC: "If that is correct you can merge".) A day later, 21 December, 22:48 UTC, during the third Codex run on pull request 9, the owner asked: "I thought we had switched to daily codex reviews?" Claude recommended no more Codex that night, with the fixes going into the next daily run, and the owner answered at 23:12 UTC: "Yes happy with that". That answer was about one case. Since then every fix has waited for the next daily run, as D-035, point 2, says. The new page makes that the rule. The wording page the owner agreed on 24 December did not mention it, so the merge question does. The line that the owner is told when Codex finds a blocker the Claude review missed stays.
+**A rule left out of the new build page: the owner was asked about it with the merge, and approved it at 11:51 UTC.** The old page said that a blocker found by Codex gets a short extra Codex run before the next block. The owner agreed to that on 20 December. (Claude: "The only short Codex runs are re-checks of its own fixes. I'm making the rule say that in so many words." The owner, 23:33 UTC: "If that is correct you can merge".) A day later, 21 December, 22:48 UTC, during the third Codex run on pull request 9, the owner asked: "I thought we had switched to daily codex reviews?" Claude recommended no more Codex that night, with the fixes going into the next daily run, and the owner answered at 23:12 UTC: "Yes happy with that". That answer was about one case. Since then every fix has waited for the next daily run, as D-035, point 2, says. The new page makes that the rule. The wording page the owner agreed on 24 December did not mention it, so the merge question did. The line that the owner is told when Codex finds a blocker the Claude review missed stays.
 
 **The list of files that need a yes is a little wider than the start named in D-044.** It covers all of the service's code, not only the parts for batches, setup and export, so that code moved to a new file cannot drop off it. It also covers the approved pictures, the starting point of the project, and the tiers and prices approach the owner agreed.
 

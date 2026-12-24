@@ -2,7 +2,7 @@
 
 One page: what is accepted, what is authorised and what comes next. The charter always wins (`docs/charter.md`, v1.1 with decisions D-001 to D-049), and so does the repository where this page disagrees with it. Claude updates it after a merge.
 
-*Last updated 24 December 2026, after pull request 16 (main 3fc41fc).*
+*Last updated 24 December 2026, with pull request 17.*
 
 ## Where things stand
 - **Milestone 1 is built but NOT accepted.** Only the owner accepts it. What stands in the way is in section 1 of `docs/records/compliance-register-m1.md`.
@@ -10,15 +10,15 @@ One page: what is accepted, what is authorised and what comes next. The charter 
 - **Studio's working copy** is in its own data folder, by default `D:\DayZ-Studio-Data` (D-038). Studio never touches a live server (D-026), and there is no live server until the owner says there is one (D-043).
 - **100% in Economy is each item's stock amount** (D-040): 10 at 120% is 12, and then 110% gives 11.
 - **Do not use Export for the real server yet.** The Codex run of 23 December found a case where it called different files identical (F-263). That fault and the others it called a blocker or "should fix" (F-264 to F-277) are fixed, and a fresh Claude review passed. The next Codex run has still to agree.
-- **The repository** `roadtripes21-gif/Dayz-Server-Rudy` is public. Other people's test files are in the private `Dayz-Server-Fixtures`. `main` takes pull requests only, up to date with `main`, with three green checks (Ubuntu, Windows, secret scan). The old `Dayz-Server` is an archive.
+- **The repository** `roadtripes21-gif/Dayz-Server-Rudy` is public. Other people's test files are in the private `Dayz-Server-Fixtures`. `main` takes pull requests only, up to date with `main`, with four green checks (Ubuntu, Windows, secret scan, browser tests). The old `Dayz-Server` is an archive.
 
 ## Accepted by the owner
 - Milestone 1, steps 1 to 7d and step 8 (reading and writing the files, saving in batches, restore, History, Proposals, Economy, the first Traders screen), the mod reader, the tooling and step P1, 9 to 16 December 2026.
 - Merged on the owner's yes, and part of the decision on milestone 1: small Economy fixes (steps 7e and 7f); the clean-up steps and Codex fixes (17 to 19 December); the Traders rebuild and the v0.9 look (pull requests 5, 6, 8 and 9); Economy percentages and Export (10 and 13); Mods (11); the records and instruction files (12 and 14). Pull request 15 changed only documents, and merged under the documents-only rule of 16 December.
-- The way of working: pull request 16 (D-041), 24 December 2026.
+- The way of working: pull requests 16 (D-041) and 17 (D-042 to D-049), 24 December 2026. Ordinary work inside an authorised goal now merges without the owner's yes; `build-block-rule.md`, section 4, says what always needs one.
 
 ## Authorised now
-- The rule changes D-042 to D-049. Their wording is approved; the pull request that adds them needs the owner's own yes.
+- Two small additions for builders (owner, 24 December): the random tests that reviewers write are kept in the test suite, and one command sets up a new copy with the private test files hidden from Git. Their pull request needs the owner's own yes.
 - Checks on Windows by Claude (D-047): on GitHub's machine now, and on the owner's PC once the owner has connected it and agreed on the prompt. First there: approving a Traders change, which failed on the owner's PC on 14 December (F-163).
 
 Nothing else is authorised (GR-007).

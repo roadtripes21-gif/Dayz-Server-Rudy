@@ -1,13 +1,12 @@
 # Tooling Stage 4 (D-027): type check, tests and secret scan on clean Ubuntu and Windows machines. A build aid only.
-# The browser tests run too (job "browser", 23 Dec 2026, owner's yes; on Windows since 24 Dec 2026, D-047), as INFORMATION ONLY: they are not in the "Protect main" ruleset,
-# so a red run does not stop a merge. Look into every red run. After five clean Linux runs in a row the owner is asked to make "Browser tests (Chromium)" a required check;
-# the Windows one stays information only for now. A green run does not say that the screens look right.
+# The browser tests run too (job "browser", 23 Dec 2026, owner's yes; on Windows since 24 Dec 2026, D-047). The owner made "Browser tests (Chromium)" a required check on 24 Dec 2026, after five clean runs in a row (D-044).
+# The Windows one is INFORMATION ONLY for now: a red run does not stop a merge. Look into every red run of either. A green run does not say that the screens look right.
 # "Owner's yes needed" (D-044, 24 Dec 2026) runs only when a pull request touches a file on the list in scripts/checks/owner-yes.json, and is skipped otherwise. It is a mark, not a lock.
 # No secrets are used and the token can only read. Actions are pinned to a full commit SHA; see docs/records/dependency-licences.md.
 name: CI
 
 # Public repo (19 Dec 2026, owner: "CI can run every time"): CI is free here, so every pull request runs everything, docs-only ones included.
-# This matters because the "Protect main" ruleset REQUIRES three of the checks below (Ubuntu, Windows, gitleaks); a pull request that starts no run could never merge.
+# This matters because the "Protect main" ruleset REQUIRES four of the checks below (Ubuntu, Windows, gitleaks, "Browser tests (Chromium)"); a pull request that starts no run could never merge.
 #  - pull requests only (no push trigger, so one run per update, not two)
 #  - draft PRs are skipped until marked ready for review (so a draft cannot be merged either)
 on:
@@ -141,7 +140,7 @@ jobs:
 
   # Every screen, driven in real Chromium on throwaway copies of the server files (the same as `npm run clickthrough` on a PC).
   # The public log shows screen names, the titles of failed checks, and the error code, file and line of a failed set-up or clean-up; no pictures are kept, because they show the owner's server files.
-  # Two entries with written-out names, so that "Browser tests (Chromium)", the one that becomes a required check, keeps exactly that name.
+  # Two entries with written-out names, so that "Browser tests (Chromium)", the one that is a required check, keeps exactly that name.
   browser:
     name: ${{ matrix.name }}
     if: github.event.pull_request.draft == false

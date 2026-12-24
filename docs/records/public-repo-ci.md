@@ -16,7 +16,7 @@ The test job checks the fixtures repo out with a read-only fine-grained access t
 |---|---|---|
 | Type check and tests (ubuntu-latest), (windows-latest) | Yes | Types, every test, the records check and the public-repo check |
 | gitleaks (full history) | Yes | No secret in any commit |
-| Browser tests (Chromium) | Not yet: after five clean runs in a row | Every screen works in a real browser |
+| Browser tests (Chromium) | Yes, since 24 Dec 2026 (D-044) | Every screen works in a real browser |
 | Browser tests (Chromium, Windows) | No, information only (D-047) | The same on Windows |
 | Which systems to test | No, but the tests wait for it | Approved pictures unchanged; whether a listed file is touched |
 | Owner's yes needed | No, a mark only (D-044) | Runs when the pull request touches a file in `scripts/checks/owner-yes.json`; skipped when it does not |
