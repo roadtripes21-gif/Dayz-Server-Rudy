@@ -1,0 +1,53 @@
+# TEMPORARY, on this branch only, never merged (D-047, 24 Dec 2026): uses Studio on GitHub's own Windows machines the way the owner would.
+# No secret and no private file is used: the server files are made up by windows-try/made-up-server.mjs, so the log and the pictures may be public.
+name: Try Studio on Windows (temporary)
+on:
+  push:
+    branches: [claude/project-thread-rap4bt]
+permissions:
+  contents: read
+jobs:
+  try:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Use it (Windows Server 2025), os: windows-latest, part: use, share: 0/1, id: use }
+          - { name: Use it (Windows 11), os: windows-11-arm, part: use, share: 0/1, id: use-win11 }
+          - { name: Odd cases, os: windows-latest, part: odd, share: 0/1, id: odd }
+          - { name: Stopped dead 1, os: windows-latest, part: stop, share: 0/4, id: stop-1 }
+          - { name: Stopped dead 2, os: windows-latest, part: stop, share: 1/4, id: stop-2 }
+          - { name: Stopped dead 3, os: windows-latest, part: stop, share: 2/4, id: stop-3 }
+          - { name: Stopped dead 4, os: windows-latest, part: stop, share: 3/4, id: stop-4 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx playwright install --only-shell chromium
+      - name: Switch the antivirus on, as on a normal PC
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          Get-MpPreference | Select-Object DisableRealtimeMonitoring, ExclusionPath | Format-List
+          foreach ($p in (Get-MpPreference).ExclusionPath) { Remove-MpPreference -ExclusionPath $p }
+          Set-MpPreference -DisableRealtimeMonitoring $false
+          Start-Sleep 5
+          Get-MpComputerStatus | Select-Object AMServiceEnabled, RealTimeProtectionEnabled | Format-List
+          Get-Volume | Format-Table DriveLetter, FileSystem, SizeRemaining
+      - run: node windows-try/try.mjs
+        env:
+          TRY_PART: ${{ matrix.part }}
+          TRY_SHARE: ${{ matrix.share }}
+          TRY_OUT: ${{ github.workspace }}/try-out
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: ${{ matrix.id }}
+          path: try-out
