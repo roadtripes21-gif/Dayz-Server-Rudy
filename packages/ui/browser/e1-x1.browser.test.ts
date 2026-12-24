@@ -39,7 +39,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')) || !have)('Block 5: percen
     page.on('console', (m: any) => { if (['error', 'warning'].includes(m.type())) problems.push(`${m.type()}: ${m.text()}`); });
     page.on('pageerror', (e: Error) => problems.push(`pageerror: ${e.message}`));
   });
-  afterAll(async () => { await page?.close(); await svc?.close(); repo?.cleanup(); await browser?.close(); });
+  afterAll(async () => { await page?.close(); await svc?.close(); await repo?.removeWhenFree(); await browser?.close(); });
 
   it('Economy opens on Simple; a slider and a typed percentage show the new totals before anything is sent', async () => {
     await page.goto(url('economy')); await page.getByTestId('category-weapons').waitFor();

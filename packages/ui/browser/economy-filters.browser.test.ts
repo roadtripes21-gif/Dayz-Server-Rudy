@@ -34,7 +34,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')) || !haveReal)('Economy fil
     page.on('console', (m: any) => { if (['error', 'warning'].includes(m.type())) problems.push(`${m.type()}: ${m.text()}`); });
     page.on('pageerror', (e: Error) => problems.push(`pageerror: ${e.message}`));
   });
-  afterAll(async () => { await browser?.close(); await svc?.close(); repo?.cleanup(); });
+  afterAll(async () => { await browser?.close(); await svc?.close(); await repo?.removeWhenFree(); });
   const toggle = () => page.getByRole('button', { name: /^(Show|Hide) filters$/ });
   const summary = () => page.getByTestId('filter-summary');
   const count = async () => Number(/Showing (\d+) of/.exec((await summary().textContent()) ?? '')![1]);

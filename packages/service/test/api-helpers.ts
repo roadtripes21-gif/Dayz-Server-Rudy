@@ -48,7 +48,7 @@ export async function makeRig(): Promise<Rig> {
     repo, db, svc: undefined as unknown as RunningService, base: '',
     async get(p) { return call('GET', p); }, async post(p, b) { return call('POST', p, b); }, async patch(p, b) { return call('PATCH', p, b); },
     async restart() { await rig.svc.close(); await boot(); },
-    async cleanup() { await rig.svc.close(); repo.cleanup(); rmSync(dbDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); },
+    async cleanup() { await rig.svc.close(); await repo.removeWhenFree(); rmSync(dbDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); },
   };
   async function boot() {
     rig.svc = await startService({ repoRoot: repo.root, workDir: 'server-copy', dbPath: db, port: 0 });

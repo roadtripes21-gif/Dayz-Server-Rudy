@@ -43,7 +43,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')) || !haveReal)('S-04 Econom
     page.on('requestfailed', (r: any) => problems.push(`requestfailed: ${r.url()}`));
     page.on('request', (r: any) => { if (!r.url().startsWith(`http://127.0.0.1:${svc.port}`) && !r.url().startsWith('data:')) problems.push(`outside request: ${r.url()}`); });
   });
-  afterAll(async () => { await browser?.close(); await svc?.close(); repo?.cleanup(); });
+  afterAll(async () => { await browser?.close(); await svc?.close(); await repo?.removeWhenFree(); });
   const shown = () => page.getByTestId(/^item-/).count();
   // T2 (DV-058): the Group, Tier and Usage rows are folded by default; open them first (opening changes no filter).
   const openFilters = async () => { const b = page.getByRole('button', { name: 'Show filters' }); if (await b.count()) await b.click(); };
