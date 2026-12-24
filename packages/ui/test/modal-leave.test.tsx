@@ -254,7 +254,7 @@ describe('item 3: the browser leave-page prompt (reload, close the tab)', () => 
     expect(unload()).toBe(true);
     fireEvent.click(sendBtn());
     await screen.findByTestId('sent-banner');
-    expect(unload()).toBe(false);
+    await waitFor(() => expect(unload()).toBe(false)); // the leave prompt is removed in an effect that can run just after the screen is drawn (CI timing, as in send-lock.test.tsx)
     expect(api.made).toHaveLength(1);
   });
   it('an invalid unsent edit also counts', async () => {
@@ -267,13 +267,13 @@ describe('item 3: the browser leave-page prompt (reload, close the tab)', () => 
     expect(unload()).toBe(true);
     fireEvent.click(within(await fileDialog()).getByRole('button', { name: /Discard the edits and switch/ }));
     await screen.findByTestId('item-Mod_Thing');
-    expect(unload()).toBe(false);
+    await waitFor(() => expect(unload()).toBe(false));
   });
   it('is cleared after leaving the screen, and is not set on other screens', async () => {
     await open(); edit();
     fireEvent.click(within(await sideDialog()).getByRole('button', { name: /Leave and discard the edits/ }));
     await waitFor(() => expect(window.location.hash).toBe('#/history'));
-    expect(unload()).toBe(false);
+    await waitFor(() => expect(unload()).toBe(false));
   });
   it('is cleared when the screen is closed', async () => {
     await open(); edit();
