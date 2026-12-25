@@ -1,6 +1,6 @@
 # DayZ Server Studio - Requirements register (charter section N, record 2)
 
-**Original approval:** the owner approved this register on 8 Dec 2026: sections A and C as they were written that day, and R-033 to R-038, added the same day from his clarifications. Section B was out of scope for milestone 1; whether its items enter a later milestone is still pending. It was prepared by Claude on 2026-12-08 from the charter v1.1 (with D-001 to D-026 and the D-026 clarification), CLAUDE.md, docs/brief.md and docs/design/design-register.md only.
+**Original approval:** the owner approved this register on 8 Dec 2026: sections A and C as they were written that day, and R-033 to R-038, added the same day from his clarifications. Section B was out of scope for milestone 1; which of its items enter a later milestone: see the start of section B. It was prepared by Claude on 2026-12-08 from the charter v1.1 (with D-001 to D-026 and the D-026 clarification), CLAUDE.md, docs/brief.md and docs/design/design-register.md only.
 
 **Changes since then.** The approval of 8 Dec does not cover these; each has its own authority:
 
@@ -63,7 +63,7 @@ The last column of section A is a record of what is built. It is not an approval
 
 ## B. Outstanding approvals (not yet designed or decided)
 
-These remain outstanding (GR-022). The design register states they are out of scope for milestone 1 unless the owner says otherwise. **Whether they are in scope for any milestone is PENDING OWNER APPROVAL.**
+These remain outstanding (GR-022). The design register states they are out of scope for milestone 1 unless the owner says otherwise. **Milestone 2 was authorised by the owner on 25 Dec 2026, 12:05 UTC (`decisions-2026-12-24.md`); which of these items it takes in belongs in the records of the branch `milestone-2`, not on this page. For the others, whether they are in scope for any milestone is PENDING OWNER APPROVAL.**
 
 | ID | Item | Authority | Status |
 |---|---|---|---|
@@ -107,4 +107,4 @@ Left for install day. Not to be assumed; deferral is not a pass.
 | ID | Item |
 |---|---|
 | P-001 | ~~Approval of this register as a whole~~ Approved by the owner, 8 Dec 2026 |
-| P-002 | Section B items: out of scope for milestone 1 (owner, 8 Dec 2026). Whether any enters a later milestone is PENDING OWNER APPROVAL |
+| P-002 | Section B items: out of scope for milestone 1 (owner, 8 Dec 2026). Milestone 2, authorised 25 Dec 2026, takes in some of them (start of section B). For the others it is PENDING OWNER APPROVAL |
