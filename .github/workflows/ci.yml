@@ -107,7 +107,7 @@ jobs:
       matrix:
         os: ${{ fromJSON(needs.changes.outputs.os) }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45 # Windows needs up to 28; scripts/github-tests.mjs stops the tests after 40, so that it can still say which file was busy
+    timeout-minutes: 65 # Windows needs 29 to over 40; scripts/github-tests.mjs stops the tests after 60, so that it can still say which file was busy
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
