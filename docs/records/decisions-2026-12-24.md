@@ -92,6 +92,8 @@ So until 8am that day more than three helpers may work at once: a one-off except
 
 **25 December, 09:12 UTC**, the owner, in the project chat: "Yes that's fine". That answers the coordinator's message of 09:11 UTC: "Restore: can Studio open your restored files once more, so Windows puts them safely on the disk before it says 'done'? This doesn't change what's in them. [...] It adds one place to the list of where Studio may open your files for writing, so it needs your typed yes. I recommend yes." It is `onDisk` in `packages/service/src/batch/rollback.ts` (F-326).
 
+**25 December, 13:35 UTC**, the owner, in the project chat: "Yes that's fine". That answers the coordinator's message of 13:25 UTC: "Can GitHub's full Windows test run have up to 60 minutes instead of 40? The new save and restore tests made it longer, so it now needs 30 to 40 minutes. An earlier run was cut off at the limit, with no test failing. No test is removed or made easier. I recommend yes." It is `LIMIT` in `scripts/github-tests.mjs` and the time limit of the test job in `.github/workflows/ci.yml`, which is 5 minutes longer, as before.
+
 | Change | Decision |
 |---|---|
 | 12 Less paperwork | D-042 |

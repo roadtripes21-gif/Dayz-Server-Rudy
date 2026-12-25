@@ -11,7 +11,7 @@ import { faultLines, privateEnv } from './checks/public-log.mjs';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const out = mkdtempSync(join(tmpdir(), 'github-tests-')); const faults = join(out, 'faults.json'), guards = join(out, 'guards.json');
 const read = (file) => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return undefined; } };
-const LIMIT = 40; // minutes; Windows needs up to 28. The job itself is stopped after 45, and then nothing could be reported
+const LIMIT = 60; // minutes; Windows needs 29 to over 40 (owner's yes, 25 Dec 2026). The job itself is stopped after 65, and then nothing could be reported
 
 console.log('Running every test. Nothing is shown until the end, because this log is public...');
 const run = spawnSync(process.execPath, [join(root, 'node_modules', 'vitest', 'vitest.mjs'), 'run', '--includeTaskLocation', `--reporter=${join(root, 'scripts', 'test-faults.mjs')}`],
