@@ -75,7 +75,7 @@ What he agreed:
 2. When a proposal is rejected in another window while he is typing in it, Studio says that it was rejected and shows the number that was not saved (F-294).
 3. That day's Codex review waits until the fixes are merged.
 
-The fourth question was about the plan for milestone 2. It is not answered yet.
+The fourth question was about the plan for milestone 2. He answered it at 12:05 UTC, below.
 
 **25 December, 05:12 UTC**, on effort and helpers, the owner:
 
@@ -91,6 +91,10 @@ So until 8am that day more than three helpers may work at once: a one-off except
 **25 December, 09:11 UTC**, the owner, in the project chat: "Yes to both 1 & 2". That answers the coordinator's message of 07:52 UTC, which recommended yes to both: "1. Two small behaviours: can both stay as they are? If Windows is holding a file, Studio doesn't try again by itself. If a save fails and is undone, it's left out of History. 2. Test times in Claude's main instructions: can I correct them to about 3 minutes on GitHub's Linux, 9 to 15 in a project thread and over 20 on GitHub's Windows? It's a rule file, so it needs your typed yes."
 
 **25 December, 09:12 UTC**, the owner, in the project chat: "Yes that's fine". That answers the coordinator's message of 09:11 UTC: "Restore: can Studio open your restored files once more, so Windows puts them safely on the disk before it says 'done'? This doesn't change what's in them. [...] It adds one place to the list of where Studio may open your files for writing, so it needs your typed yes. I recommend yes." It is `onDisk` in `packages/service/src/batch/rollback.ts` (F-326).
+
+**25 December, 12:05 UTC**, the owner, in the project chat: "Yes I authorise milestone 2 as set out in the plan with the changes above." That answers the coordinator's message of 09:53 UTC, which asked for it in those words and said what it covers: "It covers all seven goals in the separate copy, with milestone 1 still not accepted. Pieces can merge into that copy without asking you, but nothing goes into the main version until you give a separate yes." The separate copy is the branch `milestone-2`. The plan also leaves out any real AI call, which needs its own typed yes. The changes, his other answers and the plan belong to that branch's records, not to this page.
+
+**25 December, 13:35 UTC**, the owner, in the project chat: "Yes that's fine". That answers the coordinator's message of 13:25 UTC: "Can GitHub's full Windows test run have up to 60 minutes instead of 40? The new save and restore tests made it longer, so it now needs 30 to 40 minutes. An earlier run was cut off at the limit, with no test failing. No test is removed or made easier. I recommend yes." It is `LIMIT` in `scripts/github-tests.mjs` and the time limit of the test job in `.github/workflows/ci.yml`, which is 5 minutes longer, as before.
 
 | Change | Decision |
 |---|---|

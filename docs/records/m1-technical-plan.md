@@ -23,29 +23,7 @@
 Read-only: limits files, `cfgeconomycore.xml`, duplicate entries such as `tantosword_Simple` (a notice, no edit), and files whose `m_Version` is not verified. Verified versions: Market 12, Trader 13, Zone 6, MarketSettings 17. The 43 unmatched market items are warnings only and never block a batch.
 
 ## 3. File formats found (from the real files)
-- **`types.xml`:** 2083 entries, UTF-8 with BOM, CRLF, 2-space indent, no final newline, 12 child orderings, 879 at nominal 0, flags written `... />`.
-  ```xml
-  <type name="ACOGOptic">
-    <nominal>15</nominal> <lifetime>7200</lifetime> <restock>1800</restock> <min>10</min>
-    <quantmin>-1</quantmin> <quantmax>-1</quantmax> <cost>100</cost>
-    <flags count_in_cargo="0" count_in_hoarder="0" count_in_map="1" count_in_player="0" crafted="0" deloot="0" />
-    <category name="weapons" /> <value name="Tier3" /> ... <usage name="Military" />
-  </type>
-  ```
-- **Mod types files:** LF or CRLF, tabs or spaces, comments (52 in `expansion_types.xml`, 23 in `FOG_Types.xml`, 18 in `TypesDNAKeyCards.xml`), partial entries (27 of 61 DNA keycard types have only `lifetime` and `flags`), and whole sets at nominal 0 (all 2021 in Forward Operator Gear). The `*spawnabletypes*.xml` files use the same `<type>` tag with a different schema and are out of scope.
-- **`cfglimitsdefinition.xml` and its `user` file:** 10 categories (including a custom `KMUCKeycard`), 3 tags, 30 usage flags, value flags Tier1 to Tier9 plus Unique, and user groups such as `TownVillage`. Read-only validation lists.
-- **`cfgeconomycore.xml`:** the `server-copy/` copy has no `<ce folder=...>` blocks, so it does not say which types files are loaded. The reference copy does (`<ce folder="db/mmg"> <file name="mmg_types_ADMINGEAR.xml" type="types" />`).
-- **Market categories:** `m_Version` 12, LF, 4-space indent, no BOM, no final newline, 67 files, 992 items, float-style numbers (`-1.0`, `75.0`), 258 items with `Variants`, 2 fixed-price items.
-  ```json
-  { "ClassName": "fal", "MaxPriceThreshold": 10030, "MinPriceThreshold": 6020, "SellPricePercent": -1.0,
-    "MaxStockThreshold": 100, "MinStockThreshold": 1, "QuantityPercent": -1,
-    "SpawnAttachments": ["fal_oebttstck","mag_fal_20rnd"], "Variants": [] }
-  ```
-- **Traders:** `m_Version` 13, 17 files, `Categories` strings (`"Name"` or `"Name:3"`) and an `Items` map (0 to 3), no positions.
-- **Trader zones:** `m_Version` 6. The test copy has only the World zone (position 7500/0/7500, radius 15000, empty `Stock`). The reference zones have a stock map and long floats such as `10511.400390625`.
-- **`traders.map`:** pipe-delimited lines, reference only, for example `ExpansionTraderMirek.Weapons|5129.500000 59.479023 7988.390137|94.491951 0.000000 -0.000000|GorkaEJacket_Flat,...`.
-- **`MarketSettings.json`:** `m_Version` 17, global `"SellPricePercent": 75.0`, `Currencies`.
-- **Join:** market classnames are lowercase and match `types.xml` names only when case is ignored (0 of 992 exact, 949 case-insensitive).
+Moved on 25 December 2026 to the skill `dayz-file-facts` (`.claude/skills/dayz-file-facts/SKILL.md`), checked again against the real files and added to. That is the only copy.
 
 ## 4. Architecture (approved)
 - **Packages:** `core` (pure TypeScript, no I/O), `service` (Node, current LTS, system `git`, SQLite) and `ui` (React and Vite). There is no `ai` package in M1.
