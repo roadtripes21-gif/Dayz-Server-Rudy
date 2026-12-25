@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { applyEdits, changeFor, compareSorting, listNow, mostlySame, parseItemList, parseLimits, parseMarketCategory, parseTypes, planNames, sortItems, verifyEdits, type FamilySort, type ItemFact, type SortFile, type SortInput, type TypesEntry } from '../src/index';
+import { applyEdits, changeFor, compareSorting, listNow, mostlySame, parseItemList, parseLimits, parseMarketCategory, parseTypes, planNames, sortItems, verifyEdits, type FamilySort, type ItemFact, type ListChange, type SortFile, type SortInput, type TypesEntry } from '../src/index';
 import { stemOf } from '../src/sorting/families';
 
 const root = fileURLToPath(new URL('../../..', import.meta.url)); const copy = join(root, 'server-copy');
@@ -93,6 +93,19 @@ describe("the owner's files, sorted", () => {
 });
 
 describe('every item of the real files', () => {
+  it("a rule of the owner's groups items and changes no tiers, whatever its words are", () => {
+    // the words most names have, in two subcategories of his own and in two that are there from the start
+    const often = new Map<string, number>(); for (const f of all.families) for (const w of new Set(f.items.flatMap((i) => i.name.split('_')))) if (w.length > 1) often.set(w, (often.get(w) ?? 0) + 1);
+    const words = [...often].filter(([, n]) => n > 5).map(([w]) => w); const at = (id: string, category: string): ListChange[] => [{ id: `add ${id}`, do: 'add', group: id, category, name: id }, { id, do: 'rule', group: id, rule: words, was: [] }];
+    for (const [changes, built] of [[at('own-1', 'weapons'), false], [at('own-1', 'clothes'), false], [[{ id: '1', do: 'rule', group: 'attachments', rule: words, was: [] }], true], [[{ id: '1', do: 'rule', group: 'hats', rule: words, was: [] }], true]] as [ListChange[], boolean][]) {
+      const list = listNow(changes, limits.categories); const to = list.groups.find((g) => g.rule.length)!; const now = new Map(sortItems(input([own, ...MODS.map(file)], { list })).families.map((f) => [f.id, f])); let moved = 0;
+      for (const f of all.families) {
+        const g = now.get(f.id)!; if (f.how === 'spelling' || g.group !== to.id || f.group === g.group || f.category !== to.category || f.group === null || (built && !['high', 'medium'].includes(f.kindSure))) continue;
+        moved++; expect([g.name, g.tiers, g.tiersSure, g.based]).toEqual([f.name, f.tiers, f.tiersSure, f.based]);
+      }
+      expect(moved).toBeGreaterThan(50);
+    }
+  });
   it('nothing is moved into food, plants or explosives, and what the list calls a magazine or a gun is sorted as one', () => {
     const moved = all.families.flatMap((f) => f.items.flatMap((i) => { const c = changeFor(i, f)?.category; return c ? [`${i.name}: ${c}`] : []; })); expect(moved.length).toBeGreaterThan(50); expect(moved.filter((m) => !/: (tools|containers|clothes|weapons)$/.test(m))).toEqual([]);
     const wrong = all.families.flatMap((f) => f.items.filter((i) => /^(Guns|Magazines)$/.test(published.find(i.name)?.category ?? '') && f.category !== 'weapons' && f.category !== null).map((i) => i.name)); expect(wrong).toEqual([]);

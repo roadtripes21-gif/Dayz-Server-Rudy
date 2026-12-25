@@ -138,8 +138,29 @@ describe('sortItems', () => {
       const vest = guess(rule('vests', 'BADGER')); expect(vest).toMatchObject({ group: 'vests', based: 'GameVest', tiers: ['Tier3'] }); expect(vest.why.match!.to).toBe('GameVest'); expect(guess(add('clothes'), rule('own-1', 'BADGER'))).toMatchObject({ group: 'own-1', based: 'GameBoots' }); // a subcategory of his own is no kind
     });
     it('in another category the kind Studio thought of counts for nothing', () => {
-      const vest = (...c: ListChange[]) => by('X_BADGER', { slot: ['Vest'] }, c); expect(vest(rule('storage', 'BADGER'))).toMatchObject({ category: 'containers', group: 'storage', based: 'GameBox', tiers: ['Tier4'] });
+      const vest = (...c: ListChange[]) => by('X_BADGER', { slot: ['Vest'] }, c); expect(vest(rule('storage', 'BADGER'))).toMatchObject({ category: 'containers', group: 'storage', based: 'GameBox', tiers: ['Tier4'], tiersSure: 'low' }); // Studio saw a vest: two that disagree
+      expect(by('X_BADGER', { slot: ['Vest'] }, [rule('storage', 'BADGER')], 'GameBox')).toMatchObject({ how: 'parent', based: 'GameBox', tiersSure: 'low' }); expect(by('X_BADGER', {}, [rule('storage', 'BADGER')], 'Vest_Base')).toMatchObject({ based: 'GameBox', tiersSure: 'medium' }); // a guess is no other source
       expect(vest(add('tools'), rule('own-1', 'BADGER'))).toMatchObject({ category: 'tools', group: 'own-1', how: 'rule', tiers: null }); // nothing of that kind to compare with
+    });
+    it('a rule makes Studio no surer of the tiers of something whose kind it only guessed, except where the rule names that very kind', () => {
+      const guess = (...c: ListChange[]) => { const f = by('X_BADGER', {}, c, 'Boots_Base'); return [f.group, f.based, f.tiersSure]; }; const own = [add('clothes'), rule('own-1', 'BADGER')]; const merge = (group: string, into: string): ListChange => ({ id: '2', do: 'merge', group, into });
+      expect(guess()).toEqual(['footwear', 'GameBoots', 'low']); expect(guess(...own)).toEqual(['own-1', 'GameBoots', 'low']); expect(guess(rule('footwear', 'BADGER'))[2]).not.toBe('low');
+      expect(guess(rule('footwear', 'BADGER'), merge('footwear', 'vests'))).toEqual(['vests', 'GameBoots', 'low']); expect(guess(merge('footwear', 'vests'), rule('vests', 'BADGER'))).toEqual(['vests', 'GameBoots', 'low']);
+      const vest = by('X_BADGER', {}, [merge('vests', 'footwear'), rule('footwear', 'BADGER')], 'Vest_Base'); expect(vest).toMatchObject({ group: 'footwear', based: 'GameVest', tiersSure: 'low' });
+      // a tier the map does not have is dropped, as without the rule, and the guess does not replace the others
+      const odd = (c: ListChange[]) => one(input([type('X_BADGER', { v: ['Tier4', 'Tier13'] })], [places, type('GameBoots', { c: 'clothes', v: ['Tier1'] })], { list: listNow(c, categories), factsOf: (n) => (n === 'Place' ? [] : [{ ...fact(n, ...(n === 'GameBoots' ? [] : ['Boots_Base'])), ...alike, ...(n === 'GameBoots' ? { slot: ['Feet'] } : {}) }]) }));
+      expect(odd([])).toMatchObject({ how: 'undefined', tiers: ['Tier4'] }); expect(odd(own)).toMatchObject({ how: 'undefined', tiers: ['Tier4'], group: 'own-1' });
+    });
+    it("a word that also takes one of the map's own things along does not make that thing the example", () => {
+      const f = (...c: ListChange[]) => one(input([type('X_BADGER')], [places, type('GameBoots', { c: 'clothes', v: ['Tier1'] }), type('BADGER_Vest', { c: 'clothes', v: ['Tier3'] })], { list: listNow(c, categories), factsOf: (n) => (n === 'Place' ? [] : [{ ...fact(n), ...alike, ...(n === 'GameBoots' ? { slot: ['Feet'] } : n === 'BADGER_Vest' ? { slot: ['Vest'] } : {}) }]) }));
+      expect(f(rule('footwear', 'BADGER'))).toMatchObject({ group: 'footwear', based: 'GameBoots', tiers: ['Tier1'] });
+      // what was merged into it is named by it too
+      const all = (...c: ListChange[]) => one(input([type('X_BADGER')], [places, type('GameHat', { c: 'clothes', v: ['Tier1'] }), type('GameVest', { c: 'clothes', v: ['Tier3'] })], { list: listNow(c, categories), factsOf: (n) => (n === 'Place' ? [] : [{ ...fact(n), ...alike, ...(n === 'GameHat' ? { slot: ['Headgear'], weight: 1100 } : n === 'GameVest' ? { slot: ['Vest'] } : {}) }]) }));
+      expect(all(rule('hats', 'BADGER'))).toMatchObject({ group: 'hats', based: 'GameHat' }); expect(all(rule('hats', 'BADGER'), { id: '3', do: 'merge', group: 'vests', into: 'hats' })).toMatchObject({ group: 'hats', based: 'GameVest', tiers: ['Tier3'] });
+    });
+    it("where the colours of one thing look like different kinds, the owner's word decides", () => {
+      const f = (...c: ListChange[]) => one(input(['Tan', 'Black', 'Red', 'Blue', 'Green'].map((x) => type(`X_BADGER_${x}`)), own, { list: listNow(c, categories), factsOf: (n) => (n === 'Place' ? [] : [{ ...fact(n), ...alike, ...(n.startsWith('X_') ? { slot: [/Tan|Black/.test(n) ? 'Feet' : 'Vest'] } : slots[n] ? { slot: [slots[n]!] } : {}) }]) }));
+      expect(f()).toMatchObject({ group: 'vests', kindSure: 'low', items: { length: 5 } }); expect(f(rule('footwear', 'BADGER'))).toMatchObject({ group: 'footwear', based: 'GameBoots', tiers: ['Tier1'] });
     });
     it('an item of an unknown kind keeps the tiers of what it is made from, unless the rule names another kind than that', () => {
       const made = (...c: ListChange[]) => { const x = by('X_BADGER', {}, c, 'Zorb'); return [x.how, x.based, x.why.parent.used, x.why.parent.note]; }; const kept = made(); expect(kept.slice(0, 3)).toEqual(['parent', 'Zorb', true]); expect(kept[3]).not.toBe('another kind of item');
@@ -152,6 +173,8 @@ describe('sortItems', () => {
     expect(by(add('BADGER'))).toMatchObject({ group: 'own-1', tiers: null, how: 'rule' }); expect(by(add('BADGER', 'Zorb'))).toMatchObject({ based: 'Odd_Zorb', tiers: ['Tier1'] }); // by the owner's words
     expect(by(add('BADGER'), new Map([['db/types.xml\0Odd_Zorb', { category: 'clothes', group: 'own-1', tiers: null }]]))).toMatchObject({ based: 'Odd_Zorb', tiers: ['Tier1'] }); // and by hand, which goes before the words
     expect(by(add('BADGER', 'Zorb'), new Map([['db/types.xml\0Odd_Zorb', { category: 'clothes', group: 'hats', tiers: null }]])).tiers).toBeNull();
+    // they are of no kind, so however well they measure it is never High
+    const two = one(input([type('X_BADGER')], [...own, type('Odd_Quux', { c: 'clothes', v: ['Tier1'] })], { factsOf: facts, list: listNow([add('BADGER', 'Zorb', 'Quux')], categories) })); expect(two).toMatchObject({ tiers: ['Tier1'], tiersSure: 'medium' }); expect(two.why.match!.sure).toBe('high');
   });
   it('a row that corrects spelling is not moved by a rule either', () => {
     const list = listNow([{ id: '1', do: 'rule', group: 'magazines', rule: ['BADGER'], was: [] }], categories); const f = one(input([type('X_BADGER', { c: 'clothes', v: ['tier1'] })], vests, { list }));
@@ -258,6 +281,9 @@ describe('how sure', () => {
     for (const n of ['X_Ammo_Quux', 'Ammo_338']) expect(one(input([type(n)], five))).toMatchObject({ group: 'ammunition', tiers: null, tiersSure: 'unknown' }); expect(one(input([type('X_Ammo_Zulu')], five))).toMatchObject({ based: 'Ammo_Zulu', tiers: ['Tier3'] });
     // two are not "most": and the colours of one thing are one thing
     expect(one(input([type('Ammo_338')], ammo('Ammo_Alpha', 'Ammo_Bravo'))).tiers).toEqual(['Tier3']); expect(one(input([type('X_Ammo_Zulu_Pink')], ammo('Ammo_Zulu_Red', 'Ammo_Zulu_Blue', 'Ammo_Zulu_Green', 'Ammo_Zulu_White'))).tiers).toEqual(['Tier3']);
+    // "many" is a third of the things: with three of ten it still tells something, with four of ten no more, however many colours there are
+    const ten = (many: number) => { const n = ['Alpha', 'Bravo', 'Delta', 'Echo', 'Foxtrot', 'Golf', 'Hotel', 'India', 'Juliet', 'Kilo']; return ammo(...n.map((x, k) => (k === 0 ? 'Ammo_Zulu' : k < many ? `Ammo_Zulu_${x}` : `Ammo_${x}`)), 'Ammo_Kilo_Red', 'Ammo_Kilo_Blue', 'Ammo_Kilo_Green', 'Ammo_Kilo_White'); };
+    expect([3, 4].map((k) => one(input([type('X_Ammo_Zulu')], ten(k))).tiers)).toEqual([['Tier3'], null]);
     const seen = (...all: string[]) => { const others = all.filter((n) => !n.includes(':')); const called = all.find((n) => n.includes(':'))?.split(': ')[1] ?? 'Vest'; return one(input([type('X_Quux')], [places, ...others.map((n) => type(n, { c: 'clothes', v: ['Tier3'] }))], { published: listOf(listed('X_Quux', called, 0, {}), ...others.map((n) => listed(n, n.replace('_', ' '), 0, {}))) })); };
     expect(seen('Vest_Alpha', 'Vest_Bravo', 'Vest_Delta')).toMatchObject({ group: 'vests', tiers: null }); expect(seen('Vest_Alpha', 'Vest_Bravo').tiers).toEqual(['Tier3']); expect(seen('Vest_Alpha', 'Vest_Bravo', 'Vest_Zulu', 'X_Quux: Vest Zulu')).toMatchObject({ based: 'Vest_Zulu' });
   });

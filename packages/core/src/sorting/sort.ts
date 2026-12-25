@@ -43,6 +43,8 @@ export interface FamilySort {
   /** The owner's approval: of every item, of some, or of none. */ approved: 'all' | 'some' | 'none';
   /** What the engine would say without the owner's approval, when that is something else. */ instead: { category: string | null; group: string | null; tiers: string[] | null; /** How sure it is of what differs. */ sure: Sureness } | null;
 }
+/** What an item is compared with. `known`: they are of a kind, so a parent of another kind is no parent. `his`: the owner's word chose them. `most`: tiers are never surer than this. */
+interface Alikes { among: readonly Candidate[]; known: boolean; his: boolean; most: Sureness }
 /** The rest of "Why?", worked out for one family when it is asked for. */
 export interface Why {
   item: string; shown: string | null; clues: Clue[];
@@ -109,13 +111,17 @@ export function sortItems(input: SortInput): Sorting {
   };
   /**
    * The map's own items an item can be compared with: those of its kind. A rule of the owner's puts things together, and one word can take a gun and its magazine along, so where a rule puts an
-   * item says nothing about what it is like. Only where Studio does not know the kind, or was guessing, or thought of another category, the owner's word for it counts: then it is compared with
-   * the kind the rule names, or, in a subcategory of his own, with the map's items he has in there.
+   * item says nothing about what it is like, and nothing changes: not its tiers, and not how sure of them Studio is. The owner's word counts only where the rule names the kind Studio thought of,
+   * and where Studio does not know the kind, was guessing, or thought of another category. Then the item is compared with the kind the rule names, or, in a subcategory of his own, with the map's
+   * items he has in there. Kinds that were merged into a subcategory are all named by it.
    */
-  const alikes = (group: string | null, sure: Sureness, rule: { group: { id: string; category: string } } | null): readonly Candidate[] => {
-    const kind = (g: string) => examples.filter((x) => x.group === g); if (!rule) return group === null ? [] : kind(group);
-    const inIts = group !== null && catOf.get(group) === rule.group.category; if (inIts && RANK[sure] >= RANK.medium) return kind(group);
-    const there = examples.filter((x) => x.place === rule.group.id); const named = there.filter((x) => x.group === rule.group.id); return named.length ? named : inIts ? kind(group) : there;
+  const alikes = (group: string | null, sure: Sureness, rule: { group: { id: string; category: string } } | null): Alikes | null => {
+    const own: Alikes | null = group === null ? null : { among: examples.filter((x) => x.group === group), known: true, his: false, most: sure === 'low' ? 'low' : 'high' }; if (!rule) return own;
+    const to = rule.group.id; const inIts = own !== null && catOf.get(group!) === rule.group.category; if (inIts && group === to) return { ...own, his: true, most: 'high' };
+    if (inIts && (RANK[sure] >= RANK.medium || list.now(group) === to)) return own;
+    const there = examples.filter((x) => x.place === to); const named = there.filter((x) => x.group !== null && list.now(x.group) === to); if (inIts && !named.length) return own;
+    // two that say something else, and one of them the owner: what it is like is a guess then
+    const clash = own !== null && !inIts && RANK[sure] >= RANK.medium; return { among: named.length ? named : there, known: own !== null || named.length > 0, his: true, most: clash ? 'low' : named.length ? 'high' : 'medium' };
   };
   /** The nearest class it is made from that has an entry with tiers of its own. `among`: the items of the same kind; null when the kind is not known: a subcategory of the owner's own is none. */
   const parentOf = (i: KindInput, among: readonly Candidate[] | null): { name: string | null; candidate: Candidate | null; note: string; from?: 'mods' | 'list' } => {
@@ -175,18 +181,18 @@ export function sortItems(input: SortInput): Sorting {
       const kinds = row.members.map((n) => ({ n, k: kindFor(mine.get(n)!) })); const votes = new Map<string, number>();
       for (const { k } of kinds) if (k.group) votes.set(k.group, (votes.get(k.group) ?? 0) + RANK[k.sure]);
       const group = [...votes].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
-      const agreeing = kinds.filter((x) => rule || x.k.group === group).sort((a, b) => RANK[b.k.sure] - RANK[a.k.sure]); const against = rule ? 0 : kinds.filter((x) => x.k.group !== null && x.k.group !== group).length;
+      let agreeing = kinds.filter((x) => x.k.group === group).sort((a, b) => RANK[b.k.sure] - RANK[a.k.sure]); const against = kinds.filter((x) => x.k.group !== null && x.k.group !== group).length;
       const inCategory = group ? undefined : kinds.find((x) => x.k.category)?.k; let kindSure: Sureness = group ? agreeing[0]!.k.sure : inCategory?.sure ?? 'unknown'; if (against * 3 > kinds.length) kindSure = weaker(kindSure, 'low');
-      const among = rule || group !== null ? alikes(group, kindSure, rule) : null; const kin = group !== null || (rule && examples.some((x) => x.group === rule.group.id)) ? among : null; if (rule) kindSure = 'high';
-      const kind: Kind = agreeing[0]?.k ?? kinds[0]!.k;
+      const kind: Kind = agreeing[0]?.k ?? kinds[0]!.k; const pool = alikes(group, kindSure, rule); const among = pool?.among ?? null; const kin = pool?.known ? pool.among : null; const cap: Sureness = pool?.most ?? 'high';
+      if (rule) kindSure = 'high'; if (pool?.his) agreeing = kinds; // his word is about each of them, also those Studio did not know
 
       // one of them speaks for all: the one with the surest answer. Members that measure the same need asking once
       let best: { n: string; tiers: string[]; sure: Sureness; how: How; based: string | null; note: string | null } | null = null; const asked = new Set<string>();
       for (const { n } of [...agreeing].sort((a, b) => a.n.length - b.n.length)) {
         const i = mine.get(n)!; const print = JSON.stringify([i.traits.numbers, i.traits.rounds, i.traits.parents]); if (asked.has(print) || asked.size >= 6) continue; asked.add(print);
         const parent = parentOf(i, kin); const m = among ? closest(i, mark, among) : null;
-        const answer = parent.candidate ? { n, tiers: [...parent.candidate.tiers], sure: sureOfParent(parent.candidate, parent.from!, m), how: 'parent' as How, based: parent.name, note: null }
-          : m ? { n, tiers: m.sure === 'unknown' ? [] : [...m.to.tiers], sure: weaker(m.sure, kindSure === 'low' ? 'low' : 'high'), how: 'match' as How, based: m.to.name, note: m.likeness?.sameRounds === false ? 'other ammunition' : null } : null;
+        const answer = parent.candidate ? { n, tiers: [...parent.candidate.tiers], sure: pool?.his && pool.known ? weaker(sureOfParent(parent.candidate, parent.from!, m), cap) : sureOfParent(parent.candidate, parent.from!, m), how: 'parent' as How, based: parent.name, note: null }
+          : m ? { n, tiers: m.sure === 'unknown' ? [] : [...m.to.tiers], sure: weaker(m.sure, cap), how: 'match' as How, based: m.to.name, note: m.likeness?.sameRounds === false ? 'other ammunition' : null } : null;
         if (answer && (!best || RANK[answer.sure] > RANK[best.sure])) best = answer;
       }
       let tiers: string[] | null = best && best.sure !== 'unknown' && best.tiers.length ? best.tiers : null;
