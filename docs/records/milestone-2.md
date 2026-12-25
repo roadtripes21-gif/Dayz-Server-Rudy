@@ -59,7 +59,7 @@ The owner's answers came at 09:52 and 12:05 UTC. For the rest the owner wrote "O
 | 4 | May Studio write category and tiers? | Yes, in the file where the item already is, with the same approve, save and restore steps. A separate Studio file is only for items that have no entry at all |
 | 5 | May Studio add the lines that load the mod loot files? | Yes, as a change the owner approves, with a warning. The `cfgeconomycore.xml` sent on 25 December does not list any either |
 | 6 | Outside things | Two: BRAZZ & BLOOD's item list, and Anthropic's own software library |
-| 7 | The two files from the PC | The map file has arrived and is right. The item facts file comes later. It is not needed to start, so the mods are not read again for it |
+| 7 | The two files from the PC | The map file has arrived and is right. The item facts file comes later. It is not needed to start, so the mods are not read again for it. (It came on 25 December, 20:22 UTC, and is right: `milestone-2/goal-1.md`) |
 | 8 | Which items get stock suggestions? | Mod items, plus any vanilla items the owner ticks |
 | 9 | Do colour versions share one item's stock? | Yes, with a switch for full stock. The 16 colours of the FCPC vest make 16 vests, not 240 |
 | 10 | Do mod items come on top of the vanilla total? | Yes, with totals before and after, and a warning when a category grows by more than half |
@@ -278,6 +278,5 @@ A goal that needs a file of another one, or an existing file that is not in this
 
 ## 7. What waits for the owner
 Nothing here holds the building up.
-- **The item facts file** (`studio/item-facts.sqlite` in the program folder on the owner's PC). Until it arrives, facts come from BRAZZ & BLOOD's list and Forward Operator Gear's wiki, and some mod items stay "Unknown".
 - **Protecting `milestone-2` on GitHub's website** the way `main` is protected.
 - **The daily Codex review.** It covers the separate copy too. If a day is missed the work goes on.
