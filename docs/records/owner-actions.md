@@ -10,7 +10,7 @@ One line per item: `- [ ] <what in plain words> (<source>, <date>)`. The Session
   - Approve one Traders change and one Economy percentage, find both in History, and restore them.
   - Make an export folder and compare it with the working copy. Copy it to an empty test folder, never to a real server, press "I've copied them", restore a change, and see that file come back on the list.
   - Ask Claude Code on the PC to run `git clean -n`, then `npm run facts-check`. It must refuse both. Both are harmless if it does not: the first only lists files, the second does not exist.
-- [ ] When you first start milestone 2 on your PC, ask Claude to put the item facts file in its program folder (from the `studio` folder of `D:\DayZ-Server-Claude` to the `studio` folder of the program folder of milestone 2, so do not delete the first one before; Goal 1, 25 Dec 2026)
+- [ ] Keep `D:\DayZ-Server-Claude` until you start milestone 2 on your PC, then ask Claude to put the item facts file in its program folder (from the `studio` folder of the one to the `studio` folder of the other; Goal 1, 25 Dec 2026)
 - [ ] Delete the temporary branch `claude/project-thread-rap4bt` on GitHub, under Branches (left from the Windows tests of 24 Dec; no pull request uses it; GitHub refuses the deletion to Claude; approved by Ed, 25 Dec 2026, 04:59 UTC)
 - [ ] Do not use Export for the real server yet: the next Codex run has to agree with the fixes first (F-263, F-297 and F-298, found by the Codex runs of 23 and 24 Dec 2026; fixed in pull requests 13 and 19; ticked when Codex agrees)
 - [ ] Decide on accepting milestone 1, after the next Codex run and the look on your PC (GR-008; section 1 of `compliance-register-m1.md`; from block 6, 22 Dec 2026)
