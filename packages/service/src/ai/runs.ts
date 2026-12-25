@@ -136,7 +136,7 @@ export function runner(o: { folder: string | undefined; works: () => Promise<rea
         if (dearer && done < items.length) message = 'Studio stopped it: one request cost more than Studio thought possible. Tell Claude.';
       }
     } catch (e) { message = e instanceof ApiError ? e.message : 'Something went wrong inside Studio, so it stopped.'; }
-    try { use('write', (s) => s.end(run, message ? 'stopped' : 'done', message)); } catch { /* it then shows as cut off; what was spent is counted */ }
+    try { use('write', (s) => s.end(run, o.month(), message ? 'stopped' : 'done', message)); } catch { /* it then shows as cut off; what was spent is counted */ }
   }
 
   return {

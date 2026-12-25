@@ -67,6 +67,13 @@ describe('the screen', () => {
     await show(); fireEvent.click(card('key').getByRole('button', { name: 'Change' })); fireEvent.change(screen.getByLabelText('Anthropic key'), { target: { value: 'made-up' } }); fireEvent.click(card('key').getByRole('button', { name: 'Save' })); await card('key').findByRole('button', { name: 'Checking…' });
     fireEvent.click(card('running').getByRole('button', { name: 'Stop' })); expect((await card('running').findByRole('button', { name: 'Stopping…' }) as HTMLButtonElement).disabled).toBe(true); expect(text('running')).toContain('It waits for the answer to the last request, because that one is paid for.');
   });
+  it('a Stop that did not get through says so until the next one does, and a look from before it does not bring Stop back', async () => {
+    const going = { id: 1, startedAt: '2027-01-01T00:00:00Z', job: 'Searched the web', claude: 'Sonnet 5.6', items: 5, done: 1, expected: 50, cost: 10, state: 'running' as const, message: null, stopping: false }; const before = base({ running: going }); const after = base({ running: { ...going, stopping: true } });
+    let n = 0; let late!: (a: { body: unknown }) => void; answers['/api/ai'] = () => (++n === 1 ? { body: before } : n === 2 ? new Promise((ok) => { late = ok; }) : { body: after }); answers['/api/ai/stop'] = () => ({ status: 503, body: { error: { code: 'ai-file', message: 'Not now.' } } });
+    await show(); const stop = () => fireEvent.click(card('running').getByRole('button', { name: 'Stop' })); stop(); expect((await card('ready').findByRole('alert')).textContent).toBe('Not now.');
+    await waitFor(() => expect(n).toBe(2), { timeout: 5000 }); answers['/api/ai/stop'] = () => ({ body: after }); stop(); await card('running').findByRole('button', { name: 'Stopping…' }); expect(card('ready').queryByRole('alert')).toBeNull();
+    late({ body: before }); await new Promise((ok) => setTimeout(ok, 50)); expect(card('running').queryByRole('button', { name: 'Stop' })).toBeNull();
+  });
   it('a list that may not be complete says so', async () => { answers['/api/ai'] = () => ({ body: base({ missing: true }) }); await show(); expect(text('ready')).toContain('this list may not be complete'); expect(text('ready')).not.toContain('Nothing is waiting'); });
   it('Cancel takes the message about the new key with it', async () => {
     answers['/api/ai/key'] = () => ({ status: 409, body: { error: { code: 'ai-key-refused', message: 'Anthropic does not accept this key.' } } }); await show(); fireEvent.click(card('key').getByRole('button', { name: 'Change' })); fireEvent.change(screen.getByLabelText('Anthropic key'), { target: { value: 'made-up' } });

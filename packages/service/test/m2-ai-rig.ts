@@ -60,7 +60,7 @@ export async function aiRig(o: { works?: AiWork[]; guard?: KeyGuard; noFolder?: 
   rig.get = (p) => call('GET', p); rig.post = (p, b = {}) => call('POST', p, b);
   rig.spend = (pence, at = rig.clock.now) => AiStore.use(rig.folder, 'write', (s) => {
     const month = at.slice(0, 7); const run = s.begin({ month, startedAt: at, job: 'web', items: 1, expected: pence });
-    s.settle(s.putAside(run, month, 0)!, pence * 10_000); s.progress(run, 1); s.end(run, 'done', null);
+    s.settle(s.putAside(run, month, 0)!, pence * 10_000); s.progress(run, 1); s.end(run, month, 'done', null);
   });
   rig.start = async (id = rig.works[0]!.id) => { const r = (await rig.get('/api/ai')).body.ready.find((x: { id: string }) => x.id === id); return rig.post('/api/ai/start', { id, count: r.count, cost: r.cost, seen: r.seen }); };
   rig.restart = async () => { await close(); await boot(); };

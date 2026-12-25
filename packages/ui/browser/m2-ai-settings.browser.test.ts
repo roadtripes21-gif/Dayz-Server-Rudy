@@ -34,7 +34,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))('AI settings, in Chromium
     expect(await button('Save', card('key')).isDisabled()).toBe(true);
   });
   it('a key: a wrong one is refused with the reason, a right one is kept and only its end is shown', async () => {
-    const box = page.getByLabel('Anthropic key'); expect(await box.getAttribute('type')).toBe('password');
+    const box = page.getByLabel('Anthropic key'); expect(await box.getAttribute('type')).toBe('text'); await box.fill('abc'); expect(await box.evaluate((e: Element) => getComputedStyle(e).getPropertyValue('-webkit-text-security'))).toBe('disc'); // dots, and no offer of the browser to keep it
     r.provider.says = 'refused'; await box.fill(madeUpKey('bad1')); await button('Save', card('key')).click(); await card('key').getByRole('alert').waitFor(); expect(await card('key').getByRole('alert').textContent()).toMatch(/does not accept this key, so it was not kept/); await shot('2-key-refused');
     r.provider.says = 'works'; await box.fill(KEY); await button('Save', card('key')).click(); await card('key').getByText('Works', { exact: true }).waitFor();
     expect(await card('key').textContent()).toMatch(/•x4Qa/); expect(await page.content()).not.toContain(KEY.slice(0, 24));

@@ -133,9 +133,14 @@ describe('the limit, the switches and the file', () => {
     expect(r.provider.keys).toEqual([]); expect(quiet).toHaveBeenCalled(); expect((await r.get('/api/proposals')).status).toBe(200);
     expect(readFileSync(join(r.folder, AI_FILE), 'utf8')).toContain('this is no database'); // and it is left as it was
   });
-  it('a file that was emptied is not taken for a new one: what was spent was in it', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {}); const r = await rig(); r.spend(1500); writeFileSync(join(r.folder, AI_FILE), '');
-    expect(await r.get('/api/ai')).toMatchObject({ status: 503, body: { error: { code: 'ai-file' } } }); expect((await r.post('/api/ai/key', { key: KEY })).status).toBe(503);
+  it('when the very first thing could not be kept, an empty file is left: looking still works, and the next try begins again', async () => {
+    const r = await rig(); mkdirSync(r.folder); writeFileSync(join(r.folder, AI_FILE), ''); // what SQLite leaves behind on a full disk
+    expect(await state(r)).toMatchObject({ canKeep: true, key: null, spent: 0, limit: 2000 }); expect(readFileSync(join(r.folder, AI_FILE)).length).toBe(0);
+    expect((await r.post('/api/ai/limit', { pence: 500 })).body.limit).toBe(500); await r.restart(); expect((await state(r)).limit).toBe(500);
+  });
+  it('a file with something else in it is not taken over', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {}); const r = await rig(); mkdirSync(r.folder); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(join(r.folder, AI_FILE)); db.exec('CREATE TABLE other (x)'); db.close();
+    expect((await r.get('/api/ai')).status).toBe(503); expect((await r.post('/api/ai/limit', { pence: 500 })).status).toBe(503);
   });
   it('a part of Studio that cannot say what it has does not take the key, the limit and the other work with it', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {}); const r = await rig({ works: [work()] }); await r.post('/api/ai/key', { key: KEY }); expect((await state(r)).missing).toBe(false); r.broken = true;

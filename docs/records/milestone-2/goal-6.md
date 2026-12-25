@@ -5,6 +5,7 @@ The suggestions themselves come later, after sorting, stock and prices. Until th
 
 ## Decided while building
 - **The AI has one small file of its own, `ai.sqlite`, in the owner's Windows user folder** (`%LOCALAPPDATA%\DayZ Server Studio`), outside the data folder and the program folder. So the key is never near the Git history, an export or a copy of the server files, and a new data folder does not start the counting again. Without a folder for it (every test, and a service started without `aiFolder`) the AI is off and nothing is kept. Studio never looks for the folder by itself. The owner said yes to this file on 25 December 2026.
+- **The box for the key is no password box.** For a password box the browser offers to keep what is typed, and can send it to an online account. It is a text box that shows dots.
 - **Windows locks the key** (DPAPI, for this Windows account on this PC). The key goes to Windows' own PowerShell through its input, never on a command line. The screen gets the last four characters and no more.
 - **Saving a key checks it**: Studio asks Anthropic for its list of models, which is free and uses no AI. A key that Anthropic refuses is not kept, and the one before it stays. When Anthropic cannot be reached the key is kept and marked "Not checked yet".
 - **The limit is kept twice.** A run does not start when its likely cost is more than what is left, or when there is no room for the most its last request can cost. And before each request that most is put aside, so a run that turns out dearer than expected stops before the limit. A request without a known end counts as the most it can have cost. So close to the limit Studio stops early: a web search needs more than 90p left, although it likely costs 10p.
@@ -17,7 +18,8 @@ The suggestions themselves come later, after sorting, stock and prices. Until th
 1. No switch "Ask me before every run". Every run waits for the owner's click, as line 2 of the goal says, and a sentence in its place says so. The owner agreed to leave the switch out (25 December 2026).
 2. The likely costs say "about", and for how many: "about 10p for 1,000" where the picture has "under £1 for all 3,767". The number of leftover items is not known until sorting is in. The date of the prices is below them.
 3. Buttons and links that the picture does not have:
-   - "Stop" on a run that is going on, with how far it is;
+   - "Stop" ("Stopping…" until the last answer is in) on a run that is going on, with how far it is;
+   - "Remove the key" and "Cancel" in the question that "Remove" asks first;
    - "Check" beside a key that could not be checked, or that Anthropic refused;
    - "Save" and "Cancel" with the box for a new key or a new limit, and a link to the page where a key is made;
    - "Bring it back" on a run that was put off to the next month;
@@ -37,4 +39,5 @@ The suggestions themselves come later, after sorting, stock and prices. Until th
 | G6-6 | "Never sent" on the screen also names passwords, the server's name and trader positions. Those have no shape a program can recognise, so the parts that make items must leave them out, and be tested on it. The search before sending only finds keys, folders, addresses and email addresses. A version of four numbers (1.30.159.1) is taken for an address: leave it out of the items |
 | G6-7 | GR-102 says the owner can see what was sent. Before a run every item can be looked at. Afterwards only the counts and costs are kept: keep the text too when real runs begin |
 | G6-8 | The setting `ANTHROPIC_CUSTOM_HEADERS` of the PC still reaches Anthropic's library. It can replace the key, not show it. Nobody sets it by accident |
-| G6-9 | Not tried with a real key or a real Anthropic: nothing may be spent yet. The first press on Save by the owner is the first real check |
+| G6-9 | An `ai.sqlite` that is completely empty counts as new: that is also what is left when the first save fails on a full disk. So a file that something else emptied starts the count at nothing. The key is gone then too, so nothing starts until the owner pastes it again |
+| G6-10 | Not tried with a real key or a real Anthropic: nothing may be spent yet. The first press on Save by the owner is the first real check |

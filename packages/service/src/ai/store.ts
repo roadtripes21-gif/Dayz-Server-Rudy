@@ -2,7 +2,7 @@
 // folder and the program folder, so that the key is never near the Git history, an export or a copy of the server files, and a new data folder does not start the counting again.
 // The file is opened for each question and closed again. It is made when something is first kept in it; before that everything has its starting value and there is no file.
 import { DatabaseSync } from 'node:sqlite';
-import { existsSync, mkdirSync } from 'node:fs';
+import { mkdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { ApiError } from '../api/errors';
 import { millionths, type JobId } from './cost';
@@ -14,7 +14,7 @@ const VERSION = 1;
 const DDL = `
   CREATE TABLE settings (name TEXT PRIMARY KEY, value TEXT NOT NULL);
   CREATE TABLE runs (id INTEGER PRIMARY KEY, month TEXT NOT NULL, started_at TEXT NOT NULL, job TEXT NOT NULL, items INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0,
-    expected INTEGER NOT NULL, state TEXT NOT NULL, message TEXT);
+    expected INTEGER NOT NULL, state TEXT NOT NULL, message TEXT, ended TEXT);
   CREATE TABLE requests (id INTEGER PRIMARY KEY, run INTEGER NOT NULL REFERENCES runs (id), month TEXT NOT NULL, most INTEGER NOT NULL, cost INTEGER);
   CREATE INDEX requests_month ON requests (month);`;
 
@@ -33,13 +33,13 @@ export class AiStore {
     }
     let db: DatabaseSync | undefined;
     try {
-      const there = !!file && existsSync(file);
+      // SQLite makes an empty file before anything is in it. When the first thing could not be kept (a full disk), that is what is left: still nothing, so the next try begins again
+      const there = !!file && !!statSync(file, { throwIfNoEntry: false })?.size;
       db = new DatabaseSync(what === 'read' && !there ? ':memory:' : file!);
       db.exec('PRAGMA busy_timeout = 5000; PRAGMA secure_delete = ON; PRAGMA synchronous = FULL'); // secure_delete: a key that is removed is overwritten, not only forgotten
-      if (!there) db.exec(`BEGIN IMMEDIATE; ${DDL} PRAGMA user_version = ${VERSION}; COMMIT`);
       db.exec(what === 'write' ? 'BEGIN IMMEDIATE' : 'BEGIN'); // a look does not wait for another one
       const version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
-      if (version !== VERSION) throw new Error(`version ${version}`); // also a file that was there and is empty: what was spent was in it, so it does not count as a new one
+      if (version === 0 && !db.prepare('SELECT 1 FROM sqlite_master').get()) { db.exec(DDL); db.exec(`PRAGMA user_version = ${VERSION}`); } else if (version !== VERSION) throw new Error(`version ${version}`);
       const answer = fn(new AiStore(db));
       db.exec('COMMIT');
       return answer;
@@ -81,11 +81,11 @@ export class AiStore {
   }
   settle(request: number, cost: number): void { this.db.prepare('UPDATE requests SET cost = ? WHERE id = ?').run(cost, request); }
   progress(run: number, done: number): void { this.db.prepare('UPDATE runs SET done = ? WHERE id = ?').run(done, run); }
-  end(run: number, state: 'done' | 'stopped', message: string | null): void { this.db.prepare('UPDATE runs SET state = ?, message = ? WHERE id = ?').run(state, message, run); }
-  /** The runs of a month: those that began in it, those that asked something in it, and the one that is going on. */
+  end(run: number, month: string, state: 'done' | 'stopped', message: string | null): void { this.db.prepare('UPDATE runs SET state = ?, message = ?, ended = ? WHERE id = ?').run(state, message, month, run); }
+  /** The runs of a month: those that began, asked something or ended in it, and the one that is going on. The cost is what it cost in that month, so that the list adds up to `spent`. */
   runs(month: string, live: number | null): RunRow[] {
-    return (this.db.prepare(`SELECT id, started_at AS startedAt, job, items, done, expected, state, message, (SELECT COALESCE(SUM(COALESCE(cost, most)), 0) FROM requests WHERE run = runs.id) AS cost
-      FROM runs WHERE month = ? OR id = ? OR id IN (SELECT run FROM requests WHERE month = ?) ORDER BY id DESC`).all(month, live, month) as unknown as RunRow[]).map((r) => ({ ...r }));
+    return (this.db.prepare(`SELECT id, started_at AS startedAt, job, items, done, expected, state, message, (SELECT COALESCE(SUM(COALESCE(cost, most)), 0) FROM requests WHERE run = runs.id AND requests.month = ?) AS cost
+      FROM runs WHERE month = ? OR ended = ? OR id = ? OR id IN (SELECT run FROM requests WHERE month = ?) ORDER BY id DESC`).all(month, month, month, live, month) as unknown as RunRow[]).map((r) => ({ ...r }));
   }
 }
 

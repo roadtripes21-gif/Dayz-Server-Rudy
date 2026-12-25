@@ -13,6 +13,7 @@
 .ai-apart b{color:var(--text)}
 .ai-input{flex:1;min-width:0;font-size:19px;padding:7px 12px;border-radius:8px;border:1px solid var(--line2);background:#0a0d0f;color:var(--text)}
 .ai-input:focus-visible,.ai-switch:focus-visible,.ai-more summary:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.ai-secret:not(:placeholder-shown){-webkit-text-security:disc}
 .ai-masked{color:var(--mute)}
 .ai-col .btn.small{padding:9px 18px;font-size:19px}
 .ai-col .ai-remove:not(:disabled){border-color:var(--bad-line);color:var(--bad)}

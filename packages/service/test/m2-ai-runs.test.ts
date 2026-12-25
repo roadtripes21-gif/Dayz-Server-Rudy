@@ -116,8 +116,8 @@ describe('during and after a run', () => {
     const r = await rig({ works: [web(5), work()] }); const h = hold(r, 2); await r.start('web-1'); await h.arrived;
     expect((await state(r)).running).toMatchObject({ done: 1, items: 5, state: 'running' });
     expect(await r.start('sort-1')).toMatchObject({ status: 409, body: { error: { code: 'ai-running' } } });
-    expect((await r.post('/api/ai/stop')).status).toBe(200); h.go(); await r.run.idle();
-    expect((await state(r)).runs[0]).toMatchObject({ state: 'stopped', done: 2, message: 'You stopped it.' }); expect(r.provider.asked).toHaveLength(2);
+    r.spend(1); const stopped = (await r.post('/api/ai/stop')).body; expect(stopped.running.stopping).toBe(true); expect(stopped.runs.map((x: any) => x.stopping)).toEqual([false]); h.go(); await r.run.idle();
+    expect((await state(r)).runs[1]).toMatchObject({ state: 'stopped', done: 2, message: 'You stopped it.' }); expect(r.provider.asked).toHaveLength(2);
     r.provider.before = undefined; expect((await r.start('sort-1')).status).toBe(200); await r.run.idle(); expect((await state(r)).runs[0].state).toBe('done');
   });
   it('taking the key away stops it too', async () => {
@@ -176,9 +176,10 @@ describe('during and after a run', () => {
   it('a run that goes past the end of the month stays on the screen, can be stopped, and is in the list of the new month', async () => {
     const r = await rig({ works: [web(3)], now: '2027-01-31T12:00:00.000Z' }); const h = hold(r, 2); await r.start(); await h.arrived; r.clock.now = '2027-02-01T12:00:00.000Z';
     expect((await state(r)).running).toMatchObject({ done: 1, items: 3, stopping: false }); expect((await r.post('/api/ai/stop')).body.running).toMatchObject({ done: 1, stopping: true }); h.go(); await r.run.idle();
-    r.provider.before = undefined; expect((await state(r)).runs).toEqual([]); // nothing was asked in February
+    r.provider.before = undefined; expect(await state(r)).toMatchObject({ spent: 0, runs: [{ state: 'stopped', done: 2, cost: 0, message: 'You stopped it.' }] }); // it ended in February, and what it cost was in January
     r.clock.now = '2027-01-31T12:00:00.000Z'; expect((await state(r)).runs[0]).toMatchObject({ state: 'stopped', done: 2, stopping: false });
-    r.provider.asked = []; const k = hold(r, 1); await r.start(); await k.arrived; r.clock.now = '2027-02-01T12:00:00.000Z'; k.go(); await r.run.idle(); expect((await state(r)).runs[0]).toMatchObject({ state: 'done', done: 3 });
+    r.provider.asked = []; const k = hold(r, 1); await r.start(); await k.arrived; r.clock.now = '2027-02-01T12:00:00.000Z'; k.go(); await r.run.idle();
+    const s = await state(r); expect(s.runs[0]).toMatchObject({ state: 'done', done: 3, cost: 3 }); expect(s.spent).toBe(3); // two requests of 1.2p in February, rounded up; the first one counts in January
   });
   it('a run that the owner puts off waits for the next month', async () => {
     const r = await rig({ works: [web(2)] });

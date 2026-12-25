@@ -51,7 +51,7 @@ export function AiScreen({ api }: { api: StudioApi }) {
   };
   /** Stop never waits for something else on this screen: it also works while a key is being checked. */
   const stop = async () => {
-    const mine = ++last.current;
+    const mine = ++last.current; setError((e) => (e?.where === 'ready' ? null : e));
     try { const x = await aiApi.stop(); if (live.current && mine === last.current) setS(x); }
     catch (e) { if (live.current) setError({ where: 'ready', text: errorText(e) }); }
   };
@@ -110,7 +110,8 @@ function KeyCard({ s, busy, act, error, typed, setTyped }: CardProps & { typed: 
       <div className="ai-head"><h2>Your Anthropic key</h2>{s.key ? <span className={`pill ${KEY_STATE[s.key.state][0]}`}>{KEY_STATE[s.key.state][1]}</span> : <span className="pill mute">No key, the AI is off</span>}</div>
       {open ? (
         <form className="ai-line" onSubmit={(e) => { e.preventDefault(); void save(); }}>
-          <input type="password" className="ai-input mono" aria-label="Anthropic key" placeholder="Paste your key here" autoComplete="new-password" spellCheck={false} value={text} disabled={busy || !s.canKeep} onChange={(e) => setTyped(e.target.value)} />
+          {/* no password box: for one, the browser offers to keep what is typed, and with that the key would leave this PC. ai.css shows dots */}
+          <input type="text" className="ai-input mono ai-secret" aria-label="Anthropic key" placeholder="Paste your key here" autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} value={text} disabled={busy || !s.canKeep} onChange={(e) => setTyped(e.target.value)} />
           <button type="submit" className="btn pri small" disabled={busy || !text.trim() || !s.canKeep}>{busy ? 'Checking…' : 'Save'}</button>
           {s.key ? <button type="button" className="btn small" disabled={busy} onClick={() => setTyped(null)}>Cancel</button> : null}
         </form>
