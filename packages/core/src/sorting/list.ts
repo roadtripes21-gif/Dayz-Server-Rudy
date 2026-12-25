@@ -2,24 +2,42 @@
 import { START_LIST } from './start-list';
 import { pieces, standsIn } from './words';
 
-export interface Group { id: string; category: string; name: string; /** Words in an item's name that put it here: the owner's rule. */ rule: string[]; /** Added by the owner. */ own: boolean }
+export interface Group { id: string; category: string; name: string; /** Words in an item's name that put it here: the owner's rule. */ rule: string[]; /** The owner's line "When nothing else fits, use these tiers"; empty: he gave none. */ tiers: string[]; /** Added by the owner. */ own: boolean }
 /** One change. `id` is its own number, so that it can be undone. */
 export type ListChange = { id: string } & (
   | { do: 'add'; group: string; category: string; name: string; rule?: string[] }
   | { do: 'rename'; group: string; name: string; was: string }
   | { do: 'rule'; group: string; rule: string[]; was: string[] }
+  | { do: 'tiers'; group: string; tiers: string[]; was: string[] }
   | { do: 'merge'; group: string; into: string }
   | { do: 'remove'; group: string }
-  /** Items the owner put in a subcategory by hand; null: out of all of them. */
-  | { do: 'move'; items: string[]; to: string | null }
   | { do: 'undo'; change: string });
 
 export interface SortList {
   groups: Group[];
   /** Where a subcategory is now: itself, the one it was merged into, or null when it was removed. */
   now(id: string | null): string | null;
+  /** Is it, or was it ever, a subcategory? Not when its "add" was undone: then it never was one. */
+  knows(id: string): boolean;
   /** The changes that count: not undone, and not an undo. */
   counts: ReadonlySet<string>;
+}
+
+const texts = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
+/** Is this one of the changes above, apart from its `id`? A saved one that is not is damage, and never guessed at. */
+export function isListChange(v: any): boolean {
+  const has = (...keys: string[]) => keys.every((k) => typeof v[k] === 'string' && v[k] !== '');
+  if (!v || typeof v !== 'object') return false;
+  switch (v.do) {
+    case 'add': return has('group', 'category', 'name') && (v.rule === undefined || texts(v.rule));
+    case 'rename': return has('group', 'name', 'was');
+    case 'rule': return has('group') && texts(v.rule) && texts(v.was);
+    case 'tiers': return has('group') && texts(v.tiers) && texts(v.was);
+    case 'merge': return has('group', 'into');
+    case 'remove': return has('group');
+    case 'undo': return has('change');
+    default: return false;
+  }
 }
 
 /** Which changes still count. An undo can be undone too, so they are looked at from the last one back. */
@@ -32,19 +50,20 @@ export function inForce(changes: readonly ListChange[]): Set<string> {
 /** `categories`: the ones the map's limits file defines. A group of any other category is not there (D-016). */
 export function listNow(changes: readonly ListChange[], categories: ReadonlySet<string>): SortList {
   const counts = inForce(changes); const groups = new Map<string, Group>(); const gone = new Map<string, string | null>();
-  for (const g of START_LIST) if (categories.has(g.category)) groups.set(g.id, { id: g.id, category: g.category, name: g.name, rule: [], own: false });
+  for (const g of START_LIST) if (categories.has(g.category)) groups.set(g.id, { id: g.id, category: g.category, name: g.name, rule: [], tiers: [], own: false });
   for (const c of changes) {
     if (!counts.has(c.id)) continue;
-    if (c.do === 'add') { if (categories.has(c.category)) groups.set(c.group, { id: c.group, category: c.category, name: c.name, rule: c.rule ?? [], own: true }); continue; }
-    if (c.do === 'move' || c.do === 'undo') continue;
+    if (c.do === 'add') { if (categories.has(c.category)) groups.set(c.group, { id: c.group, category: c.category, name: c.name, rule: c.rule ?? [], tiers: [], own: true }); continue; }
+    if (c.do === 'undo') continue;
     const g = groups.get(c.group); if (!g) continue; // its "add" was undone: what was done to it since has nothing to be about
     if (c.do === 'rename') g.name = c.name;
     else if (c.do === 'rule') g.rule = c.rule;
+    else if (c.do === 'tiers') g.tiers = c.tiers;
     else if (c.do === 'remove') { groups.delete(c.group); gone.set(c.group, null); }
     else { const into = groups.get(c.into); if (!into || into === g) continue; into.rule = [...new Set([...into.rule, ...g.rule])]; groups.delete(c.group); gone.set(c.group, c.into); }
   }
   const now = (id: string | null): string | null => { for (let at = id, n = 0; at !== null && n < 1000; n++) { if (groups.has(at)) return at; at = gone.get(at) ?? null; } return null; };
-  return { groups: [...groups.values()], now, counts };
+  return { groups: [...groups.values()], now, knows: (id) => groups.has(id) || gone.has(id), counts };
 }
 
 export const NAME_MAX = 40;

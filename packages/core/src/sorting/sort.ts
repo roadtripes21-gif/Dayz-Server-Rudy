@@ -33,7 +33,7 @@ export interface ItemNow {
   name: string; path: string; mod: string | null; category: string | null; tiers: string[]; usages: string[]; stock: number | null; copies: number; aside: Aside | null;
   /** Tiers it has that the map does not define, and the right spelling of those that differ by capitals only. */ undefinedTiers: string[]; respelt: Record<string, string>;
 }
-export type How = 'parent' | 'match' | 'spelling' | 'undefined' | 'rule' | 'yours' | 'none';
+export type How = 'parent' | 'match' | 'spelling' | 'undefined' | 'rule' | /** The owner's own tiers for its subcategory. */ 'group' | 'yours' | 'none';
 export interface FamilySort {
   id: string; path: string; mod: string | null; name: string; differ: 'colours' | 'designs' | 'all' | null; items: ItemNow[];
   category: string | null; group: string | null; kindSure: Sureness;
@@ -52,9 +52,11 @@ export interface Why {
   match: (Omit<Match, 'to'> & { to: string; toShown: string | null; tiers: readonly string[]; mine: readonly string[]; theirs: readonly string[]; used: boolean }) | null;
   rule: { word: string; group: string } | null;
 }
+export interface OwnFamily { path: string; name: string; differ: 'colours' | 'designs' | null; category: string | null; group: string | null; items: string[] }
 export interface Sorting {
   families: FamilySort[];
   /** The map's own items: the subcategory of each, and null for those without one. */ own: { name: string; path: string; category: string | null; group: string | null; tiers: string[]; stock: number | null }[];
+  /** The same in families, for the screen where the owner puts them in subcategories. The items of one are in one category and one subcategory. */ ownFamilies: OwnFamily[];
   zones: string[]; why(id: string): Why | null;
 }
 
@@ -70,14 +72,33 @@ export function changeFor(i: ItemNow, want: { category: string | null; tiers: re
   return category === undefined && tiers === undefined ? null : { ...(category === undefined ? {} : { category }), ...(tiers === undefined ? {} : { tiers }) };
 }
 
+/** The right spelling of a name that differs by capitals only. */
+const spellingOf = (names: Iterable<string>) => new Map([...names].map((t) => [t.toLowerCase(), t]));
+/** The tiers that are places on the map: those the map's own loot files use for items that spawn. */
+export const zonesOf = (own: readonly TypesEntry[], defined: ReadonlySet<string>): Set<string> => new Set(own.flatMap((e) => ((e.nominal?.value ?? 0) > 0 ? e.tiers.filter((t) => defined.has(t)) : [])));
+/** What a loot file says about each of its items now, by name. */
+export function itemsNow(entries: readonly TypesEntry[], file: Pick<SortFile, 'path' | 'mod'>, defined: ReadonlySet<string>, zones: ReadonlySet<string>): Map<string, ItemNow> {
+  const spelling = spellingOf(defined); return new Map([...byNameOf(entries)].map(([n, copies]) => [n, nowOf(copies, file, defined, zones, spelling)]));
+}
+const byNameOf = (entries: readonly TypesEntry[]) => { const by = new Map<string, TypesEntry[]>(); for (const e of entries) if (e.name) { const l = by.get(e.name); if (l) l.push(e); else by.set(e.name, [e]); } return by; };
+function nowOf(copies: readonly TypesEntry[], f: Pick<SortFile, 'path' | 'mod'>, defined: ReadonlySet<string>, zones: ReadonlySet<string>, spelling: ReadonlyMap<string, string>): ItemNow {
+  const e = copies[0]!; const stocks = copies.map((c) => c.nominal?.value); const stock = stocks.some((s) => s === undefined) ? null : Math.max(...(stocks as number[]));
+  const undefinedTiers = e.tiers.filter((t) => !defined.has(t)); const respelt: Record<string, string> = {}; for (const t of undefinedTiers) { const s = spelling.get(t.toLowerCase()); if (s) respelt[t] = s; }
+  // copies of one entry can be changed when they say the same: then it does not matter which the game uses
+  const twins = copies.length > 1 && copies.every((c) => c.category === e.category && sameTiers(c.tiers, e.tiers) && ((c.nominal?.value ?? 0) > 0) === ((e.nominal?.value ?? 0) > 0));
+  const odd = (e.locked !== undefined && !(e.locked === 'duplicate-name' && twins)) || copies.some((c) => c.extraCategories.length > 0 || c.userTiers.length > 0 || c.name.includes('&'));
+  const aside: Aside | null = odd || stock === null ? 'layout' : e.tiers.map((t) => respelt[t] ?? t).some((t) => defined.has(t) && !zones.has(t)) ? 'not a place' : stock === 0 ? 'no stock' : null;
+  return { name: e.name, path: f.path, mod: f.mod, category: e.category, tiers: e.tiers, usages: e.usages, stock, copies: copies.length, aside, undefinedTiers, respelt };
+}
+
 export function sortItems(input: SortInput): Sorting {
   const { categories, tiers: defined, list, published, market } = input;
   const start = START_LIST.filter((g) => categories.has(g.category)); const vocabulary = vocabularyOf(start);
   const big = new Set(list.groups.map((g) => g.category)); const catOf = new Map([...start, ...list.groups].map((g) => [g.id, g.category]));
   const order = [...defined]; const inOrder = (t: Iterable<string>) => { const s = new Set(t); return order.filter((x) => s.has(x)); };
-  const spelling = new Map(order.map((t) => [t.toLowerCase(), t])); const categorySpelling = new Map([...categories].map((c) => [c.toLowerCase(), c]));
+  const categorySpelling = spellingOf(categories);
   const own = input.files.filter((f) => f.mod === null); const mods = input.files.filter((f) => f.mod !== null);
-  const zones = input.zones ?? new Set(own.flatMap((f) => f.entries.flatMap((e) => ((e.nominal?.value ?? 0) > 0 ? e.tiers.filter((t) => defined.has(t)) : []))));
+  const zones = input.zones ?? zonesOf(own.flatMap((f) => f.entries), defined);
 
   const inputs = new Map<string, KindInput>();
   const asInput = (e: Pick<TypesEntry, 'name' | 'category' | 'usages'>, mod: string | null, within?: string | null): KindInput => {
@@ -152,9 +173,9 @@ export function sortItems(input: SortInput): Sorting {
 
   const families: FamilySort[] = []; const about = new Map<string, { lead: string; kind: Kind; mark: string; among: readonly Candidate[] | null; kin: readonly Candidate[] | null }>();
   for (const f of mods) {
-    const byName = new Map<string, TypesEntry[]>(); for (const e of f.entries) if (e.name) { const l = byName.get(e.name); if (l) l.push(e); else byName.set(e.name, [e]); }
+    const byName = byNameOf(f.entries); const items = itemsNow(f.entries, f, defined, zones);
     const names = [...byName.keys()]; const mark = markOf(names); const label = `${f.mod} ${f.path.split('/').pop()!.replace(/\.xml$/i, '')}`;
-    const items = new Map(names.map((n) => [n, nowOf(byName.get(n)!, f)])); const mine = new Map(names.map((n) => { const i = asInput(byName.get(n)![0]!, label); inputs.set(itemKey(f.path, n), i); return [n, i]; }));
+    const mine = new Map(names.map((n) => { const i = asInput(byName.get(n)![0]!, label); inputs.set(itemKey(f.path, n), i); return [n, i]; }));
     const first = new Map<string, number>(); let read = 0; for (const n of names) { const k = kindOf(mine.get(n)!, vocabulary, guns); if (k.group) { read++; first.set(k.group, (first.get(k.group) ?? 0) + 1); } }
     const mostly = [...first].find(([, n]) => read >= 5 && n * 5 >= read * 3)?.[0]; if (mostly) for (const [n, i] of mine) { const j = { ...i, mostly }; mine.set(n, j); inputs.set(itemKey(f.path, n), j); }
     const found = familiesOf(names, (t) => !!fromWords(t, vocabulary), (a, b) => { const l = likeness(mine.get(a)!, mine.get(b)!); return !l || (l.distance < 0.02 && l.sameRounds !== false); });
@@ -214,6 +235,9 @@ export function sortItems(input: SortInput): Sorting {
       if (row.spelling && category !== one) { category = null; place = null; }
       if (rule) { category = rule.group.category; place = rule.group.id; if (how === 'none') how = 'rule'; }
       if (place !== null && list.groups.find((g) => g.id === place)!.category !== category) place = null;
+      // nothing else gave tiers: the owner's own for this subcategory, as far as they are places on the map. One line for many different things is never surer than Medium
+      const his = tiers !== null || place === null ? [] : inOrder(list.groups.find((g) => g.id === place)!.tiers.filter((t) => zones.has(t)));
+      if (his.length) { tiers = his; how = 'group'; tiersSure = weaker(kindSure, 'medium'); based = null; note = null; }
 
       const said = { category, group: place, tiers }; const picks = members.map((m) => { const p = input.chosen.get(itemKey(f.path, m.name)); return p && (p.category === null || categories.has(p.category)) ? p : undefined; }); // a category the map no longer has counts for nothing
       const given = picks.filter((p) => p !== undefined); const same = given.length > 0 && given.every((p) => p.category === given[0]!.category && list.now(p.group) === list.now(given[0]!.group) && (p.tiers === null ? given[0]!.tiers === null : given[0]!.tiers !== null && sameTiers(p.tiers, given[0]!.tiers)));
@@ -230,16 +254,6 @@ export function sortItems(input: SortInput): Sorting {
     }
   }
 
-  function nowOf(copies: readonly TypesEntry[], f: SortFile): ItemNow {
-    const e = copies[0]!; const stocks = copies.map((c) => c.nominal?.value); const stock = stocks.some((s) => s === undefined) ? null : Math.max(...(stocks as number[]));
-    const undefinedTiers = e.tiers.filter((t) => !defined.has(t)); const respelt: Record<string, string> = {}; for (const t of undefinedTiers) { const s = spelling.get(t.toLowerCase()); if (s) respelt[t] = s; }
-    // copies of one entry can be changed when they say the same: then it does not matter which the game uses
-    const twins = copies.length > 1 && copies.every((c) => c.category === e.category && sameTiers(c.tiers, e.tiers) && ((c.nominal?.value ?? 0) > 0) === ((e.nominal?.value ?? 0) > 0));
-    const odd = (e.locked !== undefined && !(e.locked === 'duplicate-name' && twins)) || copies.some((c) => c.extraCategories.length > 0 || c.userTiers.length > 0 || c.name.includes('&'));
-    const aside: Aside | null = odd || stock === null ? 'layout' : e.tiers.map((t) => respelt[t] ?? t).some((t) => defined.has(t) && !zones.has(t)) ? 'not a place' : stock === 0 ? 'no stock' : null;
-    return { name: e.name, path: f.path, mod: f.mod, category: e.category, tiers: e.tiers, usages: e.usages, stock, copies: copies.length, aside, undefinedTiers, respelt };
-  }
-
   function why(id: string): Why | null {
     const a = about.get(id); const f = families.find((x) => x.id === id); if (!a || !f) return null;
     const i = inputs.get(itemKey(f.path, a.lead))!; const parent = parentOf(i, a.kin); const m = a.among ? closest(i, a.mark, a.among) : null; const rule = f.how === 'spelling' ? null : ruleOf(f.items.map((x) => x.name), a.mark);
@@ -250,7 +264,15 @@ export function sortItems(input: SortInput): Sorting {
     };
   }
   const ownItems = [...base.values()].map(({ e, path }) => ({ name: e.name, path, category: e.category, group: placeOf(e, path), tiers: e.tiers, stock: e.nominal?.value ?? null }));
-  return { families, own: ownItems, zones: inOrder(zones), why };
+  const ownFamilies = own.flatMap((f): OwnFamily[] => {
+    const mine = new Map(ownItems.filter((o) => o.path === f.path).map((o) => [o.name, o])); const out: OwnFamily[] = [];
+    for (const x of familiesOf([...mine.keys()], (t) => !!fromWords(t, vocabulary), (a, b) => { const l = likeness(base.get(a.toLowerCase())!.i, base.get(b.toLowerCase())!.i); return !l || (l.distance < 0.02 && l.sameRounds !== false); })) {
+      const places = new Map<string, string[]>(); for (const n of x.members) { const o = mine.get(n)!; const k = `${o.category}\0${o.group}`; places.set(k, [...(places.get(k) ?? []), n]); }
+      for (const items of places.values()) { const { category, group } = mine.get(items[0]!)!; out.push({ path: f.path, name: items.length === 1 ? items[0]! : x.name, differ: items.length === 1 ? null : x.differ, category, group, items }); }
+    }
+    return out;
+  });
+  return { families, own: ownItems, ownFamilies, zones: inOrder(zones), why };
 }
 
 /** What another run says about the same items, when its evidence is different (the item facts arrived): only the ones whose answer changed. */
