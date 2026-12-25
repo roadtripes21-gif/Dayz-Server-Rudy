@@ -1,6 +1,6 @@
 // Milestone 2, Goal 2: the owner's own line for a subcategory, "When nothing else fits, use these tiers", which saved changes to his list are taken for real ones, and what the service and the screens ask for.
 import { describe, it, expect } from 'vitest';
-import { changeFor, isListChange, itemsNow, listNow, parseTypes, sortItems, zonesOf, type ListChange, type SortInput } from '../src/index';
+import { changeFor, isListChange, itemsNow, listNow, parseTypes, sortItems, zonesOf, type ItemFact, type ListChange, type SortInput } from '../src/index';
 
 const type = (name: string, o: { n?: number; c?: string; v?: string[] } = {}) => `<type name="${name}"><nominal>${o.n ?? 1}</nominal><min>1</min>${o.c ? `<category name="${o.c}"/>` : ''}${(o.v ?? []).map((v) => `<value name="${v}"/>`).join('')}</type>`;
 const entries = (types: string[]) => parseTypes(new TextEncoder().encode(`<types>\n${types.join('\n')}\n</types>`)).entries;
@@ -10,7 +10,7 @@ const input = (mod: string[], changes: ListChange[]): SortInput => ({ files: [{ 
 const one = (mod: string, ...changes: ListChange[]) => sortItems(input([mod], changes)).families[0]!;
 
 describe("the owner's own tiers for a subcategory", () => {
-  it('are used for an item there that nothing else gives tiers to, and are never surer than Medium or than the kind', () => {
+  it('are suggested for an item there that Studio finds no other tiers for, also in place of those its mod gave it, and are never surer than Medium or than the kind', () => {
     const boots = type('X_Boots', { c: 'clothes', v: ['Tier1'] }); expect(one(boots)).toMatchObject({ group: 'footwear', tiers: null, how: 'none' });
     const f = one(boots, line('footwear', ['Tier3', 'Tier2'])); expect(f).toMatchObject({ group: 'footwear', tiers: ['Tier2', 'Tier3'], how: 'group', tiersSure: 'medium', sure: 'medium', based: null, note: null }); expect(changeFor(f.items[0]!, f)).toEqual({ tiers: ['Tier2', 'Tier3'] });
     expect(one(type('X_BootsThing'), line('footwear', ['Tier2']))).toMatchObject({ kindSure: 'low', tiersSure: 'low', tiers: ['Tier2'] });
@@ -18,6 +18,13 @@ describe("the owner's own tiers for a subcategory", () => {
   it('never go before the closest item, before a corrected spelling, or into another subcategory', () => {
     expect(one(type('X_GameVest', { c: 'clothes' }), line('vests', ['Tier1']))).toMatchObject({ how: 'match', based: 'GameVest', tiers: ['Tier3'] }); expect(one(type('X_Boots', { c: 'clothes', v: ['tier1'] }), line('footwear', ['Tier2']))).toMatchObject({ how: 'spelling', tiers: ['Tier1'] });
     expect(one(type('X_Boots', { c: 'clothes' }), line('hats', ['Tier2']))).toMatchObject({ tiers: null, how: 'none' }); expect(one(type('X_Zorb', { c: 'clothes' }), line('hats', ['Tier2']))).toMatchObject({ group: null, tiers: null });
+  });
+  it('go before a guess that Studio itself says does not fit, and not before another guess', () => {
+    const fact = (n: string, slot: string, ammo: string, weight: number): ItemFact => ({ mod: 'm', sourceFile: 'f', section: 'CfgVehicles', classname: n, parent: null, parentChain: [n], chainStatus: 'resolved', baseMods: [], definedIn: [], conflicts: [], damage: {}, protection: {}, capacity: { count: 10 }, inheritedFrom: {}, unreadable: [], entryHash: 'h', slot: [slot], ammo, weight, itemSize: [1, 3] });
+    const made = (from: string | null, slot: string, ammo: string, weight: number, ...changes: ListChange[]) => { const f = [{ ...fact('X_Vest', slot, ammo, weight), parentChain: ['X_Vest', ...(from ? [from] : [])] }, fact('GameVest', 'Vest', 'Bullet_A', 500)]; return sortItems({ ...input([type('X_Vest', { c: 'clothes' })], changes), factsOf: (n) => f.filter((x) => x.classname === n) }).families[0]!; };
+    const vest = (...a: [string, string, number, ...ListChange[]]) => made(null, ...a); const his = line('vests', ['Tier1']); expect([vest('Vest', 'Bullet_B', 500), vest('Pouch', 'Bullet_A', 500), vest('Vest', 'Bullet_A', 1600)].map((f) => [f.how, f.tiersSure, f.note])).toEqual([['match', 'low', 'other ammunition'], ['match', 'low', 'goes somewhere else'], ['match', 'low', null]]);
+    expect([vest('Vest', 'Bullet_B', 500, his), vest('Pouch', 'Bullet_A', 500, his), vest('Vest', 'Bullet_A', 1600, his)].map((f) => [f.how, f.tiers])).toEqual([['group', ['Tier1']], ['group', ['Tier1']], ['match', ['Tier3']]]);
+    expect(made('GameVest', 'Pouch', 'Bullet_A', 500)).toMatchObject({ how: 'parent', tiersSure: 'low', note: 'goes somewhere else' }); expect(made('GameVest', 'Pouch', 'Bullet_A', 500, his)).toMatchObject({ how: 'group', tiers: ['Tier1'] }); expect(made('GameVest', 'Vest', 'Bullet_A', 500, his).how).toBe('parent');
   });
   it('stand in where a mod has only tiers the map does not know; the ones it does know stay', () => {
     expect(one(type('X_Boots', { c: 'clothes', v: ['Tier13'] }), line('footwear', ['Tier2']))).toMatchObject({ how: 'group', tiers: ['Tier2'] }); expect(one(type('X_Boots', { c: 'clothes', v: ['Tier1', 'Tier13'] }), line('footwear', ['Tier2']))).toMatchObject({ how: 'undefined', tiers: ['Tier1'] });

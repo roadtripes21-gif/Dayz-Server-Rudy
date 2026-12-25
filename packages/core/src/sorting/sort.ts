@@ -60,6 +60,8 @@ export interface Sorting {
   zones: string[]; why(id: string): Why | null;
 }
 
+/** What the closest item or the parent is said to be when it goes in another sort of place. */
+const ELSEWHERE = 'goes somewhere else';
 const RANK: Record<Sureness, number> = { unknown: 0, low: 1, medium: 2, high: 3 };
 const weaker = (a: Sureness, b: Sureness): Sureness => (RANK[a] <= RANK[b] ? a : b);
 export const sameTiers = (a: readonly string[], b: readonly string[]): boolean => { const A = new Set(a), B = new Set(b); return A.size === B.size && [...A].every((t) => B.has(t)); };
@@ -151,8 +153,8 @@ export function sortItems(input: SortInput): Sorting {
       const c = examples.find((x) => x.name === b.e.name); if (!c) return { name: b.e.name, candidate: null, note: b.e.tiers.some((t) => zones.has(t)) ? 'its kind is not known' : 'has no tiers' };
       if (among !== null && !among.some((x) => x.name === c.name)) return { name: c.name, candidate: null, note: 'another kind of item' };
       const l = likeness(i, c); if (l?.sameRounds === false) return { name: c.name, candidate: null, note: 'other ammunition' };
-      if (l?.samePlace === false) return { name: c.name, candidate: null, note: 'goes somewhere else' };
-      if (l && l.distance > 0.3) return { name: c.name, candidate: null, note: 'measures differently' };
+      const elsewhere = l?.samePlace === false; if (l && l.distance > (elsewhere ? 0.5 : 0.3)) return { name: c.name, candidate: null, note: 'measures differently' }; // another place alone already counts for 0.2
+      if (elsewhere) return { name: c.name, candidate: c, note: ELSEWHERE, from };
       return { name: c.name, candidate: c, note: 'used this', from };
     }
     return { name: null, candidate: null, note: 'no entry' };
@@ -213,8 +215,10 @@ export function sortItems(input: SortInput): Sorting {
       for (const { n } of [...agreeing].sort((a, b) => a.n.length - b.n.length)) {
         const i = mine.get(n)!; const print = JSON.stringify([i.traits.numbers, i.traits.rounds, i.traits.bullets, i.traits.parents, i.traits.slots]); if (asked.has(print) || asked.size >= 6) continue; asked.add(print);
         const parent = parentOf(i, kin); const m = among ? closest(i, mark, among) : null;
-        const answer = parent.candidate ? { n, tiers: [...parent.candidate.tiers], sure: weaker(sureOfParent(parent.candidate, parent.from!, m), pool?.his ? cap : 'high'), how: 'parent' as How, based: parent.name, note: null }
-          : m ? { n, tiers: m.sure === 'unknown' ? [] : [...m.to.tiers], sure: weaker(m.sure, cap), how: 'match' as How, based: m.to.name, note: m.likeness?.sameRounds === false ? 'other ammunition' : m.likeness?.samePlace === false ? 'goes somewhere else' : null } : null;
+        // a parent that goes somewhere else: its files say two things, so it is a guess, and the closest item goes first when that does fit
+        const far = parent.note === ELSEWHERE; const fits = m !== null && m.sure !== 'unknown' && m.likeness?.sameRounds !== false && m.likeness?.samePlace !== false;
+        const answer = parent.candidate && !(far && fits) ? { n, tiers: [...parent.candidate.tiers], sure: far ? 'low' as const : weaker(sureOfParent(parent.candidate, parent.from!, m), pool?.his ? cap : 'high'), how: 'parent' as How, based: parent.name, note: far ? ELSEWHERE : null }
+          : m ? { n, tiers: m.sure === 'unknown' ? [] : [...m.to.tiers], sure: weaker(m.sure, cap), how: 'match' as How, based: m.to.name, note: m.likeness?.sameRounds === false ? 'other ammunition' : m.likeness?.samePlace === false ? ELSEWHERE : null } : null;
         if (answer && (!best || RANK[answer.sure] > RANK[best.sure])) best = answer;
       }
       let tiers: string[] | null = best && best.sure !== 'unknown' && best.tiers.length ? best.tiers : null;
@@ -236,8 +240,9 @@ export function sortItems(input: SortInput): Sorting {
       if (row.spelling && category !== one) { category = null; place = null; }
       if (rule) { category = rule.group.category; place = rule.group.id; if (how === 'none') how = 'rule'; }
       if (place !== null && list.groups.find((g) => g.id === place)!.category !== category) place = null;
-      // nothing else gave tiers: the owner's own for this subcategory, as far as they are places on the map. One line for many different things is never surer than Medium
-      const his = tiers !== null || place === null ? [] : inOrder(list.groups.find((g) => g.id === place)!.tiers.filter((t) => zones.has(t)));
+      // nothing else gave tiers, or only something Studio itself says does not fit: the owner's own for this subcategory, as far as they are places on the map. One line for many different things
+      // is never surer than Medium
+      const poor = (how === 'match' || how === 'parent') && note !== null; const his = (tiers !== null && !poor) || place === null ? [] : inOrder(list.groups.find((g) => g.id === place)!.tiers.filter((t) => zones.has(t)));
       if (his.length) { tiers = his; how = 'group'; tiersSure = weaker(kindSure, 'medium'); based = null; note = null; }
 
       const said = { category, group: place, tiers }; const picks = members.map((m) => { const p = input.chosen.get(itemKey(f.path, m.name)); return p && (p.category === null || categories.has(p.category)) ? p : undefined; }); // a category the map no longer has counts for nothing

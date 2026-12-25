@@ -4,6 +4,8 @@ import { changeFor, listNow, nameProblem, parseItemList, parseTypes, pieces, rul
 import { familiesOf, stemOf } from '../src/sorting/families';
 import { findWord, standsIn } from '../src/sorting/words';
 import { markOf } from '../src/sorting/match';
+import { fromWords, vocabularyOf } from '../src/sorting/kind';
+import { START_LIST } from '../src/sorting/start-list';
 
 const categories = new Set(['weapons', 'clothes', 'containers', 'tools', 'food', 'explosives', 'plants']); const tiers = new Set(['Tier1', 'Tier2', 'Tier3', 'Tier4', 'Hidden']);
 const type = (name: string, o: { n?: number; c?: string; v?: string[]; u?: string[] } = {}) => `<type name="${name}"><nominal>${o.n ?? 5}</nominal><min>1</min>${o.c ? `<category name="${o.c}"/>` : ''}${(o.u ?? []).map((u) => `<usage name="${u}"/>`).join('')}${(o.v ?? []).map((v) => `<value name="${v}"/>`).join('')}</type>`;
@@ -229,6 +231,11 @@ describe('sortItems', () => {
 });
 
 describe('what a name says', () => {
+  it('is worked out once for a list of kinds, and never mixed with another list, or with the same name asked within one category', () => {
+    const all = vocabularyOf(START_LIST); const clothes = (g: { category: string }) => g.category === 'clothes'; const group = (...a: Parameters<typeof fromWords>) => fromWords(...a)?.group ?? null; const name = 'Case_Vest';
+    for (let n = 0; n < 2; n++) expect([group(name, all), group(name, all, clothes), group(name, vocabularyOf(START_LIST.filter(clothes)))]).toEqual(['cases', 'vests', 'vests']);
+    const again = vocabularyOf(START_LIST); expect([group(name, again, clothes), group(name, again)]).toEqual(['vests', 'cases']);
+  });
   const groupOf = (name: string) => sortItems(input([type(name)])).families[0]!.group;
   it.each<[string, string | null]>([
     ['X_HoneyBadger_30rdMag_Tan', 'magazines'], ['Modified_AB58_30RND_BK', 'magazines'], ['x_trashcan_red', 'storage'], ['x_grenade_case_green', 'cases'], ['x_locker_green_kit', 'base-building'], ['HuntingBag', 'backpacks'], ['X_Pouch_Mag_AVS', 'belts'], ['X_SafeLarge', 'storage'], ['X_SodaCan', 'drinks'],
@@ -351,8 +358,20 @@ describe('how sure', () => {
       const list = listOf(listed('X_Suppressor', 'Thing', 0, { 0: 'X_Muzzle', 5: '400', 2: '1', 3: '1' }), listed('Game_Bayonet', 'Thing', 0, { 5: '400', 2: '1', 3: '1' })); const f = one(input([type('X_Suppressor')], [places, type('Game_Bayonet', { c: 'weapons', v: ['Tier3'] })], { published: list, ...facts(part('Game_Bayonet', ['weaponBayonet'])) }));
       expect(f).toMatchObject({ based: 'Game_Bayonet', note: null }); expect(f.why.match!.likeness!.samePlace).toBeNull();
     });
-    it('an item is not copied from a parent that goes somewhere else', () => {
-      const from = (slot: string) => parts({ ...part('X_Suppressor', [slot]), parentChain: ['X_Suppressor', 'Game_Bayonet'] }, ...bayonets).why.parent; expect(from('X_Muzzle')).toEqual({ name: 'Game_Bayonet', used: false, note: 'goes somewhere else' }); expect(from('X_Bayonet')).toMatchObject({ used: true });
+    it('one word in another is the same sort of place, from four letters on: "stock" and "buttstock", "bayonet" and "bayonets"', () => {
+      const sure = (a: string, b: string) => parts(part('X_Suppressor', [a]), part('Game_Bayonet', [b]), part('Other_Bayonet', [b])).tiersSure; expect([sure('X_Stock', 'weaponButtstockM4'), sure('X_Bayonets', 'weaponBayonet')]).toEqual(['high', 'high']); expect(sure('X_Rig', 'weaponRight')).toBe('low');
+    });
+    it('a parent that goes somewhere else is a guess: its own files name it, and say it goes in another place', () => {
+      const from = (slot: string, mine: Partial<ItemFact> = {}, ...more: ItemFact[]) => { const f = parts({ ...part('X_Suppressor', [slot], 400, mine), parentChain: ['X_Suppressor', 'Game_Bayonet'] }, ...bayonets, ...more); return { how: f.how, based: f.based, sure: f.tiersSure, note: f.note, parent: f.why.parent }; };
+      expect(from('X_Bayonet')).toEqual({ how: 'parent', based: 'Game_Bayonet', sure: 'high', note: null, parent: { name: 'Game_Bayonet', used: true, note: 'used this' } });
+      expect(from('X_Muzzle')).toEqual({ how: 'parent', based: 'Game_Bayonet', sure: 'low', note: 'goes somewhere else', parent: { name: 'Game_Bayonet', used: true, note: 'goes somewhere else' } });
+      // the closest item goes first when it does go in the same sort of place, and what measures differently is no example at all
+      expect(from('X_Muzzle', {}, part('Game_Compensator', ['weaponMuzzleM4'], 520))).toMatchObject({ how: 'match', based: 'Game_Compensator', note: null, parent: { used: false } }); 
+      expect(from('X_Muzzle', { weight: 4000 })).toMatchObject({ how: 'parent', sure: 'low' }); expect(from('X_Muzzle', { weight: 4000, itemSize: [9, 9] })).toMatchObject({ how: 'none', parent: { used: false, note: 'measures differently' } });
+      expect(from('X_Bayonet', { weight: 4000, itemSize: [9, 9] }).parent).toMatchObject({ used: false, note: 'measures differently' });
+      // the closest by its name goes in the same place, but is too different, or takes other ammunition: the parent is the better guess of the two
+      const old = (theirs: Partial<ItemFact>, mine: Partial<ItemFact> = {}) => { const f = one(input([type('X_Suppressor')], [places, type('Game_Bayonet', { c: 'weapons', v: ['Tier3'] }), type('Suppressor', { c: 'weapons', v: ['Tier2'] })], facts({ ...part('X_Suppressor', ['X_Muzzle'], 400, mine), parentChain: ['X_Suppressor', 'Game_Bayonet'] }, part('Game_Bayonet', ['weaponBayonet']), part('Suppressor', ['weaponMuzzle'], 400, theirs)))); return [f.why.match!.to, f.based, f.tiersSure]; };
+      expect(old({})).toEqual(['Suppressor', 'Suppressor', 'medium']); expect(old({ weight: 4000, itemSize: [9, 9] })).toEqual(['Suppressor', 'Game_Bayonet', 'low']); expect(old({ ammo: 'Bullet_A' }, { ammo: 'Bullet_B' })).toEqual(['Suppressor', 'Game_Bayonet', 'low']);
     });
     it('that neither has room for anything is no third measurement: weight and size alone are Medium at most', () => {
       const bare = (n: string, cargo: number[]) => part(n, ['X_Bayonet'], 400, { capacity: { itemsCargoSize: cargo } }); 

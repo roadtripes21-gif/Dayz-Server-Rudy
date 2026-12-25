@@ -15,6 +15,8 @@ export interface Likeness { distance: number; /** The measurements both have, fr
   /** By the mods' own files: do they go in the same sort of place (a stock, a muzzle, the head)? Null when the files do not name a slot for both. */ samePlace: boolean | null }
 const weightsFor = (t: Traits): Numbers => (t.gun ? GUN : t.numbers.list.heat !== undefined || t.numbers.list.bullet !== undefined ? WORN : OTHER);
 
+/** Is it the same sort of place? "optic" and "optics", "stock" and "buttstock" are: one word is in the other, from four letters on. */
+const samePlaces = (a: string, b: string) => a === b || (Math.min(a.length, b.length) >= 4 && (a.includes(b) || b.includes(a)));
 /** Null: the two have no measurement in common, so only their names can be compared. */
 export function likeness(a: Pick<KindInput, 'traits'>, b: Pick<KindInput, 'traits'>): Likeness | null {
   const weights = weightsFor(a.traits); const compared: Likeness['compared'] = []; let sum = 0, of = 0;
@@ -30,7 +32,7 @@ export function likeness(a: Pick<KindInput, 'traits'>, b: Pick<KindInput, 'trait
   let distance = sum / of;
   if (a.traits.automatic !== null && b.traits.automatic !== null && a.traits.automatic !== b.traits.automatic) distance += 0.15;
   if (sameRounds === false) distance += 0.2;
-  const here = a.traits.places, there = b.traits.places; const samePlace = !here.size || !there.size ? null : [...here].some((p) => there.has(p));
+  const here = a.traits.places, there = b.traits.places; const samePlace = !here.size || !there.size ? null : [...here].some((p) => [...there].some((q) => samePlaces(p, q)));
   if (samePlace === false) distance += 0.2; // so Low at most
   if (compared.length < 3) distance += 0.1; // little to go by
   return { distance, compared, sameRounds, samePlace };
