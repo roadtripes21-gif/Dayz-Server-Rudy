@@ -1,4 +1,6 @@
 // Types of the service API (see packages/service) and the real fetch-based client. Screens take a StudioApi so tests can fake it.
+import { tellWindows } from './shell/otherWindows';
+
 export interface LedgerEntryRow { batch: string; path: string; item: string; field: string; oldValue: string; newValue: string; proposal: string; source: string; status: string }
 export interface BatchRecord { batch: string; createdAt: string; summary: string; files: { path: string; sha256Before: string; sha256After: string }[]; entries: unknown[]; tags: { before: string; after: string } }
 export interface RollbackRecord { id: string; createdAt: string; target: string; targetCommit: string; undone: string[]; tags: { before: string; after: string } }
@@ -160,6 +162,13 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   if (!r.ok) throw new ApiFailure(json?.error?.message ?? `Studio answered with an error (${r.status}).`, typeof json?.error?.fixId === 'string' ? json.error.fixId : undefined, typeof json?.error?.plain === 'string' ? json.error.plain : undefined, typeof json?.error?.code === 'string' ? json.error.code : undefined);
   return json as T;
 }
+/**
+ * A request that changes the server files or what is marked as copied: the other Studio windows are told once it is over (Codex X-1 of 24 Dec). Also when it failed: a lost
+ * answer can still have saved, and a save that could not be put back is refused with the files changed. A window told for nothing only checks once more.
+ */
+async function save<T>(path: string, body: unknown): Promise<T> {
+  try { return await call<T>('POST', path, body); } finally { tellWindows(path); }
+}
 
 export const httpApi: StudioApi = {
   getHistory: () => call('GET', '/api/history'),
@@ -170,16 +179,16 @@ export const httpApi: StudioApi = {
   },
   verifyBatch: (b) => call('GET', `/api/snapshots/verify?batch=${encodeURIComponent(b)}`),
   previewRollback: (t) => call('POST', '/api/rollbacks/preview', { target: t }),
-  rollback: (t, token) => call('POST', '/api/rollbacks', { target: t, token }),
+  rollback: (t, token) => save('/api/rollbacks', { target: t, token }),
   listFailures: async () => (await call<{ failures: FixOpen[] }>('GET', '/api/fixes/open')).failures,
   previewFix: (uid) => call('POST', '/api/fixes/preview', { uid }),
-  fix: (uid, token) => call('POST', '/api/fixes', { uid, token }),
+  fix: (uid, token) => save('/api/fixes', { uid, token }),
   listProposals: async () => (await call<{ proposals: Proposal[] }>('GET', '/api/proposals')).proposals,
   approveProposal: (id, confirm, revision) => call('POST', `/api/proposals/${encodeURIComponent(id)}/approve`, { revision, ...(confirm ? { confirm: true } : {}) }),
   rejectProposal: (id) => call('POST', `/api/proposals/${encodeURIComponent(id)}/reject`, {}),
   changeProposal: (id, changes, revision) => call('PATCH', `/api/proposals/${encodeURIComponent(id)}`, { ...changes, revision }),
   createProposal: (request) => call('POST', '/api/proposals', request),
-  applyBatch: (proposalIds) => call('POST', '/api/batches', { proposalIds }),
+  applyBatch: (proposalIds) => save('/api/batches', { proposalIds }),
   listTypesFiles: async () => (await call<{ files: TypesFile[] }>('GET', '/api/workspace')).files.filter((f) => f.kind === 'types'),
   getTypes: (file) => call('GET', `/api/types?file=${encodeURIComponent(file)}`),
   previewMin: (file, name, nominal) => call('POST', '/api/types/min-preview', { file, name, nominal }),
@@ -191,8 +200,8 @@ export const httpApi: StudioApi = {
   getNewPlaces: () => call('GET', '/api/traders/new-places'),
   checkTraderOffer: (file, changes) => call('POST', '/api/traders/offers/check', { file, changes }),
   getExport: (all) => call('GET', `/api/export${all ? '?from=start' : ''}`),
-  makeExport: (token, all, notCopied) => call('POST', '/api/export', { token, all, ...(notCopied ? { notCopied } : {}) }),
-  markCopied: (id) => call('POST', '/api/export/copied', { id }),
+  makeExport: (token, all, notCopied) => save('/api/export', { token, all, ...(notCopied ? { notCopied } : {}) }),
+  markCopied: (id) => save('/api/export/copied', { id }),
   getModsHealth: () => call('GET', '/api/mods'),
 };
 

@@ -52,6 +52,8 @@ export interface Ledger {
   unavailable?: string;
   /** Codex X-4, X-9 (23 Dec): which of the records above is gone or is not as Studio saved it. `unavailable` is then set too. */
   damaged?: string;
+  /** The names of all record files, also of the ones that are no use: the next batch or restore never takes a number that has a file. */
+  ids?: string[];
 }
 
 /** F-225: "no Git repository" is established only when there is no `.git` entry here or in any folder above (and no GIT_DIR): any other failure to ask Git is not an absence. */
@@ -68,19 +70,43 @@ function repositoryMayExist(dir: string): boolean {
 export const canonicalJson = (v: unknown): string => JSON.stringify(v, null, 2) + '\n';
 const pad = (n: number) => String(n).padStart(4, '0');
 
-/** The ledger files only (no Git question): what the next batch or rollback id needs. `each`: the bytes of every record as they are read, and whether they make sense; without it a record that makes none is an error. */
-export function readLedgerRecords(repoRoot: string, each?: (id: string, bytes: Buffer, readable: boolean) => void): Ledger {
+/**
+ * Codex X-7 of 24 Dec: is this built like a record Studio writes? One that is not is treated like one that cannot be read, so nothing works with it and History can still say what is wrong.
+ * Only the build is looked at, not whether the numbers make sense (batch/economy.ts does that).
+ */
+function builtLikeARecord(v: any, id: string): boolean {
+  const text = (x: unknown) => typeof x === 'string';
+  const thing = (x: any) => !!x && typeof x === 'object';
+  const list = (x: unknown, each: (i: any) => boolean) => Array.isArray(x) && x.every(each);
+  if (!thing(v) || !text(v.createdAt) || !thing(v.tags) || !text(v.tags.before) || !text(v.tags.after)) return false;
+  if (id.startsWith('R-')) return v.id === id && text(v.target) && text(v.targetCommit) && list(v.undone, text);
+  const counts = (c: any) => thing(c) && typeof c.nominal === 'number' && typeof c.min === 'number';
+  const items = (x: unknown, more: (i: any) => boolean = () => true) => x === undefined || list(x, (i) => counts(i) && text(i.name) && more(i));
+  return v.batch === id && text(v.summary) && list(v.files, (f) => thing(f) && text(f.path))
+    && list(v.entries, (e) => thing(e) && [e.path, e.item, e.field, e.oldValue, e.newValue].every(text))
+    && (v.economy === undefined || list(v.economy, (n) => thing(n) && text(n.path) && (n.category === undefined || n.category === null || text(n.category))
+      && (n.percent === undefined || typeof n.percent === 'number') && items(n.follow) && items(n.keep) && items(n.stock, (s) => counts(s.was))));
+}
+
+export const STRANGE = 'holds something Studio never writes';
+export type RecordFault = 'cannot be read' | typeof STRANGE;
+export const ownRecord = (ids: string[], fault: string) => `its own record of ${ids.join(', ')} in ${LEDGER_DIR} ${fault}`;
+
+/** The ledger files only (no Git question). `each`: the bytes of every record as they are read, and what is wrong with one that is no use, which is then left out; without it nothing is looked at but whether it can be read. */
+export function readLedgerRecords(repoRoot: string, each?: (id: string, bytes: Buffer, fault: RecordFault | null) => void): Ledger {
   const dir = join(repoRoot, LEDGER_DIR);
-  const ledger: Ledger = { batches: [], rollbacks: [] };
+  const ids: string[] = [];
+  const ledger: Ledger = { batches: [], rollbacks: [], ids };
   if (!existsSync(dir)) return ledger;
   for (const f of readdirSync(dir).sort()) {
     const m = /^([BR])-(\d{4,})\.json$/.exec(f);
     if (!m) continue;
-    const bytes = readFileSync(join(dir, f));
-    let rec: any;
-    try { rec = JSON.parse(bytes.toString('utf8')); if (!rec || typeof rec !== 'object') throw new Error(`${f} is not a record`); } catch (e) { if (!each) throw e; } // a power cut can leave an empty file (Windows pre-mortem)
-    each?.(f.slice(0, -'.json'.length), bytes, !!rec);
-    if (rec) (m[1] === 'B' ? ledger.batches : ledger.rollbacks).push(rec);
+    const id = f.slice(0, -'.json'.length);
+    ids.push(id);
+    let bytes: Buffer = Buffer.alloc(0); let rec: any = null; let fault: RecordFault | null = 'cannot be read';
+    try { bytes = readFileSync(join(dir, f)); rec = JSON.parse(bytes.toString('utf8')); if (rec && typeof rec === 'object') fault = !each || builtLikeARecord(rec, id) ? null : STRANGE; if (fault) throw new Error(`${f} is not a record`); } catch (e) { if (!each) throw e; } // a power cut can leave an empty file, and another program can hold one (Windows pre-mortem; second review, 4)
+    each?.(id, bytes, fault);
+    if (!fault) (m[1] === 'B' ? ledger.batches : ledger.rollbacks).push(rec);
   }
   return ledger;
 }
@@ -91,9 +117,10 @@ export function readLedgerRecords(repoRoot: string, each?: (id: string, bytes: B
  */
 export function readLedgerWithHistory(repoRoot: string, at = 'HEAD'): { ledger: Ledger; inEffectAt: (commit: string) => Set<string> | null } {
   const read = new Map<string, Buffer>();
-  const unreadable: string[] = [];
-  const ledger = readLedgerRecords(repoRoot, (id, bytes, readable) => { read.set(id, bytes); if (!readable) unreadable.push(id); });
-  const inEffectAt = ancestryReader(repoRoot, ledger, at, { read, unreadable });
+  const faulty = new Map<RecordFault, string[]>();
+  const ledger = readLedgerRecords(repoRoot, (id, bytes, fault) => { read.set(id, bytes); if (fault) faulty.set(fault, [...(faulty.get(fault) ?? []), id]); });
+  const useless = faulty.size ? [...faulty].map(([fault, ids]) => ownRecord(ids, fault)).join(', and ') : null;
+  const inEffectAt = ancestryReader(repoRoot, ledger, at, { read, useless });
   try {
     const now = inEffectAt(at); // FR4 (X-37): a caller that has pinned HEAD to one commit asks for that commit, not for the moving name
     if (now) ledger.inEffect = [...now];
@@ -102,7 +129,7 @@ export function readLedgerWithHistory(repoRoot: string, at = 'HEAD'): { ledger: 
   } catch (e) {
     if (e instanceof BatchError && e.code === 'history-unavailable') { ledger.unavailable = e.message; ledger.damaged = (e as DamagedRecords).damaged; } else throw e;
   }
-  if (unreadable.length && !ledger.unavailable) ledger.unavailable = `The status of the changes is unavailable: the record of ${unreadable.join(', ')} in ${LEDGER_DIR} cannot be read.`; // no Git to ask
+  if (useless && !ledger.unavailable) ledger.unavailable = `The status of the changes is unavailable: ${useless}.`; // no Git to ask
   return { ledger, inEffectAt };
 }
 
@@ -142,8 +169,8 @@ function ancestryReader(repoRoot: string, ledger: Ledger, pinned = 'HEAD', files
 }
 
 type DamagedRecords = BatchError & { damaged?: string };
-/** The record files as they were read: the bytes of each, and the ones that make no sense at all. */
-interface RecordFiles { read: ReadonlyMap<string, Buffer>; unreadable: readonly string[] }
+/** The record files as they were read: the bytes of each, and what is wrong with the ones that make no sense at all, in words. */
+interface RecordFiles { read: ReadonlyMap<string, Buffer>; useless: string | null }
 /**
  * Codex X-4, X-9 (23 Dec): is every record of Studio's own still there, and still what Studio saved? With one gone, or changed, the others would tell a different story
  * and it would look whole. Asked of Git: the snapshot tags behind `at` name the records there must be, and the commit holds each record's bytes. Only line endings may differ
@@ -151,8 +178,8 @@ interface RecordFiles { read: ReadonlyMap<string, Buffer>; unreadable: readonly 
  * Not a loss: the record of the newest save itself, when that save failed and only its commit could not be taken back. Its files, its record and its "after" tag are
  * gone again, so the other records tell what is on disk; "Fix this for me" takes the commit back.
  */
-function damagedRecords(repoRoot: string, at: string, behind: Set<string>, known: ReadonlySet<string>, { read, unreadable }: RecordFiles): string | null {
-  if (unreadable.length) return `its own record of ${unreadable.join(', ')} in ${LEDGER_DIR} cannot be read`;
+function damagedRecords(repoRoot: string, at: string, behind: Set<string>, known: ReadonlySet<string>, { read, useless }: RecordFiles): string | null {
+  if (useless) return useless;
   const tree = gitTextSync(repoRoot, ['ls-tree', '-z', '--full-tree', at, '--', `${LEDGER_DIR}/`]);
   if (tree === null) { if (!read.size && !behind.size) return null; throw new Error('git'); } // no record and no tag either: a repository without a commit
   const saved = new Map(tree.split('\0').flatMap((line) => { const m = /^\d+ blob ([0-9a-f]+)\t.*\/([BR]-\d{4,})\.json$/.exec(line); return m ? [[m[2]!, m[1]!] as const] : []; }));
@@ -160,8 +187,42 @@ function damagedRecords(repoRoot: string, at: string, behind: Set<string>, known
   const takenBack = (id: string) => !known.has(`studio/${id}-after`) && gitTextSync(repoRoot, ['ls-tree', '-z', '--full-tree', `${at}^`, '--', `${LEDGER_DIR}/${id}.json`]) === '';
   const lost = [...due].filter((id) => !read.has(id) && !takenBack(id)).sort();
   if (lost.length) return `its own record of ${lost.join(', ')} is missing from ${LEDGER_DIR}`;
-  const changed = [...saved].filter(([id, oid]) => { const b = read.get(id); return !!b && gitBlobOid(b) !== oid && gitBlobOid(Buffer.from(b.toString('latin1').replace(/\r\n/g, '\n'), 'latin1')) !== oid; }).map(([id]) => id).sort();
-  return changed.length ? `its own record of ${changed.join(', ')} in ${LEDGER_DIR} is not as Studio saved it` : null;
+  const there = [...saved.keys()].filter((id) => read.has(id)).sort();
+  const isIt = (id: string, oid: string | undefined) => { const b = read.get(id)!; return gitBlobOid(b) === oid || gitBlobOid(Buffer.from(b.toString('latin1').replace(/\r\n/g, '\n'), 'latin1')) === oid; };
+  const changed = there.filter((id) => !isIt(id, saved.get(id)));
+  if (changed.length) return ownRecord(changed, 'is not as Studio saved it');
+  // Codex X-6 of 24 Dec: a record that was altered and then saved in Git is the same as Git's newest copy. So each is also the one in the save it belongs to
+  const asked = there.filter((id) => !isIt(id, origins.get(originKey(repoRoot, id))));
+  if (!asked.length) return null;
+  const first = firstSaved(repoRoot, at, asked, known);
+  const untraced = asked.filter((id) => !first.has(id));
+  if (untraced.length) return ownRecord(untraced, 'cannot be checked, because the save it belongs to could not be found in Git');
+  const altered = asked.filter((id) => !isIt(id, first.get(id)));
+  if (altered.length) return ownRecord(altered, `${STRANGE}: it was changed after that save, and the change was saved in Git`);
+  for (const id of asked) origins.set(originKey(repoRoot, id), first.get(id)!);
+  return null;
+}
+
+/** The bytes of each record in the save it belongs to, as Git's object id. That save never changes, so a record this Studio wrote itself, or has looked up before, is not asked for again. */
+const origins = new Map<string, string>();
+const originKey = (repoRoot: string, id: string) => `${resolve(repoRoot)}\0${id}`;
+/** Asked of Git: the record in the commit of its own "after" snapshot, or, without that tag, in the first commit that has it. */
+function firstSaved(repoRoot: string, at: string, ids: string[], known: ReadonlySet<string>): Map<string, string> {
+  const out = new Map<string, string>();
+  const tagged = ids.filter((id) => known.has(`studio/${id}-after`));
+  if (tagged.length) {
+    const answer = gitTextSync(repoRoot, ['cat-file', '--batch-check=%(objecttype) %(objectname)'], tagged.map((id) => `refs/tags/studio/${id}-after:${LEDGER_DIR}/${id}.json\n`).join(''));
+    if (answer === null) throw new Error('git');
+    for (const [i, line] of answer.split('\n').entries()) { const m = /^blob ([0-9a-f]+)$/.exec(line); if (m && tagged[i]) out.set(tagged[i]!, m[1]!); }
+  }
+  const rest = ids.filter((id) => !out.has(id));
+  if (rest.length) {
+    const log = gitTextSync(repoRoot, ['log', '--topo-order', '--diff-filter=A', '--no-renames', '--raw', '--no-abbrev', '--format=', at, '--', `${LEDGER_DIR}/`]);
+    if (log === null) throw new Error('git');
+    // newest first, so the last word is the oldest commit's
+    for (const line of log.split('\n')) { const m = /^:\d+ \d+ [0-9a-f]+ ([0-9a-f]+) A\t.*\/([BR]-\d{4,})\.json$/.exec(line); if (m && rest.includes(m[2]!)) out.set(m[2]!, m[1]!); }
+  }
+  return out;
 }
 
 function ancestryContext(repoRoot: string, ledger: Ledger, pinned = 'HEAD', files?: RecordFiles): ((commit: string) => Set<string> | null) | null {
@@ -236,7 +297,7 @@ function ancestryContext(repoRoot: string, ledger: Ledger, pinned = 'HEAD', file
   };
 }
 export const nextId = (ledger: Ledger, kind: 'B' | 'R'): string => {
-  const ids = (kind === 'B' ? ledger.batches.map((b) => b.batch) : ledger.rollbacks.map((r) => r.id)).map((s) => Number(s.slice(2)));
+  const ids = (ledger.ids?.filter((id) => id.startsWith(kind)) ?? (kind === 'B' ? ledger.batches.map((b) => b.batch) : ledger.rollbacks.map((r) => r.id))).map((s) => Number(s.slice(2)));
   return `${kind}-${pad(Math.max(0, ...ids) + 1)}`;
 };
 /**
@@ -257,8 +318,10 @@ export function writeLedgerFile(repoRoot: string, id: string, rec: unknown): str
       throw e;
     }
     created = true;
-    try { writeFileSync(fd, canonicalJson(rec)); } finally { closeSync(fd); }
+    const bytes = Buffer.from(canonicalJson(rec));
+    try { writeFileSync(fd, bytes); } finally { closeSync(fd); }
     renameSync(tmp, full);
+    origins.set(originKey(repoRoot, id), gitBlobOid(bytes));
   } catch (e) {
     if (created) { try { rmSync(tmp, { force: true }); } catch { /* the real error is the one to show */ } }
     throw e;

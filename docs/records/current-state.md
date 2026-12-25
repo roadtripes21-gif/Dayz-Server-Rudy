@@ -2,14 +2,14 @@
 
 One page: what is accepted, what is authorised and what comes next. The charter always wins (`docs/charter.md`, v1.1 with decisions D-001 to D-049), and so does the repository where this page disagrees with it. Claude updates it after a merge.
 
-*Last updated 24 December 2026, with the pull request for the random tests and the set-up command.*
+*Last updated 25 December 2026, with the pull request for the Codex findings of 24 December.*
 
 ## Where things stand
 - **Milestone 1 is built but NOT accepted.** Only the owner accepts it. What stands in the way is in section 1 of `docs/records/compliance-register-m1.md`.
 - **What is built:** Economy (Simple with remembered percentages, Advanced), Traders (prices, add items, add and delete zones and placed traders), Proposals, History with restore and "Fix this for me", Export and Validate, Mods as a health view, and the first-start page. All in the v0.9 look.
 - **Studio's working copy** is in its own data folder, by default `D:\DayZ-Studio-Data` (D-038). Studio never touches a live server (D-026), and there is no live server until the owner says there is one (D-043).
 - **100% in Economy is each item's stock amount** (D-040): 10 at 120% is 12, and then 110% gives 11.
-- **Do not use Export for the real server yet.** The Codex run of 23 December found a case where it called different files identical (F-263). That fault and the others it called a blocker or "should fix" (F-264 to F-277) are fixed, and a fresh Claude review passed. The next Codex run has still to agree.
+- **Do not use Export for the real server yet.** The Codex runs of 23 and 24 December found cases where it called different files identical, or asked to delete a file that was still there (F-263, F-297, F-298). Those faults and the others in Studio (F-264 to F-277, F-299 to F-305) are fixed. The next Codex run has still to agree.
 - **The repository** `roadtripes21-gif/Dayz-Server-Rudy` is public. Other people's test files are in the private `Dayz-Server-Fixtures`. `main` takes pull requests only, up to date with `main`, with four green checks (Ubuntu, Windows, secret scan, browser tests). The old `Dayz-Server` is an archive.
 
 ## Accepted by the owner
@@ -18,6 +18,7 @@ One page: what is accepted, what is authorised and what comes next. The charter 
 - The way of working: pull requests 16 (D-041) and 17 (D-042 to D-049), 24 December 2026. Ordinary work inside an authorised goal now merges without the owner's yes; `build-block-rule.md`, section 4, says what always needs one.
 
 ## Authorised now
+- All fixes before milestone 2 (owner, 25 December, 04:59 UTC): the Codex findings of 24 December and the Proposals faults (F-293, F-294, F-296, F-297 to F-305); then, as a pull request of their own, the failed saves of 14 December (F-163) and Studio getting stuck when it is stopped during a save or a restore. They merge without another yes when every check is green and a fresh review has nothing serious open (asked 24 December, 21:22 and 22:08 UTC; `decisions-2026-12-24.md`).
 - Checks on Windows by Claude (D-047): on GitHub's machine now, and on the owner's PC once the owner has connected it and agreed on the prompt. First there: approving a Traders change, which failed on the owner's PC on 14 December (F-163).
 
 Nothing else is authorised (GR-007).
@@ -31,7 +32,7 @@ Nothing else is authorised (GR-007).
 6. **Milestone 3** (draft): mod settings, mod import, loot, loadouts and the Home screen.
 
 ## Worth knowing
-- `npm run setup` makes a fresh copy ready, private test files included. Three tests play random orders of what the owner can do: Export, the percentages and Proposals (`decisions-2026-12-24.md`, 18:23 UTC). The Proposals one marks faults of today's screen that are not fixed yet: X-4 of Codex's 24 December review, F-293, F-294 and F-296.
+- `npm run setup` makes a fresh copy ready, private test files included. Three tests play random orders of what the owner can do: Export, the percentages and Proposals (`decisions-2026-12-24.md`, 18:23 UTC).
 - Findings: `docs/records/findings-log.md`, and closed ones in `findings-archive.md`. F-163 must be fixed or shown fixed. F-279 to F-284 are small limits left in the percentage step. F-026 and F-031 matter for sorting items: patched classes are separate rows, and CfgVehicles holds things that are not items. F-066, F-139 and F-261 are browser tests that depend on timing.
 - The step-by-step plan until 23 December: `docs/archive/records/plan.md`.
 

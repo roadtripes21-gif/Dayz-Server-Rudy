@@ -207,7 +207,7 @@ export async function applyBatch(o: ApplyBatchOptions): Promise<ApplyBatchResult
   const madeFolders: string[] = []; // T5: folders this run made for a new file, deepest first
   const foldersLeft: string[] = []; // Codex X-7: empty folders this run made whose removal was refused every time (named in the failure)
 
-  const ledger = readLedgerRecords(o.repoRoot); // F-198: the next id needs the record files only, not the Git ancestry
+  const ledger = readLedgerRecords(o.repoRoot, () => {}); // F-198: the next id needs the names of the record files only, not the Git ancestry; a damaged record is History's to report and stops no save
   const id = nextId(ledger, 'B');
   const tags = { before: `studio/${id}-before`, after: `studio/${id}-after` };
   const existing = (await gitText(o.repoRoot, ['tag', '--list', `studio/${id}-*`])).trim();

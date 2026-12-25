@@ -3,6 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import { parseConfigBin, shortestFloat32, ConfigError, type ConfigClass } from '../src/config';
 import { buildFacts } from '../src/facts';
+import { workMs } from './work-ms';
 import { sharedLeakBin, sharedChildBin, mergeBombBin, doublingChainBin } from './mod-fixtures';
 import { parseConfigCpp } from '../src/config';
 
@@ -29,16 +30,16 @@ describe('F-035: merging never changes an object that anything else can see', ()
     expect(JSON.stringify(kid(a, 'B'), (_k, v) => (v instanceof Map ? [...v] : v))).toBe(JSON.stringify(kid(b, 'B'), (_k, v) => (v instanceof Map ? [...v] : v)));
   });
   it('the F-017 speed result is kept: 4000 x 4000 shared body under 1 s', async () => {
-    const { sharedBodyBin } = await import('./mod-fixtures'); const t = Date.now(); parseConfigBin(sharedBodyBin(4000, 4000)); expect(Date.now() - t).toBeLessThan(1000);
+    const { sharedBodyBin } = await import('./mod-fixtures'); expect(workMs(() => { parseConfigBin(sharedBodyBin(4000, 4000)); })).toBeLessThan(1000);
   });
 });
 
 describe('F-036: merging many same-named entries has a cost cap', () => {
   it('2,000 / 4,000 / 8,000 entries by as many properties: each finishes under 1 s or is refused with the plain error', () => {
     for (const n of [2000, 4000, 8000]) {
-      const t = Date.now(); let msg = '';
-      try { parseConfigBin(mergeBombBin(n)); } catch (e) { expect(e).toBeInstanceOf(ConfigError); msg = (e as Error).message; }
-      expect(Date.now() - t).toBeLessThan(1000);
+      let msg = '';
+      const ms = workMs(() => { try { parseConfigBin(mergeBombBin(n)); } catch (e) { expect(e).toBeInstanceOf(ConfigError); msg = (e as Error).message; } });
+      expect(ms).toBeLessThan(1000);
       if (msg) expect(msg).toMatch(/far larger or more tangled than a real config/);
     }
   });

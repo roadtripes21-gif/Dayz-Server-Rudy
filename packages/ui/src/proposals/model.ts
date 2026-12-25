@@ -95,3 +95,88 @@ export function bytesLines(p: Proposal) {
     around: `${b.contextBefore}[${b.before} → ${b.after}]${b.contextAfter}`,
   }));
 }
+
+// ---- What the owner typed on the right, kept while the list changes under it (Codex X-4 of 24 Dec, F-294, F-296)
+export type Box = 'nominal' | 'min';
+const BOXES: Box[] = ['nominal', 'min'];
+/** Only the boxes he typed in: the other one is not his and follows the proposal. */
+export type Typed = Partial<Record<Box, string>>;
+export const savedNumbers = (p: Proposal): Record<Box, string> => ({ nominal: String(p.preview.minInfo?.nominalAfter ?? ''), min: String(p.preview.minInfo?.minProposed ?? '') });
+/** What he typed that is not the saved number. */
+export function unsavedNumbers(p: Proposal, typed: Typed | undefined): Typed {
+  const saved = savedNumbers(p);
+  return Object.fromEntries(BOXES.filter((b) => typed?.[b] !== undefined && typed[b] !== saved[b]).map((b) => [b, typed![b]]));
+}
+const some = (t: Typed) => Object.keys(t).length > 0;
+export const typedWords = (t: Typed) => BOXES.filter((b) => t[b] !== undefined).map((b) => `${b} ${t[b] || '(empty)'}`).join(' and ');
+
+/** The list, and everything the owner did to it that is not saved. One object, so that a new list is weighed against exactly what is typed at that moment. */
+export interface Desk {
+  /** As the owner has seen it here: from the service, or as his own change made it. */
+  all: Proposal[] | null;
+  /** Numbers typed on the right and not saved yet, by proposal: kept while the owner looks at another row, and never approved over (W-1). */
+  typed: Record<string, Typed>;
+  choice: Record<string, boolean>;
+  /** Changed in another window while it was on this screen: unticked until the owner has looked. */
+  changed: Record<string, boolean>;
+  /** The numbers he knew when that happened to a proposal he was typing in. `own`: it was his own save, of which the answer was lost. */
+  was: Record<string, { numbers: Record<Box, string>; own: boolean }>;
+  /** Until the next list, which tells how it ended: changes sent from here that got no answer, and what was typed for a proposal when he rejected it himself. */
+  sent: Record<string, Record<string, unknown>[]>; rejected: Record<string, Typed | undefined>;
+  /** F-294: numbers that can no longer be saved, said until he closes the message. */
+  gone: { key: number; text: string }[];
+}
+export const EMPTY_DESK: Desk = { all: null, typed: {}, choice: {}, changed: {}, was: {}, sent: {}, rejected: {}, gone: [] };
+const without = <T,>(r: Record<string, T>, id: string): Record<string, T> => Object.fromEntries(Object.entries(r).filter(([k]) => k !== id));
+
+export const drop = (d: Desk, id: string): Desk => ({ ...d, typed: without(d.typed, id), was: without(d.was, id) });
+export function typeIn(d: Desk, p: Proposal, box: Box, text: string): Desk {
+  const left = unsavedNumbers(p, { ...d.typed[p.id], [box]: text });
+  return some(left) ? { ...d, typed: { ...d.typed, [p.id]: left } } : drop(d, p.id);
+}
+/** His own change is saved. The revision is made from the content, so an old one can come back: what was typed must go with it (Y-1). */
+export const saved = (d: Desk, p: Proposal): Desk => ({ ...drop(d, p.id), all: d.all && d.all.map((x) => (x.id === p.id ? p : x)) });
+/** "Make it again" worked: the new one is on the screen at once, also when the list then does not come (F-296), and what was typed goes along, still to be saved (Codex X-13 of 23 Dec). */
+export function remade(d: Desk, old: Proposal, next: Proposal): Desk {
+  const left = unsavedNumbers(next, d.typed[old.id]); const rest = drop(d, old.id);
+  return { ...rest, all: d.all && [...d.all.filter((x) => x.id !== next.id), next], typed: some(left) ? { ...rest.typed, [next.id]: left } : rest.typed };
+}
+
+/** A new list from the service, weighed against the one on the screen. */
+export function listArrived(d: Desk, all: Proposal[]): Desk {
+  const before = new Map((d.all ?? []).map((p) => [p.id, p])); const now = new Map(all.map((p) => [p.id, p]));
+  const other = all.filter((p) => before.has(p.id) && before.get(p.id)!.revision !== p.revision).map((p) => p.id);
+  const each = (v: boolean) => Object.fromEntries(other.map((id) => [id, v]));
+  const next: Desk = { ...d, all, typed: {}, was: {}, sent: {}, rejected: {}, choice: { ...d.choice, ...each(false) }, changed: { ...d.changed, ...each(true) } };
+  for (const old of d.all ?? []) {
+    const { id } = old; const typed = d.typed[id]; const p = now.get(id);
+    if (!typed) continue;
+    if (p && OPEN.includes(p.status) && titleOf(p) === titleOf(old)) {
+      const left = unsavedNumbers(p, typed);
+      if (!some(left)) continue; // saved in the meantime, by whoever
+      next.typed[id] = left;
+      if (!other.includes(id)) { if (d.was[id]) next.was[id] = d.was[id]; continue; }
+      const own = (d.sent[id] ?? []).some((change) => Object.entries(change).every(([b, v]) => savedNumbers(p)[b as Box] === String(v)));
+      next.was[id] = { numbers: d.changed[id] && d.was[id] ? d.was[id].numbers : savedNumbers(old), own }; // two changes before he looked are one change to him
+    } else {
+      const text = goneText(old, p && titleOf(p) === titleOf(old) ? p : undefined, typed, id in d.rejected, d.rejected[id] === typed);
+      if (text) next.gone = [...next.gone, { key: (next.gone.at(-1)?.key ?? 0) + 1, text }];
+    }
+  }
+  return next;
+}
+/** What to say about a number whose proposal has left the open list. Nothing when he rejected it himself with that number in the box, and nothing for a box he only emptied. */
+function goneText(old: Proposal, p: Proposal | undefined, typed: Typed, rejectedHere: boolean, knowing: boolean): string | null {
+  if (rejectedHere && knowing && p?.status !== 'applied') return null;
+  const left = unsavedNumbers(p?.status === 'applied' ? p : old, typed);
+  const lost = Object.fromEntries(Object.entries(left).filter(([, v]) => v)) as Typed;
+  if (!some(lost)) return null;
+  const how = p?.status === 'applied' ? `has been approved and saved, with nominal ${savedNumbers(p).nominal} and min ${savedNumbers(p).min}` : p ? `was rejected${rejectedHere ? '' : ' in another window'}` : 'is no longer in the list';
+  return `${titleOf(old)} (${old.id}) ${how}. The ${typedWords(lost)} you typed for it ${Object.keys(lost).length > 1 ? 'were' : 'was'} not saved.`;
+}
+/** "Changed in another window: min 20 to 30." Empty when the proposal did not change under what he typed. */
+export function changedText(p: Proposal, was: Desk['was'][string] | undefined): string {
+  if (!was) return '';
+  const now = savedNumbers(p); const moved = BOXES.filter((b) => was.numbers[b] !== now[b]).map((b) => `${b} ${was.numbers[b]} to ${now[b]}`).join(', ');
+  return `${was.own ? 'Your earlier change was saved after all' : 'Changed in another window'}${moved ? `: ${moved}` : ', but its numbers are the same as before'}.`;
+}

@@ -150,7 +150,7 @@ describe('S-03 Proposals: an approval is for the version on the screen (Codex X-
     expect(approveBtn().disabled).toBe(true);
     expect(api.calls.filter((c) => /P-0003/.test(c))).toEqual(['refused P-0003']);
   });
-  it('a change from an old view is refused, and the number boxes and the row then show the proposal as it is now (review S-5, S-6)', async () => {
+  it('a change from an old view is refused: the row and the box he did not type in then show the proposal as it is now, and his own number is kept (review S-5, S-6; Codex X-4)', async () => {
     const api = show(fakeProposalApi([typesProposal('P-0001', 'Ratio', [15, 30], [10, 20])])); await ready();
     const adv = () => within(screen.getByRole('complementary', { name: 'Advisor' }));
     const p = api.list[0]!; p.revision = 'other'; p.preview.fields[0]!.after = 99; p.preview.minInfo!.nominalAfter = 99;
@@ -158,7 +158,8 @@ describe('S-03 Proposals: an approval is for the version on the screen (Codex X-
     fireEvent.click(adv().getByRole('button', { name: 'Save change' }));
     expect((await screen.findByRole('alert')).textContent).toMatch(/was changed after you looked at it, so this change was not made/);
     await waitFor(() => expect((adv().getByLabelText('Nominal') as HTMLInputElement).value).toBe('99'));
-    expect((adv().getByLabelText('Min') as HTMLInputElement).value).toBe('20');
+    expect((adv().getByLabelText('Min') as HTMLInputElement).value).toBe('12'); // was lost here until 25 Dec 2026 (X-4); the owner agreed: kept, shown, and looked at again
+    expect(screen.getByTestId('changed-note').textContent).toContain('Changed in another window: nominal 30 to 99. Your min 12 is kept but not saved. Look again before you approve.');
     expect(api.calls.filter((c) => c.startsWith('change'))).toEqual([]);
     expect(box('P-0001').checked).toBe(false);
     fireEvent.click(box('P-0001'));

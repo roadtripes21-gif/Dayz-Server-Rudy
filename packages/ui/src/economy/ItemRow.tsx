@@ -1,7 +1,7 @@
 import { memo } from 'react';
 import { ruleText } from '../proposals/model';
 import { COUNT_MAX, COUNT_TEXT, parseWhole, type EcoRow, type NameRef } from './model';
-import type { PlannedItem, Release } from './percent';
+import { itemWaitText, type PlannedItem, type Release } from './percent';
 
 export interface Edit { nominal: string; min: string; minTouched: boolean; hint: { computed: number; rule: string } | null; pending: boolean;
   /** F-162: the latest price preview failed, so the computed min is unknown: Send stays off until a new nominal gets a good preview. */
@@ -45,6 +45,8 @@ interface Props {
   back: Release | undefined;
   /** False while the item or its category is in Proposals. */
   canRelease: boolean;
+  /** Its category is in Proposals. */
+  shut?: boolean;
   /** Typed back to today's number, so the category's percentage leaves it alone. */
   kept?: boolean; onDrop?: (r: EcoRow) => void;
   onRelease: (r: EcoRow, text: null) => void; onUnrelease: (r: EcoRow) => void;
@@ -54,9 +56,10 @@ interface Props {
 }
 
 /** One item row. Memoised: it is drawn again only when its own item, edit or open proposals change (step 7c, typing speed). */
-export const ItemRow = memo(function ItemRow({ r, e, proposals, planned, back, canRelease, kept, onDrop, onRelease, onUnrelease, locked, onNominal, onMin, onUseComputed, onFocus }: Props) {
+export const ItemRow = memo(function ItemRow({ r, e, proposals, planned, back, canRelease, shut = false, kept, onDrop, onRelease, onUnrelease, locked, onNominal, onMin, onUseComputed, onFocus }: Props) {
   if (rowRenders.on) rowRenders.counts.set(r.name, (rowRenders.counts.get(r.name) ?? 0) + 1);
   const s2 = editState(r, e);
+  const waits = itemWaitText(back ?? (s2 ? 'number' : kept ? 'kept' : null), shut, proposals);
   const overridden = !!(e?.hint && s2?.m !== undefined && s2.m !== null && s2.m !== e.hint.computed);
   return (
     <tr data-testid={`item-${r.name}`} className={s2 || back || kept || planned ? 'pick' : undefined}>
@@ -68,6 +71,7 @@ export const ItemRow = memo(function ItemRow({ r, e, proposals, planned, back, c
         {back ? <div className="itemnote"><Pill tone="ok">{back.back ? 'Back to stock' : 'New stock amount'}</Pill> <button type="button" className="link" disabled={locked} onClick={() => onUnrelease(r)}>Undo</button></div>
           : kept && !s2 ? <div className="itemnote"><Pill tone="info">Kept as it is</Pill> <button type="button" className="link" disabled={locked} onClick={() => onDrop?.(r)}>Undo</button></div> : null}
         {r.own && !s2 && !kept && !back?.back ? <div className="itemnote"><Pill tone="info">{r.own === 'hand' ? 'Set by you' : 'Changed outside Studio'}</Pill>{canRelease ? <> <button type="button" className="link" aria-label={`Put ${r.name} back to stock`} disabled={locked} onClick={() => onRelease(r, null)}>Back to stock</button></> : null}</div> : null}
+        {waits ? <div className="itemnote warntext">{waits}{s2 && !back ? <> <button type="button" className="link" disabled={locked} onClick={() => onDrop?.(r)}>Undo</button></> : null}</div> : null}
         {r.notes.map((n) => <div key={n} className="itemnote warntext">{n}</div>)}
       </td>
       <td><input className="num" inputMode="numeric" aria-label={`Nominal for ${r.name}`} disabled={!r.editable || locked} value={e?.nominal ?? planned?.newNominal ?? r.nominal ?? ''} onChange={(ev) => onNominal(r, ev.target.value)} /></td>
