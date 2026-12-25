@@ -1,0 +1,87 @@
+---
+name: dayz-file-facts
+description: The checked facts about the file formats Studio reads and writes (types.xml, cfglimitsdefinition.xml, areaflags.map, Expansion Market, Traders and zones, the item facts file, BRAZZ & BLOOD's list). Not for the user to run; read it before writing or reviewing code that parses, matches or writes any of these files.
+user-invocable: false
+---
+
+# What is known about the files
+
+**The real files win.** This page was checked against them on 25 December 2026 (`server-copy/`, `reference/`, and the zip the owner sent that day). If a file disagrees with it, the file is right and this page needs fixing. Do not guess what is not here: look at the files, or say that it is not known.
+
+This page holds facts, not rules. What Studio may write, and how, is in `CLAUDE.md` (Non-negotiables) and in `docs/records/m1-technical-plan.md`, sections 2, 5, 6 and 7. How items, tiers and prices are worked out is in `docs/research/tiers-and-classification.md`, and its section 7 lists what is not known about how the game behaves. `docs/records/milestone-2.md`, section 4, says what has changed since those were written.
+
+The counts are the owner's files on that day. They help to recognise a file. **Never write a count, a name from a mod, a category or a tier into Studio's code** (D-016): read them from the files.
+
+## Loot: the types files
+- **Vanilla `db/types.xml`:** 2,083 entries, UTF-8 with BOM, CRLF, 2-space indent, no newline at the end, 12 different orders of the child elements, 879 entries at nominal 0, flags written `... />`.
+  ```xml
+  <type name="ACOGOptic">
+    <nominal>15</nominal> <lifetime>7200</lifetime> <restock>1800</restock> <min>10</min>
+    <quantmin>-1</quantmin> <quantmax>-1</quantmax> <cost>100</cost>
+    <flags count_in_cargo="0" count_in_hoarder="0" count_in_map="1" count_in_player="0" crafted="0" deloot="0" />
+    <category name="weapons" /> <value name="Tier3" /> ... <usage name="Military" />
+  </type>
+  ```
+- An entry has no more than one `category`, and any number of `value`, `usage` and `tag` elements, including none. 369 vanilla entries have no category and 1,320 have no tier. 129 entries of one vehicle mod have a category with an empty name. What the game does with those is not known.
+- **Mod types files** differ from each other. Expect LF or CRLF, tabs or spaces or both, comments between and inside entries, entries inside comments, and partial entries:
+
+  | File | Entries | At nominal 0 | Comments | Partial entries | Line ends |
+  |---|---|---|---|---|---|
+  | Vanilla | 2,083 | 879 | 0 | 0 | CRLF |
+  | Expansion | 483 | 252 | 52 | 86 | LF, mixed indent |
+  | Forward Operator Gear | 2,021 | 2,021 | 23 | 0 | CRLF |
+  | SNAFU | 472 | 0 | 1 | 0 | CRLF |
+  | Mega Collectibles | 319 | 0 | 2 | 0 | CRLF, tabs |
+  | DNA Keycards | 53 (8 more inside comments) | 0 | 18 | 23 | CRLF |
+
+  A partial entry has only some of the elements, for example only `lifetime` and `flags`.
+- **The same name twice** in one file happens: one name in vanilla (`tantosword_Simple`), 2 in SNAFU, 19 in Forward Operator Gear. Which one the game uses is not known.
+- **Spelling:** all 319 Mega Collectibles entries say `tier1`, and the limits file defines `Tier1`.
+- The `*spawnabletypes*.xml` files use the same `<type>` tag for something else.
+
+## The names the map allows: `cfglimitsdefinition.xml`
+- 10 categories (one is custom), 3 tags, 30 usages, and the values Tier1 to Tier9 and Unique.
+- `cfglimitsdefinitionuser.xml` holds groups under a name of their own: two of usages and one of values, `Tier1234`. In a types file a group is written `<value user="..." />`. It is used once in the owner's files, by an entry of MMG Base Storage, and names `Tier67`, which the map does not define.
+- **The order of the values matters.** The k-th value is bit k of the map file below (from 0). Never reorder the file.
+
+## Which types files are loaded: `cfgeconomycore.xml`
+- Mod types files are listed as `<ce folder="db/mmg"> <file name="..." type="types" /> </ce>`. The reference copy has such lines.
+- The owner's file has none, in `server-copy/` and in the zip. So nothing in the owner's files says which mod types files the server loads.
+
+## The tier zones: `areaflags.map`
+- Little-endian. A header of six 32-bit numbers: cells across, cells down, metres across, metres down, bits per cell, 0. The owner's file says 4096, 4096, 16384, 16384, 16, 0, so a cell is 4 m.
+- Then two blocks of 4096 x 4096 16-bit numbers: usages first, then values. 67,108,888 bytes in all.
+- In the value block, bit k stands for the k-th `<value>` of `cfglimitsdefinition.xml`. Every cell of the owner's file has exactly one tier, and the last value, Unique, is not used.
+- The usage block is empty except for one stray cell.
+- **The first row is the south edge.** Column = x / 4, row = z / 4. Checked against the building positions in `mapgrouppos.xml`: read this way, the two smallest zones, Tier7 and Tier6, hold 302 and 229 buildings (the barracks, the prison). Turned over they would hold 8 and 1.
+- The known answer: `docs/research/tier-map/deer-isle-tier-counts.json`, with a picture (north at the top). The file is not in `server-copy/`; tests find it packed in `reference/deer-isle-map/`.
+- Only this one file has been seen. Any other layout is refused, not guessed.
+
+## Expansion Market, Traders and zones
+All are JSON with LF, 4 spaces, no BOM and no newline at the end. Numbers keep their written form (`-1.0`, `75.0`, `10511.400390625`).
+- **Market categories** (`Market/*.json`): `m_Version` 12, 67 files, 992 items, 258 of them with `Variants`, 2 with a fixed price. Every item's `SellPricePercent` is -1.
+  ```json
+  { "ClassName": "fal", "MaxPriceThreshold": 10030, "MinPriceThreshold": 6020, "SellPricePercent": -1.0,
+    "MaxStockThreshold": 100, "MinStockThreshold": 1, "QuantityPercent": -1,
+    "SpawnAttachments": ["fal_oebttstck","mag_fal_20rnd"], "Variants": [] }
+  ```
+- **Names:** Market names are in small letters and match the types files only when capitals are ignored: 0 of 992 match exactly, 949 when ignored, 43 not at all.
+- **Traders:** `m_Version` 13, 17 files. `Categories` holds texts, `"Name"` or `"Name:3"`. `Items` maps a name to 0 (buy only), 1 (buy and sell), 2 (sell only) or 3 (hidden, or only as an attachment). No positions and no prices.
+- **Trader zones:** `m_Version` 6. `server-copy/` has only the World zone (position 7500/0/7500, radius 15000, empty `Stock`).
+- **`traders.map`:** one trader per line, parts divided by `|`: class and trader file, position, direction, clothes. Only `reference/` has one: `ExpansionTraderMirek.Weapons|5129.500000 59.479023 7988.390137|94.491951 0.000000 -0.000000|GorkaEJacket_Flat,...`
+- **`MarketSettings.json`:** `m_Version` 17, the global `SellPricePercent` (75.0), `Currencies`.
+
+## Item facts: `studio/item-facts.sqlite`
+- Written only by `npm run facts`, on the owner's PC, in the **program** folder and not in the data folder. Layout version 3 (`SCHEMA` in `packages/service/src/facts/store.ts`). Everything else opens it for reading only, through `FactsReader`.
+- One row per item and per place it is defined, so a name can have several rows. Lists and records are stored as JSON text. A field that could not be read is named in `unreadable`; an empty field and an unreadable one are different things.
+- F-026 and F-031 in the findings log: patched classes are rows of their own, and `CfgVehicles` also holds things that are not items.
+- The real file has not been seen by a building thread yet. It is on the owner's PC only.
+
+## BRAZZ & BLOOD's list: `data.json`
+- https://brazzblood.github.io/brazz-items/, made by MCCAM. **Never in this public repository**, with credit wherever it is used. Tests find it packed in `reference/brazz-items/<date>/`.
+- JSON, about 6 MB, 8,389 items on 18 December 2026. `meta.date` is the date of the list.
+- An item: `k` = class name, `n` = the name players see, `c` and `m` = place in the lists `cats` and `mods`, `s` = facts, by place in the list `fields` (for example Rounds, Fire Rate, Damage), each a text.
+- **Facts hold the names players see, not class names.** The AKM's Rounds are "7.62x39mm Rounds, 7.62x39mm Tracer Rounds". The class behind such a name is found through `n`, and a name can belong to several items.
+- `prices`: class name in small letters to [lowest price, highest price, sell percentage, a stock mark]. The two prices differ for 3,257 of 8,491 names. Some items have a price only here and none among their facts.
+- `traders`, `menus` and the sell percentages are in the file too. Studio never uses them.
+- It has no tiers, usages or loot amounts, and nothing of Forward Operator Gear.

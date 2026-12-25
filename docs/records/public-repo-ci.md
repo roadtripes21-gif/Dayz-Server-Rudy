@@ -3,7 +3,7 @@
 This repo is public. It holds only code and documents written for the project. Three folders are NOT here. `npm run setup` hides the first two from Git in each copy (in `.git/info/exclude`); the third is in `.gitignore`:
 
 - `server-copy/` - the owner's working copy of the server and mod config files (written by mod authors).
-- `reference/` - a copy of someone else's public Expansion Deer Isle server repo.
+- `reference/` - a copy of someone else's public Expansion Deer Isle server repo and, since 25 Dec 2026 (milestone 2), two things that are **not** public: the owner's Deer Isle map file (`reference/deer-isle-map/`) and BRAZZ & BLOOD's item list (`reference/brazz-items/`). Treat the whole folder as private.
 - `packages/core/test/golden/inputs/server-copy/` - frozen copies of 8 of those files for the golden tests (fixtures repo folder `golden-inputs/`). The small golden result files (hashes and counts) stay here.
 
 They live in the private repo `roadtripes21-gif/Dayz-Server-Fixtures` (same folder layout: `server-copy/` and `reference/` at its top). 81 test files read them.
@@ -29,7 +29,7 @@ No pictures, reports or other files of a run are uploaded, because they show the
 - **The token.** It can only read, which protects the private repository from being changed. It does not keep its contents secret from code that runs after they have been fetched.
 - **The packages the tests use** run beside the files too, as on any PC. That is one reason a new package always needs the owner's yes (D-044).
 
-The browser tests need all of `server-copy/`. They also get all of `reference/`, which is a copy of a repository that is public already.
+The browser tests need all of `server-copy/`. They also get all of `reference/`.
 
 ## The checks on a pull request
 | Check | Required? | What it says |
@@ -52,6 +52,6 @@ The last one reads the list on main, not the one in the pull request, and always
 1. Have the fixtures repo next to this one, in a folder named `Dayz-Server-Fixtures`. In a project thread it is there already.
 2. In the project folder, run `npm run setup`. If the fixtures repo is somewhere else: `npm run setup "D:\that folder"`.
 
-It hides `server-copy/` and `reference/` from Git (in `.git/info/exclude`), installs the packages, copies the 860 private test files into their three places, checks that Git shows none of them, and gets the browser for the screen tests if there is none. It ends with `READY`, or with `NOT READY` and the reason.
+It hides `server-copy/` and `reference/` from Git (in `.git/info/exclude`), installs the packages, copies the 863 private test files into their three places, checks that Git shows none of them, and gets the browser for the screen tests if there is none. It ends with `READY`, or with `NOT READY` and the reason.
 
 It never overwrites or deletes a private file (`node_modules/` is put back as new). If one of the files is already there with something else in it, it stops, names the file and changes nothing. If it cannot find the fixtures repo, it says where it looked. It also stops when that repo lies inside this project, where Git would see it, or when a file in it is missing or changed (a download that was cut short). Running it again is safe.
