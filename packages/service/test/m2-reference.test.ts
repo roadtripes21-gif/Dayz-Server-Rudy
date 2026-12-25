@@ -103,10 +103,10 @@ describe('looking an item up', () => {
     const locked = knownItem({ factsPath: now }, 'DemoRifle').sources.mods; writer.exec('ROLLBACK'); writer.close();
     expect(locked).toMatchObject({ ok: false, message: expect.stringMatching(/npm run facts" is running/) });
     const junk = join(folder(), 'junk.sqlite'); writeFileSync(junk, 'this is not a database, and it is longer than the header of one: '.repeat(20));
-    expect(knownItem({ factsPath: junk }, 'DemoRifle').sources.mods).toMatchObject({ ok: false, message: expect.stringMatching(/could not be read.*delete it first/) });
+    expect(knownItem({ factsPath: junk }, 'DemoRifle').sources.mods).toMatchObject({ ok: false, message: expect.stringMatching(/could not be read.*delete the file studio\/item-facts\.sqlite first/) });
     // damaged in the middle: its start still names the version
     const torn = factsFile(); const bytes = readFileSync(torn); bytes.fill(0x5a, Math.floor(bytes.length * 0.3), Math.floor(bytes.length * 0.95)); writeFileSync(torn, bytes);
-    expect(knownItem({ factsPath: torn }, 'DemoRifle').sources.mods).toMatchObject({ ok: false, message: expect.stringMatching(/could not be read.*delete it first/) });
+    expect(knownItem({ factsPath: torn }, 'DemoRifle').sources.mods).toMatchObject({ ok: false, message: expect.stringMatching(/could not be read.*delete the file studio\/item-facts\.sqlite first/) });
   });
   it("Done means: looking up the AKM shows that it takes 7.62x39 ammunition; until the facts file arrives, that comes from brazzblood's list (private test files)", () => {
     const list = join(folder(), 'list.json'); writeFileSync(list, gunzipSync(readFileSync(join(root, 'reference/brazz-items/2026-12-18/data.json.gz'))));
