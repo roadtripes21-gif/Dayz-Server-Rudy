@@ -7,7 +7,7 @@ export const prices: Feature = {
   routes: ({ route, files, now }) => {
     const list = makeListKeeper(files, now);
     route('GET', '/api/prices/list', async () => ({ body: list.now() }));
-    route('GET', '/api/prices/list/going', async () => ({ body: await list.going() })); // waits for the fetch that is going on
-    route('POST', '/api/prices/list', async () => ({ body: await list.fetchList() }));
+    // answers at once: the screen asks the address above until the fetch is over, so no request stays open
+    route('POST', '/api/prices/list', async () => { void list.fetchList(); return { status: 202, body: list.now() }; });
   },
 };

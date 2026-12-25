@@ -56,33 +56,38 @@ async function studio(url: string) {
     const r = await ownerFetch(`http://127.0.0.1:${s.port}${p}`, { method, headers: body === undefined ? {} : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
     const text = await r.text(); return { status: r.status, text, body: JSON.parse(text) as any };
   };
-  return { repo, path, get: (p: string) => call('GET', p), post: (p: string, b: unknown = {}) => call('POST', p, b) };
+  const get = (p: string) => call('GET', p), post = (p: string, b: unknown = {}) => call('POST', p, b);
+  /** Presses the button, and asks until the fetch is over, as the screen does. */
+  const press = async () => {
+    const first = await post('/api/prices/list'); expect(first.status).toBe(202);
+    for (let i = 0; i < 1000; i++) { const n = await get('/api/prices/list'); if (!n.body.fetching) return n; await new Promise((x) => setTimeout(x, 20)); }
+    throw new Error('The fetch did not end.');
+  };
+  return { repo, path, get, post, press };
 }
 
 describe('Done means: a button fetches the list to the PC and shows its date; if their site is down, the last one is used and its age is said', () => {
   it('starting Studio and looking asks nobody; the button fetches it, byte for byte, and says its date and how many items have a price', async () => {
     const site = await theirSite(gives(demo())); const s = await studio(site.url);
-    expect((await s.get('/api/prices/list')).body).toEqual({ kept: null, fetching: false, problem: null }); expect(site.asked).toEqual([]);
-    const r = await s.post('/api/prices/list');
-    expect(r.status).toBe(200);
-    expect(r.body).toEqual({ kept: { ok: true, madeBy: 'Made-up list 1.0', date: '2026-12-18', days: 7, fetchedAt: expect.stringMatching(/^20\d\d-/), items: 3, priced: 2 }, before: null, same: false });
-    expect(readFileSync(s.path, 'utf8')).toBe(demo());
-    expect((await s.get('/api/prices/list')).body).toEqual({ kept: r.body.kept, fetching: false, problem: null }); expect(site.asked).toHaveLength(1);
+    expect((await s.get('/api/prices/list')).body).toEqual({ kept: null, fetching: false, last: null }); expect(site.asked).toEqual([]);
+    const r = await s.press();
+    expect(r.body).toEqual({ fetching: false, kept: { ok: true, madeBy: 'Made-up list 1.0', date: '2026-12-18', days: 7, fetchedAt: expect.stringMatching(/^20\d\d-/), items: 3, priced: 2 },
+      last: { ok: true, at: new Date('2026-12-25T12:00:00').toISOString(), date: '2026-12-18', priced: 2, before: null, same: false } });
+    expect(readFileSync(s.path, 'utf8')).toBe(demo()); expect(site.asked).toHaveLength(1);
     expect((await s.get('/api/item?name=DemoRifle')).body.list.price).toEqual({ low: 900, high: 1000 }); // the rest of Studio reads the same file
   });
   it('their site is down: the list of before is still there, with its date and its age', async () => {
     const site = await theirSite(gives(demo())); const s = await studio(site.url);
-    await s.post('/api/prices/list'); await site.close();
-    const r = await s.post('/api/prices/list');
-    expect(r.status).toBe(502); expect(r.body.error).toEqual({ code: 'list-not-fetched', message: expect.stringMatching(/^BRAZZ & BLOOD's site could not be reached \(ECONNREFUSED\)\. It may be down/) });
-    expect((await s.get('/api/prices/list')).body.kept).toMatchObject({ ok: true, date: '2026-12-18', days: 7, priced: 2 });
+    await s.press(); await site.close();
+    expect((await s.press()).body).toEqual({ fetching: false, kept: expect.objectContaining({ ok: true, date: '2026-12-18', days: 7, priced: 2 }),
+      last: { ok: false, at: expect.any(String), message: expect.stringMatching(/^BRAZZ & BLOOD's site could not be reached \(ECONNREFUSED\)\. It may be down/) } });
     expect(readFileSync(s.path, 'utf8')).toBe(demo());
   });
   it('a newer list takes the place of the old one, and says what it was before', async () => {
     const site = await theirSite(gives(demo())); const k = keeper(site.url);
-    await k.fetchList(); expect(await k.fetchList()).toMatchObject({ same: true, before: { date: '2026-12-18', priced: 2 } });
+    await k.fetchList(); expect((await k.fetchList()).last).toMatchObject({ ok: true, same: true, before: { date: '2026-12-18', priced: 2 } });
     site.answer = gives(demo((l) => { l.meta.date = '2026-12-25'; delete l.prices.demohat; }));
-    expect(await k.fetchList()).toMatchObject({ same: false, kept: { date: '2026-12-25', days: 0, priced: 1 }, before: { date: '2026-12-18', priced: 2 } });
+    expect(await k.fetchList()).toMatchObject({ kept: { date: '2026-12-25', days: 0, priced: 1 }, last: { ok: true, same: false, date: '2026-12-25', priced: 1, before: { date: '2026-12-18', priced: 2 } } });
     expect(readdirSync(k.dir)).toEqual(['item-list.json']);
   });
   it('nothing about the owner is sent: one plain request, without cookies, a sender or a page it came from', async () => {
@@ -100,7 +105,8 @@ describe('Done means: a button fetches the list to the PC and shows its date; if
 describe('a fetch that goes wrong changes nothing', () => {
   const cut: RequestListener = (_q, r) => { r.writeHead(200, { 'content-length': '5000' }); r.write(demo().slice(0, 200)); setTimeout(() => r.destroy(), 300); };
   it.each<[string, RequestListener, RegExp, number?]>([
-    ['the page is gone', gives('Not here', 404), /answered, but not with the list \(404\)/],
+    ['the page is gone', gives('Not here', 404), /answered, but not with the list \(404\)\. It may have moved/],
+    ['they do not want to answer just now', gives('Slow down', 429), /not with the list \(429\)\.$/],
     ['their site has a fault', gives('Sorry', 503), /has a fault just now \(503\)/],
     ['it has moved to another address, which was not agreed', gives('', 302, { location: 'http://127.0.0.1:1/else' }), /answered, but not with the list \(302\)/],
     ['something else than the list', gives('<html>Sorry</html>'), /not JSON/],
@@ -112,7 +118,7 @@ describe('a fetch that goes wrong changes nothing', () => {
   ])('%s', async (_what, answer, message, patience) => {
     const site = await theirSite(gives(demo())); const k = keeper(site.url); await k.fetchList();
     site.answer = answer;
-    await expect(k.again(patience).fetchList()).rejects.toMatchObject({ status: 502, message: expect.stringMatching(message) });
+    expect((await k.again(patience).fetchList()).last).toMatchObject({ ok: false, message: expect.stringMatching(message) });
     expect(readFileSync(k.path, 'utf8')).toBe(demo()); expect(readdirSync(k.dir)).toEqual(['item-list.json']);
     site.answer = gives(demo((l) => { l.meta.date = '2026-12-20'; })); // and the next try works
     expect((await k.fetchList()).kept).toMatchObject({ date: '2026-12-20' });
@@ -120,14 +126,14 @@ describe('a fetch that goes wrong changes nothing', () => {
   it('something far too large is not read to its end', async () => {
     let sent = 0;
     const site = await theirSite((_q, r) => { const more = () => { while (!r.destroyed && sent < 400) { sent++; if (!r.write(Buffer.alloc(1_000_000, 32))) { r.once('drain', more); return; } } r.end(); }; r.writeHead(200); more(); });
-    await expect(keeper(site.url).fetchList()).rejects.toMatchObject({ message: expect.stringMatching(/much larger than their list/) });
+    expect((await keeper(site.url).fetchList()).last).toMatchObject({ ok: false, message: expect.stringMatching(/much larger than their list/) });
     expect(sent).toBeLessThan(200);
   });
   it('it cannot be saved: said, the old list stays, and nothing is left beside it', async () => {
     const site = await theirSite(gives(demo())); const k = keeper(site.url); await k.fetchList();
     site.answer = gives(demo((l) => { l.meta.date = '2026-12-25'; }));
     vi.mocked(fsp.rename).mockRejectedValueOnce(Object.assign(new Error('full'), { code: 'ENOSPC' }));
-    await expect(k.fetchList()).rejects.toMatchObject({ status: 500, message: expect.stringMatching(/fetched, but Studio could not save it \(ENOSPC\)/) });
+    expect((await k.fetchList()).last).toMatchObject({ ok: false, message: expect.stringMatching(/fetched, but Studio could not save it \(ENOSPC\)/) });
     expect(readFileSync(k.path, 'utf8')).toBe(demo()); expect(readdirSync(k.dir)).toEqual(['item-list.json']);
   });
   it('another program holds the file for a moment (Windows): tried again', async () => {
@@ -142,10 +148,10 @@ describe('a fetch that goes wrong changes nothing', () => {
   it("Studio's own folder is a link to somewhere else: nothing is written there", async () => {
     const site = await theirSite(gives(demo())); const at = folder(), other = folder(); symlinkSync(other, join(at, 'studio'), 'junction');
     const k = makeListKeeper({ itemListPath: join(at, 'studio', 'item-list.json'), itemListUrl: site.url }, () => new Date().toISOString());
-    await expect(k.fetchList()).rejects.toMatchObject({ status: 500, message: expect.stringMatching(/not a normal folder/) }); expect(readdirSync(other)).toEqual([]);
+    expect((await k.fetchList()).last).toMatchObject({ ok: false, message: expect.stringMatching(/not a normal folder/) }); expect(readdirSync(other)).toEqual([]);
   });
   it('no address is set: said, and nothing happens', async () => {
-    await expect(keeper(undefined).fetchList()).rejects.toMatchObject({ message: expect.stringMatching(/does not know where/) });
+    expect((await keeper(undefined).fetchList()).last).toMatchObject({ ok: false, message: expect.stringMatching(/does not know where/) });
   });
   it('pressed twice, or in two windows: their site is asked once, and both get the answer', async () => {
     const site = await theirSite((q, r) => { setTimeout(() => gives(demo())(q, r), 50); }); const k = keeper(site.url);
@@ -155,19 +161,19 @@ describe('a fetch that goes wrong changes nothing', () => {
 });
 
 describe('a fetch that is going on, for a page that was left and opened again, or another window', () => {
-  it('is told, can be waited for, and is never started by asking', async () => {
+  it('no request waits for it: pressing answers at once, and asking tells that it goes on and never starts one', async () => {
     let answer!: () => void; const site = await theirSite((q, r) => { answer = () => gives(demo())(q, r); }); const s = await studio(site.url);
-    expect((await s.get('/api/prices/list/going')).body).toBeNull(); expect(site.asked).toEqual([]);
-    const pressed = s.post('/api/prices/list'); await vi.waitFor(() => expect(site.asked).toHaveLength(1), 10_000);
-    expect((await s.get('/api/prices/list')).body).toEqual({ kept: null, fetching: true, problem: null });
-    const waiting = s.get('/api/prices/list/going'); await s.get('/api/health'); answer();
-    expect((await waiting).body).toEqual((await pressed).body); expect(site.asked).toHaveLength(1);
-    expect((await s.get('/api/prices/list')).body).toMatchObject({ kept: { ok: true }, fetching: false, problem: null });
+    expect(await s.post('/api/prices/list')).toMatchObject({ status: 202, body: { kept: null, fetching: true, last: null } });
+    await vi.waitFor(() => expect(site.asked).toHaveLength(1), 10_000);
+    for (let i = 0; i < 3; i++) expect((await s.get('/api/prices/list')).body).toEqual({ kept: null, fetching: true, last: null });
+    await s.post('/api/prices/list'); answer();
+    await vi.waitFor(async () => expect((await s.get('/api/prices/list')).body).toMatchObject({ kept: { ok: true }, fetching: false, last: { ok: true } }), 10_000);
+    expect(site.asked).toHaveLength(1);
   });
-  it('that failed is remembered until the next one is pressed', async () => {
+  it('how it ended is remembered until the next one is pressed', async () => {
     const site = await theirSite(gives('Not here', 404)); const k = keeper(site.url);
-    await expect(k.fetchList()).rejects.toThrow(/404/); expect(k.now()).toEqual({ kept: null, fetching: false, problem: expect.stringMatching(/404/) });
-    site.answer = gives(demo()); const next = k.fetchList(); expect(k.now()).toMatchObject({ fetching: true, problem: null }); await next; expect(k.now().problem).toBeNull();
+    await k.fetchList(); expect(k.now()).toMatchObject({ kept: null, fetching: false, last: { ok: false, message: expect.stringMatching(/404/) } });
+    site.answer = gives(demo()); const next = k.fetchList(); expect(k.now()).toMatchObject({ fetching: true, last: null }); await next; expect(k.now().last).toMatchObject({ ok: true });
   });
 });
 
@@ -175,11 +181,16 @@ describe('what is said about the list that is kept', () => {
   it('a damaged file is said, and fetching puts it right', async () => {
     const site = await theirSite(gives(demo())); const k = keeper(site.url); writeFileSync(k.path, '{"meta":');
     expect(k.now().kept).toEqual({ ok: false, message: expect.stringMatching(/not JSON/) });
-    expect(await k.fetchList()).toMatchObject({ before: null, same: false, kept: { ok: true } });
+    expect(await k.fetchList()).toMatchObject({ kept: { ok: true }, last: { ok: true, before: null, same: false } });
   });
   it.each([['2026-12-25', 0], ['2026-12-24', 1], ['2026-12-26', 0], ['2026-12-27', null], ['2027-12-18', null], ['2025-12-25', 365], ['last week', null], ['2026-02-31', null], ['', null]])('a list of "%s" is %s days old on 25 December 2026', (date, days) => {
     const k = keeper(undefined); writeFileSync(k.path, demo((l) => { l.meta.date = date; }));
     expect(k.now().kept).toMatchObject({ date, days });
+  });
+  it('a file that somebody else puts there is seen, although Studio read the one before', () => {
+    const k = keeper(undefined); writeFileSync(k.path, demo()); expect(k.now().kept).toMatchObject({ priced: 2 });
+    writeFileSync(k.path, demo((l) => { delete l.prices.demohat; })); expect(k.now().kept).toMatchObject({ priced: 1 });
+    rmSync(k.path); expect(k.now().kept).toBeNull();
   });
   it('when it was fetched is the time of the file', () => {
     const k = keeper(undefined); writeFileSync(k.path, demo()); const at = new Date('2026-12-20T08:30:00Z'); utimesSync(k.path, at, at);
@@ -190,7 +201,7 @@ describe('what is said about the list that is kept', () => {
 describe('the list stays apart from the server files and their history', () => {
   it('saving and restoring go on as before, and the list is in no commit', async () => {
     const site = await theirSite(gives(demo())); const s = await studio(site.url);
-    const start = readFileSync(join(s.repo.root, TYPES)); await s.post('/api/prices/list');
+    const start = readFileSync(join(s.repo.root, TYPES)); await s.press();
     const p = (await s.post('/api/proposals', { kind: 'types', file: TYPES, name: 'Ratio', nominal: 30 })).body;
     expect((await s.post(`/api/proposals/${p.id}/approve`)).status).toBe(200);
     expect((await s.post('/api/batches', { proposalIds: [p.id], summary: 'Demo' })).status).toBeLessThan(300);
@@ -204,7 +215,7 @@ describe('the list stays apart from the server files and their history', () => {
 describe('Done means: their sell percentages and trader positions are never used', () => {
   it('nothing Studio answers has them in it', async () => {
     const site = await theirSite(gives(demo())); const s = await studio(site.url);
-    const all = [await s.post('/api/prices/list'), await s.get('/api/prices/list'), await s.get('/api/item?name=DemoRifle')].map((r) => r.text).join('\n');
+    const all = [await s.press(), await s.post('/api/prices/list'), await s.get('/api/item?name=DemoRifle')].map((r) => r.text).join('\n');
     expect(all).toContain('DemoRifle'); expect(all).not.toMatch(/Secret|64\d\d\d|Sell|Sold/);
   });
   it('their real list with every sell percentage, trader and menu changed reads exactly the same (private test files)', () => {
@@ -221,7 +232,7 @@ describe('Done means: their sell percentages and trader positions are never used
   it('the real list, fetched through Studio, is 7 days old on 25 December and nearly all its items have a price (private test files)', async () => {
     const bytes = gunzipSync(readFileSync(join(root, 'reference/brazz-items/2026-12-18/data.json.gz')));
     const site = await theirSite(gives(bytes)); const k = keeper(site.url); const r = await k.fetchList();
-    expect(r.kept).toMatchObject({ date: '2026-12-18', days: 7, items: 8389 }); expect(r.kept.ok && r.kept.priced / r.kept.items).toBeGreaterThan(0.9);
+    expect(r.kept).toMatchObject({ date: '2026-12-18', days: 7, items: 8389 }); expect(r.kept?.ok && r.kept.priced / r.kept.items).toBeGreaterThan(0.9);
     expect(existsSync(k.path) && readFileSync(k.path).equals(bytes)).toBe(true);
   });
 });

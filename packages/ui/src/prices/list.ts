@@ -2,14 +2,11 @@
 import { call } from '../api';
 
 export type KeptList = { ok: true; madeBy: string; date: string; days: number | null; fetchedAt: string; items: number; priced: number } | { ok: false; message: string };
-export interface FetchedList { kept: KeptList; before: { date: string; priced: number } | null; same: boolean }
-export interface ListNow { kept: KeptList | null; fetching: boolean; problem: string | null }
-export interface ListApi { now(): Promise<ListNow>; fetchNewest(): Promise<FetchedList>; /** Waits for the fetch that is going on; null when there is none (any more). */ going(): Promise<FetchedList | null> }
-export const httpList: ListApi = {
-  now: () => call('GET', '/api/prices/list'),
-  fetchNewest: () => call('POST', '/api/prices/list', {}),
-  going: () => call('GET', '/api/prices/list/going'),
-};
+export type LastFetch = { at: string } & ({ ok: true; date: string; priced: number; before: { date: string; priced: number } | null; same: boolean } | { ok: false; message: string });
+export interface ListNow { kept: KeptList | null; fetching: boolean; last: LastFetch | null }
+/** Both answer at once with what there is now; a fetch goes on in the service. */
+export interface ListApi { now(): Promise<ListNow>; fetchNewest(): Promise<ListNow> }
+export const httpList: ListApi = { now: () => call('GET', '/api/prices/list'), fetchNewest: () => call('POST', '/api/prices/list', {}) };
 export const THEIR_PAGE = 'https://brazzblood.github.io/brazz-items/';
 
 const count = (n: number) => n.toLocaleString('en-GB');
@@ -23,13 +20,11 @@ export const listAge = (days: number | null) => (days === null ? 'Not known' : d
 export const fetchedText = (iso: string) => { const d = new Date(iso); return `${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}, ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`; };
 
 const ofDate = (date: string) => (date ? ` of ${listDate(date)}` : '');
-/** After the button: what came. */
-export function newsText(f: FetchedList): string {
-  if (!f.kept.ok) return 'The list was fetched.';
-  const { date } = f.kept;
-  if (f.same) return `Fetched. Their list has not changed: it is still the one${date ? ofDate(date) : ' from before'}.`;
-  const has = `${count(f.kept.priced)} items have a price`;
-  return `Fetched the list${ofDate(date)}. ${has}${f.before ? `; in the one before${f.before.date ? `,${ofDate(f.before.date)},` : ''} it was ${count(f.before.priced)}` : ''}.`;
+/** What the last fetch brought, or why it failed and what Studio goes on with. */
+export function lastText(l: LastFetch, kept: KeptList | null): string {
+  if (!l.ok) return `Tried on ${fetchedText(l.at)}. ${l.message} ${goesOnWith(kept)}`;
+  if (l.same) return `Fetched on ${fetchedText(l.at)}. Their list has not changed: it is still the one${l.date ? ofDate(l.date) : ' from before'}.`;
+  return `Fetched on ${fetchedText(l.at)}: the list${l.date ? ofDate(l.date) : ', without a date'}. ${count(l.priced)} items have a price${l.before ? `; in the one before${l.before.date ? `,${ofDate(l.before.date)},` : ''} it was ${count(l.before.priced)}` : ''}.`;
 }
 /** When it could not be fetched: what Studio goes on with. */
 export function goesOnWith(kept: KeptList | null): string {

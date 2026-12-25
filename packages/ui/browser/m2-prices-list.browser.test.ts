@@ -47,10 +47,12 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))("Goal 5: BRAZZ & BLOOD's 
     expect(readFileSync(file(), 'utf8')).toBe(demo); expect(repo.git('status', '--porcelain', '--', 'server-copy')).toBe('');
     expect(await fits()).toEqual({ w: 2560, h: 1440 }); await page.screenshot({ path: join(shots, 'm2-prices-2-fetched.png') });
   });
-  it('going to another screen while it is fetched, and back: the page still waits for it', async () => {
-    slow = 3000; await page.getByRole('button', { name: 'Fetch the newest list' }).click();
-    await page.getByRole('link', { name: 'Mods' }).click(); await page.getByRole('heading', { level: 1, name: 'Mods' }).waitFor();
-    await page.getByRole('link', { name: 'Suggestions' }).click(); await page.getByRole('button', { name: 'Fetching…' }).waitFor();
+  it('going to another screen while it is fetched, and back, again and again: it still says how it ended', async () => {
+    slow = 4000; await page.getByRole('button', { name: 'Fetch the newest list' }).click();
+    for (let i = 0; i < 6; i++) { // more often than the browser has connections to Studio
+      await page.getByRole('link', { name: 'Mods' }).click(); await page.getByRole('heading', { level: 1, name: 'Mods' }).waitFor();
+      await page.getByRole('link', { name: 'Suggestions' }).click(); await page.getByRole('button', { name: 'Fetching…' }).waitFor();
+    }
     await page.getByText('Their list has not changed').waitFor(); slow = 0;
   });
   it('their site is down: the list of before stays, also after opening the page again, and its age is said', async () => {
