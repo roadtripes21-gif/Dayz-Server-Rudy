@@ -1,10 +1,12 @@
 // Starts Studio for the owner: the service on 127.0.0.1:4180 over the working copy, serving the built screens.
 // `npm start` runs scripts/start.mjs, which builds the UI and then runs this file.
 import { existsSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startService, type RunningService, type ServiceOptions } from './api/service';
 import { assertRepo, git } from './batch/git';
+import { ITEM_LIST_URL } from './prices/item-list';
 import { folderState, readSettings } from './setup/data-folder';
 import { startSetupService } from './setup/setup-service';
 
@@ -19,7 +21,7 @@ export type LaunchOptions = ServiceOptions & { staticDir: string; port: number; 
  */
 export function launchOptions(projectRoot: string, dataFolder: string = projectRoot): LaunchOptions {
   return { repoRoot: dataFolder, workDir: 'server-copy', port: STUDIO_PORT, host: STUDIO_HOST, staticDir: join(projectRoot, 'packages', 'ui', 'dist'),
-    factsPath: join(projectRoot, 'studio', 'item-facts.sqlite'), itemListPath: join(dataFolder, 'studio', 'item-list.json') };
+    factsPath: join(projectRoot, 'studio', 'item-facts.sqlite'), itemListPath: join(dataFolder, 'studio', 'item-list.json'), itemListUrl: ITEM_LIST_URL };
 }
 
 /**
@@ -70,12 +72,15 @@ export function stopOnSignals(running: () => { close(): Promise<void> } | undefi
   for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK'] as const) process.on(s, stop);
 }
 
+/** Goal 6: outside the data folder, so that the AI key never travels with it and a new data folder does not start the count of spending again. Not in launchOptions: tests call that. */
+const aiFolder = () => join(process.env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local'), 'DayZ Server Studio');
+
 async function main() {
   const root = fileURLToPath(new URL('../../../', import.meta.url));
   let running: { close(): Promise<void> } | undefined;
   stopOnSignals(() => running);
   const go = async (dataFolder: string) => {
-    const svc = await startStudio(launchOptions(root, dataFolder));
+    const svc = await startStudio({ ...launchOptions(root, dataFolder), aiFolder: aiFolder() });
     running = svc;
     console.log(`\nStudio is running at http://${STUDIO_HOST}:${svc.port}\nIt edits the working copy in ${join(dataFolder, 'server-copy')} only. Press Ctrl+C in this window to stop it.\n`);
   };
