@@ -235,6 +235,13 @@ export async function healOrRefuse(repoRoot: string): Promise<void> {
   if (h === 'note-left') throw stagingNoteLeft();
   if (h !== 'ok') throw stagingUnfinished();
 }
+/**
+ * F-342: for Export, which asks Git which files are not as they were saved. After a stop at the very end of a save or restore Git's staging area is still the old one, and Studio's own
+ * new files then look changed outside Studio. So that update is finished first; when it cannot be, nothing is said about the files. A note that is only left over is no reason to stop.
+ */
+export async function healForExport(repoRoot: string): Promise<void> {
+  if ((await heal(repoRoot)) === 'unfinished') throw new BatchError('git-failed', 'Git\'s staging area could not be brought up to date after the last save or restore'); // put in plain words by the caller
+}
 async function heal(repoRoot: string): Promise<'ok' | 'unfinished' | 'note-left'> {
   const r = await healSteps(repoRoot);
   return typeof r === 'string' ? r : r ? 'ok' : 'unfinished';

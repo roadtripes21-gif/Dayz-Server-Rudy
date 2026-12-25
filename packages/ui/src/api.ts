@@ -75,12 +75,12 @@ export interface TradersMapData { path: string; ok: boolean; issues: string[]; e
 export interface NewPlaces { zoneFolder: string | null; zoneProblem: string | null; tradersMap: string | null; tradersMapNew: string | null; tradersMapProblem: string | null }
 
 /** R1: a failed run Studio kept a record of, what "Fix this for me" would do, and what it did. */
-export interface FixOpen { id: string; uid: string; kind: 'batch' | 'rollback'; plain: string; createdAt: string }
+export interface FixOpen { id: string; uid: string; kind: 'batch' | 'rollback'; plain: string; createdAt: string; /** The save or restore is complete and stays; only a lock file that Git left is in the way (F-334). */ saved?: true }
 export interface FixPreview {
   id: string; uid: string; kind: 'batch' | 'rollback'; snapshot: string; restore: string[]; remove: string[]; takesBackCommit: string | null;
-  conflicts: { path: string; why: string }[]; cleanup: string[]; willLeave: string[]; token: string;
+  conflicts: { path: string; why: string }[]; cleanup: string[]; willLeave: string[]; saved?: true; token: string;
 }
-export interface FixResult { id: string; uid: string; kind: 'batch' | 'rollback'; restored: string[]; removed: string[]; commitTakenBack: boolean; untracked: string[]; leftovers: string[]; staged: string[]; /** the files are back but Studio could not clear its own note: pressing the button again finishes it */ noteKept?: boolean }
+export interface FixResult { saved?: true; id: string; uid: string; kind: 'batch' | 'rollback'; restored: string[]; removed: string[]; commitTakenBack: boolean; untracked: string[]; leftovers: string[]; staged: string[]; /** the files are back but Studio could not clear its own note: pressing the button again finishes it */ noteKept?: boolean }
 /** An error from the service. `fixId` is set when Studio kept a record of the failed run, so the "Fix this for me" button can be offered (R1). */
 export class ApiFailure extends Error {
   fixId?: string;

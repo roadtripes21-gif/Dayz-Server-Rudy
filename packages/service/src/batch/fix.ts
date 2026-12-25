@@ -15,7 +15,7 @@ import { gitBlobOid } from './verify';
 import { LEDGER_DIR } from './ledger';
 import { checkManagedPath } from './paths';
 import type { FailureRecord } from './failure';
-import { clearPending, reconcileQuietly } from './commit';
+import { clearPending, healOrRefuse, reconcileQuietly } from './commit';
 import { MISSING, OTHER, names, want, workingOid, fileIdentity, oidOfIdentity, tagTarget, currentBranch } from './fixstate';
 import { halfFix, halfRecord, halfWritten, locksOf, onlyPartOf } from './stopped';
 
@@ -37,10 +37,12 @@ export interface FixPreview {
   cleanup: string[];
   /** Leftovers that are not provably Studio's: they are left alone and named afterwards. */
   willLeave: string[];
+  /** F-334: the save or restore is complete and stays as it is. Only the lock files in `cleanup` go, and Git's staging area is brought up to date. */
+  saved?: true;
   /** Proves the fix is for exactly what was previewed. */
   token: string;
 }
-export interface FixResult { id: string; uid: string; kind: 'batch' | 'rollback'; restored: string[]; removed: string[]; commitTakenBack: boolean; untracked: string[]; leftovers: string[]; staged: string[] }
+export interface FixResult { id: string; uid: string; kind: 'batch' | 'rollback'; restored: string[]; removed: string[]; commitTakenBack: boolean; untracked: string[]; leftovers: string[]; staged: string[]; /** F-334: nothing was put back, because the run is complete. */ saved?: true }
 
 const LEDGER_REL = /^studio\/ledger\/[BR]-\d{4,}\.json$/;
 const show = (list: string[]) => list.join(', '); // every name, none cut off (X-25)
@@ -131,8 +133,40 @@ async function look(o: FixOptions, rec: FailureRecord): Promise<Look> {
 }
 const tokenOf = (rec: FailureRecord, l: Look) => createHash('sha256').update(JSON.stringify({ uid: rec.uid, head: l.head, branch: l.branch, tags: rec.tagOids, states: l.states, cleanup: l.cleanup, willLeave: l.willLeave, ids: [...l.cleanupIds].sort() })).digest('hex'); // FR3 (X-21): the identity of each listed leftover is part of what the owner confirms
 
+/**
+ * A file the preview listed is deleted only while it is still the very file the preview saw: same bytes, same file, same change time (X-9). True when it is gone.
+ * A file with the same name that appeared later is somebody else's, even when it holds the same bytes: it is left.
+ */
+async function clearListed(repoRoot: string, rel: string, ids: ReadonlyMap<string, string>): Promise<boolean> {
+  if ((await workingOid(repoRoot, rel)) === MISSING) return true;
+  if (!ids.has(rel) || (await fileIdentity(repoRoot, rel)) !== ids.get(rel)) return false;
+  return rm(join(repoRoot, rel), { force: true }).then(() => true, () => false);
+}
+const lockInTheWay = (rec: FailureRecord, leftovers: string[], nothing: string) => Object.assign(new BatchError('restore-failed', `${nothing}, because it could not delete ${show(leftovers)}. Git left that behind and saves nothing while it is there. Nothing else was changed, and Studio kept its notes about the failure. Close the programs that may use it (an editor, antivirus, backup or sync tool, GitHub Desktop), then press "Fix this for me" again.`), { recovery: rec, plain: undefined });
+
+/** F-334: what is left of a complete run: the lock files that Git left. */
+async function lookSaved(o: FixOptions, rec: FailureRecord): Promise<{ locks: string[]; ids: Map<string, string>; token: string }> {
+  const locks = await locksOf(o.repoRoot, rec, o.since ?? Date.now()); const ids = new Map<string, string>();
+  for (const rel of locks) ids.set(rel, await fileIdentity(o.repoRoot, rel));
+  return { locks, ids, token: createHash('sha256').update(JSON.stringify({ uid: rec.uid, saved: rec.made, ids: [...ids].sort() })).digest('hex') };
+}
+/** F-334: a complete run is never taken back. The lock files go, and then Studio's own recorded, unfinished update of the staging area is finished, as at the start of every save. */
+async function finishSaved(o: FixOptions, rec: FailureRecord, token: string): Promise<FixResult> {
+  const l = await lookSaved(o, rec);
+  if (token !== l.token) throw new BatchError('fix-stale', `Something changed since you looked at the fix for ${rec.kind} ${rec.id}, so Studio did nothing. Open "Fix this for me" again to see the current list.`);
+  const leftovers: string[] = [];
+  for (const rel of l.locks) if (!(await clearListed(o.repoRoot, rel, l.ids))) leftovers.push(rel);
+  if (leftovers.length) throw lockInTheWay(rec, leftovers, `${rec.id} is saved, but Studio could not finish it in Git yet`);
+  await healOrRefuse(o.repoRoot);
+  return { id: rec.id, uid: rec.uid, kind: rec.kind, restored: [], removed: [], commitTakenBack: false, untracked: [], leftovers: [], staged: [], saved: true };
+}
+
 /** What "Fix this for me" would do. Changes nothing. */
 export async function previewFix(o: FixOptions, rec: FailureRecord): Promise<FixPreview> {
+  if (rec.saved) {
+    const l = await lookSaved(o, rec);
+    return { id: rec.id, uid: rec.uid, kind: rec.kind, snapshot: rec.tags.before, restore: [], remove: [], takesBackCommit: null, conflicts: [], cleanup: l.locks, willLeave: [], saved: true, token: l.token };
+  }
   const l = await look(o, rec);
   if (l.moved) throw new BatchError('history-moved', l.moved);
   return { id: rec.id, uid: rec.uid, kind: rec.kind, snapshot: rec.tags.before, restore: l.restore, remove: l.remove, takesBackCommit: rec.made && l.head === rec.made ? rec.made.slice(0, 7) : null,
@@ -140,22 +174,19 @@ export async function previewFix(o: FixOptions, rec: FailureRecord): Promise<Fix
 }
 
 export async function fixFromSnapshot(o: FixOptions, rec: FailureRecord, token: string): Promise<FixResult> {
+  if (rec.saved) return finishSaved(o, rec, token);
   const label = `${rec.kind} ${rec.id}`;
   const l = await look(o, rec);
   if (l.moved) throw new BatchError('history-moved', l.moved);
   if (l.conflicts.length) throw new BatchError('fix-conflict', `Studio did not fix ${label}, because ${l.conflicts.length === 1 ? 'a file' : 'files'} changed since the failure and may hold your work: ${l.conflicts.map((c) => `${c.path} (${c.why})`).join('; ')}. Nothing was changed. Look at ${l.conflicts.length === 1 ? 'it' : 'them'}, then try again.`);
   if (token !== tokenOf(rec, l)) throw new BatchError('fix-stale', `Something changed since you looked at the fix for ${label}, so Studio did nothing. Open "Fix this for me" again to see the current list.`);
-  // Studio's own leftovers: only the ones the owner was shown in the preview (X-9), each only while it is still the very file the preview saw (same bytes, same file, same change time),
-  // looked at again right before it is deleted. A file with the same name that appeared later is somebody else's, even when it holds the same bytes: it is left and named.
+  // Studio's own leftovers: only the ones the owner was shown in the preview, looked at again right before each is deleted. What is left is named.
   const leftovers: string[] = [];
   const listed = new Set(l.cleanup);
   const sameFile = async (rel: string) => (await fileIdentity(o.repoRoot, rel)) === l.cleanupIds.get(rel);
-  const clear = async (rel: string) => {
-    if ((await workingOid(o.repoRoot, rel)) === MISSING) return;
-    if (listed.has(rel) && (await sameFile(rel))) await rm(join(o.repoRoot, rel), { force: true }).catch(() => leftovers.push(rel)); else leftovers.push(rel);
-  };
+  const clear = async (rel: string) => { if (!(await clearListed(o.repoRoot, rel, l.cleanupIds))) leftovers.push(rel); };
   for (const rel of l.locks) await clear(rel); // first: while one is there Git does nothing of what follows
-  if (leftovers.length) throw Object.assign(new BatchError('restore-failed', `Studio could not put anything back for ${label} yet, because it could not delete ${show(leftovers)}. Git left that behind and saves nothing while it is there. Nothing else was changed, and Studio kept its notes about the failure. Close the programs that may use it (an editor, antivirus, backup or sync tool, GitHub Desktop), then press "Fix this for me" again.`), { recovery: rec, plain: undefined });
+  if (leftovers.length) throw lockInTheWay(rec, leftovers, `Studio could not put anything back for ${label} yet`);
   // FR8 (X-88): the failed run's own "staging update unfinished" note, if any is still there, is removed before anything is repaired: a repaired failure is never finished afterwards
   if (rec.made) await clearPending(o.repoRoot, rec.made);
   const commitTakenBack = !!rec.made && l.head === rec.made;

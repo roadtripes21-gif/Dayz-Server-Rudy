@@ -8,7 +8,7 @@ import { applyEdits, type ByteEdit } from '@studio/core';
 import { git } from './git';
 import { gitBlobOid } from './verify';
 import { MISSING, OTHER, currentBranch, tagTarget, want, workingOid } from './fixstate';
-import { PENDING_REF, DONE_REF } from './commit';
+import { PENDING_REF, DONE_REF, pendingStaging } from './commit';
 import { ledgerPathOf, type FailedFile, type FailureRecord } from './failure';
 
 /** Called with the note before the run touches anything, and once more with the run's own commit, just before the branch moves to it. */
@@ -25,12 +25,22 @@ export const failedText = (kind: 'batch' | 'rollback', id: string): string => (k
   ? `Saving ${id} failed, and something of it is still on the disk. Nothing is lost: the files can be put back as they were before it. After that you can make the change again.`
   : `Restoring an earlier state (${id}) failed, and something of it is still on the disk. Nothing is lost: the files can be put back as they were before it. After that you can restore again.`);
 
+/** The box when the run itself was complete, and Studio was stopped while Git's staging area was brought up to date (F-334). */
+export const savedText = (kind: 'batch' | 'rollback', id: string): string =>
+  `${kind === 'batch' ? `${id} is saved` : `The restore ${id} is done`}, and nothing of it has to be put back. But Studio was stopped just before Git was finished with it, and Git left a lock file behind. Until that is gone, Studio cannot save or restore anything.`;
+
+/** The box when a run failed and was put back completely, but Git left a lock file behind (F-334). */
+export const lockText = (kind: 'batch' | 'rollback', id: string): string =>
+  `${kind === 'batch' ? `Saving ${id}` : `Restoring an earlier state (${id})`} failed, and your files are as they were before it. But Git left a lock file behind. Until that is gone, Studio cannot save or restore anything.`;
+
 /** The note of a run that is about to start. */
 export async function startNote(repoRoot: string, r: { id: string; kind: 'batch' | 'rollback'; preHead: string; tags: { before: string; after: string }; ledgerText: string; files: FailedFile[]; at: Date }): Promise<FailureRecord> {
   return { uid: randomUUID(), running: true, id: r.id, kind: r.kind, createdAt: r.at.toISOString(), plain: stoppedText(r.kind, r.id), preHead: r.preHead, made: '', tags: r.tags,
     // the "before" snapshot does not exist yet; it will point at exactly this commit
     tagOids: { before: r.preHead, after: null }, branch: await currentBranch(repoRoot), ledgerRel: ledgerPathOf(r.id), ledgerOid: gitBlobOid(Buffer.from(r.ledgerText)), ledgerText: r.ledgerText, files: r.files };
 }
+/** The same note, once the run is complete. */
+export const asSaved = (note: FailureRecord): FailureRecord => ({ ...note, saved: true, plain: savedText(note.kind, note.id) });
 /** The same note, once the run's commit exists and before the branch moves to it. */
 export const withCommit = (note: FailureRecord, made: string): FailureRecord => ({ ...note, made, tagOids: { ...note.tagOids, after: made } });
 export const storedEdits = (edits: ByteEdit[]): FailedFile['edits'] => edits.map((e) => ({ start: e.start, end: e.end, text: Buffer.from(e.replacement).toString('base64') }));
@@ -82,40 +92,56 @@ export const tmpOf = (path: string): string => join(dirname(path), `.${basename(
 /**
  * Git's own lock files that this run left in the Git folder, because Git was stopped together with Studio. Git refuses every later save while one is there and never takes it away.
  * Only for the names a run writes, and only a file made after the run began and before `since`, when Studio was started again: any other one is of a program that is working now.
+ * With `since` = Infinity also the ones that Git, or another program, holds or left while Studio is running.
  */
 export async function locksOf(repoRoot: string, rec: FailureRecord, since: number): Promise<string[]> {
   if (!rec.running || !(await lstat(join(repoRoot, '.git')).then((s) => s.isDirectory(), () => false))) return [];
   const out: string[] = [];
   for (const name of ['index', 'HEAD', 'packed-refs', ...(rec.branch ? [rec.branch] : []), PENDING_REF, DONE_REF, `refs/tags/${rec.tags.before}`, `refs/tags/${rec.tags.after}`]) {
     const st = await lstat(join(repoRoot, '.git', `${name}.lock`)).catch((e: NodeJS.ErrnoException) => { if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return null; throw e; });
-    if (st?.isFile() && st.mtimeMs >= Date.parse(rec.createdAt) - 2000 && st.mtimeMs < since) out.push(`.git/${name}.lock`);
+    if (st?.isFile() && st.mtimeMs >= Date.parse(rec.locksFrom ?? rec.createdAt) - 2000 && st.mtimeMs < since) out.push(`.git/${name}.lock`);
   }
   return out;
 }
 
+/** What a note that was left behind means now. */
+export type StoppedState = 'over' | 'unfinished' | 'staging' | 'later';
 /**
  * Does a note that was left behind still mean something? Read only.
  * `over`: the run had not changed anything yet, or it was complete, with its commit, its files and both its snapshots (then it is saved: History has it), or Git's history has moved on since.
  * `unfinished`: something of that run is still on the disk; "Fix this for me" puts it right. Also when a file cannot be looked at just now: "over" is only said when it is certain,
  * because the note is dropped then.
+ * `staging` (F-334): the run is complete, and only a lock file that Git left keeps its staging area from being brought up to date. "Fix this for me" takes that file away and finishes; it puts nothing back.
+ * `later`: nothing for the owner to do now, but the note is kept. The next save or restore brings the staging area up to date by itself, or a lock file is there that is not older than this
+ * start of Studio, so that a program may be using it.
  */
-export async function stoppedState(repoRoot: string, rec: FailureRecord, since = Date.now()): Promise<'over' | 'unfinished'> {
+export async function stoppedState(repoRoot: string, rec: FailureRecord, since = Date.now()): Promise<StoppedState> {
   const head = (await git(repoRoot, ['rev-parse', 'HEAD'])).stdout.toString('utf8').trim();
-  const saved = !!rec.made && head === rec.made;
-  if ((head !== rec.preHead && !saved) || (await currentBranch(repoRoot)) !== rec.branch) return 'over';
-  if ((await locksOf(repoRoot, rec, since)).length) return 'unfinished';
+  const committed = !!rec.made && head === rec.made;
+  if ((head !== rec.preHead && !committed) || (await currentBranch(repoRoot)) !== rec.branch) return 'over';
+  const here = await locksOf(repoRoot, rec, Infinity); const left = here.length ? await locksOf(repoRoot, rec, since) : [];
+  // F-334: known from the note, or, when the note could not be kept up to date, from Git and the files. What the files hold after that is the owner's business
+  if (rec.saved || (committed && (await tagTarget(repoRoot, rec.tags.after)) === rec.made && !(await filesLeft(repoRoot, rec, true)))) {
+    return left.length ? 'staging' : here.length || (await pendingStaging(repoRoot)) === rec.made ? 'later' : 'over';
+  }
+  if (left.length || committed || (await filesLeft(repoRoot, rec, false)) || (await recordLeft(repoRoot, rec))) return 'unfinished';
+  return here.length ? 'later' : 'over';
+}
+/** Does a file still hold what the run wrote, or half of it? After the commit: was it already put back, by a run that failed and was then stopped while it was cleaning up? */
+async function filesLeft(repoRoot: string, rec: FailureRecord, committed: boolean): Promise<boolean> {
   for (const f of rec.files) {
     const wt = await workingOid(repoRoot, f.path);
-    if (wt === OTHER) return 'unfinished';
-    // before the commit: does it hold what the run wrote? After it: was it already put back, by a run that failed and was then stopped while it was cleaning up?
-    if (f.snapshotOid !== f.runOid && wt === want(saved ? f.snapshotOid : f.runOid)) return 'unfinished';
-    if (await halfWritten(repoRoot, rec, f, wt)) return 'unfinished';
-    if ((await workingOid(repoRoot, tmpOf(f.path))) !== MISSING) return 'unfinished';
+    if (wt === OTHER) return true;
+    if (f.snapshotOid !== f.runOid && wt === want(committed ? f.snapshotOid : f.runOid)) return true;
+    if (await halfWritten(repoRoot, rec, f, wt)) return true;
+    if ((await workingOid(repoRoot, tmpOf(f.path))) !== MISSING) return true;
   }
-  if (saved) return (await tagTarget(repoRoot, rec.tags.after)) === rec.made ? 'over' : 'unfinished';
-  if ((await workingOid(repoRoot, rec.ledgerRel)) !== MISSING) return 'unfinished';
+  return false;
+}
+/** The run's own record, in a run that has no commit. */
+async function recordLeft(repoRoot: string, rec: FailureRecord): Promise<boolean> {
+  if ((await workingOid(repoRoot, rec.ledgerRel)) !== MISSING) return true;
   // the file the record is written through may be somebody else's: then the run stopped at it and said so, and nothing of the run is left. One that cannot be read just now may be Studio's
   const through = `${rec.ledgerRel}.tmp`; const st = await lstat(join(repoRoot, through)).catch((e: NodeJS.ErrnoException) => { if (e.code === 'ENOENT') return null; throw e; });
-  if (st?.isFile() && onlyPartOf(await readFile(join(repoRoot, through)), Buffer.from(rec.ledgerText ?? ''))) return 'unfinished';
-  return 'over';
+  return !!st?.isFile() && onlyPartOf(await readFile(join(repoRoot, through)), Buffer.from(rec.ledgerText ?? ''));
 }

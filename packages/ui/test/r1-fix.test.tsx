@@ -234,6 +234,22 @@ describe('R1 hardening: the button stays, the lists are complete, a retry is on 
     expect(await shown(['.git/HEAD.lock', 'studio/ledger/B-0001.json', '.git/refs/heads/main.lock'])).toEqual([own, git].map(([t, l]) => [(t as string).slice(0, 26), l]));
     expect(await shown(['studio/ledger/B-0001.json'])).toHaveLength(1); expect(await shown(['.git/HEAD.lock'])).toHaveLength(1); expect(await shown([])).toEqual([]);
   });
+  it('a save that is complete and stays: nowhere is it said that files are put back, only the lock file is named, and it says that the save stands (F-334)', async () => {
+    const saved: FixOpen = { ...OPEN, saved: true, plain: 'B-0001 is saved, and nothing of it has to be put back. Git left a lock file behind.' }; let list = [saved];
+    const fix = vi.fn(async () => { list = []; return { ...FIXED, restored: [], saved: true } as FixResult; });
+    const api = await open(fakeProposalApi(openSet(), { listFailures: async () => list, previewFix: async () => ({ ...PREVIEW, restore: [], saved: true, cleanup: ['.git/index.lock'] }), fix } as never)).then((d) => d);
+    expect(screen.getByTestId('failure-B-0001').textContent).toContain('B-0001 stays saved.'); expect(within(api).getByRole('heading').textContent).toBe('Finish saving B-0001?');
+    await waitFor(() => expect(api.textContent).toContain('B-0001 stays saved, and none of your files is changed.')); expect(api.textContent).toContain('.git/index.lock');
+    expect(document.body.textContent).not.toMatch(/put back as|can be put back|kept snapshot/);
+    fireEvent.click(within(api).getByRole('button', { name: 'Fix now' })); const r = await screen.findByTestId('fix-result');
+    expect(r.textContent).toBe('Fixed. B-0001 stays saved, none of your files was changed, and Git is up to date again. Studio can work again.'); expect(fix).toHaveBeenCalledWith('uid-1', 'tok-1');
+  });
+  it('the same for a restore, also when the lock file is gone already (F-334)', async () => {
+    const saved: FixOpen = { ...OPEN, id: 'R-0002', kind: 'rollback', saved: true, plain: 'The restore R-0002 is done.' };
+    const d = await open(fakeProposalApi(openSet(), { listFailures: async () => [saved], previewFix: async () => ({ ...PREVIEW, id: 'R-0002', kind: 'rollback', restore: [], saved: true }) } as never));
+    expect(within(d).getByRole('heading').textContent).toBe('Finish the restore R-0002?');
+    await waitFor(() => expect(d.textContent).toContain('The restore R-0002 stays as it is, and none of your files is changed. The lock file that was in the way is gone already'));
+  });
   it('X-25: after a fix every leftover and every staged file is named, none cut off, and Studio is not said to be usable', async () => {
     const many = Array.from({ length: 9 }, (_, i) => `server-copy/extra-${i}.txt`);
     const { api } = stateful({ fix: vi.fn(async () => ({ ...FIXED, untracked: many.slice(0, 4), leftovers: many.slice(4), staged: ['server-copy/staged-1.xml'], noteKept: true })) }, { startOpen: true });

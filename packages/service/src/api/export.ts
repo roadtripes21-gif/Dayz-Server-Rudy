@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { changedFilesSince, UNKNOWN, type ChangedFile, type OnServer, type Version } from '../batch/changes';
+import { healForExport } from '../batch/commit';
 import { BatchError } from '../batch/errors';
 import { assertFullWorkingCopy, git, gitCatBlobs, gitText } from '../batch/git';
 import { checkManagedPath } from '../batch/paths';
@@ -168,6 +169,7 @@ async function look(o: Where & { all?: boolean }): Promise<Looked> {
   }
 }
 async function lookOver(o: Where & { all?: boolean }): Promise<Looked> {
+  await healForExport(o.repoRoot);
   await assertFullWorkingCopy(o.repoRoot, [o.workDir]); // a file Git does not look at could differ from everything said here (Codex X-13)
   const { newest, used } = await readMarks(o.repoRoot);
   const changed = await changedFilesSince({ repoRoot: o.repoRoot, managedRoots: [o.workDir], onServer: onServerNow(newest), every: o.all });

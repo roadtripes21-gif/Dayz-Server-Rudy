@@ -111,12 +111,20 @@ export async function previewRollback(o: { repoRoot: string; managedRoots: strin
 }
 
 /**
- * F-326: Git does not wait until a file it puts back is on the disk, so a power cut a moment later could leave it empty. This opens the file, waits for the disk, and changes nothing in it.
- * A file another program holds is left to Windows.
+ * F-326: Git does not wait until a file it puts back is on the disk, so a power cut a moment later could leave it empty. This opens each file, waits for the disk, and changes nothing in it.
+ * F-337: returns the files the disk did not confirm, with the reason; reading them back says nothing about the disk, because Windows may answer from its memory. Another program can hold a
+ * file for a moment, so opening is tried again, for about two seconds in all. A disk that said no is not asked twice: the second answer can be "yes" without the bytes being there.
  */
-async function onDisk(full: string): Promise<void> {
-  const fh = await open(full, 'r+').catch(() => null);
-  try { await fh?.sync(); } catch { /* its bytes are checked next */ } finally { await fh?.close().catch(() => {}); }
+async function notOnDisk(repoRoot: string, paths: string[]): Promise<string[]> {
+  const unsure: string[] = []; let tries = 10;
+  for (const path of paths) {
+    const full = join(repoRoot, path); let fh: Awaited<ReturnType<typeof open>> | undefined;
+    try {
+      while (!fh) try { fh = await open(full, 'r+'); } catch (e) { if (!['EPERM', 'EBUSY', 'EACCES'].includes((e as NodeJS.ErrnoException).code ?? '') || tries-- <= 0) throw e; await new Promise((r) => setTimeout(r, 200)); }
+      await fh.sync();
+    } catch (e) { unsure.push(`${path} (${(e as NodeJS.ErrnoException).code ?? (e as Error).message})`); } finally { await fh?.close().catch(() => {}); }
+  }
+  return unsure;
 }
 
 /**
@@ -163,6 +171,7 @@ export async function rollbackTo(o: RollbackOptions): Promise<RollbackResult> {
   let pi: PrivateIndex | null = null; // FR6: Studio's own staging area; the owner's index is never written until the rollback is verified
   let ledgerRel: string | null = null;
   let ledgerText = ''; // the exact bytes of the record that is written, staged and must be committed (F-214)
+  let unsure: string[] = []; // the files the disk did not confirm
   const begun = new Set<string>(); // the files Git was told to write: only one of those can be half written (F-329)
   try {
     await git(o.repoRoot, ['tag', tags.before, preHead]);
@@ -175,7 +184,7 @@ export async function rollbackTo(o: RollbackOptions): Promise<RollbackResult> {
       for (const p of part) begun.add(p);
       await pi.git(['restore', `--source=${commit}`, '--staged', '--worktree', '--', ...lit(part)]); // the working files and Studio's private index only
     }
-    for (const f of planned) if (f.runOid !== null) await onDisk(join(o.repoRoot, f.path));
+    unsure = await notOnDisk(o.repoRoot, planned.filter((f) => f.runOid !== null).map((f) => f.path));
     await o.testHooks?.afterRestore?.();
     if ((await workingCopyDifferences(o.repoRoot, commit, roots, pi)).length) throw new BatchError('snapshot-verify-failed', 'The working copy does not match the chosen point after restoring.');
     ledgerText = canonicalJson(rec);
@@ -237,12 +246,21 @@ export async function rollbackTo(o: RollbackOptions): Promise<RollbackResult> {
   const exact = await commitIsExact(o.repoRoot, commit, preHead, tags.after, roots, ledgerRel!, ledgerText);
   // FR8 (X-91): the record file is read once more at the very end (the staging update and the read-backs take time); another program's version is left alone and the restore is not reported as verified
   if ((await workingOid(o.repoRoot, ledgerRel!)) !== gitBlobOid(Buffer.from(ledgerText))) throw ledgerChanged(id, tags, ledgerRel!);
+  // F-337: everything reads back as it should, and is saved in Git: that stands. But the disk did not confirm a file, so it is not called verified
+  if (unsure.length) throw unconfirmed(id, tags, unsure);
   return { id, commit: made, undoneBatches: undone, tags, restoreVerified: v.ok && exact, ...(staged ? {} : { stagingNote: STAGING_PENDING_NOTE }) };
 }
 
 /** FR7 (X-72), FR8 (X-91) */
 function ledgerChanged(id: string, tags: { before: string; after: string }, ledgerRel: string): BatchError {
   return new BatchError('external-change', `The rollback ${id} was committed (snapshots "${tags.before}" and "${tags.after}" are kept), but its record file ${ledgerRel} on disk is not what Studio saved: something else changed it. Studio did not touch it, so the restore is NOT reported as verified. Look at the file before you apply anything else.`);
+}
+
+/** F-337 */
+function unconfirmed(id: string, tags: { before: string; after: string }, unsure: string[]): BatchError {
+  const one = unsure.length === 1;
+  return new BatchError('snapshot-verify-failed', `The rollback ${id} is saved, with its snapshots "${tags.before}" and "${tags.after}", and the files are right when Studio reads them now. But the disk did not confirm that it has really stored ${unsure.slice(0, 5).join(', ')}${one ? '' : unsure.length > 5 ? `, and ${unsure.length - 5} more` : ''}, so the restore is NOT reported as verified: after a power cut ${one ? 'that file' : 'those files'} could be old, empty or damaged. ` +
+    `Do not restore again: it is in the list in History. What to do: close programs that may hold the ${one ? 'file' : 'files'} (an editor, antivirus, backup or sync tool), check that the disk is not full or failing, and restart the PC. Then open Export: before you copy anything it compares every file on its list with Git, byte for byte.`);
 }
 
 /** F-215 */
