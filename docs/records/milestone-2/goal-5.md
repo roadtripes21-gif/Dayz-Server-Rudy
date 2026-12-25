@@ -10,6 +10,8 @@ Started 25 December 2026. The goal, its "Done means" list and who changes which 
 - **How they trade is left out when the list is read** (`core/src/item-list.ts`), so no other part of Studio can see their sell percentages or where their traders stand. They do stand in the kept file. A test changes all of them in the real list and gets exactly the same items.
 - **The age is counted from the date in the list**, not from when it was fetched. The screen shows both.
 - **A new list says how many items have a price, and how many had one before** (G1-5): a list that lost most of its prices can still be read.
+- **A fetch goes on when the owner leaves the page.** The page, opened again or in another window, waits for it and says how it ended. Why the last one failed is remembered until the next is pressed or Studio stops.
+- **A date that is no real date, or that lies more than a day ahead, gives no age**, and the date is then shown as the list has it.
 - **Fetching does not wait for a save or a restore, or the other way round.** It touches none of their files.
 
 ## Notes for the later pieces and goals

@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { StudioApi } from '../api';
+import { useInFront } from '../shell/otherWindows';
 import { ScreenButtons } from '../shell/ScreenButtons';
 import { Shell } from '../shell/Shell';
 import { errorText } from '../shell/unsent';
-import { count, fetchedText, goesOnWith, httpList, listAge, listTitle, newsText, THEIR_PAGE, type KeptList, type ListApi } from './list';
+import { count, fetchedText, goesOnWith, httpList, listAge, listTitle, newsText, THEIR_PAGE, type FetchedList, type KeptList, type ListApi } from './list';
 import './prices.css';
 
 /** Suggestions: trader prices (picture 3b-price-suggestions). So far the list that the prices are compared with; the prices themselves come with the next piece of Goal 5. */
@@ -11,24 +12,38 @@ export function PricesScreen({ api, list = httpList }: { api: StudioApi; list?: 
   const [kept, setKept] = useState<KeptList | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const [news, setNews] = useState<string | null>(null);
-  const live = useRef(true); const asked = useRef(false);
-  useEffect(() => {
-    live.current = true;
-    list.kept().then((k) => { if (live.current && !asked.current) setKept(k); }).catch((e) => { if (live.current && !asked.current) setProblem(errorText(e)); });
-    return () => { live.current = false; };
-  }, [list]);
+  const [news, setNews] = useState<{ text: string; of: string } | null>(null); // `of`: the list it is about, so that it goes when another window brings a newer one
+  const live = useRef(true); const running = useRef(false); const turn = useRef(0);
+  const failed = (message: string, k: KeptList | null) => `${message} ${goesOnWith(k)}`;
 
-  async function fetchNewest() {
-    if (busy) return;
-    asked.current = true; setBusy(true); setProblem(null); setNews(null);
-    try { const f = await list.fetchNewest(); if (live.current) { setKept(f.kept); setNews(newsText(f)); } }
-    catch (e) {
+  /** Waits for a fetch, started here or found going on, and says how it ended. */
+  const follow = useCallback(async (fetching: Promise<FetchedList | null>) => {
+    running.current = true; turn.current++; setBusy(true); setProblem(null); setNews(null);
+    try {
+      const f = await fetching;
+      if (!live.current) return;
+      if (f) { setKept(f.kept); setNews(f.kept.ok ? { text: newsText(f), of: f.kept.fetchedAt } : null); }
+      else { const now = await list.now(); if (live.current) { setKept(now.kept); setProblem(now.problem && failed(now.problem, now.kept)); } } // it was over just before the question came
+    } catch (e) {
       // what is on this PC is looked at again, so that the sentence says what Studio really goes on with
-      const now = await list.kept().catch(() => undefined);
-      if (live.current) { setKept(now); setProblem(now === undefined ? errorText(e) : `${errorText(e)} ${goesOnWith(now)}`); }
-    } finally { if (live.current) setBusy(false); }
-  }
+      const now = await list.now().catch(() => undefined);
+      if (live.current) { if (now) setKept(now.kept); setProblem(now ? failed(errorText(e), now.kept) : errorText(e)); }
+    } finally { running.current = false; if (live.current) setBusy(false); }
+  }, [list]);
+  /** What is there now. A fetch that was started before the owner left this page, or in another window, is waited for: its answer is not lost. */
+  const look = useCallback(async () => {
+    if (running.current) return;
+    const mine = turn.current; const late = () => !live.current || turn.current !== mine; // a fetch that began since then knows better
+    try {
+      const now = await list.now();
+      if (late()) return;
+      setKept(now.kept); setProblem(now.problem && failed(now.problem, now.kept));
+      if (now.fetching) await follow(list.going());
+    } catch (e) { if (!late()) setProblem(errorText(e)); }
+  }, [list, follow]);
+  useEffect(() => { live.current = true; void look(); return () => { live.current = false; }; }, [look]);
+  useInFront(look);
+  const fetchNewest = () => { if (!running.current) void follow(list.fetchNewest()); };
 
   return (
     <Shell api={api} title="Suggestions: trader prices" current="Suggestions">
@@ -38,11 +53,11 @@ export function PricesScreen({ api, list = httpList }: { api: StudioApi; list?: 
             <ScreenButtons menu="Suggestions" href="#/suggestions/prices" />
             <div className="prices-list">
               {kept?.ok ? <div className="prices-credit" data-testid="list-credit">{listTitle(kept.date)}<br />by BRAZZ &amp; BLOOD, kept on this PC only</div> : null}
-              <button type="button" className="btn small" disabled={busy} onClick={() => void fetchNewest()}>{busy ? 'Fetching…' : 'Fetch the newest list'}</button>
+              <button type="button" className="btn small" disabled={busy} onClick={fetchNewest}>{busy ? 'Fetching…' : 'Fetch the newest list'}</button>
             </div>
           </div>
           {problem ? <div role="alert" className="alert flat">{problem}</div> : null}
-          {news ? <div role="status" className="banner">{news}</div> : null}
+          {news && !problem && kept?.ok && kept.fetchedAt === news.of ? <div role="status" className="banner">{news.text}</div> : null}
           {kept === undefined && !problem && !busy ? <div className="card empty" role="status">Looking for the list on this PC…</div> : null}
           {kept === null ? <div className="card empty" data-testid="no-list">There is no list on this PC yet. Press "Fetch the newest list" to get it from BRAZZ &amp; BLOOD's site. Studio only asks their site when you press that button.</div> : null}
           {kept && !kept.ok ? <div className="card empty" data-testid="bad-list">The list on this PC cannot be read. {kept.message} Press "Fetch the newest list" to get it again.</div> : null}

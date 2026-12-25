@@ -62,12 +62,12 @@ async function studio(url: string) {
 describe('Done means: a button fetches the list to the PC and shows its date; if their site is down, the last one is used and its age is said', () => {
   it('starting Studio and looking asks nobody; the button fetches it, byte for byte, and says its date and how many items have a price', async () => {
     const site = await theirSite(gives(demo())); const s = await studio(site.url);
-    expect((await s.get('/api/prices/list')).body).toEqual({ kept: null }); expect(site.asked).toEqual([]);
+    expect((await s.get('/api/prices/list')).body).toEqual({ kept: null, fetching: false, problem: null }); expect(site.asked).toEqual([]);
     const r = await s.post('/api/prices/list');
     expect(r.status).toBe(200);
     expect(r.body).toEqual({ kept: { ok: true, madeBy: 'Made-up list 1.0', date: '2026-12-18', days: 7, fetchedAt: expect.stringMatching(/^20\d\d-/), items: 3, priced: 2 }, before: null, same: false });
     expect(readFileSync(s.path, 'utf8')).toBe(demo());
-    expect((await s.get('/api/prices/list')).body).toEqual({ kept: r.body.kept }); expect(site.asked).toHaveLength(1);
+    expect((await s.get('/api/prices/list')).body).toEqual({ kept: r.body.kept, fetching: false, problem: null }); expect(site.asked).toHaveLength(1);
     expect((await s.get('/api/item?name=DemoRifle')).body.list.price).toEqual({ low: 900, high: 1000 }); // the rest of Studio reads the same file
   });
   it('their site is down: the list of before is still there, with its date and its age', async () => {
@@ -101,11 +101,13 @@ describe('a fetch that goes wrong changes nothing', () => {
   const cut: RequestListener = (_q, r) => { r.writeHead(200, { 'content-length': '5000' }); r.write(demo().slice(0, 200)); setTimeout(() => r.destroy(), 300); };
   it.each<[string, RequestListener, RegExp, number?]>([
     ['the page is gone', gives('Not here', 404), /answered, but not with the list \(404\)/],
+    ['their site has a fault', gives('Sorry', 503), /has a fault just now \(503\)/],
     ['it has moved to another address, which was not agreed', gives('', 302, { location: 'http://127.0.0.1:1/else' }), /answered, but not with the list \(302\)/],
     ['something else than the list', gives('<html>Sorry</html>'), /not JSON/],
     ['a list in another layout', gives(demo((l) => { delete l.prices; })), /not a list of items in the layout Studio knows/],
-    ['a list that breaks off', cut, /broke off/],
+    ['a list that breaks off', cut, /did not arrive whole/],
     ['a site that never answers', () => {}, /did not answer in time/, 500],
+    ['a site that sends a little bit now and then and never ends', (_q, r) => { r.writeHead(200); const t = setInterval(() => r.write(' '), 50); r.on('close', () => clearInterval(t)); }, /did not answer in time/, 300],
     ['a site that stops halfway', (_q, r) => { r.writeHead(200); r.write('{'); }, /did not answer in time/, 500],
   ])('%s', async (_what, answer, message, patience) => {
     const site = await theirSite(gives(demo())); const k = keeper(site.url); await k.fetchList();
@@ -152,19 +154,36 @@ describe('a fetch that goes wrong changes nothing', () => {
   });
 });
 
+describe('a fetch that is going on, for a page that was left and opened again, or another window', () => {
+  it('is told, can be waited for, and is never started by asking', async () => {
+    let answer!: () => void; const site = await theirSite((q, r) => { answer = () => gives(demo())(q, r); }); const s = await studio(site.url);
+    expect((await s.get('/api/prices/list/going')).body).toBeNull(); expect(site.asked).toEqual([]);
+    const pressed = s.post('/api/prices/list'); await vi.waitFor(() => expect(site.asked).toHaveLength(1), 10_000);
+    expect((await s.get('/api/prices/list')).body).toEqual({ kept: null, fetching: true, problem: null });
+    const waiting = s.get('/api/prices/list/going'); await s.get('/api/health'); answer();
+    expect((await waiting).body).toEqual((await pressed).body); expect(site.asked).toHaveLength(1);
+    expect((await s.get('/api/prices/list')).body).toMatchObject({ kept: { ok: true }, fetching: false, problem: null });
+  });
+  it('that failed is remembered until the next one is pressed', async () => {
+    const site = await theirSite(gives('Not here', 404)); const k = keeper(site.url);
+    await expect(k.fetchList()).rejects.toThrow(/404/); expect(k.now()).toEqual({ kept: null, fetching: false, problem: expect.stringMatching(/404/) });
+    site.answer = gives(demo()); const next = k.fetchList(); expect(k.now()).toMatchObject({ fetching: true, problem: null }); await next; expect(k.now().problem).toBeNull();
+  });
+});
+
 describe('what is said about the list that is kept', () => {
   it('a damaged file is said, and fetching puts it right', async () => {
     const site = await theirSite(gives(demo())); const k = keeper(site.url); writeFileSync(k.path, '{"meta":');
-    expect(k.kept()).toEqual({ ok: false, message: expect.stringMatching(/not JSON/) });
+    expect(k.now().kept).toEqual({ ok: false, message: expect.stringMatching(/not JSON/) });
     expect(await k.fetchList()).toMatchObject({ before: null, same: false, kept: { ok: true } });
   });
-  it.each([['2026-12-25', 0], ['2026-12-24', 1], ['2026-12-26', 0], ['2025-12-25', 365], ['last week', null], ['2026-02-31', null], ['', null]])('a list of "%s" is %s days old on 25 December 2026', (date, days) => {
+  it.each([['2026-12-25', 0], ['2026-12-24', 1], ['2026-12-26', 0], ['2026-12-27', null], ['2027-12-18', null], ['2025-12-25', 365], ['last week', null], ['2026-02-31', null], ['', null]])('a list of "%s" is %s days old on 25 December 2026', (date, days) => {
     const k = keeper(undefined); writeFileSync(k.path, demo((l) => { l.meta.date = date; }));
-    expect(k.kept()).toMatchObject({ date, days });
+    expect(k.now().kept).toMatchObject({ date, days });
   });
   it('when it was fetched is the time of the file', () => {
     const k = keeper(undefined); writeFileSync(k.path, demo()); const at = new Date('2026-12-20T08:30:00Z'); utimesSync(k.path, at, at);
-    expect(k.kept()).toMatchObject({ fetchedAt: at.toISOString() });
+    expect(k.now().kept).toMatchObject({ fetchedAt: at.toISOString() });
   });
 });
 

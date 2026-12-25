@@ -6,7 +6,8 @@ export const prices: Feature = {
   name: 'prices',
   routes: ({ route, files, now }) => {
     const list = makeListKeeper(files, now);
-    route('GET', '/api/prices/list', async () => ({ body: { kept: list.kept() } }));
+    route('GET', '/api/prices/list', async () => ({ body: list.now() }));
+    route('GET', '/api/prices/list/going', async () => ({ body: await list.going() })); // waits for the fetch that is going on
     route('POST', '/api/prices/list', async () => ({ body: await list.fetchList() }));
   },
 };

@@ -5,7 +5,7 @@ import { render, screen, fireEvent, cleanup, waitFor, within } from '@testing-li
 import './wait';
 import { App } from '../src/App';
 import { PricesScreen } from '../src/prices/PricesScreen';
-import { listAge, listDate, type FetchedList, type KeptList, type ListApi } from '../src/prices/list';
+import { listAge, listDate, type FetchedList, newsText, type KeptList, type ListApi, type ListNow } from '../src/prices/list';
 import { fakeProposalApi } from './proposal-fixtures';
 
 beforeEach(() => { window.location.hash = ''; });
@@ -13,7 +13,7 @@ afterEach(cleanup);
 const kept = (o: Partial<Extract<KeptList, { ok: true }>> = {}): Extract<KeptList, { ok: true }> => ({ ok: true, madeBy: 'Made-up list', date: '2026-12-18', days: 7, fetchedAt: '2026-12-20T09:05:00', items: 1234, priced: 1200, ...o });
 const show = (now: KeptList | null, answer: () => Promise<FetchedList> = async () => { throw new Error('not asked for'); }) => {
   const asked = { kept: 0, fetched: 0 };
-  const list: ListApi = { kept: async () => { asked.kept++; return now; }, fetchNewest: () => { asked.fetched++; return answer(); } };
+  const list: ListApi = { now: async () => { asked.kept++; return { kept: now, fetching: false, problem: null }; }, fetchNewest: () => { asked.fetched++; return answer(); }, going: async () => null };
   render(<PricesScreen api={fakeProposalApi()} list={list} />); return asked;
 };
 const button = () => screen.getByRole('button', { name: /Fetch the newest list|Fetching/ }) as HTMLButtonElement;
@@ -65,12 +65,40 @@ describe("BRAZZ & BLOOD's list on the screen", () => {
     expect((await screen.findByTestId('bad-list')).textContent).toBe('The list on this PC cannot be read. The list has no items in it. Press "Fetch the newest list" to get it again.');
   });
   it('a late first look does not take the place of a list that was just fetched', async () => {
-    let late!: (k: null) => void;
-    const list: ListApi = { kept: () => new Promise((r) => { late = r; }), fetchNewest: async () => ({ kept: kept(), before: null, same: false }) };
+    let late!: (k: ListNow) => void;
+    const list: ListApi = { now: () => new Promise((r) => { late = r; }), fetchNewest: async () => ({ kept: kept(), before: null, same: false }), going: async () => null };
     render(<PricesScreen api={fakeProposalApi()} list={list} />); fireEvent.click(button()); await screen.findByTestId('list-credit');
-    late(null); await new Promise((r) => setTimeout(r, 20)); expect(screen.getByTestId('list-credit')).toBeTruthy();
+    late({ kept: null, fetching: false, problem: null }); await new Promise((r) => setTimeout(r, 20)); expect(screen.getByTestId('list-credit')).toBeTruthy();
+  });
+  it('leaving the page while the list is fetched, and coming back: the page waits for it and says how it ended', async () => {
+    let state: ListNow = { kept: kept(), fetching: false, problem: null }; let end!: (f: FetchedList) => void; let fail!: (e: Error) => void;
+    const start = () => { state = { ...state, fetching: true }; return new Promise<FetchedList>((r, x) => { end = r; fail = x; }); }; let going!: Promise<FetchedList>;
+    const list: ListApi = { now: async () => state, fetchNewest: () => (going = start()), going: () => going };
+    const open = () => render(<PricesScreen api={fakeProposalApi()} list={list} />);
+    open(); await screen.findByTestId('list-credit'); fireEvent.click(button()); cleanup();
+    open(); await waitFor(() => expect(button().textContent).toBe('Fetching…')); expect(button().disabled).toBe(true);
+    const newer = kept({ date: '2026-12-24', days: 1 }); state = { kept: newer, fetching: false, problem: null }; end({ kept: newer, before: { date: '2026-12-18', priced: 1200 }, same: false });
+    await screen.findByText(/^Fetched the list of 24 December 2026/); expect(screen.getByTestId('list-credit').textContent).toContain('24 December 2026'); expect(button().disabled).toBe(false);
+    // the same, and it fails: seen when the page is open again, and also when it is opened after the end
+    fireEvent.click(button()); cleanup(); open(); await waitFor(() => expect(button().textContent).toBe('Fetching…'));
+    state = { kept: newer, fetching: false, problem: 'It broke.' }; fail(new Error('It broke.'));
+    const said = 'It broke. Studio goes on with the last list it fetched, of 24 December 2026, which is 1 day old.';
+    expect((await screen.findByRole('alert')).textContent).toBe(said);
+    cleanup(); open(); expect((await screen.findByRole('alert')).textContent).toBe(said); expect(screen.getByTestId('list-credit')).toBeTruthy();
+  });
+  it('coming back to a window: a list that another window fetched is shown, and the old message goes', async () => {
+    let state: ListNow = { kept: kept(), fetching: false, problem: null };
+    render(<PricesScreen api={fakeProposalApi()} list={{ now: async () => state, fetchNewest: async () => ({ kept: kept(), before: null, same: false }), going: async () => null }} />);
+    await screen.findByTestId('list-credit'); fireEvent.click(button()); await screen.findByText(/^Fetched the list of 18/);
+    fireEvent.focus(window); await new Promise((r) => setTimeout(r, 20)); expect(screen.getByText(/^Fetched the list of 18/)).toBeTruthy(); // nothing new: the message stays
+    state = { ...state, kept: kept({ date: '2026-12-24', fetchedAt: '2026-12-25T10:00:00' }) }; fireEvent.blur(window); fireEvent.focus(window);
+    await waitFor(() => expect(screen.getByTestId('list-credit').textContent).toContain('24 December 2026')); expect(screen.queryByText(/^Fetched the list of 18/)).toBeNull();
   });
   it('words dates and ages plainly', () => {
-    expect([listDate('2026-01-01'), listDate('soon')]).toEqual(['1 January 2026', 'soon']); expect([0, 1, 1200, null].map(listAge)).toEqual(['Made today', '1 day old', '1,200 days old', 'It does not say how old it is']);
+    expect([listDate('2026-01-01'), listDate('soon')]).toEqual(['1 January 2026', 'soon']); expect([0, 1, 1200, null].map(listAge)).toEqual(['Made today', '1 day old', '1,200 days old', 'Not known']);
+    expect([listDate('2026-13-45'), listDate('2026-02-31')]).toEqual(['2026-13-45', '2026-02-31']); // no real date: as the list has it
+    const none = kept({ date: '', days: null });
+    expect(newsText({ kept: none, before: { date: '', priced: 9 }, same: false })).toBe('Fetched the list. 1,200 items have a price; in the one before it was 9.');
+    expect(newsText({ kept: none, before: { date: '', priced: 9 }, same: true })).toBe('Fetched. Their list has not changed: it is still the one from before.');
   });
 });

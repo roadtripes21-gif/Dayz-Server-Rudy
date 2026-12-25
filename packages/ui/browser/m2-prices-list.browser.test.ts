@@ -21,12 +21,12 @@ const demo = JSON.stringify({
 });
 
 describe.skipIf(!existsSync(join(dist, 'index.html')))("Goal 5: BRAZZ & BLOOD's list in Chromium at 2560 x 1440", () => {
-  let browser: any; let repo: TestRepo; let svc: RunningService; let page: any; let site: Server; let up = true; const problems: string[] = [];
+  let browser: any; let repo: TestRepo; let svc: RunningService; let page: any; let site: Server; let up = true; let slow = 0; const problems: string[] = [];
   const fits = () => page.evaluate(() => ({ w: document.documentElement.scrollWidth, h: document.documentElement.scrollHeight }));
   const file = () => join(repo.root, 'studio', 'item-list.json');
   beforeAll(async () => {
     mkdirSync(shots, { recursive: true });
-    site = createServer((_q, r) => { if (up) r.end(demo); else r.destroy(); });
+    site = createServer((_q, r) => { setTimeout(() => { if (up) r.end(demo); else r.destroy(); }, slow); });
     await new Promise<void>((r) => { site.listen(0, '127.0.0.1', r); });
     browser = await chromium.launch();
     repo = makeRepo({ attributes: true, files: { [TYPES]: typesXml() } });
@@ -46,6 +46,12 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))("Goal 5: BRAZZ & BLOOD's 
     expect(await page.getByTestId('list-credit').innerText()).toBe("brazzblood's list of 18 December 2026\nby BRAZZ & BLOOD, kept on this PC only");
     expect(readFileSync(file(), 'utf8')).toBe(demo); expect(repo.git('status', '--porcelain', '--', 'server-copy')).toBe('');
     expect(await fits()).toEqual({ w: 2560, h: 1440 }); await page.screenshot({ path: join(shots, 'm2-prices-2-fetched.png') });
+  });
+  it('going to another screen while it is fetched, and back: the page still waits for it', async () => {
+    slow = 3000; await page.getByRole('button', { name: 'Fetch the newest list' }).click();
+    await page.getByRole('link', { name: 'Mods' }).click(); await page.getByRole('heading', { level: 1, name: 'Mods' }).waitFor();
+    await page.getByRole('link', { name: 'Suggestions' }).click(); await page.getByRole('button', { name: 'Fetching…' }).waitFor();
+    await page.getByText('Their list has not changed').waitFor(); slow = 0;
   });
   it('their site is down: the list of before stays, also after opening the page again, and its age is said', async () => {
     up = false; await page.getByRole('button', { name: 'Fetch the newest list' }).click();

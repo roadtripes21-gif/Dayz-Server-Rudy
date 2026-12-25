@@ -16,19 +16,22 @@ export type KeptList =
   | { ok: true; madeBy: string; /** As the list gives it, normally 2026-12-18. */ date: string; /** How old the list is, by its own date. Null: it gives no real date. */ days: number | null; /** When it was put on this PC. */ fetchedAt: string; items: number; priced: number }
   | { ok: false; message: string };
 export interface FetchedList { kept: KeptList; /** The list that was there before, when there was one that could be read. */ before: { date: string; priced: number } | null; /** Their list has not changed since. */ same: boolean }
-export interface ListKeeper { kept(): KeptList | null; fetchList(): Promise<FetchedList> }
+/** What there is now. `fetching`: a fetch is going on, pressed here or in another window. `problem`: why the last one failed, until the next is pressed. */
+export interface ListNow { kept: KeptList | null; fetching: boolean; problem: string | null }
+export interface ListKeeper { now(): ListNow; fetchList(): Promise<FetchedList>; /** The answer of the fetch that is going on; null when there is none. It never starts one. */ going(): Promise<FetchedList | null> }
 
 const code = (e: unknown): string => (e as NodeJS.ErrnoException)?.code ?? 'no reason given';
 const notFetched = (message: string) => new ApiError(502, 'list-not-fetched', message);
 const priced = (l: ItemList): number => l.items.filter((i) => i.price).length;
 
-/** Whole days between the date of the list and today, on this PC's calendar. */
+/** Whole days between the date of the list and today, on this PC's calendar. Null for no real date. Tomorrow can be another time zone; later than that is not a date to count from. */
 function daysOld(date: string, now: string): number | null {
   const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(date); if (!m) return null;
   const [y, mo, d] = [Number(m[1]), Number(m[2]) - 1, Number(m[3])]; const then = new Date(Date.UTC(y, mo, d));
   if (then.getUTCMonth() !== mo || then.getUTCDate() !== d) return null;
   const t = new Date(now);
-  return Math.max(0, Math.round((Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()) - then.getTime()) / 86_400_000));
+  const days = Math.round((Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()) - then.getTime()) / 86_400_000);
+  return days < -1 ? null : Math.max(0, days);
 }
 
 export function makeListKeeper(files: LookupFiles, now: () => string, { patience = 30_000 } = {}): ListKeeper {
@@ -52,18 +55,25 @@ export function makeListKeeper(files: LookupFiles, now: () => string, { patience
     return { kept: about(list), before: was?.list ? { date: was.list.date, priced: priced(was.list) } : null, same: !!was?.bytes?.equals(bytes) };
   }
   // Not in the queue of saves and restores: it can take a while, it touches none of their files, and nobody has to wait for it.
-  let going: Promise<FetchedList> | undefined;
-  return { kept: () => read()?.kept ?? null, fetchList: () => (going ??= go().finally(() => { going = undefined; })) };
+  let going: Promise<FetchedList> | undefined; let problem: string | null = null;
+  const fetchList = () => {
+    if (going) return going;
+    problem = null;
+    return (going = go().catch((e) => { problem = (e as Error).message; throw e; }).finally(() => { going = undefined; }));
+  };
+  return { now: () => ({ kept: read()?.kept ?? null, fetching: !!going, problem }), fetchList, going: async () => going ?? null };
 }
 
-/** Their list, whole. `patience`: how long their site may stay silent, at the start and between two pieces. */
+/** Their list, whole. `patience`: how long their site may stay silent, at the start and between two pieces. The whole may take ten times that. */
 async function download(url: string, patience: number): Promise<Buffer> {
   const stop = new AbortController(); let timer: NodeJS.Timeout | undefined; let started = false;
   const wait = () => { clearTimeout(timer); timer = setTimeout(() => stop.abort(), patience); };
+  const whole = setTimeout(() => stop.abort(), patience * 10);
   try {
     wait();
     // another address is not followed: only this one was agreed
     const r = await fetch(url, { redirect: 'manual', cache: 'no-store', credentials: 'omit', signal: stop.signal });
+    if (r.status >= 500) throw notFetched(`BRAZZ & BLOOD's site has a fault just now (${r.status}). Try again later.`);
     if (r.status !== 200 || !r.body) throw notFetched(`BRAZZ & BLOOD's site answered, but not with the list (${r.status}). It may have moved.`);
     started = true; const parts: Uint8Array[] = []; let size = 0;
     for await (const part of r.body) {
@@ -75,8 +85,8 @@ async function download(url: string, patience: number): Promise<Buffer> {
     if (e instanceof ApiError) throw e;
     if (stop.signal.aborted) throw notFetched("BRAZZ & BLOOD's site did not answer in time.");
     const why = (e as Error)?.cause ?? e; const said = typeof (why as NodeJS.ErrnoException)?.code === 'string' ? ` (${code(why)})` : ''; // a virus scanner or a proxy can be in the way: the code is what tells
-    throw notFetched(started ? `The list broke off while it was fetched from BRAZZ & BLOOD's site${said}.` : `BRAZZ & BLOOD's site could not be reached${said}. It may be down, this PC may not be on the internet, or something on this PC, such as a virus scanner, stops Studio from asking.`);
-  } finally { clearTimeout(timer); stop.abort(); }
+    throw notFetched(started ? `The list did not arrive whole from BRAZZ & BLOOD's site${said}. Try again.` : `BRAZZ & BLOOD's site could not be reached${said}. It may be down, this PC may not be on the internet, or something on this PC, such as a virus scanner, stops Studio from asking.`);
+  } finally { clearTimeout(timer); clearTimeout(whole); stop.abort(); }
 }
 
 /** Puts the list in place whole: under a temporary name first, then in the place of the one before. */
