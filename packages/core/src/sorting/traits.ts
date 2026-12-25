@@ -2,6 +2,7 @@
 // The two measure in their own ways, so a number is only ever compared with one from the same source.
 import type { ItemFact } from '../facts';
 import type { ItemList, ListItem } from '../item-list';
+import { pieces } from './words';
 
 export type Measure = 'damage' | 'rate' | 'length' | 'speed' | 'weight' | 'width' | 'area' | 'capacity' | 'cargo' | 'bullet' | 'melee' | 'heat' | 'zoom' | 'energy' | 'water' | 'quantity' | 'noise' | 'recoil' | 'sway' | 'durability';
 export type Numbers = Partial<Record<Measure, number>>;
@@ -13,8 +14,12 @@ export interface Traits {
   slots: { name: string; from: 'mods' | 'list' }[];
   /** The classes it is made from, nearest first. */
   parents: { name: string; from: 'mods' | 'list' }[];
+  /** By the mods' own files: the words in the names of the slots it goes in, in small letters. */
+  places: ReadonlySet<string>;
   /** The rounds that go into it, in small letters. */
   rounds: string[];
+  /** By the mods' own files: the bullet a magazine is made for, in small letters. Their files name that and not the rounds. */
+  bullets: string[];
   /** It fires more than one shot for one pull of the trigger. Null: not known. */
   automatic: boolean | null; gun: boolean;
   numbers: { mods: Numbers; list: Numbers };
@@ -47,13 +52,14 @@ function fromList(it: ListItem, list: ItemList, t: Traits): void {
   const base = f['Built On']; if (base && !t.parents.length) t.parents = [{ name: base, from: 'list' }];
 }
 
-const total = (v: unknown): number | undefined => (Array.isArray(v) ? v.reduce<number>((a, b) => a * (typeof b === 'number' ? b : NaN), 1) : num(v));
+const total = (v: unknown): number | undefined => (Array.isArray(v) ? (v.length ? v.reduce<number>((a, b) => a * (typeof b === 'number' ? b : NaN), 1) : 0) : num(v));
 function fromMods(facts: readonly ItemFact[], t: Traits): void {
   const n = t.numbers.mods;
   for (const f of facts) {
     if (f.chainStatus !== 'ambiguous' && f.chainStatus !== 'cycle') t.parents.push(...f.parentChain.slice(1).map((name) => ({ name, from: 'mods' as const })));
     t.slots.push(...(f.slot ?? []).map((name) => ({ name, from: 'mods' as const })));
     if (f.chamberableFrom?.length) { t.gun = t.gun || f.section.toLowerCase() === 'cfgweapons'; t.rounds.push(...f.chamberableFrom.map((x) => x.toLowerCase())); }
+    if (f.ammo && !f.parentChain.includes('Ammunition_Base')) t.bullets.push(...[f.ammo].flat().map((x) => x.toLowerCase())); // ammunition does not take a bullet, it is one
     put(n, 'weight', f.weight); put(n, 'durability', f.damage['DamageSystem.GlobalHealth.Health.hitpoints']);
     if (f.itemSize?.length === 2) { put(n, 'width', f.itemSize[0]); put(n, 'area', f.itemSize[0]! * f.itemSize[1]!); }
     put(n, 'capacity', num(f.capacity.count)); put(n, 'cargo', num(total(f.capacity.itemsCargoSize))); put(n, 'quantity', num(f.capacity.varQuantityMax));
@@ -61,9 +67,12 @@ function fromMods(facts: readonly ItemFact[], t: Traits): void {
   }
 }
 
+/** "weaponButtstockM4" and "weaponButtstockMP5" are both for a stock. That something goes on a weapon says little. */
+const placesOf = (slots: readonly string[]) => new Set(slots.flatMap((s) => pieces(s).flat()).filter((w) => w.length > 2 && w !== 'weapon' && !/^\d+$/.test(w)));
+
 export function traitsOf(facts: readonly ItemFact[], listed: ListItem | null | undefined, list: ItemList | null): Traits {
-  const t: Traits = { shown: null, calls: null, heading: null, slots: [], parents: [], rounds: [], automatic: null, gun: false, numbers: { mods: {}, list: {} } };
-  if (facts.length) fromMods(facts, t); // the owner's own files come first
+  const t: Traits = { shown: null, calls: null, heading: null, slots: [], places: new Set(), parents: [], rounds: [], bullets: [], automatic: null, gun: false, numbers: { mods: {}, list: {} } };
+  if (facts.length) { fromMods(facts, t); t.places = placesOf(t.slots.map((s) => s.name)); } // the owner's own files come first
   if (listed && list) fromList(listed, list, t);
   t.rounds = [...new Set(t.rounds)];
   return t;

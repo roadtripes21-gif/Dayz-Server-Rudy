@@ -11,9 +11,12 @@ const OTHER: Numbers = { damage: 4, capacity: 4, zoom: 4, energy: 3, water: 2, n
 const PERCENT = new Set<Measure>(['bullet', 'melee', 'noise', 'recoil', 'sway']);
 const apart = (m: Measure, a: number, b: number): number => (PERCENT.has(m) ? Math.min(1, Math.abs(a - b) / 50) : a === b ? 0 : a <= 0 || b <= 0 ? 1 : Math.min(1, Math.abs(Math.log(a / b)) / Math.log(3)));
 
-export interface Likeness { distance: number; /** The measurements both have, from one and the same source. */ compared: { measure: Measure; mine: number; theirs: number; from: 'mods' | 'list' }[]; sameRounds: boolean | null }
+export interface Likeness { distance: number; /** The measurements both have, from one and the same source. */ compared: { measure: Measure; mine: number; theirs: number; from: 'mods' | 'list' }[]; sameRounds: boolean | null;
+  /** By the mods' own files: do they go in the same sort of place (a stock, a muzzle, the head)? Null when the files do not name a slot for both. */ samePlace: boolean | null }
 const weightsFor = (t: Traits): Numbers => (t.gun ? GUN : t.numbers.list.heat !== undefined || t.numbers.list.bullet !== undefined ? WORN : OTHER);
 
+/** Is it the same sort of place? "optic" and "optics", "stock" and "buttstock" are: one word is in the other, from four letters on. */
+const samePlaces = (a: string, b: string) => a === b || (Math.min(a.length, b.length) >= 4 && (a.includes(b) || b.includes(a)));
 /** Null: the two have no measurement in common, so only their names can be compared. */
 export function likeness(a: Pick<KindInput, 'traits'>, b: Pick<KindInput, 'traits'>): Likeness | null {
   const weights = weightsFor(a.traits); const compared: Likeness['compared'] = []; let sum = 0, of = 0;
@@ -24,12 +27,15 @@ export function likeness(a: Pick<KindInput, 'traits'>, b: Pick<KindInput, 'trait
     compared.push({ measure: m, mine, theirs, from }); sum += weights[m]! * apart(m, mine, theirs); of += weights[m]!;
   }
   if (!compared.length) return null;
-  const { rounds } = a.traits; const sameRounds = rounds.length && b.traits.rounds.length ? rounds.some((r) => b.traits.rounds.includes(r)) : null;
+  const meet = (x: readonly string[], y: readonly string[]) => (x.length && y.length ? x.some((r) => y.includes(r)) : null);
+  const byRound = meet(a.traits.rounds, b.traits.rounds), byBullet = meet(a.traits.bullets, b.traits.bullets); const sameRounds = byRound || byBullet || (byRound ?? byBullet); // a mod may have its own bullet for the same round
   let distance = sum / of;
   if (a.traits.automatic !== null && b.traits.automatic !== null && a.traits.automatic !== b.traits.automatic) distance += 0.15;
   if (sameRounds === false) distance += 0.2;
+  const here = a.traits.places, there = b.traits.places; const samePlace = !here.size || !there.size ? null : [...here].some((p) => [...there].some((q) => samePlaces(p, q)));
+  if (samePlace === false) distance += 0.2; // so Low at most
   if (compared.length < 3) distance += 0.1; // little to go by
-  return { distance, compared, sameRounds };
+  return { distance, compared, sameRounds, samePlace };
 }
 
 /** The words of a name that say what it is: without the mod's own mark in front, colours and numbers. */
@@ -66,7 +72,8 @@ const lookOf = (name: string): string => pieces(name).slice(1).filter((p) => isL
 
 /**
  * How sure the closest item's tiers are the right ones. High needs all of it: the mods' own files say that the two measure the same, and the next closest things are in the same tiers.
- * One thing measured the same with nothing alike in the names is no evidence: many things are two squares wide.
+ * One thing measured the same with nothing alike in the names is no evidence: many things are two squares wide. That neither has room for anything is no measurement for High either: it is true
+ * of every part of a gun. A silencer and a bayonet can weigh the same, so what goes somewhere else is Low at most.
  * That is the owner-agreed rule (docs/research/tiers-and-classification.md, section 11): what only a list on the internet measured is never more than medium. It deserves no more: on the
  * map's own items, with every colour of an item hidden, such a match is right about half the time (docs/records/milestone-2/goal-2.md).
  */
@@ -75,7 +82,7 @@ function sureOf(like: Likeness | null, names: number, share: number | null): Sur
   if (!like) return names < 0.45 ? 'unknown' : alike ? 'medium' : 'low';
   if (like.compared.length < 2 && names < 0.2) return 'unknown';
   if (like.sameRounds === false) return like.distance <= 0.45 ? 'low' : 'unknown';
-  if (like.distance <= 0.08 && like.compared.length >= 3) return alike && like.compared.filter((c) => c.from === 'mods').length >= 3 ? 'high' : share === null || share >= 0.2 ? 'medium' : 'low';
+  if (like.distance <= 0.08 && like.compared.length >= 3) return alike && like.compared.filter((c) => c.from === 'mods' && c.mine !== 0).length >= 3 ? 'high' : share === null || share >= 0.2 ? 'medium' : 'low';
   return like.distance <= 0.16 && alike ? 'medium' : like.distance <= 0.3 ? 'low' : 'unknown';
 }
 
