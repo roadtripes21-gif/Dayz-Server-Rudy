@@ -3,7 +3,7 @@
 This repo is public. It holds only code and documents written for the project. Three folders are NOT here. `npm run setup` hides the first two from Git in each copy (in `.git/info/exclude`); the third is in `.gitignore`:
 
 - `server-copy/` - the owner's working copy of the server and mod config files (written by mod authors).
-- `reference/` - a copy of someone else's public Expansion Deer Isle server repo and, since 25 Dec 2026 (milestone 2), two things that are **not** public: the owner's Deer Isle map file (`reference/deer-isle-map/`) and BRAZZ & BLOOD's item list (`reference/brazz-items/`). Treat the whole folder as private.
+- `reference/` - a copy of someone else's public Expansion Deer Isle server repo and, since 25 Dec 2026 (milestone 2), two things that must not be shown here: the owner's Deer Isle map file (`reference/deer-isle-map/`), and BRAZZ & BLOOD's item list (`reference/brazz-items/`), which is on their own site but is not ours to publish. Treat the whole folder as private.
 - `packages/core/test/golden/inputs/server-copy/` - frozen copies of 8 of those files for the golden tests (fixtures repo folder `golden-inputs/`). The small golden result files (hashes and counts) stay here.
 
 They live in the private repo `roadtripes21-gif/Dayz-Server-Fixtures` (same folder layout: `server-copy/` and `reference/` at its top). 81 test files read them.
@@ -29,7 +29,7 @@ No pictures, reports or other files of a run are uploaded, because they show the
 - **The token.** It can only read, which protects the private repository from being changed. It does not keep its contents secret from code that runs after they have been fetched.
 - **The packages the tests use** run beside the files too, as on any PC. That is one reason a new package always needs the owner's yes (D-044).
 
-The browser tests need all of `server-copy/`. They also get all of `reference/`.
+The browser tests need all of `server-copy/`. They also get all of `reference/`. Until 25 December 2026 that was only a copy of a public repository. Now it holds the two additions named above as well, and the same rules guard them as guard `server-copy/`: nothing the run prints is shown and nothing is uploaded.
 
 ## The checks on a pull request
 | Check | Required? | What it says |

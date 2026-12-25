@@ -2,7 +2,7 @@
 
 The full record of the owner's yes to milestone 2, its scope and every answer that shapes it. It lives on the branch `milestone-2` and reaches `main` with everything else, in one pull request at the end. The charter wins over this page. If the owner meant something different, this record is wrong and must be corrected.
 
-The plan itself, in the words the owner agreed, is a document in the project: "Milestone 2 plan" (https://claude.ai/artifact/2AKbkfnMsbkrnHYnMc3m6P). Sections 4 and 5 below repeat what builders and reviewers need from it. Prices from BRAZZ & BLOOD's list are left out here, because this repository is public.
+The plan itself is a document in the project: "Milestone 2 plan" (https://claude.ai/artifact/2AKbkfnMsbkrnHYnMc3m6P). Claude brought it up to date just after the owner's yes, with the changes that yes names; the price goal was rewritten then. Sections 2 and 5 below repeat what builders and reviewers need from it. Prices from BRAZZ & BLOOD's list are left out here, because this repository is public.
 
 ## 1. The yes
 **25 December 2026, 12:05 UTC**, the owner, in the project chat:
@@ -18,7 +18,7 @@ It answered Claude's message of 09:53 UTC, point 5: "**The go-ahead:** if you're
 |---|---|
 | The work | The seven goals in section 5, with their "Done means" lists |
 | Where | Only in the separate copy, the branch `milestone-2` |
-| Merging a piece into the copy | No yes needed, once a fresh Claude review has passed with nothing serious open and every check is green. This holds for every kind of file, also the ones `scripts/checks/owner-yes.json` names |
+| Merging a piece into the copy | No yes needed, once a fresh Claude review has passed with nothing serious open (no blocker or "should fix", D-044) and every check is green. That includes Studio's own code in `packages/`, which in `main` always needs one |
 | Building threads | Up to three at once, never on the same files |
 | Ultra code | Only for the final check of the whole milestone. It looks for faults and changes no files |
 | New library and outside site | Two, and no others: Anthropic's own software library, and BRAZZ & BLOOD's item list |
@@ -28,7 +28,7 @@ It answered Claude's message of 09:53 UTC, point 5: "**The go-ahead:** if you're
 
 **A piece still stops and asks** if a "Done means" line turns out to be wrong, if a serious review finding is still open after three rounds, or if a choice comes up that is hard to undo and is not in the plan. The other pieces carry on.
 
-The scope does not relax anything else. Changing the charter or a rule file, or a check that decides whether work passes, is not part of any goal.
+**Claude's reading, so that nobody stretches it:** the yes covers the pieces of the seven goals and nothing around them. These still need the owner's typed yes, also inside the copy: a change to the charter or a rule file; a change to what decides whether work passes (`scripts/`, `.github/`, the test settings, a new place that writes in `approved-write-sites.json`, a test removed or loosened); a dependency or outside service beyond the two agreed; and anything that differs from what is agreed on this page. Two things come with the work and need none: raising the smallest number of tests in `test-baseline.json`, and the skill with the file facts, which is line 5 of Goal 1.
 
 ## 2. The separate copy
 - `milestone-2` was made from `main` at `e9efa7e` (pull request 20) on 25 December 2026. `main` stays milestone 1, and only milestone 1 fixes go into it.
@@ -57,7 +57,7 @@ The owner's answers came at 09:52 and 12:05 UTC. For the rest the owner wrote "O
 | 10 | Do mod items come on top of the vanilla total? | Yes, with totals before and after, and a warning when a category grows by more than half |
 | 11 | New tiers for items that already have a valid one? | Yes, as suggestions the owner can refuse family by family |
 | 12 | Whose prices? | Both, side by side, and no halfway price. "just have both displayed and we can see how different they are. Are we still using the expansion base prices as the starting point for our ones?" Yes: Studio's own price starts from the owner's current Expansion prices, and mod items are priced from there by their stats |
-| 13 | Permission from MCCAM? | No message is sent. The list is only a base for suggestions. It stays out of this repository, with credit wherever it is used |
+| 13 | BRAZZ & BLOOD's list | Used only as a base for suggestions, with credit wherever it is used. It stays out of this repository. No separate message to its maker is planned |
 | 14 | The first subcategory list | "let's implement those ones first and then we can expand" |
 
 Two details were chosen by Claude so that building can go on, and the owner can change either: Studio starts from the owner's **top** price where the Market files give a range, and uses BRAZZ & BLOOD's **lower** price where they give one. (The percentage tool on the Traders screen starts from the middle of a range, F-123. Do not mix them up.)
@@ -87,7 +87,7 @@ Settled on 24 December (21:12 and 21:30 UTC): sorting comes first, milestone 2 i
 | 2 | Three new entries in the menu: Sorting, Suggestions and AI settings | Yes |
 | 3 | Prices are chosen on the Suggestions page, where every category is together. Traders still shows both prices | Yes. This goes further than the plan, which named only the Traders screen |
 | 4 | Each mod has its own box, "Give them N% of the vanilla item's stock", and SNAFU starts at 25% | Yes. Not in the plan |
-| 5 | Approving a price for a mod item that no Expansion Market file has adds it there. It is not sold until the owner puts it on a trader | Yes. A new kind of write, not in the plan |
+| 5 | "none [of the mod guns] are in your Expansion Market files yet. Can approving a price add the gun there? It still wouldn't be sold until you put it on a trader." | Yes. A new kind of write, not in the plan. The question was about guns. Claude reads it as every mod item on that page, and says so when the piece is shown |
 | 6 | Merging subcategories with different percentages changes amounts, so it goes through Proposals | Yes |
 | 7 | Typing a percentage in Simple for a category marked "Mixed" sets all its subcategories again | Yes, after a warning |
 
@@ -112,11 +112,14 @@ Drawn on 25 December at 2560 x 1440. They show parts of BRAZZ & BLOOD's list and
 | The same document, sections 3 and 6: an older list, imported prices and "Studio's own scale" | Answer 12. The list used now is dated 18 December 2026 |
 | `docs/design/traders-blend-v2/1-economy-intermediate.png`: "% of today's nominal" | Picture `5-economy-intermediate`. A percentage means percent of stock and is remembered (D-040) |
 | `m1-technical-plan.md`, section 3 | The skill `dayz-file-facts` |
+| `m1-technical-plan.md`, section 2, and CLAUDE.md, "M1 writes only `nominal` and `min`": what Studio may write | Also, in milestone 2 and always as a change the owner approves: category and tiers in the types files (answer 4), the lines in `cfgeconomycore.xml` that load mod loot files (answer 5), and a new item in a Market file when its price is approved (screens, answer 5) |
+| Requirements register, O-008 (a category for an item that has none) and O-009 (`tier1` to `Tier1`): "pending owner approval" | Agreed: answers 4 and 11, and Goal 2, line 5 |
 
 ## 5. The seven goals
-The tests are written from these lists. The numbers come from the owner's own files.
+The tests are written from these lists, and from the answers about the screens in section 3 that a goal names. The numbers come from the owner's own files.
 
 ### Goal 1. Groundwork
+The owner sees one new thing: a picture of the map's nine tier zones.
 1. Studio opens the facts file without changing it. Its fingerprint is the same before and after. Until the real file arrives, this is tested on a small made-up one.
 2. Looking up the AKM shows that it takes 7.62x39 ammunition. Until the file arrives, that fact comes from BRAZZ & BLOOD's list.
 3. Studio reads the tier zones from the map file and gets the known answer: nine tiers, Tier3 the largest at 138.68 square kilometres and Tier7 the smallest at 0.07.
@@ -134,7 +137,7 @@ For each item Studio tries four things in this order: copy from its parent item,
 7. A tier or category that Deer Isle does not define is never written. After approval only the category and tiers of those items change in the file, and Restore brings the file back exactly.
 8. Tested on 200 vanilla items with their answers hidden: the category right for at least 180, and most of the tier set right for at least 140. These two are targets. If they are not met, the owner is told the score.
 
-After Goal 2 the owner is shown pictures of the results. The work does not wait for it.
+From the screens: merging subcategories whose percentages differ goes through Proposals (6). After Goal 2 the owner is shown pictures of the results. The work does not wait for it.
 
 **First list of subcategories** (Studio's own filters, never written into the game's files; Deer Isle's four small categories need none):
 
@@ -156,6 +159,8 @@ After Goal 2 the owner is shown pictures of the results. The work does not wait 
 6. Items with no subcategory show under "Not sorted yet", with a count.
 7. If a category's subcategories have different percentages, the Simple view shows "Mixed".
 
+From the screens: typing a percentage in Simple for a "Mixed" category sets all its subcategories again, after a warning (7).
+
 ### Goal 4. Stock suggestions
 Once approved, a suggested amount is the item's 100%.
 1. When a loot file is loaded the owner chooses "Use the current values" or "Put them through the engine".
@@ -166,6 +171,8 @@ Once approved, a suggested amount is the item's 100%.
 6. Each category's total shows before and after, starting from 4,910 for vanilla weapons.
 7. Forward Operator Gear and the vehicle mods stay at 0 until the owner switches a mod on. They are reviewed one mod at a time.
 8. An item marked "Set by you" does not move, and no amount goes above 999.
+
+From the screens: each mod has its own box, "Give them N% of the vanilla item's stock", and SNAFU starts at 25% (4). The picture shows the other mods at 100%.
 
 ### Goal 5. Price suggestions
 Two suggestions side by side: Studio's own price and BRAZZ & BLOOD's. Studio's own never uses theirs.
@@ -178,7 +185,7 @@ Two suggestions side by side: Studio's own price and BRAZZ & BLOOD's. Studio's o
 7. An item is flagged when one price is more than three times the other.
 8. BRAZZ & BLOOD's sell percentages and trader positions are never used.
 
-The exact prices of lines 2 and 3 are in the plan. Tests take them from the private files.
+From the screens: prices are chosen on the Suggestions page, and Traders shows both (3); approving a price adds an item that no Market file has (5). The exact prices of lines 2 and 3 are in the plan. Tests take them from the private files.
 
 ### Goal 6. AI suggestions with "Why?"
 Claude looks only at what sorting, matching and the owner's rules could not settle.
@@ -190,7 +197,9 @@ Claude looks only at what sorting, matching and the owner's rules could not sett
 6. The key never appears in a log, an export, the Git history or anything sent to the AI as text.
 7. All of this is tested with made-up answers, at a cost of £0.
 
-Studio counts $1 as £1, so it stops a little early and never late.
+Only item names, numbers and categories are sent, never the key, folder names or server details, and the owner can see exactly what was sent. Studio counts $1 as £1, so it stops a little early and never late.
+
+To settle with the owner before this goal: line 2 says the cost is shown before each run, and the approved picture `4-ai-settings` has a switch "Ask me before every run. Off means small runs start by themselves".
 
 ### Goal 7. The joined-up check
 1. On a copy of the real files, one run goes from loading to sorting, stock, prices, approving, saving and restoring. At the end every file is back exactly as it was.

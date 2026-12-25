@@ -6,9 +6,9 @@ user-invocable: false
 
 # What is known about the files
 
-**The real files win.** This page was checked against them on 25 December 2026 (`server-copy/`, `reference/`, and the zip the owner sent that day). If a file disagrees with it, the file is right and this page needs fixing. Do not guess what is not here: look at the files, or say that it is not known.
+**The real files win.** This page was checked against them on 25 December 2026. The counts are those of `server-copy/` and `reference/`, the copies the tests read. The zip the owner sent that day is newer and differs in four files: `areaflags.map` is only there, `db/events.xml` and `cfgspawnabletypes.xml` have changed, and its `db/types.xml` has 2,082 entries, because the second `tantosword_Simple` is gone. If a file disagrees with it, the file is right and this page needs fixing. Do not guess what is not here: look at the files, or say that it is not known.
 
-This page holds facts, not rules. What Studio may write, and how, is in `CLAUDE.md` (Non-negotiables) and in `docs/records/m1-technical-plan.md`, sections 2, 5, 6 and 7. How items, tiers and prices are worked out is in `docs/research/tiers-and-classification.md`, and its section 7 lists what is not known about how the game behaves. `docs/records/milestone-2.md`, section 4, says what has changed since those were written.
+This page holds facts, not rules. What Studio may write, and how, is in `CLAUDE.md` (Non-negotiables) and in `docs/records/m1-technical-plan.md`, sections 2, 5, 6 and 7. How items, tiers and prices are worked out is in `docs/research/tiers-and-classification.md`, and its section 7 lists what is not known about how the game behaves. **In milestone 2, read `docs/records/milestone-2.md`, section 4, first:** the owner has since agreed to more kinds of writing than those pages name.
 
 The counts are the owner's files on that day. They help to recognise a file. **Never write a count, a name from a mod, a category or a tier into Studio's code** (D-016): read them from the files.
 
@@ -23,25 +23,34 @@ The counts are the owner's files on that day. They help to recognise a file. **N
   </type>
   ```
 - An entry has no more than one `category`, and any number of `value`, `usage` and `tag` elements, including none. 369 vanilla entries have no category and 1,320 have no tier. 129 entries of one vehicle mod have a category with an empty name. What the game does with those is not known.
-- **Mod types files** differ from each other. Expect LF or CRLF, tabs or spaces or both, comments between and inside entries, entries inside comments, and partial entries:
+- **Mod types files** differ from each other. Expect LF or CRLF, tabs or spaces or both, comments between and inside entries, whole entries inside comments, and partial entries. All of the owner's:
 
-  | File | Entries | At nominal 0 | Comments | Partial entries | Line ends |
-  |---|---|---|---|---|---|
-  | Vanilla | 2,083 | 879 | 0 | 0 | CRLF |
-  | Expansion | 483 | 252 | 52 | 86 | LF, mixed indent |
-  | Forward Operator Gear | 2,021 | 2,021 | 23 | 0 | CRLF |
-  | SNAFU | 472 | 0 | 1 | 0 | CRLF |
-  | Mega Collectibles | 319 | 0 | 2 | 0 | CRLF, tabs |
-  | DNA Keycards | 53 (8 more inside comments) | 0 | 18 | 23 | CRLF |
+  | File | Entries | At nominal 0 | Partial | Names listed twice | Comments | Line ends, indent |
+  |---|---|---|---|---|---|---|
+  | Vanilla | 2,083 | 879 | 0 | 1 | 0 | CRLF, spaces, BOM |
+  | Expansion | 483 | 252 | 87 | 1 | 52 | LF, both |
+  | Forward Operator Gear | 2,021 | 2,021 | 0 | 19 | 23 | CRLF, spaces |
+  | SNAFU | 472 | 0 | 0 | 2 | 1 | CRLF, spaces |
+  | Mega Collectibles | 319 | 0 | 0 | 1 | 2 | CRLF, tabs |
+  | MMG Base Storage | 85 | 4 | 28 | 2 | 0 | CRLF, both |
+  | DNA Keycards | 53, and 8 more inside comments | 0 | 27 | 2 | 18 | CRLF, spaces |
+  | My Delta Force Medical | 31 | 0 | 0 | 0 | 1 | CRLF, none |
+  | Basic Chainsaws | 5 | 0 | 0 | 0 | 0 | LF, both |
+  | ETMedical | 1 | 0 | 0 | 0 | 0 | LF, spaces |
+  | MBM Ford F350 | 136 | 136 | 0 | 0 | 5 | CRLF, both |
+  | TP Apoc SUV | 65 | 65 | 0 | 0 | 4 | LF, spaces |
+  | TP Apoc Pickup | 54 | 54 | 0 | 0 | 4 | LF, spaces |
+  | MBM Apocalyptic PAZ | 32 | 32 | 0 | 0 | 0 | CRLF, tabs |
+  | MBM Apocalypse Truck | 10 | 10 | 0 | 0 | 0 | CRLF, tabs |
 
-  A partial entry has only some of the elements, for example only `lifetime` and `flags`.
-- **The same name twice** in one file happens: one name in vanilla (`tantosword_Simple`), 2 in SNAFU, 19 in Forward Operator Gear. Which one the game uses is not known.
+  Partial: at least one of the eight usual elements is missing. In all but one of them only `lifetime` and `flags` are there. (One Expansion entry misses only `restock`.) Only vanilla has a BOM, and some files end with a newline and some do not.
+- **The same name twice** in one file: which entry the game uses is not known. SNAFU also has a pair that differs only in capitals (`SNAFU_AWM_Gun`, `SNAFU_AWM_GUN`).
 - **Spelling:** all 319 Mega Collectibles entries say `tier1`, and the limits file defines `Tier1`.
-- The `*spawnabletypes*.xml` files use the same `<type>` tag for something else.
+- The `*spawnabletypes*.xml` files use the same `<type>` tag for something else. Studio does not edit them.
 
 ## The names the map allows: `cfglimitsdefinition.xml`
-- 10 categories (one is custom), 3 tags, 30 usages, and the values Tier1 to Tier9 and Unique.
-- `cfglimitsdefinitionuser.xml` holds groups under a name of their own: two of usages and one of values, `Tier1234`. In a types file a group is written `<value user="..." />`. It is used once in the owner's files, by an entry of MMG Base Storage, and names `Tier67`, which the map does not define.
+- 10 categories (one is custom, `KMUCKeycard`), 3 tags, 30 usages, and the values Tier1 to Tier9 and Unique.
+- `cfglimitsdefinitionuser.xml` holds groups under a name of their own: two of usages (`TownVillage` is one) and one of values, `Tier1234`. In a types file a group is written `<value user="..." />`. It is used once in the owner's files, by an entry of MMG Base Storage, and names `Tier67`, which the map does not define.
 - **The order of the values matters.** The k-th value is bit k of the map file below (from 0). Never reorder the file.
 
 ## Which types files are loaded: `cfgeconomycore.xml`
@@ -67,14 +76,14 @@ All are JSON with LF, 4 spaces, no BOM and no newline at the end. Numbers keep t
   ```
 - **Names:** Market names are in small letters and match the types files only when capitals are ignored: 0 of 992 match exactly, 949 when ignored, 43 not at all.
 - **Traders:** `m_Version` 13, 17 files. `Categories` holds texts, `"Name"` or `"Name:3"`. `Items` maps a name to 0 (buy only), 1 (buy and sell), 2 (sell only) or 3 (hidden, or only as an attachment). No positions and no prices.
-- **Trader zones:** `m_Version` 6. `server-copy/` has only the World zone (position 7500/0/7500, radius 15000, empty `Stock`).
+- **Trader zones:** `m_Version` 6. `server-copy/` has only the World zone (position 7500/0/7500, radius 15000, empty `Stock`). The four other zones in `reference/` have a filled `Stock`, 235 to 2,361 item names in small letters, each with a number.
 - **`traders.map`:** one trader per line, parts divided by `|`: class and trader file, position, direction, clothes. Only `reference/` has one: `ExpansionTraderMirek.Weapons|5129.500000 59.479023 7988.390137|94.491951 0.000000 -0.000000|GorkaEJacket_Flat,...`
 - **`MarketSettings.json`:** `m_Version` 17, the global `SellPricePercent` (75.0), `Currencies`.
 
 ## Item facts: `studio/item-facts.sqlite`
 - Written only by `npm run facts`, on the owner's PC, in the **program** folder and not in the data folder. Layout version 3 (`SCHEMA` in `packages/service/src/facts/store.ts`). Everything else opens it for reading only, through `FactsReader`.
-- One row per item and per place it is defined, so a name can have several rows. Lists and records are stored as JSON text. A field that could not be read is named in `unreadable`; an empty field and an unreadable one are different things.
-- F-026 and F-031 in the findings log: patched classes are rows of their own, and `CfgVehicles` also holds things that are not items.
+- One row per class and section (`CfgVehicles`, `CfgWeapons`, `CfgMagazines`, `CfgAmmo`): what several mods say about one class is already merged into that row. `defined_in` lists every place, and `conflicts` the facts on which they disagree, which are left empty. A name has a second row only when it stands in another section too. Lists and records are stored as JSON text. A field that could not be read is named in `unreadable`; an empty field and an unreadable one are different things.
+- `CfgVehicles` also holds things that are not items, such as buildings and zombies (F-031). (F-026 in the findings log, "patched classes are separate rows", is from before layout version 3 and no longer true.)
 - The real file has not been seen by a building thread yet. It is on the owner's PC only.
 
 ## BRAZZ & BLOOD's list: `data.json`
