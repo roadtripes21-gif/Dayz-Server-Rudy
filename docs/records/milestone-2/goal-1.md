@@ -1,6 +1,6 @@
 # Milestone 2, goal 1: groundwork. What it found and decided
 
-Started 25 December 2026. The goal, its "Done means" list and who changes which files: `../milestone-2.md`.
+Built on 25 December 2026, in pull requests 22 (records and file facts), 24 (looking things up, and a place for each later goal) and 25 (the Economy screen in parts). All five "Done means" lines are met with the files that are here; what is left for the owner's real facts file is listed below. The goal, its "Done means" list and who changes which files: `../milestone-2.md`.
 
 ## Decided while building
 - **An item is looked up in both places at once.** `GET /api/item?name=` answers with what the mods' own files say (the item facts file) and what BRAZZ & BLOOD's list says, each on its own, with a reason where one could not be read. Only the ammunition an item takes is given as one answer: from the mods' own files, and where they do not say it from the list. It says which of the two.
