@@ -164,6 +164,12 @@ describe('a record that is damaged stops only what needs it (fresh review, R-1)'
     expect(await save({ kind: 'types', file: TYPES, name: 'B', nominal: 44, min: 11 })).toBe('B-0003');
     const h = await rig.get('/api/history'); expect(h.status).toBe(200); expect(h.body.unavailable).toContain('its own record of B-0002 in studio/ledger cannot be read');
   });
+  it('the newest record file is missing: the next save takes a number whose snapshots are free too, and History names the missing one (second review, 2)', async () => {
+    await start(doc(t('A', 10, 5), t('B', 20, 10)));
+    await percent(120); await percent(130); rmSync(full('studio/ledger/B-0002.json'));
+    expect(await save({ kind: 'types', file: TYPES, name: 'B', nominal: 44, min: 11 })).toBe('B-0003');
+    expect((await rig.get('/api/history')).body.unavailable).toContain('B-0002');
+  });
   it('a record that came in with a merge, so that no save of its own can be found, is not believed either', async () => {
     await start(doc(t('A', 10, 5)));
     await percent(120); await percent(130);

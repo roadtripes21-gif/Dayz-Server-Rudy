@@ -7,6 +7,7 @@ import { batchRows, filesText, onlyRemembers, fieldHistory, fieldLabel, formatWh
 
 const Pill = ({ tone, children }: { tone: Tone; children: React.ReactNode }) => <span className={`pill ${tone}`}>{children}</span>;
 const msg = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
+const OLD_LIST = 'The list below could not be read again just now, so it is still the old one. Go to another screen and come back here to see how it is.';
 type Check = { state: 'checking' } | { state: 'done'; result: VerifyResult } | { state: 'error'; message: string };
 
 export function HistoryScreen({ api, now }: { api: StudioApi; now?: () => Date }) {
@@ -76,7 +77,8 @@ export function HistoryScreen({ api, now }: { api: StudioApi; now?: () => Date }
       dialogSeq.current++; setResult(r); setDialog(null);
       await load();
     } catch (e) {
-      if (fixIdOf(e)) { dialogSeq.current++; setDialog(null); setHint({ uid: fixIdOf(e)!, plain: plainOf(e) }); setFailures((n) => n + 1); } else if ((e as { code?: string })?.code === 'plan-changed') { const mine = ++dialogSeq.current; setDialog((d) => d && { ...d, busy: false, loading: true, preview: null, error: msg(e) }); void showPreview(target.tag, mine); } else setDialog((d) => d && { ...d, busy: false, error: msg(e) });
+      if (fixIdOf(e)) { dialogSeq.current++; setDialog(null); setHint({ uid: fixIdOf(e)!, plain: plainOf(e) }); setFailures((n) => n + 1); } else if ((e as { code?: string })?.code === 'plan-changed') { const mine = ++dialogSeq.current; setDialog((d) => d && { ...d, busy: false, loading: true, preview: null, error: msg(e) }); void showPreview(target.tag, mine); } else if ((e as { code?: string })?.code === 'snapshot-verify-failed') { dialogSeq.current++; setDialog(null); const list = await load(); setError(list ? msg(e) : `${msg(e)} ${OLD_LIST}`); } // the restore can be saved all the same (F-328): the list as it is now, and what was said
+      else setDialog((d) => d && { ...d, busy: false, error: msg(e) });
     }
     finally { restoring.current = false; }
   }
@@ -90,7 +92,7 @@ export function HistoryScreen({ api, now }: { api: StudioApi; now?: () => Date }
     <Shell api={api} title="History and backups">
       {error ? <div role="alert" className="alert">{error}</div> : null}
       {data?.unavailable ? <div role="alert" className="alert">{data.unavailable}</div> : null}
-      <FixPanel api={api} hint={hint} refresh={failures} onFixed={() => { setHint(null); return load(); }} />
+      <FixPanel api={api} hint={hint} refresh={failures} onNothingLeft={(text) => { setHint(null); setError(text); }} onFixed={() => { setHint(null); return load(); }} />
       <div className="body">
         <section className="list" aria-label="Approved batches">
           <div className="lab">Approved batches, newest first</div>

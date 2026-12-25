@@ -52,11 +52,27 @@ export async function startStudio(opts: LaunchOptions): Promise<RunningService> 
   }
 }
 
+/**
+ * Ctrl+C, or closing the window: a save or restore that is going on is finished first (service.ts, close), then Studio stops. One key press can arrive twice (npm hands it on too);
+ * a second one later means: do not wait.
+ * SIGHUP is the window being closed. Windows then gives Studio a few seconds and ends it itself, so it never shortens the wait; what is not finished by then is found at the next start
+ * (batch/stopped.ts).
+ */
+export function stopOnSignals(running: () => { close(): Promise<void> } | undefined): void {
+  let first = 0;
+  const stop = (signal: string) => {
+    if (first) { if (signal !== 'SIGHUP' && Date.now() - first > 1000) process.exit(1); return; }
+    first = Date.now();
+    const told = setTimeout(() => console.log('\nStudio is finishing a save or restore first, and then it stops. Please wait...\n'), 500);
+    (running()?.close() ?? Promise.resolve()).finally(() => { clearTimeout(told); process.exit(0); });
+  };
+  for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK'] as const) process.on(s, stop);
+}
+
 async function main() {
   const root = fileURLToPath(new URL('../../../', import.meta.url));
-  let running: { close(): Promise<void> } | null = null;
-  const stop = () => { (running?.close() ?? Promise.resolve()).finally(() => process.exit(0)); };
-  process.on('SIGINT', stop); process.on('SIGTERM', stop);
+  let running: { close(): Promise<void> } | undefined;
+  stopOnSignals(() => running);
   const go = async (dataFolder: string) => {
     const svc = await startStudio(launchOptions(root, dataFolder));
     running = svc;

@@ -61,7 +61,7 @@ Needs (once): Git for Windows (Part 1) and Node.js 22 or newer from https://node
 3. Install the tools (first time, and again whenever `git pull` brings in new tools): `npm install`
 4. Start Studio: `npm start`
 5. Wait for the line `Studio is running at http://127.0.0.1:4180`, then open that address in your browser. The screens are made for a 2560 x 1440 display.
-6. To stop Studio, click the PowerShell window and press Ctrl+C.
+6. To stop Studio, click the PowerShell window and press Ctrl+C. If a save or restore is going on, Studio finishes that first. The window may show its prompt again a moment before that; wait a few seconds before you close it.
 
 Good to know:
 - `npm start` builds the screens each time, so it takes a few seconds before it says it is running.

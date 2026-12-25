@@ -191,12 +191,48 @@ describe('R1 hardening: the button stays, the lists are complete, a retry is on 
     expect(screen.queryByRole('button', { name: 'Fix this for me' })).toBeNull();
     expect(screen.queryByTestId('failure-uid-1')).toBeNull();
   });
+  it('when nothing of the failure is left to put back after all, what went wrong stays on the screen, without the button (F-330)', async () => {
+    const TAIL = ' The "Fix this for me" button can check everything again and finish only what it can prove is Studio\'s; it refuses and names any file that is yours.';
+    const LEFT = 'types.xml was changed by something else, so Studio did not replace it. Studio has looked again since, and nothing of it is left to put back.';
+    const refused = (uid: string) => Object.assign(new ApiFailure('long', uid), { plain: `types.xml was changed by something else, so Studio did not replace it.${TAIL}` });
+    const { api } = stateful({ applyBatch: async () => { throw refused('uid-1'); }, listFailures: async () => [] }); render(<ProposalsScreen api={api} />); await approve();
+    expect((await screen.findByText(LEFT)).getAttribute('role')).toBe('alert'); expect(screen.queryByRole('button', { name: 'Fix this for me' })).toBeNull(); cleanup();
+    render(<HistoryScreen api={fakeApi({ rollback: async () => { throw refused('uid-2'); }, listFailures: async () => [] } as never)} now={() => new Date(2026, 11, 9, 15, 0)} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Review restore/ })); const dlg = await screen.findByRole('dialog'); await within(dlg).findByText(/files? change/); fireEvent.click(within(dlg).getByRole('button', { name: 'Restore now' }));
+    expect((await screen.findByText(LEFT)).getAttribute('role')).toBe('alert'); expect(screen.queryByRole('button', { name: 'Fix this for me' })).toBeNull();
+  });
+  it('a restore that is saved but could not be checked: the dialog closes, the list is read again, and what was said stays on the screen (F-328)', async () => {
+    const said = 'The rollback R-0001 is saved, but Studio could not check it just now.'; const api = fakeApi({ rollback: async () => { throw Object.assign(new ApiFailure(said), { code: 'snapshot-verify-failed' }); }, listFailures: async () => [] } as never);
+    render(<HistoryScreen api={api} now={() => new Date(2026, 11, 9, 15, 0)} />); fireEvent.click(await screen.findByRole('button', { name: /Review restore/ })); const dlg = await screen.findByRole('dialog'); await within(dlg).findByText(/files? change/);
+    const asked = () => api.calls.filter((c) => c === 'history').length; const before = asked(); fireEvent.click(within(dlg).getByRole('button', { name: 'Restore now' }));
+    expect((await screen.findByText(said)).getAttribute('role')).toBe('alert'); expect(screen.queryByRole('dialog')).toBeNull(); expect(asked()).toBe(before + 1); await new Promise((r) => setTimeout(r, 30)); expect(screen.queryByText(said)).toBeTruthy();
+  });
+  it('the same when the list cannot be read again just then: it is said that it is the old one (fourth review, 1)', async () => {
+    const said = 'The rollback R-0001 is saved, but Studio could not check it just now.'; let down = false; const api = fakeApi({ rollback: async () => { down = true; throw Object.assign(new ApiFailure(said), { code: 'snapshot-verify-failed' }); }, listFailures: async () => [] } as never);
+    const real = api.getHistory; api.getHistory = async () => { if (down) throw new ApiFailure('git tag --list failed: Git could not start'); return real(); };
+    render(<HistoryScreen api={api} now={() => new Date(2026, 11, 9, 15, 0)} />); fireEvent.click(await screen.findByRole('button', { name: /Review restore/ })); const dlg = await screen.findByRole('dialog'); await within(dlg).findByText(/files? change/); fireEvent.click(within(dlg).getByRole('button', { name: 'Restore now' }));
+    expect((await screen.findByText(`${said} The list below could not be read again just now, so it is still the old one. Go to another screen and come back here to see how it is.`)).getAttribute('role')).toBe('alert'); expect(screen.queryByRole('dialog')).toBeNull();
+  });
+  it('a failure that the button has just put right is not said to have been looked at again (F-330)', async () => {
+    const { api } = stateful(); render(<ProposalsScreen api={api} />); await approve(); const f = await screen.findByTestId('failure-B-0001');
+    fireEvent.click(within(f).getByRole('button', { name: 'Fix this for me' })); const dlg = await screen.findByRole('dialog'); await within(dlg).findByText(/types\.xml/); fireEvent.click(within(dlg).getByRole('button', { name: 'Fix now' }));
+    await screen.findByTestId('fix-result'); await new Promise((r) => setTimeout(r, 30)); expect(document.body.textContent).not.toContain('looked again since'); expect(screen.queryByTestId('failure-B-0001')).toBeNull();
+  });
   it('X-19, X-25: the confirmation names the snapshot, Studio\'s own leftovers it deletes, and the ones it leaves', async () => {
     const { api } = stateful({ previewFix: vi.fn(async () => ({ ...PREVIEW, cleanup: ['studio/ledger/B-0001.json'], willLeave: ['server-copy/db/.types.xml.studio-tmp'] })) }, { startOpen: true });
     const dlg = await open(api);
     await within(dlg).findByText(/studio\/B-0001-before/);
     expect(dlg.textContent).toContain('studio/ledger/B-0001.json');
     expect(dlg.textContent).toMatch(/not provably Studio's.*\.types\.xml\.studio-tmp/s);
+  });
+  it('lock files that Git left are named apart from Studio\'s own leftovers, and each line is there only when there is something to name (F-319)', async () => {
+    const shown = async (files: string[]) => {
+      const { api } = stateful({ previewFix: vi.fn(async () => ({ ...PREVIEW, cleanup: files })) }, { startOpen: true }); const dlg = await open(api); await within(dlg).findByText(/studio\/B-0001-before/);
+      const lists = [...dlg.querySelectorAll('p.what')].slice(1).map((p) => [p.textContent!.slice(0, 26), [...p.nextElementSibling!.querySelectorAll('li')].map((li) => li.textContent)]); cleanup(); return lists;
+    };
+    const own = ['Studio\'s own leftovers that', ['studio/ledger/B-0001.json']]; const git = ['Lock files that Git left wh', ['.git/HEAD.lock', '.git/refs/heads/main.lock']];
+    expect(await shown(['.git/HEAD.lock', 'studio/ledger/B-0001.json', '.git/refs/heads/main.lock'])).toEqual([own, git].map(([t, l]) => [(t as string).slice(0, 26), l]));
+    expect(await shown(['studio/ledger/B-0001.json'])).toHaveLength(1); expect(await shown(['.git/HEAD.lock'])).toHaveLength(1); expect(await shown([])).toEqual([]);
   });
   it('X-25: after a fix every leftover and every staged file is named, none cut off, and Studio is not said to be usable', async () => {
     const many = Array.from({ length: 9 }, (_, i) => `server-copy/extra-${i}.txt`);

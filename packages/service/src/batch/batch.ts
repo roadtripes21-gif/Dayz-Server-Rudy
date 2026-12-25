@@ -7,9 +7,10 @@ import { checkManagedPath, checkRoots } from './paths';
 import { readLedgerRecords, nextId, writeLedgerFile, canonicalJson, type BatchRecord, type EconomyNote, type ProposedEntry } from './ledger';
 import { verifySnapshotRestores, gitBlobOid } from './verify';
 import { withRecovery, ledgerPathOf } from './failure';
-import { finishCleanup, nothingChanged, ownCommitIsNewest, headIsWhereRunLeftIt, withUntracked, withKept, withRetryAdvice, withEmptyFolders } from './recovery';
+import { checking, finishCleanup, nothingChanged, ownCommitIsNewest, headIsWhereRunLeftIt, withUntracked, withKept, withRetryAdvice, withEmptyFolders } from './recovery';
 import { PrivateIndex, commitFromPrivate, finishStaging, healOrRefuse, clearPending, STAGING_PENDING_NOTE } from './commit';
 import { workingOid, MISSING, chunks, lit } from './fixstate';
+import { startNote, storedEdits, withCommit, type Complete, type KeepNote } from './stopped';
 import { cutText, COMMIT_SUMMARY_MAX } from './summary';
 
 /**
@@ -23,6 +24,9 @@ export interface ProposedFileChange { path: string; baseSha256: string; edits: B
   economy?: EconomyNote[] }
 export interface ApplyBatchOptions {
   repoRoot: string; managedRoots: string[]; changes: ProposedFileChange[]; summary: string; now?: () => Date;
+  /** Where the note of this run is kept until it is over (stopped.ts). */
+  keepNote?: KeepNote;
+  complete?: Complete;
   testHooks?: { afterWrite?: (path: string) => void; beforeCommit?: (ctx: { indexFile: string }) => void | Promise<void>; beforeTagRetry?: () => void };
 }
 export interface ApplyBatchResult { batch: string; commit: string; tags: { before: string; after: string }; snapshotsVerified: boolean;
@@ -131,7 +135,7 @@ export async function atomicWrite(full: string, data: Uint8Array): Promise<void>
       throw e;
     }
     created = true;
-    try { await fh.writeFile(data); } finally { await fh.close(); }
+    try { await fh.writeFile(data); await fh.sync(); } finally { await fh.close(); } // on the disk before it takes the place of the old one: a power cut never leaves an empty file behind
     await rename(tmp, full);
   } catch (e) {
     if (created) await rm(tmp, { force: true }).catch(() => {}); // never let a failed clean-up hide the real error (F-170); only a temp file this call made
@@ -145,13 +149,15 @@ export async function atomicWrite(full: string, data: Uint8Array): Promise<void>
  */
 async function undoOwnCommit(repoRoot: string, id: string, made: string, preHead: string, tags: { before: string; after: string }, cause: unknown): Promise<void> {
   // `made` is the commit this run made; it is Studio's to take back only while HEAD still sits right on top of where the run started
-  const stillThere = async (why: string, commit = ''): Promise<never> => {
+  const stillThere = async (why: string, commit = '', button = false): Promise<never> => {
     // FR7 (X-71): a failure never writes the owner's index. The commit stays and the note that its staging update is unfinished stays too: the next save or restore finishes it (healIndex)
     const plain = `Git still holds batch ${id}${commit} without its "after" tag because ${why} check the Git history before applying anything else. ` +
-      `The changed files, the ledger record and the snapshot "${tags.before}" stay as they are. Studio printed no Git command; if you need this finished, ask for help and keep the snapshot.`;
-    throw Object.assign(new BatchError('git-failed', plain), { cause, plain }, { noFix: true });
+      `The changed files, the ledger record and the snapshot "${tags.before}" stay as they are.${button ? '' : ' Studio printed no Git command; if you need this finished, ask for help and keep the snapshot.'}`;
+    throw Object.assign(new BatchError('git-failed', plain), { cause, plain }, button ? {} : { noFix: true });
   };
-  if (!(await ownCommitIsNewest(repoRoot, made, preHead))) await stillThere('HEAD has moved since, so Studio changed nothing more;');
+  const newest = await ownCommitIsNewest(repoRoot, made, preHead);
+  if (newest === 'unknown') await stillThere('Git gave no answer, so Studio changed nothing more;', '', true);
+  if (!newest) await stillThere('HEAD has moved since, so Studio changed nothing more;');
   // FR1 (X-4), FR6, FR7: only HEAD moves, in one ref update that names the commit it expects to take back (it needs no index, so an unreadable owner's index cannot stop it, and it does nothing if HEAD moved since)
   const undo = await git(repoRoot, ['update-ref', '-m', 'Studio: undo', 'HEAD', preHead, made], { allowFail: true });
   if (undo.code !== 0) {
@@ -208,12 +214,23 @@ export async function applyBatch(o: ApplyBatchOptions): Promise<ApplyBatchResult
   const foldersLeft: string[] = []; // Codex X-7: empty folders this run made whose removal was refused every time (named in the failure)
 
   const ledger = readLedgerRecords(o.repoRoot, () => {}); // F-198: the next id needs the names of the record files only, not the Git ancestry; a damaged record is History's to report and stops no save
-  const id = nextId(ledger, 'B');
+  const id = nextId(ledger, 'B', (await gitText(o.repoRoot, ['tag', '--list', 'studio/B-*'])).split('\n'));
   const tags = { before: `studio/${id}-before`, after: `studio/${id}-after` };
-  const existing = (await gitText(o.repoRoot, ['tag', '--list', `studio/${id}-*`])).trim();
-  if (existing) throw new BatchError('git-failed', `Tags for ${id} already exist (${existing}).`);
 
   const preHead = (await gitText(o.repoRoot, ['rev-parse', 'HEAD'])).trim();
+  // the record is complete before anything is touched: the note of this run names it, so a run that is stopped can be told from anybody else's work
+  const at = o.now?.() ?? new Date();
+  const record: BatchRecord = {
+    batch: id, createdAt: at.toISOString(), summary: o.summary,
+    files: planned.map((p) => ({ path: p.c.path, ...(p.c.create ? { created: true as const } : {}), ...(p.c.remove ? { deleted: true as const } : {}), sha256Before: sha256Hex(p.before), sha256After: sha256Hex(p.after) })),
+    entries: planned.flatMap((p) => p.c.entries.map((e) => ({ batch: id, path: p.c.path, ...e }))),
+    ...(planned.some((p) => p.c.economy?.length) ? { economy: planned.flatMap((p) => p.c.economy ?? []) } : {}),
+    tags,
+  };
+  const recordText = canonicalJson(record); // the exact bytes writeLedgerFile writes
+  const note = o.keepNote && (await startNote(o.repoRoot, { id, kind: 'batch', preHead, tags, ledgerText: recordText, at,
+    files: planned.map((p) => ({ path: p.c.path, snapshotOid: p.c.create ? null : gitBlobOid(p.before), runOid: p.c.remove ? null : gitBlobOid(p.after), ...(p.c.remove ? {} : { edits: storedEdits(p.c.edits) }) })) }));
+  if (note) o.keepNote!(note);
   let committed = false;
   let made = ''; // the commit this run made
   const written: typeof planned = [];
@@ -261,21 +278,14 @@ export async function applyBatch(o: ApplyBatchOptions): Promise<ApplyBatchResult
       const back = new Uint8Array(await readFile(full));
       if (!same(back, p.after)) throw new BatchError('read-back-failed', `${p.c.path} did not read back as written.`);
     }
-    const record: BatchRecord = {
-      batch: id, createdAt: (o.now?.() ?? new Date()).toISOString(), summary: o.summary,
-      files: planned.map((p) => ({ path: p.c.path, ...(p.c.create ? { created: true as const } : {}), ...(p.c.remove ? { deleted: true as const } : {}), sha256Before: sha256Hex(p.before), sha256After: sha256Hex(p.after) })),
-      entries: planned.flatMap((p) => p.c.entries.map((e) => ({ batch: id, path: p.c.path, ...e }))),
-      ...(planned.some((p) => p.c.economy?.length) ? { economy: planned.flatMap((p) => p.c.economy ?? []) } : {}),
-      tags,
-    };
-    ledgerText = canonicalJson(record); // the exact bytes writeLedgerFile writes
+    ledgerText = recordText;
     ledgerRel = writeLedgerFile(o.repoRoot, id, record);
     pi = await PrivateIndex.create(o.repoRoot, preHead);
     for (const part of chunks([...paths, ledgerRel], 50)) await pi.git(['add', '-A', '--', ...lit(part)]); // block 4 W1: Windows' command-line limit
     await assertStagedIsBatch(pi, preHead, paths, ledgerRel); // F-222
     await o.testHooks?.beforeCommit?.({ indexFile: pi.file });
     // FR6: the commit is made from Studio's private index and HEAD moves in one compare-and-swap from the starting commit; the owner's own index is not touched
-    made = await commitFromPrivate(pi, preHead, `Studio ${id}: ${cutText(o.summary, COMMIT_SUMMARY_MAX)}`);
+    made = await commitFromPrivate(pi, preHead, `Studio ${id}: ${cutText(o.summary, COMMIT_SUMMARY_MAX)}`, (oid) => { if (note) o.keepNote!(withCommit(note, oid)); });
     committed = true;
     // F-230, F-231: before the "after" tag exists the commit must hold exactly what was written; otherwise the clean-up below takes it back
     await assertCommitIsBatch(o.repoRoot, preHead, made, new Map([...planned.map((p) => [p.c.path, p.c.remove ? null : gitBlobOid(p.after)] as const), [ledgerRel, gitBlobOid(Buffer.from(ledgerText))] as const]));
@@ -298,8 +308,8 @@ export async function applyBatch(o: ApplyBatchOptions): Promise<ApplyBatchResult
         if (committed) await undoOwnCommit(o.repoRoot, id, made, preHead, tags, e); // F-135: throws when the commit cannot be taken back; the batch then stays committed
         if (committed) await clearPending(o.repoRoot, made); // FR7: the commit was taken back, so its staging update is no longer due
         // F-217: no ref is moved and no file touched when another Git operation moved HEAD since the run started
-        const moved = !committed && !(await headIsWhereRunLeftIt(o.repoRoot, '', preHead));
-        if (!moved) {
+        const still = committed || (await headIsWhereRunLeftIt(o.repoRoot, '', preHead));
+        if (still === true) {
           // FR1 (X-2): a file is put back only while it still holds the bytes this run wrote. Anything else there is someone else's work: it stays, and is reported (F-170: a failed restore is still read back below)
           for (const p of written) {
             const now = await workingOid(o.repoRoot, p.c.path);
@@ -337,7 +347,7 @@ export async function applyBatch(o: ApplyBatchOptions): Promise<ApplyBatchResult
         // reads back what is left: throws "restore-failed" naming what is left (no command is printed), or returns the untracked files it found (F-221) when everything is back and the tags are gone
         const scope = { repoRoot: o.repoRoot, kind: 'batch' as const, id, tags, created: { before: tagged, after: afterMade }, paths, kept: [...kept], introduced: createdPaths, scanRoots: roots, ledgerRel, preHead, made };
         let untrackedLeft: string[];
-        try { untrackedLeft = await finishCleanup(scope, e, moved); } catch (left) { throw withEmptyFolders(left, foldersLeft); } // throws "restore-failed" unless everything is verified back
+        try { untrackedLeft = await finishCleanup(scope, e, still === 'unknown' ? still : !still); } catch (left) { throw withEmptyFolders(left, foldersLeft); } // throws "restore-failed" unless everything is verified back
         throw withEmptyFolders(withKept(withUntracked(kept.size ? e : withRetryAdvice(e), untrackedLeft), [...kept]), foldersLeft); // X-47: "nothing was changed" only when no file was deliberately left as somebody else's version
       } catch (failure) {
         // R1: what this run touched, recorded so "Fix this for me" can undo exactly that (and nothing else)
@@ -346,6 +356,7 @@ export async function applyBatch(o: ApplyBatchOptions): Promise<ApplyBatchResult
       }
     }
   }
+  o.complete?.();
   await pi?.dispose();
   const commit = made;
   // T5: a file the batch created is not in the "before" snapshot: it is checked to be absent there, never expected
@@ -361,8 +372,9 @@ export async function applyBatch(o: ApplyBatchOptions): Promise<ApplyBatchResult
   // FR6, FR7: the commit is made, tagged and the files are as saved: the owner's own index is brought up to date now (path by path, only where it still equals the starting commit's), before the slow read-back,
   // so that a plain `git commit` by the owner cannot pick up the old index. When that cannot be finished the note stays (X-78): the owner is told, and the next save or restore finishes it
   const staged = await finishStaging(o.repoRoot, preHead, made, [...paths, ledgerRel!]);
-  const b = await verifySnapshotRestores({ repoRoot: o.repoRoot, ref: tags.before, managedRoots: roots, expected: expected(tags.before), absent: createdPaths });
-  const a = await verifySnapshotRestores({ repoRoot: o.repoRoot, ref: tags.after, managedRoots: roots, expected: expected(tags.after), absent: removedPaths });
+  const [b, a] = await checking(`Batch ${id} is saved, with its snapshots "${tags.before}" and "${tags.after}"`, 'Do not make the change again. Open History and choose it: Studio checks its backup once more there.', async () => [
+    await verifySnapshotRestores({ repoRoot: o.repoRoot, ref: tags.before, managedRoots: roots, expected: expected(tags.before), absent: createdPaths }),
+    await verifySnapshotRestores({ repoRoot: o.repoRoot, ref: tags.after, managedRoots: roots, expected: expected(tags.after), absent: removedPaths })] as const);
   if (!a.ok || !b.ok) throw new BatchError('snapshot-verify-failed', `The Git snapshots for ${id} did not restore byte-for-byte: ${[...a.mismatches, ...b.mismatches].join(', ')}`);
   return { batch: id, commit, tags, snapshotsVerified: true, ...(staged ? {} : { stagingNote: STAGING_PENDING_NOTE }) };
 }

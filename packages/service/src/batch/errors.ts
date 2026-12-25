@@ -1,7 +1,7 @@
 export type BatchErrorCode =
   | 'bad-path' | 'staged-changes' | 'external-change' | 'stale-proposal' | 'unsafe-result'
   | 'read-back-failed' | 'snapshot-verify-failed' | 'bad-target' | 'nothing-to-roll-back' | 'not-a-repo' | 'git-failed' | 'empty-batch' | 'restore-failed' | 'history-unavailable'
-  | 'plan-changed' | 'nothing-to-fix' | 'history-moved' | 'fix-conflict' | 'fix-stale'
+  | 'plan-changed' | 'unfinished-run' | 'nothing-to-fix' | 'history-moved' | 'fix-conflict' | 'fix-stale'
   | 'nothing-to-export' | 'export-blocked' | 'export-failed' | 'answer-needed';
 
 export class BatchError extends Error {
@@ -11,6 +11,10 @@ export class BatchError extends Error {
   noFix?: boolean;
   /** R1: what Studio recorded about the failed run, so the fix can touch exactly that and nothing else (see failure.ts). */
   recovery?: import('./failure').FailureRecord;
+  /** Which kept note this error is about, when "Fix this for me" can be offered for a run that Studio was stopped in. */
+  fixId?: string;
+  /** The run failed before it touched anything: nothing of it can be left, whatever Git answers now. */
+  untouched?: boolean;
   constructor(public code: BatchErrorCode, message: string) {
     super(message);
     this.name = 'BatchError';

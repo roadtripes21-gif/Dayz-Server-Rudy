@@ -6,7 +6,7 @@
 // compare-and-swap. Every file is looked at again just before it is written. Afterwards every file's bytes, the index and HEAD are read back, and the snapshot
 // tags are deleted only once everything checks out, and only while they still point where they did when the failure was recorded; a fix that cannot finish
 // keeps them (and the record), so the button works again.
-import { realpath, rm, writeFile, rename, mkdir } from 'node:fs/promises';
+import { readFile, realpath, rm, writeFile, rename, mkdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { dirname, basename, join, sep } from 'node:path';
 import { git } from './git';
@@ -17,8 +17,9 @@ import { checkManagedPath } from './paths';
 import type { FailureRecord } from './failure';
 import { clearPending, reconcileQuietly } from './commit';
 import { MISSING, OTHER, names, want, workingOid, fileIdentity, oidOfIdentity, tagTarget, currentBranch } from './fixstate';
+import { halfFix, halfRecord, halfWritten, locksOf, onlyPartOf } from './stopped';
 
-export interface FixOptions { repoRoot: string; managedRoots: string[]; testHooks?: { beforeReset?: () => void | Promise<void>; afterReset?: () => void | Promise<void>; beforeWrite?: (path: string) => void | Promise<void>; beforeLedgerRemove?: () => void | Promise<void>; beforeTagDelete?: (tag: string) => void | Promise<void> } }
+export interface FixOptions { repoRoot: string; managedRoots: string[]; /** When Studio was started: a lock file of a stopped run is older (stopped.ts). */ since?: number; testHooks?: { beforeReset?: () => void | Promise<void>; afterReset?: () => void | Promise<void>; beforeWrite?: (path: string) => void | Promise<void>; beforeLedgerRemove?: () => void | Promise<void>; beforeTagDelete?: (tag: string) => void | Promise<void> } }
 export interface FixConflict { path: string; why: string }
 export interface FixPreview {
   id: string; uid: string; kind: 'batch' | 'rollback';
@@ -44,17 +45,17 @@ export interface FixResult { id: string; uid: string; kind: 'batch' | 'rollback'
 const LEDGER_REL = /^studio\/ledger\/[BR]-\d{4,}\.json$/;
 const show = (list: string[]) => list.join(', '); // every name, none cut off (X-25)
 
-/** X-14: the temp file is created exclusively, so a file already there is never overwritten; one left by an earlier fix is replaced only when it holds exactly these bytes. Only a temp file this call made is ever removed. */
+/** X-14: the temp file is created exclusively, so a file already there is never overwritten; one left by an earlier fix is replaced only when it holds nothing but these bytes (or the beginning of them, when Studio was stopped just then). Only a temp file this call made is ever removed. */
 async function writeBytes(full: string, data: Uint8Array): Promise<void> {
   const tmp = join(dirname(full), `.${basename(full)}.studio-fix`);
   await mkdir(dirname(full), { recursive: true });
   let created = false;
   try {
-    try { await writeFile(tmp, data, { flag: 'wx' }); created = true; }
+    try { await writeFile(tmp, data, { flag: 'wx', flush: true }); created = true; } // flush: on the disk before it takes the place of the other one (F-326)
     catch (e) {
       if ((e as { code?: string }).code !== 'EEXIST') throw e;
-      if ((await workingOid(dirname(full), basename(tmp))) !== gitBlobOid(data)) throw new Error(`a file named ${basename(tmp)} is in the way`);
-      await rm(tmp); await writeFile(tmp, data, { flag: 'wx' }); created = true;
+      if ((await workingOid(dirname(full), basename(tmp))) === OTHER || !onlyPartOf(await readFile(tmp), data)) throw new Error(`a file named ${basename(tmp)} is in the way`);
+      await rm(tmp); await writeFile(tmp, data, { flag: 'wx', flush: true }); created = true;
     }
     await rename(tmp, full);
   } catch (e) { if (created) await rm(tmp, { force: true }).catch(() => {}); throw e; }
@@ -74,7 +75,10 @@ async function ledgerInPlace(o: FixOptions, rec: FailureRecord): Promise<boolean
 }
 const tmpNames = (path: string) => [`.${basename(path)}.studio-tmp`, `.${basename(path)}.studio-fix`].map((n) => join(dirname(path), n).split('\\').join('/'));
 
-interface Look { head: string; branch: string; states: { path: string; wt: string }[]; conflicts: FixConflict[]; restore: string[]; remove: string[]; cleanup: string[]; /** X-9: the identity each listed leftover had when the preview saw it; only a file that still has it is ever deleted */ cleanupIds: Map<string, string>; willLeave: string[]; moved: string | null }
+/** The failed run's record; for a run that was stopped also the file that record is written through (ledger.ts), which would be in the way of the next one with this number. */
+const ledgerNames = (rec: FailureRecord) => (rec.running ? [rec.ledgerRel, `${rec.ledgerRel}.tmp`] : [rec.ledgerRel]);
+
+interface Look { head: string; branch: string; states: { path: string; wt: string }[]; conflicts: FixConflict[]; restore: string[]; remove: string[]; half: Map<string, string>; locks: string[]; cleanup: string[]; /** X-9: the identity each listed leftover had when the preview saw it; only a file that still has it is ever deleted */ cleanupIds: Map<string, string>; willLeave: string[]; moved: string | null }
 const obsolete = (rec: FailureRecord, what: string) => Object.assign(new BatchError('nothing-to-fix', `${rec.kind} ${rec.id} was already dealt with: ${what}. Studio changed nothing and has dropped its old note about this failure.`), { retire: true });
 
 async function look(o: FixOptions, rec: FailureRecord): Promise<Look> {
@@ -96,12 +100,14 @@ async function look(o: FixOptions, rec: FailureRecord): Promise<Look> {
   const states: Look['states'] = [];
   const conflicts: FixConflict[] = [];
   const restore: string[] = []; const remove: string[] = [];
+  const half = new Map<string, string>(); // files Studio was stopped in the middle of writing, with what is in them now
   for (const f of rec.files) {
     try { checkManagedPath(f.path, o.managedRoots); } catch { conflicts.push({ path: f.path, why: 'it is not inside the folders Studio manages' }); states.push({ path: f.path, wt: 'unsafe' }); continue; }
     const wt = await workingOid(o.repoRoot, f.path);
     states.push({ path: f.path, wt });
     const known = new Set([want(f.snapshotOid), want(f.runOid)]);
-    if (!known.has(wt)) conflicts.push({ path: f.path, why: wt === OTHER ? 'it is not an ordinary file any more' : wt === MISSING ? 'it was removed or renamed after the failure' : 'it was changed after the failure' });
+    if (await halfWritten(o.repoRoot, rec, f, wt)) { half.set(f.path, wt); (f.snapshotOid === null ? remove : restore).push(f.path); }
+    else if (!known.has(wt)) conflicts.push({ path: f.path, why: wt === OTHER ? 'it is not an ordinary file any more' : wt === MISSING ? 'it was removed or renamed after the failure' : 'it was changed after the failure' });
     else if (wt !== want(f.snapshotOid)) (f.snapshotOid === null ? remove : restore).push(f.path);
   }
   // Studio's own leftovers: named now so the owner sees them before confirming, deleted only when they hold exactly what Studio wrote
@@ -111,14 +117,17 @@ async function look(o: FixOptions, rec: FailureRecord): Promise<Look> {
       const id = await fileIdentity(o.repoRoot, tmp);
       if (id === MISSING) continue;
       const t = oidOfIdentity(id);
-      if (t !== OTHER && (t === want(f.snapshotOid) || t === want(f.runOid))) { cleanup.push(tmp); cleanupIds.set(tmp, id); } else willLeave.push(tmp);
+      if (t !== OTHER && (t === want(f.snapshotOid) || t === want(f.runOid) || (await halfWritten(o.repoRoot, rec, f, t, tmp)) || (tmp.endsWith('.studio-fix') && restore.includes(f.path) && (await halfFix(o.repoRoot, f, tmp))))) { cleanup.push(tmp); cleanupIds.set(tmp, id); } else willLeave.push(tmp);
     }
   }
-  const lid = await fileIdentity(o.repoRoot, rec.ledgerRel);
-  if (lid !== MISSING) {
-    if ((await ledgerInPlace(o, rec)) && rec.ledgerOid !== null && oidOfIdentity(lid) === rec.ledgerOid) { cleanup.push(rec.ledgerRel); cleanupIds.set(rec.ledgerRel, lid); } else willLeave.push(rec.ledgerRel);
+  for (const rel of ledgerNames(rec)) {
+    const lid = await fileIdentity(o.repoRoot, rel);
+    if (lid === MISSING) continue;
+    if ((await ledgerInPlace(o, rec)) && rec.ledgerOid !== null && (oidOfIdentity(lid) === rec.ledgerOid || (await halfRecord(o.repoRoot, rec, rel)))) { cleanup.push(rel); cleanupIds.set(rel, lid); } else willLeave.push(rel);
   }
-  return { head, branch, states, conflicts, restore, remove, cleanup, cleanupIds, willLeave, moved };
+  const locks = await locksOf(o.repoRoot, rec, o.since ?? Date.now());
+  for (const rel of locks) { cleanup.push(rel); cleanupIds.set(rel, await fileIdentity(o.repoRoot, rel)); }
+  return { head, branch, states, conflicts, restore, remove, half, locks, cleanup, cleanupIds, willLeave, moved };
 }
 const tokenOf = (rec: FailureRecord, l: Look) => createHash('sha256').update(JSON.stringify({ uid: rec.uid, head: l.head, branch: l.branch, tags: rec.tagOids, states: l.states, cleanup: l.cleanup, willLeave: l.willLeave, ids: [...l.cleanupIds].sort() })).digest('hex'); // FR3 (X-21): the identity of each listed leftover is part of what the owner confirms
 
@@ -136,6 +145,17 @@ export async function fixFromSnapshot(o: FixOptions, rec: FailureRecord, token: 
   if (l.moved) throw new BatchError('history-moved', l.moved);
   if (l.conflicts.length) throw new BatchError('fix-conflict', `Studio did not fix ${label}, because ${l.conflicts.length === 1 ? 'a file' : 'files'} changed since the failure and may hold your work: ${l.conflicts.map((c) => `${c.path} (${c.why})`).join('; ')}. Nothing was changed. Look at ${l.conflicts.length === 1 ? 'it' : 'them'}, then try again.`);
   if (token !== tokenOf(rec, l)) throw new BatchError('fix-stale', `Something changed since you looked at the fix for ${label}, so Studio did nothing. Open "Fix this for me" again to see the current list.`);
+  // Studio's own leftovers: only the ones the owner was shown in the preview (X-9), each only while it is still the very file the preview saw (same bytes, same file, same change time),
+  // looked at again right before it is deleted. A file with the same name that appeared later is somebody else's, even when it holds the same bytes: it is left and named.
+  const leftovers: string[] = [];
+  const listed = new Set(l.cleanup);
+  const sameFile = async (rel: string) => (await fileIdentity(o.repoRoot, rel)) === l.cleanupIds.get(rel);
+  const clear = async (rel: string) => {
+    if ((await workingOid(o.repoRoot, rel)) === MISSING) return;
+    if (listed.has(rel) && (await sameFile(rel))) await rm(join(o.repoRoot, rel), { force: true }).catch(() => leftovers.push(rel)); else leftovers.push(rel);
+  };
+  for (const rel of l.locks) await clear(rel); // first: while one is there Git does nothing of what follows
+  if (leftovers.length) throw Object.assign(new BatchError('restore-failed', `Studio could not put anything back for ${label} yet, because it could not delete ${show(leftovers)}. Git left that behind and saves nothing while it is there. Nothing else was changed, and Studio kept its notes about the failure. Close the programs that may use it (an editor, antivirus, backup or sync tool, GitHub Desktop), then press "Fix this for me" again.`), { recovery: rec, plain: undefined });
   // FR8 (X-88): the failed run's own "staging update unfinished" note, if any is still there, is removed before anything is repaired: a repaired failure is never finished afterwards
   if (rec.made) await clearPending(o.repoRoot, rec.made);
   const commitTakenBack = !!rec.made && l.head === rec.made;
@@ -158,7 +178,7 @@ export async function fixFromSnapshot(o: FixOptions, rec: FailureRecord, token: 
     const f = byPath.get(path)!;
     await o.testHooks?.beforeWrite?.(path);
     if (!(await parentInside(o.repoRoot, path))) { failures.push(path); return false; }
-    if (![want(f.snapshotOid), want(f.runOid)].includes(await workingOid(o.repoRoot, path))) { meanwhile.push(path); return false; }
+    if (![want(f.snapshotOid), want(f.runOid), ...(l.half.has(path) ? [l.half.get(path)!] : [])].includes(await workingOid(o.repoRoot, path))) { meanwhile.push(path); return false; }
     return true;
   };
   for (const path of l.restore) {
@@ -175,24 +195,15 @@ export async function fixFromSnapshot(o: FixOptions, rec: FailureRecord, token: 
   let stagingBack = true;
   if (rec.made) stagingBack = (await reconcileQuietly(o.repoRoot, rec.made, rec.preHead, [...rec.files.map((f) => f.path), rec.ledgerRel])).ok;
 
-  // 4. Studio's own leftovers: only the ones the owner was shown in the preview (X-9), each only while it is still the very file the preview saw (same bytes, same file, same change time),
-  // looked at again right before it is deleted. A file with the same name that appeared later is somebody else's, even when it holds the same bytes: it is left and named.
-  const leftovers: string[] = [];
-  const listed = new Set(l.cleanup);
-  const sameFile = async (rel: string) => (await fileIdentity(o.repoRoot, rel)) === l.cleanupIds.get(rel);
-  for (const f of rec.files) {
-    for (const tmp of tmpNames(f.path)) {
-      if ((await workingOid(o.repoRoot, tmp)) === MISSING) continue;
-      if (listed.has(tmp) && (await sameFile(tmp))) await rm(join(o.repoRoot, tmp), { force: true }).catch(() => leftovers.push(tmp)); else leftovers.push(tmp);
-    }
-  }
-  const ledgerState = await workingOid(o.repoRoot, rec.ledgerRel);
-  if (ledgerState !== MISSING) {
-    // never followed through a link, never deleted unless it was shown in the preview and is still the very record Studio wrote
-    if (listed.has(rec.ledgerRel) && (await ledgerInPlace(o, rec)) && rec.ledgerOid !== null && ledgerState === rec.ledgerOid && (await sameFile(rec.ledgerRel))) {
+  // 4. the temporary files and the record
+  for (const f of rec.files) for (const tmp of tmpNames(f.path)) await clear(tmp);
+  for (const rel of ledgerNames(rec)) {
+    if ((await workingOid(o.repoRoot, rel)) === MISSING) continue;
+    // never followed through a link, never deleted unless it was shown in the preview (which shows only the very record Studio wrote) and is still that very file
+    if (listed.has(rel) && (await ledgerInPlace(o, rec)) && (await sameFile(rel))) {
       // when it cannot be removed the file is still there below, and the fix is NOT finished (X-22); it is not counted as a harmless leftover
-      try { await o.testHooks?.beforeLedgerRemove?.(); await rm(join(o.repoRoot, rec.ledgerRel), { force: true }); } catch { /* read back below */ }
-    } else leftovers.push(rec.ledgerRel);
+      try { await o.testHooks?.beforeLedgerRemove?.(); await rm(join(o.repoRoot, rel), { force: true }); } catch { /* read back below */ }
+    } else leftovers.push(rel);
   }
 
   // 5. read back the bytes (working copy and index), the index as a whole for these paths, HEAD, and the leftovers; only then are the snapshot tags let go
@@ -200,14 +211,14 @@ export async function fixFromSnapshot(o: FixOptions, rec: FailureRecord, token: 
   const bad: string[] = [];
   for (const f of rec.files) if ((await workingOid(o.repoRoot, f.path)) !== want(f.snapshotOid)) bad.push(f.path);
   const staged: string[] = []; // FR6: the owner's index is not Studio's to report
-  const stillLedger = (await workingOid(o.repoRoot, rec.ledgerRel)) !== MISSING && !leftovers.includes(rec.ledgerRel); // a record file that is not Studio's is named as a leftover instead
+  const stillLedger: string[] = []; for (const rel of ledgerNames(rec)) if ((await workingOid(o.repoRoot, rel)) !== MISSING && !leftovers.includes(rel)) stillLedger.push(rel); // a record file that is not Studio's is named as a leftover instead
   // FR9 (X-97): the failed run's own note must really be gone before the fix is called done (cleared at the start too; this is the read-back)
   const noteGone = !rec.made || (await clearPending(o.repoRoot, rec.made));
-  if (bad.length || failures.length || meanwhile.length || stillLedger || !stagingBack || !noteGone) {
+  if (bad.length || failures.length || meanwhile.length || stillLedger.length || !stagingBack || !noteGone) {
     const parts = [
       bad.length ? `These files are still not as they were: ${show(bad)}. ` : '',
       meanwhile.length ? `These changed while Studio was working, so Studio left them alone: ${show(meanwhile)}. ` : '',
-      stillLedger ? `The record file ${rec.ledgerRel} is still there. ` : '',
+      stillLedger.length ? `The record file ${stillLedger.join(' and ')} is still there. ` : '',
       !stagingBack ? 'Git\'s staging area could not be put back yet (another program may be using Git), so Git may still show the failed run\'s version as staged. ' : '',
       !noteGone ? 'Studio could not yet remove its own note about the failed run (another program may be using Git). ' : '',
     ].join('');
