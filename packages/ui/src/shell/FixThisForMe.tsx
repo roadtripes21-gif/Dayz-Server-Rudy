@@ -8,7 +8,8 @@ export const fixIdOf = (e: unknown): string | undefined => (e instanceof Error &
 export const plainOf = (e: unknown): string => (e instanceof Error && typeof (e as unknown as { plain?: unknown }).plain === 'string' ? (e as unknown as { plain: string }).plain : e instanceof Error ? e.message : 'Something went wrong.');
 
 /** A failure of which nothing is left to put back after all: what went wrong stays on the screen, without the words about the button (F-330). */
-export const nothingLeftText = (plain: string): string => `${plain.split(' The "Fix this for me" button')[0]} Studio has looked again since, and nothing of it is left to put back.`;
+const LOOKED_AGAIN = 'Studio has looked again since, and nothing of it is left to put back.';
+export const nothingLeftText = (plain: string): string => `${plain.split(' The "Fix this for me" button')[0]} ${LOOKED_AGAIN}`;
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
 const list = (l: string[]) => l.join(', ');
@@ -87,8 +88,8 @@ function FixDialog({ api, uid, only, onCancel, onFixed }: { api: StudioApi; uid:
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const look = useCallback(async (pressed = false) => {
     try { const p = await api.previewFix(uid); if (alive.current) setPreview(p); }
-    // after a press that did not finish: that nothing more is left to put back does not take away why it stopped, or the lock file it named (F-345)
-    catch (e) { if (alive.current) { setPreview(null); if (!(pressed && (e as { code?: string }).code === 'nothing-to-fix')) setError(errText(e)); } }
+    // after a press that did not finish: that nothing more is left to put back is said after why it stopped, and does not take that away, or the lock file it named (F-345)
+    catch (e) { if (alive.current) { setPreview(null); const after = pressed && (e as { code?: string }).code === 'nothing-to-fix'; setError((was) => (after ? `${was} ${LOOKED_AGAIN}` : errText(e))); } }
   }, [api, uid]);
   useEffect(() => { void look(); }, [look]);
   async function go() {

@@ -260,8 +260,12 @@ describe('R1 hardening: the button stays, the lists are complete, a retry is on 
   it('the button did not finish and named a lock file: that stays in the window, also when nothing more is left to put back (F-345)', async () => {
     const coded = (code: string, text: string) => Object.assign(new ApiFailure(text), { code }); const why = 'Studio could not yet remove its own note. A lock file of Git is in the way (/data/.git/packed-refs.lock).'; let pressed = false;
     const d = await open(fakeProposalApi(openSet(), { listFailures: async () => (pressed ? [] : [OPEN]), previewFix: async () => { if (pressed) throw coded('nothing-to-fix', 'Studio has looked again, and nothing of B-0001 is left to put back, so it changed nothing.'); return PREVIEW; }, fix: async () => { pressed = true; throw coded('restore-failed', why); } } as never));
-    await waitFor(() => expect((within(d).getByRole('button', { name: 'Fix now' }) as HTMLButtonElement).disabled).toBe(false)); fireEvent.click(within(d).getByRole('button', { name: 'Fix now' })); await waitFor(() => expect(within(d).getByRole('alert').textContent).toBe(why)); await waitFor(() => expect((within(d).getByRole('button', { name: 'Fix now' }) as HTMLButtonElement).disabled).toBe(true));
-    expect(within(d).getByRole('alert').textContent).toBe(why);
+    await waitFor(() => expect((within(d).getByRole('button', { name: 'Fix now' }) as HTMLButtonElement).disabled).toBe(false)); fireEvent.click(within(d).getByRole('button', { name: 'Fix now' })); const all = `${why} Studio has looked again since, and nothing of it is left to put back.`;
+    await waitFor(() => expect(within(d).getByRole('alert').textContent).toBe(all)); expect((within(d).getByRole('button', { name: 'Fix now' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+  it('nothing is left when the window opens: it says so, and does not go on working it out', async () => {
+    const said = 'Studio has looked again, and nothing of B-0001 is left to put back, so it changed nothing.'; const d = await open(fakeProposalApi(openSet(), { listFailures: async () => [OPEN], previewFix: async () => { throw Object.assign(new ApiFailure(said), { code: 'nothing-to-fix' }); } } as never));
+    await waitFor(() => expect(within(d).getByRole('alert').textContent).toBe(said)); expect(within(d).queryByText('Working out what would change…')).toBeNull();
   });
   it('but when looking again finds something else, that is what the window says', async () => {
     let pressed = false; const d = await open(fakeProposalApi(openSet(), { listFailures: async () => [OPEN], previewFix: async () => { if (pressed) throw new ApiFailure('Studio could not look at the files.'); return PREVIEW; }, fix: async () => { pressed = true; throw new ApiFailure('These files changed just now.'); } } as never));
