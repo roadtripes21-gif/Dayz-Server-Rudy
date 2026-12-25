@@ -2,7 +2,7 @@
 
 One page: what is accepted, what is authorised and what comes next. The charter always wins (`docs/charter.md`, v1.1 with decisions D-001 to D-049), and so does the repository where this page disagrees with it. Claude updates it after a merge.
 
-*Last updated 25 December 2026, with the pull request for the failed saves and for stopping Studio during a save.*
+*Last updated 25 December 2026, with the owner's authorisation of milestone 2.*
 
 ## Where things stand
 - **Milestone 1 is built but NOT accepted.** Only the owner accepts it. What stands in the way is in section 1 of `docs/records/compliance-register-m1.md`.
@@ -18,8 +18,9 @@ One page: what is accepted, what is authorised and what comes next. The charter 
 - The way of working: pull requests 16 (D-041) and 17 (D-042 to D-049), 24 December 2026. Ordinary work inside an authorised goal now merges without the owner's yes; `build-block-rule.md`, section 4, says what always needs one.
 
 ## Authorised now
-- All fixes before milestone 2 (owner, 25 December, 04:59 UTC): the Codex findings of 24 December and the Proposals faults (F-293, F-294, F-296, F-297 to F-305), merged with pull request 19 on 25 December; and, as a pull request of their own, the failed saves of 14 December (F-163) and Studio getting stuck when it is stopped during a save or a restore (F-316 to F-319, F-325, F-326, F-328 to F-330, F-332, F-333). They merge without another yes when every check is green and a fresh review has nothing serious open (asked 24 December, 21:22 and 22:08 UTC; `decisions-2026-12-24.md`).
+- All fixes before milestone 2 (owner, 25 December, 04:59 UTC): the Codex findings of 24 December and the Proposals faults (F-293, F-294, F-296, F-297 to F-305), merged with pull request 19 on 25 December; and the failed saves of 14 December (F-163) and Studio getting stuck when it is stopped during a save or a restore (F-316 to F-319, F-325, F-326, F-328 to F-330, F-332, F-333), merged with pull request 20 the same day. With that they are done.
 - Checks on Windows by Claude (D-047), on GitHub's machines: approving and restoring a Traders change, which failed on the owner's PC on 14 December (F-163), passed there on 24 December with made-up files. The owner cannot check on the PC for now (24 December, 21:30 UTC); what only the PC can show is one line in `owner-actions.md`.
+- **Milestone 2** (owner, 25 December, 12:05 UTC; `decisions-2026-12-24.md`): sorting items and tiers; the engine that suggests a stock amount (D-040) and a price for each item; Economy Intermediate; AI proposals with "Why?" and the GBP 20 cap, built and tested with made-up answers only. It is built only on the branch `milestone-2`, and its details belong in that branch's records, not here. Merging any of it into `main`, and any real use of AI, each need a separate typed yes from the owner. Before its building starts, the checked file-format facts have to move out of `m1-technical-plan.md`, section 3. Milestone 1 is still not accepted.
 
 Nothing else is authorised (GR-007).
 
@@ -28,8 +29,7 @@ Nothing else is authorised (GR-007).
 2. The owner's checks, then the owner's decision on milestone 1 (`docs/records/owner-actions.md`).
 3. A fresh review of all the rules, once milestone 1 is accepted. About 20 Golden Rules repeat another one.
 4. Small later steps: valid XML that Studio cannot edit becomes a note on Export (O-021, behaviour agreed 23 December); plain words when a save or restore fails on Git (F-257); the browser tab title (F-126).
-5. **Milestone 2** (draft): sorting items and tiers; the engine that suggests a stock amount and a price for each item (D-040); Economy Intermediate; AI proposals with "Why?" and the GBP 20 cap. Before it starts, move the checked file-format facts out of `m1-technical-plan.md`, section 3.
-6. **Milestone 3** (draft): mod settings, mod import, loot, loadouts and the Home screen.
+5. **Milestone 3** (draft): mod settings, mod import, loot, loadouts and the Home screen.
 
 ## Worth knowing
 - `npm run setup` makes a fresh copy ready, private test files included. Three tests play random orders of what the owner can do: Export, the percentages and Proposals (`decisions-2026-12-24.md`, 18:23 UTC).
