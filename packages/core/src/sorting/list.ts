@@ -1,5 +1,6 @@
 // The owner's list of subcategories: it starts as start-list.ts and is what his own changes made of it. Every change can be undone, also one from long ago.
 import { START_LIST } from './start-list';
+import { pieces, standsIn } from './words';
 
 export interface Group { id: string; category: string; name: string; /** Words in an item's name that put it here: the owner's rule. */ rule: string[]; /** Added by the owner. */ own: boolean }
 /** One change. `id` is its own number, so that it can be undone. */
@@ -58,10 +59,10 @@ export function nameProblem(list: SortList, category: string, name: string, exce
 }
 /** The owner's words, tidied: no spaces, nothing shorter than two characters, each once. */
 export const ruleWords = (words: readonly string[]): string[] => { const seen = new Set<string>(); return words.map((w) => w.trim()).filter((w) => w.length > 1 && !seen.has(w.toLowerCase()) && !!seen.add(w.toLowerCase())); };
-/** The subcategory the owner's own words put an item in, if any. The longest word wins. */
+/** The subcategory the owner's own words put an item in, if any. A word counts where it is a word of its own in the name (`standsIn`), and the longest one wins. */
 export function ruleFor(list: SortList, name: string): { group: Group; word: string } | null {
-  const low = name.toLowerCase(); let best: { group: Group; word: string } | null = null;
-  for (const group of list.groups) for (const word of group.rule) if (low.includes(word.toLowerCase()) && word.length > (best?.word.length ?? 0)) best = { group, word };
+  let best: { group: Group; word: string } | null = null; let parts: string[][] | null = null;
+  for (const group of list.groups) for (const word of group.rule) if (word.length > (best?.word.length ?? 0) && standsIn(parts ??= pieces(name), word)) best = { group, word };
   return best;
 }
 /** Words that these items have in their names and none of `others` has: what a rule could say. */

@@ -7,7 +7,8 @@ export type Measure = 'damage' | 'rate' | 'length' | 'speed' | 'weight' | 'width
 export type Numbers = Partial<Record<Measure, number>>;
 export interface Traits {
   /** The name players see, and what the list calls its kind ("Magazines", "Vest"). */
-  shown: string | null; calls: string[];
+  shown: string | null; calls: string | null;
+  /** The broad heading the list has it under ("Vehicle Parts"). */ heading: string | null;
   /** `from`: which of the two sources says so. */
   slots: { name: string; from: 'mods' | 'list' }[];
   /** The classes it is made from, nearest first. */
@@ -33,7 +34,7 @@ function fromList(it: ListItem, list: ItemList, t: Traits): void {
   const n = t.numbers.list; const f = it.facts;
   t.shown = it.name;
   const calibre = f['Rounds'] !== undefined || f['Takes Rounds'] !== undefined; // the group of a gun or a magazine is its ammunition, which says nothing about its kind
-  t.calls.push(...[calibre ? undefined : f['Group'], it.category].filter((x): x is string => !!x));
+  t.calls = (calibre ? undefined : f['Group']) || null; t.heading = it.category || null;
   for (const s of [f['Worn Slot'], f['Fits Slot']]) if (s) t.slots.push(...s.split(', ').map((name) => ({ name, from: 'list' as const })));
   for (const [field, key] of Object.entries(LISTED)) put(n, key, num(f[field]));
   const size = /^(\d+)x(\d+)$/.exec(f['Size'] ?? '');
@@ -61,7 +62,7 @@ function fromMods(facts: readonly ItemFact[], t: Traits): void {
 }
 
 export function traitsOf(facts: readonly ItemFact[], listed: ListItem | null | undefined, list: ItemList | null): Traits {
-  const t: Traits = { shown: null, calls: [], slots: [], parents: [], rounds: [], automatic: null, gun: false, numbers: { mods: {}, list: {} } };
+  const t: Traits = { shown: null, calls: null, heading: null, slots: [], parents: [], rounds: [], automatic: null, gun: false, numbers: { mods: {}, list: {} } };
   if (facts.length) fromMods(facts, t); // the owner's own files come first
   if (listed && list) fromList(listed, list, t);
   t.rounds = [...new Set(t.rounds)];

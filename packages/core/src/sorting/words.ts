@@ -32,6 +32,17 @@ function runsOver(part: string[], word: string): boolean {
   return false;
 }
 
+/**
+ * Does the owner's own word stand in this name as a word of its own: from one edge to another, where an edge is an underscore, a digit or a new capital? So "AK" is in "ABC_AK103A" and
+ * not in "Pacemaker". One word may run over edges ("Chest_Rig", "D3CRX"), and from three letters on its plural counts too.
+ */
+export function standsIn(name: readonly string[][], word: string): boolean {
+  const cuts = new Set([0]); let all = ''; for (const t of name.flat()) { all += t; cuts.add(all.length); }
+  const w = pieces(word).flat().join(''); if (!w) return false;
+  for (let i = all.indexOf(w); i >= 0; i = all.indexOf(w, i + 1)) { const end = i + w.length; if (cuts.has(i) && (cuts.has(end) || (w.length > 2 && ((all[end] === 's' && cuts.has(end + 1)) || (all.startsWith('es', end) && cuts.has(end + 2)))))) return true; }
+  return false;
+}
+
 export interface Seen { part: number; /** Its last piece within that part. */ piece: number; /** Its first and last piece, counted through the whole name. */ from: number; to: number }
 /**
  * Where a word (or two, "plate carrier") stands in a name, or null. A word may run over pieces ("Bttstck", "Plate|Carrier") or over an underscore ("gun_rack"). `ends`: see `holds`.

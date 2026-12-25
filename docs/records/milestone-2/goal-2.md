@@ -8,27 +8,28 @@ Started 25 December 2026. The goal, its "Done means" list and who changes which 
 | | Target | One item hidden | Its colours hidden too |
 |---|---|---|---|
 | Category right, of 200 | 180 | **181** (176 to 185). Met | **181**. Met |
-| Most of the tiers right, of 200 (more than half of all tiers named by either are named by both) | 140 | **94** (83 to 104). Not met | **69**. Not met |
+| Most of the tiers right, of 200 (more than half of all tiers named by either are named by both) | 140 | **93** (83 to 103). Not met | **68**. Not met |
 | Right when Studio said High | | never said | never said |
-| Right at Medium | | 722 of 1,041 (69 in 100) | 245 of 475 (52 in 100) |
-| Right at Low | | 217 of 623 (35 in 100) | 167 of 473 (35 in 100) |
-| No tiers suggested | | 336 of 2,000 | 252 of 1,200 |
+| Right at Medium | | 712 of 990 (72 in 100) | 239 of 454 (53 in 100) |
+| Right at Low | | 221 of 658 (34 in 100) | 168 of 483 (35 in 100) |
+| No tiers suggested | | 352 of 2,000 | 263 of 1,200 |
 
 Why the tiers fall short: the closest item is usually found, but Deer Isle's own file often puts two items that are the same in different tiers. The black and the plain version of one vest, or two colours of one ghillie suit, share no tier at all.
 
-**What High means.** The owner-agreed page (`docs/research/tiers-and-classification.md`, sections 4 and 11) asks for proof from the mods' own files, or for two sources that do not lean on each other. So:
-- Tiers are High only when the mods' own files say that two items measure the same (or that one is made from the other) and the next closest things are in the same tiers. Until the item facts file arrives, no match is High: everything that was measured comes from one list on the internet. Only corrected names (`tier1`, `Tier13`) are.
-- A kind is High when two different sources say it: the name, the list, the owner's Market files, the mods' files. What the list calls an item and what it measured count as one.
+**What High means.** The owner-agreed page (`docs/research/tiers-and-classification.md`, sections 3 and 11) asks for proof from the mods' own files, or for two sources that do not lean on each other. So:
+- Tiers are High only when the mods' own files say that two items measure the same and the next closest things are in the same tiers. A parent the mods' files name is High on the same proof, Medium when nothing was measured, and Low when the closest item is in other tiers: a mod often starts from a thing that only looks like its own. Tried on the map's own items, tiers copied from a parent that disagreed with the closest item were right for 0 of 23. Until the item facts file arrives, no match is High: everything that was measured comes from one list on the internet. Only corrected names (`tier1`, `Tier13`) are.
+- A kind is High when two different sources say it: the name, the list, the owner's Market files, the mods' files. What the list calls an item and what it measured count as one. Of the mods' files alone the slot an item goes in is enough; a word in the name of its base class is not.
 - In the first version High was said for tiers too. The review of pull request 27 showed that it was right only half the time for mod items.
 
 The rules were not changed to score better on these items. `m2-sorting-real.test.ts` keeps both columns from getting worse unseen.
 
 ## Decided while building
 - **What the owner approves is kept in the record of the batch**, like the Economy percentages: the category, subcategory and tiers of each item, and every change to the list of subcategories. There is no file of its own for it, so there is no new place where Studio writes, and a restore brings the older state back by itself.
-- **A family gets one answer.** The colours of one thing are sorted together, by the member Studio is surest of. Where the owner wants one colour elsewhere, he can say so.
+- **A family gets one answer.** The colours of one thing are sorted together, by the member Studio is surest of. The owner can still put one colour elsewhere.
 - **"How sure" is about what would change in the file**: the tiers, or the category when only that changes. For an item that is sorted in Studio only, it is about the kind.
 - **An item whose own category is defined keeps it, unless there is a good reason** (at least Medium) to change it. A row that corrects the spelling of tiers never changes a category.
-- **The owner's own words go first**: an item whose name has the word of a rule goes to that subcategory, also when Studio would have guessed another category.
+- **The owner's own words go first**: an item whose name has the word of a rule goes to that subcategory, also when Studio would have guessed another category, and it is then compared with the map's items of that subcategory. A word counts where it is a word of its own, between underscores, digits and new capitals: "AK" is in `AK103` and not in "Pacemaker". A row that corrects spelling is not moved by a rule; once the spelling is approved the rule holds for its items.
+- **A broad heading of the outside list says nothing alone.** "Vehicle Parts" also holds a broom and a baseball bat there. It only supports what something else says.
 - **"Switched on" means a stock above 0**, and for an item marked Unique that the owner picks its tiers himself. Unique is not named in the code: it is a tier no item with a stock above 0 has in the map's own file.
 - **Two entries with one name** are changed together when they say the same, and otherwise left alone, because it is not known which one the game uses. One with stock and one without do not say the same (`mmg_craftable_tent_kit`).
 - **A word in a name counts for what it names.** In "HoneyBadger" honey is no food, in "trashcan" there is no tin, and "hood" alone is neither a hat nor a car part. Where nothing better is known the item stays Unknown.
@@ -38,9 +39,9 @@ The rules were not changed to score better on these items. `m2-sorting-real.test
 ## Notes for the later goals
 | # | For | What |
 |---|---|---|
-| G2-1 | The owner | The tier score is 94 of 200, and 69 with the other colours hidden too, not 140 (above) |
+| G2-1 | The owner | The tier score is 93 of 200, and 68 with the other colours hidden too, not 140 (above) |
 | G2-2 | A goal of its own | **`cfgeconomycore.xml` does not list the mods' loot files**, in the test files and in the owner's own mission. The game reads only the files listed there, so a change to a mod's loot file does nothing in the game until those lines are added. The owner agreed to that step (answer 5), and no goal builds it. The Sorting screen therefore never says that a change already works in the game |
 | G2-3 | The same | Studio's own loot file for items that have no entry anywhere (answer 4) is not built either. It also needs the item facts file |
 | G2-4 | Goals 3, 4 and 5 | The subcategory of an item is asked from the sorting, never worked out again: `sortItems` in core, and in the service the one function that reads the files for it |
 | G2-5 | The owner | **O-011, his own rules for tiers, is not built yet.** The rules here choose a subcategory. The approved pictures have no place where he could say "what is in this subcategory goes in these tiers", so he is asked first |
-| G2-6 | The owner | **O-017, approved choices after a mod update.** What is built: they are offered again per mod, through Proposals; items the mod maker changed too are listed apart and not ticked. This is a proposal until the owner has answered |
+| G2-6 | The owner | **O-017, approved choices after a mod update.** The proposal: they are offered again per mod, through Proposals; items the mod maker changed too are listed apart and not ticked. The second and third pull request build it that way, unless the owner answers otherwise |

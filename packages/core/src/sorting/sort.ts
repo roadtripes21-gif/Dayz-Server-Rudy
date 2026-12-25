@@ -8,7 +8,7 @@ import { familiesOf } from './families';
 import { gunReader, type KnownGun } from './guns';
 import { fromWords, kindOf, vocabularyOf, type Clue, type Kind, type KindInput, type Sureness } from './kind';
 import { ruleFor, type SortList } from './list';
-import { closest, likeness, markOf, type Candidate, type Match } from './match';
+import { closest, likeness, markOf, mostlySame, type Candidate, type Match } from './match';
 import { START_LIST } from './start-list';
 import { traitsOf } from './traits';
 
@@ -89,10 +89,16 @@ export function sortItems(input: SortInput): Sorting {
   const known: KnownGun[] = [];
   for (const { i } of base.values()) if (i.traits.gun) { const k = kindOf(i, vocabulary); if (k.group && k.sure !== 'low') known.push({ input: i, group: k.group }); }
   const guns = gunReader(known);
-  const ownKind = new Map<string, string | null>(); const examples: Candidate[] = [];
-  for (const [low, { e, i }] of base) {
+  const ownKind = new Map<string, string | null>(); const examples: (Candidate & { /** The owner's subcategory it is in now. */ place: string | null })[] = [];
+  /** The subcategory of one of the map's own items now: the owner's choice, else the owner's words, else what it is. It stays in the category of its file. */
+  const placeOf = (e: TypesEntry, path: string): string | null => {
+    const pick = input.chosen.get(itemKey(path, e.name)); const rule = pick ? null : ruleFor(list, e.name);
+    const at = pick ? list.now(pick.group) : rule && rule.group.category === e.category ? rule.group.id : list.now(ownKind.get(e.name.toLowerCase()) ?? null);
+    return at !== null && list.groups.find((g) => g.id === at)!.category === e.category ? at : null;
+  };
+  for (const [low, { e, path, i }] of base) {
     const group = i.within ? kindOf(i, vocabulary, guns).group : null; ownKind.set(low, group);
-    const t = e.tiers.filter((x) => zones.has(x)); if (group && t.length) examples.push({ ...i, group, tiers: inOrder(t), stock: e.nominal?.value ?? 0 });
+    const t = e.tiers.filter((x) => zones.has(x)); if (group && t.length) examples.push({ ...i, group, place: placeOf(e, path), tiers: inOrder(t), stock: e.nominal?.value ?? 0 });
   }
 
   const kindFor = (i: KindInput): Kind => {
@@ -101,23 +107,39 @@ export function sortItems(input: SortInput): Sorting {
     if (k.sure === 'low' && i.category !== null && big.has(i.category) && (k.group === null || catOf.get(k.group) !== i.category)) { const within = kindOf({ ...i, within: i.category }, vocabulary, guns); return within.group ? { ...within, sure: weaker(within.sure, 'medium') } : { group: null, sure: 'unknown', clues: k.clues }; }
     return k;
   };
-  /** The nearest class it is made from that has an entry with tiers of its own. */
-  const parentOf = (i: KindInput, group: string | null): { name: string | null; candidate: Candidate | null; note: string; sure?: Sureness } => {
+  /** The map's own items an item can be compared with. The owner's word for it goes before what Studio took it for; a new subcategory without such items is a part of the kind it was. */
+  const alikes = (group: string | null, rule: { group: { id: string; category: string } } | null): readonly Candidate[] => {
+    const there = rule ? examples.filter((x) => x.place === rule.group.id) : []; if (there.length) return there;
+    return group === null || (rule && catOf.get(group) !== rule.group.category) ? [] : examples.filter((x) => x.group === group);
+  };
+  /** The nearest class it is made from that has an entry with tiers of its own. `among`: the items of the same kind; null when the kind is not known. */
+  const parentOf = (i: KindInput, among: readonly Candidate[] | null): { name: string | null; candidate: Candidate | null; note: string; from?: 'mods' | 'list' } => {
     for (const { name: p, from } of i.traits.parents) {
       const b = base.get(p.toLowerCase()); if (!b || p.toLowerCase() === i.name.toLowerCase()) continue;
       const c = examples.find((x) => x.name === b.e.name); if (!c) return { name: b.e.name, candidate: null, note: 'has no tiers' };
-      if (group !== null && c.group !== group) return { name: c.name, candidate: null, note: 'another kind of item' };
+      if (among !== null && !among.some((x) => x.name === c.name)) return { name: c.name, candidate: null, note: 'another kind of item' };
       const l = likeness(i, c); if (l?.sameRounds === false) return { name: c.name, candidate: null, note: 'other ammunition' };
       if (l && l.distance > 0.3) return { name: c.name, candidate: null, note: 'measures differently' };
-      return { name: c.name, candidate: c, note: 'used this', sure: from === 'mods' ? 'high' : 'medium' };
+      return { name: c.name, candidate: c, note: 'used this', from };
     }
     return { name: null, candidate: null, note: 'no entry' };
+  };
+
+  /**
+   * How sure the tiers of its parent are its own (docs/research/tiers-and-classification.md, section 11): high when the mods' own files name it and what was measured agrees, low when the
+   * closest item is in other tiers. A mod often makes its thing from one that only looks like it, so the parent alone proves nothing.
+   */
+  const sureOfParent = (parent: Candidate, from: 'mods' | 'list', m: Match | null): Sureness => {
+    if (!m || m.sure === 'unknown') return from === 'mods' ? 'medium' : 'low';
+    if (!mostlySame(parent.tiers, m.to.tiers)) return 'low';
+    if (m.to.name === parent.name) return m.sure;
+    return from === 'mods' && m.sure === 'high' ? 'high' : from === 'mods' ? 'medium' : weaker(m.sure, 'medium');
   };
 
   /** The owner's own words go before everything Studio works out, also before another category. They say something about a family when they fit each of its members. */
   const ruleOf = (names: readonly string[]) => { const first = ruleFor(list, names[0]!); return first && names.every((n) => ruleFor(list, n)?.group === first.group) ? first : null; };
 
-  const families: FamilySort[] = []; const about = new Map<string, { lead: string; kind: Kind; mark: string }>();
+  const families: FamilySort[] = []; const about = new Map<string, { lead: string; kind: Kind; mark: string; among: readonly Candidate[] | null }>();
   for (const f of mods) {
     const byName = new Map<string, TypesEntry[]>(); for (const e of f.entries) if (e.name) { const l = byName.get(e.name); if (l) l.push(e); else byName.set(e.name, [e]); }
     const names = [...byName.keys()]; const mark = markOf(names); const label = `${f.mod} ${f.path.split('/').pop()!.replace(/\.xml$/i, '')}`;
@@ -142,26 +164,28 @@ export function sortItems(input: SortInput): Sorting {
     for (const row of bySpelling.values()) if (row.members.length === 1) row.differ = null;
 
     for (const row of rows) {
+      const rule = row.spelling ? null : ruleOf(row.members);
       const members = row.members.map((n) => items.get(n)!); const id = `${f.path}|${row.name}${row.spelling ? '|spelling' : ''}`;
       // the kind most of them are, the surest first; one that could not be read goes with the others
       const kinds = row.members.map((n) => ({ n, k: kindFor(mine.get(n)!) })); const votes = new Map<string, number>();
       for (const { k } of kinds) if (k.group) votes.set(k.group, (votes.get(k.group) ?? 0) + RANK[k.sure]);
       const group = [...votes].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
-      const agreeing = kinds.filter((x) => x.k.group === group).sort((a, b) => RANK[b.k.sure] - RANK[a.k.sure]); const against = kinds.filter((x) => x.k.group !== null && x.k.group !== group).length;
+      const agreeing = kinds.filter((x) => rule || x.k.group === group).sort((a, b) => RANK[b.k.sure] - RANK[a.k.sure]); const against = rule ? 0 : kinds.filter((x) => x.k.group !== null && x.k.group !== group).length;
       const inCategory = group ? undefined : kinds.find((x) => x.k.category)?.k; let kindSure: Sureness = group ? agreeing[0]!.k.sure : inCategory?.sure ?? 'unknown'; if (against * 3 > kinds.length) kindSure = weaker(kindSure, 'low');
+      if (rule) kindSure = 'high'; const among = rule || group !== null ? alikes(group, rule) : null;
       const kind: Kind = agreeing[0]?.k ?? kinds[0]!.k;
 
       // one of them speaks for all: the one with the surest answer. Members that measure the same need asking once
       let best: { n: string; tiers: string[]; sure: Sureness; how: How; based: string | null; note: string | null } | null = null; const asked = new Set<string>();
       for (const { n } of [...agreeing].sort((a, b) => a.n.length - b.n.length)) {
         const i = mine.get(n)!; const print = JSON.stringify([i.traits.numbers, i.traits.rounds, i.traits.parents]); if (asked.has(print) || asked.size >= 6) continue; asked.add(print);
-        const parent = parentOf(i, group); const m = parent.candidate ? null : closest(i, mark, group, examples);
-        const answer = parent.candidate ? { n, tiers: [...parent.candidate.tiers], sure: parent.sure!, how: 'parent' as How, based: parent.name, note: null }
+        const parent = parentOf(i, among); const m = among ? closest(i, mark, among) : null;
+        const answer = parent.candidate ? { n, tiers: [...parent.candidate.tiers], sure: sureOfParent(parent.candidate, parent.from!, m), how: 'parent' as How, based: parent.name, note: null }
           : m ? { n, tiers: m.sure === 'unknown' ? [] : [...m.to.tiers], sure: weaker(m.sure, kindSure === 'low' ? 'low' : 'high'), how: 'match' as How, based: m.to.name, note: m.likeness?.sameRounds === false ? 'other ammunition' : null } : null;
         if (answer && (!best || RANK[answer.sure] > RANK[best.sure])) best = answer;
       }
       let tiers: string[] | null = best && best.sure !== 'unknown' && best.tiers.length ? best.tiers : null;
-      let how: How = tiers ? best!.how : 'none'; let tiersSure: Sureness = tiers ? best!.sure : 'unknown'; let based = tiers ? best!.based : null; let note = tiers ? best!.note : group === null ? 'no evidence yet' : 'nothing close enough';
+      let how: How = tiers ? best!.how : 'none'; let tiersSure: Sureness = tiers ? best!.sure : 'unknown'; let based = tiers ? best!.based : null; let note = tiers ? best!.note : among === null ? 'no evidence yet' : 'nothing close enough';
       const undefinedOnes = [...new Set(members.flatMap((m) => m.undefinedTiers.filter((t) => m.respelt[t] === undefined)))];
       if (row.spelling) { tiers = row.spelling; how = 'spelling'; tiersSure = 'high'; based = null; note = null; }
       else if (undefinedOnes.length && RANK[tiersSure] < RANK.medium) {
@@ -177,7 +201,7 @@ export function sortItems(input: SortInput): Sorting {
       if (category !== spelt && RANK[kindSure] < RANK.medium && members.some((m) => m.category !== null && categories.has(m.category) && m.category !== category)) { category = null; place = null; }
       // a row that corrects spelling does only that: its items need not be the same kind of thing
       if (row.spelling && category !== one) { category = null; place = null; }
-      const rule = ruleOf(row.members); if (rule && !row.spelling) { category = rule.group.category; place = rule.group.id; kindSure = 'high'; if (how === 'none') how = 'rule'; }
+      if (rule) { category = rule.group.category; place = rule.group.id; if (how === 'none') how = 'rule'; }
       if (place !== null && list.groups.find((g) => g.id === place)!.category !== category) place = null;
 
       const said = { category, group: place, tiers }; const picks = members.map((m) => { const p = input.chosen.get(itemKey(f.path, m.name)); return p && (p.category === null || categories.has(p.category)) ? p : undefined; }); // a category the map no longer has counts for nothing
@@ -191,7 +215,7 @@ export function sortItems(input: SortInput): Sorting {
       const writable = members.some((m) => m.aside === null);
       const sure: Sureness = !writable || (touches('category') && !touches('tiers')) ? kindSure : tiers === null ? 'unknown' : touches('category') ? weaker(kindSure, tiersSure) : tiersSure;
       families.push({ id, path: f.path, mod: f.mod, name: row.name, differ: row.differ, items: members, category, group: place, kindSure, tiers, tiersSure, sure, how, based, note, approved: !given.length ? 'none' : given.length === members.length && same ? 'all' : 'some', instead });
-      about.set(id, { lead: best?.n ?? agreeing[0]?.n ?? row.members[0]!, kind, mark });
+      about.set(id, { lead: best?.n ?? agreeing[0]?.n ?? row.members[0]!, kind, mark, among });
     }
   }
 
@@ -207,18 +231,14 @@ export function sortItems(input: SortInput): Sorting {
 
   function why(id: string): Why | null {
     const a = about.get(id); const f = families.find((x) => x.id === id); if (!a || !f) return null;
-    const i = inputs.get(itemKey(f.path, a.lead))!; const parent = parentOf(i, a.kind.group); const m = closest(i, a.mark, a.kind.group, examples); const rule = f.how === 'spelling' ? null : ruleOf(f.items.map((x) => x.name));
+    const i = inputs.get(itemKey(f.path, a.lead))!; const parent = parentOf(i, a.among); const m = a.among ? closest(i, a.mark, a.among) : null; const rule = f.how === 'spelling' ? null : ruleOf(f.items.map((x) => x.name));
     return {
       item: a.lead, shown: i.traits.shown, clues: a.kind.clues, parent: { name: parent.name, used: f.how === 'parent', note: parent.note },
       match: m ? { to: m.to.name, toShown: m.to.traits.shown, tiers: m.to.tiers, mine: i.traits.rounds, theirs: m.to.traits.rounds, likeness: m.likeness, names: m.names, sure: m.sure, next: m.next, used: f.how === 'match' } : null,
       rule: rule ? { word: rule.word, group: rule.group.id } : null,
     };
   }
-  const ownItems = [...base.values()].map(({ e, path }) => {
-    const pick = input.chosen.get(itemKey(path, e.name)); const rule = ruleFor(list, e.name);
-    const group = pick ? list.now(pick.group) : rule && rule.group.category === e.category ? rule.group.id : list.now(ownKind.get(e.name.toLowerCase()) ?? null);
-    return { name: e.name, path, category: e.category, group: group !== null && list.groups.find((g) => g.id === group)!.category === e.category ? group : null, tiers: e.tiers, stock: e.nominal?.value ?? null };
-  });
+  const ownItems = [...base.values()].map(({ e, path }) => ({ name: e.name, path, category: e.category, group: placeOf(e, path), tiers: e.tiers, stock: e.nominal?.value ?? null }));
   return { families, own: ownItems, zones: inOrder(zones), why };
 }
 

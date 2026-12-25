@@ -66,22 +66,23 @@ const lookOf = (name: string): string => pieces(name).slice(1).filter((p) => isL
 
 /**
  * How sure the closest item's tiers are the right ones. High needs all of it: the mods' own files say that the two measure the same, and the next closest things are in the same tiers.
+ * One thing measured the same with nothing alike in the names is no evidence: many things are two squares wide.
  * That is the owner-agreed rule (docs/research/tiers-and-classification.md, section 11): what only a list on the internet measured is never more than medium. It deserves no more: on the
  * map's own items, with every colour of an item hidden, such a match is right about half the time (docs/records/milestone-2/goal-2.md).
  */
 function sureOf(like: Likeness | null, names: number, share: number | null): Sureness {
   const alike = share !== null && share >= 0.6;
   if (!like) return names < 0.45 ? 'unknown' : alike ? 'medium' : 'low';
+  if (like.compared.length < 2 && names < 0.2) return 'unknown';
   if (like.sameRounds === false) return like.distance <= 0.45 ? 'low' : 'unknown';
   if (like.distance <= 0.08 && like.compared.length >= 3) return alike && like.compared.filter((c) => c.from === 'mods').length >= 3 ? 'high' : share === null || share >= 0.2 ? 'medium' : 'low';
   return like.distance <= 0.16 && alike ? 'medium' : like.distance <= 0.3 ? 'low' : 'unknown';
 }
 
-/** The closest of `candidates`, or null when there is none of the same kind. A kind that is not known has no closest item. */
-export function closest(i: KindInput, mark: string, group: string | null, candidates: readonly Candidate[]): Match | null {
-  if (group === null) return null;
+/** The closest of `candidates`, which are the items of the same kind, or null when there is none. */
+export function closest(i: KindInput, mark: string, candidates: readonly Candidate[]): Match | null {
   const mine = nameWords(i.name, mark); const shown = i.traits.shown ? pieces(i.traits.shown).flat() : []; const look = lookOf(i.name);
-  const all = candidates.filter((c) => c.group === group && c.name.toLowerCase() !== i.name.toLowerCase()).map((c) => {
+  const all = candidates.filter((c) => c.name.toLowerCase() !== i.name.toLowerCase()).map((c) => {
     const like = likeness(i, c);
     const names = Math.max(alikeNames(mine, nameWords(c.name)), shown.length && c.traits.shown ? alikeNames(shown, pieces(c.traits.shown).flat()) : 0);
     const score = (like?.distance ?? UNMEASURED) - names * NAMES + placesApart(i.usages, c.usages) * USAGES - (look && look === lookOf(c.name) ? LOOKS : 0);

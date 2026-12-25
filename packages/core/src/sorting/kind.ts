@@ -54,10 +54,12 @@ export function kindOf(i: KindInput, v: Vocabulary, gunGroup: (i: KindInput) => 
   const only = i.within === undefined || i.within === null ? undefined : (g: Known) => g.category === i.within;
   const clues: Clue[] = []; const t = i.traits;
   const add = (from: Exclude<ClueSource, 'stats'>, group: string | null | undefined, weight: number, saw: string) => { if (group && !clues.some((c) => c.from === from && c.group === group && c.saw === saw)) clues.push({ from, group, weight, saw, basis: from === 'mod name' ? 'name' : from }); };
-  for (const slot of t.slots) { const s = plain(slot.name); const g = v.find((x) => x.slots.has(s) && (!only || only(x))); if (g) add(slot.from, g.id, 3, slot.name); }
+  // the first slot is the one it is made for ("Radio Slot, Chemlight Slot")
+  for (const [k, slot] of t.slots.entries()) { const s = plain(slot.name); const g = v.find((x) => x.slots.has(s) && (!only || only(x))); if (g) add(slot.from, g.id, k > 0 && t.slots[k - 1]!.from === slot.from ? 1.5 : 3, slot.name); }
   for (const p of t.parents.slice(0, 6)) { const w = fromWords(p.name, v, only); if (w) { add(p.from, w.group, w.clear ? 2 : 1, p.name); break; } }
   // a heading over several things ("Food And Drink") does not say which of them this is
-  for (const [k, call] of t.calls.entries()) { const w = / and | & /i.test(call) ? null : fromWords(call, v, only); if (w) add('list', w.group, k === 0 ? 2 : 1.25, call); }
+  const calledIn = (call: string | null) => (call === null || / and | & /i.test(call) ? null : fromWords(call, v, only));
+  add('list', calledIn(t.calls)?.group, 2, t.calls!);
   for (const m of i.market) { const all = said(m, v, only); for (const w of all) add('market', w.group, 3 / all.length, m); } // "Explosives_And_Grenades" could be either
   const [own, second] = said(i.name, v, only); const tie = !!second && own!.score === second.score; // one word for two things: "hood"
   if (own) add('name', own.group, own.clear ? 2.5 : tie ? 1.25 : 1.5, own.word);
@@ -66,19 +68,22 @@ export function kindOf(i: KindInput, v: Vocabulary, gunGroup: (i: KindInput) => 
   if (i.mod && !clues.length) { const w = fromWords(i.mod, v, only); if (w) add('mod name', w.group, 1, i.mod); }
   if (i.mostly && (!clues.length || clues.some((c) => c.group === i.mostly)) && (!only || only(v.find((x) => x.id === i.mostly)!))) add('mod name', i.mostly, 1, 'most of its mod');
   const gun = gunGroup(i); if (gun && (!only || only(v.find((x) => x.id === gun.group)!))) clues.push(gun);
+  // a broad heading holds things of many kinds (a broom is under "Vehicle Parts"): it can only support what something else says already
+  const broad = calledIn(t.heading)?.group; if (broad && clues.some((c) => c.group === broad)) add('list', broad, 1.25, t.heading!);
 
   const sum = new Map<string, number>(); for (const c of clues) if (c.group !== null) sum.set(c.group, (sum.get(c.group) ?? 0) + c.weight);
   if (i.category !== null) for (const g of v) if (g.category === i.category && sum.has(g.id)) sum.set(g.id, sum.get(g.id)! + 0.75);
   const order = [...sum].sort((a, b) => b[1] - a[1]); const [best, next] = order;
   if (!best) {
     // no subcategory, but the heading it stands under can still name one of the map's categories ("Food And Drink")
-    const heading = t.calls.find((c) => !/other/i.test(c)); const words = heading ? pieces(heading).flat() : [];
-    const category = [...new Set(v.filter((g) => !only || only(g)).map((g) => g.category))].find((c) => words.includes(c) || words.includes(c.replace(/s$/, '')));
+    const names = [...new Set(v.filter((g) => !only || only(g)).map((g) => g.category))]; const named = (h: string | null) => { const words = h === null || /other/i.test(h) ? [] : pieces(h).flat(); return names.find((c) => words.includes(c) || words.includes(c.replace(/s$/, ''))); };
+    const heading = [t.calls, t.heading].find(named); const category = named(heading ?? null);
     return category ? { group: null, category, sure: 'low', clues: [{ from: 'list', group: null, weight: 1, saw: heading!, basis: 'list' }] } : { group: null, sure: 'unknown', clues };
   }
   const lead = best[1] - (next?.[1] ?? 0); if (tie && lead < 1e-9) return { group: null, sure: 'unknown', clues }; // nothing says which of the two it is
-  // the owner-agreed rule (docs/research/tiers-and-classification.md, section 4): high needs two sources that do not lean on each other, or the mods' own files
-  const basis = new Set(clues.filter((c) => c.group === best[0]).map((c) => c.basis)); const proven = basis.size >= 2 || clues.some((c) => c.group === best[0] && c.from === 'mods' && c.weight >= 2);
+  // the owner-agreed rule (docs/research/tiers-and-classification.md, section 3): high needs two sources that do not lean on each other, or the mods' own files. Those prove it by the slot
+  // it goes in; a word in the name of what it is made from does not, because many things are made from one general class
+  const basis = new Set(clues.filter((c) => c.group === best[0]).map((c) => c.basis)); const proven = basis.size >= 2 || clues.some((c) => c.group === best[0] && c.from === 'mods' && c.weight >= 3);
   const sure: Sureness = lead < 0.5 ? 'low' : proven && lead >= 1.5 ? 'high' : best[1] >= 2.25 && lead >= 1 ? 'medium' : 'low';
   return { group: best[0], sure, clues };
 }
