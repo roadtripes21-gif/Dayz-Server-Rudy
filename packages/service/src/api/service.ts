@@ -83,7 +83,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
       for (const uid of earlier.splice(0)) try { store.deleteFailure(uid); } catch { /* two notes: each still says what is true of its own run */ }
     };
     // F-334: the run is complete, and Git's staging area still has to follow. The note says so until that is done too: from here on nothing takes the run back, but a stop can still leave a lock file
-    const complete: Complete = () => { last.complete = true; if (!last.note) return; last.note = asSaved(last.note); try { store.saveFailure(last.note); } catch { /* Git says the same (stoppedState), and below it is tried once more */ } };
+    const complete: Complete = () => { last.complete = true; if (!last.note) return; last.note = asSaved(last.note); try { store.saveFailure(last.note); } catch { /* Git says the same (stoppedState) */ } };
     try { const r = await run(keep, complete); last.done = !(r as { stagingNote?: string }).stagingNote || undefined; return r; }
     catch (e) {
       const n = last.note;
@@ -110,7 +110,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
         const n = last.note;
         const state = last.done ? null : await stoppedState(opts.repoRoot, n, since).catch(() => null);
         const rest = last.done ? (await locksOf(opts.repoRoot, n, Infinity).catch(() => [''])).length : state !== 'over';
-        if (!rest) drop(); else try { store.saveFailure(last.complete ? n : state === 'later' ? asPutBack(n) : { ...n, plain: failedText(n.kind, n.id) }); } catch { /* the note stays */ }
+        if (!rest) drop(); else if (!last.complete) try { store.saveFailure(state === 'later' ? asPutBack(n) : { ...n, plain: failedText(n.kind, n.id) }); } catch { /* the note stays */ }
       }
       going = null;
     }
@@ -119,16 +119,18 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
    * A save, a restore or Export was refused, or failed and was put back, while a lock file is in the way. The file is always named, with the way out. As long as Studio runs it cannot tell one
    * that its own Git left from one that a program is using; after a new start it can. One that was there before the save or restore is not Studio's to delete, so the owner is told how (F-345).
    */
-  async function wayOut(e: unknown): Promise<unknown> {
-    if (!(e instanceof Error) || !['git-failed', 'staged-changes', 'apply-failed'].includes((e as BatchError).code) || (e as BatchError).fixId) return e;
+  async function wayOut(e: unknown, codes = ['git-failed', 'staged-changes', 'apply-failed']): Promise<unknown> {
+    if (!(e instanceof Error) || !codes.includes((e as BatchError).code) || (e as BatchError).fixId) return e;
     const locks = new Set<string>();
     for (const r of store.listFailures()) if (r.running) for (const f of await locksOf(opts.repoRoot, r, Infinity).catch(() => [])) locks.add(f);
     const said = e.message.replace(/; if (?:this keeps happening|it keeps failing), ask for help(?: before you copy anything)?\.$/, '.');
-    const others = locks.size ? [] : (await locksInTheWay(opts.repoRoot).catch(() => [])).map((f) => join(opts.repoRoot, f));
+    const others = locks.size ? [] : await lockPaths();
     if (others.length) e.message = `${said} ${others.length === 1 ? 'A lock file of Git is' : 'Lock files of Git are'} in the way (${others.join(', ')}): another program that uses Git is busy, or it stopped and left ${others.length === 1 ? 'that' : 'those'} behind. Close every program that uses Git (GitHub Desktop, an editor) and try again. If ${others.length === 1 ? 'it is' : 'they are'} still there then, close Studio, delete exactly what is named here, and start Studio again. Studio does not do that itself, because it cannot tell whose ${others.length === 1 ? 'it is' : 'they are'}.`;
     if (locks.size) e.message = `${said} Git left a lock file behind, or another program is using Git (${[...locks].join(', ')}). If this keeps happening, stop Studio and start it again: it then offers "Fix this for me" for it.`;
     return e;
   }
+  /** Every lock file that would stop a save now, with its whole path: he may have to find it himself. */
+  const lockPaths = async (): Promise<string[]> => (await locksInTheWay(opts.repoRoot).catch(() => [])).map((f) => join(opts.repoRoot, f));
   /** The notes that are kept although nothing is offered for them (`later`, `ending`: any other is refused or dropped before a run starts). `from`: one of them still has a lock file, and since when lock files count (F-334). */
   async function earlierNotes(): Promise<{ earlier: string[]; from?: string }> {
     const notes = store.listFailures().filter((r) => r.running); let from: string | undefined;
@@ -683,17 +685,25 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     if (typeof body?.token !== 'string') throw bad('Open the fix preview first: the fix needs the token it gives.');
     fixing = rec.uid;
     let r: Awaited<ReturnType<typeof fixFromSnapshot>>;
-    try { r = await retiring(rec, () => fixFromSnapshot(fixOpts, rec, body.token)); } finally { fixing = null; }
+    try { r = await retiring(rec, () => fixFromSnapshot(fixOpts, rec, body.token)); }
+    catch (e) { throw e instanceof BatchError && !e.message.includes('.lock') ? await wayOut(e, ['restore-failed', 'staged-changes']) : e; } // F-345: also here the lock file that is in the way is named
+    finally { fixing = null; }
+    const locked = await lockPaths(); // one of another program, or newer than this start: left alone, so it is not said that Studio can work again
     // X-23: the files are back; if only Studio's own note cannot be cleared, say so (pressing the button again finishes it: nothing is left to change)
-    try { store.deleteFailure(rec.uid); } catch { return { body: { ...r, noteKept: true } }; }
-    return { body: r };
+    const done = { ...r, ...(locked.length ? { locked } : {}) };
+    try { store.deleteFailure(rec.uid); } catch { return { body: { ...done, noteKept: true } }; }
+    return { body: done };
   }));
   // X1: export. All three take their turn with the saves, so a list is never made from a half-finished one.
   const where = { repoRoot: opts.repoRoot, workDir: opts.workDir };
   /** F-347: what was just done stands, also when the list after it cannot be made. Then that is what is said, and not that nothing was changed. */
   const listAfter = async (done: string, all: boolean) => {
     try { return await exportState({ ...where, all }); }
-    catch (e) { const why = await wayOut(e); if (why instanceof BatchError) why.message = `${done} But there is no new list yet: ${why.message.replace(' Nothing was changed.', '')}`; throw why; }
+    catch (e) {
+      const why = await wayOut(e);
+      if (!(why instanceof BatchError || why instanceof ApiError)) { console.error('Studio: the new list could not be made.', why); throw new ApiError(500, 'internal', `${done} But there is no new list yet: something went wrong inside Studio. Press "Check again".`); }
+      why.message = `${done} But there is no new list yet: ${why.message.replace(' Nothing was changed.', '')}`; throw why;
+    }
   };
   route('GET', '/api/export', async ({ q }) => exclusive(async () => {
     await refuseUnfinished();

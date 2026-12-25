@@ -105,6 +105,14 @@ describe('a lock file that was there before the save (F-345)', SLOW, () => {
     expect((await rollBack(rig.post, 'studio/B-0001-before')).status).toBe(201); old(file); await rig.restart(); expect(await offered(rig)).toEqual([]); const next = await ready(rig, nominal(50)); names(await rig.post('/api/batches', { proposalIds: [next] }), file, 500);
     rmSync(file); expect((await rig.post('/api/batches', { proposalIds: [next] })).body.batch).toBe('B-0002');
   });
+  it('"Fix this for me" takes away what Studio\'s own Git left, leaves that one, and names it', async () => {
+    rig = await makeRig(); expect((await save(rig, nominal(20))).status).toBe(201); const file = old(lockIn(rig.repo.root, 'index')); step.at = (n) => { if (n === 'before git update-ref -m') lockIn(rig!.repo.root, 'HEAD'); }; expect((await save(rig, nominal(40))).status).toBe(500); step.at = null;
+    await rig.restart(); const [f] = await offered(rig); expect((await press(rig, f!.uid)).body).toMatchObject({ putBack: true, locked: [file] }); expect(existsSync(file)).toBe(true); expect(existsSync(join(rig.repo.root, '.git', 'HEAD.lock'))).toBe(false);
+  });
+  it('and when that one keeps the button from finishing, it is named too', async () => {
+    rig = await makeRig(); expect((await save(rig, nominal(20))).status).toBe(201); const file = old(lockIn(rig.repo.root, 'packed-refs')); const id = await ready(rig, nominal(40)); const was = rig.repo.read(TYPES); let dir = ''; step.at = (n) => { if (!dir && n === 'before git update-ref -m') dir = photograph(rig!); }; await rig.post('/api/batches', { proposalIds: [id] }); step.at = null;
+    const theirs = join(dir, 'data', '.git', 'packed-refs.lock'); expect(existsSync(file)).toBe(true); old(theirs); const s = await startOn(dir); const [f] = await offered(s); const r = await press(s, f!.uid); expect(r.status, JSON.stringify(r.body)).toBeGreaterThanOrEqual(400); expect(r.body.error.message).toContain(theirs); expect(s.read(TYPES)).toBe(Buffer.from(was).toString('utf8'));
+  });
   it('the same for the lock file of the branch', async () => {
     rig = await makeRig(); expect((await save(rig, nominal(20))).status).toBe(201); const file = old(lockIn(rig.repo.root, 'HEAD')); const id = await ready(rig, nominal(40)); const r = await rig.post('/api/batches', { proposalIds: [id] });
     names(r, file, 500); expect(r.body.error.message).toContain('Nothing was written or changed.'); rmSync(file); expect((await rig.post('/api/batches', { proposalIds: [id] })).status).toBe(201);
@@ -126,6 +134,12 @@ describe('Git\'s staging area is not up to date after a good save, and a lock fi
     const file = await waiting(); const r = await rig!.post('/api/export/copied', { id: 'E-0001' }); expect(r.status, JSON.stringify(r.body)).toBe(500);
     expect(r.body.error.message).toMatch(/^E-0001 is marked as copied\. But there is no new list yet: /); expect(r.body.error.message).toContain('.git/index.lock'); expect(r.body.error.message).not.toContain('Nothing was changed');
     rmSync(file); const s = (await rig!.get('/api/export')).body; expect(s.since).toMatchObject({ kind: 'copied' }); expect(s.latest).toBeNull();
+  });
+  it.each(['made', 'copied'] as const)('and when another program holds a server file just then: the folder was %s, and that is said (F-347)', async (what) => {
+    rig = await makeRig(); expect((await save(rig, nominal(20))).status).toBe(201); const s = (await rig.get('/api/export')).body; if (what === 'copied') expect((await rig.post('/api/export', { token: s.token })).status).toBe(201); let due = false;
+    step.at = (n) => { if (what === 'made' ? n.startsWith('after rename') && n.endsWith('/E-0001') : n.startsWith('after git update-ref')) due = true; }; step.read = (p) => { if (due && p.includes('/server-copy/')) throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' }); };
+    const r = what === 'made' ? await rig.post('/api/export', { token: s.token }) : await rig.post('/api/export/copied', { id: 'E-0001' }); step.at = null; step.read = null; expect(r.status, JSON.stringify(r.body)).toBeGreaterThanOrEqual(400);
+    expect(r.body.error.message).toMatch(what === 'made' ? /^The folder E-0001 was made\. But there is no new list yet: / : /^E-0001 is marked as copied\. But there is no new list yet: /); const now = (await rig.get('/api/export')).body; if (what === 'made') expect(now.latest).toMatchObject({ id: 'E-0001' }); else expect(now.since.kind).toBe('copied');
   });
   it('the same for a folder that was made (F-347)', async () => {
     rig = await makeRig(); expect((await save(rig, nominal(20))).status).toBe(201); const s = (await rig.get('/api/export')).body; let made = false;

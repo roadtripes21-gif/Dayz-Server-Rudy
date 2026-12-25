@@ -76,6 +76,6 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))('the step between two thi
     await s.stop(); const mine = s.read(TYPES).replace('</types>', '<!-- mine --></types>'); writeFileSync(join(s.root, TYPES), mine); s = await startOn(dirname(s.root), dist);
     await page.goto(`${s.url}/#/history`); const box = page.getByRole('alert').filter({ hasText: 'your files are as they were before it' }); await page.getByText('B-0004', { exact: true }).first().waitFor(); await box.getByRole('button', { name: 'Fix this for me' }).click();
     const dlg = page.getByRole('dialog', { name: 'Delete the lock file that Git left?' }); await dlg.getByText('.git/HEAD.lock').waitFor(); await shot('25dec-10-only-a-lock-file.png'); await dlg.getByRole('button', { name: 'Fix now' }).click();
-    await page.getByText('Fixed. Nothing is in the way of Git any more, and none of your files was changed. Studio can work again.').waitFor(); expect(existsSync(lock)).toBe(false); expect(s.read(TYPES)).toBe(mine); expect(problems).toEqual([]);
+    await page.getByText('Fixed. What Git had left behind is gone, and none of your files was changed. Studio can work again.').waitFor(); expect(existsSync(lock)).toBe(false); expect(s.read(TYPES)).toBe(mine); expect(problems).toEqual([]);
   });
 });

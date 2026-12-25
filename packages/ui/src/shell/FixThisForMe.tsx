@@ -18,12 +18,14 @@ const stays = (r: { kind: 'batch' | 'rollback'; id: string }) => (r.kind === 'ba
 /** What to tell the owner after a fix: success, and plainly everything that is still theirs to deal with (every file named, none cut off). */
 export function fixedText(r: FixResult): { text: string; warn: boolean } {
   const n = r.restored.length + r.removed.length;
-  const text = r.saved ? `Fixed. ${stays(r)}, none of your files was changed, and Git is up to date again.` : r.putBack ? 'Fixed. Nothing is in the way of Git any more, and none of your files was changed.' : `Fixed. ${n} ${n === 1 ? 'file was' : 'files were'} put back as they were before ${r.id}, and the kept snapshot was deleted.`;
+  const text = r.saved ? `Fixed. ${stays(r)}, none of your files was changed, and Git is up to date again.` : r.putBack ? 'Fixed. What Git had left behind is gone, and none of your files was changed.' : `Fixed. ${n} ${n === 1 ? 'file was' : 'files were'} put back as they were before ${r.id}, and the kept snapshot was deleted.`;
   const notStudio = [...new Set([...r.untracked, ...r.leftovers])];
   const staged = [...new Set(r.staged ?? [])];
   const parts: string[] = [];
   if (notStudio.length) parts.push(`these files are not Studio's, so Studio left them: ${list(notStudio)}. The next change will be refused until you move or delete ${notStudio.length === 1 ? 'it' : 'them'}`);
   if (staged.length) parts.push(`these changes are staged in Git and are not Studio's, so Studio left them: ${list(staged)}. The next change will be refused until you unstage ${staged.length === 1 ? 'it' : 'them'}`);
+  const locked = r.locked ?? []; const one = locked.length === 1;
+  if (locked.length) parts.push(`${one ? 'a lock file of Git is' : 'lock files of Git are'} still in the way: ${list(locked)}. Another program that uses Git is busy, or it stopped and left ${one ? 'that' : 'those'} behind. Close every program that uses Git (GitHub Desktop, an editor). If ${one ? 'it is' : 'they are'} still there then, close Studio, delete exactly what is named here, and start Studio again`);
   if (r.noteKept) parts.push('Studio could not clear its own note about this failure; press "Fix this for me" once more to finish');
   if (parts.length) return { text: `${text} But ${parts.join('. And ')}.`, warn: true };
   return { text: `${text} Studio can work again.`, warn: false };

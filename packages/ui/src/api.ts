@@ -80,7 +80,7 @@ export interface FixPreview {
   id: string; uid: string; kind: 'batch' | 'rollback'; snapshot: string; restore: string[]; remove: string[]; takesBackCommit: string | null;
   conflicts: { path: string; why: string }[]; cleanup: string[]; willLeave: string[]; saved?: true; putBack?: true; token: string;
 }
-export interface FixResult { saved?: true; putBack?: true; id: string; uid: string; kind: 'batch' | 'rollback'; restored: string[]; removed: string[]; commitTakenBack: boolean; untracked: string[]; leftovers: string[]; staged: string[]; /** the files are back but Studio could not clear its own note: pressing the button again finishes it */ noteKept?: boolean }
+export interface FixResult { saved?: true; putBack?: true; /** Lock files of Git that are still in the way: of another program, so Studio left them (F-345). */ locked?: string[]; id: string; uid: string; kind: 'batch' | 'rollback'; restored: string[]; removed: string[]; commitTakenBack: boolean; untracked: string[]; leftovers: string[]; staged: string[]; /** the files are back but Studio could not clear its own note: pressing the button again finishes it */ noteKept?: boolean }
 /** An error from the service. `fixId` is set when Studio kept a record of the failed run, so the "Fix this for me" button can be offered (R1). */
 export class ApiFailure extends Error {
   fixId?: string;

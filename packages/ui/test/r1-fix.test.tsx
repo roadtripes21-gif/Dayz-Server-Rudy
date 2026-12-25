@@ -4,7 +4,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { render, screen, within, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import './wait';
 import { ProposalsScreen } from '../src/proposals/ProposalsScreen';
-import { FixPanel } from '../src/shell/FixThisForMe';
+import { FixPanel, fixedText } from '../src/shell/FixThisForMe';
 import { HistoryScreen } from '../src/history/HistoryScreen';
 import { ApiFailure, httpApi, type FixOpen, type FixPreview, type FixResult } from '../src/api';
 import { fakeProposalApi, openSet } from './proposal-fixtures';
@@ -250,7 +250,12 @@ describe('R1 hardening: the button stays, the lists are complete, a retry is on 
     const d = await open(fakeProposalApi(openSet(), { listFailures: async () => list, previewFix: async () => ({ ...PREVIEW, restore: [], putBack: true, cleanup: ['.git/HEAD.lock', '.git/refs/heads/main.lock'] }), fix } as never));
     const box = screen.getByTestId('failure-B-0001').textContent!; expect(box).toContain('Studio can take that lock file away.'); await waitFor(() => expect(within(d).getByRole('heading').textContent).toBe('Delete the lock files that Git left?'));
     expect(d.textContent).toContain('None of your files is changed. Studio only deletes these lock files of Git'); expect(d.textContent).toContain('.git/HEAD.lock'); fireEvent.click(within(d).getByRole('button', { name: 'Fix now' }));
-    const r = await screen.findByTestId('fix-result'); expect(r.textContent).toBe('Fixed. Nothing is in the way of Git any more, and none of your files was changed. Studio can work again.'); expect(`${box}${d.textContent}${r.textContent}`).not.toMatch(/snapshot|put back/);
+    const r = await screen.findByTestId('fix-result'); expect(r.textContent).toBe('Fixed. What Git had left behind is gone, and none of your files was changed. Studio can work again.'); expect(`${box}${d.textContent}${r.textContent}`).not.toMatch(/snapshot|put back/);
+  });
+  it('another lock file is still in the way: it is named, with what to do, and it is not said that Studio can work again (F-345)', () => {
+    const t = fixedText({ ...FIXED, restored: [], putBack: true, locked: ['/data/.git/index.lock'] } as FixResult); expect(t.warn).toBe(true); expect(t.text).not.toContain('Studio can work again');
+    expect(t.text).toContain('But a lock file of Git is still in the way: /data/.git/index.lock. Another program that uses Git is busy'); expect(t.text).toContain('close Studio, delete exactly what is named here, and start Studio again.');
+    expect(fixedText({ ...FIXED, locked: ['/data/.git/index.lock', '/data/.git/HEAD.lock'] } as FixResult).text).toContain('lock files of Git are still in the way: /data/.git/index.lock, /data/.git/HEAD.lock.');
   });
   it('the same for a restore, also when the lock file is gone already (F-334)', async () => {
     const saved: FixOpen = { ...OPEN, id: 'R-0002', kind: 'rollback', saved: true, plain: 'The restore R-0002 is done.' };
