@@ -1,0 +1,91 @@
+// @vitest-environment jsdom
+// Milestone 2, goal 6: the words and numbers of the AI settings, and what the screen does with answers that are late or that say no. The whole screen against the real service is in
+// packages/ui/browser/m2-ai-settings.browser.test.ts.
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
+import { render, screen, within, fireEvent, cleanup, waitFor } from '@testing-library/react';
+import './wait';
+import { AiScreen } from '../src/ai/AiScreen';
+import type { AiReady, AiState } from '../src/ai/api';
+import { amount, itemsText, likelyText, readLimit } from '../src/ai/model';
+import { setLeaveGuard } from '../src/shell/leaveGuard';
+import { fakeApi } from './fixtures';
+
+const run = (over: Partial<AiReady> = {}): AiReady => ({ id: 'a', job: 'web', title: 'Search the web for 100 families', claude: 'Sonnet 5.6', count: 100, unit: { one: 'family', many: 'families' }, cost: 1000, blocked: null, fits: null, waiting: false, seen: 'seen-1', ...over });
+const base = (over: Partial<AiState> = {}): AiState => ({
+  canKeep: true, key: { end: 'x7Qa', state: 'works' }, month: { until: '31 January', next: 'February' }, limit: 2000, spent: 1040, left: 960, pricesOf: '2026-12-25',
+  jobs: [{ id: 'sort', title: 'Sort leftover items', about: 'a first guess, in bulk', claude: 'Haiku 5.5', likely: { items: 1000, pence: 10 }, on: true }], ready: [], running: null, runs: [], ...over,
+});
+type Answer = { status?: number; body: unknown } | Promise<{ status?: number; body: unknown }>;
+let asked: { method: string; path: string; body: any }[]; let answers: Record<string, () => Answer>;
+beforeEach(() => {
+  asked = []; answers = { '/api/ai': () => ({ body: base() }) };
+  vi.stubGlobal('fetch', async (path: string, init: RequestInit = {}) => {
+    asked.push({ method: init.method ?? 'GET', path, body: init.body ? JSON.parse(String(init.body)) : undefined });
+    const a = await (answers[path.split('?')[0]!] ?? (() => ({ status: 404, body: { error: { code: 'x', message: `no answer for ${path}` } } })))();
+    return new Response(JSON.stringify(a.body), { status: a.status ?? 200, headers: { 'content-type': 'application/json' } });
+  });
+});
+afterEach(() => { setLeaveGuard(null); cleanup(); vi.unstubAllGlobals(); });
+const show = async () => { render(<AiScreen api={fakeApi()} />); await screen.findByTestId('ai-key'); };
+const card = (id: string) => within(screen.getByTestId(`ai-${id}`));
+const text = (id: string) => screen.getByTestId(`ai-${id}`).textContent;
+
+describe('words and numbers', () => {
+  it('amounts and likely costs', () => {
+    expect([amount(40), amount(100), amount(1234)]).toEqual(['40p', '£1.00', '£12.34']);
+    expect([{ items: 1, pence: 13 }, { items: 1000, pence: 10 }, { items: 500, pence: 378 }, { items: 100, pence: 958 }].map((likely) => likelyText({ likely }))).toEqual(['about 13p each', 'about 10p for 1,000', 'about £4 for 500', 'about £10 for 100']);
+    expect(itemsText({ done: 3, items: 3 } as never)).toBe('3'); expect(itemsText({ done: 1200, items: 3000 } as never)).toBe('1,200 of 3,000');
+  });
+  it('a limit is read as typed, or not at all', () => {
+    expect(['20', '£20', ' 20.5 ', '20.05', '1', '1000'].map(readLimit)).toEqual([2000, 2000, 2050, 2005, 100, 100_000]);
+    expect(['', '0', '0.99', '1000.01', '9999', '20,50', '1e3', '-5', '20.555', 'twenty'].map(readLimit)).toEqual(Array(10).fill(null));
+  });
+});
+
+describe('the screen', () => {
+  it('a run that is too dear says by how much, and offers to wait or to do a part', async () => {
+    answers['/api/ai'] = () => ({ body: base({ ready: [run({ blocked: { why: 'limit', over: 40 }, fits: { count: 80, cost: 800 } })] }) }); answers['/api/ai/start'] = () => ({ body: base() });
+    await show(); expect(text('run-a')).toContain('Will not start: it is 40p more than the £9.60 you have left.'); expect(card('run-a').queryByRole('button', { name: 'Start' })).toBeNull(); expect(card('run-a').getByRole('button', { name: 'Wait for February' })).toBeTruthy();
+    fireEvent.click(card('run-a').getByRole('button', { name: 'Do 80 families, £8.00' }));
+    await waitFor(() => expect(asked.find((a) => a.path === '/api/ai/start')?.body).toEqual({ id: 'a', seen: 'seen-1', count: 80, cost: 800 }));
+  });
+  it('a run that could cost more than is left says how much has to be left, and has no Start', async () => {
+    answers['/api/ai'] = () => ({ body: base({ left: 30, ready: [run({ count: 1, cost: 13, blocked: { why: 'room', needed: 42 } })] }) }); await show();
+    expect(text('run-a')).toContain('Will not start: one request can cost more than is likely, so £0.42 has to be left, and you have £0.30.'); expect(card('run-a').queryByRole('button', { name: 'Start' })).toBeNull(); expect(card('run-a').getByRole('button', { name: 'Wait for February' })).toBeTruthy();
+  });
+  it('when an item cannot be shown, it can be asked for again', async () => {
+    answers['/api/ai'] = () => ({ body: base({ ready: [run()] }) }); await show(); const again = await screen.findByRole('button', { name: 'Try again' });
+    answers['/api/ai/sent'] = () => ({ body: { id: 'a', n: 0, of: 1, unit: {}, instructions: 'i', text: '{ "a": 1 }' } }); fireEvent.click(again); expect((await screen.findByTestId('ai-sent')).textContent).toBe('{ "a": 1 }'); expect(screen.queryByRole('alert')).toBeNull();
+  });
+  it('nothing starts by itself: only a click on Start sends anything', async () => {
+    answers['/api/ai'] = () => ({ body: base({ ready: [run({ cost: 84 })] }) }); answers['/api/ai/sent'] = () => ({ body: { id: 'a', n: 0, of: 100, unit: {}, instructions: 'i', text: '{ "a": 1 }' } });
+    await show(); await screen.findByTestId('ai-sent'); expect(text('run-a')).toContain('After it, about £8.76 is left.'); expect(asked.filter((a) => a.method !== 'GET')).toEqual([]); expect(text('month')).toContain('Every run shows its cost first and waits for your click.');
+  });
+  it('a start that is refused shows why and looks again', async () => {
+    let n = 0; answers['/api/ai'] = () => ({ body: base({ ready: [run({ cost: 84, title: `Run ${++n}` })] }) }); answers['/api/ai/start'] = () => ({ status: 409, body: { error: { code: 'ai-changed', message: 'This run has changed since you looked at it.' } } });
+    await show(); fireEvent.click(card('run-a').getByRole('button', { name: 'Start' })); expect((await card('ready').findByRole('alert')).textContent).toBe('This run has changed since you looked at it.'); await screen.findByText('Run 2'); expect(card('ready').getByRole('alert')).toBeTruthy();
+  });
+  it('a key that is refused stays in its box with the reason; one that is kept leaves the screen', async () => {
+    answers['/api/ai'] = () => ({ body: base({ key: null }) }); answers['/api/ai/key'] = () => ({ status: 409, body: { error: { code: 'ai-key-refused', message: 'Anthropic does not accept this key.' } } });
+    await show(); const box = () => screen.queryByLabelText('Anthropic key') as HTMLInputElement | null; expect(text('key')).toContain('Saving a key checks it');
+    fireEvent.change(box()!, { target: { value: 'made-up' } }); fireEvent.click(card('key').getByRole('button', { name: 'Save' })); await card('key').findByRole('alert'); expect(box()!.value).toBe('made-up');
+    answers['/api/ai/key'] = () => ({ body: base() }); fireEvent.click(card('key').getByRole('button', { name: 'Save' })); await waitFor(() => expect(box()).toBeNull()); expect(document.body.innerHTML).not.toContain('made-up'); expect(card('key').queryByRole('alert')).toBeNull();
+    fireEvent.click(card('key').getByRole('button', { name: 'Change' })); expect(box()!.value).toBe('');
+  });
+  it('an answer that was overtaken by a change does not put the old state back', async () => {
+    let late!: (a: { body: unknown }) => void; let n = 0; const going = base({ running: { id: 1, startedAt: '2027-01-01T00:00:00Z', job: 'Searched the web', claude: 'Sonnet 5.6', items: 5, done: 1, expected: 50, cost: 10, state: 'running', message: null } });
+    answers['/api/ai'] = () => (++n === 1 ? { body: going } : n === 2 ? new Promise((ok) => { late = ok; }) : { body: base() }); answers['/api/ai/limit'] = () => ({ body: { ...going, limit: 3000 } });
+    await show(); await waitFor(() => expect(n).toBe(2), { timeout: 5000 }); // the look that comes by itself during a run
+    fireEvent.click(card('month').getByRole('button', { name: 'Change the limit' })); fireEvent.change(screen.getByLabelText(/The most for one month/), { target: { value: '30' } }); fireEvent.click(card('month').getByRole('button', { name: 'Save' })); await waitFor(() => expect(text('month')).toContain('of £30.00'));
+    late({ body: going }); await new Promise((ok) => setTimeout(ok, 50)); expect(text('month')).toContain('of £30.00');
+  });
+  it('when the settings cannot be read it says so and can try again; without a folder it says how to start Studio', async () => {
+    answers['/api/ai'] = () => ({ status: 503, body: { error: { code: 'ai-file', message: 'Studio cannot use its own file.' } } });
+    render(<AiScreen api={fakeApi()} />); expect((await screen.findByRole('alert')).textContent).toContain('Studio cannot use its own file.');
+    answers['/api/ai'] = () => ({ body: base({ canKeep: false, key: null }) }); fireEvent.click(screen.getByRole('button', { name: 'Try again' })); await screen.findByTestId('ai-key'); expect(screen.getByRole('alert').textContent).toContain('the AI is off'); expect((screen.getByRole('switch') as HTMLButtonElement).disabled).toBe(true);
+  });
+  it('runs that stopped or were cut off say why and how far they came', async () => {
+    answers['/api/ai'] = () => ({ body: base({ runs: [{ id: 2, startedAt: '2027-01-08T12:00:00Z', job: 'Searched the web', claude: 'Sonnet 5.6', items: 60, done: 12, expected: 600, cost: 634, state: 'stopped', message: 'You stopped it.' }] }) });
+    await show(); expect(text('done')).toMatch(/8 Jan.*Searched the web.*You stopped it\..*12 of 60.*£6\.00.*£6\.34/);
+  });
+});

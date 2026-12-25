@@ -91,5 +91,11 @@
       "rename": 1,
       "rm": 1
     }
+  },
+  "packages/service/src/ai/store.ts": {
+    "reason": "Milestone 2, goal 6 (owner, 25 Dec 2026, 20:14 UTC: \"2. Yes\", to: \"can Studio keep your key, locked by Windows, and its spending record in one small file in your Windows user folder?\"): the AI's own file, ai.sqlite, in the folder that launch.ts names: %LOCALAPPDATA%\\DayZ Server Studio. The one mkdirSync makes that folder the first time something is kept there. SQLite then writes the file itself, which this scan does not see: the Anthropic key, locked by Windows for this Windows account (ai/key-guard.ts), the monthly limit, the switches, and what every request cost. It is outside the data folder and the program folder, so the key is never near server-copy/, the Git history or an export, and a new data folder does not start the count again. Without a folder (every test but those that give a throw-away one) nothing is made.",
+    "calls": {
+      "mkdirSync": 1
+    }
   }
 }
