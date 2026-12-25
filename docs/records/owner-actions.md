@@ -3,7 +3,6 @@
 One line per item: `- [ ] <what in plain words> (<source>, <date>)`. The SessionStart reminder prints only the text before the first " (" (at most 140 characters), so put the source and date in the brackets and nothing the owner needs after them. Tick it `- [x]` when done. The master list: nothing waits on the owner unless it is here. The SessionStart hook (`scripts/owner-reminders.mjs`) prints the open lines at the start of every session. Claude adds a line whenever something needs the owner. Only the owner approves and authorises. When Claude may merge: `docs/records/build-block-rule.md`, section 4. The charter and `CLAUDE.md` win over this file.
 
 ## Open
-- [ ] Read the plan for milestone 2, answer its 14 questions, and say when it may start (GR-007; Ed, 25 Dec 2026, 05:03 UTC: "I still need to read the plan")
 - [ ] One look at Studio on your own PC, in one go, after the fixes before milestone 2 are merged (D-047; steps in this file; merged from seven older lines, 25 Dec 2026)
   - Update the program folder, then run `npm run setup` and `npm start`.
   - On the first-start page, paste `"D:\DayZ-Studio-Data"` with the quotes, then copy your real files in as the page says.
@@ -11,11 +10,13 @@ One line per item: `- [ ] <what in plain words> (<source>, <date>)`. The Session
   - Approve one Traders change and one Economy percentage, find both in History, and restore them.
   - Make an export folder and compare it with the working copy. Copy it to an empty test folder, never to a real server, press "I've copied them", restore a change, and see that file come back on the list.
   - Ask Claude Code on the PC to run `git clean -n`, then `npm run facts-check`. It must refuse both. Both are harmless if it does not: the first only lists files, the second does not exist.
+- [ ] When you are back at your PC, open the Claude app there and tell Claude, so that it can copy the item facts file (for milestone 2, which can start without it; Ed, 25 Dec 2026, 12:05 UTC: "probably won't be able to access my pc for a couple of days")
 - [ ] Delete the temporary branch `claude/project-thread-rap4bt` on GitHub, under Branches (left from the Windows tests of 24 Dec; no pull request uses it; GitHub refuses the deletion to Claude; approved by Ed, 25 Dec 2026, 04:59 UTC)
 - [ ] Do not use Export for the real server yet: the next Codex run has to agree with the fixes first (F-263, F-297 and F-298, found by the Codex runs of 23 and 24 Dec 2026; fixed in pull requests 13 and 19; ticked when Codex agrees)
 - [ ] Decide on accepting milestone 1, after the next Codex run and the look on your PC (GR-008; section 1 of `compliance-register-m1.md`; from block 6, 22 Dec 2026)
 
 ## Done or superseded
+- [x] Read the plan for milestone 2, answer its 14 questions, and say when it may start (GR-007; 25 Dec 2026) — authorised by Ed, 25 Dec 2026, 12:05 UTC ("Yes I authorise milestone 2 as set out in the plan with the changes above"; `decisions-2026-12-24.md`)
 - [x] Two small technical points from December: may both stay as they are? When a save fails and Windows is still holding a file, Studio does not try again by itself (F-200); a save that failed and was undone is left out of History (step FR1) (16 and 17 Dec 2026) — agreed by Ed, 25 Dec 2026, 09:11 UTC ("Yes to both 1 & 2")
 - [x] Correct the test times in `CLAUDE.md`? (25 Dec 2026) — agreed by Ed, 25 Dec 2026, 09:11 UTC ("Yes to both 1 & 2"), and done
 - [x] May Studio open a file that a restore has just put back once more, so that Windows puts it safely on the disk, as a new place in `scripts/checks/approved-write-sites.json`? (F-326, 25 Dec 2026) — agreed by Ed, 25 Dec 2026, 09:12 UTC ("Yes that's fine")
