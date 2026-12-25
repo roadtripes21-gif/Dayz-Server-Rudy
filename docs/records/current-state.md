@@ -18,7 +18,7 @@ One page: what is accepted, what is authorised and what comes next. The charter 
 - The way of working: pull requests 16 (D-041) and 17 (D-042 to D-049), 24 December 2026. Ordinary work inside an authorised goal now merges without the owner's yes; `build-block-rule.md`, section 4, says what always needs one.
 
 ## Authorised now
-- All fixes before milestone 2 (owner, 25 December, 04:59 UTC): the Codex findings of 24 December and the Proposals faults (F-293, F-294, F-296, F-297 to F-305); then, as a pull request of their own, the failed saves of 14 December (F-163) and Studio getting stuck when it is stopped during a save or a restore. They merge without another yes when every check is green and a fresh review has nothing serious open.
+- All fixes before milestone 2 (owner, 25 December, 04:59 UTC): the Codex findings of 24 December and the Proposals faults (F-293, F-294, F-296, F-297 to F-305); then, as a pull request of their own, the failed saves of 14 December (F-163) and Studio getting stuck when it is stopped during a save or a restore. They merge without another yes when every check is green and a fresh review has nothing serious open (asked 24 December, 21:22 and 22:08 UTC; `decisions-2026-12-24.md`).
 - Checks on Windows by Claude (D-047): on GitHub's machine now, and on the owner's PC once the owner has connected it and agreed on the prompt. First there: approving a Traders change, which failed on the owner's PC on 14 December (F-163).
 
 Nothing else is authorised (GR-007).

@@ -278,8 +278,16 @@ export function EconomyScreen({ api }: { api: StudioApi }) {
     </div>
   );
 
-  // he may have rejected a proposal in another window, and nothing else reads the list again while the screen is open
-  const checkAgain = <button type="button" className="link" disabled={busy} onClick={() => { if (file) void loadOpen(file); }}>Check again</button>;
+  /**
+   * He may have rejected or approved a proposal in another window, and nothing else looks again while the screen is open. The numbers are read again too: a proposal that is gone may
+   * have been approved, and then they are other numbers (fresh review, R-4). What he typed stays.
+   */
+  async function lookAgain(path: string) {
+    await loadOpen(path); // first: a proposal that is not in this list any more is in the numbers that are read after it
+    const mine = openSeq.current; const latest = () => fileRef.current === path && mine === openSeq.current;
+    try { const d = await api.getTypes(path); if (latest()) setData(d); } catch { if (latest()) setOpenUnknown(true); }
+  }
+  const checkAgain = <button type="button" className="link" disabled={busy} onClick={() => { if (file) void lookAgain(file); }}>Check again</button>;
 
   return (
     <Shell api={api} title="Economy: how much spawns" current="economy">

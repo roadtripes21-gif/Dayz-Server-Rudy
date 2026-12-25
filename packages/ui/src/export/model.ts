@@ -32,6 +32,8 @@ function changedToLookAt(k: number, unchecked: number): [string, string] {
   return [`${s(faults, 'changed file has', 'changed files have')} a fault.`, `This does not stop you, but the server may refuse a file with a fault. Put it right if you can.${unchecked ? ` ${n(unchecked)} more ${unchecked === 1 ? 'was' : 'were'} not checked: Studio does not check ${kinds} of file.` : ''}`];
 }
 
+/** A file to delete that may still be in the working copy is not called "Delete" anywhere (fresh review, R-3). */
+export const NOT_GONE = { label: 'Look first', tone: 'warn' as Tone, what: 'may still be in your working copy: see the "Fix" line above' };
 export const CHANGE: Record<ExportFile['change'], { label: string; tone: Tone }> = { replace: { label: 'Replace', tone: 'info' }, new: { label: 'New file', tone: 'ok' }, delete: { label: 'Delete', tone: 'bad' } };
 const ids = (list: string[]) => (list.length <= 3 ? list.join(', ') : `${list[0]} to ${list[list.length - 1]}, ${list.length} changes`);
 export function whatChanged(f: ExportFile): string {

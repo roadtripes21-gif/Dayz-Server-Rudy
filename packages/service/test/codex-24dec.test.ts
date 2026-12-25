@@ -1,13 +1,21 @@
 // The Studio findings of the Codex review of 24 Dec 2026 that live in the service. SYNTHETIC files in a throw-away repo, through the real HTTP service.
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { makeRig, TYPES, ZONE, type Rig } from './api-helpers';
 import { readLedger } from '../src/index';
 
+/** A folder that another program closes just when Export looks whether a file is gone (that look asks for the names only; the checks before it ask for more). */
+const shut = vi.hoisted(() => ({ dir: '' }));
+vi.mock('node:fs/promises', async (original) => {
+  const real = await original<typeof import('node:fs/promises')>();
+  const readdir = (async (dir: string, ...more: unknown[]) => { if (shut.dir && dir === shut.dir && !more.length) throw Object.assign(new Error('EACCES'), { code: 'EACCES' }); return (real.readdir as any)(dir, ...more); }) as typeof real.readdir;
+  return { ...real, readdir, default: { ...real, readdir } };
+});
+
 let rig: Rig; const copies: string[] = [];
-afterEach(async () => { await rig?.cleanup(); while (copies.length) rmSync(copies.pop()!, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); });
+afterEach(async () => { shut.dir = ''; await rig?.cleanup(); while (copies.length) rmSync(copies.pop()!, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); });
 const t = (name: string, nominal: number, min: number) => `  <type name="${name}">\r\n    <nominal>${nominal}</nominal>\r\n    <min>${min}</min>\r\n    <category name="alpha"/>\r\n  </type>\r\n`;
 const doc = (...e: string[]) => '<types>\r\n' + e.join('') + '</types>';
 const commit = (message = 'by hand') => { rig.repo.git('add', '-A', '--', 'server-copy', ...(existsSync(full('studio')) ? ['studio'] : [])); rig.repo.git('commit', '-q', '-m', message); };
@@ -50,6 +58,23 @@ describe('X-2: Export asks the owner to delete a file only when it is proven gon
     rig.repo.write('.gitignore', `/${dirname(TYPES)}/\n`); rig.repo.git('rm', '-q', '--cached', '--', TYPES); rig.repo.git('add', '.gitignore'); rig.repo.git('commit', '-q', '-m', 'ignored');
     const caps = TYPES.replace('types', 'Types'); renameSync(full(TYPES), full(caps));
     expect(check(await list())).toMatchObject({ items: [{ path: TYPES, detail: expect.stringContaining(caps) }] });
+  });
+  it('nor does Studio say then that nothing was changed outside it', async () => {
+    await start(doc(t('A', 10, 5)));
+    await percent(120);
+    expect((await list()).checks[0]).toMatchObject({ id: 'outside', level: 'ok' });
+    rig.repo.write('.gitignore', `/${TYPES}\n`); rig.repo.git('rm', '-q', '--cached', '--', TYPES); rig.repo.git('add', '.gitignore'); rig.repo.git('commit', '-q', '-m', 'ignored');
+    const s = await list();
+    expect(s.checks[0].id).toBe('not-gone'); expect(s.checks.some((c: any) => c.id === 'outside')).toBe(false);
+  });
+  it('a folder that cannot be read proves nothing: the file in it is not called deleted', async () => {
+    await start(doc(t('A', 10, 5)));
+    await percent(120);
+    rig.repo.git('rm', '-q', '--', TYPES); rig.repo.git('commit', '-q', '-m', 'gone');
+    expect((await list()).blocked).toBe(false);
+    mkdirSync(dirname(full(TYPES)), { recursive: true }); shut.dir = dirname(full(TYPES));
+    const s = await list();
+    expect(s.blocked).toBe(true); expect(check(s)).toMatchObject({ level: 'fix', items: [{ path: TYPES, detail: 'Studio could not look whether this file is really gone (EACCES).' }] });
   });
   it('a file that only got other capitals, saved in Git, is on the list under its new name and stops nothing', async () => {
     await start(doc(t('A', 10, 5)));
@@ -101,6 +126,38 @@ describe('X-6: a record of Studio is checked against the save it belongs to, not
     await percent(120);
     rig.repo.write(RECORD, Buffer.from(rig.repo.read(RECORD)).toString('utf8').replace(/\n/g, '\r\n')); commit();
     expect((await types()).remembered).toEqual({ ok: true, percents: [{ category: 'alpha', percent: 120 }] });
+  });
+});
+
+describe('a record that is damaged stops only what needs it (fresh review, R-1)', () => {
+  const RECORD = 'studio/ledger/B-0001.json';
+  it.each<[string, (r: any) => string]>([
+    ['its Economy notes are not a list', (r) => JSON.stringify({ ...r, economy: {} })],
+    ['it has no changes', ({ entries, ...r }) => JSON.stringify(r)],
+    ['it is the record of another change', (r) => JSON.stringify({ ...r, batch: 'B-0009' })],
+    ['it is empty, after a power cut', () => ''],
+  ])('%s: other changes are still saved, under the next free number, and the backup of a sound one can be checked', async (_what, damage) => {
+    await start(doc(t('A', 10, 5), t('B', 20, 10)));
+    await percent(120); await percent(130);
+    rig.repo.write(RECORD, damage(JSON.parse(readFileSync(full(RECORD), 'utf8'))));
+    expect((await rig.get('/api/snapshots/verify?batch=B-0002')).body.ok).toBe(true);
+    const own = await rig.get('/api/snapshots/verify?batch=B-0001');
+    expect(own.status).toBe(503); expect(own.body.error.message).toContain('its own record of B-0001 in studio/ledger');
+    expect(await save({ kind: 'types', file: TYPES, name: 'B', nominal: 44, min: 11 })).toBe('B-0003');
+    expect(readFileSync(full(TYPES), 'utf8')).toContain('<nominal>44</nominal>');
+    expect((await rig.get('/api/history')).body.unavailable).toContain('B-0001');
+  });
+  it('a record that came in with a merge, so that no save of its own can be found, is not believed either', async () => {
+    await start(doc(t('A', 10, 5)));
+    await percent(120); await percent(130);
+    const g = (...a: string[]) => rig.repo.git(...a).trim();
+    // the same files, as one merge of two saves that both do not have the record
+    const [one, two] = ['one', 'two'].map((m) => g('commit-tree', g('rev-parse', 'studio/B-0001-before^{tree}'), '-m', m));
+    const merged = g('commit-tree', 'HEAD^{tree}', '-p', one!, '-p', two!, '-m', 'merged');
+    for (const id of ['B-0001', 'B-0002']) g('tag', '-d', `studio/${id}-after`);
+    g('reset', '-q', '--soft', merged);
+    const d = mkdtempSync(join(tmpdir(), 'studio-copy-')); copies.push(d); cpSync(rig.repo.root, d, { recursive: true }); // a folder this process has never seen: nothing is remembered about it
+    expect(readLedger(d).damaged).toContain('B-0001, B-0002 in studio/ledger cannot be checked, because the save it belongs to could not be found in Git');
   });
 });
 
@@ -161,6 +218,17 @@ describe('X-12: a types file that gets a new name and is written out anew in the
     const now = readFileSync(full(TYPES), 'utf8'); rmSync(full(TYPES)); put(NEW, flat(now)); put(NEW.replace('my_', 'other_'), flat(now)); commit('two of them');
     const r = await types(NEW);
     expect(r.remembered).toEqual({ ok: true, percents: [], note: expect.stringContaining(`Studio changed ${TYPES} before, and that file is gone now.`) });
+  });
+  it('one save that also renames and removes sixty other files is read in a few steps, not file by file', async () => {
+    const mod = (i: number) => `server-copy/mpmissions/empty.deerisle/db/mod/f${i}.xml`;
+    rig = await makeRig(); rig.repo.write(TYPES, doc(...names.map((n) => t(n, 10, 5)))); mkdirSync(dirname(full(mod(0))), { recursive: true });
+    for (let i = 0; i < 60; i++) rig.repo.write(mod(i), doc(t(`Mod${i}`, i, 0), t(`More${i}`, 1, 1))); commit('fixture');
+    await percent(120);
+    const now = readFileSync(full(TYPES), 'utf8'); rmSync(full(TYPES)); put(NEW, flat(now)); for (let i = 0; i < 60; i++) { if (i % 2) rmSync(full(mod(i))); else renameSync(full(mod(i)), full(mod(i + 100))); } commit('a mod update');
+    const trace = join(rig.repo.root, '.git', 'calls.txt'); process.env.GIT_TRACE = trace;
+    try { expect((await types(NEW)).remembered).toEqual({ ok: true, percents: [{ category: 'alpha', percent: 120 }] }); } finally { delete process.env.GIT_TRACE; }
+    const calls = readFileSync(trace, 'utf8').split('\n').filter((l) => / trace: built-in: git /.test(l)).length;
+    expect(calls).toBeGreaterThan(0); expect(calls).toBeLessThan(60); // before: about 4 for each of the other files
   });
   it('other items: another file', async () => {
     await start(doc(...names.map((n) => t(n, 10, 5))));

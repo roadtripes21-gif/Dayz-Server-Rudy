@@ -270,6 +270,34 @@ describe('X-3: what was typed or chosen for one item', () => {
   });
 });
 
+describe('"Check again" reads the numbers again as well (fresh review, R-4)', () => {
+  it('the proposal was approved in another window: the new percentage and numbers are shown, and what he typed stays and can be sent', async () => {
+    const d = data(); let now = d; let reads = 0;
+    const { api, answer } = await open({ getTypes: async () => { reads++; return structuredClone(now); } }, d);
+    type(pct('weapons'), '135'); await answer([weapons150()]); expect(line('weapons')).toContain('so your 135% cannot be sent');
+    now = structuredClone(d); now.entries[0]!.nominal = 15; now.entries[0]!.min = 8; now.remembered.percents = [{ category: 'weapons', percent: 150 }];
+    expect(reads).toBe(1); press('Check again'); await answer([]); await waitFor(() => expect(reads).toBe(2)); await settle();
+    expect(line('weapons')).toContain('150%'); expect(line('weapons')).not.toContain('120%');
+    expect([pct('weapons').value, unsent(), sendBtn().disabled]).toEqual(['135', true, false]);
+    fireEvent.click(sendBtn()); await waitFor(() => expect(api.made).toHaveLength(1));
+  });
+  it('the numbers cannot be read: the screen says that it could not check, and nothing typed goes', async () => {
+    let fail = false;
+    const { answer } = await open({ getTypes: async () => { if (fail) throw new Error('Studio could not be reached.'); return data(); } });
+    type(pct('weapons'), '135'); await answer([weapons150()]); fail = true;
+    press('Check again'); await answer([]); await waitFor(() => expect(screen.queryByTestId('proposals-unknown')).toBeTruthy());
+    expect([pct('weapons').value, unsent()]).toEqual(['135', true]);
+  });
+  it('the answer for the file that was open before never replaces this one', async () => {
+    let slow: ((d: TypesData) => void) | null = null; let hold = false;
+    const { asked, answer } = await open({ getTypes: async (path: string) => { if (hold && path === FILE) return new Promise<TypesData>((ok) => { slow = ok; }); const d = data(); d.path = path; return d; } });
+    type(pct('weapons'), '135'); await answer([weapons150()]); hold = true; press('Check again'); await answer([]); await waitFor(() => expect(slow).toBeTruthy());
+    type(screen.getByLabelText('Types file'), OTHER); press(/Discard|Leave|Yes/i); await waitFor(() => expect(asked).toHaveLength(3)); await screen.findByTestId('category-weapons');
+    const d = data(); d.remembered.percents = [{ category: 'weapons', percent: 999 }]; await act(async () => { slow!(d); }); await settle();
+    expect(pct('weapons').value).toBe('120');
+  });
+});
+
 describe('X-3: the list of open proposals cannot be read', () => {
   const note = () => screen.queryByTestId('proposals-unknown');
   const text = 'Studio could not check what is already in Proposals, so a change you send may be there twice.';

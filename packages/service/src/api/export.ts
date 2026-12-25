@@ -175,7 +175,7 @@ async function lookOver(o: Where & { all?: boolean }): Promise<Looked> {
   const other = await otherBytes(o.repoRoot, changed.files.filter((f) => !changed.outside.includes(f.path)));
   if (other.length) checks.splice(1, 0, { id: 'other-bytes', level: 'fix', items: other });
   const there = await notGone(o.repoRoot, changed.files.filter((f) => !changed.outside.includes(f.path)));
-  if (there.length) checks.splice(1, 0, { id: 'not-gone', level: 'fix', items: there });
+  if (there.length) checks.splice(checks[0]?.level === 'ok' ? 0 : 1, checks[0]?.level === 'ok' ? 1 : 0, { id: 'not-gone', level: 'fix', items: there }); // in place of "Nothing was changed outside Studio", which cannot be said then
   const files = changed.files.map((f) => ({ ...f, name: nameOf(f.path, o.workDir) }));
   const last = o.all ? null : newest?.last ?? null;
   const made = waiting(newest);
@@ -211,7 +211,7 @@ async function otherBytes(repoRoot: string, files: ChangedFile[]): Promise<Check
  */
 async function notGone(repoRoot: string, files: ChangedFile[]): Promise<CheckItem[]> {
   const out: CheckItem[] = [];
-  const copied = new Set(files.filter((f) => f.oid !== null).map((f) => f.path));
+  const copied = files.filter((f) => f.oid !== null).map((f) => f.path); const exact = new Set(copied);
   const folders = new Map<string, Promise<string[] | null>>();
   const namesIn = (dir: string) => { let n = folders.get(dir); if (!n) folders.set(dir, n = patiently(() => readdir(join(repoRoot, dir))).catch((e: NodeJS.ErrnoException) => { if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return null; throw e; })); return n; };
   /** Every path on the disk that is `path`, or is it but for the capitals. */
@@ -224,9 +224,19 @@ async function notGone(repoRoot: string, files: ChangedFile[]): Promise<CheckIte
     }
     return at;
   };
+  /** What is on the disk under this name, less the files on the list that have it now. A folder can keep its old capitals on Windows, so those are counted, not compared letter by letter. */
+  const still = async (path: string): Promise<string[]> => {
+    const found = await onDisk(path); const now = copied.filter((p) => p.toLowerCase() === path.toLowerCase()).length;
+    if (found.length <= now) return [];
+    const others = found.filter((p) => !exact.has(p));
+    return others.length ? others : found;
+  };
+  let waited = false;
   for (const { path } of files.filter((f) => f.oid === null)) {
     try {
-      const found = (await onDisk(path)).filter((p) => !copied.has(p));
+      let found = await still(path);
+      // Windows can list a file for a moment after it was deleted, while another program holds it: looked at once more
+      if (found.length && !waited) { waited = true; await new Promise((r) => setTimeout(r, 300)); folders.clear(); found = await still(path); }
       if (found.length) out.push({ path, detail: `Git says this file was deleted, but it is still in your working copy${found.includes(path) ? '' : ` as ${found.join(' and ')}`}. Git was probably told not to look at it.` });
     } catch (e) { out.push({ path, detail: `Studio could not look whether this file is really gone (${(e as NodeJS.ErrnoException).code ?? (e as Error).message}).` }); }
   }
@@ -250,7 +260,7 @@ async function folderState(folder: string, held: { name: string; oid: string }[]
     if (!st.isDirectory()) return { state: 'changed', problems: ['it is not a folder any more'] };
     const there = new Map<string, boolean>(); // name -> is it a plain file
     const walk = async (dir: string, at: string): Promise<void> => {
-      for (const e of await readdir(dir, { withFileTypes: true })) {
+      for (const e of await patiently(() => readdir(dir, { withFileTypes: true }))) {
         if (e.isDirectory()) await walk(join(dir, e.name), `${at}${e.name}/`); else there.set(at + e.name, e.isFile());
       }
     };
@@ -259,7 +269,7 @@ async function folderState(folder: string, held: { name: string; oid: string }[]
     for (const { name, oid } of held) {
       const plain = there.get(name);
       if (plain === undefined) problems.push(`${name} is missing`);
-      else if (!plain || gitBlobOid(await readFile(join(folder, ...name.split('/')))) !== oid) problems.push(`${name} is not the same any more`);
+      else if (!plain || gitBlobOid(await readPatiently(join(folder, ...name.split('/')))) !== oid) problems.push(`${name} is not the same any more`);
       there.delete(name);
     }
     for (const name of [...there.keys()].sort()) if (!WINDOWS_OWN.test(name.split('/').pop()!)) problems.push(`${name} was not put there by Studio`);

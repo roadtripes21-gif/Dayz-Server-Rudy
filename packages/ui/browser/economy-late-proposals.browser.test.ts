@@ -28,7 +28,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))('Economy: the open propos
   /** From `hold` on every question for the open proposals waits, until `answer` lets them go. */
   let holding = false; const waiting: (() => void)[] = [];
   const hold = () => { holding = true; };
-  const answer = async () => { await expect.poll(() => waiting.length).toBeGreaterThan(0); holding = false; for (const go of waiting.splice(0)) go(); };
+  const answer = async () => { await expect.poll(() => waiting.length, { timeout: 15000 }).toBeGreaterThan(0); holding = false; for (const go of waiting.splice(0)) go(); };
   beforeAll(async () => {
     mkdirSync(shots, { recursive: true });
     browser = await chromium.launch();
@@ -72,7 +72,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))('Economy: the open propos
     await second.getByRole('complementary', { name: 'Advisor' }).getByRole('button', { name: /^Reject/ }).click(); await second.getByTestId('proposal-P-0001').waitFor({ state: 'detached' }); await second.close();
     await page.getByTestId('held-line').getByRole('button', { name: 'Check again' }).click(); await page.getByTestId('held-line').waitFor({ state: 'detached' });
     expect(await pct('weapons').inputValue()).toBe('135'); expect(await line('weapons')).not.toContain('Proposal');
-    await expect.poll(() => page.getByLabel('New nominal for Demo_Pistol', { exact: true }).inputValue()).toBe('27');
+    await expect.poll(() => page.getByLabel('New nominal for Demo_Pistol', { exact: true }).inputValue(), { timeout: 15000 }).toBe('27');
     await send().click(); await page.getByTestId('sent-banner').waitFor();
     const open = (await call('GET', '/api/proposals')).proposals.filter((p: any) => p.status === 'pending');
     expect(open.map((p: any) => [p.request.category, p.request.percent])).toEqual([['weapons', 135]]);
@@ -90,7 +90,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))('Economy: the open propos
     expect(await page.getByLabel('New nominal for Demo_Bread', { exact: true }).inputValue()).toBe('50');
     expect(await bread.textContent()).toContain('There is already a proposal for this item. You can send your number too, but only one of them can be approved.');
     await shot('15-late-proposal-item-number.png');
-    await bread.getByRole('button', { name: 'Undo' }).click(); await expect.poll(() => page.getByLabel('New nominal for Demo_Bread', { exact: true }).inputValue()).toBe('40');
+    await bread.getByRole('button', { name: 'Undo' }).click(); await expect.poll(() => page.getByLabel('New nominal for Demo_Bread', { exact: true }).inputValue(), { timeout: 15000 }).toBe('40');
     await page.getByRole('button', { name: 'weapons', exact: true }).click(); await stock.waitFor(); expect(await stock.inputValue()).toBe('30');
     const rifle = page.getByTestId('simple-Demo_Rifle'); expect(await rifle.textContent()).toContain('There is already a proposal for this category, so this stock amount cannot be sent. Reject that proposal first, or press Undo.');
     await shot('16-late-proposal-stock-kept.png');

@@ -1,7 +1,7 @@
 // What Studio remembers for the Economy percentages: each item's stock amount, each category's percentage and which items the owner set himself.
 // Nothing is stored on its own. It is worked out from Git and from the batches in effect, so it always goes with the files, also after a restore.
 import { parseTypes, PERCENT_MAX, type TypesDoc } from '@studio/core';
-import { git, gitText } from './git';
+import { git, gitCatBlobs, gitText } from './git';
 import { LEDGER_DIR, PUT_BACK, STRANGE, undoneBatches, type BatchRecord, type EconomyNote, type NamedCounts, type RollbackRecord } from './ledger';
 import { startingPoint, wholeRecords } from './changes';
 import { BatchError } from './errors';
@@ -135,7 +135,10 @@ async function lifeOf(repoRoot: string, h: EconomyHistory, path: string): Promis
 /** How many items a file has in common with the one it was before this commit; null when that is less than half: then it is another file. Every item is written with much the same lines, so two mods' files can look alike to Git: only the items tell (Windows pre-mortem). */
 async function sameItems(repoRoot: string, commit: string, from: string, to: string): Promise<number | null> {
   const was = await countsAt(repoRoot, `${commit}^`, from); const now = await countsAt(repoRoot, commit, to);
-  const shared = was && now ? [...was.keys()].filter((n) => now.has(n)).length : 0;
+  return inCommon(was && new Set(was.keys()), now && new Set(now.keys()));
+}
+function inCommon(was: ReadonlySet<string> | null | undefined, now: ReadonlySet<string> | null | undefined): number | null {
+  const shared = was && now ? [...was].filter((n) => now.has(n)).length : 0;
   return shared * 2 >= Math.max(was?.size ?? 0, now?.size ?? 0) ? shared : null;
 }
 /**
@@ -143,19 +146,35 @@ async function sameItems(repoRoot: string, commit: string, from: string, to: str
  * same items, when there is exactly one such pair. Otherwise undefined, and Economy says that it may be one of the files that went.
  */
 async function leftAs(repoRoot: string, s: Step, name: string): Promise<string | undefined> {
+  const key = [repoRoot, s.commit, name].join('\0'); // that save never changes, so this is worked out once
+  if (!left.has(key)) keepIn(left, key, await findLeftAs(repoRoot, s, name), 40);
+  return left.get(key);
+}
+const left = new Map<string, string | undefined>();
+async function findLeftAs(repoRoot: string, s: Step, name: string): Promise<string | undefined> {
+  // a map or mod update can rename and remove many files in one save: each side is listed once, and all of them are read in one go
+  const side = async (commit: string, paths: ReadonlySet<string>) => {
+    const oids = new Map((await gitText(repoRoot, ['ls-tree', '-r', '-z', '--full-tree', commit])).split('\0').flatMap((l) => { const m = /^\d+ blob ([0-9a-f]+)\t([^]*)$/.exec(l); return m && paths.has(m[2]!) ? [[m[2]!, m[1]!] as const] : []; }));
+    const out = new Map<string, ReadonlySet<string>>(); const list = [...oids];
+    await gitCatBlobs(repoRoot, list.map(([, oid]) => oid), async (_oid, i, data) => { const d = parseTypes(new Uint8Array(data)); out.set(list[i]![0], new Set(d.ok ? countsOf(d).keys() : [])); });
+    return out;
+  };
+  const olds = new Set(s.files.flatMap((f) => (f.status === 'R' ? [f.from!] : f.status === 'D' ? [f.path] : [])));
+  if (!olds.size) return undefined;
+  const was = await side(`${s.commit}^`, olds); const now = await side(s.commit, new Set(s.files.filter((f) => f.status !== 'D').map((f) => f.path)));
+  const same = (from: string, to: string) => inCommon(was.get(from), now.get(to));
   const gone: string[] = []; const came: string[] = []; // but for the renames Git has right
   for (const f of s.files) {
-    if (f.status === 'R' && (await sameItems(repoRoot, s.commit, f.from!, f.path)) !== null) continue;
+    if (f.status === 'R' && same(f.from!, f.path) !== null) continue;
     if (f.status === 'D') gone.push(f.path); else if (f.status === 'R') { gone.push(f.from!); came.push(f.path); } else if (f.status === 'A' || f.status === 'C') came.push(f.path);
   }
-  const best = async (others: string[], shared: (other: string) => Promise<number | null>) => {
-    const found: { path: string; n: number }[] = [];
-    for (const path of others) { const n = await shared(path); if (n) found.push({ path, n }); }
+  const best = (others: string[], shared: (other: string) => number | null) => {
+    const found = others.flatMap((path) => { const n = shared(path); return n ? [{ path, n }] : []; });
     found.sort((a, b) => b.n - a.n);
     return found[0] && found[0].n !== found[1]?.n ? found[0].path : undefined;
   };
-  const from = await best(gone, (g) => sameItems(repoRoot, s.commit, g, name));
-  return from !== undefined && (await best(came, (c) => sameItems(repoRoot, s.commit, from, c))) === name ? from : undefined;
+  const from = best(gone, (g) => same(g, name));
+  return from !== undefined && best(came, (c) => same(from, c)) === name ? from : undefined;
 }
 const about = (b: BatchRecord, path: string) => !!b.economy?.some((n) => n.path === path) || b.entries.some((e) => e.path === path);
 

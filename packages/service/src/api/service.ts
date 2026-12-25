@@ -15,7 +15,7 @@ import { applyBatch, type ProposedFileChange } from '../batch/batch';
 import { rollbackTo, previewRollback } from '../batch/rollback';
 import { verifySnapshotRestores } from '../batch/verify';
 import { serveStatic } from './static';
-import { readLedger, readLedgerRecords, computeStatuses, LEDGER_DIR } from '../batch/ledger';
+import { readLedger, readLedgerRecords, computeStatuses, ownRecord, LEDGER_DIR, PUT_BACK, type RecordFault } from '../batch/ledger';
 import { batchSummary } from '../batch/summary';
 import { economyHistory, remembered } from '../batch/economy';
 import { BatchError } from '../batch/errors';
@@ -562,7 +562,9 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
   route('GET', '/api/snapshots/verify', async ({ q }) => {
     const id = q.get('batch') ?? '';
     if (!/^B-\d{4,}$/.test(id)) throw bad('Give a batch id such as B-0001.');
-    const b = readLedgerRecords(opts.repoRoot).batches.find((x) => x.batch === id); // F-198: the batch's record only, no Git ancestry question
+    let own: RecordFault | null = null; // only this batch's own record matters here
+    const b = readLedgerRecords(opts.repoRoot, (x, _bytes, fault) => { if (x === id) own = fault; }).batches.find((x) => x.batch === id); // F-198: the batch's record only, no Git ancestry question
+    if (own) throw new BatchError('history-unavailable', `Studio cannot check the backup of ${id}: ${ownRecord([id], own)}. ${PUT_BACK}`);
     if (!b) throw notFound(`There is no batch ${id}.`);
     const files = Object.fromEntries(b.files.filter((f) => !f.created).map((f) => [f.path, f.sha256Before])); // T5: a file the batch made is not in its "before" snapshot
     const after = Object.fromEntries(b.files.filter((f) => !f.deleted).map((f) => [f.path, f.sha256After])); // T6: a file the batch deleted is not in its "after" snapshot

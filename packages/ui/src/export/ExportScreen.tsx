@@ -4,7 +4,7 @@ import { Shell } from '../shell/Shell';
 import { errorText } from '../shell/unsent';
 import { onTold, useInFront } from '../shell/otherWindows';
 import { formatWhen } from '../history/model';
-import { CHANGE, checkSummary, checkText, LEVEL, listTitle, madeText, whatChanged } from './model';
+import { CHANGE, checkSummary, checkText, LEVEL, listTitle, madeText, NOT_GONE, whatChanged } from './model';
 
 const Pill = ({ tone, children }: { tone: string; children: React.ReactNode }) => <span className={`pill ${tone}`}>{children}</span>;
 const files = (n: number) => `${n.toLocaleString('en-GB')} file${n === 1 ? '' : 's'}`;
@@ -80,6 +80,7 @@ export function ExportScreen({ api }: { api: StudioApi }) {
   const usable = made?.state === 'complete' ? made : null;
   const upToDate = !!usable?.current && !state?.blocked; // only then is "identical to your working copy" true (review R-1)
   const summary = state ? checkSummary(state.checks) : null;
+  const notGone = new Set(state?.checks.find((c) => c.id === 'not-gone')?.items.map((i) => i.path));
   const open = !usable || showChecks || !!state?.blocked;
   const toCopy = state?.files.filter((f) => f.change !== 'delete').length ?? 0;
   return (
@@ -117,7 +118,7 @@ export function ExportScreen({ api }: { api: StudioApi }) {
                     <table aria-label="Changed files">
                       <thead><tr><th>File</th><th>On the server</th><th>What changed</th></tr></thead>
                       <tbody>{state.files.map((f) => (
-                        <tr key={f.path}><td className="mono">{f.name}</td><td><Pill tone={CHANGE[f.change].tone}>{CHANGE[f.change].label}</Pill></td><td className="sub">{whatChanged(f)}</td></tr>
+                        <tr key={f.path}><td className="mono">{f.name}</td><td>{notGone.has(f.path) ? <Pill tone={NOT_GONE.tone}>{NOT_GONE.label}</Pill> : <Pill tone={CHANGE[f.change].tone}>{CHANGE[f.change].label}</Pill>}</td><td className="sub">{notGone.has(f.path) ? NOT_GONE.what : whatChanged(f)}</td></tr>
                       ))}</tbody>
                     </table>
                   </div>

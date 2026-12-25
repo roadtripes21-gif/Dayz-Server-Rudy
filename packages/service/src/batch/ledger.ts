@@ -52,6 +52,8 @@ export interface Ledger {
   unavailable?: string;
   /** Codex X-4, X-9 (23 Dec): which of the records above is gone or is not as Studio saved it. `unavailable` is then set too. */
   damaged?: string;
+  /** The names of all record files, also of the ones that are no use: the next batch or restore never takes a number that has a file. */
+  ids?: string[];
 }
 
 /** F-225: "no Git repository" is established only when there is no `.git` entry here or in any folder above (and no GIT_DIR): any other failure to ask Git is not an absence. */
@@ -88,20 +90,22 @@ function builtLikeARecord(v: any, id: string): boolean {
 
 export const STRANGE = 'holds something Studio never writes';
 export type RecordFault = 'cannot be read' | typeof STRANGE;
-const ownRecord = (ids: string[], fault: string) => `its own record of ${ids.join(', ')} in ${LEDGER_DIR} ${fault}`;
+export const ownRecord = (ids: string[], fault: string) => `its own record of ${ids.join(', ')} in ${LEDGER_DIR} ${fault}`;
 
-/** The ledger files only (no Git question): what the next batch or rollback id needs. `each`: the bytes of every record as they are read, and what is wrong with one that is no use; without it such a record is an error. */
+/** The ledger files only (no Git question). `each`: the bytes of every record as they are read, and what is wrong with one that is no use, which is then left out; without it nothing is looked at but whether it can be read. */
 export function readLedgerRecords(repoRoot: string, each?: (id: string, bytes: Buffer, fault: RecordFault | null) => void): Ledger {
   const dir = join(repoRoot, LEDGER_DIR);
-  const ledger: Ledger = { batches: [], rollbacks: [] };
+  const ids: string[] = [];
+  const ledger: Ledger = { batches: [], rollbacks: [], ids };
   if (!existsSync(dir)) return ledger;
   for (const f of readdirSync(dir).sort()) {
     const m = /^([BR])-(\d{4,})\.json$/.exec(f);
     if (!m) continue;
     const bytes = readFileSync(join(dir, f));
     const id = f.slice(0, -'.json'.length);
+    ids.push(id);
     let rec: any = null; let fault: RecordFault | null = 'cannot be read';
-    try { rec = JSON.parse(bytes.toString('utf8')); if (rec && typeof rec === 'object') fault = builtLikeARecord(rec, id) ? null : STRANGE; if (fault) throw new Error(`${f} is not a record`); } catch (e) { if (!each) throw e; } // a power cut can leave an empty file (Windows pre-mortem)
+    try { rec = JSON.parse(bytes.toString('utf8')); if (rec && typeof rec === 'object') fault = !each || builtLikeARecord(rec, id) ? null : STRANGE; if (fault) throw new Error(`${f} is not a record`); } catch (e) { if (!each) throw e; } // a power cut can leave an empty file (Windows pre-mortem)
     each?.(id, bytes, fault);
     if (!fault) (m[1] === 'B' ? ledger.batches : ledger.rollbacks).push(rec);
   }
@@ -294,7 +298,7 @@ function ancestryContext(repoRoot: string, ledger: Ledger, pinned = 'HEAD', file
   };
 }
 export const nextId = (ledger: Ledger, kind: 'B' | 'R'): string => {
-  const ids = (kind === 'B' ? ledger.batches.map((b) => b.batch) : ledger.rollbacks.map((r) => r.id)).map((s) => Number(s.slice(2)));
+  const ids = (ledger.ids?.filter((id) => id.startsWith(kind)) ?? (kind === 'B' ? ledger.batches.map((b) => b.batch) : ledger.rollbacks.map((r) => r.id))).map((s) => Number(s.slice(2)));
   return `${kind}-${pad(Math.max(0, ...ids) + 1)}`;
 };
 /**

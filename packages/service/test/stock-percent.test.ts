@@ -202,7 +202,7 @@ describe('stock amounts', () => {
     await start();
     const b = await set(120);
     const rel = `studio/ledger/${b}.json`; const { economy: _gone, ...old } = JSON.parse(readFileSync(join(rig.repo.root, rel), 'utf8'));
-    rig.repo.write(rel, JSON.stringify(old, null, 2) + '\n'); rig.repo.git('add', '-A', '--', 'studio/ledger'); rig.repo.git('commit', '-q', '-m', 'as an older Studio wrote it');
+    rig.repo.write(rel, JSON.stringify(old, null, 2) + '\n'); rig.repo.git('add', '-A', '--', 'studio/ledger'); rig.repo.git('commit', '-q', '--amend', '--no-edit'); rig.repo.git('tag', '-f', `studio/${b}-after`); // as an older Studio wrote it, in that same save
     expect(await percents()).toEqual([]);
     expect(await item('Common')).toEqual({ now: [12, 6], stock: [10, 5], own: null });
     await set(110);

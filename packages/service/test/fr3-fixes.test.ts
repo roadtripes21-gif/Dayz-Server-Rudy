@@ -153,7 +153,7 @@ describe('X-26: the rollback uses one reading of HEAD', () => {
     const a = await previewRollback({ repoRoot: r.root, managedRoots: MANAGED, target: 'studio/B-0001-before' });
     const p = join(r.root, 'studio/ledger/B-0001.json');
     writeFileSync(p, readFileSync(p, 'utf8').replace('"summary": "s"', '"summary": "changed text"'));
-    r.git('commit', '-qam', 'edit record');
+    r.git('commit', '-qa', '--amend', '--no-edit'); r.git('tag', '-f', 'studio/B-0001-after'); // in the save it belongs to: a record that was changed later is not believed (Codex X-6 of 24 Dec)
     const b = await previewRollback({ repoRoot: r.root, managedRoots: MANAGED, target: 'studio/B-0001-before' });
     expect(b.undone[0]!.summary).toBe('changed text');
     expect(b.token).not.toBe(a.token);

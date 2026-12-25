@@ -255,6 +255,13 @@ describe('something has to be put right first (Codex X-2 of 24 Dec)', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'I had already copied everything E-0001 held (3 files, as Studio made them) and deleted zones/Demo_Old.json on the server, while the server was stopped' }));
     fireEvent.click(btn("I've copied them")); await screen.findByTestId('copied-banner'); expect(marked).toEqual(['E-0001']);
   });
+  it('a file to delete that may still be there is not called "Delete" in the list either (fresh review, R-3)', async () => {
+    const { asked } = byHand();
+    await asked[0]!.answer(state({ blocked: true, files: [file('zones/Demo_Old.json', { change: 'delete' }), file('zones/Demo_Gone.json', { change: 'delete' })], checks: [{ id: 'not-gone', level: 'fix', items: [{ path: 'server-copy/zones/Demo_Old.json', detail: 'x' }] }] }));
+    const row = (name: string) => screen.getByRole('table', { name: 'Changed files' }).querySelector(`tr:has(td)`)!.parentElement!.querySelectorAll('tr')[name === 'Old' ? 0 : 1]!.textContent!;
+    expect(row('Old')).toBe('zones/Demo_Old.jsonLook firstmay still be in your working copy: see the "Fix" line above');
+    expect(row('Gone')).toBe('zones/Demo_Gone.jsonDeletedeleted in B-0007');
+  });
   it('a folder with only files to delete does not point at a list that is hidden', async () => {
     const { asked } = byHand(); await asked[0]!.answer(state({ latest: folder({ files: 0 }), blocked: true, checks: checks(true) }));
     expect(made()).toMatch(/^E-0001, made .*: no files to copy\./); expect(body()).not.toContain('listed below');
