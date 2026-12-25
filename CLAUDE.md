@@ -25,7 +25,7 @@ A local Windows browser app (React/TypeScript/Vite, small Node service, SQLite, 
 - Types rules (owner, 8 Dec 2026): M1 writes only `nominal` and `min`. Raising nominal from 0 proposes `min` = 60% of the new nominal, rounded up; otherwise keep the existing min-to-nominal ratio, rounded up, never above nominal; always shown for the owner to change. Variants without their own entry follow the base item's price, with the count shown.
 
 ## Commands
-- Set up: `npm ci`. The tests also need the private fixtures: `docs/records/public-repo-ci.md`.
+- Set up: `npm run setup`, once in each fresh copy. It installs everything, puts the private test files in place and hides them from Git (`docs/records/public-repo-ci.md`).
 - Types: `npx tsc --noEmit -p .`
 - One test file: `npx vitest run <file>`
 - Everything: `npx vitest run` (about 3 minutes on Linux, over 20 on Windows)

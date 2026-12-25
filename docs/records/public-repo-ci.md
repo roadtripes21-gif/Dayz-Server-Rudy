@@ -44,9 +44,14 @@ The browser tests need all of `server-copy/`. They also get all of `reference/`,
 The last one reads the list on main, not the one in the pull request, and always runs for a pull request that goes into another branch. It cannot see what a change does, so the rest of the merge rule (`build-block-rule.md`, section 4) still needs a look.
 
 ## Rules
-- Never commit `server-copy/` or `reference/` here (`scripts/checks/no-third-party.mjs` fails CI if Git tracks a `server-copy/` or `reference/` folder at any depth, or a mod binary; they are not in `.gitignore` because the app commits inside `server-copy/` and tests depend on that; on your PC add both to `.git/info/exclude`). Never add a mod file to a test as a fixture inside this repo.
+- Never commit `server-copy/` or `reference/` here (`scripts/checks/no-third-party.mjs` fails CI if Git tracks a `server-copy/` or `reference/` folder at any depth, or a mod binary; they are not in `.gitignore` because the app commits inside `server-copy/` and tests depend on that; `npm run setup` hides both from Git on a PC and in a thread). Never add a mod file to a test as a fixture inside this repo.
 - In the workflow, never call Vitest directly, never add a step after the tests, and never upload anything from a run. `public-log.test.ts` fails on any of these.
 - The token must only ever read the fixtures repo.
 
-## On a PC
-Clone the fixtures repo next to this one and copy (or link) `server-copy/` and `reference/` into the project folder. `npm test` then behaves as before.
+## On a PC, or in a thread
+1. Have the fixtures repo next to this one, in a folder named `Dayz-Server-Fixtures`. In a project thread it is there already.
+2. In the project folder, run `npm run setup`. If the fixtures repo is somewhere else: `npm run setup "D:\that folder"`.
+
+It hides `server-copy/` and `reference/` from Git (in `.git/info/exclude`), installs the packages, copies the 860 private test files into their three places, checks that Git shows none of them, and gets the browser for the screen tests if there is none. It ends with `READY`, or with `NOT READY` and the reason.
+
+It never overwrites or deletes a private file (`node_modules/` is put back as new). If one of the files is already there with something else in it, it stops, names the file and changes nothing. If it cannot find the fixtures repo, it says where it looked. It also stops when that repo lies inside this project, where Git would see it, or when a file in it is missing or changed (a download that was cut short). Running it again is safe.

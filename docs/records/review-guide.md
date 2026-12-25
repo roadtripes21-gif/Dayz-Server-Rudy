@@ -34,7 +34,7 @@ The reviewer works in its own throwaway copy of the exact version under review.
 7. Check each claim yourself. A claim without evidence is "not checked".
 8. When you find a fault, name the kind of fault and look for every other case of it.
 
-**File writing.** Change a real file and compare the bytes, with both kinds of line ending. Restore it and compare again. Feed it damaged and random files. Make each step fail halfway, and make the recovery itself fail. Nothing may be left half done without saying so.
+**File writing.** Change a real file and compare the bytes, with both kinds of line ending. Restore it and compare again. Feed it damaged and random files. For Export, the percentages and Proposals, also play new random orders with a number of your own (`project-conventions` skill, "Random orders"). Make each step fail halfway, and make the recovery itself fail. Nothing may be left half done without saying so.
 
 ## What has broken before
 
