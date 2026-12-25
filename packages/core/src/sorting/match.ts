@@ -81,9 +81,10 @@ function sureOf(like: Likeness | null, names: number, share: number | null): Sur
 
 /** The closest of `candidates`, which are the items of the same kind, or null when there is none. */
 export function closest(i: KindInput, mark: string, candidates: readonly Candidate[]): Match | null {
-  // a word that many of them have only says what kind they are ("Ammo", "Mag"), and they are all of that kind
-  const words = new Map(candidates.map((c) => [c, nameWords(c.name)])); const often = new Map<string, number>(); for (const w of words.values()) for (const x of new Set(w)) often.set(x, (often.get(x) ?? 0) + 1);
-  const telling = (w: readonly string[]) => (candidates.length < 5 ? w : w.filter((x) => (often.get(x) ?? 0) * 3 < candidates.length));
+  // a word that many of them have only says what kind they are ("Ammo", "Mag"), and they are all of that kind. The colours of one thing count as one thing
+  const words = new Map(candidates.map((c) => [c, nameWords(c.name)])); const things = new Map(candidates.map((c) => [stemOf(c.name).toLowerCase(), words.get(c)!])); const often = new Map<string, number>();
+  for (const w of things.values()) for (const x of new Set(w)) often.set(x, (often.get(x) ?? 0) + 1);
+  const telling = (w: readonly string[]) => w.filter((x) => { const n = often.get(x) ?? 0; return n < 3 || n * 3 < things.size; });
   const mine = telling(nameWords(i.name, mark)); const shown = i.traits.shown ? telling(pieces(i.traits.shown).flat()) : []; const look = lookOf(i.name);
   const all = candidates.filter((c) => c.name.toLowerCase() !== i.name.toLowerCase()).map((c) => {
     const like = likeness(i, c);
