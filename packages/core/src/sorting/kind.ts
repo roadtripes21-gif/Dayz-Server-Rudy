@@ -25,6 +25,12 @@ interface Said { group: string; word: string; /** Nothing else in the name says 
  * is ("HoneyBadger" is no honey), so it counts less than a word in the next part. A name in small letters is one part: there an underscore only parts words ("grenade_case" is a case).
  */
 function said(name: string, v: Vocabulary, only?: (g: Known) => boolean): (Said & { score: number })[] {
+  if (only) return hear(name, v, only);
+  let known = heard.get(v); if (!known) heard.set(v, known = new Map()); let r = known.get(name); if (!r) known.set(name, r = hear(name, v)); return r;
+}
+/** Every name is asked for several times: for its family, its kind, and as a parent of others. */
+const heard = new WeakMap<Vocabulary, Map<string, (Said & { score: number })[]>>();
+function hear(name: string, v: Vocabulary, only?: (g: Known) => boolean): (Said & { score: number })[] {
   const raw = pieces(name); const parts = /[A-Z]/.test(name) ? raw : [raw.filter((p, k) => k === 0 || !isLook(p)).flat()]; const letters = parts.map((p) => p.filter((t) => !/^\d+$/.test(t)).join('')).join(''); // a quick look first: most words are nowhere in the name
   const all = v.filter((g) => !only || only(g)).flatMap((g) => g.words.flatMap(({ word, ends, parts: wanted }) => { const at = wanted.every((w) => letters.includes(w)) && (!isColour(word) || asThing(raw, word)) ? findWord(parts, word, ends) : null; return at ? [{ group: g.id, word, at }] : []; }));
   const inside = (a: (typeof all)[number], b: (typeof all)[number]) => b.group !== a.group && b.word.length > a.word.length && b.at.from <= a.at.from && b.at.to >= a.at.to;
@@ -54,8 +60,8 @@ export function kindOf(i: KindInput, v: Vocabulary, gunGroup: (i: KindInput) => 
   const only = i.within === undefined || i.within === null ? undefined : (g: Known) => g.category === i.within;
   const clues: Clue[] = []; const t = i.traits;
   const add = (from: Exclude<ClueSource, 'stats'>, group: string | null | undefined, weight: number, saw: string) => { if (group && !clues.some((c) => c.from === from && c.group === group && c.saw === saw)) clues.push({ from, group, weight, saw, basis: from === 'mod name' ? 'name' : from }); };
-  // the first slot is the one it is made for ("Radio Slot, Chemlight Slot")
-  for (const [k, slot] of t.slots.entries()) { const s = plain(slot.name); const g = v.find((x) => x.slots.has(s) && (!only || only(x))); if (g) add(slot.from, g.id, k > 0 && t.slots[k - 1]!.from === slot.from ? 1.5 : 3, slot.name); }
+  // the first slot is the one it is made for ("Radio Slot, Chemlight Slot"). Seven slots for a magazine say once that it is a magazine: the game's ammunition has them all from its base class
+  for (const [k, slot] of t.slots.entries()) { const s = plain(slot.name); const g = v.find((x) => x.slots.has(s) && (!only || only(x))); if (g && !clues.some((c) => c.from === slot.from && c.group === g.id)) add(slot.from, g.id, k > 0 && t.slots[k - 1]!.from === slot.from ? 1.5 : 3, slot.name); }
   for (const p of t.parents.slice(0, 6)) { const w = fromWords(p.name, v, only); if (w) { add(p.from, w.group, w.clear ? 2 : 1, p.name); break; } }
   // a heading over several things ("Food And Drink") does not say which of them this is
   const calledIn = (call: string | null) => (call === null || / and | & /i.test(call) ? null : fromWords(call, v, only));
