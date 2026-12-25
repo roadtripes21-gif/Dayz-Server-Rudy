@@ -359,7 +359,7 @@ describe('how sure', () => {
       expect(f).toMatchObject({ based: 'Game_Bayonet', note: null }); expect(f.why.match!.likeness!.samePlace).toBeNull();
     });
     it('one word in another is the same sort of place, from four letters on: "stock" and "buttstock", "bayonet" and "bayonets"', () => {
-      const sure = (a: string, b: string) => parts(part('X_Suppressor', [a]), part('Game_Bayonet', [b]), part('Other_Bayonet', [b])).tiersSure; expect([sure('X_Stock', 'weaponButtstockM4'), sure('X_Bayonets', 'weaponBayonet')]).toEqual(['high', 'high']); expect(sure('X_Rig', 'weaponRight')).toBe('low');
+      const sure = (a: string, b: string) => parts(part('X_Suppressor', [a]), part('Game_Bayonet', [b]), part('Other_Bayonet', [b])).tiersSure; expect([sure('X_Stock', 'weaponButtstockM4'), sure('X_Bayonets', 'weaponBayonet'), sure('X_Rail', 'weaponRails')]).toEqual(['high', 'high', 'high']); expect(sure('X_Rig', 'weaponRight')).toBe('low');
     });
     it('a parent that goes somewhere else is a guess: its own files name it, and say it goes in another place', () => {
       const from = (slot: string, mine: Partial<ItemFact> = {}, ...more: ItemFact[]) => { const f = parts({ ...part('X_Suppressor', [slot], 400, mine), parentChain: ['X_Suppressor', 'Game_Bayonet'] }, ...bayonets, ...more); return { how: f.how, based: f.based, sure: f.tiersSure, note: f.note, parent: f.why.parent }; };
@@ -377,6 +377,13 @@ describe('how sure', () => {
       const bare = (n: string, cargo: number[]) => part(n, ['X_Bayonet'], 400, { capacity: { itemsCargoSize: cargo } }); 
       for (const none of [[], [0, 0]]) { const f = parts(bare('X_Suppressor', []), bare('Game_Bayonet', none), bare('Other_Bayonet', none)); expect(f.tiersSure).toBe('medium'); expect(f.why.match!.likeness!.compared).toContainEqual({ measure: 'cargo', mine: 0, theirs: 0, from: 'mods' }); }
       expect(parts(bare('X_Suppressor', [2, 2]), bare('Game_Bayonet', [2, 2]), bare('Other_Bayonet', [2, 2])).tiersSure).toBe('high');
+    });
+    it('of the colours of one thing, one that fits speaks for all before one that does not', () => {
+      const own = [places, type('Game_Bayonet', { c: 'weapons', v: ['Tier3'] }), type('Game_Compensator', { c: 'weapons', v: ['Tier2'] })]; const theirs = [part('Game_Bayonet', ['weaponBayonet']), part('Game_Compensator', ['weaponMuzzleM4'], 4000)];
+      const of = (...f: [string, string, number][]) => { const r = one(input(f.map(([n]) => type(n)), own, facts(...f.map(([n, slot, weight]) => part(n, [slot], weight)), ...theirs))); return [r.items.length, r.based, r.tiersSure, r.note]; };
+      const poor = (n: string): [string, string, number] => [n, 'X_Stock', 400], fits = (n: string): [string, string, number] => [n, 'X_Muzzle', 1000];
+      expect(of(poor('X_Grip_Red'))).toEqual([1, 'Game_Bayonet', 'low', 'goes somewhere else']); expect(of(fits('X_Grip_Red'))).toEqual([1, 'Game_Compensator', 'low', null]);
+      expect(of(poor('X_Grip_Red'), fits('X_Grip_Green'))).toEqual([2, 'Game_Compensator', 'low', null]); expect(of(fits('X_Grip_Red'), poor('X_Grip_Green'))).toEqual([2, 'Game_Compensator', 'low', null]);
     });
     it('the parts of one thing that go in different places are each asked', () => {
       const s = sortItems(input([type('X_Grip_Black'), type('X_Grip_Green')], [places, type('Game_Bayonet', { c: 'weapons', v: ['Tier3'] }), type('Other_Bayonet', { c: 'weapons', v: ['Tier3'] })], facts(part('X_Grip_Black', ['X_Muzzle']), part('X_Grip_Green', ['X_Bayonet']), ...bayonets))); expect(s.families).toHaveLength(1); expect(s.families[0]).toMatchObject({ tiersSure: 'high' });

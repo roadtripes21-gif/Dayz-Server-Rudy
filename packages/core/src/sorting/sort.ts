@@ -219,7 +219,8 @@ export function sortItems(input: SortInput): Sorting {
         const far = parent.note === ELSEWHERE; const fits = m !== null && m.sure !== 'unknown' && m.likeness?.sameRounds !== false && m.likeness?.samePlace !== false;
         const answer = parent.candidate && !(far && fits) ? { n, tiers: [...parent.candidate.tiers], sure: far ? 'low' as const : weaker(sureOfParent(parent.candidate, parent.from!, m), pool?.his ? cap : 'high'), how: 'parent' as How, based: parent.name, note: far ? ELSEWHERE : null }
           : m ? { n, tiers: m.sure === 'unknown' ? [] : [...m.to.tiers], sure: weaker(m.sure, cap), how: 'match' as How, based: m.to.name, note: m.likeness?.sameRounds === false ? 'other ammunition' : m.likeness?.samePlace === false ? ELSEWHERE : null } : null;
-        if (answer && (!best || RANK[answer.sure] > RANK[best.sure])) best = answer;
+        // where two are as sure, one that fits goes before one Studio itself says does not
+        if (answer && (!best || RANK[answer.sure] > RANK[best.sure] || (answer.sure === best.sure && answer.sure !== 'unknown' && best.note !== null && answer.note === null))) best = answer;
       }
       let tiers: string[] | null = best && best.sure !== 'unknown' && best.tiers.length ? best.tiers : null;
       let how: How = tiers ? best!.how : 'none'; let tiersSure: Sureness = tiers ? best!.sure : 'unknown'; let based = tiers ? best!.based : null; let note = tiers ? best!.note : among === null ? 'no evidence yet' : 'nothing close enough';
