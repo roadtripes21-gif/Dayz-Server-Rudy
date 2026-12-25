@@ -281,6 +281,38 @@ describe('"Check again" reads the numbers again as well (fresh review, R-4)', ()
     expect([pct('weapons').value, unsent(), sendBtn().disabled]).toEqual(['135', true, false]);
     fireEvent.click(sendBtn()); await waitFor(() => expect(api.made).toHaveLength(1));
   });
+  /** He typed while the list could not be read; meanwhile another window changed the Rifle from 12 / 6 to 23 / 16. */
+  const moved = async (typed: () => void, over: Partial<StudioApi> = {}) => {
+    const d = data(); let now = d; const l = await open({ getTypes: async () => structuredClone(now), ...over }, d);
+    await l.answer(null); press(/^Advanced/); await screen.findByTestId('item-Demo_Rifle'); typed(); await settle();
+    now = structuredClone(d); now.entries[0]!.nominal = 23; now.entries[0]!.min = 16; press('Check again'); await l.answer([]); await settle(); return l;
+  };
+  const cell = (what: string) => within(screen.getByTestId('item-Demo_Rifle')).getByLabelText(`${what} for Demo_Rifle`) as HTMLInputElement;
+  const rifle = (api: { made: unknown[] }) => (api.made[0] as { name: string; nominal?: number; min?: number });
+  it('only a min was typed: the nominal follows the new number and is not sent as if he had typed it (second review, 1)', async () => {
+    const { api } = await moved(() => type(cell('Min'), '1'));
+    expect([cell('Nominal').value, cell('Min').value]).toEqual(['23', '1']);
+    fireEvent.click(sendBtn()); await waitFor(() => expect(api.made).toHaveLength(1)); expect(rifle(api)).toMatchObject({ name: 'Demo_Rifle', min: 1 }); expect(rifle(api).nominal).toBeUndefined();
+  });
+  it('only a nominal was typed: it stays, and the min that goes with it is worked out again from the new numbers', async () => {
+    let ask = 0; const { api } = await moved(() => type(cell('Nominal'), '40'), { previewMin: async () => ({ minComputed: ++ask === 1 ? 20 : 28, rule: 'keep-ratio' }) as never });
+    await waitFor(() => expect(cell('Min').value).toBe('28')); expect(cell('Nominal').value).toBe('40');
+    fireEvent.click(sendBtn()); await waitFor(() => expect(api.made).toHaveLength(1)); expect(rifle(api)).toMatchObject({ nominal: 40, min: 28 });
+  });
+  it('a number that was typed and put back is no change: both boxes follow, and nothing is unsent', async () => {
+    await moved(() => { type(cell('Min'), '1'); type(cell('Min'), '6'); });
+    expect([cell('Nominal').value, cell('Min').value, unsent()]).toEqual(['23', '16', false]);
+  });
+  it('pressed twice: the answer to the last press counts, also when the first one comes later; Send waits for it', async () => {
+    const reads: ((d: TypesData) => void)[] = []; let hold = false;
+    const { asked, answer } = await open({ getTypes: async () => (hold ? new Promise<TypesData>((ok) => { reads.push(ok); }) : data()) });
+    type(pct('weapons'), '135'); type(pct('tools'), '135'); await answer([weapons150()]); expect(sendBtn().disabled).toBe(false); hold = true;
+    press('Check again'); press('Check again'); expect(asked).toHaveLength(3); await answer([], 1); await waitFor(() => expect(reads).toHaveLength(1));
+    await answer([], 2); await waitFor(() => expect(reads).toHaveLength(2)); expect(sendBtn().disabled).toBe(true);
+    const at = (percent: number) => { const d = data(); d.remembered.percents = [{ category: 'weapons', percent }]; return d; };
+    await act(async () => { reads[1]!(at(150)); }); await settle(); await act(async () => { reads[0]!(at(120)); }); await settle();
+    expect(line('weapons')).toContain('150%'); expect(line('weapons')).not.toContain('120%'); expect(sendBtn().disabled).toBe(false);
+  });
   it('the numbers cannot be read: the screen says that it could not check, and nothing typed goes', async () => {
     let fail = false;
     const { answer } = await open({ getTypes: async () => { if (fail) throw new Error('Studio could not be reached.'); return data(); } });

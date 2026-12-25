@@ -7,15 +7,15 @@ import { makeRig, TYPES, ZONE, type Rig } from './api-helpers';
 import { readLedger } from '../src/index';
 
 /** A folder that another program closes just when Export looks whether a file is gone (that look asks for the names only; the checks before it ask for more). */
-const shut = vi.hoisted(() => ({ dir: '' }));
+const shut = vi.hoisted(() => ({ dir: '', /** Called once, after that look at `seen` was answered. */ seen: '', next: null as (() => void) | null }));
 vi.mock('node:fs/promises', async (original) => {
   const real = await original<typeof import('node:fs/promises')>();
-  const readdir = (async (dir: string, ...more: unknown[]) => { if (shut.dir && dir === shut.dir && !more.length) throw Object.assign(new Error('EACCES'), { code: 'EACCES' }); return (real.readdir as any)(dir, ...more); }) as typeof real.readdir;
+  const readdir = (async (dir: string, ...more: unknown[]) => { if (shut.dir && dir === shut.dir && !more.length) throw Object.assign(new Error('EACCES'), { code: 'EACCES' }); const names = await (real.readdir as any)(dir, ...more); if (shut.next && dir === shut.seen && !more.length) { const go = shut.next; shut.next = null; go(); } return names; }) as typeof real.readdir;
   return { ...real, readdir, default: { ...real, readdir } };
 });
 
 let rig: Rig; const copies: string[] = [];
-afterEach(async () => { shut.dir = ''; await rig?.cleanup(); while (copies.length) rmSync(copies.pop()!, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); });
+afterEach(async () => { shut.dir = ''; shut.next = null; await rig?.cleanup(); while (copies.length) rmSync(copies.pop()!, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); });
 const t = (name: string, nominal: number, min: number) => `  <type name="${name}">\r\n    <nominal>${nominal}</nominal>\r\n    <min>${min}</min>\r\n    <category name="alpha"/>\r\n  </type>\r\n`;
 const doc = (...e: string[]) => '<types>\r\n' + e.join('') + '</types>';
 const commit = (message = 'by hand') => { rig.repo.git('add', '-A', '--', 'server-copy', ...(existsSync(full('studio')) ? ['studio'] : [])); rig.repo.git('commit', '-q', '-m', message); };
@@ -58,6 +58,14 @@ describe('X-2: Export asks the owner to delete a file only when it is proven gon
     rig.repo.write('.gitignore', `/${dirname(TYPES)}/\n`); rig.repo.git('rm', '-q', '--cached', '--', TYPES); rig.repo.git('add', '.gitignore'); rig.repo.git('commit', '-q', '-m', 'ignored');
     const caps = TYPES.replace('types', 'Types'); renameSync(full(TYPES), full(caps));
     expect(check(await list())).toMatchObject({ items: [{ path: TYPES, detail: expect.stringContaining(caps) }] });
+  });
+  it('a file that Windows still lists for a moment after it was deleted is looked at once more, and is then no reason to stop', async () => {
+    await start(doc(t('A', 10, 5), t('B', 20, 10)));
+    await percent(120);
+    rig.repo.write('.gitignore', `/${TYPES}\n`); rig.repo.git('rm', '-q', '--cached', '--', TYPES); rig.repo.git('add', '.gitignore'); rig.repo.git('commit', '-q', '-m', 'ignored');
+    shut.seen = dirname(full(TYPES)); shut.next = () => rmSync(full(TYPES));
+    const s = await list(); expect(shut.next).toBeNull(); expect(existsSync(full(TYPES))).toBe(false);
+    expect(check(s)).toBeUndefined(); expect(s.blocked).toBe(false);
   });
   it('nor does Studio say then that nothing was changed outside it', async () => {
     await start(doc(t('A', 10, 5)));
@@ -146,6 +154,15 @@ describe('a record that is damaged stops only what needs it (fresh review, R-1)'
     expect(await save({ kind: 'types', file: TYPES, name: 'B', nominal: 44, min: 11 })).toBe('B-0003');
     expect(readFileSync(full(TYPES), 'utf8')).toContain('<nominal>44</nominal>');
     expect((await rig.get('/api/history')).body.unavailable).toContain('B-0001');
+  });
+  it.each<[string, () => void]>([
+    ['the newest record is damaged', () => rig.repo.write('studio/ledger/B-0002.json', '{')],
+    ['the newest record cannot be opened at all', () => { rmSync(full('studio/ledger/B-0002.json')); mkdirSync(full('studio/ledger/B-0002.json')); }],
+  ])('%s: the next save still takes a number that is free, and History names the record', async (_what, damage) => {
+    await start(doc(t('A', 10, 5), t('B', 20, 10)));
+    await percent(120); await percent(130); damage();
+    expect(await save({ kind: 'types', file: TYPES, name: 'B', nominal: 44, min: 11 })).toBe('B-0003');
+    const h = await rig.get('/api/history'); expect(h.status).toBe(200); expect(h.body.unavailable).toContain('its own record of B-0002 in studio/ledger cannot be read');
   });
   it('a record that came in with a merge, so that no save of its own can be found, is not believed either', async () => {
     await start(doc(t('A', 10, 5)));

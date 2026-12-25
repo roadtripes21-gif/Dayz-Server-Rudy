@@ -101,11 +101,10 @@ export function readLedgerRecords(repoRoot: string, each?: (id: string, bytes: B
   for (const f of readdirSync(dir).sort()) {
     const m = /^([BR])-(\d{4,})\.json$/.exec(f);
     if (!m) continue;
-    const bytes = readFileSync(join(dir, f));
     const id = f.slice(0, -'.json'.length);
     ids.push(id);
-    let rec: any = null; let fault: RecordFault | null = 'cannot be read';
-    try { rec = JSON.parse(bytes.toString('utf8')); if (rec && typeof rec === 'object') fault = !each || builtLikeARecord(rec, id) ? null : STRANGE; if (fault) throw new Error(`${f} is not a record`); } catch (e) { if (!each) throw e; } // a power cut can leave an empty file (Windows pre-mortem)
+    let bytes: Buffer = Buffer.alloc(0); let rec: any = null; let fault: RecordFault | null = 'cannot be read';
+    try { bytes = readFileSync(join(dir, f)); rec = JSON.parse(bytes.toString('utf8')); if (rec && typeof rec === 'object') fault = !each || builtLikeARecord(rec, id) ? null : STRANGE; if (fault) throw new Error(`${f} is not a record`); } catch (e) { if (!each) throw e; } // a power cut can leave an empty file, and another program can hold one (Windows pre-mortem; second review, 4)
     each?.(id, bytes, fault);
     if (!fault) (m[1] === 'B' ? ledger.batches : ledger.rollbacks).push(rec);
   }

@@ -38,6 +38,9 @@ export function EconomyScreen({ api }: { api: StudioApi }) {
   const [openGroups, setOpenGroups] = useState<Record<string, { id: string; percent: number }[]>>({});
   /** The last question for the open proposals failed: what is locked or marked here may be out of date. */
   const [openUnknown, setOpenUnknown] = useState(false);
+  /** "Check again" is reading: what would be sent may be about to change, so Send waits for it. */
+  const [looking, setLooking] = useState(false);
+  const lookSeq = useRef(0);
   const [chosenCat, setChosenCat] = useState('');
   const [sent, setSent] = useState<{ made: Proposal[] } | null>(null);
   const { busy, busyRef, send: sendJobs } = useSender(api);
@@ -81,6 +84,7 @@ export function EconomyScreen({ api }: { api: StudioApi }) {
   useEffect(() => {
     if (!file) return;
     let live = true;
+    lookSeq.current++; setLooking(false);
     seqs.current = {}; // a price preview still on its way for the old file must be ignored (F-007)
     setData(null); setEdits({}); setPercents({}); setReleased({}); setChosenCat(''); setOpen({}); setOpenGroups({}); setOpenUnknown(false); setQuery(''); setGroup(ALL); setTier('All'); setUsage('All'); setFiltersOpen(false); setRestoredFor(null); setFocusName(null); setSent(null);
     api.getTypes(file).then((d) => live && setData(d)).catch((e) => live && setError(msg(e)));
@@ -111,6 +115,8 @@ export function EconomyScreen({ api }: { api: StudioApi }) {
   }, [file, restoredFor, filtersOpen, group, tier, usage]);
 
   const byName = useMemo(() => new Map(rows.map((r) => [r.name, r])), [rows]);
+  const byNameRef = useRef(byName); byNameRef.current = byName;
+  const editsRef = useRef(edits); editsRef.current = edits;
   const state = (r: EcoRow) => editState(r, edits[r.name]);
   // Only rows that have an edit are looked at (not all 2,000+ rows on every keystroke).
   const dirty = useMemo(() => Object.keys(edits).map((n) => byName.get(n)).filter((r): r is EcoRow => !!r && r.editable && !!editState(r, edits[r.name])).sort((a, b) => a.id - b.id), [edits, byName]);
@@ -167,7 +173,7 @@ export function EconomyScreen({ api }: { api: StudioApi }) {
   const unsent = dirty.length + plannedCount + badPercents + quiet + held;
   const readyIn = [...groupsReady.map((s) => s.cat.key), ...dirty.map((r) => catKey(r.category))];
   const changedCategories = new Set(readyIn).size;
-  const canSend = !busy && dirty.length + plannedCount + quiet > 0 && !badPercents && dirty.every((r) => { const s = state(r)!; return s.valid && !s.e.pending && !s.e.failed; });
+  const canSend = !busy && !looking && dirty.length + plannedCount + quiet > 0 && !badPercents && dirty.every((r) => { const s = state(r)!; return s.valid && !s.e.pending && !s.e.failed; });
 
   const pinned = useMemo(() => new Set(dirty.map((r) => r.id)), [dirty]);
   const sel = { group, tier, usage, query };
@@ -283,9 +289,23 @@ export function EconomyScreen({ api }: { api: StudioApi }) {
    * have been approved, and then they are other numbers (fresh review, R-4). What he typed stays.
    */
   async function lookAgain(path: string) {
-    await loadOpen(path); // first: a proposal that is not in this list any more is in the numbers that are read after it
-    const mine = openSeq.current; const latest = () => fileRef.current === path && mine === openSeq.current;
-    try { const d = await api.getTypes(path); if (latest()) setData(d); } catch { if (latest()) setOpenUnknown(true); }
+    const mine = ++lookSeq.current; const latest = () => fileRef.current === path && mine === lookSeq.current; // only the last press counts
+    setLooking(true);
+    try {
+      await loadOpen(path); // first: a proposal that is not in this list any more is in the numbers that are read after it
+      const d = await api.getTypes(path);
+      if (latest()) { setData(d); followNumbers(d); }
+    } catch { if (latest()) setOpenUnknown(true); }
+    finally { if (latest()) setLooking(false); }
+  }
+  /** An edit holds the text of both boxes. A box that still held the old number was not a change, so it shows the new one: otherwise the old number would go along as if he had typed it (second review, 1). */
+  function followNumbers(d: TypesData) {
+    for (const r of buildRows(d)) {
+      const e = editsRef.current[r.name]; const was = byNameRef.current.get(r.name);
+      if (!e || !was || (was.nominal === r.nominal && was.min === r.min)) continue;
+      if (e.nominal.trim() !== String(was.nominal)) onNominal(r, e.nominal); // his nominal stays; the min that goes with it is worked out again, unless he typed that too
+      else setEdits((cur) => ({ ...cur, [r.name]: { ...e, nominal: String(r.nominal), ...(e.min.trim() === String(was.min) ? { min: String(r.min), minTouched: false } : {}) } }));
+    }
   }
   const checkAgain = <button type="button" className="link" disabled={busy} onClick={() => { if (file) void lookAgain(file); }}>Check again</button>;
 
