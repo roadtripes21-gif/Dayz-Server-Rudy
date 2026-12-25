@@ -1,9 +1,12 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useState, type ReactNode } from 'react';
 import type { AiSpend, StudioApi } from '../api';
 import { getLeaveGuard } from './leaveGuard';
 import { modalIsOpen } from './ModalDialog';
+import { PartScreens, type PartScreen } from './partScreens';
 
-const NAV = ['Home', 'Mods', 'Mod settings', 'Proposals', 'Economy', 'Traders', 'History and backups', 'Export and Validate'] as const;
+const NAV = ['Home', 'Mods', 'Mod settings', 'Sorting', 'Suggestions', 'Proposals', 'Economy', 'Traders', 'History and backups', 'Export and Validate', 'AI settings'] as const;
+/** Milestone 2: in the menu only once a screen for it exists. */
+const PARTS: readonly string[] = ['Sorting', 'Suggestions', 'AI settings'] satisfies PartScreen['menu'][];
 /** The screens that exist. Everything else in the navigation is shown but not clickable. */
 const BUILT: Record<string, { key: 'proposals' | 'history' | 'economy' | 'traders' | 'export' | 'mods'; href: string }> = {
   Mods: { key: 'mods', href: '#/mods' },
@@ -16,7 +19,8 @@ const BUILT: Record<string, { key: 'proposals' | 'history' | 'economy' | 'trader
 const gbp = (n: number) => `£${n.toFixed(2)}`;
 
 /** Navigation, header and AI-spend widget, as in the v0.8 mock-ups. Screens that are not built yet are shown but not clickable. */
-export function Shell({ api, title, children, current = 'history', openCount }: { api: StudioApi; title: string; children: ReactNode; current?: 'proposals' | 'history' | 'economy' | 'traders' | 'export' | 'mods' | 'setup'; /** When the screen knows the open-proposal count it passes it, so the badge follows what the screen shows. */ openCount?: number }) {
+export function Shell({ api, title, children, current = 'history', openCount }: { api: StudioApi; title: string; children: ReactNode; current?: 'proposals' | 'history' | 'economy' | 'traders' | 'export' | 'mods' | 'setup' | PartScreen['menu']; /** When the screen knows the open-proposal count it passes it, so the badge follows what the screen shows. */ openCount?: number }) {
+  const parts = useContext(PartScreens);
   const [open, setOpen] = useState<number | null>(null);
   const [spend, setSpend] = useState<AiSpend | null>(null);
   useEffect(() => {
@@ -33,7 +37,9 @@ export function Shell({ api, title, children, current = 'history', openCount }: 
         <nav aria-label="Main">
           <ul>
             {NAV.map((n) => {
-              const built = BUILT[n];
+              const part = parts.find((s) => s.menu === n);
+              if (PARTS.includes(n) && !part) return null;
+              const built = part ? { key: part.menu, href: part.href } : BUILT[n];
               const on = built?.key === current;
               const badge = n === 'Proposals' ? openCount ?? open : null;
               const inner = (<><span>{n}</span>{badge ? <span className="badge" data-testid="proposal-badge">{badge}</span> : null}</>);

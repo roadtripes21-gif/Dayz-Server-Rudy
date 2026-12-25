@@ -15,10 +15,11 @@ export type LaunchOptions = ServiceOptions & { staticDir: string; port: number; 
 
 /**
  * The fixed settings: the working copy is server-copy/ in the data folder (block 4 D1; the project folder itself when no data folder is given), the screens come
- * from packages/ui/dist in the project folder.
+ * from packages/ui/dist in the project folder. `npm run facts` writes the item facts file into the project folder.
  */
 export function launchOptions(projectRoot: string, dataFolder: string = projectRoot): LaunchOptions {
-  return { repoRoot: dataFolder, workDir: 'server-copy', port: STUDIO_PORT, host: STUDIO_HOST, staticDir: join(projectRoot, 'packages', 'ui', 'dist') };
+  return { repoRoot: dataFolder, workDir: 'server-copy', port: STUDIO_PORT, host: STUDIO_HOST, staticDir: join(projectRoot, 'packages', 'ui', 'dist'),
+    factsPath: join(projectRoot, 'studio', 'item-facts.sqlite'), itemListPath: join(dataFolder, 'studio', 'item-list.json') };
 }
 
 /**

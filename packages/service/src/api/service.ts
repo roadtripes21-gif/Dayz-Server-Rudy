@@ -10,6 +10,8 @@ import { build, fromStored, named, previewMin, planOffer, type Built, type Types
 import { exportState, makeExport, markCopied } from './export';
 import { modsHealth } from './mods';
 import { newPlaces, removeMapLines } from './places';
+import { FEATURES, proposalMakers, type Feature, type Handler } from './features';
+import type { LookupFiles } from '../lookup/items';
 import { ApiError, bad, conflict, notFound, rangeErrorToApi } from './errors';
 import { applyBatch, type ProposedFileChange } from '../batch/batch';
 import { rollbackTo, previewRollback } from '../batch/rollback';
@@ -24,7 +26,7 @@ import { FIX_TAIL, NO_FIX_TAIL, type FailureRecord } from '../batch/failure';
 import { failedText, stoppedState, stoppedText, type Complete, type KeepNote } from '../batch/stopped';
 import { git, gitText } from '../batch/git';
 
-export interface ServiceOptions { repoRoot: string; workDir: string; dbPath?: string; port?: number; host?: string; now?: () => Date; /** Folder with the built screens to serve at / (same origin as the API). */ staticDir?: string }
+export interface ServiceOptions extends LookupFiles { repoRoot: string; workDir: string; dbPath?: string; port?: number; host?: string; now?: () => Date; /** Folder with the built screens to serve at / (same origin as the API). */ staticDir?: string }
 export interface RunningService { port: number; address: string; close(): Promise<void> }
 
 const MAX_BODY = 1_000_000;
@@ -46,9 +48,8 @@ const BATCH_STATUS: Record<string, number> = {
   'nothing-to-export': 409, 'export-blocked': 409, 'answer-needed': 409, 'export-failed': 500, // X1
 };
 
-type Handler = (ctx: { q: URLSearchParams; body: any; params: string[] }) => Promise<{ status?: number; body: unknown }>;
-
-export async function startService(opts: ServiceOptions): Promise<RunningService> {
+export async function startService(opts: ServiceOptions, features: readonly Feature[] = FEATURES): Promise<RunningService> {
+  const makers = proposalMakers(features);
   const ws = new Workspace(opts.repoRoot, opts.workDir);
   const roots = [opts.workDir];
   const since = Date.now(); // what a stopped save or restore left behind is older than this
@@ -120,6 +121,9 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     if (r) throw Object.assign(new BatchError('unfinished-run', `${r.plain} Open Proposals or History and press "Fix this for me".`), { fixId: r.uid, plain: r.plain });
   }
 
+  /** Makes a proposal: a feature's own kind, or one of proposals.ts. */
+  const make = (req: Record<string, unknown>, from: TypesReads): Promise<Built> => (makers.get(req.kind as string) ?? build)(ws, req, from);
+
   // ---- proposals as shown to the client
   // A trader file also gets one key for the whole file: two proposals that change the same trader file are planned against the
   // same bytes and cannot both be applied, so they always conflict (step 8b).
@@ -129,7 +133,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
   // also when one changes only its nominal and the other only its min
   // A percentage is remembered for its category also when it changes no number, so two for one category always conflict; so do an item put back to stock (or kept) and a hand edit of it
   const keys = (b: Built) => b.files.flatMap((f) => [...(f.economy ?? []).flatMap((n) => [...(n.percent === undefined ? [] : [`${f.path}\0${n.category ?? 'no category'}\0percentage`]), ...[...(n.follow ?? []), ...(n.keep ?? [])].map((x) => `${f.path}\0${x.name}\0nominal and min`)]),
-    ...new Set(f.entries.map((e) => (classify(f.path) === 'types' ? `${f.path}\0${e.item}\0nominal and min` : `${f.path}\0${e.item}\0${e.field}`))), ...(classify(f.path) === 'trader' ? [`${f.path}\0\0the whole trader file`] : []),
+    ...new Set(f.entries.map((e) => (classify(f.path) === 'types' && (e.field === 'nominal' || e.field === 'min') ? `${f.path}\0${e.item}\0nominal and min` : `${f.path}\0${e.item}\0${e.field}`))), ...(classify(f.path) === 'trader' ? [`${f.path}\0\0the whole trader file`] : []),
     ...(f.create ? [`${f.path.toLowerCase()}\0\0the new file (Windows file names ignore case)`] : []), ...(f.remove ? [`${f.path.toLowerCase()}\0\0the file it deletes`] : []), ...(classify(f.path) === 'traders-map' && f.edits.some((e) => e.start === e.end && e.text.length) ? [`${f.path}\0\0new lines at the end`] : []),
 ]);
   // T6: a proposal that deletes a file clashes with every other proposal that changes, makes or deletes that file (whatever value it changes)
@@ -184,24 +188,26 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     // the mission folder, whether a traders.map exists). It is built again from its request, read only: if that fails, or gives other bytes or another file, it is stale.
     // T6: a delete was built from other files too (which traders stand in the zone, whether those are the last traders.map lines): built again the same way
     if ((p.kind === 'zone-new' || p.kind === 'trader-place' || p.kind === 'zone-delete' || p.kind === 'trader-remove') && !(await rd.once(`rebuild|${p.id}|${p.updatedAt}`, () => stillBuildsTheSame(p, rd)))) return 'stale';
-    // a percentage rests on the stock amounts and on what is remembered, which can change without the file changing
-    if (p.kind === 'types-percent' && !(await rd.once(`rebuild|${p.id}|${p.updatedAt}`, () => stillBuildsTheSame(p, rd)))) return 'stale';
+    // a percentage rests on the stock amounts and on what is remembered, which can change without the file changing; what a feature's proposal rests on, only that feature knows
+    if ((p.kind === 'types-percent' || makers.has(p.kind)) && !(await rd.once(`rebuild|${p.id}|${p.updatedAt}`, () => stillBuildsTheSame(p, rd)))) return 'stale';
     return p.status;
   }
   async function stillBuildsTheSame(p: StoredProposal, rd: Reads): Promise<boolean> {
     try {
-      const now = named(await build(ws, p.request as Record<string, unknown>, rd.from), p.id);
+      const now = named(await make(p.request as Record<string, unknown>, rd.from), p.id);
       const was = (p.payload as Built).files;
       if (p.kind === 'types-percent' && JSON.stringify(now.preview.group) !== JSON.stringify((p.payload as Built).preview.group)) return false;
       // Codex X-7: what a zone delete says about the traders standing in it must still be true (another batch may have moved or removed them)
       if (p.kind === 'zone-delete' && (now.summary !== (p.payload as Built).summary || JSON.stringify(now.preview.notes ?? []) !== JSON.stringify((p.payload as Built).preview.notes ?? []))) return false;
+      // everything a feature's proposal says must still be true, not only what it writes
+      if (makers.has(p.kind) && (now.summary !== (p.payload as Built).summary || JSON.stringify(now.preview) !== JSON.stringify((p.payload as Built).preview))) return false;
       return now.files.length === was.length && now.files.every((f, i) => {
         const w = was[i]!;
         return f.path === w.path && !!f.create === !!w.create && !!f.remove === !!w.remove && f.baseSha256 === w.baseSha256 && JSON.stringify(f.economy) === JSON.stringify(w.economy) && f.edits.length === w.edits.length
           && f.edits.every((e, k) => e.start === w.edits[k]!.start && e.end === w.edits[k]!.end && e.text === w.edits[k]!.text);
       });
     } catch (e) {
-      if (p.kind === 'types-percent' && e instanceof BatchError && e.code === 'history-unavailable') { rd.unsure.set(p.id, e.message); return true; } // could not tell: said in the list, and refused on approve and apply
+      if ((p.kind === 'types-percent' || makers.has(p.kind)) && e instanceof BatchError && e.code === 'history-unavailable') { rd.unsure.set(p.id, e.message); return true; } // could not tell: said in the list, and refused on approve and apply
       return false;
     }
   }
@@ -274,11 +280,14 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
   const need = (id: string): StoredProposal => store.get(id) ?? (() => { throw notFound(`There is no proposal ${id}.`); })();
 
   const routes: { method: string; re: RegExp; fn: Handler }[] = [];
-  const route = (method: string, path: string, fn: Handler) => routes.push({ method, re: new RegExp(`^${path.replace(/:[a-z]+/g, '([^/]+)')}$`), fn });
+  const route = (method: string, path: string, fn: Handler): void => {
+    const re = new RegExp(`^${path.replace(/:[a-z]+/g, '([^/]+)')}$`);
+    if (routes.some((r) => r.method === method && r.re.source === re.source)) throw new Error(`The address ${method} ${path} is there twice.`);
+    routes.push({ method, re, fn });
+  };
 
   route('GET', '/api/health', async () => ({ body: { ok: true } }));
   route('GET', '/api/setup', async () => ({ body: { state: 'ready', dataFolder: opts.repoRoot } })); // block 4 D1: the first-start page is done (or was never needed)
-  route('GET', '/api/ai-spend', async () => ({ body: { spent: 0, cap: 20, currency: 'GBP' } })); // no AI in M1 (owner, 8 Dec 2026)
   route('GET', '/api/workspace', async () => ({ body: { workDir: opts.workDir, files: await ws.scan() } }));
 
   route('GET', '/api/types', async ({ q }) => {
@@ -397,7 +406,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     if (!body || typeof body !== 'object') throw bad('A proposal request is needed.');
     return exclusive(async () => {
       const rd = reads();
-      const built = await build(ws, body, rd.from);
+      const built = await make(body, rd.from);
       await assertTraderFileFree(built, undefined, rd);
       const id = store.nextId();
       named(built, id);
@@ -420,7 +429,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     if (revision !== (await viewOne(p.id, rd)).revision) throw conflict('proposal-changed', `${p.id} was changed after you looked at it, so this change was not made. Look at it as it is now, then change it.`);
     const req = { ...(p.request as Record<string, unknown>), ...changes };
     if ('nominal' in changes && !('min' in changes)) delete req.min; // a new nominal gets a freshly computed min
-    const built = await build(ws, req, rd.from);
+    const built = await make(req, rd.from);
     await assertTraderFileFree(built, p.id, rd);
     named(built, p.id);
     store.update(p.id, { request: req, payload: built, requiresConfirmation: built.requiresConfirmation, confirmed: false }, now());
@@ -671,6 +680,10 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     const aft = await verifySnapshotRestores({ repoRoot: opts.repoRoot, ref: b.tags.after, managedRoots: roots, expected: after, absent: b.files.filter((f) => f.deleted).map((f) => f.path) });
     return { body: { batch: id, ok: before.ok && aft.ok, before, after: aft } };
   });
+
+  // ---- what the parts of milestone 2 add (features.ts)
+  try { for (const f of features) f.routes?.({ route, ws, files: opts, exclusive, now }); }
+  catch (e) { store.close(); throw e; } // as F-076: a failed start leaves no database open
 
   // ---- HTTP plumbing
   const send = (res: ServerResponse, status: number, body: unknown) => {

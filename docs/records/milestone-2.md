@@ -36,7 +36,7 @@ It answered Claude's message of 09:53 UTC, point 5: "**The go-ahead:** if you're
 - a dependency or outside service beyond the two agreed;
 - anything that differs from what is agreed on this page.
 
-If you are not sure, ask. Three things come with the work and need no yes: raising the smallest number of tests in `test-baseline.json`; the skill with the file facts, which is line 5 of Goal 1; and writing into the design register a picture that the owner has approved. That is the register on this branch only: milestone 1 is judged against the one on `main` (D-042).
+If you are not sure, ask. Two things come with the work and need no yes: the skill with the file facts, which is line 5 of Goal 1; and writing into the design register a picture that the owner has approved. That is the register on this branch only: milestone 1 is judged against the one on `main` (D-042). The smallest number of tests (`test-baseline.json`) is not raised in the copy. It is raised once, in the pull request that brings everything into `main`, because that one needs the owner's yes anyway (`builder-standing-rules.md`).
 
 ## 2. The separate copy
 - `milestone-2` was made from `main` at `e9efa7e` (pull request 20) on 25 December 2026. `main` stays milestone 1, and only milestone 1 fixes go into it.
@@ -122,6 +122,26 @@ Drawn on 25 December at 2560 x 1440. They show parts of BRAZZ & BLOOD's list and
 | `m1-technical-plan.md`, section 3 | The skill `dayz-file-facts` |
 | `m1-technical-plan.md`, section 2, and CLAUDE.md, "M1 writes only `nominal` and `min`": what Studio may write | Also, in milestone 2 and always as a change the owner approves: category and tiers in the types files (answer 4), the lines in `cfgeconomycore.xml` that load mod loot files (answer 5), a new item in a Market file when its price is approved (screens, answer 5), and Studio's own types file for items that have no entry anywhere (answer 4) |
 | Requirements register, O-008 (a category for an item that has none) and O-009 (`tier1` to `Tier1`): "pending owner approval" | Agreed: answers 4 and 11, and Goal 2, line 5 |
+
+### Open items of the requirements register that milestone 2 takes in
+Section B of `requirements-register.md` keeps its own text. This is Claude's reading of the plan the owner agreed.
+
+| Item | Goal |
+|---|---|
+| O-001, the category screen | 2, as the list of categories and subcategories in pictures 2a and 2b |
+| O-005, the expected totals for each category | 4, line 6 |
+| O-008, a category for an item that has none | 2, line 7 (answer 4) |
+| O-009, `tier1` becomes `Tier1` | 2, line 5 |
+| O-011, the owner's rules for tiers | 2 |
+| O-012, sorting with the AI's help | 2 without AI, 6 for what is left |
+| O-013, the item facts | 1 reads them, 2 uses them |
+| O-014, prices | 5, as changed by answer 12 |
+| O-015, an item can have several tiers | 2, line 3 |
+| O-016, the map's tier zones | 1 reads and draws them, 2 shows them beside a suggestion. Comparing them with the community picture is not in the plan |
+| O-017, the safety rules for writing tiers and categories | 2, line 7, as changed by answer 4. No "Done means" line names the ledger that offers approved choices again after a mod update: Goal 2 has to settle that with the owner |
+| O-019 and O-020, the stock engine and the choice when a file is loaded | 4 |
+
+Not taken in: O-002, O-004, O-006, O-018 and O-021. O-003, O-007 and O-010 are built already.
 
 ## 5. The seven goals
 The tests are written from these lists, and from the answers about the screens in section 3 that a goal names. The numbers come from the owner's own files.
@@ -223,7 +243,38 @@ To settle with the owner before this goal: line 2 says the cost is shown before 
 **Not part of milestone 2:** mod settings, mod import, loadouts, the Home screen, a live server, trader positions, and prices by an item's condition.
 
 ## 6. Who changes which files
-Two threads never change the same file at the same time. Goal 1 lays the shared files out so that each later goal works in folders of its own. The table is filled in by the second pull request of Goal 1.
+Two threads never change the same file at the same time. Each part has folders of its own, and the shared files already know them, so most work needs no shared file at all.
+
+### How a part is added
+| What | Where | How the rest of Studio finds it |
+|---|---|---|
+| Rules without files (matching, amounts, prices) | `packages/core/src/<part>/`, everything exported from its `index.ts` | `packages/core/src/index.ts` already exports the folder |
+| Addresses of the service, kinds of proposal | `packages/service/src/<part>/index.ts`: `routes` and `kinds` | `packages/service/src/api/features.ts` already lists the part. A kind starts with the part's name ("stock-suggested"). It is made again each time it is looked at, and is out of date as soon as it would say anything else |
+| Screens | `packages/ui/src/<part>/`, put in the list in its `index.ts` | `packages/ui/src/screens.ts` already reads the list. The menu entry appears with the first screen in it. Two screens under one entry go from one to the other with `shell/ScreenButtons.tsx` |
+| Its own requests from the screen | a file in the same folder, with `call` and `save` from `packages/ui/src/api.ts` | not in `StudioApi` |
+| Its styles | a `.css` file beside the screen, imported by it | not in `styles.css` |
+| Tests | new files, named after the goal: `m2-stock-*.test.ts` | |
+| What it found and decided | `docs/records/milestone-2/goal-<number>.md`, numbered G2-1, G2-2 and so on | Goal 7 brings them into `findings-log.md` with their final numbers |
+
+No folder in this repository may be called `reference` or `server-copy`: those hold the private files, and a check refuses them.
+
+The parts are `sorting` (Goal 2), `stock` (Goal 4), `prices` (Goal 5) and `ai` (Goal 6, no folder in `core` yet). Goal 3 changes the Economy screen itself. `packages/service/src/lookup/` holds what several parts look things up in: `GET /api/tier-zones` and `GET /api/item?name=`.
+
+### Who may change what already exists
+| Files | Sorting, list and AI key side by side | Intermediate, stock and prices side by side |
+|---|---|---|
+| `core/src/types-doc.ts`, `limits.ts`, `tier-map.ts`; `service/src/lookup/` except `items.ts`; `ui/src/tier-map/` | Goal 2 | Goal 4 |
+| `core/src/item-list.ts`; `service/src/lookup/items.ts`; `service/src/launch.ts`; `core/src/market.ts`, `trader*.ts`; `ui/src/traders/` | Goal 5 | Goal 5 |
+| `service/src/api/service.ts`, `proposals.ts`, `workspace.ts`, `checks.ts`, `export.ts`; `service/src/batch/`; `core/src/percent.ts` | Goal 2 | Goal 3 |
+| `ui/src/economy/`, `ui/src/api.ts`, `styles.css` | nobody | Goal 3 |
+| `ui/src/history/`, `ui/src/proposals/` | Goal 2 | Goal 4 |
+| `package.json`, `package-lock.json` | Goal 6, for Anthropic's library only | nobody |
+| `App.tsx`, `Shell.tsx`, `screens.ts`, `features.ts`, `core/src/index.ts` | nobody | nobody |
+| `current-state.md`, `findings-log.md`, `owner-actions.md`, `design-register.md`, this page | nobody, except to correct a mistake, in a pull request of its own | the same |
+
+A goal that needs a file of another one, or an existing file that is not in this table, asks the coordinator first. The coordinator then says who changes it and when.
+
+**Needs the owner's typed yes before it merges:** `scripts/checks/approved-write-sites.json`, for each new place in the code that writes a file. That is likely for keeping BRAZZ & BLOOD's list (Goal 5) and the AI key (Goal 6). Ask for both in one go.
 
 ## 7. What waits for the owner
 Nothing here holds the building up.
