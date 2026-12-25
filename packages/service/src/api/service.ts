@@ -21,7 +21,7 @@ import { economyHistory, remembered } from '../batch/economy';
 import { BatchError } from '../batch/errors';
 import { previewFix, fixFromSnapshot } from '../batch/fix';
 import { FIX_TAIL, NO_FIX_TAIL, type FailureRecord } from '../batch/failure';
-import { afterNote, failedText, stoppedState, stoppedText, type Complete, type KeepNote } from '../batch/stopped';
+import { failedText, stoppedState, stoppedText, type Complete, type KeepNote } from '../batch/stopped';
 import { git, gitText } from '../batch/git';
 
 export interface ServiceOptions { repoRoot: string; workDir: string; dbPath?: string; port?: number; host?: string; now?: () => Date; /** Folder with the built screens to serve at / (same origin as the API). */ staticDir?: string }
@@ -85,7 +85,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
       over = false;
       if (e instanceof BatchError && e.recovery) {
         // what the failure recorded takes the place of the note. When that cannot be stored the note stays, and it leads to the same fix
-        e.recovery = afterNote(e.recovery, n); failed.set(n.uid, e.recovery.plain); try { store.saveFailure(e.recovery); } catch { /* the note stays */ }
+        e.recovery.uid = n.uid; failed.set(n.uid, e.recovery.plain); try { store.saveFailure(e.recovery); } catch { /* the note stays */ }
         throw e;
       }
       const technical = !(e instanceof BatchError) || (e.plain === undefined && ['git-failed', 'read-back-failed'].includes(e.code));

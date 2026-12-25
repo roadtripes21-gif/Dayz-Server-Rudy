@@ -206,7 +206,7 @@ export async function rollbackTo(o: RollbackOptions): Promise<RollbackResult> {
       } catch (failure) {
         // R1: what this rollback touched (every managed file that differs between where it started and the chosen point), recorded for "Fix this for me"
         throw await withRecovery(failure, o.repoRoot, async () => ({ id, kind: 'rollback' as const, preHead, made, tags, ledgerRel: ledgerPathOf(id), ledgerOid: ledgerText ? gitBlobOid(Buffer.from(ledgerText)) : null,
-          files: planned }));
+          files: await asLeft(o.repoRoot, planned, begun) }));
       }
     }
   }
@@ -219,24 +219,20 @@ export async function rollbackTo(o: RollbackOptions): Promise<RollbackResult> {
   }
   // FR8 (X-90): the files on disk are checked BEFORE the owner's index is touched, so a failure here leaves the owner's index exactly as it was (the unfinished-staging note stays and the next save or restore finishes it)
   // F-215: the files on disk are read back too. A file another program changed is never overwritten: it is named, and the commit and snapshots stay as they were made
-  let differ: Awaited<ReturnType<typeof workingCopyDifferences>>;
   // FR6: asked through a private index of the new commit, so a stale owner's index (a locked update) can never make a correct working copy look wrong
-  try { const chk = await PrivateIndex.create(o.repoRoot, made); try { differ = await workingCopyDifferences(o.repoRoot, commit, roots, chk); } finally { await chk.dispose(); } } catch (e) {
-    // F-224: a check that could not run is a failure: not verified, the commit, the snapshots and every file on disk are left exactly as they are
-    throw new BatchError('snapshot-verify-failed', `The rollback ${id} was committed, but Studio could not check the files on disk against the chosen point (${e instanceof Error ? e.message : String(e)}), so it is NOT reported as verified. ` +
-      `The commit and the snapshots "${tags.before}" and "${tags.after}" are kept, and Studio changed no file. Fix the Git problem, then check the managed files before applying anything else.`);
-  }
+  // F-224: a check that could not run is a failure: not verified, the commit, the snapshots and every file on disk are left exactly as they are
+  const check = <T>(run: () => Promise<T>) => checking(`The rollback ${id} is saved, with its snapshots "${tags.before}" and "${tags.after}"`, 'Do not restore again: it is in the list in History.', run);
+  const differ = await check(async () => { const chk = await PrivateIndex.create(o.repoRoot, made); try { return await workingCopyDifferences(o.repoRoot, commit, roots, chk); } finally { await chk.dispose(); } });
   if (differ.length) throw changedOnDisk(id, tags, differ);
   // FR6, FR7: the owner's own index is brought up to date now (only where it still equals the starting commit's), before the slow read-back. When that cannot be finished the note stays (X-78): the owner is told and the next save or restore finishes it
   const staged = await finishStaging(o.repoRoot, preHead, made, [...planned.map((f) => f.path), ledgerRel!]);
   // F-218: the commit that was verified is the commit returned, and HEAD must still be it (a tag retry may have been made while something else moved HEAD)
-  const saved = `The rollback ${id} is saved, with its snapshots "${tags.before}" and "${tags.after}"`;
-  const headNow = (await checking(saved, () => gitText(o.repoRoot, ['rev-parse', 'HEAD']))).trim();
+  const headNow = (await check(() => gitText(o.repoRoot, ['rev-parse', 'HEAD']))).trim();
   if (headNow !== made) {
     throw new BatchError('git-failed', `The rollback ${id} was committed as ${made.slice(0, 7)} and tagged "${tags.after}", but Git history moved while it ran (HEAD is now ${headNow.slice(0, 7)}). Studio changed nothing more. ` +
       `Check the history with the "git log" command before applying anything else; the snapshots "${tags.before}" and "${tags.after}" are kept.`);
   }
-  const v = await checking(saved, () => verifySnapshotRestores({ repoRoot: o.repoRoot, ref: tags.after, managedRoots: roots }));
+  const v = await check(() => verifySnapshotRestores({ repoRoot: o.repoRoot, ref: tags.after, managedRoots: roots }));
   // F-202: "verified" means the new commit's managed tree is the chosen point's tree (not the snapshot compared with itself), and the commit holds nothing else but its own ledger record (checked again here, through the tag)
   const exact = await commitIsExact(o.repoRoot, commit, preHead, tags.after, roots, ledgerRel!, ledgerText);
   // FR8 (X-91): the record file is read once more at the very end (the staging update and the read-backs take time); another program's version is left alone and the restore is not reported as verified
@@ -257,6 +253,13 @@ function changedOnDisk(id: string, tags: { before: string; after: string }, diff
     `Studio did not touch ${d.all.length === 1 ? 'it' : 'them'}. The rollback commit and the snapshots "${tags.before}" and "${tags.after}" are kept as they were made. What to do: look at what is on disk.`;
   if (d.untracked.length) text += ` Also, ${untrackedPart(d.untracked)}.`;
   return new BatchError('external-change', text);
+}
+
+/** F-329: the files as the failed rollback leaves them: of one that Git was told to write and that is neither version now, exactly what is there, so that "Fix this for me" knows it again (stopped.ts, halfWritten). */
+async function asLeft(repoRoot: string, planned: FailedFile[], begun: Set<string>): Promise<FailedFile[]> {
+  const out: FailedFile[] = [];
+  for (const f of planned) { const now = begun.has(f.path) ? await workingOid(repoRoot, f.path) : want(f.runOid); out.push([want(f.snapshotOid), want(f.runOid)].includes(now) ? f : { ...f, left: now }); }
+  return out;
 }
 
 const underRoots = (path: string, roots: string[]) => roots.some((r) => path === r || path.startsWith(`${r}/`));

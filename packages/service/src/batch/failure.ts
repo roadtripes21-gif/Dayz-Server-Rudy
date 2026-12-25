@@ -15,6 +15,8 @@ export interface FailedFile {
   runOid: string | null;
   /** A save's own edits (text in base64), kept in the note of a run that is going on: from them the bytes it was writing can be made again. Absent for a restore: those bytes are in Git. */
   edits?: { start: number; end: number; text: string }[];
+  /** F-329: what this file was when a restore failed, when that was neither version although Git had been told to write it (fixstate.ts, workingOid): perhaps half of it, or nothing. */
+  left?: string;
 }
 export interface FailureRecord {
   /** X-16: this failure's own identity. Batch ids can be used again; this never is. The fix and the stored note are addressed by it. */
@@ -39,8 +41,6 @@ export interface FailureRecord {
   files: FailedFile[];
   /** This is the note of a run that had only just begun (stopped.ts), not of one that failed. Found at a later start it means that Studio was stopped in the middle. */
   running?: true;
-  /** This record took the place of such a note, because the run failed: a file it was in the middle of writing is recognised in the same way (stopped.ts, afterNote). */
-  wasRunning?: true;
 }
 
 const ZERO = /^0+$/;

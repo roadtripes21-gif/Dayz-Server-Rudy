@@ -201,6 +201,12 @@ describe('R1 hardening: the button stays, the lists are complete, a retry is on 
     fireEvent.click(await screen.findByRole('button', { name: /Review restore/ })); const dlg = await screen.findByRole('dialog'); await within(dlg).findByText(/files? change/); fireEvent.click(within(dlg).getByRole('button', { name: 'Restore now' }));
     expect((await screen.findByText(LEFT)).getAttribute('role')).toBe('alert'); expect(screen.queryByRole('button', { name: 'Fix this for me' })).toBeNull();
   });
+  it('a restore that is saved but could not be checked: the dialog closes, the list is read again, and what was said stays on the screen (F-328)', async () => {
+    const said = 'The rollback R-0001 is saved, but Studio could not check it just now.'; const api = fakeApi({ rollback: async () => { throw Object.assign(new ApiFailure(said), { code: 'snapshot-verify-failed' }); }, listFailures: async () => [] } as never);
+    render(<HistoryScreen api={api} now={() => new Date(2026, 11, 9, 15, 0)} />); fireEvent.click(await screen.findByRole('button', { name: /Review restore/ })); const dlg = await screen.findByRole('dialog'); await within(dlg).findByText(/files? change/);
+    const asked = () => api.calls.filter((c) => c === 'history').length; const before = asked(); fireEvent.click(within(dlg).getByRole('button', { name: 'Restore now' }));
+    expect((await screen.findByText(said)).getAttribute('role')).toBe('alert'); expect(screen.queryByRole('dialog')).toBeNull(); expect(asked()).toBe(before + 1); await new Promise((r) => setTimeout(r, 30)); expect(screen.queryByText(said)).toBeTruthy();
+  });
   it('a failure that the button has just put right is not said to have been looked at again (F-330)', async () => {
     const { api } = stateful(); render(<ProposalsScreen api={api} />); await approve(); const f = await screen.findByTestId('failure-B-0001');
     fireEvent.click(within(f).getByRole('button', { name: 'Fix this for me' })); const dlg = await screen.findByRole('dialog'); await within(dlg).findByText(/types\.xml/); fireEvent.click(within(dlg).getByRole('button', { name: 'Fix now' }));

@@ -372,7 +372,7 @@ export async function applyBatch(o: ApplyBatchOptions): Promise<ApplyBatchResult
   // FR6, FR7: the commit is made, tagged and the files are as saved: the owner's own index is brought up to date now (path by path, only where it still equals the starting commit's), before the slow read-back,
   // so that a plain `git commit` by the owner cannot pick up the old index. When that cannot be finished the note stays (X-78): the owner is told, and the next save or restore finishes it
   const staged = await finishStaging(o.repoRoot, preHead, made, [...paths, ledgerRel!]);
-  const [b, a] = await checking(`Batch ${id} is saved, with its snapshots "${tags.before}" and "${tags.after}"`, async () => [
+  const [b, a] = await checking(`Batch ${id} is saved, with its snapshots "${tags.before}" and "${tags.after}"`, 'Do not make the change again. Open History and choose it: Studio checks its backup once more there.', async () => [
     await verifySnapshotRestores({ repoRoot: o.repoRoot, ref: tags.before, managedRoots: roots, expected: expected(tags.before), absent: createdPaths }),
     await verifySnapshotRestores({ repoRoot: o.repoRoot, ref: tags.after, managedRoots: roots, expected: expected(tags.after), absent: removedPaths })] as const);
   if (!a.ok || !b.ok) throw new BatchError('snapshot-verify-failed', `The Git snapshots for ${id} did not restore byte-for-byte: ${[...a.mismatches, ...b.mismatches].join(', ')}`);

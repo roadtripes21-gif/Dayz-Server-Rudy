@@ -76,7 +76,8 @@ export function HistoryScreen({ api, now }: { api: StudioApi; now?: () => Date }
       dialogSeq.current++; setResult(r); setDialog(null);
       await load();
     } catch (e) {
-      if (fixIdOf(e)) { dialogSeq.current++; setDialog(null); setHint({ uid: fixIdOf(e)!, plain: plainOf(e) }); setFailures((n) => n + 1); } else if ((e as { code?: string })?.code === 'plan-changed') { const mine = ++dialogSeq.current; setDialog((d) => d && { ...d, busy: false, loading: true, preview: null, error: msg(e) }); void showPreview(target.tag, mine); } else setDialog((d) => d && { ...d, busy: false, error: msg(e) });
+      if (fixIdOf(e)) { dialogSeq.current++; setDialog(null); setHint({ uid: fixIdOf(e)!, plain: plainOf(e) }); setFailures((n) => n + 1); } else if ((e as { code?: string })?.code === 'plan-changed') { const mine = ++dialogSeq.current; setDialog((d) => d && { ...d, busy: false, loading: true, preview: null, error: msg(e) }); void showPreview(target.tag, mine); } else if ((e as { code?: string })?.code === 'snapshot-verify-failed') { dialogSeq.current++; setDialog(null); await load(); setError(msg(e)); } // the restore can be saved all the same (F-328): the list as it is now, and what was said
+      else setDialog((d) => d && { ...d, busy: false, error: msg(e) });
     }
     finally { restoring.current = false; }
   }

@@ -8,7 +8,7 @@ export async function childProcessWithSteps(original: () => Promise<any>): Promi
   const execFile = (file: string, args: string[], opts: any, done: any) => {
     const i = args.findIndex((a, k) => k % 2 === 0 && a !== '-c'); const own = args.slice(i);
     if (file === 'git') { step.git?.(args, opts); try { void step.at?.(`before git ${own.slice(0, 2).join(' ')}`); } catch (e) { setImmediate(() => done(Object.assign(new Error('git'), { code: 128 }), Buffer.alloc(0), (e as Error).message)); return { stdin: { on() {}, end() {} } }; } }
-    return real.execFile(file, args, opts, (...r: any[]) => { if (file === 'git') void step.at?.(`after git ${own.slice(0, 2).join(' ')}`); done(...r); });
+    return real.execFile(file, args, opts, (...r: any[]) => { try { if (file === 'git') void step.at?.(`after git ${own.slice(0, 2).join(' ')}`); } finally { done(...r); } });
   };
   return { ...real, execFile, default: { ...real, execFile } };
 }

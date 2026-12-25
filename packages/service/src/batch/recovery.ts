@@ -126,11 +126,11 @@ export function nothingChanged(e: unknown): BatchError {
   return Object.assign(new BatchError(e instanceof BatchError ? e.code : 'git-failed', `${cause} No files were changed, so nothing needed to be put back.`), { cause: e, untouched: true });
 }
 
-/** F-328: a check of a run that is complete could not be made: the run stays as it is, and is not called verified. What the check itself found out is said in its own words. */
-export async function checking<T>(what: string, check: () => Promise<T>): Promise<T> {
+/** F-328: a check of a run that is complete could not be made: the run stays as it is, and is not called verified. The reason is said, because it can be a damaged snapshot. */
+export async function checking<T>(what: string, then: string, check: () => Promise<T>): Promise<T> {
   try { return await check(); } catch (e) {
     if (e instanceof BatchError && e.code !== 'git-failed') throw e;
-    throw Object.assign(new BatchError('snapshot-verify-failed', `${what}, but Studio could not check it just now (Git may have given no answer, or the disk may be full), so it is NOT reported as verified. Nothing is lost, and there is nothing to do again. Open History to see it.`), { cause: e });
+    throw Object.assign(new BatchError('snapshot-verify-failed', `${what}, but Studio could not check it just now, so it is NOT reported as verified. ${then} The reason: ${(e instanceof Error ? e.message : String(e)).trim().replace(/\.$/, '')}.`), { cause: e });
   }
 }
 

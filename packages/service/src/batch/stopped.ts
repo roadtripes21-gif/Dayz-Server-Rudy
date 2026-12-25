@@ -33,10 +33,6 @@ export async function startNote(repoRoot: string, r: { id: string; kind: 'batch'
 }
 /** The same note, once the run's commit exists and before the branch moves to it. */
 export const withCommit = (note: FailureRecord, made: string): FailureRecord => ({ ...note, made, tagOids: { ...note.tagOids, after: made } });
-/** What a run records when it fails takes the place of its note, and keeps what the note knew: with that, a file it was in the middle of writing is still recognised (F-329). */
-export const afterNote = (rec: FailureRecord, note: FailureRecord): FailureRecord => ({ ...rec, uid: note.uid, createdAt: note.createdAt, wasRunning: true, ledgerText: note.ledgerText, ledgerOid: rec.ledgerOid ?? note.ledgerOid, files: note.files });
-/** Was this kept from the start of the run (and not only made when it failed)? */
-export const fromStart = (rec: Pick<FailureRecord, 'running' | 'wasRunning'>): boolean => !!rec.running || !!rec.wasRunning;
 export const storedEdits = (edits: ByteEdit[]): FailedFile['edits'] => edits.map((e) => ({ start: e.start, end: e.end, text: Buffer.from(e.replacement).toString('base64') }));
 /** The bytes the run was writing into this file, or null when it was deleting it. */
 async function runBytes(repoRoot: string, f: FailedFile): Promise<Buffer | null> {
@@ -57,9 +53,12 @@ export function onlyPartOf(have: Uint8Array, whole: Uint8Array): boolean {
   return true;
 }
 const bytesOf = async (full: string): Promise<Buffer | null> => { try { return (await lstat(full)).isFile() ? await readFile(full) : null; } catch { return null; } };
-/** Was the run stopped in the middle of writing this file? `wt`: what it is now (fixstate.ts). Git puts a file back by taking the old one away first, so in a restore it can be gone as well. */
-export async function halfWritten(repoRoot: string, rec: Pick<FailureRecord, 'running' | 'wasRunning' | 'kind'>, f: FailedFile, wt: string, rel = f.path): Promise<boolean> {
-  if (!fromStart(rec) || wt === want(f.snapshotOid) || wt === want(f.runOid) || f.runOid === null) return false;
+/**
+ * Was the run stopped in the middle of writing this file? `wt`: what it is now (fixstate.ts). Git puts a file back by taking the old one away first, so in a restore it can be gone as well.
+ * When Studio itself was not stopped (F-329), only a file that is still exactly as the failed restore left it: anything that is done to it after that is his.
+ */
+export async function halfWritten(repoRoot: string, rec: Pick<FailureRecord, 'running' | 'kind'>, f: FailedFile, wt: string, rel = f.path): Promise<boolean> {
+  if ((!rec.running && (rel !== f.path || wt !== f.left)) || wt === want(f.snapshotOid) || wt === want(f.runOid) || f.runOid === null) return false;
   if (wt === MISSING) return rec.kind === 'rollback' && rel === f.path;
   if (wt === OTHER) return false;
   const have = await bytesOf(join(repoRoot, rel));
@@ -68,7 +67,7 @@ export async function halfWritten(repoRoot: string, rec: Pick<FailureRecord, 'ru
 }
 /** Studio's record of the run, or the file it is written through, that did not get all of its text. */
 export async function halfRecord(repoRoot: string, rec: FailureRecord, rel: string): Promise<boolean> {
-  if (!fromStart(rec)) return false;
+  if (!rec.running) return false;
   const have = await bytesOf(join(repoRoot, rel));
   return !!have && onlyPartOf(have, Buffer.from(rec.ledgerText ?? '\0'.repeat(have.length)));
 }
@@ -85,7 +84,7 @@ export const tmpOf = (path: string): string => join(dirname(path), `.${basename(
  * Only for the names a run writes, and only a file made after the run began and before `since`, when Studio was started again: any other one is of a program that is working now.
  */
 export async function locksOf(repoRoot: string, rec: FailureRecord, since: number): Promise<string[]> {
-  if (!fromStart(rec) || !(await lstat(join(repoRoot, '.git')).then((s) => s.isDirectory(), () => false))) return [];
+  if (!rec.running || !(await lstat(join(repoRoot, '.git')).then((s) => s.isDirectory(), () => false))) return [];
   const out: string[] = [];
   for (const name of ['index', 'HEAD', 'packed-refs', ...(rec.branch ? [rec.branch] : []), PENDING_REF, DONE_REF, `refs/tags/${rec.tags.before}`, `refs/tags/${rec.tags.after}`]) {
     const st = await lstat(join(repoRoot, '.git', `${name}.lock`)).catch((e: NodeJS.ErrnoException) => { if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return null; throw e; });
