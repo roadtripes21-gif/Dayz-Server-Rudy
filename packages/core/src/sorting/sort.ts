@@ -255,7 +255,7 @@ export function sortItems(input: SortInput): Sorting {
       }
       const inFile = members.map((m) => changeFor(m, { category, tiers })); const touches = (k: 'category' | 'tiers') => inFile.some((c) => c?.[k] !== undefined);
       const writable = members.some((m) => m.aside === null);
-      const sure: Sureness = !writable || (touches('category') && !touches('tiers')) ? kindSure : tiers === null ? 'unknown' : touches('category') ? weaker(kindSure, tiersSure) : tiersSure;
+      const sure: Sureness = !writable ? (tiers === null ? kindSure : weaker(kindSure, tiersSure)) : touches('category') && !touches('tiers') ? kindSure : tiers === null ? 'unknown' : touches('category') ? weaker(kindSure, tiersSure) : tiersSure;
       families.push({ id, path: f.path, mod: f.mod, name: row.name, differ: row.differ, items: members, category, group: place, kindSure, tiers, tiersSure, sure, how, based, note, approved: !given.length ? 'none' : given.length === members.length && same ? 'all' : 'some', instead });
       const lead = best?.n ?? agreeing[0]?.n ?? row.members[0]!; about.set(id, { lead, kind: kinds.find((x) => x.n === lead)!.k, mark, among, kin }); // the reasons are those of the item it names
     }

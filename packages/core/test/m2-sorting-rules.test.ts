@@ -378,6 +378,12 @@ describe('how sure', () => {
       for (const none of [[], [0, 0]]) { const f = parts(bare('X_Suppressor', []), bare('Game_Bayonet', none), bare('Other_Bayonet', none)); expect(f.tiersSure).toBe('medium'); expect(f.why.match!.likeness!.compared).toContainEqual({ measure: 'cargo', mine: 0, theirs: 0, from: 'mods' }); }
       expect(parts(bare('X_Suppressor', [2, 2]), bare('Game_Bayonet', [2, 2]), bare('Other_Bayonet', [2, 2])).tiersSure).toBe('high');
     });
+    it('of an item that stays out of the file the kind and the tiers are both remembered, so the less sure of the two is said', () => {
+      const f = (name: string, n: number, slot: string[], o: { c?: string } = {}) => { const r = one(input([type(name, { n, ...o })], [places, type('Game_Bayonet', { c: 'weapons', v: ['Tier3'] }), type('Other_Bayonet', { c: 'weapons', v: ['Tier3'] })], facts(part(name, slot), ...bayonets))); return [r.kindSure, r.tiersSure, r.sure]; };
+      expect(f('X_Suppressor', 0, ['X_Bayonet'])).toEqual(['medium', 'high', 'medium']); expect(f('X_Suppressor', 0, ['X_Stock'])).toEqual(['medium', 'low', 'low']); expect(f('X_Suppressor', 5, ['X_Stock'], { c: 'weapons' })).toEqual(['medium', 'low', 'low']);
+      const none = one(input([type('X_Suppressor', { n: 0 })], [places], facts(part('X_Suppressor', ['X_Stock'])))); expect([none.kindSure, none.tiers, none.sure]).toEqual(['medium', null, 'medium']); // no tiers are suggested, so only the kind is
+      const guess = one(input([type('X_VestThing', { n: 0 })], [places, type('GameVest', { c: 'clothes', v: ['Tier3'] })])); expect([guess.kindSure, guess.sure]).toEqual(['low', 'low']);
+    });
     it('of the colours of one thing, one that fits speaks for all before one that does not', () => {
       const own = [places, type('Game_Bayonet', { c: 'weapons', v: ['Tier3'] }), type('Game_Compensator', { c: 'weapons', v: ['Tier2'] })]; const theirs = [part('Game_Bayonet', ['weaponBayonet']), part('Game_Compensator', ['weaponMuzzleM4'], 4000)];
       const of = (...f: [string, string, number][]) => { const r = one(input(f.map(([n]) => type(n)), own, facts(...f.map(([n, slot, weight]) => part(n, [slot], weight)), ...theirs))); return [r.items.length, r.based, r.tiersSure, r.note]; };
