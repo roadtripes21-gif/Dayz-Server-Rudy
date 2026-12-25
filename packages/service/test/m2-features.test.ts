@@ -1,0 +1,92 @@
+// Milestone 2, Goal 1: each later goal has its own folder, and hands its addresses and its kinds of proposal to the service through api/features.ts, so that no goal has to change
+// api/service.ts or api/proposals.ts. A made-up feature shows that a proposal of its kind gets everything the others get: seen first, checked again, saved, and never applied when out of date.
+import { describe, it, expect, afterEach } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { sha256Hex } from '@studio/core';
+import { startService } from '../src/index';
+import { FEATURES, type Feature } from '../src/api/features';
+import { typesXml, TYPES, type Api } from './api-helpers';
+import { makeRepo } from './helpers';
+import { ownerFetch } from './seen';
+
+const undo: (() => void | Promise<void>)[] = [];
+afterEach(async () => { while (undo.length) await undo.pop()!(); });
+
+/** Writes `<cost>` of the first item, and leans on something outside the file it changes. */
+const world = { says: 'one' };
+const demo: Feature = {
+  name: 'demo',
+  routes: ({ route, ws }) => route('GET', '/api/demo/:name', async ({ params, q }) => ({ body: { name: params[0], q: q.get('q'), folder: ws.workDir } })),
+  kinds: {
+    'demo-cost': async (ws, req) => {
+      const { buf } = await ws.types(TYPES); const text = Buffer.from(buf).toString('utf8'); const cost = '<cost>100'; const start = Buffer.byteLength(text.slice(0, text.indexOf(cost) + 6));
+      return {
+        files: [{ path: TYPES, baseSha256: sha256Hex(buf), edits: [{ start, end: start + 3, text: String(req.cost) }], entries: [{ item: String(req.item ?? 'Zero'), field: 'cost', oldValue: '100', newValue: String(req.cost), proposal: '', source: 'manual' }] }],
+        preview: { fields: [{ path: TYPES, item: 'Zero', field: 'cost', before: 100, after: Number(req.cost) }], bytes: [], notes: [`It says ${world.says}.`], warnings: [] },
+        requiresConfirmation: false, summary: `Zero: cost ${req.cost}`,
+      };
+    },
+  },
+};
+async function studio(features?: readonly Feature[]) {
+  world.says = 'one';
+  const repo = makeRepo({ attributes: true, files: { [TYPES]: typesXml() } }); undo.push(() => repo.removeWhenFree());
+  const db = mkdtempSync(join(tmpdir(), 'm2-features-')); undo.push(() => rmSync(db, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
+  const s = await startService({ repoRoot: repo.root, workDir: 'server-copy', dbPath: join(db, 'pending.sqlite'), port: 0 }, features); undo.push(() => s.close());
+  const call = async (method: string, p: string, body?: unknown): Promise<Api> => {
+    const r = await ownerFetch(`http://127.0.0.1:${s.port}${p}`, { method, headers: body === undefined ? {} : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+    return { status: r.status, body: await r.json() };
+  };
+  return { repo, get: (p: string) => call('GET', p), post: (p: string, b: unknown = {}) => call('POST', p, b), patch: (p: string, b: unknown) => call('PATCH', p, b) };
+}
+
+describe('a feature hands over its addresses and its kinds of proposal', () => {
+  it('its addresses are answered, with the working copy at hand', async () => {
+    const s = await studio([demo]);
+    expect(await s.get('/api/demo/a%20b?q=1')).toEqual({ status: 200, body: { name: 'a b', q: '1', folder: 'server-copy' } });
+  });
+  it('a proposal of its kind is made, changed, approved and saved like any other', async () => {
+    const s = await studio([demo]);
+    const p = (await s.post('/api/proposals', { kind: 'demo-cost', cost: 90 })).body;
+    expect(p).toMatchObject({ id: 'P-0001', kind: 'demo-cost', status: 'pending', summary: 'Zero: cost 90' });
+    expect((await s.patch('/api/proposals/P-0001', { cost: 80 })).body.summary).toBe('Zero: cost 80');
+    expect((await s.post('/api/proposals/P-0001/approve')).status).toBe(200);
+    const b = await s.post('/api/batches', { proposalIds: ['P-0001'], summary: 'A demo' });
+    expect(b.status).toBeLessThan(300);
+    expect(Buffer.from(s.repo.read(TYPES)).toString('utf8')).toBe(typesXml().replace('<cost>100', '<cost>80'));
+    expect((await s.get('/api/history')).body.entries).toMatchObject([{ item: 'Zero', field: 'cost', oldValue: '100', newValue: '80', proposal: 'P-0001' }]);
+  });
+  it('it is out of date as soon as making it again would say something else, although its own file is the same', async () => {
+    const s = await studio([demo]);
+    await s.post('/api/proposals', { kind: 'demo-cost', cost: 90 });
+    expect((await s.get('/api/proposals/P-0001')).body.status).toBe('pending');
+    world.says = 'two';
+    expect((await s.get('/api/proposals/P-0001')).body.status).toBe('stale');
+    expect((await s.post('/api/proposals/P-0001/approve')).status).toBe(409);
+  });
+  it('two proposals clash when they change the same field of an item in a loot file, and not when they change different fields or items', async () => {
+    const s = await studio([demo]);
+    for (const x of [{ kind: 'demo-cost', cost: 90 }, { kind: 'demo-cost', cost: 80 }, { kind: 'demo-cost', cost: 70, item: 'Ratio' }, { kind: 'types', file: TYPES, name: 'Zero', nominal: 5 }, { kind: 'types', file: TYPES, name: 'Zero', min: 1, nominal: 6 }]) await s.post('/api/proposals', x);
+    const clashes = Object.fromEntries(((await s.get('/api/proposals')).body.proposals as { id: string; conflictsWith: string[] }[]).map((p) => [p.id, p.conflictsWith]));
+    expect(clashes).toEqual({ 'P-0001': ['P-0002'], 'P-0002': ['P-0001'], 'P-0003': [], 'P-0004': ['P-0005'], 'P-0005': ['P-0004'] });
+  });
+  it('a kind nobody has is refused, also one with the name of something every object has', async () => {
+    const s = await studio([demo]);
+    for (const kind of ['nothing', 'constructor', '__proto__']) expect(await s.post('/api/proposals', { kind })).toMatchObject({ status: 400, body: { error: { code: 'unknown-kind' } } });
+  });
+  it('a feature cannot take an address or a kind of proposal that something else has: Studio does not start', async () => {
+    await expect(studio([demo, { name: 'demo', kinds: demo.kinds! }])).rejects.toThrow(/demo-cost/);
+    await expect(studio([demo, { name: 'other', routes: demo.routes! }])).rejects.toThrow(/\/api\/demo\/:name/);
+    await expect(studio([{ name: 'other', kinds: { types: demo.kinds!['demo-cost']! } }])).rejects.toThrow(/"types"/);
+  });
+});
+
+describe('the features of Studio', () => {
+  it('start together, and AI spending is still 0 of 20 pounds', async () => {
+    expect(FEATURES.length).toBeGreaterThan(0);
+    const s = await studio();
+    expect((await s.get('/api/ai-spend')).body).toEqual({ spent: 0, cap: 20, currency: 'GBP' });
+  });
+});
