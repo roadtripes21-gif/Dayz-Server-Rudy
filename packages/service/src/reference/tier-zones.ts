@@ -14,7 +14,7 @@ export async function tierZones(ws: Workspace): Promise<TierZones> {
   const no = (message: string): TierZones => ({ ok: false, message });
   const files = await ws.list();
   const maps = files.filter((f) => posix.basename(f).toLowerCase() === 'areaflags.map');
-  if (!maps.length) return no('The working copy has no areaflags.map, so Studio does not know where the tier zones are. It is in the mission folder of the server, beside cfglimitsdefinition.xml.');
+  if (!maps.length) return no('The working copy has no areaflags.map, so Studio does not know where the tier zones are.');
   if (maps.length > 1) return no(`The working copy has more than one areaflags.map (${maps.join(', ')}), so Studio does not know which map to read.`);
   const path = maps[0]!; const folder = posix.dirname(path);
   const limits = files.find((f) => posix.dirname(f) === folder && posix.basename(f).toLowerCase() === 'cfglimitsdefinition.xml');

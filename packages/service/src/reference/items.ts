@@ -2,6 +2,7 @@
 // (core item-list.ts). Both can be missing: that is said, and nothing is guessed. Read only.
 import { existsSync, readFileSync } from 'node:fs';
 import { parseItemList, type ItemFact, type ItemList, type ListItem } from '@studio/core';
+import { FactsSchemaError } from '../facts/store';
 import { readFacts } from './facts-file';
 
 export interface ReferenceFiles { /** studio/item-facts.sqlite, made by `npm run facts`. */ factsPath?: string; /** Another server's list of items (JSON). */ itemListPath?: string }
@@ -15,6 +16,9 @@ export interface KnownItem {
 }
 
 const why = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+/** A file that does not even say which version made it is damaged, or `npm run facts` is writing it just now: that is not "another version". */
+const factsProblem = (e: unknown): string => (e instanceof FactsSchemaError && e.found === undefined
+  ? 'The item facts file could not be read. If "npm run facts" is running, wait until it is done.' : `The item facts file could not be read: ${why(e)}`);
 
 export function readItemList(path: string | undefined): { state: KnownItem['sources']['list']; list: ItemList | null } {
   if (!path || !existsSync(path)) return { state: { ok: false, message: 'There is no list of items from another server yet.' }, list: null };
@@ -27,7 +31,7 @@ export function readItemList(path: string | undefined): { state: KnownItem['sour
 export function knownItem(files: ReferenceFiles, className: string): KnownItem {
   let facts: ItemFact[] = []; let mods: SourceState = { ok: true };
   if (!files.factsPath || !existsSync(files.factsPath)) mods = { ok: false, message: 'There is no item facts file yet, so nothing is known from the mods\' own files.' };
-  else try { facts = readFacts(files.factsPath, className); } catch (e) { mods = { ok: false, message: `The item facts file could not be read: ${why(e)}` }; }
+  else try { facts = readFacts(files.factsPath, className); } catch (e) { mods = { ok: false, message: factsProblem(e) }; }
 
   const { state, list } = readItemList(files.itemListPath);
   const listed = list?.find(className) ?? null;

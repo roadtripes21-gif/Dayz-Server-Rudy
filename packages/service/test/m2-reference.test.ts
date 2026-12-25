@@ -14,6 +14,7 @@ import { knownItem } from '../src/reference/items';
 import { launchOptions } from '../src/launch';
 import { startService } from '../src/index';
 import { makeRepo } from './helpers';
+import { ownerFetch } from './seen';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const undo: (() => void | Promise<void>)[] = [];
@@ -90,6 +91,10 @@ describe('looking an item up', () => {
     expect(k.takes).toBeNull();
     expect(k.sources.mods).toMatchObject({ ok: false, message: expect.stringMatching(/different version of Studio/) }); expect(k.sources.list).toMatchObject({ ok: false, message: expect.stringMatching(/Item 1 of the list/) });
     expect(sha(old)).toBe(before);
+    // while npm run facts writes, the file is locked: that is not "another version"
+    const now = factsFile(); const writer = new DatabaseSync(now); writer.exec('BEGIN EXCLUSIVE');
+    const locked = knownItem({ factsPath: now }, 'DemoRifle').sources.mods; writer.exec('ROLLBACK'); writer.close();
+    expect(locked).toMatchObject({ ok: false, message: expect.stringMatching(/npm run facts" is running/) });
     const junk = join(folder(), 'junk.sqlite'); writeFileSync(junk, 'this is not a database, and it is longer than the header of one: '.repeat(20));
     expect(knownItem({ factsPath: junk }, 'DemoRifle').sources.mods).toMatchObject({ ok: false, message: expect.stringMatching(/could not be read/) });
   });
@@ -115,7 +120,7 @@ const M = 'server-copy/mpmissions/demo';
 async function service(files: Record<string, string | Uint8Array>, more: { factsPath?: string; itemListPath?: string } = {}) {
   const repo = makeRepo({ files }); undo.push(() => repo.removeWhenFree());
   const s = await startService({ repoRoot: repo.root, workDir: 'server-copy', dbPath: join(folder(), 'pending.sqlite'), port: 0, ...more }); undo.push(() => s.close());
-  return { repo, get: async (p: string) => { const r = await fetch(`http://127.0.0.1:${s.port}${p}`); return { status: r.status, body: await r.json() as any }; } };
+  return { repo, get: async (p: string) => { const r = await ownerFetch(`http://127.0.0.1:${s.port}${p}`); return { status: r.status, body: await r.json() as any }; } };
 }
 
 describe('GET /api/tier-zones', () => {
@@ -128,7 +133,7 @@ describe('GET /api/tier-zones', () => {
     expect(repo.git('status', '--porcelain')).toBe('');
   });
   it.each<[string, Record<string, string | Uint8Array>, RegExp]>([
-    ['no map file', { [`${M}/cfglimitsdefinition.xml`]: LIMITS }, /no areaflags\.map.*mission folder/],
+    ['no map file', { [`${M}/cfglimitsdefinition.xml`]: LIMITS }, /no areaflags\.map/],
     ['two map files', { [`${M}/areaflags.map`]: smallMap(), 'server-copy/mpmissions/other/areaflags.map': smallMap() }, /more than one areaflags\.map/],
     ['no names beside it', { [`${M}/areaflags.map`]: smallMap(), 'server-copy/cfglimitsdefinition.xml': LIMITS }, /no cfglimitsdefinition\.xml beside/],
     ['names it cannot read', { [`${M}/areaflags.map`]: smallMap(), [`${M}/cfglimitsdefinition.xml`]: '<lists>' }, /cfglimitsdefinition\.xml could not be read/],
@@ -141,7 +146,8 @@ describe('GET /api/tier-zones', () => {
     const { get, repo } = await service({ [`${M}/README.txt`]: '' });
     writeFileSync(join(repo.root, M, 'areaflags.map'), gunzipSync(readFileSync(join(root, 'reference/deer-isle-map/areaflags.map.gz'))));
     cpSync(join(root, 'server-copy/mpmissions/empty.deerisle/cfglimitsdefinition.xml'), join(repo.root, M, 'cfglimitsdefinition.xml'));
-    const zones = ((await get('/api/tier-zones')).body.zones as { name: string; km2: number }[]).sort((a, b) => b.km2 - a.km2).map((z) => `${z.name} ${z.km2.toFixed(2)}`);
+    const answer = (await get('/api/tier-zones')).body; expect(answer.message).toBeUndefined();
+    const zones = (answer.zones as { name: string; km2: number }[]).sort((a, b) => b.km2 - a.km2).map((z) => `${z.name} ${z.km2.toFixed(2)}`);
     expect(zones).toHaveLength(9); expect(zones[0]).toBe('Tier3 138.68'); expect(zones[8]).toBe('Tier7 0.07');
   });
 });
