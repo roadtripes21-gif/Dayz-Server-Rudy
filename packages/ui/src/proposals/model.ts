@@ -7,7 +7,7 @@ export const openProposals = (all: Proposal[]) => all.filter((p) => OPEN.include
 
 export type Kind = 'Economy' | 'Pricing' | 'Traders';
 export function kindLabel(kind: string): Kind {
-  if (kind === 'types' || kind === 'types-percent') return 'Economy';
+  if (kind === 'types' || kind === 'types-percent' || /^(sorting|stock)-/.test(kind)) return 'Economy'; // the kinds of milestone 2 start with the name of their part
   if (kind === 'zone' || kind === 'trader-position' || kind === 'trader-offer' || kind === 'zone-new' || kind === 'trader-place' || kind === 'zone-delete' || kind === 'trader-remove') return 'Traders';
   return 'Pricing';
 }

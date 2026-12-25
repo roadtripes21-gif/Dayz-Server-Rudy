@@ -149,7 +149,8 @@ export interface StudioApi {
   getModsHealth(): Promise<ModsHealth>;
 }
 
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+/** Asks the service. A part of milestone 2 asks for its own things from its own folder, with this and `save`. */
+export async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   let r: Response;
   try {
     r = await fetch(path, { method, headers: body === undefined ? {} : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -166,7 +167,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
  * A request that changes the server files or what is marked as copied: the other Studio windows are told once it is over (Codex X-1 of 24 Dec). Also when it failed: a lost
  * answer can still have saved, and a save that could not be put back is refused with the files changed. A window told for nothing only checks once more.
  */
-async function save<T>(path: string, body: unknown): Promise<T> {
+export async function save<T>(path: string, body: unknown): Promise<T> {
   try { return await call<T>('POST', path, body); } finally { tellWindows(path); }
 }
 

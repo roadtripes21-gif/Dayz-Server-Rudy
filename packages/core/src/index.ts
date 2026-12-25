@@ -18,3 +18,6 @@ export * from './config';
 export * from './facts';
 export * from './trader';
 export * from './trader-offers';
+export * from './sorting';
+export * from './stock';
+export * from './prices';
