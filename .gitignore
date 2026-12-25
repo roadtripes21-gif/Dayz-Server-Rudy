@@ -24,6 +24,10 @@ ssfn*
 
 # Another server's list of items: their data, never in this repository (GR-104). Only there when the data folder is the program folder.
 /studio/item-list.json
+/studio/item-list.json.tmp
+
+# The owner's map file, in Studio's own folder: other people's work too, and 67 MB
+/studio/areaflags.map
 
 # Mod and game binaries: the working copy tracks text config only
 *.pbo
