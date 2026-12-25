@@ -276,6 +276,12 @@ describe('how sure', () => {
     const kept = one(input([type('X_Thing', { c: 'weapons', v: ['Tier1'] })], own, facts(fact('X_Thing', 'Container_Base')))); expect(kept.category).toBeNull();
   });
   it('the first slot counts most: the others are only places where it fits too', () => expect(one(input([type('X_Thing')], own, facts({ ...fact('X_Thing'), slot: ['Vest', 'Feet'] })))).toMatchObject({ group: 'vests', kindSure: 'high' }));
+  it('many slots for one kind of thing say it once: ammunition is no magazine because it has seven slots for one', () => {
+    const slot = ['magazine', 'magazine2', 'magazine3', 'magazine4', 'magazine5']; const f = (name: string) => one(input([type(name)], own, facts({ ...fact(name, 'Ammunition_Base', 'Magazine_Base'), slot })));
+    expect(f('Ammo_X')).toMatchObject({ group: 'ammunition', kindSure: 'high' }); expect(f('X_Thing').why.clues.filter((c) => c.group === 'magazines')).toEqual([{ from: 'mods', group: 'magazines', weight: 3, saw: 'magazine', basis: 'mods' }]);
+    // another kind of place, and another source, still count
+    const worn = one(input([type('X_Thing')], own, { published: listOf(listed('X_Thing', 'Thing', 0, { 0: 'Vest' })), ...facts({ ...fact('X_Thing'), slot: ['Vest', 'Feet', 'Vest'] }) })); expect(worn.why.clues.map((c) => [c.from, c.group, c.weight])).toEqual([['mods', 'vests', 3], ['mods', 'footwear', 1.5], ['list', 'vests', 3]]);
+  });
   it("a mod's own name, and what most of its items are, say no more than the names of its items do", () => {
     const f = sortItems(input(['A_Vest', 'B_Vest', 'C_Vest', 'D_Vest', 'E_Vest'].map((n) => type(n)), own)).families; expect(f.map((x) => [x.group, x.kindSure])).toEqual(Array(5).fill(['vests', 'medium']));
   });
@@ -327,6 +333,48 @@ describe('how sure', () => {
     const round = (n: string, r: string) => ({ ...measured(n, 900, 'Magazine'), chamberableFrom: [r] }); const mags = [places, type('GameMag', { c: 'weapons', v: ['Tier2'] }), type('OtherMag', { c: 'weapons', v: ['Tier2'] })];
     const f = (r: string) => one(input([type('X_Mag')], mags, facts(round('X_Mag', r), round('GameMag', 'Ammo_B'), round('OtherMag', 'Ammo_B')))); expect(f('Ammo_A')).toMatchObject({ tiersSure: 'low', note: 'other ammunition' }); expect(f('Ammo_B')).toMatchObject({ tiersSure: 'high', note: null });
     const larger = (r: string) => one(input([type('X_Mag')], mags, facts({ ...round('X_Mag', r), capacity: { count: 18, itemsCargoSize: [4, 3] } }, round('GameMag', 'Ammo_B'), round('OtherMag', 'Ammo_B')))).tiersSure; expect([larger('Ammo_A'), larger('Ammo_B')]).toEqual(['low', 'low']);
+  });
+  describe('where something goes, by the files of the mods', () => {
+    const part = (n: string, slot: string[], weight = 400, more: Partial<ItemFact> = {}): ItemFact => ({ ...measured(n, weight), slot, itemSize: [3, 1], capacity: { itemsCargoSize: [], varQuantityMax: 100 }, ...more });
+    const parts = (...f: ItemFact[]) => one(input([type('X_Suppressor')], [places, type('Game_Bayonet', { c: 'weapons', v: ['Tier3'] }), type('Other_Bayonet', { c: 'weapons', v: ['Tier3'] }), type('Game_Compensator', { c: 'weapons', v: ['Tier2'] })], facts(...f)));
+    const bayonets = [part('Game_Bayonet', ['weaponBayonet']), part('Other_Bayonet', ['weaponBayonetAK'], 401)];
+    it('two parts that go somewhere else on the gun are Low at most, however alike they measure, and the screen says why', () => {
+      expect(parts(part('X_Suppressor', ['X_Gun_Muzzle']), ...bayonets)).toMatchObject({ based: 'Game_Bayonet', tiersSure: 'low', note: 'goes somewhere else' });
+      expect(parts(part('X_Suppressor', ['X_Gun_Bayonet']), ...bayonets)).toMatchObject({ based: 'Game_Bayonet', tiersSure: 'high', note: null }); // one word of the slot in common is the same sort of place
+    });
+    it('one that goes in the same sort of place is closer than one that measures the same', () => expect(parts(part('X_Suppressor', ['X_Gun_Muzzle']), ...bayonets, part('Game_Compensator', ['weaponMuzzleM4'], 520))).toMatchObject({ based: 'Game_Compensator', note: null }));
+    it('that something goes on a weapon, or a number or a mark in the name of the slot, is no place', () => { for (const [a, b] of [['weaponMuzzle', 'weaponBayonet'], ['Muzzle_103', 'Bayonet_103'], ['weaponMuzzleAK', 'weaponBayonetAK']] as const) expect(parts(part('X_Suppressor', [a]), part('Game_Bayonet', [b]), part('Other_Bayonet', [b])).tiersSure).toBe('low'); });
+    it('a slot that the files name for only one of the two, or for neither, is not held against it', () => {
+      expect(parts(part('X_Suppressor', []), ...bayonets)).toMatchObject({ tiersSure: 'high', note: null }); expect(parts(part('X_Suppressor', ['X_Muzzle']), part('Game_Bayonet', []), part('Other_Bayonet', [])).tiersSure).toBe('high');
+    });
+    it('what only the list says about where it goes is not used: it has its own words for that', () => {
+      const list = listOf(listed('X_Suppressor', 'Thing', 0, { 0: 'X_Muzzle', 5: '400', 2: '1', 3: '1' }), listed('Game_Bayonet', 'Thing', 0, { 5: '400', 2: '1', 3: '1' })); const f = one(input([type('X_Suppressor')], [places, type('Game_Bayonet', { c: 'weapons', v: ['Tier3'] })], { published: list, ...facts(part('Game_Bayonet', ['weaponBayonet'])) }));
+      expect(f).toMatchObject({ based: 'Game_Bayonet', note: null }); expect(f.why.match!.likeness!.samePlace).toBeNull();
+    });
+    it('an item is not copied from a parent that goes somewhere else', () => {
+      const from = (slot: string) => parts({ ...part('X_Suppressor', [slot]), parentChain: ['X_Suppressor', 'Game_Bayonet'] }, ...bayonets).why.parent; expect(from('X_Muzzle')).toEqual({ name: 'Game_Bayonet', used: false, note: 'goes somewhere else' }); expect(from('X_Bayonet')).toMatchObject({ used: true });
+    });
+    it('that neither has room for anything is no third measurement: weight and size alone are Medium at most', () => {
+      const bare = (n: string, cargo: number[]) => part(n, ['X_Bayonet'], 400, { capacity: { itemsCargoSize: cargo } }); 
+      for (const none of [[], [0, 0]]) { const f = parts(bare('X_Suppressor', []), bare('Game_Bayonet', none), bare('Other_Bayonet', none)); expect(f.tiersSure).toBe('medium'); expect(f.why.match!.likeness!.compared).toContainEqual({ measure: 'cargo', mine: 0, theirs: 0, from: 'mods' }); }
+      expect(parts(bare('X_Suppressor', [2, 2]), bare('Game_Bayonet', [2, 2]), bare('Other_Bayonet', [2, 2])).tiersSure).toBe('high');
+    });
+    it('the parts of one thing that go in different places are each asked', () => {
+      const s = sortItems(input([type('X_Grip_Black'), type('X_Grip_Green')], [places, type('Game_Bayonet', { c: 'weapons', v: ['Tier3'] }), type('Other_Bayonet', { c: 'weapons', v: ['Tier3'] })], facts(part('X_Grip_Black', ['X_Muzzle']), part('X_Grip_Green', ['X_Bayonet']), ...bayonets))); expect(s.families).toHaveLength(1); expect(s.families[0]).toMatchObject({ tiersSure: 'high' });
+    });
+  });
+  it('a magazine is made for a bullet, and that counts as its ammunition; a mod may have a bullet of its own for the same round', () => {
+    const mag = (n: string, ammo: string, ...rounds: string[]) => ({ ...measured(n, 900, 'Magazine'), ammo, ...(rounds.length ? { chamberableFrom: rounds } : {}) }); const mags = [places, type('GameMag', { c: 'weapons', v: ['Tier2'] }), type('OtherMag', { c: 'weapons', v: ['Tier2'] })];
+    const f = (...x: ItemFact[]) => { const r = one(input([type('X_Mag')], mags, facts(...x))); return [r.tiersSure, r.note]; };
+    expect(f(mag('X_Mag', 'Bullet_A'), mag('GameMag', 'bullet_a'), mag('OtherMag', 'Bullet_A'))).toEqual(['high', null]); expect(f(mag('X_Mag', 'Bullet_B'), mag('GameMag', 'Bullet_A'), mag('OtherMag', 'Bullet_A'))).toEqual(['low', 'other ammunition']);
+    expect(f(mag('X_Mag', 'X_Bullet_A', 'Ammo_A'), mag('GameMag', 'Bullet_A', 'Ammo_A'), mag('OtherMag', 'Bullet_A', 'Ammo_A'))).toEqual(['high', null]); expect(f(mag('X_Mag', 'Bullet_A', 'X_Ammo_A'), mag('GameMag', 'Bullet_A', 'Ammo_A'), mag('OtherMag', 'Bullet_A', 'Ammo_A'))).toEqual(['high', null]);
+    expect(f(mag('X_Mag', 'Bullet_B'), measured('GameMag', 900, 'Magazine'), measured('OtherMag', 900, 'Magazine'))[1]).toBeNull(); // not known of both
+    const ammo = (n: string, bullet: string) => ({ ...measured(n, 20, 'Magazine'), parentChain: [n, 'Ammunition_Base'], ammo: bullet }); const rounds = one(input([type('Ammo_X')], [places, type('Ammo_A', { c: 'weapons', v: ['Tier2'] }), type('Ammo_B', { c: 'weapons', v: ['Tier2'] })], facts(ammo('Ammo_X', 'Bullet_X'), ammo('Ammo_A', 'Bullet_A'), ammo('Ammo_B', 'Bullet_B'))));
+    expect(rounds).toMatchObject({ group: 'ammunition', note: null }); expect(rounds.why.match!.likeness!.sameRounds).toBeNull(); // ammunition takes no other ammunition: it is ammunition
+  });
+  it('members of a family that take other ammunition are each asked', () => {
+    const mag = (n: string, ammo: string) => ({ ...measured(n, 900, 'Magazine'), ammo }); const s = sortItems(input([type('X_Mag_Black'), type('X_Mag_Green')], [places, type('GameMag', { c: 'weapons', v: ['Tier2'] }), type('OtherMag', { c: 'weapons', v: ['Tier2'] })], facts(mag('X_Mag_Black', 'Bullet_B'), mag('X_Mag_Green', 'Bullet_A'), mag('GameMag', 'Bullet_A'), mag('OtherMag', 'Bullet_A'))));
+    expect(s.families.map((f) => [f.items.length, f.tiersSure])).toEqual([[2, 'high']]);
   });
   it('when more than one in three of a family are something else, the kind is Low, and then so are the tiers', () => {
     const names = ['X_Thing_Black', 'X_Thing_Tan', 'X_Thing_Red', 'X_Thing_Blue', 'X_Thing_Green']; const kinds = (feet: number) => facts(...names.map((n, k) => measured(n, 900, k < feet ? 'Feet' : 'Vest')), measured('GameVest'), measured('OtherVest'));

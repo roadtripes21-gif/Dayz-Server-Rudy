@@ -8,11 +8,11 @@ Started 25 December 2026. The goal, its "Done means" list and who changes which 
 | | Target | Without facts: one item hidden | Its colours hidden too | With the real facts: one item hidden | Its colours hidden too |
 |---|---|---|---|---|---|
 | Category right, of 200 | 180 | **181** (176 to 185) | **181** | **183** (179 to 186). Met | **184**. Met |
-| Most of the tiers right, of 200 (more than half of all tiers named by either are named by both) | 140 | **92** (82 to 101) | **65** | **102** (87 to 112). Not met | **77**. Not met |
-| Right when Studio said High | | never said | never said | 141 of 172 (82 in 100) | 108 of 146 (74 in 100) |
-| Right at Medium | | 717 of 1,016 (71 in 100) | 226 of 463 (49 in 100) | 672 of 974 (69 in 100) | 159 of 385 (41 in 100) |
-| Right at Low | | 206 of 620 (33 in 100) | 164 of 460 (36 in 100) | 206 of 664 (31 in 100) | 194 of 535 (36 in 100) |
-| No tiers suggested | | 364 of 2,000 | 277 of 1,200 | 190 of 2,000 | 134 of 1,200 |
+| Most of the tiers right, of 200 (more than half of all tiers named by either are named by both) | 140 | **92** (82 to 101) | **65** | **99** (86 to 109). Not met | **73**. Not met |
+| Right when Studio said High | | never said | never said | 97 of 120 (81 in 100) | 66 of 98 (67 in 100) |
+| Right at Medium | | 717 of 1,016 (71 in 100) | 226 of 463 (49 in 100) | 721 of 1,086 (66 in 100) | 201 of 469 (43 in 100) |
+| Right at Low | | 206 of 620 (33 in 100) | 164 of 460 (36 in 100) | 168 of 575 (29 in 100) | 171 of 461 (37 in 100) |
+| No tiers suggested | | 364 of 2,000 | 277 of 1,200 | 219 of 2,000 | 172 of 1,200 |
 
 Why the tiers fall short: the closest item is usually found, but Deer Isle's own file often puts two items that are the same in different tiers. The black and the plain version of one vest, or two colours of one ghillie suit, share no tier at all.
 
@@ -22,6 +22,12 @@ Why the tiers fall short: the closest item is usually found, but Deer Isle's own
 - In the first version High was said for tiers too. The review of pull request 27 showed that it was right only half the time for mod items.
 
 The rules were not changed to score better on these items. `m2-sorting-real.test.ts` keeps the columns without facts from getting worse unseen. The real facts are the owner's own and not among the test files, so the other columns are measured by hand.
+
+**What the real facts showed.** With them Studio first said High for things that are nothing alike: a silencer had the tiers of a bayonet, because both weigh about the same, take as many squares and hold nothing. Four things were put right for that. None was chosen for its score: together they cost the vanilla items a few points (102 to 99, and 77 to 73 with the colours hidden), nearly all of it by the second one. Of the mods' families, 47 were High by a parent or a closest item before, and 6 are now.
+- **Where something goes counts.** Two parts for different places on a gun are compared only when nothing better is there, and are Low at most ("goes somewhere else"). The place is a word in the name of the slot, as the mods' files have it. Where they name a slot for only one of the two, nothing is held against it.
+- **That neither has room for anything is no proof.** It is true of every part of a gun, so it does not count towards the three measurements High needs. An item whose file gives no room was also read as having one square, by mistake; now it has none.
+- **Many slots for one kind of thing say it once.** The game gives all ammunition the seven slots of a magazine, and that made some ammunition of a mod magazines.
+- **A magazine's bullet counts as its ammunition.** Its own files name the bullet and not the rounds. Without that a .338 magazine was High on one for .308.
 
 ## Decided while building
 - **What the owner approves is kept in the record of the batch**, like the Economy percentages: the category, subcategory and tiers of each item, and every change to the list of subcategories. There is no file of its own for it, so there is no new place where Studio writes, and a restore brings the older state back by itself.
@@ -33,18 +39,19 @@ The rules were not changed to score better on these items. `m2-sorting-real.test
 - **A broad heading of the outside list says nothing alone.** "Vehicle Parts" also holds a broom and a baseball bat there. It only supports what something else says.
 - **"Switched on" means a stock above 0**, and for an item marked Unique that the owner picks its tiers himself. Unique is not named in the code: it is a tier no item with a stock above 0 has in the map's own file.
 - **A word that a third of the things of a kind have, and at least three of them, is no likeness.** All ammunition has "Ammo" in its name; two kinds of it are not alike for that.
+- **The owner's own tiers for a subcategory come last.** They are used only where nothing else gives an item tiers, or only tiers the map does not have, and only as far as they are places on the map. They are Medium at most, and Low where the kind is a guess. When two subcategories are merged, the line of the one that stays counts. Setting the line changes no file: its tiers are suggested like all others and go through Proposals.
 - **Two entries with one name** are changed together when they say the same, and otherwise left alone, because it is not known which one the game uses. One with stock and one without do not say the same (`mmg_craftable_tent_kit`).
 - **A word in a name counts for what it names.** In "HoneyBadger" honey is no food, in "trashcan" there is no tin, and "hood" alone is neither a hat nor a car part. Where nothing better is known the item stays Unknown.
 - **Tiers the map does not define** (Expansion's `Tier13`): where the suggestion is at least Medium it replaces all the tiers, as for every item. Otherwise the undefined ones are dropped when a defined one is left, and when none is left the owner picks.
-- **Forward Operator Gear's wiki is not used.** It is not one of the two outside sites the owner agreed to. Without the item facts file its items get a category and a subcategory from their names, and tiers for only 15 of 269 families. With the real file 185 of 270 families get tiers, most of them Low.
+- **Forward Operator Gear's wiki is not used.** It is not one of the two outside sites the owner agreed to. Without the item facts file its items get a category and a subcategory from their names, and tiers for only 15 of 269 families. With the real file 177 of 270 families get tiers, most of them Low.
 
 ## Notes for the later goals
 | # | For | What |
 |---|---|---|
-| G2-1 | The owner | The tier score is 102 of 200 with his real item facts, and 77 with the other colours hidden too, not 140 (above). When Studio says High for a mod item, it is right about 3 times in 4 |
+| G2-1 | The owner | The tier score is 99 of 200 with his real item facts, and 73 with the other colours hidden too, not 140 (above). When Studio says High for a mod item, it is right about 2 times in 3, and it now says so for few of them |
 | G2-2 | A goal of its own | **`cfgeconomycore.xml` does not list the mods' loot files**, in the test files and in the owner's own mission. The game reads only the files listed there, so a change to a mod's loot file does nothing in the game until those lines are added. The owner agreed to that step (answer 5), and no goal builds it. The Sorting screen therefore never says that a change already works in the game |
 | G2-3 | The same | Studio's own loot file for items that have no entry anywhere (answer 4) is not built either. It also needs the item facts file |
 | G2-4 | Goals 3, 4 and 5 | The subcategory of an item is asked from the sorting, never worked out again: `sortItems` in core, and in the service the one function that reads the files for it |
-| G2-5 | This goal, the second and third pull request | **O-011, the owner's own rules for tiers, is not built yet.** The rules here choose a subcategory. The owner said yes on 25 December 2026 to one line for each subcategory: "When nothing else fits, use these tiers". It starts empty. It is not in the approved pictures. It is built in the second and third pull request |
-| G2-6 | This goal, the second and third pull request | **O-017, approved choices after a mod update.** They are offered again per mod, through Proposals; items the mod maker changed too are listed apart and not ticked. The owner said yes on 25 December 2026, and also to keeping the map file in Studio's own folder |
-| G2-7 | Done | **High is measured on the real facts**: right for 82 in 100, and for 74 in 100 with the other colours hidden. A guess before the file came, with the numbers of the outside list put in its place, had said about 8 and 6 in 10 |
+| G2-5 | This goal, the third and fourth pull request | **O-011, the owner's own rules for tiers.** The owner said yes on 25 December 2026 to one line for each subcategory: "When nothing else fits, use these tiers". It starts empty. It is not in the approved pictures. The engine knows it since the second pull request; the service and the screen follow |
+| G2-6 | This goal, the third and fourth pull request | **O-017, approved choices after a mod update.** They are offered again per mod, through Proposals; items the mod maker changed too are listed apart and not ticked. The owner said yes on 25 December 2026, and also to keeping the map file in Studio's own folder |
+| G2-7 | Done | **High is measured on the real facts**: right for 81 in 100, and for 67 in 100 with the other colours hidden. A guess before the file came, with the numbers of the outside list put in its place, had said about 8 and 6 in 10 |

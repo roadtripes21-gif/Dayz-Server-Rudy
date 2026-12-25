@@ -151,6 +151,7 @@ export function sortItems(input: SortInput): Sorting {
       const c = examples.find((x) => x.name === b.e.name); if (!c) return { name: b.e.name, candidate: null, note: b.e.tiers.some((t) => zones.has(t)) ? 'its kind is not known' : 'has no tiers' };
       if (among !== null && !among.some((x) => x.name === c.name)) return { name: c.name, candidate: null, note: 'another kind of item' };
       const l = likeness(i, c); if (l?.sameRounds === false) return { name: c.name, candidate: null, note: 'other ammunition' };
+      if (l?.samePlace === false) return { name: c.name, candidate: null, note: 'goes somewhere else' };
       if (l && l.distance > 0.3) return { name: c.name, candidate: null, note: 'measures differently' };
       return { name: c.name, candidate: c, note: 'used this', from };
     }
@@ -210,10 +211,10 @@ export function sortItems(input: SortInput): Sorting {
       // one of them speaks for all: the one with the surest answer. Members that measure the same need asking once
       let best: { n: string; tiers: string[]; sure: Sureness; how: How; based: string | null; note: string | null } | null = null; const asked = new Set<string>();
       for (const { n } of [...agreeing].sort((a, b) => a.n.length - b.n.length)) {
-        const i = mine.get(n)!; const print = JSON.stringify([i.traits.numbers, i.traits.rounds, i.traits.parents]); if (asked.has(print) || asked.size >= 6) continue; asked.add(print);
+        const i = mine.get(n)!; const print = JSON.stringify([i.traits.numbers, i.traits.rounds, i.traits.bullets, i.traits.parents, i.traits.slots]); if (asked.has(print) || asked.size >= 6) continue; asked.add(print);
         const parent = parentOf(i, kin); const m = among ? closest(i, mark, among) : null;
         const answer = parent.candidate ? { n, tiers: [...parent.candidate.tiers], sure: weaker(sureOfParent(parent.candidate, parent.from!, m), pool?.his ? cap : 'high'), how: 'parent' as How, based: parent.name, note: null }
-          : m ? { n, tiers: m.sure === 'unknown' ? [] : [...m.to.tiers], sure: weaker(m.sure, cap), how: 'match' as How, based: m.to.name, note: m.likeness?.sameRounds === false ? 'other ammunition' : null } : null;
+          : m ? { n, tiers: m.sure === 'unknown' ? [] : [...m.to.tiers], sure: weaker(m.sure, cap), how: 'match' as How, based: m.to.name, note: m.likeness?.sameRounds === false ? 'other ammunition' : m.likeness?.samePlace === false ? 'goes somewhere else' : null } : null;
         if (answer && (!best || RANK[answer.sure] > RANK[best.sure])) best = answer;
       }
       let tiers: string[] | null = best && best.sure !== 'unknown' && best.tiers.length ? best.tiers : null;
