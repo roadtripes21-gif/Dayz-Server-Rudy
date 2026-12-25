@@ -5,7 +5,7 @@ import { parseItemList, type ItemFact, type ItemList, type ListItem } from '@stu
 import { FactsSchemaError } from '../facts/store';
 import { readFacts } from './facts-file';
 
-export interface LookupFiles { /** studio/item-facts.sqlite, made by `npm run facts`. */ factsPath?: string; /** Another server's list of items (JSON). */ itemListPath?: string }
+export interface LookupFiles { /** studio/item-facts.sqlite, made by `npm run facts`. */ factsPath?: string; /** Another server's list of items (JSON). */ itemListPath?: string; /** Where that list is fetched, when the owner asks for it. */ itemListUrl?: string; /** Where the AI part keeps its own files (Goal 6). Missing: AI is off. */ aiFolder?: string }
 export type SourceState = { ok: true } | { ok: false; message: string };
 export interface KnownItem {
   className: string;
