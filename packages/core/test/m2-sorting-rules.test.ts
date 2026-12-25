@@ -160,7 +160,21 @@ describe('sortItems', () => {
     });
     it("where the colours of one thing look like different kinds, the owner's word decides", () => {
       const f = (...c: ListChange[]) => one(input(['Tan', 'Black', 'Red', 'Blue', 'Green'].map((x) => type(`X_BADGER_${x}`)), own, { list: listNow(c, categories), factsOf: (n) => (n === 'Place' ? [] : [{ ...fact(n), ...alike, ...(n.startsWith('X_') ? { slot: [/Tan|Black/.test(n) ? 'Feet' : 'Vest'] } : slots[n] ? { slot: [slots[n]!] } : {}) }]) }));
-      expect(f()).toMatchObject({ group: 'vests', kindSure: 'low', items: { length: 5 } }); expect(f(rule('footwear', 'BADGER'))).toMatchObject({ group: 'footwear', based: 'GameBoots', tiers: ['Tier1'] });
+      expect(f()).toMatchObject({ group: 'vests', kindSure: 'low', items: { length: 5 } }); const boots = f(rule('footwear', 'BADGER')); expect(boots).toMatchObject({ group: 'footwear', based: 'GameBoots', tiers: ['Tier1'] });
+      // and "Why?" gives the reasons of the very item it names
+      expect(boots.why.item).toBe('X_BADGER_Tan'); expect(boots.why.clues.map((x) => x.group)).toEqual(['footwear']);
+    });
+    it("a thing of the map's own that the owner put somewhere else is no example of the kind any more", () => {
+      const f = (chosen = new Map<string, Chosen>()) => one(input([type('X_BADGER')], [places, type('GameBoots', { c: 'clothes', v: ['Tier1'] })], { chosen, list: listNow([rule('footwear', 'BADGER')], categories), factsOf: (n) => (n === 'Place' ? [] : [{ ...fact(n), ...alike, ...(n === 'GameBoots' ? { slot: ['Feet'] } : {}) }]) }));
+      expect(f()).toMatchObject({ group: 'footwear', based: 'GameBoots' }); expect(f(new Map([['db/types.xml\0GameBoots', { category: 'clothes', group: 'hats', tiers: null }]]))).toMatchObject({ group: 'footwear', how: 'rule', tiers: null });
+    });
+    it('in a subcategory of his own only those of the kind most of them are speak for the family', () => {
+      const all = [places, type('GameVest', { c: 'clothes', v: ['Tier3'] }), type('BigVest', { c: 'clothes', v: ['Tier1'] }), type('HugeVest', { c: 'clothes', v: ['Tier1'] })]; const odd = (n: string) => n === 'X_BADGER_Green';
+      const f = one(input(['Tan', 'Black', 'Red', 'Blue', 'Green'].map((x) => type(`X_BADGER_${x}`)), all, { list: listNow([add('clothes'), rule('own-1', 'BADGER')], categories), factsOf: (n) => (n === 'Place' ? [] : [{ ...fact(n, ...(odd(n) ? ['BigVest'] : [])), ...alike, weight: odd(n) || /^(Big|Huge)/.test(n) ? 5000 : 900, slot: [odd(n) ? 'Feet' : 'Vest'] }]) }));
+      expect(f).toMatchObject({ group: 'own-1', based: 'GameVest', tiers: ['Tier3'], items: { length: 5 } });
+    });
+    it('a parent counts in another category only when it is in there too', () => {
+      expect(by('X_BADGER', { slot: ['Vest'] }, [add('tools'), rule('own-1', 'BADGER')], 'GameVest')).toMatchObject({ category: 'tools', group: 'own-1', how: 'rule', tiers: null });
     });
     it('an item of an unknown kind keeps the tiers of what it is made from, unless the rule names another kind than that', () => {
       const made = (...c: ListChange[]) => { const x = by('X_BADGER', {}, c, 'Zorb'); return [x.how, x.based, x.why.parent.used, x.why.parent.note]; }; const kept = made(); expect(kept.slice(0, 3)).toEqual(['parent', 'Zorb', true]); expect(kept[3]).not.toBe('another kind of item');
@@ -175,6 +189,7 @@ describe('sortItems', () => {
     expect(by(add('BADGER', 'Zorb'), new Map([['db/types.xml\0Odd_Zorb', { category: 'clothes', group: 'hats', tiers: null }]])).tiers).toBeNull();
     // they are of no kind, so however well they measure it is never High
     const two = one(input([type('X_BADGER')], [...own, type('Odd_Quux', { c: 'clothes', v: ['Tier1'] })], { factsOf: facts, list: listNow([add('BADGER', 'Zorb', 'Quux')], categories) })); expect(two).toMatchObject({ tiers: ['Tier1'], tiersSure: 'medium' }); expect(two.why.match!.sure).toBe('high');
+    const made = one(input([type('X_BADGER')], [...own, type('Odd_Quux', { c: 'clothes', v: ['Tier1'] }), type('Odd_Fizz', { c: 'clothes', v: ['Tier1'] })], { factsOf: (n) => (n === 'Place' ? [] : [{ ...fact(n, ...(n === 'X_BADGER' ? ['Odd_Zorb'] : [])), weight: 900, itemSize: [3, 4], capacity: { count: 12 } }]), list: listNow([add('BADGER', 'Zorb', 'Quux', 'Fizz')], categories) })); expect(made).toMatchObject({ how: 'parent', based: 'Odd_Zorb', tiersSure: 'medium' });
   });
   it('a row that corrects spelling is not moved by a rule either', () => {
     const list = listNow([{ id: '1', do: 'rule', group: 'magazines', rule: ['BADGER'], was: [] }], categories); const f = one(input([type('X_BADGER', { c: 'clothes', v: ['tier1'] })], vests, { list }));

@@ -111,9 +111,9 @@ export function sortItems(input: SortInput): Sorting {
   };
   /**
    * The map's own items an item can be compared with: those of its kind. A rule of the owner's puts things together, and one word can take a gun and its magazine along, so where a rule puts an
-   * item says nothing about what it is like, and nothing changes: not its tiers, and not how sure of them Studio is. The owner's word counts only where the rule names the kind Studio thought of,
-   * and where Studio does not know the kind, was guessing, or thought of another category. Then the item is compared with the kind the rule names, or, in a subcategory of his own, with the map's
-   * items he has in there. Kinds that were merged into a subcategory are all named by it.
+   * item says nothing about what it is like, and nothing changes: not its tiers, and not how sure of them Studio is. That goes for a guess in a subcategory of his own too. The owner's word counts
+   * where the rule names the kind Studio thought of, or names a kind where Studio was only guessing, and where Studio does not know the kind or thought of another category. Then the item is
+   * compared with the kind the rule names, or, in a subcategory of his own, with the map's items he has in there. Kinds that were merged into a subcategory are all named by it.
    */
   const alikes = (group: string | null, sure: Sureness, rule: { group: { id: string; category: string } } | null): Alikes | null => {
     const own: Alikes | null = group === null ? null : { among: examples.filter((x) => x.group === group), known: true, his: false, most: sure === 'low' ? 'low' : 'high' }; if (!rule) return own;
@@ -183,7 +183,7 @@ export function sortItems(input: SortInput): Sorting {
       const group = [...votes].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
       let agreeing = kinds.filter((x) => x.k.group === group).sort((a, b) => RANK[b.k.sure] - RANK[a.k.sure]); const against = kinds.filter((x) => x.k.group !== null && x.k.group !== group).length;
       const inCategory = group ? undefined : kinds.find((x) => x.k.category)?.k; let kindSure: Sureness = group ? agreeing[0]!.k.sure : inCategory?.sure ?? 'unknown'; if (against * 3 > kinds.length) kindSure = weaker(kindSure, 'low');
-      const kind: Kind = agreeing[0]?.k ?? kinds[0]!.k; const pool = alikes(group, kindSure, rule); const among = pool?.among ?? null; const kin = pool?.known ? pool.among : null; const cap: Sureness = pool?.most ?? 'high';
+      const pool = alikes(group, kindSure, rule); const among = pool?.among ?? null; const kin = pool?.known ? pool.among : null; const cap: Sureness = pool?.most ?? 'high';
       if (rule) kindSure = 'high'; if (pool?.his) agreeing = kinds; // his word is about each of them, also those Studio did not know
 
       // one of them speaks for all: the one with the surest answer. Members that measure the same need asking once
@@ -191,7 +191,7 @@ export function sortItems(input: SortInput): Sorting {
       for (const { n } of [...agreeing].sort((a, b) => a.n.length - b.n.length)) {
         const i = mine.get(n)!; const print = JSON.stringify([i.traits.numbers, i.traits.rounds, i.traits.parents]); if (asked.has(print) || asked.size >= 6) continue; asked.add(print);
         const parent = parentOf(i, kin); const m = among ? closest(i, mark, among) : null;
-        const answer = parent.candidate ? { n, tiers: [...parent.candidate.tiers], sure: pool?.his && pool.known ? weaker(sureOfParent(parent.candidate, parent.from!, m), cap) : sureOfParent(parent.candidate, parent.from!, m), how: 'parent' as How, based: parent.name, note: null }
+        const answer = parent.candidate ? { n, tiers: [...parent.candidate.tiers], sure: weaker(sureOfParent(parent.candidate, parent.from!, m), pool?.his ? cap : 'high'), how: 'parent' as How, based: parent.name, note: null }
           : m ? { n, tiers: m.sure === 'unknown' ? [] : [...m.to.tiers], sure: weaker(m.sure, cap), how: 'match' as How, based: m.to.name, note: m.likeness?.sameRounds === false ? 'other ammunition' : null } : null;
         if (answer && (!best || RANK[answer.sure] > RANK[best.sure])) best = answer;
       }
@@ -226,7 +226,7 @@ export function sortItems(input: SortInput): Sorting {
       const writable = members.some((m) => m.aside === null);
       const sure: Sureness = !writable || (touches('category') && !touches('tiers')) ? kindSure : tiers === null ? 'unknown' : touches('category') ? weaker(kindSure, tiersSure) : tiersSure;
       families.push({ id, path: f.path, mod: f.mod, name: row.name, differ: row.differ, items: members, category, group: place, kindSure, tiers, tiersSure, sure, how, based, note, approved: !given.length ? 'none' : given.length === members.length && same ? 'all' : 'some', instead });
-      about.set(id, { lead: best?.n ?? agreeing[0]?.n ?? row.members[0]!, kind, mark, among, kin });
+      const lead = best?.n ?? agreeing[0]?.n ?? row.members[0]!; about.set(id, { lead, kind: kinds.find((x) => x.n === lead)!.k, mark, among, kin }); // the reasons are those of the item it names
     }
   }
 
