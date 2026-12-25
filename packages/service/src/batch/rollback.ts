@@ -8,7 +8,7 @@ import { readLedgerWithHistory, nextId, writeLedgerFile, canonicalJson, type Led
 import { verifySnapshotRestores, gitBlobOid } from './verify';
 import { withRecovery, rollbackFiles, ledgerPathOf, type FailedFile } from './failure';
 import { checking, finishCleanup, nothingChanged, headIsWhereRunLeftIt, withUntracked, withKept, untrackedPart, withRetryAdvice } from './recovery';
-import { PrivateIndex, commitFromPrivate, finishStaging, healIndex, healOrRefuse, clearPending, STAGING_PENDING_NOTE } from './commit';
+import { PrivateIndex, commitFromPrivate, finishStaging, healOrRefuse, clearPending, STAGING_PENDING_NOTE } from './commit';
 import { workingOid, want, lit, chunks } from './fixstate';
 import { halfWritten, startNote, withCommit, type Complete, type KeepNote } from './stopped';
 import { atomicWrite } from './batch';
@@ -96,11 +96,12 @@ const planToken = (head: string, p: RollbackPlan, files: RollbackPreview['files'
   createHash('sha256').update(JSON.stringify({ head, commit: p.commit, undone: [...p.undone].sort().map((id) => { const b = p.ledger.batches.find((x) => x.batch === id); return [id, b?.summary ?? '', b?.entries.length ?? 0]; }), files: files.map((f) => [f.path, f.change]).sort() })).digest('hex');
 
 /** What a rollback to `target` would do, without doing anything. */
-export async function previewRollback(o: { repoRoot: string; managedRoots: string[]; target: string }): Promise<RollbackPreview> {
+export async function previewRollback(o: { repoRoot: string; managedRoots: string[]; target: string; /** Says more about why a restore is not possible now. */ explain?: (e: BatchError) => Promise<unknown> }): Promise<RollbackPreview> {
   const p = await plan(o);
-  await healIndex(o.repoRoot); // FR6: finishes the owner's-index update of an earlier Studio save that was interrupted (only Studio's own commit's paths), so a stale index never shows as "something is staged"
   let blocked: string | null = null;
-  try { await assertNothingStaged(o.repoRoot); await assertManagedClean(o.repoRoot, p.roots); await assertFullWorkingCopy(o.repoRoot, p.roots); } catch (e) { if (e instanceof BatchError) blocked = e.message; else throw e; }
+  // FR6: first the owner's-index update of an earlier Studio save that was interrupted is finished (only Studio's own commit's paths), so a stale index never shows as "something is staged".
+  // F-346: when it cannot be, that is what is said: "commit or unstage it first" would send him to commit Studio's own half-finished update
+  try { await healOrRefuse(o.repoRoot); await assertNothingStaged(o.repoRoot); await assertManagedClean(o.repoRoot, p.roots); await assertFullWorkingCopy(o.repoRoot, p.roots); } catch (e) { if (!(e instanceof BatchError)) throw e; await o.explain?.(e); blocked = e.message; }
   const files = await planFiles(o.repoRoot, p);
   const byId = new Map(p.ledger.batches.map((b) => [b.batch, b]));
   return {
@@ -113,18 +114,24 @@ export async function previewRollback(o: { repoRoot: string; managedRoots: strin
 /**
  * F-326: Git does not wait until a file it puts back is on the disk, so a power cut a moment later could leave it empty. This opens each file, waits for the disk, and changes nothing in it.
  * F-337: returns the files the disk did not confirm, with the reason; reading them back says nothing about the disk, because Windows may answer from its memory. Another program can hold a
- * file for a moment, so opening is tried again, for about two seconds in all. A disk that said no is not asked twice: the second answer can be "yes" without the bytes being there.
+ * file for a moment, so the files that could not be opened are tried again together, for about two seconds. A disk that said no is not asked twice: the second answer can be "yes" without
+ * the bytes being there.
  */
 async function notOnDisk(repoRoot: string, paths: string[]): Promise<string[]> {
-  const unsure: string[] = []; let tries = 10;
-  for (const path of paths) {
-    const full = join(repoRoot, path); let fh: Awaited<ReturnType<typeof open>> | undefined;
-    try {
-      while (!fh) try { fh = await open(full, 'r+'); } catch (e) { if (!['EPERM', 'EBUSY', 'EACCES'].includes((e as NodeJS.ErrnoException).code ?? '') || tries-- <= 0) throw e; await new Promise((r) => setTimeout(r, 200)); }
-      await fh.sync();
-    } catch (e) { unsure.push(`${path} (${(e as NodeJS.ErrnoException).code ?? (e as Error).message})`); } finally { await fh?.close().catch(() => {}); }
+  const no = new Map<string, string>();
+  for (let round = 0, todo = paths; todo.length; round++) {
+    if (round) await new Promise((r) => setTimeout(r, 200));
+    const held: string[] = [];
+    for (const path of todo) {
+      const full = join(repoRoot, path); let fh: Awaited<ReturnType<typeof open>> | undefined;
+      try { fh = await open(full, 'r+'); await fh.sync(); } catch (e) {
+        const code = (e as NodeJS.ErrnoException).code;
+        if (!fh && round < 10 && ['EPERM', 'EBUSY', 'EACCES', 'UNKNOWN'].includes(code ?? '')) held.push(path); else no.set(path, code ?? (e as Error).message);
+      } finally { await fh?.close().catch(() => {}); }
+    }
+    todo = held;
   }
-  return unsure;
+  return paths.filter((p) => no.has(p)).map((p) => `${p} (${no.get(p)})`);
 }
 
 /**
@@ -260,7 +267,7 @@ function ledgerChanged(id: string, tags: { before: string; after: string }, ledg
 function unconfirmed(id: string, tags: { before: string; after: string }, unsure: string[]): BatchError {
   const one = unsure.length === 1;
   return new BatchError('snapshot-verify-failed', `The rollback ${id} is saved, with its snapshots "${tags.before}" and "${tags.after}", and the files are right when Studio reads them now. But the disk did not confirm that it has really stored ${unsure.slice(0, 5).join(', ')}${one ? '' : unsure.length > 5 ? `, and ${unsure.length - 5} more` : ''}, so the restore is NOT reported as verified: after a power cut ${one ? 'that file' : 'those files'} could be old, empty or damaged. ` +
-    `Do not restore again: it is in the list in History. What to do: close programs that may hold the ${one ? 'file' : 'files'} (an editor, antivirus, backup or sync tool), check that the disk is not full or failing, and restart the PC. Then open Export: before you copy anything it compares every file on its list with Git, byte for byte.`);
+    `Do not restore again: it is in the list in History. What to do: close programs that may hold the ${one ? 'file' : 'files'} (an editor, antivirus, backup or sync tool), check that the disk is not full or failing, and restart the PC. Then open Export: when ${one ? 'the file is' : 'one of them is'} damaged, its check says that it was changed outside Studio.`);
 }
 
 /** F-215 */

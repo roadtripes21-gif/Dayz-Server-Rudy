@@ -244,6 +244,14 @@ describe('R1 hardening: the button stays, the lists are complete, a retry is on 
     fireEvent.click(within(api).getByRole('button', { name: 'Fix now' })); const r = await screen.findByTestId('fix-result');
     expect(r.textContent).toBe('Fixed. B-0001 stays saved, none of your files was changed, and Git is up to date again. Studio can work again.'); expect(fix).toHaveBeenCalledWith('uid-1', 'tok-1');
   });
+  it('one that failed and was put back already: only the lock files are named, and nothing is said of a kept snapshot or of files that are put back (F-344)', async () => {
+    const back: FixOpen = { ...OPEN, putBack: true, plain: 'Saving B-0001 failed, and your files are as they were before it. But Git left a lock file behind.' }; let list = [back];
+    const fix = vi.fn(async () => { list = []; return { ...FIXED, restored: [], putBack: true } as FixResult; });
+    const d = await open(fakeProposalApi(openSet(), { listFailures: async () => list, previewFix: async () => ({ ...PREVIEW, restore: [], putBack: true, cleanup: ['.git/HEAD.lock', '.git/refs/heads/main.lock'] }), fix } as never));
+    const box = screen.getByTestId('failure-B-0001').textContent!; expect(box).toContain('Studio can take that lock file away.'); await waitFor(() => expect(within(d).getByRole('heading').textContent).toBe('Delete the lock files that Git left?'));
+    expect(d.textContent).toContain('None of your files is changed. Studio only deletes these lock files of Git'); expect(d.textContent).toContain('.git/HEAD.lock'); fireEvent.click(within(d).getByRole('button', { name: 'Fix now' }));
+    const r = await screen.findByTestId('fix-result'); expect(r.textContent).toBe('Fixed. Nothing is in the way of Git any more, and none of your files was changed. Studio can work again.'); expect(`${box}${d.textContent}${r.textContent}`).not.toMatch(/snapshot|put back/);
+  });
   it('the same for a restore, also when the lock file is gone already (F-334)', async () => {
     const saved: FixOpen = { ...OPEN, id: 'R-0002', kind: 'rollback', saved: true, plain: 'The restore R-0002 is done.' };
     const d = await open(fakeProposalApi(openSet(), { listFailures: async () => [saved], previewFix: async () => ({ ...PREVIEW, id: 'R-0002', kind: 'rollback', restore: [], saved: true }) } as never));

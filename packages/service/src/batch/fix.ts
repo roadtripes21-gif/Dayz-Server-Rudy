@@ -39,10 +39,12 @@ export interface FixPreview {
   willLeave: string[];
   /** F-334: the save or restore is complete and stays as it is. Only the lock files in `cleanup` go, and Git's staging area is brought up to date. */
   saved?: true;
+  /** F-344: the save or restore failed and was put back completely. Only the lock files in `cleanup` go; whatever the files hold by now is the owner's. */
+  putBack?: true;
   /** Proves the fix is for exactly what was previewed. */
   token: string;
 }
-export interface FixResult { id: string; uid: string; kind: 'batch' | 'rollback'; restored: string[]; removed: string[]; commitTakenBack: boolean; untracked: string[]; leftovers: string[]; staged: string[]; /** F-334: nothing was put back, because the run is complete. */ saved?: true }
+export interface FixResult { id: string; uid: string; kind: 'batch' | 'rollback'; restored: string[]; removed: string[]; commitTakenBack: boolean; untracked: string[]; leftovers: string[]; staged: string[]; /** F-334: nothing was put back, because the run is complete. */ saved?: true; /** F-344: nothing was put back, because that was done already. */ putBack?: true }
 
 const LEDGER_REL = /^studio\/ledger\/[BR]-\d{4,}\.json$/;
 const show = (list: string[]) => list.join(', '); // every name, none cut off (X-25)
@@ -144,28 +146,30 @@ async function clearListed(repoRoot: string, rel: string, ids: ReadonlyMap<strin
 }
 const lockInTheWay = (rec: FailureRecord, leftovers: string[], nothing: string) => Object.assign(new BatchError('restore-failed', `${nothing}, because it could not delete ${show(leftovers)}. Git left that behind and saves nothing while it is there. Nothing else was changed, and Studio kept its notes about the failure. Close the programs that may use it (an editor, antivirus, backup or sync tool, GitHub Desktop), then press "Fix this for me" again.`), { recovery: rec, plain: undefined });
 
-/** F-334: what is left of a complete run: the lock files that Git left. */
-async function lookSaved(o: FixOptions, rec: FailureRecord): Promise<{ locks: string[]; ids: Map<string, string>; token: string }> {
+/** F-334: what is left of a run that is complete, or that was put back completely: the lock files that Git left. */
+const onlyLocks = (rec: FailureRecord): { saved: true } | { putBack: true } | null => (rec.saved ? { saved: true } : rec.putBack ? { putBack: true } : null);
+async function lookLocks(o: FixOptions, rec: FailureRecord): Promise<{ locks: string[]; ids: Map<string, string>; token: string }> {
   const locks = await locksOf(o.repoRoot, rec, o.since ?? Date.now()); const ids = new Map<string, string>();
   for (const rel of locks) ids.set(rel, await fileIdentity(o.repoRoot, rel));
-  return { locks, ids, token: createHash('sha256').update(JSON.stringify({ uid: rec.uid, saved: rec.made, ids: [...ids].sort() })).digest('hex') };
+  return { locks, ids, token: createHash('sha256').update(JSON.stringify({ uid: rec.uid, ...onlyLocks(rec), made: rec.made, ids: [...ids].sort() })).digest('hex') };
 }
-/** F-334: a complete run is never taken back. The lock files go, and then Studio's own recorded, unfinished update of the staging area is finished, as at the start of every save. */
-async function finishSaved(o: FixOptions, rec: FailureRecord, token: string): Promise<FixResult> {
-  const l = await lookSaved(o, rec);
+/** F-334: a complete run is never taken back, and of one that was put back nothing is left to do. The lock files go, and then Studio's own recorded, unfinished update of the staging area is finished, as at the start of every save. */
+async function finishLocks(o: FixOptions, rec: FailureRecord, token: string, what: { saved: true } | { putBack: true }): Promise<FixResult> {
+  const l = await lookLocks(o, rec);
   if (token !== l.token) throw new BatchError('fix-stale', `Something changed since you looked at the fix for ${rec.kind} ${rec.id}, so Studio did nothing. Open "Fix this for me" again to see the current list.`);
   const leftovers: string[] = [];
   for (const rel of l.locks) if (!(await clearListed(o.repoRoot, rel, l.ids))) leftovers.push(rel);
-  if (leftovers.length) throw lockInTheWay(rec, leftovers, `${rec.id} is saved, but Studio could not finish it in Git yet`);
+  if (leftovers.length) throw lockInTheWay(rec, leftovers, rec.saved ? `${rec.id} is saved, but Studio could not finish it in Git yet` : 'Studio could not get Git going again yet');
   await healOrRefuse(o.repoRoot);
-  return { id: rec.id, uid: rec.uid, kind: rec.kind, restored: [], removed: [], commitTakenBack: false, untracked: [], leftovers: [], staged: [], saved: true };
+  return { id: rec.id, uid: rec.uid, kind: rec.kind, restored: [], removed: [], commitTakenBack: false, untracked: [], leftovers: [], staged: [], ...what };
 }
 
 /** What "Fix this for me" would do. Changes nothing. */
 export async function previewFix(o: FixOptions, rec: FailureRecord): Promise<FixPreview> {
-  if (rec.saved) {
-    const l = await lookSaved(o, rec);
-    return { id: rec.id, uid: rec.uid, kind: rec.kind, snapshot: rec.tags.before, restore: [], remove: [], takesBackCommit: null, conflicts: [], cleanup: l.locks, willLeave: [], saved: true, token: l.token };
+  const only = onlyLocks(rec);
+  if (only) {
+    const l = await lookLocks(o, rec);
+    return { id: rec.id, uid: rec.uid, kind: rec.kind, snapshot: rec.tags.before, restore: [], remove: [], takesBackCommit: null, conflicts: [], cleanup: l.locks, willLeave: [], ...only, token: l.token };
   }
   const l = await look(o, rec);
   if (l.moved) throw new BatchError('history-moved', l.moved);
@@ -174,7 +178,8 @@ export async function previewFix(o: FixOptions, rec: FailureRecord): Promise<Fix
 }
 
 export async function fixFromSnapshot(o: FixOptions, rec: FailureRecord, token: string): Promise<FixResult> {
-  if (rec.saved) return finishSaved(o, rec, token);
+  const only = onlyLocks(rec);
+  if (only) return finishLocks(o, rec, token, only);
   const label = `${rec.kind} ${rec.id}`;
   const l = await look(o, rec);
   if (l.moved) throw new BatchError('history-moved', l.moved);

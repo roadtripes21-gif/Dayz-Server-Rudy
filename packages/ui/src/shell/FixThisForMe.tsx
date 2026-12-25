@@ -18,7 +18,7 @@ const stays = (r: { kind: 'batch' | 'rollback'; id: string }) => (r.kind === 'ba
 /** What to tell the owner after a fix: success, and plainly everything that is still theirs to deal with (every file named, none cut off). */
 export function fixedText(r: FixResult): { text: string; warn: boolean } {
   const n = r.restored.length + r.removed.length;
-  const text = r.saved ? `Fixed. ${stays(r)}, none of your files was changed, and Git is up to date again.` : `Fixed. ${n} ${n === 1 ? 'file was' : 'files were'} put back as they were before ${r.id}, and the kept snapshot was deleted.`;
+  const text = r.saved ? `Fixed. ${stays(r)}, none of your files was changed, and Git is up to date again.` : r.putBack ? 'Fixed. Nothing is in the way of Git any more, and none of your files was changed.' : `Fixed. ${n} ${n === 1 ? 'file was' : 'files were'} put back as they were before ${r.id}, and the kept snapshot was deleted.`;
   const notStudio = [...new Set([...r.untracked, ...r.leftovers])];
   const staged = [...new Set(r.staged ?? [])];
   const parts: string[] = [];
@@ -49,7 +49,7 @@ export function FixPanel({ api, refresh, onFixed, onNothingLeft, hint }: { api: 
     api.listFailures().then((l) => { if (mine === seq.current) { setOpen(l); setListError(null); if (hint && !l.some((f) => f.uid === hint.uid)) { setGone((g) => (g.includes(hint.uid) ? g : [...g, hint.uid])); if (!fixed.current.includes(hint.uid)) nothingLeft.current?.(nothingLeftText(hint.plain)); } } }).catch((e) => { if (mine === seq.current) setListError(errText(e)); });
   }, [api, hint]);
   useEffect(() => { load(); }, [load, refresh]);
-  const rows: { uid: string; id: string; plain: string; saved?: FixOpen }[] = [...open.map((f) => ({ uid: f.uid, id: f.id, plain: f.plain, saved: f.saved && f })), ...(hint && !gone.includes(hint.uid) && !open.some((f) => f.uid === hint.uid) ? [{ uid: hint.uid, id: hint.id ?? '', plain: hint.plain }] : [])];
+  const rows: { uid: string; id: string; plain: string; saved?: FixOpen; putBack?: true }[] = [...open.map((f) => ({ uid: f.uid, id: f.id, plain: f.plain, saved: f.saved && f, putBack: f.putBack })), ...(hint && !gone.includes(hint.uid) && !open.some((f) => f.uid === hint.uid) ? [{ uid: hint.uid, id: hint.id ?? '', plain: hint.plain }] : [])];
   return (
     <>
       {notes.map((n) => <div key={n.id} role="status" className={`card tight ${n.warn ? 'badbox' : 'good'}`} data-testid="fix-result">{n.text}</div>)}
@@ -63,12 +63,12 @@ export function FixPanel({ api, refresh, onFixed, onNothingLeft, hint }: { api: 
         <div key={f.uid} role="alert" className="alert flat" data-testid={`failure-${f.id || f.uid}`}>
           {f.plain}
           <div className="fixrow">
-            <span className="sub">{f.saved ? `Studio can take that lock file away and finish. ${stays(f.saved)}. If another program that uses Git is open (GitHub Desktop, an editor), close it first.` : 'Studio kept a snapshot from before this, so the files can be put back. If a program may be holding them (an editor, antivirus, backup or sync tool), close it first.'}</span>
+            <span className="sub">{f.saved ? `Studio can take that lock file away and finish. ${stays(f.saved)}. If another program that uses Git is open (GitHub Desktop, an editor), close it first.` : f.putBack ? 'Studio can take that lock file away. If another program that uses Git is open (GitHub Desktop, an editor), close it first.' : 'Studio kept a snapshot from before this, so the files can be put back. If a program may be holding them (an editor, antivirus, backup or sync tool), close it first.'}</span>
             <button type="button" className="btn pri" onClick={() => setDialogFor(f.uid)}>Fix this for me</button>
           </div>
         </div>
       ))}
-      {dialogFor ? <FixDialog api={api} uid={dialogFor} saved={open.find((f) => f.uid === dialogFor && f.saved)} onCancel={() => { setDialogFor(null); load(); }} onFixed={(r) => {
+      {dialogFor ? <FixDialog api={api} uid={dialogFor} only={open.find((f) => f.uid === dialogFor && (f.saved || f.putBack))} onCancel={() => { setDialogFor(null); load(); }} onFixed={(r) => {
         const t = fixedText(r); fixed.current.push(dialogFor);
         setDialogFor(null); setNotes((n) => [...n, { id: `${r.id}-${n.length}`, ...t }]); load(); void onFixed();
       }} /> : null}
@@ -76,7 +76,7 @@ export function FixPanel({ api, refresh, onFixed, onNothingLeft, hint }: { api: 
   );
 }
 
-function FixDialog({ api, uid, saved, onCancel, onFixed }: { api: StudioApi; uid: string; saved?: FixOpen; onCancel: () => void; onFixed: (r: FixResult) => void }) {
+function FixDialog({ api, uid, only, onCancel, onFixed }: { api: StudioApi; uid: string; only?: FixOpen; onCancel: () => void; onFixed: (r: FixResult) => void }) {
   const [preview, setPreview] = useState<FixPreview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -100,14 +100,14 @@ function FixDialog({ api, uid, saved, onCancel, onFixed }: { api: StudioApi; uid
   }
   const id = preview?.id ?? 'the failed run';
   const [locks, own] = [true, false].map((git) => (preview?.cleanup ?? []).filter((f) => f.startsWith('.git/') === git)) as [string[], string[]];
-  const whole = preview?.saved ? preview : saved; // a complete run: nothing is put back
+  const nothing = preview ?? only; // of a run that is complete, or was put back already, only Git's lock files go
   const files = preview ? [...preview.restore.map((f) => ({ f, what: 'put back' })), ...preview.remove.map((f) => ({ f, what: 'removed: the failed run added it' }))] : [];
   return (
-    <ModalDialog title={whole ? `Finish ${whole.kind === 'batch' ? 'saving' : 'the restore'} ${whole.id}?` : `Put the files back from before ${id}?`} confirmLabel={busy ? 'Fixing…' : 'Fix now'} onCancel={onCancel} onConfirm={() => void go()} confirmDisabled={!preview || preview.conflicts.length > 0} busy={busy}>
+    <ModalDialog title={nothing?.saved ? `Finish ${nothing.kind === 'batch' ? 'saving' : 'the restore'} ${nothing.id}?` : nothing?.putBack ? `Delete the lock ${locks.length > 1 ? 'files' : 'file'} that Git left?` : `Put the files back from before ${id}?`} confirmLabel={busy ? 'Fixing…' : 'Fix now'} onCancel={onCancel} onConfirm={() => void go()} confirmDisabled={!preview || preview.conflicts.length > 0} busy={busy}>
       {!preview && !error ? <p>Working out what would change…</p> : null}
-      {preview?.saved ? (
+      {preview?.saved || preview?.putBack ? (
         <>
-          <p className="what">{stays(preview)}, and none of your files is changed. {locks.length ? 'Studio only deletes the lock files that Git left when it was stopped together with Studio, because Git saves nothing while they are there:' : 'The lock file that was in the way is gone already, so Studio only brings Git up to date.'}</p>
+          <p className="what">{preview.saved ? `${stays(preview)}, and none` : 'None'} of your files is changed. {locks.length ? 'Studio only deletes these lock files of Git, because Git saves nothing while they are there:' : 'The lock file that was in the way is gone already, so Studio only brings Git up to date.'}</p>
           {locks.length ? <ul className="files mono">{locks.map((f) => <li key={f}>{f}</li>)}</ul> : null}
           <p className="safe">Each lock file is deleted only while it is still the one listed here. After that Studio brings Git up to date.</p>
         </>

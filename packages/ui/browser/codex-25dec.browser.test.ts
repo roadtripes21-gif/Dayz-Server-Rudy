@@ -4,7 +4,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { createRequire } from 'node:module';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { makeRig, rollBack, zoneJson, TYPES, ZONE, type Rig } from '../../service/test/api-helpers';
 import { cleanUp, nominal, photograph, save, startOn, type Studio } from '../../service/test/stopping';
@@ -70,5 +70,12 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))('the step between two thi
     step.at = (n) => { if (n.startsWith('before sync') && n.endsWith('/types.xml')) throw Object.assign(new Error('EIO: i/o error, fsync'), { code: 'EIO' }); };
     await dlg.getByRole('button', { name: 'Restore now' }).click(); const said = page.getByRole('alert').filter({ hasText: 'did not confirm' }); await said.waitFor(); step.at = null;
     expect(await said.textContent()).toMatch(/is saved, with its snapshots .*types\.xml \(EIO\).*NOT reported as verified.*Do not restore again/); await shot('25dec-9-not-confirmed.png'); expect(problems).toEqual([]);
+  });
+  it('F-344: a save that failed and was put back, with a lock file left: he changes the file himself, and one press takes only the lock file away', async () => {
+    const lock = join(s.root, '.git', 'HEAD.lock'); step.at = (n) => { if (n === 'before git update-ref -m') writeFileSync(lock, ''); }; expect((await save(s, nominal(60))).status).toBe(500); step.at = null;
+    await s.stop(); const mine = s.read(TYPES).replace('</types>', '<!-- mine --></types>'); writeFileSync(join(s.root, TYPES), mine); s = await startOn(dirname(s.root), dist);
+    await page.goto(`${s.url}/#/history`); const box = page.getByRole('alert').filter({ hasText: 'your files are as they were before it' }); await page.getByText('B-0004', { exact: true }).first().waitFor(); await box.getByRole('button', { name: 'Fix this for me' }).click();
+    const dlg = page.getByRole('dialog', { name: 'Delete the lock file that Git left?' }); await dlg.getByText('.git/HEAD.lock').waitFor(); await shot('25dec-10-only-a-lock-file.png'); await dlg.getByRole('button', { name: 'Fix now' }).click();
+    await page.getByText('Fixed. Nothing is in the way of Git any more, and none of your files was changed. Studio can work again.').waitFor(); expect(existsSync(lock)).toBe(false); expect(s.read(TYPES)).toBe(mine); expect(problems).toEqual([]);
   });
 });

@@ -8,16 +8,16 @@ import { nominal, save } from './stopping';
 import { step } from './step-mocks';
 
 vi.mock('node:child_process', async (original) => (await import('./step-mocks')).childProcessWithSteps(original));
-/** How often another program still holds the types file when Studio opens it to wait for the disk. */
-const held = vi.hoisted(() => ({ times: 0 }));
+/** How often another program still holds a file when Studio opens it to wait for the disk, by the end of its name. */
+const held = vi.hoisted(() => ({ times: {} as Record<string, number> }));
 vi.mock('node:fs/promises', async (original) => {
   const real = await (await import('./step-mocks')).fsWithSteps(original);
-  const open = async (path: string, flags?: string, ...more: unknown[]) => { if (held.times && flags === 'r+' && path.endsWith('types.xml')) { held.times--; throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' }); } return real.open(path, flags, ...more); };
+  const open = async (path: string, flags?: string, ...more: unknown[]) => { const name = flags === 'r+' && Object.keys(held.times).find((n) => held.times[n]! > 0 && path.endsWith(n)); if (name) { held.times[name]!--; throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' }); } return real.open(path, flags, ...more); };
   return { ...real, open, default: { ...real, open } };
 });
 
 let rig: Rig | undefined;
-afterEach(async () => { step.at = null; held.times = 0; await rig?.cleanup(); rig = undefined; });
+afterEach(async () => { step.at = null; held.times = {}; await rig?.cleanup(); rig = undefined; });
 const text = (rel: string) => Buffer.from(rig!.repo.read(rel)).toString('utf8');
 const look = async () => (await rig!.get('/api/export')).body;
 const make = async (more: object = {}) => { const s = await look(); const r = await rig!.post('/api/export', { token: s.token, ...more }); expect(r.status, JSON.stringify(r.body)).toBe(201); return r.body; };
@@ -86,9 +86,13 @@ describe('the disk does not confirm a file that a restore put back (X-4)', () =>
     const s = await look(); expect(s.blocked).toBe(true); expect(s.checks.filter((c: any) => c.level === 'fix').flatMap((c: any) => c.items.map((i: any) => i.path))).toContain(TYPES);
   });
   it('another program holds the file for a moment: Studio waits for it, and the restore is verified', async () => {
-    await saved(); held.times = 3; const r = await rollBack(rig!.post, 'studio/B-0001-before'); expect(held.times).toBe(0); expect(r.status, JSON.stringify(r.body)).toBe(201); expect(r.body.restoreVerified).toBe(true);
+    await saved(); held.times = { 'types.xml': 3 }; const r = await rollBack(rig!.post, 'studio/B-0001-before'); expect(held.times['types.xml']).toBe(0); expect(r.status, JSON.stringify(r.body)).toBe(201); expect(r.body.restoreVerified).toBe(true);
   });
   it('and when that program does not let go, it is said, and named', async () => {
-    await saved(); held.times = 1000; const r = await rollBack(rig!.post, 'studio/B-0001-before'); held.times = 0; expect(r.status).toBe(500); expect(r.body.error.message).toContain(`${TYPES} (EBUSY)`);
+    await saved(); held.times = { 'types.xml': 1000 }; const r = await rollBack(rig!.post, 'studio/B-0001-before'); expect(r.status).toBe(500); expect(r.body.error.message).toContain(`${TYPES} (EBUSY)`);
+  });
+  it('two files that are both held for a moment: the first does not use up the time of the second (Windows check, 25 Dec)', async () => {
+    await saved(); expect((await save(rig!, { kind: 'zone-delete', path: ZONE })).status).toBe(201); held.times = { 'types.xml': 9, 'Test.json': 9 };
+    const r = await rollBack(rig!.post, 'studio/B-0001-before'); expect(held.times).toEqual({ 'types.xml': 0, 'Test.json': 0 }); expect(r.status, JSON.stringify(r.body)).toBe(201); expect(r.body.restoreVerified).toBe(true);
   });
 });

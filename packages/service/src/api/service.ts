@@ -21,7 +21,7 @@ import { economyHistory, remembered } from '../batch/economy';
 import { BatchError } from '../batch/errors';
 import { previewFix, fixFromSnapshot } from '../batch/fix';
 import { FIX_TAIL, NO_FIX_TAIL, type FailureRecord } from '../batch/failure';
-import { asSaved, failedText, lockText, locksOf, stoppedState, stoppedText, type Complete, type KeepNote, type StoppedState } from '../batch/stopped';
+import { asPutBack, asSaved, failedText, locksInTheWay, locksOf, stoppedState, stoppedText, type Complete, type KeepNote, type StoppedState } from '../batch/stopped';
 import { git, gitText } from '../batch/git';
 
 export interface ServiceOptions { repoRoot: string; workDir: string; dbPath?: string; port?: number; host?: string; now?: () => Date; /** Folder with the built screens to serve at / (same origin as the API). */ staticDir?: string }
@@ -73,11 +73,17 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
   async function noted<T>(run: (keepNote: KeepNote, complete: Complete) => Promise<T>): Promise<T> {
     const last: { note?: FailureRecord; complete?: true; done?: true } = {}; let over = true;
     const drop = () => { if (last.note) try { store.deleteFailure(last.note.uid); } catch { /* the next look sees that it is over */ } };
-    const from = await lockLeftSince();
+    const { earlier, from } = await earlierNotes();
     // a database that cannot keep the note stops no save and no restore: they then work as they did before there was a note
-    const keep: KeepNote = (note) => { const n = from ? { ...note, locksFrom: from } : note; try { going = n.uid; store.saveFailure(n); last.note = n; } catch { /* an earlier note of this run still says which run it was */ } };
+    const keep: KeepNote = (note) => {
+      const n = from ? { ...note, locksFrom: from } : note;
+      try { going = n.uid; store.saveFailure(n); last.note = n; } catch { return; /* an earlier note of this run still says which run it was */ }
+      // F-343: one note at a time. What an earlier run was still waiting for was finished at the start of this one, and the lock files it left are looked for from this note on. Left behind,
+      // that note would be judged by files that a later run has written
+      for (const uid of earlier.splice(0)) try { store.deleteFailure(uid); } catch { /* two notes: each still says what is true of its own run */ }
+    };
     // F-334: the run is complete, and Git's staging area still has to follow. The note says so until that is done too: from here on nothing takes the run back, but a stop can still leave a lock file
-    const complete: Complete = () => { last.complete = true; if (!last.note) return; try { store.saveFailure(asSaved(last.note)); last.note = asSaved(last.note); } catch { drop(); } };
+    const complete: Complete = () => { last.complete = true; if (!last.note) return; last.note = asSaved(last.note); try { store.saveFailure(last.note); } catch { /* Git says the same (stoppedState), and below it is tried once more */ } };
     try { const r = await run(keep, complete); last.done = !(r as { stagingNote?: string }).stagingNote || undefined; return r; }
     catch (e) {
       const n = last.note;
@@ -85,7 +91,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
       if (!n || last.complete || (e instanceof BatchError && e.untouched)) throw e;
       const left = e instanceof BatchError && (e.recovery || (e.code === 'restore-failed' && !e.noFix)); // not everything could be put back
       // F-325: the note goes only when it is certain that nothing of this run is left. A Git that gives no answer is not certain
-      if (!left && ['over', 'later'].includes(await stoppedState(opts.repoRoot, n, since).catch(() => 'unfinished' as const))) throw e;
+      if (!left && ['over', 'later', 'ending'].includes(await stoppedState(opts.repoRoot, n, since).catch(() => 'unfinished' as const))) throw e;
       over = false;
       if (e instanceof BatchError && e.recovery) {
         // what the failure recorded takes the place of the note. When that cannot be stored the note stays, and it leads to the same fix
@@ -102,34 +108,44 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
       // the note stays while something of the run is left that is not a file of his: a staging area that is not up to date, or a lock file (F-334)
       if (over && last.note) {
         const n = last.note;
-        const rest = last.done ? (await locksOf(opts.repoRoot, n, Infinity).catch(() => [''])).length : (await stoppedState(opts.repoRoot, n, since).catch(() => null)) !== 'over';
-        if (!rest) drop(); else if (!last.complete) try { store.saveFailure({ ...n, plain: lockText(n.kind, n.id) }); } catch { /* the note stays */ }
+        const state = last.done ? null : await stoppedState(opts.repoRoot, n, since).catch(() => null);
+        const rest = last.done ? (await locksOf(opts.repoRoot, n, Infinity).catch(() => [''])).length : state !== 'over';
+        if (!rest) drop(); else try { store.saveFailure(last.complete ? n : state === 'later' ? asPutBack(n) : { ...n, plain: failedText(n.kind, n.id) }); } catch { /* the note stays */ }
       }
       going = null;
     }
   }
-  /** A save or restore was refused, or failed and was put back, while a lock file that Git left is in the way. As long as Studio runs it cannot tell that file from one a program is using, so the way out is said. */
+  /**
+   * A save, a restore or Export was refused, or failed and was put back, while a lock file is in the way. The file is always named, with the way out. As long as Studio runs it cannot tell one
+   * that its own Git left from one that a program is using; after a new start it can. One that was there before the save or restore is not Studio's to delete, so the owner is told how (F-345).
+   */
   async function wayOut(e: unknown): Promise<unknown> {
     if (!(e instanceof Error) || !['git-failed', 'staged-changes', 'apply-failed'].includes((e as BatchError).code) || (e as BatchError).fixId) return e;
     const locks = new Set<string>();
     for (const r of store.listFailures()) if (r.running) for (const f of await locksOf(opts.repoRoot, r, Infinity).catch(() => [])) locks.add(f);
-    if (locks.size) e.message = `${e.message.replace(/; if this keeps happening, ask for help\.$/, '.')} Git left a lock file behind, or another program is using Git (${[...locks].join(', ')}). If this keeps happening, stop Studio and start it again: it then offers "Fix this for me" for it.`;
+    const said = e.message.replace(/; if (?:this keeps happening|it keeps failing), ask for help(?: before you copy anything)?\.$/, '.');
+    const others = locks.size ? [] : (await locksInTheWay(opts.repoRoot).catch(() => [])).map((f) => join(opts.repoRoot, f));
+    if (others.length) e.message = `${said} ${others.length === 1 ? 'A lock file of Git is' : 'Lock files of Git are'} in the way (${others.join(', ')}): another program that uses Git is busy, or it stopped and left ${others.length === 1 ? 'that' : 'those'} behind. Close every program that uses Git (GitHub Desktop, an editor) and try again. If ${others.length === 1 ? 'it is' : 'they are'} still there then, close Studio, delete exactly what is named here, and start Studio again. Studio does not do that itself, because it cannot tell whose ${others.length === 1 ? 'it is' : 'they are'}.`;
+    if (locks.size) e.message = `${said} Git left a lock file behind, or another program is using Git (${[...locks].join(', ')}). If this keeps happening, stop Studio and start it again: it then offers "Fix this for me" for it.`;
     return e;
   }
-  /** F-334: Git left a lock file in an earlier run, and it is still there: since when lock files count for the next run as well. */
-  async function lockLeftSince(): Promise<string | undefined> {
-    let from: string | undefined;
-    for (const r of store.listFailures()) if (r.running && (await locksOf(opts.repoRoot, r, Infinity).catch(() => [])).length) { const at = r.locksFrom ?? r.createdAt; if (!from || at < from) from = at; }
-    return from;
+  /** The notes that are kept although nothing is offered for them (`later`, `ending`: any other is refused or dropped before a run starts). `from`: one of them still has a lock file, and since when lock files count (F-334). */
+  async function earlierNotes(): Promise<{ earlier: string[]; from?: string }> {
+    const notes = store.listFailures().filter((r) => r.running); let from: string | undefined;
+    for (const r of notes) if ((await locksOf(opts.repoRoot, r, Infinity).catch(() => [''])).length) { const at = r.locksFrom ?? r.createdAt; if (!from || at < from) from = at; }
+    return { earlier: notes.map((r) => r.uid), from };
   }
   /** What the note of a run means now. One that turns out to be over is dropped: only Studio's own note, never a file. `null`: not such a note, but the record of a failure. */
   async function judged(r: FailureRecord): Promise<StoppedState | null> {
     if (!r.running || r.uid === fixing) return null;
-    const state = await stoppedState(opts.repoRoot, r, since).catch(() => (r.saved ? 'later' as const : 'unfinished' as const)); // it cannot be looked at just now: said, not hidden
+    const state = await stoppedState(opts.repoRoot, r, since).catch(() => (r.saved ? 'ending' as const : r.putBack ? 'later' as const : 'unfinished' as const)); // it cannot be looked at just now: said, not hidden
     if (r.uid === fixing) return null;
     if (state === 'over') try { if (store.getFailure(r.uid)?.running) store.deleteFailure(r.uid); } catch { /* next time */ }
+    // F-343: seen once to be complete, it is written down. What the files hold later says nothing about that any more
+    if ((state === 'staging' || state === 'ending') && !r.saved && r.uid !== going) try { const now = store.getFailure(r.uid); if (now?.running && !now.saved) store.saveFailure(asSaved(now)); } catch { /* next time */ }
     return state;
   }
+  const nothingToDo = (state: StoppedState | null): boolean => state === 'over' || state === 'later' || state === 'ending';
   /** The failures "Fix this for me" can be offered for. */
   async function openFailures(): Promise<FailureRecord[]> {
     const out: FailureRecord[] = [];
@@ -137,7 +153,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
       if (r.uid === going) continue;
       const state = await judged(r);
       if (state === 'staging') out.push(asSaved(r));
-      else if (state !== 'over' && state !== 'later') out.push(r.running && failed.has(r.uid) ? { ...r, plain: failed.get(r.uid)! } : r);
+      else if (!nothingToDo(state)) out.push(r.running && failed.has(r.uid) ? { ...r, plain: failed.get(r.uid)! } : r);
     }
     return out;
   }
@@ -614,8 +630,8 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
   route('GET', '/api/history', async () => {
     const l = readLedger(opts.repoRoot);
     // a run that Studio was stopped in is not in the list as if it had been saved; its half-made record is also why nothing can be said about the others, not a lost snapshot
-    const left = await unfinished();
-    if (left && !left.saved) { // F-334: one that is saved belongs in the list
+    // F-334: one that is saved belongs in the list
+    for (const left of (await openFailures()).filter((r) => r.running && !r.saved && !r.putBack)) {
       l.batches = l.batches.filter((b) => b.batch !== left.id); l.rollbacks = l.rollbacks.filter((r) => r.id !== left.id);
       if (l.unavailable) l.unavailable = `The status of the changes is not known until "Fix this for me" is pressed for ${left.id}: ${left.plain === stoppedText(left.kind, left.id) ? 'Studio was stopped in the middle of it' : 'it could not be put back completely'}.`;
     }
@@ -640,7 +656,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     if (typeof body?.target !== 'string' || !body.target) throw bad('Give the snapshot to preview.');
     if (body.target.includes('\0') || body.target.length > 500) throw bad('That is not a snapshot name.');
     await refuseUnfinished();
-    return { body: await previewRollback({ repoRoot: opts.repoRoot, managedRoots: roots, target: body.target }) };
+    return { body: await previewRollback({ repoRoot: opts.repoRoot, managedRoots: roots, target: body.target, explain: wayOut }) };
   });
   // R1: "Fix this for me" after a failed apply or rollback. It works only from the record Studio made of the failed run (never from a guess), the preview changes
   // nothing, and the fix is a data write, so it runs one at a time like every other write. A fix needs the token its preview returned.
@@ -652,7 +668,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     // F-328: the list was made when Git gave no answer, say. A save or restore that is finished is never taken back by this button
     const state = await judged(rec);
     if (state === 'staging') return asSaved(rec);
-    if (state === 'over' || state === 'later') throw new BatchError('nothing-to-fix', `Studio has looked again, and nothing of ${rec.id} is left to put back, so it changed nothing. History shows what is saved.`);
+    if (nothingToDo(state)) throw new BatchError('nothing-to-fix', `Studio has looked again, and nothing of ${rec.id} is left to put back, so it changed nothing. History shows what is saved.`);
     return rec;
   };
   // X-16: a note whose snapshot now belongs to something else is Studio's own stale note: it is dropped, and nothing else is touched
@@ -660,7 +676,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     try { return await run(); }
     catch (e) { if ((e as { retire?: boolean }).retire) { try { store.deleteFailure(rec.uid); } catch { /* the note stays; the message is the same */ } } throw e; }
   };
-  route('GET', '/api/fixes/open', async () => ({ body: { failures: (await openFailures()).map((r) => ({ id: r.id, uid: r.uid, kind: r.kind, plain: r.plain, createdAt: r.createdAt, ...(r.saved ? { saved: true } : {}) })) } }));
+  route('GET', '/api/fixes/open', async () => ({ body: { failures: (await openFailures()).map((r) => ({ id: r.id, uid: r.uid, kind: r.kind, plain: r.plain, createdAt: r.createdAt, ...(r.saved ? { saved: true } : r.putBack ? { putBack: true } : {}) })) } }));
   route('POST', '/api/fixes/preview', async ({ body }) => { const rec = await recordOf(body?.uid); return { body: await retiring(rec, () => previewFix(fixOpts, rec)) }; });
   route('POST', '/api/fixes', async ({ body }) => exclusive(async () => {
     const rec = await recordOf(body?.uid);
@@ -674,6 +690,11 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
   }));
   // X1: export. All three take their turn with the saves, so a list is never made from a half-finished one.
   const where = { repoRoot: opts.repoRoot, workDir: opts.workDir };
+  /** F-347: what was just done stands, also when the list after it cannot be made. Then that is what is said, and not that nothing was changed. */
+  const listAfter = async (done: string, all: boolean) => {
+    try { return await exportState({ ...where, all }); }
+    catch (e) { const why = await wayOut(e); if (why instanceof BatchError) why.message = `${done} But there is no new list yet: ${why.message.replace(' Nothing was changed.', '')}`; throw why; }
+  };
   route('GET', '/api/export', async ({ q }) => exclusive(async () => {
     await refuseUnfinished();
     try { return { body: await exportState({ ...where, all: q.get('from') === 'start' }) }; } catch (e) { throw await wayOut(e); }
@@ -682,13 +703,15 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     if (typeof body?.token !== 'string' || !body.token) throw bad('Look at the list first: the request must carry the token it came with.');
     const all = body.all === true;
     await refuseUnfinished();
-    await makeExport({ ...where, all, token: body.token, notCopied: typeof body.notCopied === 'string' ? body.notCopied : undefined });
-    return { status: 201, body: await exportState({ ...where, all }) };
+    let id: string;
+    try { id = await makeExport({ ...where, all, token: body.token, notCopied: typeof body.notCopied === 'string' ? body.notCopied : undefined }); } catch (e) { throw await wayOut(e); }
+    return { status: 201, body: await listAfter(`The folder ${id} was made.`, all) };
   }));
   route('POST', '/api/export/copied', async ({ body }) => exclusive(async () => {
     if (typeof body?.id !== 'string' || !/^E-\d{4,}$/.test(body.id)) throw bad('Give the export folder that was copied, such as E-0001.');
+    await refuseUnfinished();
     await markCopied({ ...where, id: body.id });
-    return { body: await exportState(where) };
+    return { body: await listAfter(`${body.id} is marked as copied.`, false) };
   }));
   route('GET', '/api/mods', async () => exclusive(async () => ({ body: await modsHealth(where) }))); // V1: read only; takes its turn, so no half-written file is seen
   route('GET', '/api/snapshots/verify', async ({ q }) => {
