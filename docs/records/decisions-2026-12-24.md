@@ -55,6 +55,12 @@ The old way is the length rule of 17 December: numbered parts under about 12,000
 
 **18:23 UTC**, the owner answered "Yes all approved" to the "Done means" list for the two things agreed at 09:20 UTC: the random tests and the set-up command. The list is in the description of their pull request. It names one known fault that the Proposals test may meet until it is fixed: a typed number is lost when the proposal is changed somewhere else (Codex X-4 of 24 December). That is never recorded as right behaviour. The yes was to building this, not to merging it.
 
+**21:30 UTC**, asked whether that pull request (18) could merge without asking again, once all its checks are green and a fresh review has nothing serious open, the owner answered: "Yes assuming that PR18 can merge when it is complete".
+
+**25 December, 04:59 UTC**, the owner: "I am happy and authorise all fixes/work to be completed before we move to milestone 2. If I have missed a question that needs my direct answer bring it forward. If you have made a recommendation it is approved." Two questions about pull request 18 were open then, each with "yes" recommended:
+- May it merge although the Proposals test found three more faults in today's screen (F-293, F-294 and F-296) besides X-4, and although it changes rule files and skills that the list of 18:23 UTC did not name? The faults are marked as faults and are fixed next, in Studio.
+- May one older Export test take 4 minutes instead of 1 (F-295)? What it checks stays the same.
+
 | Change | Decision |
 |---|---|
 | 12 Less paperwork | D-042 |

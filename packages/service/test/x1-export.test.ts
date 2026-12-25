@@ -473,7 +473,7 @@ describe('POST /api/export/copied', () => {
     rig.repo.git('add', '-A', '--', 'server-copy'); rig.repo.git('commit', '-q', '-m', 'by hand');
     expect((await make()).status).toBe(201);
     expect((await rig.post('/api/export/copied', { id: 'E-0001' })).body.files).toEqual([]);
-  });
+  }, 240_000); // 400 files: about 5 s on Linux, 21 to over 60 on GitHub's Windows machine (F-295; the owner's yes, 25 Dec 2026)
   it('files moved out of the folder: marking that folder keeps a later change on the list, also after a restore (R-8, R-9)', async () => {
     rig = await makeRig(); const b = await nominal(30); await make(); rmSync(join(exportDir(), 'E-0001'), { recursive: true });
     await price(77);
