@@ -13,7 +13,7 @@ import { fakeApi } from './fixtures';
 const run = (over: Partial<AiReady> = {}): AiReady => ({ id: 'a', job: 'web', title: 'Search the web for 100 families', claude: 'Sonnet 5.6', count: 100, unit: { one: 'family', many: 'families' }, cost: 1000, blocked: null, fits: null, waiting: false, seen: 'seen-1', ...over });
 const base = (over: Partial<AiState> = {}): AiState => ({
   canKeep: true, key: { end: 'x7Qa', state: 'works' }, month: { until: '31 January', next: 'February' }, limit: 2000, spent: 1040, left: 960, pricesOf: '2026-12-25',
-  jobs: [{ id: 'sort', title: 'Sort leftover items', about: 'a first guess, in bulk', claude: 'Haiku 5.5', likely: { items: 1000, pence: 10 }, on: true }], ready: [], running: null, runs: [], ...over,
+  jobs: [{ id: 'sort', title: 'Sort leftover items', about: 'a first guess, in bulk', claude: 'Haiku 5.5', likely: { items: 1000, pence: 10 }, on: true }], ready: [], missing: false, running: null, runs: [], ...over,
 });
 type Answer = { status?: number; body: unknown } | Promise<{ status?: number; body: unknown }>;
 let asked: { method: string; path: string; body: any }[]; let answers: Record<string, () => Answer>;
@@ -57,6 +57,21 @@ describe('the screen', () => {
     answers['/api/ai'] = () => ({ body: base({ ready: [run()] }) }); await show(); const again = await screen.findByRole('button', { name: 'Try again' });
     answers['/api/ai/sent'] = () => ({ body: { id: 'a', n: 0, of: 1, unit: {}, instructions: 'i', text: '{ "a": 1 }' } }); fireEvent.click(again); expect((await screen.findByTestId('ai-sent')).textContent).toBe('{ "a": 1 }'); expect(screen.queryByRole('alert')).toBeNull();
   });
+  it('there is no Start for what is never sent, nor with a key that Anthropic refused or without one', async () => {
+    answers['/api/ai'] = () => ({ body: base({ ready: [run({ blocked: { why: 'unsafe', what: 'an email address' } })] }) }); await show(); expect(text('run-a')).toContain('holds an email address, and that is never sent'); expect(card('run-a').queryByRole('button', { name: 'Start' })).toBeNull(); cleanup();
+    for (const key of [{ end: 'x7Qa', state: 'refused' as const }, null]) { answers['/api/ai'] = () => ({ body: base({ key, ready: [run()] }) }); await show(); expect((card('run-a').getByRole('button', { name: 'Start' }) as HTMLButtonElement).disabled).toBe(true); cleanup(); }
+  });
+  it('Stop says that it was heard, and also works while a key is being checked', async () => {
+    const going = { id: 1, startedAt: '2027-01-01T00:00:00Z', job: 'Searched the web', claude: 'Sonnet 5.6', items: 5, done: 1, expected: 50, cost: 10, state: 'running' as const, message: null, stopping: false }; let stopped = false;
+    const now = () => base({ running: { ...going, stopping: stopped } }); answers['/api/ai'] = () => ({ body: now() }); answers['/api/ai/key'] = () => new Promise(() => {}); answers['/api/ai/stop'] = () => { stopped = true; return { body: now() }; };
+    await show(); fireEvent.click(card('key').getByRole('button', { name: 'Change' })); fireEvent.change(screen.getByLabelText('Anthropic key'), { target: { value: 'made-up' } }); fireEvent.click(card('key').getByRole('button', { name: 'Save' })); await card('key').findByRole('button', { name: 'Checking…' });
+    fireEvent.click(card('running').getByRole('button', { name: 'Stop' })); expect((await card('running').findByRole('button', { name: 'Stopping…' }) as HTMLButtonElement).disabled).toBe(true); expect(text('running')).toContain('It waits for the answer to the last request, because that one is paid for.');
+  });
+  it('a list that may not be complete says so', async () => { answers['/api/ai'] = () => ({ body: base({ missing: true }) }); await show(); expect(text('ready')).toContain('this list may not be complete'); expect(text('ready')).not.toContain('Nothing is waiting'); });
+  it('Cancel takes the message about the new key with it', async () => {
+    answers['/api/ai/key'] = () => ({ status: 409, body: { error: { code: 'ai-key-refused', message: 'Anthropic does not accept this key.' } } }); await show(); fireEvent.click(card('key').getByRole('button', { name: 'Change' })); fireEvent.change(screen.getByLabelText('Anthropic key'), { target: { value: 'made-up' } });
+    fireEvent.click(card('key').getByRole('button', { name: 'Save' })); await card('key').findByRole('alert'); fireEvent.click(card('key').getByRole('button', { name: 'Cancel' })); expect(card('key').queryByRole('alert')).toBeNull(); expect(text('key')).toContain('Works');
+  });
   it('nothing starts by itself: only a click on Start sends anything', async () => {
     answers['/api/ai'] = () => ({ body: base({ ready: [run({ cost: 84 })] }) }); answers['/api/ai/sent'] = () => ({ body: { id: 'a', n: 0, of: 100, unit: {}, instructions: 'i', text: '{ "a": 1 }' } });
     await show(); await screen.findByTestId('ai-sent'); expect(text('run-a')).toContain('After it, about £8.76 is left.'); expect(asked.filter((a) => a.method !== 'GET')).toEqual([]); expect(text('month')).toContain('Every run shows its cost first and waits for your click.');
@@ -73,7 +88,7 @@ describe('the screen', () => {
     fireEvent.click(card('key').getByRole('button', { name: 'Change' })); expect(box()!.value).toBe('');
   });
   it('an answer that was overtaken by a change does not put the old state back', async () => {
-    let late!: (a: { body: unknown }) => void; let n = 0; const going = base({ running: { id: 1, startedAt: '2027-01-01T00:00:00Z', job: 'Searched the web', claude: 'Sonnet 5.6', items: 5, done: 1, expected: 50, cost: 10, state: 'running', message: null } });
+    let late!: (a: { body: unknown }) => void; let n = 0; const going = base({ running: { id: 1, startedAt: '2027-01-01T00:00:00Z', job: 'Searched the web', claude: 'Sonnet 5.6', items: 5, done: 1, expected: 50, cost: 10, state: 'running', message: null, stopping: false } });
     answers['/api/ai'] = () => (++n === 1 ? { body: going } : n === 2 ? new Promise((ok) => { late = ok; }) : { body: base() }); answers['/api/ai/limit'] = () => ({ body: { ...going, limit: 3000 } });
     await show(); await waitFor(() => expect(n).toBe(2), { timeout: 5000 }); // the look that comes by itself during a run
     fireEvent.click(card('month').getByRole('button', { name: 'Change the limit' })); fireEvent.change(screen.getByLabelText(/The most for one month/), { target: { value: '30' } }); fireEvent.click(card('month').getByRole('button', { name: 'Save' })); await waitFor(() => expect(text('month')).toContain('of £30.00'));
@@ -85,7 +100,7 @@ describe('the screen', () => {
     answers['/api/ai'] = () => ({ body: base({ canKeep: false, key: null }) }); fireEvent.click(screen.getByRole('button', { name: 'Try again' })); await screen.findByTestId('ai-key'); expect(screen.getByRole('alert').textContent).toContain('the AI is off'); expect((screen.getByRole('switch') as HTMLButtonElement).disabled).toBe(true);
   });
   it('runs that stopped or were cut off say why and how far they came', async () => {
-    answers['/api/ai'] = () => ({ body: base({ runs: [{ id: 2, startedAt: '2027-01-08T12:00:00Z', job: 'Searched the web', claude: 'Sonnet 5.6', items: 60, done: 12, expected: 600, cost: 634, state: 'stopped', message: 'You stopped it.' }] }) });
+    answers['/api/ai'] = () => ({ body: base({ runs: [{ id: 2, startedAt: '2027-01-08T12:00:00Z', job: 'Searched the web', claude: 'Sonnet 5.6', items: 60, done: 12, expected: 600, cost: 634, state: 'stopped', message: 'You stopped it.', stopping: false }] }) });
     await show(); expect(text('done')).toMatch(/8 Jan.*Searched the web.*You stopped it\..*12 of 60.*£6\.00.*£6\.34/);
   });
 });

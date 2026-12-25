@@ -49,6 +49,14 @@ export function AiScreen({ api }: { api: StudioApi }) {
     catch (e) { if (live.current) { setError({ where, text: errorText(e) }); } return false; }
     finally { acting.current = false; if (live.current) setBusy(false); if (mine !== last.current || where === 'ready') void load(); }
   };
+  /** Stop never waits for something else on this screen: it also works while a key is being checked. */
+  const stop = async () => {
+    const mine = ++last.current;
+    try { const x = await aiApi.stop(); if (live.current && mine === last.current) setS(x); }
+    catch (e) { if (live.current) setError({ where: 'ready', text: errorText(e) }); }
+  };
+  /** A box that is closed takes its message with it. */
+  const closing = (where: Where, set: (v: string | null) => void) => (v: string | null) => { set(v); if (v === null) setError((e) => (e?.where === where ? null : e)); };
   const errorAt = (w: Where) => (error?.where === w ? error.text : null);
 
   const typed = (key?.trim() ? 1 : 0) + (limit !== null && s && readLimit(limit) !== s.limit ? 1 : 0);
@@ -68,12 +76,12 @@ export function AiScreen({ api }: { api: StudioApi }) {
           {s ? (
             <div className="ai-cols">
               <div className="ai-col">
-                <KeyCard s={s} busy={busy} act={act} error={errorAt('key')} typed={key} setTyped={setKey} />
-                <MonthCard s={s} busy={busy} act={act} error={errorAt('limit')} typed={limit} setTyped={setLimit} />
+                <KeyCard s={s} busy={busy} act={act} error={errorAt('key')} typed={key} setTyped={closing('key', setKey)} />
+                <MonthCard s={s} busy={busy} act={act} error={errorAt('limit')} typed={limit} setTyped={closing('limit', setLimit)} />
                 <JobsCard s={s} busy={busy} act={act} error={errorAt('jobs')} />
               </div>
               <div className="ai-col">
-                <ReadyCard s={s} busy={busy} act={act} error={errorAt('ready')} see={(id) => setLooking({ id, n: 0 })} />
+                <ReadyCard s={s} busy={busy} act={act} error={errorAt('ready')} stop={() => void stop()} see={(id) => setLooking({ id, n: 0 })} />
                 <DoneCard s={s} />
               </div>
             </div>
@@ -102,7 +110,7 @@ function KeyCard({ s, busy, act, error, typed, setTyped }: CardProps & { typed: 
       <div className="ai-head"><h2>Your Anthropic key</h2>{s.key ? <span className={`pill ${KEY_STATE[s.key.state][0]}`}>{KEY_STATE[s.key.state][1]}</span> : <span className="pill mute">No key, the AI is off</span>}</div>
       {open ? (
         <form className="ai-line" onSubmit={(e) => { e.preventDefault(); void save(); }}>
-          <input type="password" className="ai-input mono" aria-label="Anthropic key" placeholder="Paste your key here" autoComplete="off" spellCheck={false} value={text} disabled={busy || !s.canKeep} onChange={(e) => setTyped(e.target.value)} />
+          <input type="password" className="ai-input mono" aria-label="Anthropic key" placeholder="Paste your key here" autoComplete="new-password" spellCheck={false} value={text} disabled={busy || !s.canKeep} onChange={(e) => setTyped(e.target.value)} />
           <button type="submit" className="btn pri small" disabled={busy || !text.trim() || !s.canKeep}>{busy ? 'Checking…' : 'Save'}</button>
           {s.key ? <button type="button" className="btn small" disabled={busy} onClick={() => setTyped(null)}>Cancel</button> : null}
         </form>
@@ -169,19 +177,20 @@ function JobsCard({ s, busy, act, error }: CardProps) {
   );
 }
 
-function ReadyCard({ s, busy, act, error, see }: CardProps & { see: (id: string) => void }) {
+function ReadyCard({ s, busy, act, error, see, stop }: CardProps & { see: (id: string) => void; stop: () => void }) {
   const r = s.running;
   return (
     <div className="card" data-testid="ai-ready">
       <h2>Ready to run</h2>
       {r ? (
         <div className="ai-run" role="status" data-testid="ai-running">
-          <div className="ai-head"><div><b className="ai-title">{r.job}: {r.done} of {r.items} so far</b><div className="ai-small">{r.claude}. You can go on working, also on other screens.</div></div><b className="ai-cost">{pounds(r.cost)}</b></div>
-          <div className="ai-acts"><button type="button" className="btn small" disabled={busy} onClick={() => void act('ready', aiApi.stop)}>Stop</button></div>
+          <div className="ai-head"><div><b className="ai-title">{r.job}: {r.done} of {r.items} so far</b><div className="ai-small">{r.stopping ? 'Stopping. It waits for the answer to the last request, because that one is paid for.' : `${r.claude}. You can go on working, also on other screens.`}</div></div><b className="ai-cost">{pounds(r.cost)}</b></div>
+          <div className="ai-acts"><button type="button" className="btn small" disabled={r.stopping} onClick={stop}>{r.stopping ? 'Stopping…' : 'Stop'}</button></div>
         </div>
       ) : null}
       <Problem text={error} />
-      {!s.ready.length && !r ? <div className="ai-small">Nothing is waiting for the AI. When there are items that matching and your rules could not settle, they show up here with what they would cost.</div> : null}
+      {s.missing ? <div role="alert" className="alert inline">A part of Studio could not say what it has for the AI, so this list may not be complete.</div> : null}
+      {!s.ready.length && !r && !s.missing ? <div className="ai-small">Nothing is waiting for the AI. When there are items that matching and your rules could not settle, they show up here with what they would cost.</div> : null}
       {s.ready.map((x) => <ReadyRun key={x.id} r={x} s={s} busy={busy} act={act} see={() => see(x.id)} />)}
     </div>
   );

@@ -53,6 +53,8 @@ describe('the most a request can cost', () => {
       let input = Buffer.byteLength(sent); let all = input; for (let i = 1; i <= most.searches; i++) { input += most.found; all += input; }
       expect(mostCost(j, sent)).toBeGreaterThan(costOf(model, { input_tokens: all, output_tokens: most.output, server_tool_use: { web_search_requests: most.searches } }));
     }
+    // Claude's own words are read again after each search too: twice as many words, and the most grows by more than writing them once
+    const words = JOBS.web.most.output; try { const one = mostCost('web', ''); (JOBS.web.most as { output: number }).output = words * 2; expect(mostCost('web', '') - one).toBe(costOf(JOBS.web.model, { input_tokens: 0, output_tokens: words, cache_creation_input_tokens: words * JOBS.web.most.searches })); } finally { (JOBS.web.most as { output: number }).output = words; }
     // a search that brings in twice as much as it is thought to still fits
     const { most } = JOBS.web; expect(mostCost('web', texts[0]!)).toBeGreaterThan(costOf(JOBS.web.model, { input_tokens: 4 * 2_000 + 6 * 2 * most.found, output_tokens: most.output, server_tool_use: { web_search_requests: most.searches } }));
   });

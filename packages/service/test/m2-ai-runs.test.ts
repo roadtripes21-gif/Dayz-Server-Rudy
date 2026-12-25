@@ -159,6 +159,7 @@ describe('during and after a run', () => {
   });
   it('an answer that does not say what it used, or that Studio cannot use, is still counted', async () => {
     const r = await rig({ works: [web(2)] }); r.provider.usage = undefined as never; await r.start(); await r.run.idle(); const a = await state(r); expect(a.spent).toBeGreaterThan(50); expect(a.runs[0].state).toBe('done');
+    r.provider.usage = { input_tokens: 5 } as never; r.works[0] = web(1); await r.start(); await r.run.idle(); expect((await state(r)).spent).toBeGreaterThan(a.spent + 80); a.spent = (await state(r)).spent; // half of what it used is not enough
     r.provider.usage = { input_tokens: 100_000, output_tokens: 0 }; r.works[0] = { ...web(2), take: () => { throw new Error('not what was asked for'); } };
     await r.start(); await r.run.idle(); const b = await state(r); expect(b.runs[0]).toMatchObject({ state: 'stopped', done: 0, message: 'Studio could not use the answer, so it stopped.' }); expect(b.spent).toBe(a.spent + 20);
   });
@@ -171,6 +172,13 @@ describe('during and after a run', () => {
   it('past midnight on the last day of the month, what is asked then counts for the new month', async () => {
     const r = await rig({ works: [web(2)], now: '2027-01-31T12:00:00.000Z' }); r.provider.usage = { input_tokens: 50_000, output_tokens: 0 }; const h = hold(r, 1); await r.start(); await h.arrived; r.clock.now = '2027-02-01T12:00:00.000Z'; h.go(); await r.run.idle();
     expect((await state(r)).spent).toBe(10); r.clock.now = '2027-01-31T12:00:00.000Z'; expect((await state(r)).spent).toBe(10);
+  });
+  it('a run that goes past the end of the month stays on the screen, can be stopped, and is in the list of the new month', async () => {
+    const r = await rig({ works: [web(3)], now: '2027-01-31T12:00:00.000Z' }); const h = hold(r, 2); await r.start(); await h.arrived; r.clock.now = '2027-02-01T12:00:00.000Z';
+    expect((await state(r)).running).toMatchObject({ done: 1, items: 3, stopping: false }); expect((await r.post('/api/ai/stop')).body.running).toMatchObject({ done: 1, stopping: true }); h.go(); await r.run.idle();
+    r.provider.before = undefined; expect((await state(r)).runs).toEqual([]); // nothing was asked in February
+    r.clock.now = '2027-01-31T12:00:00.000Z'; expect((await state(r)).runs[0]).toMatchObject({ state: 'stopped', done: 2, stopping: false });
+    r.provider.asked = []; const k = hold(r, 1); await r.start(); await k.arrived; r.clock.now = '2027-02-01T12:00:00.000Z'; k.go(); await r.run.idle(); expect((await state(r)).runs[0]).toMatchObject({ state: 'done', done: 3 });
   });
   it('a run that the owner puts off waits for the next month', async () => {
     const r = await rig({ works: [web(2)] });

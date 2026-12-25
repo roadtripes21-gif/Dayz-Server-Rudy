@@ -55,7 +55,8 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))('AI settings, in Chromium
     let go!: () => void; const wait = new Promise<void>((ok) => { go = ok; }); r.provider.before = (n) => (n === 2 ? wait : undefined);
     await button('Start', card('run-harder-1')).click(); await page.getByText('Looked harder: 10 of 31 so far').waitFor(); await shot('5-running');
     expect(await button(/^Do /, card('run-web-1')).isDisabled()).toBe(true); expect(await card('run-harder-1').textContent()).toMatch(/One run at a time/);
-    go(); await r.run.idle(); await card('done').getByText('Looked harder').waitFor(); expect(r.provider.asked[0]!.content).toContain(second!);
+    await button('Stop', card('running')).click(); await button('Stopping…', card('running')).waitFor(); await shot('5b-stopping');
+    go(); await r.run.idle(); await card('done').getByText('You stopped it.').waitFor(); expect(await card('done').textContent()).toMatch(/Looked harder.*20 of 31/); expect(r.provider.asked[0]!.content).toContain(second!);
   });
   it('a part of a run that is too dear, putting one off, and a switch', async () => {
     const run = card('run-web-1'); await button('Wait for February', run).click(); await run.getByText('waits for February.').waitFor(); await button('Bring it back', run).click();

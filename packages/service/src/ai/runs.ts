@@ -98,6 +98,8 @@ export interface Runner {
   start(req: StartRequest): Promise<void>;
   stop(): void;
   running(): number | null;
+  /** Stop was asked for, and the request that is going on is not answered yet. */
+  stopping(): boolean;
   /** For tests: until nothing is going on. */
   idle(): Promise<void>;
 }
@@ -138,7 +140,7 @@ export function runner(o: { folder: string | undefined; works: () => Promise<rea
   }
 
   return {
-    running: () => live, stop: () => { if (current) current.stopped = true; }, idle: () => going,
+    running: () => live, stopping: () => !!current?.stopped, stop: () => { if (current) current.stopped = true; }, idle: () => going,
     async start(req) {
       if (current) throw conflict('ai-running', 'A run is going on already. Wait until it is done, or stop it.');
       const me = { stopped: false }; current = me;
@@ -150,6 +152,7 @@ export function runner(o: { folder: string | undefined; works: () => Promise<rea
         const opened = await o.openKey(); const instructions = w.instructions; const items = w.items.slice(0, req.count); const texts = items.map(itemText);
         const month = o.month();
         live = use('write', (s) => {
+          if (s.key()?.state === 'refused') throw conflict('ai-key-refused', 'Anthropic refused your key, so this was not started. Change the key, or check it again.');
           if (me.stopped || s.key()?.locked !== opened.locked) throw conflict('ai-stopped', 'It was stopped, or the key was changed, before anything was sent. Nothing was spent.');
           const r = readyView(w, s, month);
           if (r.seen !== req.seen || !Number.isInteger(req.count) || req.count < 1 || req.count > r.count) throw changed();
@@ -171,8 +174,9 @@ export function runner(o: { folder: string | undefined; works: () => Promise<rea
 export const pounds = (p: number): string => `£${(p / 100).toFixed(2)}`;
 
 /** A run of this month, for the list. One that is not going on here and did not end was cut off: Studio was closed in the middle of it. */
-export const runView = (r: RunRow, live: number | null) => ({
+export const runView = (r: RunRow, live: number | null, stopping: boolean) => ({
   id: r.id, startedAt: r.startedAt, job: JOBS[r.job]?.done ?? r.job, claude: JOBS[r.job] ? MODELS[JOBS[r.job].model].name : '', items: r.items, done: r.done, expected: r.expected, cost: pence(r.cost),
   state: r.state === 'running' && r.id !== live ? 'cut-off' as const : r.state,
+  stopping: r.id === live && stopping,
   message: r.state === 'running' && r.id !== live ? 'Studio was closed in the middle of it. The last request is counted as the most it can have cost.' : r.message,
 });

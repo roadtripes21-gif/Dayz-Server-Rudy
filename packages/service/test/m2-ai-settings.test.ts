@@ -69,6 +69,11 @@ describe('the key', () => {
     r.provider.says = 'works'; expect((await r.post('/api/ai/key/check')).body.key.state).toBe('works');
     expect(new Set(r.provider.keys)).toEqual(new Set([KEY]));
   });
+  it('a late answer about the old key does not mark the new one, and a refused key starts nothing', async () => {
+    const r = await rig({ works: [work()] }); await r.post('/api/ai/key', { key: KEY }); let go!: () => void; const wait = new Promise<void>((ok) => { go = ok; }); let here!: () => void; const arrived = new Promise<void>((ok) => { here = ok; }); const check = r.provider.check;
+    r.provider.check = async () => { here(); await wait; return 'refused'; }; const late = r.post('/api/ai/key/check'); await arrived; r.provider.check = check; await r.post('/api/ai/key', { key: madeUpKey('new1') }); go(); await late; expect((await state(r)).key).toEqual({ end: 'new1', state: 'works' });
+    r.provider.says = 'refused'; await r.post('/api/ai/key/check'); expect(await r.start()).toMatchObject({ status: 409, body: { error: { code: 'ai-key-refused' } } }); expect(r.provider.asked).toEqual([]);
+  });
   it('something that is no key is refused without being sent or repeated', async () => {
     const r = await rig(); const nearly = `${KEY} oops`;
     for (const key of [nearly, '', 'hello-my-password', undefined, 5, { a: KEY }, ['sk', 'ant', 'admin01', 'x'.repeat(40)].join('-')]) {
@@ -127,6 +132,15 @@ describe('the limit, the switches and the file', () => {
     for (const a of [await r.get('/api/ai'), await r.get('/api/ai-spend'), await r.post('/api/ai/key', { key: KEY }), await r.post('/api/ai/start', { id: 'sort-1', count: 1, cost: 1, seen: 'x' })]) expect(a).toMatchObject({ status: 503, body: { error: { code: 'ai-file' } } });
     expect(r.provider.keys).toEqual([]); expect(quiet).toHaveBeenCalled(); expect((await r.get('/api/proposals')).status).toBe(200);
     expect(readFileSync(join(r.folder, AI_FILE), 'utf8')).toContain('this is no database'); // and it is left as it was
+  });
+  it('a file that was emptied is not taken for a new one: what was spent was in it', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {}); const r = await rig(); r.spend(1500); writeFileSync(join(r.folder, AI_FILE), '');
+    expect(await r.get('/api/ai')).toMatchObject({ status: 503, body: { error: { code: 'ai-file' } } }); expect((await r.post('/api/ai/key', { key: KEY })).status).toBe(503);
+  });
+  it('a part of Studio that cannot say what it has does not take the key, the limit and the other work with it', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {}); const r = await rig({ works: [work()] }); await r.post('/api/ai/key', { key: KEY }); expect((await state(r)).missing).toBe(false); r.broken = true;
+    const s = await state(r); expect(s.missing).toBe(true); expect(s.ready.map((x: any) => x.id)).toEqual(['sort-1']); expect((await r.start()).status).toBe(200); await r.run.idle();
+    for (const [p, b] of [['/api/ai/stop', {}], ['/api/ai/limit', { pence: 500 }], ['/api/ai/key/remove', {}]] as const) expect((await r.post(p, b)).status, p).toBe(200); expect(await state(r)).toMatchObject({ key: null, limit: 500 });
   });
   it('a file of a newer Studio is left alone', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});

@@ -33,7 +33,12 @@ export function aiFeature({ works = [], provider = anthropic, guard = keyGuard, 
   return { name: 'ai', routes: ({ route, files, now }) => {
     const folder = files.aiFolder; // not given: the AI is off, and nothing is read or kept
     const use = <T,>(what: 'read' | 'write', fn: (s: AiStore) => T): T => AiStore.use(folder, what, fn);
-    const allWorks = async () => (await Promise.all(works.map((w) => w()))).flat().filter((w) => w.items.length);
+    /** Each part of Studio by itself: one that cannot say what it has does not take the key, the limit and Stop with it. */
+    async function allWorks() {
+      const each = await Promise.allSettled(works.map(async (w) => w()));
+      for (const x of each) if (x.status === 'rejected') console.error('Studio: a part could not say what it has for the AI.', x.reason instanceof Error ? x.reason.message : '');
+      return { all: each.flatMap((x) => (x.status === 'fulfilled' ? x.value : [])).filter((w) => w.items.length), missing: each.some((x) => x.status === 'rejected') };
+    }
     async function openKey(): Promise<OpenKey> {
       const k = use('read', (s) => s.key());
       if (!k) throw conflict('ai-no-key', 'There is no key yet, so the AI is off. Add your Anthropic key first.');
@@ -43,18 +48,18 @@ export function aiFeature({ works = [], provider = anthropic, guard = keyGuard, 
         throw conflict('ai-key-locked', 'Windows cannot open the key on this PC or for this Windows account. Press "Change" and paste your key again.');
       }
     }
-    const run = runner({ folder, works: allWorks, provider, openKey, now, month: () => monthOf(now()).id });
+    const run = runner({ folder, works: async () => (await allWorks()).all, provider, openKey, now, month: () => monthOf(now()).id });
     onRunner?.(run);
 
     async function state() {
-      const month = monthOf(now()); const all = await allWorks(); const live = run.running();
+      const month = monthOf(now()); const { all, missing } = await allWorks(); const live = run.running();
       return use('read', (s) => {
         const k = s.key(); const spent = pence(s.spent(month.id)); const limit = s.limit();
-        const runs = s.runs(month.id).map((r) => runView(r, live));
+        const runs = s.runs(month.id, live).map((r) => runView(r, live, run.stopping()));
         return {
           canKeep: folder !== undefined, key: k && { end: k.end, state: k.state }, month: { until: month.until, next: month.next }, limit, spent, left: Math.max(0, limit - spent), pricesOf: PRICES_OF,
           jobs: JOB_IDS.map((id) => ({ id, title: JOBS[id].title, about: JOBS[id].about, claude: MODELS[JOBS[id].model].name, likely: likely(id), on: s.isOn(id) })),
-          ready: all.map((w) => readyView(w, s, month.id)), running: runs.find((r) => r.id === live) ?? null, runs: runs.filter((r) => r.id !== live),
+          ready: all.map((w) => readyView(w, s, month.id)), missing, running: runs.find((r) => r.id === live) ?? null, runs: runs.filter((r) => r.id !== live),
         };
       });
     }
@@ -63,7 +68,7 @@ export function aiFeature({ works = [], provider = anthropic, guard = keyGuard, 
     route('GET', '/api/ai-spend', async () => ({ body: use('read', (s) => ({ spent: pence(s.spent(monthOf(now()).id)) / 100, cap: s.limit() / 100, currency: 'GBP' })) }));
     route('GET', '/api/ai', answer);
     route('GET', '/api/ai/sent', async ({ q }) => {
-      const w = (await allWorks()).find((x) => x.id === q.get('id')); const n = Number(q.get('n') ?? 0);
+      const w = (await allWorks()).all.find((x) => x.id === q.get('id')); const n = Number(q.get('n') ?? 0);
       if (!w || !Number.isInteger(n) || !w.items[n]) throw new ApiError(404, 'not-found', 'That run is not there any more.');
       return { body: { id: w.id, n, of: w.items.length, unit: w.unit, instructions: w.instructions, text: itemText(w.items[n]!) } };
     });
@@ -83,7 +88,7 @@ export function aiFeature({ works = [], provider = anthropic, guard = keyGuard, 
     });
     route('POST', '/api/ai/key/check', async () => {
       const mine = changes; const works = await provider.check((await openKey()).key);
-      if (works === 'no-answer') throw new ApiError(503, 'ai-no-answer', 'Anthropic could not be reached, so the key could not be checked. Is this PC online?');
+      if (works === 'no-answer') throw new ApiError(503, 'ai-no-answer', 'Anthropic did not say whether this key works. Is this PC online? If it is, try again later.');
       if (mine === changes) use('write', (s) => { const k = s.key(); if (k) s.setKey({ ...k, state: works }); });
       return answer();
     });
@@ -104,7 +109,7 @@ export function aiFeature({ works = [], provider = anthropic, guard = keyGuard, 
 
     // ---- the runs
     route('POST', '/api/ai/wait', async ({ body }) => {
-      if (typeof body.wait !== 'boolean' || !(await allWorks()).some((w) => w.id === body.id)) throw bad('That run is not there any more.');
+      if (typeof body.wait !== 'boolean' || !(await allWorks()).all.some((w) => w.id === body.id)) throw bad('That run is not there any more.');
       use('write', (s) => s.setPutOff(body.id, body.wait ? monthOf(now()).id : null));
       return answer();
     });

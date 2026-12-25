@@ -16,14 +16,21 @@ The suggestions themselves come later, after sorting, stock and prices. Until th
 ## Different from the approved picture
 1. No switch "Ask me before every run". Every run waits for the owner's click, as line 2 of the goal says, and a sentence in its place says so. The owner agreed to leave the switch out (25 December 2026).
 2. The likely costs say "about", and for how many: "about 10p for 1,000" where the picture has "under £1 for all 3,767". The number of leftover items is not known until sorting is in. The date of the prices is below them.
-3. Not in the picture, because it shows one moment: the box for a new key, a new limit, a run that is going on with Stop, and the screen before there is a key. "See what is sent" is also there for a run that will not start.
+3. Buttons and links that the picture does not have:
+   - "Stop" on a run that is going on, with how far it is;
+   - "Check" beside a key that could not be checked, or that Anthropic refused;
+   - "Save" and "Cancel" with the box for a new key or a new limit, and a link to the page where a key is made;
+   - "Bring it back" on a run that was put off to the next month;
+   - "Previous one", and "What Claude is asked to do with them", beside what is sent;
+   - "See what is sent" also on a run that will not start;
+   - "Try again" when something could not be read.
 4. The line "12 unsure answers were flagged ... Show them" comes with the suggestions.
 
 ## Notes for the suggestions
 | # | What |
 |---|---|
 | G6-1 | A part of Studio hands its work over as a `WorkSource` in `ai/index.ts`: a title, the instructions, the items, and `take` for the answers. The cost, the limit, the showing, the counting and the stopping are then done. `take` has to check the answer (line 5 of the goal) |
-| G6-2 | `Provider.ask` has to be written in `ai/anthropic.ts`. It has to keep to `mostOutput` and `mostSearches`, or the limit no longer holds, and must not try again by itself: Anthropic can then charge twice while Studio counts once. **How much one web search brings in has no limit at Anthropic.** `most.found` in `ai/cost.ts` is an estimate: 25,000 tokens, counted at twice their price. Compare it with the first real searches. A request that costs more ends its run, so the limit can be passed by part of one request and no more It throws `NotCharged` only when it is certain that a request cost nothing |
+| G6-2 | `Provider.ask` has to be written in `ai/anthropic.ts`. It has to keep to `mostOutput` and `mostSearches`, or the limit no longer holds, and must not try again by itself: Anthropic can then charge twice while Studio counts once. **How much one web search brings in has no limit at Anthropic.** `most.found` in `ai/cost.ts` is an estimate: 25,000 tokens, counted at twice their price. Compare it with the first real searches. A request that costs more ends its run, so the limit can be passed by part of one request and no more. GR-102 allows that only with the owner's yes: ask before web search is switched on. Also check how often Claude reads everything again in one search: `mostCost` counts one more time than there are searches. It throws `NotCharged` only when it is certain that a request cost nothing |
 | G6-3 | The likely costs come from a guess of how much Claude writes for one item (`JOBS` in `ai/cost.ts`). The first real runs show both numbers side by side: compare them then and correct the guess |
 | G6-4 | Anthropic's prices are written down in the code. When they change, change them with their date. Tax is not counted: Anthropic's prices are without it |
 | G6-5 | The month is the calendar month on the PC's clock. It is not Anthropic's own bill, which also counts what other programs use with the same key |

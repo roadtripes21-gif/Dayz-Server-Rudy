@@ -33,11 +33,13 @@ export class AiStore {
     }
     let db: DatabaseSync | undefined;
     try {
-      db = new DatabaseSync(what === 'read' && (!file || !existsSync(file)) ? ':memory:' : file!);
+      const there = !!file && existsSync(file);
+      db = new DatabaseSync(what === 'read' && !there ? ':memory:' : file!);
       db.exec('PRAGMA busy_timeout = 5000; PRAGMA secure_delete = ON; PRAGMA synchronous = FULL'); // secure_delete: a key that is removed is overwritten, not only forgotten
+      if (!there) db.exec(`BEGIN IMMEDIATE; ${DDL} PRAGMA user_version = ${VERSION}; COMMIT`);
       db.exec(what === 'write' ? 'BEGIN IMMEDIATE' : 'BEGIN'); // a look does not wait for another one
       const version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
-      if (version === 0) { db.exec(DDL); db.exec(`PRAGMA user_version = ${VERSION}`); } else if (version !== VERSION) throw new Error(`version ${version}`);
+      if (version !== VERSION) throw new Error(`version ${version}`); // also a file that was there and is empty: what was spent was in it, so it does not count as a new one
       const answer = fn(new AiStore(db));
       db.exec('COMMIT');
       return answer;
@@ -80,9 +82,10 @@ export class AiStore {
   settle(request: number, cost: number): void { this.db.prepare('UPDATE requests SET cost = ? WHERE id = ?').run(cost, request); }
   progress(run: number, done: number): void { this.db.prepare('UPDATE runs SET done = ? WHERE id = ?').run(done, run); }
   end(run: number, state: 'done' | 'stopped', message: string | null): void { this.db.prepare('UPDATE runs SET state = ?, message = ? WHERE id = ?').run(state, message, run); }
-  runs(month: string): RunRow[] {
+  /** The runs of a month: those that began in it, those that asked something in it, and the one that is going on. */
+  runs(month: string, live: number | null): RunRow[] {
     return (this.db.prepare(`SELECT id, started_at AS startedAt, job, items, done, expected, state, message, (SELECT COALESCE(SUM(COALESCE(cost, most)), 0) FROM requests WHERE run = runs.id) AS cost
-      FROM runs WHERE month = ? ORDER BY id DESC`).all(month) as unknown as RunRow[]).map((r) => ({ ...r }));
+      FROM runs WHERE month = ? OR id = ? OR id IN (SELECT run FROM requests WHERE month = ?) ORDER BY id DESC`).all(month, live, month) as unknown as RunRow[]).map((r) => ({ ...r }));
   }
 }
 

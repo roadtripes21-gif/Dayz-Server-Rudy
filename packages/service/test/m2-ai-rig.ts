@@ -33,7 +33,7 @@ export function madeUpAnthropic(): MadeUp {
 
 export interface AiRig {
   /** The folder with ai.sqlite: a throw-away one, never the owner's. */
-  folder: string; root: string; port: number; provider: MadeUp; works: AiWork[]; clock: { now: string }; run: Runner;
+  folder: string; root: string; port: number; provider: MadeUp; works: AiWork[]; clock: { now: string }; run: Runner; /** Another part of Studio, which cannot read what it needs. */ broken?: boolean;
   get(p: string): Promise<Api>; post(p: string, b?: unknown): Promise<Api>;
   /** Counts an amount as spent before the test begins. */
   spend(pence: number, at?: string): void;
@@ -48,7 +48,7 @@ export async function aiRig(o: { works?: AiWork[]; guard?: KeyGuard; noFolder?: 
   const boot = async () => {
     const svc = await startService(
       { repoRoot: repo.root, workDir: 'server-copy', dbPath: join(base, 'pending.sqlite'), port: 0, now: () => new Date(rig.clock.now), staticDir: o.staticDir, ...(o.noFolder ? {} : { aiFolder: rig.folder }) },
-      [aiFeature({ works: [async () => rig.works], provider: rig.provider, guard: o.guard, onRunner: (r) => { rig.run = r; } })],
+      [aiFeature({ works: [async () => { if (rig.broken) throw new Error('a file could not be read'); return []; }, async () => rig.works], provider: rig.provider, guard: o.guard, onRunner: (r) => { rig.run = r; } })],
     );
     rig.port = svc.port; close = () => svc.close();
   };
