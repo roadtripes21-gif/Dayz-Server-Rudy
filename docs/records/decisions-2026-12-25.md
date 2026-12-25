@@ -17,7 +17,7 @@ It added that "Bring it back", on the same screen, "would still have been asked,
 
 **23:50 UTC**, the owner: "1. Agree with button approval."
 
-**Claude's reading, not the owner's words:** the two lists can overlap, for example a "Try again" that saves, or a "Check" that sends something out. The owner is then asked, and also when it is not clear which list a button is on. Point 3 of D-050 says so. A screen counts as already approved once the owner has approved its picture, as with the AI settings screen.
+**Claude's reading, not the owner's words:** the two lists can overlap, for example a "Try again" that saves, or a "Check" that sends something out, as the one on the AI settings screen does with the key. The owner is then asked, and also when it is not clear which list a button is on. Point 3 of D-050 says so. A screen counts as already approved once the owner has approved its picture, as with the AI settings screen.
 
 ## Formal amendment record (charter, "Mandatory application", section 8)
 
@@ -27,11 +27,11 @@ It added that "Bring it back", on the same screen, "would still have been asked,
 |---|---|
 | Current wording | "No independent design changes are permitted. Changes to the approved user-facing design require explicit owner approval. The one exception is a small detail within the approved look: spacing, alignment, size, or a small change of wording that keeps the meaning. The builder may settle it and must show the owner a picture afterwards, and the owner can have it changed back. Adding, removing, renaming or moving a control, or changing what something does or means, is never a small detail. Any other difference may be built first and shown in a picture, but it is never merged without the owner's yes." |
 | New wording | "No independent design changes are permitted. Changes to the approved user-facing design require explicit owner approval. The one exception is a small detail within the approved look: spacing, alignment, size, or a small change of wording that keeps the meaning. The builder may settle it and must show the owner a picture afterwards, and the owner can have it changed back. On a screen the owner has already approved, adding one of these is a small detail too: a Cancel, Try again, Check or Stop button, a help link, or a "show me more". It is not a small detail if it saves, deletes, restores or exports anything, spends money, sends something out, or removes, moves or changes something the owner approved. Then it needs the owner's yes, whatever it is called. Adding any other control, removing, renaming or moving a control, or changing what something does or means, is never a small detail. Any other difference may be built first and shown in a picture, but it is never merged without the owner's yes." |
-| Reason | Harmless buttons each needed an answer from the owner. On 25 December one screen brought seven questions |
+| Reason | Harmless buttons each needed an answer from the owner. On 25 December the owner had to approve a whole list of small additions to one screen |
 | Alternatives | Keep asking about every button, or stop asking about any button. The second would let through buttons that save, delete or spend money |
 | Impact | Fewer questions. A screen may have one of these buttons before the owner has seen it, and the picture afterwards shows it. No effect on requirements, data or security: anything that saves, deletes, restores, exports, spends money or sends something out still needs a yes |
 | Scope and duration | Permanent, until the owner changes it |
-| Owner decision | Approved (D-050) |
+| Owner decision | Approved (D-050), on the two lists above. The exact wording is Claude's, and the owner sees it when asked for the merge yes |
 | Approval evidence | The message of 25 Dec 2026, 23:50 UTC, above |
 | Effective date | The day the pull request that adds it is merged, on the owner's typed yes |
 | Charter version | 1.1 amendments (6) |
