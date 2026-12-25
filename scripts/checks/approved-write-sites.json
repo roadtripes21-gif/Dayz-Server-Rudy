@@ -84,7 +84,7 @@
     }
   },
   "packages/service/src/prices/item-list.ts": {
-    "reason": "Milestone 2, goal 5 (PROPOSED, waits for the owner's typed yes): BRAZZ & BLOOD's item list, exactly as their site gives it. Only on the owner's press of 'Fetch the newest list', and only one file, studio/item-list.json in the data folder (launch.ts gives the path); never in server-copy/ and never on the server. The list is downloaded whole and read first; one that cannot be read is not written. One exclusive open (flag wx) with its writeFile writes it to a temporary name beside it (item-list.json.tmp), and one rename puts it in the place of the list before. The one rm removes only that temporary name: one left by a fetch that was cut off, and the one of a fetch that failed. A folder that is a link is refused; no folder is made.",
+    "reason": "Milestone 2, goal 5 (owner-approved, 25 Dec 2026: 'Yes studio can keep the list as well'): BRAZZ & BLOOD's item list, exactly as their site gives it. Only on the owner's press of 'Fetch the newest list', and only one file, studio/item-list.json in the data folder (launch.ts gives the path); never in server-copy/ and never on the server. The list is downloaded whole and read first; one that cannot be read is not written. One exclusive open (flag wx) with its writeFile writes it to a temporary name beside it (item-list.json.tmp), and one rename puts it in the place of the list before. The one rm removes only that temporary name: one left by a fetch that was cut off, and the one of a fetch that failed. A folder that is a link is refused; no folder is made.",
     "calls": {
       "open(write)": 1,
       "writeFile": 1,

@@ -7,6 +7,7 @@ Started 25 December 2026. The goal, its "Done means" list and who changes which 
 ## Decided while building
 - **Their site is asked only when the owner presses "Fetch the newest list".** Never when Studio starts, and never by itself. One address, `https://brazzblood.github.io/brazz-items/data.json`. When it sends Studio on to another address, that is not followed: only this one was agreed.
 - **The list is kept exactly as it came**, as `studio/item-list.json` in the data folder. A fetched list is read whole first. One that cannot be read, that breaks off or that is far too large is not kept, and the one from before stays.
+- **The owner said yes to that one file** on 25 December 2026: "Yes studio can keep the list as well." The owner also asked to keep an eye on how much in this public repository is clearly tied to BRAZZ & BLOOD. This piece adds the credit and the address the fetch needs, and none of their items, prices or totals: its tests use made-up lists, or count in the private test file while they run.
 - **How they trade is left out when the list is read** (`core/src/item-list.ts`), so no other part of Studio can see their sell percentages or where their traders stand. They do stand in the kept file. A test changes all of them in the real list and gets exactly the same items.
 - **The age is counted from the date in the list**, not from when it was fetched. The screen shows both.
 - **A new list says how many items have a price, and how many had one before** (G1-5): a list that lost most of its prices can still be read.

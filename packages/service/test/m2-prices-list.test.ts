@@ -226,13 +226,14 @@ describe('Done means: their sell percentages and trader positions are never used
     for (const p of Object.values<unknown[]>(l.prices)) p[2] = 1;
     for (const i of l.items) { if (i.s[pays]) i.s[pays] = '1'; if (i.s[sold]) i.s[sold] = 'Moved'; }
     const was = parseItemList(bytes), now = parseItemList(Buffer.from(JSON.stringify(l)));
-    expect(was.items.length).toBe(8389); expect(now.ok).toBe(true);
+    expect(was.items.length).toBeGreaterThan(1000); expect(was.items.length).toBe(l.items.length); expect(now.ok).toBe(true);
     expect(JSON.stringify(now.items) === JSON.stringify(was.items)).toBe(true);
   });
   it('the real list, fetched through Studio, is 7 days old on 25 December and nearly all its items have a price (private test files)', async () => {
     const bytes = gunzipSync(readFileSync(join(root, 'reference/brazz-items/2026-12-18/data.json.gz')));
     const site = await theirSite(gives(bytes)); const k = keeper(site.url); const r = await k.fetchList();
-    expect(r.kept).toMatchObject({ date: '2026-12-18', days: 7, items: 8389 }); expect(r.kept?.ok && r.kept.priced / r.kept.items).toBeGreaterThan(0.9);
+    const holds = JSON.parse(bytes.toString('utf8')).items.length; expect(holds).toBeGreaterThan(1000);
+    expect(r.kept).toMatchObject({ date: '2026-12-18', days: 7, items: holds }); expect(r.kept?.ok && r.kept.priced / r.kept.items).toBeGreaterThan(0.9);
     expect(existsSync(k.path) && readFileSync(k.path).equals(bytes)).toBe(true);
   });
 });
