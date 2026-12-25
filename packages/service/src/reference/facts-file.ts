@@ -1,5 +1,5 @@
 // Reads studio/item-facts.sqlite, the facts that `npm run facts` took from the mods' own files (facts/store.ts), and gives them back in the form they were written in
-// (ItemFact). Read only: the file is opened, asked and closed again for each request, so Studio never holds it when it is rebuilt.
+// (ItemFact). Read only: the file is opened, asked and closed again for each request, so Studio holds it for a moment only (`npm run facts` cannot save in that moment).
 import type { ItemFact } from '@studio/core';
 import { FactsReader } from '../facts/store';
 

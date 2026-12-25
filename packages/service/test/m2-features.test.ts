@@ -1,12 +1,14 @@
 // Milestone 2, Goal 1: each later goal has its own folder, and hands its addresses and its kinds of proposal to the service through api/features.ts, so that no goal has to change
 // api/service.ts or api/proposals.ts. A made-up feature shows that a proposal of its kind gets everything the others get: seen first, checked again, saved, and never applied when out of date.
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { sha256Hex } from '@studio/core';
 import { startService } from '../src/index';
 import { FEATURES, type Feature } from '../src/api/features';
+import { Store } from '../src/api/store';
+import { BatchError } from '../src/batch/errors';
 import { typesXml, TYPES, type Api } from './api-helpers';
 import { makeRepo } from './helpers';
 import { ownerFetch } from './seen';
@@ -15,12 +17,13 @@ const undo: (() => void | Promise<void>)[] = [];
 afterEach(async () => { while (undo.length) await undo.pop()!(); });
 
 /** Writes `<cost>` of the first item, and leans on something outside the file it changes. */
-const world = { says: 'one' };
+const world = { says: 'one', unreadable: false };
 const demo: Feature = {
   name: 'demo',
   routes: ({ route, ws }) => route('GET', '/api/demo/:name', async ({ params, q }) => ({ body: { name: params[0], q: q.get('q'), folder: ws.workDir } })),
   kinds: {
     'demo-cost': async (ws, req) => {
+      if (world.unreadable) throw new BatchError('history-unavailable', 'The history could not be read.');
       const { buf } = await ws.types(TYPES); const text = Buffer.from(buf).toString('utf8'); const cost = '<cost>100'; const start = Buffer.byteLength(text.slice(0, text.indexOf(cost) + 6));
       return {
         files: [{ path: TYPES, baseSha256: sha256Hex(buf), edits: [{ start, end: start + 3, text: String(req.cost) }], entries: [{ item: String(req.item ?? 'Zero'), field: 'cost', oldValue: '100', newValue: String(req.cost), proposal: '', source: 'manual' }] }],
@@ -31,7 +34,7 @@ const demo: Feature = {
   },
 };
 async function studio(features?: readonly Feature[]) {
-  world.says = 'one';
+  world.says = 'one'; world.unreadable = false;
   const repo = makeRepo({ attributes: true, files: { [TYPES]: typesXml() } }); undo.push(() => repo.removeWhenFree());
   const db = mkdtempSync(join(tmpdir(), 'm2-features-')); undo.push(() => rmSync(db, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
   const s = await startService({ repoRoot: repo.root, workDir: 'server-copy', dbPath: join(db, 'pending.sqlite'), port: 0 }, features); undo.push(() => s.close());
@@ -66,6 +69,16 @@ describe('a feature hands over its addresses and its kinds of proposal', () => {
     expect((await s.get('/api/proposals/P-0001')).body.status).toBe('stale');
     expect((await s.post('/api/proposals/P-0001/approve')).status).toBe(409);
   });
+  it('when Studio cannot tell whether it is still right, it says so, and does not approve it', async () => {
+    const s = await studio([demo]);
+    await s.post('/api/proposals', { kind: 'demo-cost', cost: 90 });
+    world.unreadable = true;
+    const p = (await s.get('/api/proposals/P-0001')).body;
+    expect(p.status).toBe('pending'); expect(JSON.stringify(p)).toContain('The history could not be read.');
+    expect((await s.post('/api/proposals/P-0001/approve')).status).toBeGreaterThanOrEqual(400);
+    world.unreadable = false;
+    expect((await s.get('/api/proposals/P-0001')).body.status).toBe('pending');
+  });
   it('two proposals clash when they change the same field of an item in a loot file, and not when they change different fields or items', async () => {
     const s = await studio([demo]);
     for (const x of [{ kind: 'demo-cost', cost: 90 }, { kind: 'demo-cost', cost: 80 }, { kind: 'demo-cost', cost: 70, item: 'Ratio' }, { kind: 'types', file: TYPES, name: 'Zero', nominal: 5 }, { kind: 'types', file: TYPES, name: 'Zero', min: 1, nominal: 6 }]) await s.post('/api/proposals', x);
@@ -78,7 +91,9 @@ describe('a feature hands over its addresses and its kinds of proposal', () => {
   });
   it('a feature cannot take an address or a kind of proposal that something else has: Studio does not start', async () => {
     await expect(studio([demo, { name: 'demo', kinds: demo.kinds! }])).rejects.toThrow(/demo-cost/);
+    const close = vi.spyOn(Store.prototype, 'close'); undo.push(() => close.mockRestore());
     await expect(studio([demo, { name: 'other', routes: demo.routes! }])).rejects.toThrow(/\/api\/demo\/:name/);
+    expect(close).toHaveBeenCalledTimes(1); // the start that failed holds no database open
     await expect(studio([{ name: 'other', kinds: { types: demo.kinds!['demo-cost']! } }])).rejects.toThrow(/"types"/);
   });
 });

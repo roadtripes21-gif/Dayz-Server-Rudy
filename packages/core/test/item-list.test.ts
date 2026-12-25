@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseItemList } from '../src/index';
 
-const base = () => ({
+const base = (prices: Record<string, unknown> = { demo_rifle: [900, 1000, -1, 1], ammo_demo9: [10, 10, 0.5, 1], not_on_the_list: [1, 2, -1, 0] }) => ({
   meta: { madeBy: 'Made-up list 1.0', date: '2026-12-18' },
   mods: ['Game', 'DemoMod'], cats: ['Ammo', 'Weapons'],
   fields: ['Group', 'Sold At', 'Trader Category', 'Buy Price', 'Min Stock', 'Max Stock', 'Sell Price Percent', 'Weight (g)', 'Rounds'],
@@ -16,7 +16,7 @@ const base = () => ({
     { c: 0, k: 'Ammo_Demo9_Old', n: '9mm rounds', m: 0, s: {} },
     { c: 0, k: 'Ammo_DemoRed', n: 'Big, Red Rounds', m: 0, s: {} },
   ],
-  prices: { demo_rifle: [900, 1000, -1, 1], ammo_demo9: [10, 10, 0.5, 1], not_on_the_list: [1, 2, -1, 0] },
+  prices,
 });
 const read = (list: unknown) => parseItemList(new TextEncoder().encode(typeof list === 'string' ? list : JSON.stringify(list)));
 
@@ -30,6 +30,7 @@ describe('parseItemList', () => {
   it("leaves out how the other server trades: where it is sold, its shelf, its stock and its sell percentage", () => {
     expect(JSON.stringify(read(base()).items)).not.toMatch(/Somewhere|Shelf|Sold At|Trader Category|Buy Price|Stock|Sell Price Percent|"55"/);
   });
+  it('knows the price of an item however its name is written in the table of prices', () => expect(read(base({ Demo_RIFLE: [900, 1000, -1, 1] })).items[0]!.price).toEqual({ low: 900, high: 1000 }));
   it('gives no price where the list has none', () => expect(read(base()).items[2]!.price).toBeNull());
   it('finds an item by its class name, however it is written, and nothing for a name that is not there', () => {
     const l = read(base());
@@ -55,11 +56,17 @@ describe('parseItemList', () => {
     ['a missing part', broken((l) => { delete l.prices; }), /not a list of items/],
     ['a category that is not in its own list', broken((l) => { l.items[1].c = 7; }), /item 2/i],
     ['a mod that is not in its own list', broken((l) => { l.items[1].m = -1; }), /item 2/i],
+    ['a category that is a word instead of a number', broken((l) => { l.items[1].c = 'length'; }), /item 2/i],
+    ['a mod that is not a whole number', broken((l) => { l.items[1].m = '0'; }), /item 2/i],
+    ['a fact under a word instead of a number', broken((l) => { l.items[0].s[''] = 'x'; }), /item 1/i],
     ['a fact that is not in its own list', broken((l) => { l.items[0].s[99] = 'x'; }), /item 1/i],
     ['a fact that is not text', broken((l) => { l.items[0].s[7] = 3500; }), /item 1/i],
     ['an item without a class name', broken((l) => { l.items[3].k = ''; }), /item 4/i],
     ['the same item twice', broken((l) => { l.items[1].k = 'demo_RIFLE'; }), /twice/],
     ['a price that is not a number', broken((l) => { l.prices.demo_rifle = ['900', 1000, -1, 1]; }), /price of Demo_Rifle/],
+    ['no prices at all', broken((l) => { l.prices = {}; }), /no prices/],
+    ['prices that are not named after the items any more', broken((l) => { l.prices = { 0: [900, 1000, -1, 1], 1: [10, 10, 0.5, 1] }; }), /most of the prices/i],
+    ['two prices for one item', broken((l) => { l.prices.DEMO_Rifle = [1, 2, -1, 1]; }), /two prices for demo_rifle/i],
     ['a price below 0', broken((l) => { l.prices.demo_rifle = [-1, 1000, -1, 1]; }), /price of Demo_Rifle/],
     ['a low price above the high one', broken((l) => { l.prices.demo_rifle = [1001, 1000, -1, 1]; }), /price of Demo_Rifle/],
   ])('refuses %s as a whole, in plain words: half a list is never used', (_what, list, message) => {

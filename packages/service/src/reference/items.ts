@@ -16,9 +16,9 @@ export interface KnownItem {
 }
 
 const why = (e: unknown): string => (e instanceof Error ? e.message : String(e));
-/** A file that does not even say which version made it is damaged, or `npm run facts` is writing it just now: that is not "another version". */
+/** A file that does not even say which version made it is damaged or half written, or `npm run facts` is writing it just now: that is not "another version". */
 const factsProblem = (e: unknown): string => (e instanceof FactsSchemaError && e.found === undefined
-  ? 'The item facts file could not be read. If "npm run facts" is running, wait until it is done.' : `The item facts file could not be read: ${why(e)}`);
+  ? 'The item facts file could not be read. If "npm run facts" is running, wait until it is done. If not, run it again, and if that fails too, delete it first: it is made again from the mods.' : `The item facts file could not be read: ${why(e)}`);
 
 export function readItemList(path: string | undefined): { state: KnownItem['sources']['list']; list: ItemList | null } {
   if (!path || !existsSync(path)) return { state: { ok: false, message: 'There is no list of items from another server yet.' }, list: null };

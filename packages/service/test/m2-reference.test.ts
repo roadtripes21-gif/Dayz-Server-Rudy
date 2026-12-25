@@ -1,5 +1,5 @@
 // Milestone 2, Goal 1: item facts looked up without changing the facts file, and the tier zones of the map in the working copy. SYNTHETIC files, and the private test files where a test says so.
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
+import { FactsReader } from '../src/facts/store';
 import { buildPbo } from '../../core/test/mod-fixtures';
 import { runFacts } from '../src/facts/run';
 import { readFacts } from '../src/reference/facts-file';
@@ -54,6 +55,12 @@ describe('the item facts file', () => {
     expect(knownItem({ factsPath: p }, 'Vest').facts).toHaveLength(2);
     expect([sha(p), statSync(p).mtimeMs, readdirSync(dirname(p))]).toEqual(before);
   });
+  it('is closed again after each question, also when the question fails', () => {
+    const p = factsFile(); const close = vi.spyOn(FactsReader.prototype, 'close'); undo.push(() => close.mockRestore());
+    readFacts(p, 'DemoRifle'); expect(close).toHaveBeenCalledTimes(1);
+    const all = vi.spyOn(FactsReader.prototype, 'all').mockImplementation(() => { throw new Error('damaged'); }); undo.push(() => all.mockRestore());
+    expect(() => readFacts(p)).toThrow('damaged'); expect(close).toHaveBeenCalledTimes(2);
+  });
   it('gives an item back as it was read from the mods, with what it takes over from its parent', () => {
     const f = readFacts(factsFile(), 'demorifle_BLACK')[0]!;
     expect(f).toMatchObject({ mod: '@More', section: 'CfgWeapons', classname: 'DemoRifle_Black', parentChain: ['DemoRifle_Black', 'DemoRifle', 'Rifle_Base'], chainStatus: 'resolved', weight: 3100, scope: 2, itemSize: [8, 3], magazines: ['Mag_Demo'], chamberableFrom: ['Ammo_Demo', 'Ammo_DemoTracer'], conflicts: [], unreadable: [] });
@@ -96,7 +103,7 @@ describe('looking an item up', () => {
     const locked = knownItem({ factsPath: now }, 'DemoRifle').sources.mods; writer.exec('ROLLBACK'); writer.close();
     expect(locked).toMatchObject({ ok: false, message: expect.stringMatching(/npm run facts" is running/) });
     const junk = join(folder(), 'junk.sqlite'); writeFileSync(junk, 'this is not a database, and it is longer than the header of one: '.repeat(20));
-    expect(knownItem({ factsPath: junk }, 'DemoRifle').sources.mods).toMatchObject({ ok: false, message: expect.stringMatching(/could not be read/) });
+    expect(knownItem({ factsPath: junk }, 'DemoRifle').sources.mods).toMatchObject({ ok: false, message: expect.stringMatching(/could not be read.*delete it first/) });
   });
   it("Done means: looking up the AKM shows that it takes 7.62x39 ammunition; until the facts file arrives, that comes from brazzblood's list (private test files)", () => {
     const list = join(folder(), 'list.json'); writeFileSync(list, gunzipSync(readFileSync(join(root, 'reference/brazz-items/2026-12-18/data.json.gz'))));
