@@ -4,8 +4,8 @@ import type { Feature } from '../api/features';
 import { knownItem } from './items';
 import { tierZones } from './tier-zones';
 
-export const reference: Feature = {
-  name: 'reference',
+export const lookup: Feature = {
+  name: 'lookup',
   routes: ({ route, ws, files }) => {
     route('GET', '/api/tier-zones', async () => ({ body: await tierZones(ws) }));
     route('GET', '/api/item', async ({ q }) => {

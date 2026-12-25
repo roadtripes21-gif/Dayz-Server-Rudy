@@ -10,8 +10,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { FactsReader } from '../src/facts/store';
 import { buildPbo } from '../../core/test/mod-fixtures';
 import { runFacts } from '../src/facts/run';
-import { readFacts } from '../src/reference/facts-file';
-import { knownItem } from '../src/reference/items';
+import { readFacts } from '../src/lookup/facts-file';
+import { knownItem } from '../src/lookup/items';
 import { launchOptions } from '../src/launch';
 import { startService } from '../src/index';
 import { makeRepo } from './helpers';
@@ -20,7 +20,7 @@ import { ownerFetch } from './seen';
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const undo: (() => void | Promise<void>)[] = [];
 afterEach(async () => { while (undo.length) await undo.pop()!(); });
-const folder = () => { const d = mkdtempSync(join(tmpdir(), 'm2-reference-')); undo.push(() => rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })); return d; };
+const folder = () => { const d = mkdtempSync(join(tmpdir(), 'm2-lookup-')); undo.push(() => rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })); return d; };
 const sha = (p: string) => createHash('sha256').update(readFileSync(p)).digest('hex');
 
 /** A small made-up facts file, written by the real `npm run facts` code from made-up mods. */

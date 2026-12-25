@@ -11,7 +11,7 @@ import { exportState, makeExport, markCopied } from './export';
 import { modsHealth } from './mods';
 import { newPlaces, removeMapLines } from './places';
 import { FEATURES, proposalMakers, type Feature, type Handler } from './features';
-import type { ReferenceFiles } from '../reference/items';
+import type { LookupFiles } from '../lookup/items';
 import { ApiError, bad, conflict, notFound, rangeErrorToApi } from './errors';
 import { applyBatch, type ProposedFileChange } from '../batch/batch';
 import { rollbackTo, previewRollback } from '../batch/rollback';
@@ -26,7 +26,7 @@ import { FIX_TAIL, NO_FIX_TAIL, type FailureRecord } from '../batch/failure';
 import { failedText, stoppedState, stoppedText, type Complete, type KeepNote } from '../batch/stopped';
 import { git, gitText } from '../batch/git';
 
-export interface ServiceOptions extends ReferenceFiles { repoRoot: string; workDir: string; dbPath?: string; port?: number; host?: string; now?: () => Date; /** Folder with the built screens to serve at / (same origin as the API). */ staticDir?: string }
+export interface ServiceOptions extends LookupFiles { repoRoot: string; workDir: string; dbPath?: string; port?: number; host?: string; now?: () => Date; /** Folder with the built screens to serve at / (same origin as the API). */ staticDir?: string }
 export interface RunningService { port: number; address: string; close(): Promise<void> }
 
 const MAX_BODY = 1_000_000;

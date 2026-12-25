@@ -5,7 +5,7 @@ import { parseItemList, type ItemFact, type ItemList, type ListItem } from '@stu
 import { FactsSchemaError } from '../facts/store';
 import { readFacts } from './facts-file';
 
-export interface ReferenceFiles { /** studio/item-facts.sqlite, made by `npm run facts`. */ factsPath?: string; /** Another server's list of items (JSON). */ itemListPath?: string }
+export interface LookupFiles { /** studio/item-facts.sqlite, made by `npm run facts`. */ factsPath?: string; /** Another server's list of items (JSON). */ itemListPath?: string }
 export type SourceState = { ok: true } | { ok: false; message: string };
 export interface KnownItem {
   className: string;
@@ -28,7 +28,7 @@ export function readItemList(path: string | undefined): { state: KnownItem['sour
   } catch (e) { return { state: { ok: false, message: `The list of items could not be opened: ${why(e)}` }, list: null }; }
 }
 
-export function knownItem(files: ReferenceFiles, className: string): KnownItem {
+export function knownItem(files: LookupFiles, className: string): KnownItem {
   let facts: ItemFact[] = []; let mods: SourceState = { ok: true };
   if (!files.factsPath || !existsSync(files.factsPath)) mods = { ok: false, message: 'There is no item facts file yet, so nothing is known from the mods\' own files.' };
   else try { facts = readFacts(files.factsPath, className); } catch (e) { mods = { ok: false, message: factsProblem(e) }; }

@@ -256,13 +256,15 @@ Two threads never change the same file at the same time. Each part has folders o
 | Tests | new files, named after the goal: `m2-stock-*.test.ts` | |
 | What it found and decided | `docs/records/milestone-2/goal-<number>.md`, numbered G2-1, G2-2 and so on | Goal 7 brings them into `findings-log.md` with their final numbers |
 
-The parts are `sorting` (Goal 2), `stock` (Goal 4), `prices` (Goal 5) and `ai` (Goal 6, no folder in `core` yet). Goal 3 changes the Economy screen itself. `packages/service/src/reference/` holds what several parts look things up in: `GET /api/tier-zones` and `GET /api/item?name=`.
+No folder in this repository may be called `reference` or `server-copy`: those hold the private files, and a check refuses them.
+
+The parts are `sorting` (Goal 2), `stock` (Goal 4), `prices` (Goal 5) and `ai` (Goal 6, no folder in `core` yet). Goal 3 changes the Economy screen itself. `packages/service/src/lookup/` holds what several parts look things up in: `GET /api/tier-zones` and `GET /api/item?name=`.
 
 ### Who may change what already exists
 | Files | Sorting, list and AI key side by side | Intermediate, stock and prices side by side |
 |---|---|---|
-| `core/src/types-doc.ts`, `limits.ts`, `tier-map.ts`; `service/src/reference/` except `items.ts`; `ui/src/tier-map/` | Goal 2 | Goal 4 |
-| `core/src/item-list.ts`; `service/src/reference/items.ts`; `service/src/launch.ts`; `core/src/market.ts`, `trader*.ts`; `ui/src/traders/` | Goal 5 | Goal 5 |
+| `core/src/types-doc.ts`, `limits.ts`, `tier-map.ts`; `service/src/lookup/` except `items.ts`; `ui/src/tier-map/` | Goal 2 | Goal 4 |
+| `core/src/item-list.ts`; `service/src/lookup/items.ts`; `service/src/launch.ts`; `core/src/market.ts`, `trader*.ts`; `ui/src/traders/` | Goal 5 | Goal 5 |
 | `service/src/api/service.ts`, `proposals.ts`, `workspace.ts`, `checks.ts`, `export.ts`; `service/src/batch/`; `core/src/percent.ts` | Goal 2 | Goal 3 |
 | `ui/src/economy/`, `ui/src/api.ts`, `styles.css` | nobody | Goal 3 |
 | `ui/src/history/`, `ui/src/proposals/` | Goal 2 | Goal 4 |
