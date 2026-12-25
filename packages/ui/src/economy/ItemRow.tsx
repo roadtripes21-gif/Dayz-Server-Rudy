@@ -34,7 +34,7 @@ export const rowRenders = {
   stop() { this.on = false; },
 };
 
-const Pill = ({ tone, children, title }: { tone: string; children: React.ReactNode; title?: string }) => <span className={`pill ${tone}`} title={title}>{children}</span>;
+export const Pill = ({ tone, children, title }: { tone: string; children: React.ReactNode; title?: string }) => <span className={`pill ${tone}`} title={title}>{children}</span>;
 const NameChip = ({ t }: { t: NameRef }) => <Pill tone={t.warn ? 'warn' : t.group ? 'info' : 'mute'} title={t.warn?.message}>{t.label}</Pill>;
 
 interface Props {
