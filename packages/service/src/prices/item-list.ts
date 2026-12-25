@@ -74,7 +74,8 @@ async function download(url: string, patience: number): Promise<Buffer> {
   } catch (e) {
     if (e instanceof ApiError) throw e;
     if (stop.signal.aborted) throw notFetched("BRAZZ & BLOOD's site did not answer in time.");
-    throw notFetched(started ? "The list broke off while it was fetched from BRAZZ & BLOOD's site." : "BRAZZ & BLOOD's site could not be reached. It may be down, or this PC is not on the internet.");
+    const why = (e as Error)?.cause ?? e; const said = typeof (why as NodeJS.ErrnoException)?.code === 'string' ? ` (${code(why)})` : ''; // a virus scanner or a proxy can be in the way: the code is what tells
+    throw notFetched(started ? `The list broke off while it was fetched from BRAZZ & BLOOD's site${said}.` : `BRAZZ & BLOOD's site could not be reached${said}. It may be down, this PC may not be on the internet, or something on this PC, such as a virus scanner, stops Studio from asking.`);
   } finally { clearTimeout(timer); stop.abort(); }
 }
 
@@ -84,16 +85,19 @@ async function keep(path: string, bytes: Buffer): Promise<void> {
   const folder = await lstat(dirname(path)).catch(() => null);
   if (!folder?.isDirectory()) throw new ApiError(500, 'list-not-saved', `The list was fetched, but Studio could not save it: ${dirname(path)} is not a normal folder.`);
   try {
-    await clear(); // left by a fetch that Studio was stopped in
+    await patiently(clear); // left by a fetch that Studio was stopped in
     const h = await open(tmp, 'wx');
     try { await h.writeFile(bytes); await h.sync(); } finally { await h.close(); }
-    for (let i = 0; ; i++) {
-      try { await rename(tmp, path); return; }
-      catch (e) { if (i >= 5 || !['EPERM', 'EBUSY', 'EACCES'].includes(code(e))) throw e; } // Windows: a virus scanner can hold a new file for a moment
-      await new Promise((r) => setTimeout(r, 100 * (i + 1)));
-    }
+    await patiently(() => rename(tmp, path));
   } catch (e) {
     await clear().catch(() => {}); // the next fetch clears it
-    throw new ApiError(500, 'list-not-saved', `The list was fetched, but Studio could not save it (${code(e)}). Close anything that has ${path} open, check that the disk is not full, and try again.`);
+    throw new ApiError(500, 'list-not-saved', `The list was fetched, but Studio could not save it (${code(e)}). Close anything that has ${path} or ${tmp} open, check that the disk is not full, and try again.`);
+  }
+}
+/** Windows: a virus scanner can hold a file for a moment. */
+async function patiently(act: () => Promise<void>): Promise<void> {
+  for (let i = 0; ; i++) {
+    try { return await act(); } catch (e) { if (i >= 5 || !['EPERM', 'EBUSY', 'EACCES'].includes(code(e))) throw e; }
+    await new Promise((r) => setTimeout(r, 100 * (i + 1)));
   }
 }

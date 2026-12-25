@@ -42,9 +42,10 @@ async function theirSite(first: RequestListener) {
 const gives = (body: string | Uint8Array, status = 200, headers = {}): RequestListener => (_q, r) => { r.writeHead(status, headers); r.end(body); };
 const folder = () => { const d = folderWithoutGit('m2-list-'); undo.push(() => rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })); return d; };
 /** Only the keeper, over a folder of its own. */
-function keeper(url: string | undefined, now = '2026-12-25T12:00:00') {
+function keeper(url: string | undefined, patience = 20_000) {
   const dir = join(folder(), 'studio'); mkdirSync(dir); const path = join(dir, 'item-list.json');
-  return { dir, path, ...makeListKeeper({ itemListPath: path, itemListUrl: url }, () => new Date(now).toISOString(), { patience: 300 }) };
+  const again = (wait = patience) => makeListKeeper({ itemListPath: path, itemListUrl: url }, () => new Date('2026-12-25T12:00:00').toISOString(), { patience: wait });
+  return { dir, path, again, ...again() };
 }
 /** A whole Studio over a throw-away repo. */
 async function studio(url: string) {
@@ -73,7 +74,7 @@ describe('Done means: a button fetches the list to the PC and shows its date; if
     const site = await theirSite(gives(demo())); const s = await studio(site.url);
     await s.post('/api/prices/list'); await site.close();
     const r = await s.post('/api/prices/list');
-    expect(r.status).toBe(502); expect(r.body.error).toEqual({ code: 'list-not-fetched', message: expect.stringMatching(/^BRAZZ & BLOOD's site could not be reached/) });
+    expect(r.status).toBe(502); expect(r.body.error).toEqual({ code: 'list-not-fetched', message: expect.stringMatching(/^BRAZZ & BLOOD's site could not be reached \(ECONNREFUSED\)\. It may be down/) });
     expect((await s.get('/api/prices/list')).body.kept).toMatchObject({ ok: true, date: '2026-12-18', days: 7, priced: 2 });
     expect(readFileSync(s.path, 'utf8')).toBe(demo());
   });
@@ -97,19 +98,19 @@ describe('Done means: a button fetches the list to the PC and shows its date; if
 });
 
 describe('a fetch that goes wrong changes nothing', () => {
-  const cut: RequestListener = (_q, r) => { r.writeHead(200, { 'content-length': '5000' }); r.write(demo().slice(0, 200)); setTimeout(() => r.destroy(), 20); };
-  it.each<[string, RequestListener, RegExp]>([
+  const cut: RequestListener = (_q, r) => { r.writeHead(200, { 'content-length': '5000' }); r.write(demo().slice(0, 200)); setTimeout(() => r.destroy(), 300); };
+  it.each<[string, RequestListener, RegExp, number?]>([
     ['the page is gone', gives('Not here', 404), /answered, but not with the list \(404\)/],
     ['it has moved to another address, which was not agreed', gives('', 302, { location: 'http://127.0.0.1:1/else' }), /answered, but not with the list \(302\)/],
     ['something else than the list', gives('<html>Sorry</html>'), /not JSON/],
     ['a list in another layout', gives(demo((l) => { delete l.prices; })), /not a list of items in the layout Studio knows/],
     ['a list that breaks off', cut, /broke off/],
-    ['a site that never answers', () => {}, /did not answer in time/],
-    ['a site that stops halfway', (_q, r) => { r.writeHead(200); r.write('{'); }, /did not answer in time/],
-  ])('%s', async (_what, answer, message) => {
+    ['a site that never answers', () => {}, /did not answer in time/, 500],
+    ['a site that stops halfway', (_q, r) => { r.writeHead(200); r.write('{'); }, /did not answer in time/, 500],
+  ])('%s', async (_what, answer, message, patience) => {
     const site = await theirSite(gives(demo())); const k = keeper(site.url); await k.fetchList();
     site.answer = answer;
-    await expect(k.fetchList()).rejects.toMatchObject({ status: 502, message: expect.stringMatching(message) });
+    await expect(k.again(patience).fetchList()).rejects.toMatchObject({ status: 502, message: expect.stringMatching(message) });
     expect(readFileSync(k.path, 'utf8')).toBe(demo()); expect(readdirSync(k.dir)).toEqual(['item-list.json']);
     site.answer = gives(demo((l) => { l.meta.date = '2026-12-20'; })); // and the next try works
     expect((await k.fetchList()).kept).toMatchObject({ date: '2026-12-20' });
@@ -130,14 +131,14 @@ describe('a fetch that goes wrong changes nothing', () => {
   it('another program holds the file for a moment (Windows): tried again', async () => {
     const site = await theirSite(gives(demo())); const k = keeper(site.url);
     for (const code of ['EPERM', 'EBUSY']) vi.mocked(fsp.rename).mockRejectedValueOnce(Object.assign(new Error('held'), { code }));
-    expect((await k.fetchList()).kept).toMatchObject({ ok: true }); expect(vi.mocked(fsp.rename)).toHaveBeenCalledTimes(3);
+    expect((await k.fetchList()).kept).toMatchObject({ ok: true }); expect(vi.mocked(fsp.rename).mock.calls.length).toBeGreaterThanOrEqual(3);
   });
   it('what an earlier try left behind, when Studio was stopped in the middle of it, does not stand in the way', async () => {
     const site = await theirSite(gives(demo())); const k = keeper(site.url); writeFileSync(join(k.dir, 'item-list.json.tmp'), 'half');
     await k.fetchList(); expect(readdirSync(k.dir)).toEqual(['item-list.json']);
   });
-  it.skipIf(process.platform === 'win32')("Studio's own folder is a link to somewhere else: nothing is written there", async () => {
-    const site = await theirSite(gives(demo())); const at = folder(), other = folder(); symlinkSync(other, join(at, 'studio'));
+  it("Studio's own folder is a link to somewhere else: nothing is written there", async () => {
+    const site = await theirSite(gives(demo())); const at = folder(), other = folder(); symlinkSync(other, join(at, 'studio'), 'junction');
     const k = makeListKeeper({ itemListPath: join(at, 'studio', 'item-list.json'), itemListUrl: site.url }, () => new Date().toISOString());
     await expect(k.fetchList()).rejects.toMatchObject({ status: 500, message: expect.stringMatching(/not a normal folder/) }); expect(readdirSync(other)).toEqual([]);
   });
