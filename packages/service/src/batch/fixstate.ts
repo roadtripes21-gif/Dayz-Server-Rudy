@@ -81,9 +81,10 @@ export async function stagedBelow(repoRoot: string, paths: string[]): Promise<Se
   }
   return hit;
 }
-/** The target of a tag, or null when there is no such tag. */
+/** The target of a tag, or null when there is no such tag (Git says 1). A Git that gives no answer throws: it is never taken for a tag that is gone (F-332). */
 export async function tagTarget(repoRoot: string, tag: string): Promise<string | null> {
   const r = await git(repoRoot, ['rev-parse', '--verify', '--quiet', `refs/tags/${tag}`], { allowFail: true });
+  if (r.code > 1) throw new BatchError('git-failed', `Git could not say which commit "${tag}" is (exit ${r.code}). ${r.stderr.trim()}`.trim());
   return r.code === 0 ? r.stdout.toString('utf8').trim() : null;
 }
 /** The branch HEAD is on (full ref name), or '' when HEAD is detached (Git says 1). A Git that gives no answer throws: it is never taken for another branch. */

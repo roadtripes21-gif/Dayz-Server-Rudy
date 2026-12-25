@@ -102,6 +102,18 @@ describe('a restore that failed while Git was writing a file (F-329)', SLOW, () 
     const r = await run(); step.at = null; const { fixId } = r.body.error; expect(fixId, JSON.stringify(r.body)).toBeTruthy(); const pv = (await rig!.post('/api/fixes/preview', { uid: fixId })).body; expect(pv.restore).toEqual([]);
     expect(pv.conflicts).toEqual([expect.objectContaining({ path: TYPES })]); await rig!.post('/api/fixes', { uid: fixId, token: pv.token }); expect(text(rig!)).toBe('');
   });
+  it('a restore that did not take, and was put back, says that nothing was restored (fourth review, 2)', async () => {
+    const { run } = await about('restore'); const before = text(rig!); const f = join(rig!.repo.root, TYPES);
+    step.at = (n) => { if (n.startsWith('after git restore')) writeFileSync(f, before); };
+    const r = await run(); step.at = null; expect(r.body.error).toMatchObject({ code: 'snapshot-verify-failed', message: 'The working copy does not match the chosen point after restoring. Nothing was restored: Studio put everything back as it was.' }); expect(r.body.error.fixId).toBeUndefined(); expect(text(rig!)).toBe(before); clean(rig!); expect(await offered(rig!)).toEqual([]);
+  });
+  it('but that is not said when another program changed the file and Studio left it, or left something new there', async () => {
+    const { run } = await about('restore'); const f = join(rig!.repo.root, TYPES);
+    for (const [name, what] of [[f, '<types>mine</types>'], [join(dirname(f), 'new.xml'), '<types/>']] as const) {
+      const before = text(rig!); step.at = (n) => { if (n.startsWith('after git restore')) writeFileSync(name, what); };
+      const r = await run(); step.at = null; expect(r.status).not.toBe(201); expect(r.body.error.message).not.toContain('put everything back as it was'); expect(readFileSync(name, 'utf8')).toBe(what); writeFileSync(f, before); if (name !== f) rmSync(name);
+    }
+  });
   it('the disk is full when a whole file is put back: that file is never left in half', async () => {
     const { run } = await about('restore'); const before = text(rig!); let made = false; let restored = '';
     step.at = (n) => { if (n.startsWith('before git write-tree')) { made = true; restored = text(rig!); throw new Error('no'); } if (made && n.startsWith('before git restore')) throw new Error('not through Git, which takes the old file away first'); if (n.startsWith('before sync') && n.endsWith('.studio-tmp')) throw Object.assign(new Error('ENOSPC'), { code: 'ENOSPC' }); };
@@ -132,6 +144,20 @@ describe('a restore that failed while Git was writing a file (F-329)', SLOW, () 
     const { fixId, f } = await heldAfter(kind, damage); change(f); const his = existsSync(f) ? text(rig!) : null; await rig!.restart();
     const pv = (await rig!.post('/api/fixes/preview', { uid: fixId })).body; expect(pv.conflicts).toEqual([{ path: TYPES, why: expect.stringMatching(/^it was (changed|removed or renamed) after the failure$/) }]); expect(pv.restore).toEqual([]);
     const no = await rig!.post('/api/fixes', { uid: fixId, token: pv.token }); expect(no.status).toBe(409); expect(no.body.error.message).toContain(TYPES); expect(existsSync(f) ? text(rig!) : null).toBe(his);
+  });
+  it.each(['save', 'restore'] as const)('Git does not say which snapshot is whose while a failed %s is written down: the button stays, and one press puts everything back (F-332)', async (kind) => {
+    const { run } = await about(kind); const before = text(rig!); let failed = false; let asked = 0;
+    step.at = (n) => { if (n.startsWith('before git write-tree')) { failed = true; throw new Error('no'); } if (failed && n.startsWith('before rename') && n.endsWith('/types.xml')) throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' }); if (failed && !asked && n.startsWith('before git rev-parse --verify')) { asked++; throw new Error('Git could not start'); } };
+    const r = await run(); step.at = null; expect(asked).toBe(1); expect(r.body.error.fixId, JSON.stringify(r.body)).toBeTruthy(); expect(r.body.error.message).not.toContain('not available'); expect(text(rig!)).not.toBe(before);
+    expect((await press(rig!, r.body.error.fixId)).status).toBe(200); expect(text(rig!)).toBe(before); clean(rig!); expect((await save(rig!, nominal(50))).status).toBe(201);
+  });
+  it('after a failed save an empty file with the name of Studio\'s record is not taken for a half-written one', async () => {
+    const { fixId } = await heldAfter('save'); const f = join(rig!.repo.root, 'studio/ledger/B-0001.json'); writeFileSync(f, ''); await rig!.restart();
+    const pv = (await rig!.post('/api/fixes/preview', { uid: fixId })).body; expect(pv.cleanup).toEqual([]); await rig!.post('/api/fixes', { uid: fixId, token: pv.token }); expect(readFileSync(f, 'utf8')).toBe('');
+  });
+  it('after a failed restore a file with the name it is written through is not touched, also when it holds the same as the half that was left', async () => {
+    const { fixId, f } = await heldAfter('restore', 'half'); const other = join(dirname(f), `.${basename(f)}.studio-tmp`); writeFileSync(other, readFileSync(f)); const has = text(rig!); await rig!.restart();
+    const pv = (await rig!.post('/api/fixes/preview', { uid: fixId })).body; expect(pv.cleanup).toEqual([]); await rig!.post('/api/fixes', { uid: fixId, token: pv.token }); expect(readFileSync(other, 'utf8')).toBe(has);
   });
   it('after a failed save a lock file of another Git program, or a file with the name the record is written through, is not touched by the button', async () => {
     const { fixId } = await heldAfter('save'); const others = ['.git/index.lock', 'studio/ledger/B-0001.json.tmp'].map((x) => join(rig!.repo.root, x)); await new Promise((r) => setTimeout(r, 50)); for (const x of others) writeFileSync(x, ''); await new Promise((r) => setTimeout(r, 50)); await rig!.restart();

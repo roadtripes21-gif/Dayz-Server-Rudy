@@ -300,6 +300,9 @@ async function commitIsExact(repoRoot: string, target: string, preHead: string, 
   return blob.code === 0 && blob.stdout.equals(Buffer.from(ledgerText));
 }
 
+/** Only said after the clean-up has seen that everything is as it was: a finished restore that could not be checked has the same code (F-328). */
+const PUT_BACK = 'Nothing was restored: Studio put everything back as it was.';
+
 /**
  * F-168: a rollback that fails leaves nothing behind, exactly as a failed apply does: the managed files as they were, no ledger record
  * (written or staged), nothing staged, no commit of its own, no tags. C1b: the steps are tried in one sequence, what is left is read back, and the "before" tag
@@ -338,5 +341,6 @@ async function undoFailedRollback(
   }
   const scope = { repoRoot: o.repoRoot, kind: 'rollback' as const, id: s.id, tags: s.tags, created: s.created, paths: s.planned.map((f) => f.path), kept: [...kept], introduced: s.planned.filter((f) => f.snapshotOid === null).map((f) => f.path), scanRoots: s.roots, ledgerRel: s.ledgerRel, preHead: s.preHead, made: s.made };
   const untrackedLeft = await finishCleanup(scope, cause, still === 'unknown' ? still : !still); // throws "restore-failed" unless everything is verified back
+  if (cause instanceof BatchError && cause.code === 'snapshot-verify-failed' && !kept.size && !untrackedLeft.length) throw Object.assign(new BatchError(cause.code, `${cause.message} ${PUT_BACK}`), { cause: cause.cause ?? cause });
   return withKept(withUntracked(kept.size ? cause : withRetryAdvice(cause), untrackedLeft), [...kept]) as never;
 }
