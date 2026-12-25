@@ -15,7 +15,7 @@ The tests use a small made-up file with the same layout. On 25 December, 20:22 U
 3. The AKM takes 7.62x39 ammunition and its tracer, from the mods' own files, no longer from the list.
 4. Looking up one item takes less than a thousandth of a second. Reading everything takes 0.4 seconds and about 100 MB of memory.
 
-The copy is with the project's shared files, never in this repository. The original is in the `studio` folder of the owner's older copy of Studio, not in the present program folder. It has to be put there before milestone 2 is used on the PC.
+The copy is with the project's shared files, never in this repository. The original is in the `studio` folder of the owner's older copy of Studio. Milestone 2 gets a program folder of its own on the PC, and Studio looks for the file in the `studio` folder of that one. So it has to be copied there when milestone 2 is first started (`owner-actions.md`).
 
 ## Notes for the later goals
 | # | For | What |
@@ -27,6 +27,7 @@ The copy is with the project's shared files, never in this repository. The origi
 | G1-5 | Goal 5 | **The list from another server stays out of this repository.** It is kept as `studio/item-list.json` in the data folder. In the older set-up that is the program folder, so `.gitignore` names it. A list whose layout has changed is refused with a reason, and so is one where most prices belong to no item. One that lost most of its prices is still read, so show the owner how many items have one |
 | G1-6 | Goal 3 | **Three things on Economy that no test guards**, before and after the split alike. A late answer for the file that was open before (`useTypesFile.ts`, `live` in `read`); a late min after going from one file to another and back (`useChanges.ts`, `seqs` in `clear`); the proposals of the old file after switching during a send (`EconomyScreen.tsx`, `refresh`). The code is right today. Add the tests before changing it |
 | G1-7 | Goal 3 | **A red message on Economy stays when the owner switches to another file.** It looks as if the new file has the problem. It was so before the split. Read only |
+| G1-8 | Goal 2 | **What a gun "takes" is not only ammunition.** For 102 of the 862 weapons that say it, the list also names a clip, a loader or a quiver, for example `Mag_CLIP762x39_10Rnd` for the SKS, and `GET /api/item?name=` gives it as the mods' files do. To match by calibre, keep only what comes from `Ammunition_Base`. 12 weapons name something that has no row at all |
 
 ## The Economy screen, before and after
 The screen is in parts: `packages/ui/src/economy/EconomyScreen.tsx` starts with the list. To show that nothing changed, both versions were built and driven through the same steps on the owner's real loot files. After each of 35 steps the page was the same, and so was the picture, apart from rounded corners that differ by 1 in 255 between two runs of the same version. A fresh reviewer then played random orders on both: about 56,000 steps, with late, failed and out-of-order answers. Page, requests and proposals were the same.
