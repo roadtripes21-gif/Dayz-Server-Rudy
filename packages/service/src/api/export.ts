@@ -174,6 +174,8 @@ async function lookOver(o: Where & { all?: boolean }): Promise<Looked> {
   const checks = await checkWorkingCopy({ ...o, files: changed.files, outside: changed.outside });
   const other = await otherBytes(o.repoRoot, changed.files.filter((f) => !changed.outside.includes(f.path)));
   if (other.length) checks.splice(1, 0, { id: 'other-bytes', level: 'fix', items: other });
+  const there = await notGone(o.repoRoot, changed.files.filter((f) => !changed.outside.includes(f.path)));
+  if (there.length) checks.splice(1, 0, { id: 'not-gone', level: 'fix', items: there });
   const files = changed.files.map((f) => ({ ...f, name: nameOf(f.path, o.workDir) }));
   const last = o.all ? null : newest?.last ?? null;
   const made = waiting(newest);
@@ -198,6 +200,35 @@ async function otherBytes(repoRoot: string, files: ChangedFile[]): Promise<Check
     if (oid === null) continue;
     try { if (gitBlobOid(await readPatiently(join(repoRoot, path))) !== oid) out.push({ path, detail: 'The copy of this file in Git is not the same as the file itself. Usually a setting in a file named .gitattributes makes Git change the line endings.' }); }
     catch (e) { out.push({ path, detail: `Not compared: Studio could not read this file just now (${(e as NodeJS.ErrnoException).code ?? (e as Error).message}).` }); }
+  }
+  return out;
+}
+
+/**
+ * "Delete it on the server" is said only about a file that is proven gone from the working copy. Git can have lost sight of a file that is still there: one it was told to
+ * ignore looks deleted in its history, and nothing else shows it (Codex X-2 of 24 Dec). Every folder on the way is read for the exact name, because Windows opens a file under
+ * any capitals: a file that only got other capitals, and is on the list under its new name, is not a deletion of that file (the screen has the owner delete first, then copy).
+ */
+async function notGone(repoRoot: string, files: ChangedFile[]): Promise<CheckItem[]> {
+  const out: CheckItem[] = [];
+  const copied = new Set(files.filter((f) => f.oid !== null).map((f) => f.path));
+  const folders = new Map<string, Promise<string[] | null>>();
+  const namesIn = (dir: string) => { let n = folders.get(dir); if (!n) folders.set(dir, n = patiently(() => readdir(join(repoRoot, dir))).catch((e: NodeJS.ErrnoException) => { if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return null; throw e; })); return n; };
+  /** Every path on the disk that is `path`, or is it but for the capitals. */
+  const onDisk = async (path: string): Promise<string[]> => {
+    let at = [''];
+    for (const part of path.split('/')) {
+      const next: string[] = [];
+      for (const dir of at) for (const name of (await namesIn(dir)) ?? []) if (name.toLowerCase() === part.toLowerCase()) next.push(dir ? `${dir}/${name}` : name);
+      at = next;
+    }
+    return at;
+  };
+  for (const { path } of files.filter((f) => f.oid === null)) {
+    try {
+      const found = (await onDisk(path)).filter((p) => !copied.has(p));
+      if (found.length) out.push({ path, detail: `Git says this file was deleted, but it is still in your working copy${found.includes(path) ? '' : ` as ${found.join(' and ')}`}. Git was probably told not to look at it.` });
+    } catch (e) { out.push({ path, detail: `Studio could not look whether this file is really gone (${(e as NodeJS.ErrnoException).code ?? (e as Error).message}).` }); }
   }
   return out;
 }
@@ -315,10 +346,11 @@ async function writeNew(full: string, data: Buffer): Promise<void> {
   const h = await open(full, 'wx');
   try { await h.writeFile(data); await h.sync(); } finally { await h.close(); }
 }
-/** Another program can hold a file for a moment. */
-async function readPatiently(full: string): Promise<Buffer> {
+const readPatiently = (full: string): Promise<Buffer> => patiently(() => readFile(full));
+/** Another program can hold a file or a folder for a moment. */
+async function patiently<T>(look: () => Promise<T>): Promise<T> {
   for (let i = 0; ; i++) {
-    try { return await readFile(full); }
+    try { return await look(); }
     catch (e) { if (i >= 5 || !['EPERM', 'EBUSY', 'EACCES'].includes((e as NodeJS.ErrnoException).code ?? '')) throw e; }
     await new Promise((r) => setTimeout(r, 200));
   }

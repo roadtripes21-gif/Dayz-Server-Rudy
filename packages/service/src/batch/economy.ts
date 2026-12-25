@@ -2,7 +2,7 @@
 // Nothing is stored on its own. It is worked out from Git and from the batches in effect, so it always goes with the files, also after a restore.
 import { parseTypes, PERCENT_MAX, type TypesDoc } from '@studio/core';
 import { git, gitText } from './git';
-import { LEDGER_DIR, PUT_BACK, undoneBatches, type BatchRecord, type EconomyNote, type NamedCounts, type RollbackRecord } from './ledger';
+import { LEDGER_DIR, PUT_BACK, STRANGE, undoneBatches, type BatchRecord, type EconomyNote, type NamedCounts, type RollbackRecord } from './ledger';
 import { startingPoint, wholeRecords } from './changes';
 import { BatchError } from './errors';
 
@@ -25,7 +25,7 @@ export interface Remembered { items: Map<string, RememberedItem>; percents: Map<
 
 export interface EconomyHistory { head: string; base: string; batches: BatchRecord[]; rollbacks: RollbackRecord[] }
 const TASK = 'work out the stock amounts';
-const damaged = (id: string) => new BatchError('history-unavailable', `Studio cannot ${TASK}: its own record of ${id} in ${LEDGER_DIR} holds something Studio never writes. ${PUT_BACK}`);
+const damaged = (id: string) => new BatchError('history-unavailable', `Studio cannot ${TASK}: its own record of ${id} in ${LEDGER_DIR} ${STRANGE}. ${PUT_BACK}`);
 
 /** Studio's records and where they begin: the first save of the data folder, else the moment before Studio's first batch, else now. */
 export async function economyHistory(repoRoot: string): Promise<EconomyHistory> {
@@ -114,14 +114,13 @@ async function lifeOf(repoRoot: string, h: EconomyHistory, path: string): Promis
     const f = s.files.find((x) => x.path === name && x.status !== 'D');
     if (!f || s.record) continue;
     versions.unshift({ commit: s.commit, path: name });
-    if (f.from !== undefined && f.status === 'R') {
-      // every item is written with much the same lines, so two mods' files can look alike to Git: only the items tell (Windows pre-mortem)
-      const was = await countsAt(repoRoot, `${s.commit}^`, f.from); const now = await countsAt(repoRoot, s.commit, name);
-      const shared = was && now ? [...was.keys()].filter((n) => now.has(n)).length : 0;
-      if (shared * 2 >= Math.max(was?.size ?? 0, now?.size ?? 0)) { name = f.from; continue; }
-      other = f.from;
-    }
-    if (f.status !== 'M' && f.status !== 'T') { cameIn = true; break; } // it came in here: whatever had its name before was another file
+    if (f.status === 'M' || f.status === 'T') continue;
+    const guess = f.status === 'R' ? f.from! : undefined;
+    if (guess !== undefined && (await sameItems(repoRoot, s.commit, guess, name)) !== null) { name = guess; continue; }
+    const from = await leftAs(repoRoot, s, name);
+    if (from !== undefined) { name = from; continue; }
+    other = guess;
+    cameIn = true; break; // it came in here: whatever had its name before was another file
   }
   if (!cameIn) versions.unshift({ commit: h.base, path: name });
   let mayBe: string[] = [];
@@ -132,6 +131,31 @@ async function lifeOf(repoRoot: string, h: EconomyHistory, path: string): Promis
     mayBe = before.filter((p) => !there.has(p) && (p === other || !followed.has(p))).sort();
   }
   return keepIn(lives, key, { names, versions, cameIn, mayBe, ...(knownAs === undefined ? {} : { knownAs }), ...(unsaved ? { unsaved } : {}) }, 40);
+}
+/** How many items a file has in common with the one it was before this commit; null when that is less than half: then it is another file. Every item is written with much the same lines, so two mods' files can look alike to Git: only the items tell (Windows pre-mortem). */
+async function sameItems(repoRoot: string, commit: string, from: string, to: string): Promise<number | null> {
+  const was = await countsAt(repoRoot, `${commit}^`, from); const now = await countsAt(repoRoot, commit, to);
+  const shared = was && now ? [...was.keys()].filter((n) => now.has(n)).length : 0;
+  return shared * 2 >= Math.max(was?.size ?? 0, now?.size ?? 0) ? shared : null;
+}
+/**
+ * Codex X-12 of 24 Dec: a file that got a new name and was written out anew in the same save does not look like itself to Git. It is the file that went in that save and held the
+ * same items, when there is exactly one such pair. Otherwise undefined, and Economy says that it may be one of the files that went.
+ */
+async function leftAs(repoRoot: string, s: Step, name: string): Promise<string | undefined> {
+  const gone: string[] = []; const came: string[] = []; // but for the renames Git has right
+  for (const f of s.files) {
+    if (f.status === 'R' && (await sameItems(repoRoot, s.commit, f.from!, f.path)) !== null) continue;
+    if (f.status === 'D') gone.push(f.path); else if (f.status === 'R') { gone.push(f.from!); came.push(f.path); } else if (f.status === 'A' || f.status === 'C') came.push(f.path);
+  }
+  const best = async (others: string[], shared: (other: string) => Promise<number | null>) => {
+    const found: { path: string; n: number }[] = [];
+    for (const path of others) { const n = await shared(path); if (n) found.push({ path, n }); }
+    found.sort((a, b) => b.n - a.n);
+    return found[0] && found[0].n !== found[1]?.n ? found[0].path : undefined;
+  };
+  const from = await best(gone, (g) => sameItems(repoRoot, s.commit, g, name));
+  return from !== undefined && (await best(came, (c) => sameItems(repoRoot, s.commit, from, c))) === name ? from : undefined;
 }
 const about = (b: BatchRecord, path: string) => !!b.economy?.some((n) => n.path === path) || b.entries.some((e) => e.path === path);
 

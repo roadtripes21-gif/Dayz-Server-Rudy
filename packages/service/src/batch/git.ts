@@ -45,8 +45,8 @@ export function git(repoRoot: string, args: string[], opts: { allowFail?: boolea
   });
 }
 /** Same settings as `git`, but synchronous, for the ledger reader. Returns null when Git fails (not a repository, no commit, a bad ref). */
-export function gitTextSync(repoRoot: string, args: string[]): string | null {
-  try { return execFileSync('git', [...BASE, ...args], { cwd: repoRoot, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } }); } catch { return null; }
+export function gitTextSync(repoRoot: string, args: string[], input?: string): string | null {
+  try { return execFileSync('git', [...BASE, ...args], { cwd: repoRoot, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, input, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'ignore'], env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } }); } catch { return null; }
 }
 /** Exit code of a synchronous Git call: 0 or 1 are answers (for example "is an ancestor"), anything else (a bad ref, a broken repository) is null. */
 export function gitCodeSync(repoRoot: string, args: string[]): 0 | 1 | null {

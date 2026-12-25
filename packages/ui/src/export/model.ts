@@ -12,6 +12,7 @@ export function checkText(c: ExportCheck, toCopy: number): [string, string] {
   const k = c.items.length; const ok = c.level === 'ok';
   switch (c.id) {
     case 'outside': return ok ? ['Files match History.', 'Nothing was changed outside Studio.'] : [`${s(k, 'file was', 'files were')} changed outside Studio.`, k === 1 ? 'Put it back, delete it if it is a leftover copy, or save it in Git yourself. Then check again.' : 'Put them back, delete any leftover copies, or save them in Git yourself. Then check again.'];
+    case 'not-gone': return [`${s(k, 'file')} to delete may still be there.`, 'Studio does not ask you to delete a file on the server while it may still be in your working copy. Close any program that has it open and check again. If this line stays, ask for help.'];
     case 'other-bytes': return c.items.every((i) => i.detail.startsWith('Not compared')) ? [`${s(k, 'changed file')} could not be compared with Git.`, 'Another program may have it open. Wait a moment, then check again.'] : [`${s(k, 'changed file is', 'changed files are')} not the same in Git.`, 'The export folder is made from Git, so its copy would not be identical to your working copy. Ask for help to put this right.'];
     case 'changed-readable': return ok ? ['Changed files can be read.', toCopy === 0 ? 'There are none to copy.' : toCopy === 1 ? 'It opens cleanly.' : `All ${n(toCopy)} open cleanly.`] : c.level === 'look' ? changedToLookAt(k, c.unchecked ?? 0) : [`${s(k, 'changed file')} cannot be read.`, 'Do not copy these: put them right, or restore an earlier state in History.'];
     case 'min-above-nominal': return ok ? ['Nominal and min.', 'No min above its nominal in the changed files.'] : [`${s(k, 'item')} to look at`, 'in the changed files: the min is above the nominal, or it could not be checked.'];
@@ -55,4 +56,15 @@ export function listTitle(files: ExportFile[], since: string, all: boolean): str
 export function checkSummary(checks: ExportCheck[]): { text: string; tone: Tone } {
   const fix = checks.filter((c) => c.level === 'fix').length; const look = checks.filter((c) => c.level === 'look').length;
   return { text: `${fix} to fix, ${look} to look at`, tone: fix ? 'bad' : look ? 'warn' : 'ok' };
+}
+
+const two = (v: number) => String(v).padStart(2, '0');
+/**
+ * What is said of a folder that is the same as the working copy. Only while the owner is in this window is it said as it is now. When he is in another program the files can
+ * change without this window knowing, so it says when it was true (Codex X-1 of 24 Dec).
+ */
+export function madeText(files: number, front: boolean, seen: Date): string {
+  if (front) return files ? `Made and checked: ${s(files, 'file')}, ${files === 1 ? '' : 'each '}identical to your working copy.` : 'Nothing to copy this time, only files to delete (listed below).';
+  const at = `Checked at ${two(seen.getHours())}:${two(seen.getMinutes())}:`; const again = 'Studio checks again when you come back to this window.';
+  return files ? `${at} ${s(files, 'file')}, ${files === 1 ? '' : 'each '}identical to your working copy at that moment. ${again}` : `${at} nothing to copy this time, only files to delete (listed below). ${again}`;
 }

@@ -81,6 +81,18 @@ export function categoryLine(c: Category, p: CategoryPlan | null, { own, outside
   return out.join(', ') || 'unchanged';
 }
 
+/** Codex X-3 of 24 Dec: said beside something he typed or chose while the category or the item is in Proposals already. It stays on the screen and is not sent. */
+export function waitText(where: 'category' | 'item', what: string, way: string, proposals: number, percents: number[] = []): string {
+  const more = proposals > 1;
+  return `There ${more ? 'are already proposals' : 'is already a proposal'} for this ${where}${percents.length ? ` (${percents.map((p) => `${p}%`).join(', ')})` : ''}, so ${what} cannot be sent. Reject ${more ? 'them' : 'that proposal'} first, or ${way}.`;
+}
+/** The same for one item's row, or null when nothing of his waits there. A nominal or min can be sent as before: Proposals then lets him approve one of the two. */
+export function itemWaitText(his: 'number' | 'kept' | Release | null, shut: boolean, proposals: string[] | undefined): string | null {
+  if (!his || (!proposals && (!shut || his === 'number'))) return null;
+  if (his === 'number') return `There ${proposals!.length > 1 ? 'are already proposals' : 'is already a proposal'} for this item. You can send your number too, but only one of them can be approved.`;
+  return waitText(shut ? 'category' : 'item', his === 'kept' ? '"Kept as it is"' : his.stock === null ? '"Back to stock"' : 'this stock amount', 'press Undo', shut ? 1 : proposals!.length);
+}
+
 export type EconomyMode = 'simple' | 'advanced';
 export const MODE_MEMORY_KEY = 'studio.economy.mode.v1';
 /** The view last used on this PC (browser storage only); Simple when nothing usable is stored. */
