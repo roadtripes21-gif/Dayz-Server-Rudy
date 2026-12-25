@@ -3,7 +3,7 @@
 Started 25 December 2026. The goal, its "Done means" list and who changes which files: `../milestone-2.md`.
 
 ## Decided while building
-- **An item is looked up in both places at once.** `GET /api/item?name=` answers with what the mods' own files say (the item facts file) and what BRAZZ & BLOOD's list says, each with its own "found", "not found" or "could not be read". Nothing is mixed: the goal that uses it decides which one counts.
+- **An item is looked up in both places at once.** `GET /api/item?name=` answers with what the mods' own files say (the item facts file) and what BRAZZ & BLOOD's list says, each on its own, with a reason where one could not be read. Only the ammunition an item takes is given as one answer: from the mods' own files, and where they do not say it from the list. It says which of the two.
 - **The facts file is opened for reading only**, and one item is read, not the whole file.
 - **A kind of proposal belongs to a part.** It is made again each time it is looked at. As soon as it would say anything else, it is out of date.
 - **An address or a kind that two parts both claim stops Studio at the start**, so that two threads find out in their tests and not later.
@@ -22,4 +22,4 @@ The tests use a small made-up file with the same layout. When the real one is he
 | G1-2 | Goal 2 | **The map file makes saving slower.** It is 64 MB. With it in the working copy, one save took about 2.0 seconds instead of 1.2, and a restore 4.2 instead of 2.9 (Linux, 25 December) |
 | G1-3 | Goal 2 | **A virus scanner can turn a good save into "could not check".** `batch/verify.ts` deletes its temporary copy without trying again. With a 64 MB file in it, a scanner on Windows is more likely to hold it at that moment. Read only, not run |
 | G1-4 | Goal 2 | **`npm run facts` cannot save while Studio reads the facts file.** It then stops with "database is locked", and the old facts stay as they were. One lookup takes about a thousandth of a second, so it hardly matters now. Reading everything took 1.3 seconds for 60,000 made-up rows. If sorting does that, let the writer wait for a moment (`facts/store.ts`) |
-| G1-5 | Goal 5 | **The list from another server stays out of this repository.** It is kept as `studio/item-list.json` in the data folder. In the older set-up that is the program folder, so `.gitignore` names it. A list whose layout has changed is refused with a reason, and so is one where most prices belong to no item |
+| G1-5 | Goal 5 | **The list from another server stays out of this repository.** It is kept as `studio/item-list.json` in the data folder. In the older set-up that is the program folder, so `.gitignore` names it. A list whose layout has changed is refused with a reason, and so is one where most prices belong to no item. One that lost most of its prices is still read, so show the owner how many items have one |
