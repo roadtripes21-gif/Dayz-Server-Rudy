@@ -25,7 +25,7 @@ export function fixedText(r: FixResult): { text: string; warn: boolean } {
   if (notStudio.length) parts.push(`these files are not Studio's, so Studio left them: ${list(notStudio)}. The next change will be refused until you move or delete ${notStudio.length === 1 ? 'it' : 'them'}`);
   if (staged.length) parts.push(`these changes are staged in Git and are not Studio's, so Studio left them: ${list(staged)}. The next change will be refused until you unstage ${staged.length === 1 ? 'it' : 'them'}`);
   const locked = r.locked ?? []; const one = locked.length === 1;
-  if (locked.length) parts.push(`${one ? 'a lock file of Git is' : 'lock files of Git are'} still in the way: ${list(locked)}. Another program that uses Git is busy, or it stopped and left ${one ? 'that' : 'those'} behind. Close every program that uses Git (GitHub Desktop, an editor). If ${one ? 'it is' : 'they are'} still there then, close Studio, delete exactly what is named here, and start Studio again`);
+  if (locked.length) parts.push(`${one ? 'a lock file of Git is' : 'lock files of Git are'} still in the way: ${list(locked)}. Another program that uses Git is busy, or it stopped and left ${one ? 'that' : 'those'} behind. Close every program that uses Git (GitHub Desktop, an editor). If ${one ? 'it is' : 'they are'} still there then, close Studio, delete only ${one ? 'that lock file' : 'those lock files'}, and start Studio again`);
   if (r.noteKept) parts.push('Studio could not clear its own note about this failure; press "Fix this for me" once more to finish');
   if (parts.length) return { text: `${text} But ${parts.join('. And ')}.`, warn: true };
   return { text: `${text} Studio can work again.`, warn: false };
@@ -85,9 +85,10 @@ function FixDialog({ api, uid, only, onCancel, onFixed }: { api: StudioApi; uid:
   const running = useRef(false);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-  const look = useCallback(async () => {
+  const look = useCallback(async (pressed = false) => {
     try { const p = await api.previewFix(uid); if (alive.current) setPreview(p); }
-    catch (e) { if (alive.current) { setPreview(null); setError(errText(e)); } }
+    // after a press that did not finish: that nothing more is left to put back does not take away why it stopped, or the lock file it named (F-345)
+    catch (e) { if (alive.current) { setPreview(null); if (!(pressed && (e as { code?: string }).code === 'nothing-to-fix')) setError(errText(e)); } }
   }, [api, uid]);
   useEffect(() => { void look(); }, [look]);
   async function go() {
@@ -96,7 +97,7 @@ function FixDialog({ api, uid, only, onCancel, onFixed }: { api: StudioApi; uid:
     try { onFixed(await api.fix(uid, preview.token)); }
     catch (e) {
       // X-26: whatever stopped it, the owner confirms again on what is true NOW: the list is looked at afresh, never the old one
-      setError(errText(e)); setBusy(false); setPreview(null); await look();
+      setError(errText(e)); setBusy(false); setPreview(null); await look(true);
     }
     finally { running.current = false; }
   }

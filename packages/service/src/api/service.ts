@@ -83,7 +83,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
       for (const uid of earlier.splice(0)) try { store.deleteFailure(uid); } catch { /* two notes: each still says what is true of its own run */ }
     };
     // F-334: the run is complete, and Git's staging area still has to follow. The note says so until that is done too: from here on nothing takes the run back, but a stop can still leave a lock file
-    const complete: Complete = () => { last.complete = true; if (!last.note) return; last.note = asSaved(last.note); try { store.saveFailure(last.note); } catch { /* Git says the same (stoppedState) */ } };
+    const complete: Complete = () => { last.complete = true; if (!last.note) return; last.note = asSaved(last.note); try { store.saveFailure(last.note); } catch { /* Git says the same (stoppedState), and below it is tried once more */ } };
     try { const r = await run(keep, complete); last.done = !(r as { stagingNote?: string }).stagingNote || undefined; return r; }
     catch (e) {
       const n = last.note;
@@ -110,7 +110,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
         const n = last.note;
         const state = last.done ? null : await stoppedState(opts.repoRoot, n, since).catch(() => null);
         const rest = last.done ? (await locksOf(opts.repoRoot, n, Infinity).catch(() => [''])).length : state !== 'over';
-        if (!rest) drop(); else if (!last.complete) try { store.saveFailure(state === 'later' ? asPutBack(n) : { ...n, plain: failedText(n.kind, n.id) }); } catch { /* the note stays */ }
+        if (!rest) drop(); else try { store.saveFailure(last.complete ? n : state === 'later' ? asPutBack(n) : { ...n, plain: failedText(n.kind, n.id) }); } catch { /* the note stays */ }
       }
       going = null;
     }
@@ -121,11 +121,12 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
    */
   async function wayOut(e: unknown, codes = ['git-failed', 'staged-changes', 'apply-failed']): Promise<unknown> {
     if (!(e instanceof Error) || !codes.includes((e as BatchError).code) || (e as BatchError).fixId) return e;
-    const locks = new Set<string>();
-    for (const r of store.listFailures()) if (r.running) for (const f of await locksOf(opts.repoRoot, r, Infinity).catch(() => [])) locks.add(f);
+    const locks = new Set<string>(); let notes: FailureRecord[] = [];
+    try { notes = store.listFailures(); } catch { /* what went wrong is still said */ }
+    for (const r of notes) if (r.running) for (const f of await locksOf(opts.repoRoot, r, Infinity).catch(() => [])) locks.add(f);
     const said = e.message.replace(/; if (?:this keeps happening|it keeps failing), ask for help(?: before you copy anything)?\.$/, '.');
     const others = locks.size ? [] : await lockPaths();
-    if (others.length) e.message = `${said} ${others.length === 1 ? 'A lock file of Git is' : 'Lock files of Git are'} in the way (${others.join(', ')}): another program that uses Git is busy, or it stopped and left ${others.length === 1 ? 'that' : 'those'} behind. Close every program that uses Git (GitHub Desktop, an editor) and try again. If ${others.length === 1 ? 'it is' : 'they are'} still there then, close Studio, delete exactly what is named here, and start Studio again. Studio does not do that itself, because it cannot tell whose ${others.length === 1 ? 'it is' : 'they are'}.`;
+    if (others.length) e.message = `${said} ${others.length === 1 ? 'A lock file of Git is' : 'Lock files of Git are'} in the way (${others.join(', ')}): another program that uses Git is busy, or it stopped and left ${others.length === 1 ? 'that' : 'those'} behind. Close every program that uses Git (GitHub Desktop, an editor) and try again. If ${others.length === 1 ? 'it is' : 'they are'} still there then, close Studio, delete only ${others.length === 1 ? 'that lock file' : 'those lock files'}, and start Studio again. Studio does not do that itself, because it cannot tell whose ${others.length === 1 ? 'it is' : 'they are'}.`;
     if (locks.size) e.message = `${said} Git left a lock file behind, or another program is using Git (${[...locks].join(', ')}). If this keeps happening, stop Studio and start it again: it then offers "Fix this for me" for it.`;
     return e;
   }

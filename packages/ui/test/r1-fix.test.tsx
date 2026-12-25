@@ -254,8 +254,18 @@ describe('R1 hardening: the button stays, the lists are complete, a retry is on 
   });
   it('another lock file is still in the way: it is named, with what to do, and it is not said that Studio can work again (F-345)', () => {
     const t = fixedText({ ...FIXED, restored: [], putBack: true, locked: ['/data/.git/index.lock'] } as FixResult); expect(t.warn).toBe(true); expect(t.text).not.toContain('Studio can work again');
-    expect(t.text).toContain('But a lock file of Git is still in the way: /data/.git/index.lock. Another program that uses Git is busy'); expect(t.text).toContain('close Studio, delete exactly what is named here, and start Studio again.');
+    expect(t.text).toContain('But a lock file of Git is still in the way: /data/.git/index.lock. Another program that uses Git is busy'); expect(t.text).toContain('close Studio, delete only that lock file, and start Studio again.');
     expect(fixedText({ ...FIXED, locked: ['/data/.git/index.lock', '/data/.git/HEAD.lock'] } as FixResult).text).toContain('lock files of Git are still in the way: /data/.git/index.lock, /data/.git/HEAD.lock.');
+  });
+  it('the button did not finish and named a lock file: that stays in the window, also when nothing more is left to put back (F-345)', async () => {
+    const coded = (code: string, text: string) => Object.assign(new ApiFailure(text), { code }); const why = 'Studio could not yet remove its own note. A lock file of Git is in the way (/data/.git/packed-refs.lock).'; let pressed = false;
+    const d = await open(fakeProposalApi(openSet(), { listFailures: async () => (pressed ? [] : [OPEN]), previewFix: async () => { if (pressed) throw coded('nothing-to-fix', 'Studio has looked again, and nothing of B-0001 is left to put back, so it changed nothing.'); return PREVIEW; }, fix: async () => { pressed = true; throw coded('restore-failed', why); } } as never));
+    await waitFor(() => expect((within(d).getByRole('button', { name: 'Fix now' }) as HTMLButtonElement).disabled).toBe(false)); fireEvent.click(within(d).getByRole('button', { name: 'Fix now' })); await waitFor(() => expect(within(d).getByRole('alert').textContent).toBe(why)); await waitFor(() => expect((within(d).getByRole('button', { name: 'Fix now' }) as HTMLButtonElement).disabled).toBe(true));
+    expect(within(d).getByRole('alert').textContent).toBe(why);
+  });
+  it('but when looking again finds something else, that is what the window says', async () => {
+    let pressed = false; const d = await open(fakeProposalApi(openSet(), { listFailures: async () => [OPEN], previewFix: async () => { if (pressed) throw new ApiFailure('Studio could not look at the files.'); return PREVIEW; }, fix: async () => { pressed = true; throw new ApiFailure('These files changed just now.'); } } as never));
+    await waitFor(() => expect((within(d).getByRole('button', { name: 'Fix now' }) as HTMLButtonElement).disabled).toBe(false)); fireEvent.click(within(d).getByRole('button', { name: 'Fix now' })); await waitFor(() => expect(within(d).getByRole('alert').textContent).toBe('Studio could not look at the files.'));
   });
   it('the same for a restore, also when the lock file is gone already (F-334)', async () => {
     const saved: FixOpen = { ...OPEN, id: 'R-0002', kind: 'rollback', saved: true, plain: 'The restore R-0002 is done.' };

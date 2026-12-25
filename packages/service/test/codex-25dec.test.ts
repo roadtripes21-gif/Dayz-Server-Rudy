@@ -17,13 +17,14 @@ vi.mock('node:fs/promises', async (original) => {
 });
 
 let rig: Rig | undefined;
+const SLOW = { timeout: 300_000 }; // Windows starts Git many times slower
 afterEach(async () => { step.at = null; held.times = {}; await rig?.cleanup(); rig = undefined; });
 const text = (rel: string) => Buffer.from(rig!.repo.read(rel)).toString('utf8');
 const look = async () => (await rig!.get('/api/export')).body;
 const make = async (more: object = {}) => { const s = await look(); const r = await rig!.post('/api/export', { token: s.token, ...more }); expect(r.status, JSON.stringify(r.body)).toBe(201); return r.body; };
 const NAME = ZONE.replace('server-copy/', '');
 
-describe('a delete, a folder with it, and then a restore (X-1)', () => {
+describe('a delete, a folder with it, and then a restore (X-1)', SLOW, () => {
   it.each([['only the file to delete', false], ['a changed file as well', true]] as const)('the folder held %s: it is not current any more, and what it held can still be called copied', async (_what, more) => {
     rig = await makeRig(); if (more) await save(rig, nominal(40)); const del = await save(rig, { kind: 'zone-delete', path: ZONE });
     expect((await make()).latest).toMatchObject({ id: 'E-0001', current: true, files: more ? 1 : 0, deletes: [NAME] });
@@ -40,7 +41,7 @@ it('a file put back outside Studio after an approved delete is named as changed 
   expect(s.checks.filter((c: any) => c.level === 'fix')).toEqual([expect.objectContaining({ id: 'outside', items: [expect.objectContaining({ path: ZONE })] })]); // the very path the screen looks for in its list
 });
 
-describe('the check of a backup, when its own record is not the one Studio saved (X-3)', () => {
+describe('the check of a backup, when its own record is not the one Studio saved (X-3)', SLOW, () => {
   const verify = (id: string) => rig!.get(`/api/snapshots/verify?batch=${id}`);
   const record = (id: string) => `studio/ledger/${id}.json`;
   const two = async () => { rig = await makeRig(); await save(rig, nominal(20)); await save(rig, nominal(40)); await rig.restart(); for (const id of ['B-0001', 'B-0002']) expect((await verify(id)).body).toMatchObject({ batch: id, ok: true }); };
@@ -60,14 +61,14 @@ describe('the check of a backup, when its own record is not the one Studio saved
     rig!.repo.git('add', '-A'); rig!.repo.git('commit', '-q', '-m', 'by hand'); await refused('B-0003', 'holds something Studio never writes');
   });
   it('Git gives no answer just then: said, and not called good', async () => {
-    await two(); await rig!.restart(); const git = rig!.repo.root + '/.git'; const { renameSync } = await import('node:fs'); renameSync(git, `${git}-away`);
+    await two(); await rig!.restart(); const git = rig!.repo.root + '/.git/HEAD'; const { renameSync } = await import('node:fs'); renameSync(git, `${git}-away`); // one file, not the whole folder: Windows refuses to move a folder while a program still looks into it
     try { const r = await verify('B-0002'); expect(r.status).not.toBe(200); expect(r.body.ok).toBeUndefined(); } finally { renameSync(`${git}-away`, git); }
     expect((await verify('B-0002')).body.ok).toBe(true);
   });
   it('no record at all is no batch', async () => { rig = await makeRig(); await save(rig, nominal(20)); expect((await verify('B-0009')).status).toBe(404); });
 });
 
-describe('the disk does not confirm a file that a restore put back (X-4)', () => {
+describe('the disk does not confirm a file that a restore put back (X-4)', SLOW, () => {
   const no = (code: string) => { throw Object.assign(new Error(`${code}: i/o error`), { code }); };
   const saved = async () => { rig = await makeRig(); await save(rig, nominal(20)); return text(TYPES); };
   it('the restore is saved and stays, but it is not called verified: which file and why is said, the disk is asked only once, and nothing is offered to be put back', async () => {

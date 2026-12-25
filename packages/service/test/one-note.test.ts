@@ -10,6 +10,9 @@ import { step } from './step-mocks';
 
 vi.mock('node:child_process', async (original) => (await import('./step-mocks')).childProcessWithSteps(original));
 vi.mock('node:fs/promises', async (original) => (await import('./step-mocks')).fsWithSteps(original));
+/** Set by a test: the next list for Export goes wrong in a way nobody thought of. */
+const unforeseen = vi.hoisted(() => ({ list: false }));
+vi.mock('../src/api/export', async (original) => { const real = await original<typeof import('../src/api/export')>(); return { ...real, exportState: async (o: Parameters<typeof real.exportState>[0]) => { if (unforeseen.list) { unforeseen.list = false; throw new Error('unexpected'); } return real.exportState(o); } }; });
 
 let rig: Rig | undefined;
 afterEach(async () => { vi.restoreAllMocks(); await cleanUp(); await rig?.cleanup(); rig = undefined; });
@@ -62,6 +65,12 @@ describe('a save on top of one that was complete but not over: there is never mo
     const dir = await stopped(rig, (n) => { if (n === 'after git tag studio/B-0002-after') made = true; return made && n === 'before git update-index --add'; }, () => save(rig!, nominal(40))); vi.restoreAllMocks();
     lockIn(join(dir, 'data'), 'index'); const s = await startOn(dir); const [f] = await offered(s); expect(f).toMatchObject({ id: 'B-0002', saved: true }); expect((await press(s, f!.uid)).body).toMatchObject({ saved: true, commitTakenBack: false }); expect(status(s)).toBe('');
   });
+  it('the same when the database fails only at that moment, nobody looks before the stop, and he puts the old number back by hand: the finished save stays', async () => {
+    rig = await makeRig(); expect((await save(rig, nominal(20))).status).toBe(201); const before = rig.repo.read(TYPES); const id = await ready(rig, nominal(40)); const real = Store.prototype.saveFailure; let fails = 1; let made = false; let file = '';
+    vi.spyOn(Store.prototype, 'saveFailure').mockImplementation(function (this: Store, r) { if (r.saved && fails-- > 0) throw new Error('database is locked'); return real.call(this, r); });
+    step.at = (n) => { if (n === 'after git tag studio/B-0002-after') made = true; if (made && !file && n === 'before git update-index --add') file = lockIn(rig!.repo.root, 'index'); }; expect((await rig.post('/api/batches', { proposalIds: [id] })).status).toBe(201); step.at = null; vi.restoreAllMocks(); expect(fails).toBeLessThan(1);
+    const dir = photograph(rig); writeFileSync(join(dir, 'data', TYPES), before); const s = await startOn(dir); const b2 = head(s); const [f] = await offered(s); expect(f).toMatchObject({ id: 'B-0002', saved: true }); expect((await press(s, f!.uid)).body).toMatchObject({ commitTakenBack: false }); expect(head(s)).toBe(b2); expect(await listed(s)).toContain('B-0002');
+  });
   it('a finished save that the owner took back in Git himself is not called saved', async () => {
     let s = await b2Complete(); lockIn(s.root, 'index'); s.git('update-ref', 'HEAD', 'HEAD~1'); await s.stop(); s = await startOn(dirname(s.root)); expect(await offered(s)).toEqual([]); expect(await listed(s)).toContain('B-0001');
     const r = await s.post('/api/batches', { proposalIds: [await ready(s, nominal(60, 'Big'))] }); expect(r.status).toBe(409); // his own staged work or the lock file: said, never "B-0002 is saved"
@@ -89,7 +98,7 @@ it('a save that failed and was put back, and the owner then types that very chan
 
 describe('a lock file that was there before the save (F-345)', SLOW, () => {
   const old = (file: string) => { const t = new Date(Date.now() - 3600_000); utimesSync(file, t, t); return file; };
-  const names = (r: { status: number; body: any }, file: string, code: number) => { expect(r.status, JSON.stringify(r.body)).toBe(code); expect(r.body.error.message).toContain(file); expect(r.body.error.message).toContain('close Studio, delete exactly what is named here'); expect(r.body.error.message).not.toContain('ask for help'); };
+  const names = (r: { status: number; body: any }, file: string, code: number) => { expect(r.status, JSON.stringify(r.body)).toBe(code); expect(r.body.error.message).toContain(file); expect(r.body.error.message).toContain('close Studio, delete only that lock file, and start Studio again'); expect(r.body.error.message).not.toContain('ask for help'); };
   it('it is named by whatever it stops, also after a new start, Studio leaves it alone, and doing what is said helps', async () => {
     rig = await makeRig(); expect((await save(rig, nominal(20))).status).toBe(201); const file = old(lockIn(rig.repo.root, 'index')); expect((await save(rig, nominal(40))).body.stagingNote).toContain('Studio saved the change'); const id = await ready(rig, nominal(60));
     for (const again of [false, true]) {
@@ -112,6 +121,11 @@ describe('a lock file that was there before the save (F-345)', SLOW, () => {
   it('and when that one keeps the button from finishing, it is named too', async () => {
     rig = await makeRig(); expect((await save(rig, nominal(20))).status).toBe(201); const file = old(lockIn(rig.repo.root, 'packed-refs')); const id = await ready(rig, nominal(40)); const was = rig.repo.read(TYPES); let dir = ''; step.at = (n) => { if (!dir && n === 'before git update-ref -m') dir = photograph(rig!); }; await rig.post('/api/batches', { proposalIds: [id] }); step.at = null;
     const theirs = join(dir, 'data', '.git', 'packed-refs.lock'); expect(existsSync(file)).toBe(true); old(theirs); const s = await startOn(dir); const [f] = await offered(s); const r = await press(s, f!.uid); expect(r.status, JSON.stringify(r.body)).toBeGreaterThanOrEqual(400); expect(r.body.error.message).toContain(theirs); expect(s.read(TYPES)).toBe(Buffer.from(was).toString('utf8'));
+  });
+  it('the same when the save was finished: it stays saved, and that lock file is named', async () => {
+    rig = await makeRig(); expect((await save(rig, nominal(20))).status).toBe(201); let made = false; const dir = await stopped(rig, (n) => { if (n === 'after git tag studio/B-0002-after') made = true; return made && n === 'before git update-index --add'; }, () => save(rig!, nominal(40)));
+    const theirs = old(lockIn(join(dir, 'data'), 'index')); lockIn(join(dir, 'data'), 'HEAD'); const s = await startOn(dir); const b2 = head(s); const [f] = await offered(s); expect(f).toMatchObject({ saved: true }); const r = await press(s, f!.uid);
+    expect(r.status, JSON.stringify(r.body)).toBe(409); expect(r.body.error.message).toContain(theirs); expect(existsSync(theirs)).toBe(true); expect(head(s)).toBe(b2); rmSync(theirs); expect((await save(s, nominal(60))).status).toBe(201); expect(status(s)).toBe('');
   });
   it('the same for the lock file of the branch', async () => {
     rig = await makeRig(); expect((await save(rig, nominal(20))).status).toBe(201); const file = old(lockIn(rig.repo.root, 'HEAD')); const id = await ready(rig, nominal(40)); const r = await rig.post('/api/batches', { proposalIds: [id] });
@@ -140,6 +154,12 @@ describe('Git\'s staging area is not up to date after a good save, and a lock fi
     step.at = (n) => { if (what === 'made' ? n.startsWith('after rename') && n.endsWith('/E-0001') : n.startsWith('after git update-ref')) due = true; }; step.read = (p) => { if (due && p.includes('/server-copy/')) throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' }); };
     const r = what === 'made' ? await rig.post('/api/export', { token: s.token }) : await rig.post('/api/export/copied', { id: 'E-0001' }); step.at = null; step.read = null; expect(r.status, JSON.stringify(r.body)).toBeGreaterThanOrEqual(400);
     expect(r.body.error.message).toMatch(what === 'made' ? /^The folder E-0001 was made\. But there is no new list yet: / : /^E-0001 is marked as copied\. But there is no new list yet: /); const now = (await rig.get('/api/export')).body; if (what === 'made') expect(now.latest).toMatchObject({ id: 'E-0001' }); else expect(now.since.kind).toBe('copied');
+  });
+  it('and when something else goes wrong, or the database gives no answer either (F-347)', async () => {
+    rig = await makeRig(); expect((await save(rig, nominal(20))).status).toBe(201); const s = (await rig.get('/api/export')).body; let due = false; vi.spyOn(console, 'error').mockImplementation(() => {});
+    unforeseen.list = true; const r = await rig.post('/api/export', { token: s.token }); expect(r.status, JSON.stringify(r.body)).toBe(500); expect(r.body.error.message).toBe('The folder E-0001 was made. But there is no new list yet: something went wrong inside Studio. Press "Check again".'); expect((await rig.get('/api/export')).body.latest).toMatchObject({ id: 'E-0001' });
+    const real = Store.prototype.listFailures; vi.spyOn(Store.prototype, 'listFailures').mockImplementation(function (this: Store) { if (due) throw new Error('disk I/O error'); return real.call(this); });
+    step.at = (n) => { if (due && n.startsWith('before git')) throw new Error('Git died'); if (n.startsWith('after git update-ref')) due = true; }; const c = await rig.post('/api/export/copied', { id: 'E-0001' }); step.at = null; expect(c.status, JSON.stringify(c.body)).toBe(500); expect(c.body.error.message).toMatch(/^E-0001 is marked as copied\. But there is no new list yet: /);
   });
   it('the same for a folder that was made (F-347)', async () => {
     rig = await makeRig(); expect((await save(rig, nominal(20))).status).toBe(201); const s = (await rig.get('/api/export')).body; let made = false;
