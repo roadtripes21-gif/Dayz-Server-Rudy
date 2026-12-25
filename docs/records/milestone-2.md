@@ -36,7 +36,7 @@ It answered Claude's message of 09:53 UTC, point 5: "**The go-ahead:** if you're
 - a dependency or outside service beyond the two agreed;
 - anything that differs from what is agreed on this page.
 
-If you are not sure, ask. Three things come with the work and need no yes: raising the smallest number of tests in `test-baseline.json`; the skill with the file facts, which is line 5 of Goal 1; and writing into the design register a picture that the owner has approved. That is the register on this branch only: milestone 1 is judged against the one on `main` (D-042).
+If you are not sure, ask. Two things come with the work and need no yes: the skill with the file facts, which is line 5 of Goal 1; and writing into the design register a picture that the owner has approved. That is the register on this branch only: milestone 1 is judged against the one on `main` (D-042). The smallest number of tests (`test-baseline.json`) is not raised in the copy. It is raised once, in the pull request that brings everything into `main`, because that one needs the owner's yes anyway (`builder-standing-rules.md`).
 
 ## 2. The separate copy
 - `milestone-2` was made from `main` at `e9efa7e` (pull request 20) on 25 December 2026. `main` stays milestone 1, and only milestone 1 fixes go into it.
@@ -223,7 +223,36 @@ To settle with the owner before this goal: line 2 says the cost is shown before 
 **Not part of milestone 2:** mod settings, mod import, loadouts, the Home screen, a live server, trader positions, and prices by an item's condition.
 
 ## 6. Who changes which files
-Two threads never change the same file at the same time. Goal 1 lays the shared files out so that each later goal works in folders of its own. The table is filled in by the second pull request of Goal 1.
+Two threads never change the same file at the same time. Each part has folders of its own, and the shared files already know them, so most work needs no shared file at all.
+
+### How a part is added
+| What | Where | How the rest of Studio finds it |
+|---|---|---|
+| Rules without files (matching, amounts, prices) | `packages/core/src/<part>/`, everything exported from its `index.ts` | `packages/core/src/index.ts` already exports the folder |
+| Addresses of the service, kinds of proposal | `packages/service/src/<part>/index.ts`: `routes` and `kinds` | `packages/service/src/api/features.ts` already lists the part. A kind starts with the part's name ("stock-suggested"). It is made again each time it is looked at, and is out of date as soon as it would say anything else |
+| Screens | `packages/ui/src/<part>/`, put in the list in its `index.ts` | `packages/ui/src/screens.ts` already reads the list. The menu entry appears with the first screen in it. Two screens under one entry go from one to the other with `shell/ScreenButtons.tsx` |
+| Its own requests from the screen | a file in the same folder, with `call` and `save` from `packages/ui/src/api.ts` | not in `StudioApi` |
+| Its styles | a `.css` file beside the screen, imported by it | not in `styles.css` |
+| Tests | new files, named after the goal: `m2-stock-*.test.ts` | |
+| What it found and decided | `docs/records/milestone-2/goal-<number>.md`, numbered G2-1, G2-2 and so on | Goal 7 brings them into `findings-log.md` with their final numbers |
+
+The parts are `sorting` (Goal 2), `stock` (Goal 4), `prices` (Goal 5) and `ai` (Goal 6, no folder in `core` yet). Goal 3 changes the Economy screen itself. `packages/service/src/reference/` holds what several parts look things up in: `GET /api/tier-zones` and `GET /api/item?name=`.
+
+### Who may change what already exists
+| Files | Sorting, list and AI key side by side | Intermediate, stock and prices side by side |
+|---|---|---|
+| `core/src/types-doc.ts`, `limits.ts`, `tier-map.ts`; `service/src/reference/` except `items.ts`; `ui/src/tier-map/` | Goal 2 | Goal 4 |
+| `core/src/item-list.ts`; `service/src/reference/items.ts`; `service/src/launch.ts`; `core/src/market.ts`, `trader*.ts`; `ui/src/traders/` | Goal 5 | Goal 5 |
+| `service/src/api/service.ts`, `proposals.ts`, `workspace.ts`, `checks.ts`, `export.ts`; `service/src/batch/`; `core/src/percent.ts` | Goal 2 | Goal 3 |
+| `ui/src/economy/`, `ui/src/api.ts`, `styles.css` | nobody | Goal 3 |
+| `ui/src/history/`, `ui/src/proposals/` | Goal 2 | Goal 4 |
+| `package.json`, `package-lock.json` | Goal 6, for Anthropic's library only | nobody |
+| `App.tsx`, `Shell.tsx`, `screens.ts`, `features.ts`, `core/src/index.ts` | nobody | nobody |
+| `current-state.md`, `findings-log.md`, `owner-actions.md`, `design-register.md`, this page | nobody, except to correct a mistake, in a pull request of its own | the same |
+
+A goal that needs a file of another one asks the coordinator first. The coordinator then says who changes it and when.
+
+**Needs the owner's typed yes before it merges:** `scripts/checks/approved-write-sites.json`, for each new place in the code that writes a file. That is likely for keeping BRAZZ & BLOOD's list (Goal 5) and the AI key (Goal 6). Ask for both in one go.
 
 ## 7. What waits for the owner
 Nothing here holds the building up.
