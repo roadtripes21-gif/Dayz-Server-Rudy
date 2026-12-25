@@ -15,6 +15,8 @@ The suggestions themselves come later, after sorting, stock and prices. Until th
 - **Money is counted in millionths of a pound and rounded up. $1 counts as £1.** The prices are in `ai/cost.ts` with the day they were looked up, and the screen shows that day.
 
 ## Different from the approved picture
+The owner approved all of this on 25 December 2026, 23:31 UTC: "AI settings screen all approved."
+
 1. No switch "Ask me before every run". Every run waits for the owner's click, as line 2 of the goal says, and a sentence in its place says so. The owner agreed to leave the switch out (25 December 2026).
 2. The likely costs say "about", and for how many: "about 10p for 1,000" where the picture has "under £1 for all 3,767". The number of leftover items is not known until sorting is in. The date of the prices is below them.
 3. Buttons and links that the picture does not have:
