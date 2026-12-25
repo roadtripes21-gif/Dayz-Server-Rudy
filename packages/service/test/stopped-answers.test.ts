@@ -8,6 +8,7 @@ import { makeRig, rollBack, TYPES, type Rig } from './api-helpers';
 import { cleanUp, nominal, offered, press, ready, save, startOn, stoppedAt } from './stopping';
 import { step } from './step-mocks';
 import { Store } from '../src/api/store';
+import { rollbackTo } from '../src/batch/rollback';
 
 vi.mock('node:child_process', async (original) => (await import('./step-mocks')).childProcessWithSteps(original));
 vi.mock('node:fs/promises', async (original) => (await import('./step-mocks')).fsWithSteps(original));
@@ -105,13 +106,23 @@ describe('a restore that failed while Git was writing a file (F-329)', SLOW, () 
   it('a restore that did not take, and was put back, says that nothing was restored (fourth review, 2)', async () => {
     const { run } = await about('restore'); const before = text(rig!); const f = join(rig!.repo.root, TYPES);
     step.at = (n) => { if (n.startsWith('after git restore')) writeFileSync(f, before); };
-    const r = await run(); step.at = null; expect(r.body.error).toMatchObject({ code: 'snapshot-verify-failed', message: 'The working copy does not match the chosen point after restoring. Nothing was restored: Studio put everything back as it was.' }); expect(r.body.error.fixId).toBeUndefined(); expect(text(rig!)).toBe(before); clean(rig!); expect(await offered(rig!)).toEqual([]);
+    const r = await run(); step.at = null; expect(r.body.error).toMatchObject({ code: 'snapshot-verify-failed', message: 'The working copy does not match the chosen point after restoring. Nothing was restored: Studio put back everything it had changed.' }); expect(r.body.error.fixId).toBeUndefined(); expect(text(rig!)).toBe(before); clean(rig!); expect(await offered(rig!)).toEqual([]);
+  });
+  it.each(['git restore', 'git diff --name-only', 'git ls-files --others'] as const)('the same when "%s" fails once in the middle of it, where only the technical reason was said before (F-333)', async (what) => {
+    const { run } = await about('restore'); const before = text(rig!); let begun = false; let failed = 0;
+    step.at = (n) => { if (n.startsWith('after git tag studio/R-0001-before')) begun = true; if (begun && !failed && n.startsWith(`before ${what}`)) { failed++; throw Object.assign(new Error('no space left on device'), { code: 'ENOSPC' }); } };
+    const r = await run(); step.at = null; expect(failed).toBe(1); expect(r.status).not.toBe(201); expect(r.body.error.message).toMatch(/no space left on device\. Nothing was restored: Studio put back everything it had changed\.$/); expect(r.body.error.fixId).toBeUndefined(); expect(text(rig!)).toBe(before); clean(rig!); expect(await offered(rig!)).toEqual([]);
+  });
+  it('the same when it is Windows, and not Git, that says no (F-333)', async () => {
+    await about('restore'); const before = text(rig!); const no = Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' });
+    const e = await rollbackTo({ repoRoot: rig!.repo.root, managedRoots: ['server-copy'], target: BEFORE, testHooks: { afterRestore: () => { throw no; } } } as Parameters<typeof rollbackTo>[0]).catch((x: unknown) => x as Error & { code: string });
+    expect(e).toMatchObject({ code: 'git-failed', message: 'ENOSPC: no space left on device, write. Nothing was restored: Studio put back everything it had changed.', cause: no }); expect(text(rig!)).toBe(before); clean(rig!);
   });
   it('but that is not said when another program changed the file and Studio left it, or left something new there', async () => {
     const { run } = await about('restore'); const f = join(rig!.repo.root, TYPES);
     for (const [name, what] of [[f, '<types>mine</types>'], [join(dirname(f), 'new.xml'), '<types/>']] as const) {
       const before = text(rig!); step.at = (n) => { if (n.startsWith('after git restore')) writeFileSync(name, what); };
-      const r = await run(); step.at = null; expect(r.status).not.toBe(201); expect(r.body.error.message).not.toContain('put everything back as it was'); expect(readFileSync(name, 'utf8')).toBe(what); writeFileSync(f, before); if (name !== f) rmSync(name);
+      const r = await run(); step.at = null; expect(r.status).not.toBe(201); expect(r.body.error.message).not.toContain('put back everything it had changed'); expect(readFileSync(name, 'utf8')).toBe(what); writeFileSync(f, before); if (name !== f) rmSync(name);
     }
   });
   it('the disk is full when a whole file is put back: that file is never left in half', async () => {

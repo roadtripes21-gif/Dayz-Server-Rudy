@@ -211,7 +211,7 @@ describe('R1 hardening: the button stays, the lists are complete, a retry is on 
     const said = 'The rollback R-0001 is saved, but Studio could not check it just now.'; let down = false; const api = fakeApi({ rollback: async () => { down = true; throw Object.assign(new ApiFailure(said), { code: 'snapshot-verify-failed' }); }, listFailures: async () => [] } as never);
     const real = api.getHistory; api.getHistory = async () => { if (down) throw new ApiFailure('git tag --list failed: Git could not start'); return real(); };
     render(<HistoryScreen api={api} now={() => new Date(2026, 11, 9, 15, 0)} />); fireEvent.click(await screen.findByRole('button', { name: /Review restore/ })); const dlg = await screen.findByRole('dialog'); await within(dlg).findByText(/files? change/); fireEvent.click(within(dlg).getByRole('button', { name: 'Restore now' }));
-    expect((await screen.findByText(`${said} The list below could not be read again just now, so it is still the old one. Open History again to see how it is.`)).getAttribute('role')).toBe('alert'); expect(screen.queryByRole('dialog')).toBeNull();
+    expect((await screen.findByText(`${said} The list below could not be read again just now, so it is still the old one. Go to another screen and come back here to see how it is.`)).getAttribute('role')).toBe('alert'); expect(screen.queryByRole('dialog')).toBeNull();
   });
   it('a failure that the button has just put right is not said to have been looked at again (F-330)', async () => {
     const { api } = stateful(); render(<ProposalsScreen api={api} />); await approve(); const f = await screen.findByTestId('failure-B-0001');

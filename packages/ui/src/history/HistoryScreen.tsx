@@ -7,7 +7,7 @@ import { batchRows, filesText, onlyRemembers, fieldHistory, fieldLabel, formatWh
 
 const Pill = ({ tone, children }: { tone: Tone; children: React.ReactNode }) => <span className={`pill ${tone}`}>{children}</span>;
 const msg = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
-const OLD_LIST = 'The list below could not be read again just now, so it is still the old one. Open History again to see how it is.';
+const OLD_LIST = 'The list below could not be read again just now, so it is still the old one. Go to another screen and come back here to see how it is.';
 type Check = { state: 'checking' } | { state: 'done'; result: VerifyResult } | { state: 'error'; message: string };
 
 export function HistoryScreen({ api, now }: { api: StudioApi; now?: () => Date }) {
