@@ -1,4 +1,4 @@
-// Economy: what each category's percentage does to its items, worked out from what is typed and what is in Proposals already. No React and no requests in here.
+// Economy: what each category's percentage does to its items, worked out from what is typed and what is in Proposals already. No state, no requests and nothing drawn in here.
 import type { EcoRow } from './model';
 import { parseWhole } from './model';
 import { editState, type Edit } from './ItemRow';

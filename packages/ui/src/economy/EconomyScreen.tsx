@@ -1,11 +1,12 @@
 // Economy: how much of each item spawns. This file puts the screen together. The parts:
 //   useTypesFile.ts   the file on the screen, what it holds, and what is in Proposals for it
 //   useChanges.ts     everything typed and not sent yet, and what the boxes and buttons do
-//   states.ts         what each category's percentage does to its items (no React)
+//   states.ts         what each category's percentage does to its items (worked out only, nothing drawn)
 //   jobs.ts           the proposals that Send makes
 //   SimpleView.tsx    a percentage for each category; SimpleItems.tsx: the items of the chosen one
 //   AdvancedView.tsx  every item, with useFilters.ts (filters and search) and ItemRow.tsx (one item)
 //   SendBar.tsx, SidePanel.tsx   the bar at the bottom and the panel on the right
+//   model.ts, percent.ts, filterMemory.ts   the rows and filters, the rules for percentages, and what is remembered between visits (no React)
 import { useEffect, useMemo, useState } from 'react';
 import type { Proposal, StudioApi } from '../api';
 import { ModalDialog } from '../shell/ModalDialog';
@@ -50,7 +51,7 @@ export function EconomyScreen({ api }: { api: StudioApi }) {
   async function send() {
     if (!canSend || !file) return;
     const sendFile = file; // the file the send was started for: every proposal is made for it, whatever happens to the screen meanwhile
-    await runJobs(sendJobs(sendFile, unsent, changes, open, changes), {
+    await runJobs(sendJobs(sendFile, unsent, changes, open), {
       start: () => { setError(null); setSent(null); },
       error: setError,
       refresh: async () => { if (fileRef.current === sendFile) await loadOpen(sendFile); },

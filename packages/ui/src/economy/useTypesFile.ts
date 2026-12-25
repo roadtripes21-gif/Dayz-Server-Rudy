@@ -54,7 +54,7 @@ export function useTypesFile(api: StudioApi) {
     } catch { if (mine === openSeq.current) setOpenUnknown(true); } // what was known stays, and the screen says so: without the list he could send the same thing twice
   }, [api]);
 
-  /** Another file: everything of the one before goes, and this one is read. Gives back what stops an answer that comes too late. */
+  /** Another file: everything of the one before goes (a message in `error` stays), and this one is read. Gives back what stops an answer that comes too late. */
   const read = useCallback((path: string) => {
     let live = true;
     lookSeq.current++; setLooking(false);

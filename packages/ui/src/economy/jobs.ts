@@ -8,7 +8,7 @@ import type { Typed, Unsent } from './states';
 export interface ChangeTyped { setEdits: Dispatch<SetStateAction<Typed['edits']>>; setPercents: Dispatch<SetStateAction<Typed['percents']>>; setReleased: Dispatch<SetStateAction<Typed['released']>> }
 
 /** `file`: the one the send was started for. Once a proposal exists, only what went into it is taken off the screen. */
-export function sendJobs(file: string, unsent: Unsent, { edits, percents, released }: Typed, open: Record<string, string[]>, { setEdits, setPercents, setReleased }: ChangeTyped): SendJob[] {
+export function sendJobs(file: string, unsent: Unsent, { edits, percents, released, setEdits, setPercents, setReleased }: Typed & ChangeTyped, open: Record<string, string[]>): SendJob[] {
   const jobs: SendJob[] = unsent.dirty.map((r) => {
     const st = editState(r, edits[r.name])!; const snap = edits[r.name]!;
     const request: Record<string, unknown> = { kind: 'types', file, name: r.name };
