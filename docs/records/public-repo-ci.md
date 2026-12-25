@@ -1,6 +1,6 @@
 # Public repo: fixtures and CI (18 Dec 2026)
 
-This repo is public. It holds only code and documents written for the project. Two folders are NOT here and are in `.gitignore`:
+This repo is public. It holds only code and documents written for the project. Three folders are NOT here. `npm run setup` hides the first two from Git in each copy (in `.git/info/exclude`); the third is in `.gitignore`:
 
 - `server-copy/` - the owner's working copy of the server and mod config files (written by mod authors).
 - `reference/` - a copy of someone else's public Expansion Deer Isle server repo.
