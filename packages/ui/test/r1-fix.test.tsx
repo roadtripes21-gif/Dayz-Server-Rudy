@@ -191,6 +191,21 @@ describe('R1 hardening: the button stays, the lists are complete, a retry is on 
     expect(screen.queryByRole('button', { name: 'Fix this for me' })).toBeNull();
     expect(screen.queryByTestId('failure-uid-1')).toBeNull();
   });
+  it('when nothing of the failure is left to put back after all, what went wrong stays on the screen, without the button (F-330)', async () => {
+    const TAIL = ' The "Fix this for me" button can check everything again and finish only what it can prove is Studio\'s; it refuses and names any file that is yours.';
+    const LEFT = 'types.xml was changed by something else, so Studio did not replace it. Studio has looked again since, and nothing of it is left to put back.';
+    const refused = (uid: string) => Object.assign(new ApiFailure('long', uid), { plain: `types.xml was changed by something else, so Studio did not replace it.${TAIL}` });
+    const { api } = stateful({ applyBatch: async () => { throw refused('uid-1'); }, listFailures: async () => [] }); render(<ProposalsScreen api={api} />); await approve();
+    expect((await screen.findByText(LEFT)).getAttribute('role')).toBe('alert'); expect(screen.queryByRole('button', { name: 'Fix this for me' })).toBeNull(); cleanup();
+    render(<HistoryScreen api={fakeApi({ rollback: async () => { throw refused('uid-2'); }, listFailures: async () => [] } as never)} now={() => new Date(2026, 11, 9, 15, 0)} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Review restore/ })); const dlg = await screen.findByRole('dialog'); await within(dlg).findByText(/files? change/); fireEvent.click(within(dlg).getByRole('button', { name: 'Restore now' }));
+    expect((await screen.findByText(LEFT)).getAttribute('role')).toBe('alert'); expect(screen.queryByRole('button', { name: 'Fix this for me' })).toBeNull();
+  });
+  it('a failure that the button has just put right is not said to have been looked at again (F-330)', async () => {
+    const { api } = stateful(); render(<ProposalsScreen api={api} />); await approve(); const f = await screen.findByTestId('failure-B-0001');
+    fireEvent.click(within(f).getByRole('button', { name: 'Fix this for me' })); const dlg = await screen.findByRole('dialog'); await within(dlg).findByText(/types\.xml/); fireEvent.click(within(dlg).getByRole('button', { name: 'Fix now' }));
+    await screen.findByTestId('fix-result'); await new Promise((r) => setTimeout(r, 30)); expect(document.body.textContent).not.toContain('looked again since'); expect(screen.queryByTestId('failure-B-0001')).toBeNull();
+  });
   it('X-19, X-25: the confirmation names the snapshot, Studio\'s own leftovers it deletes, and the ones it leaves', async () => {
     const { api } = stateful({ previewFix: vi.fn(async () => ({ ...PREVIEW, cleanup: ['studio/ledger/B-0001.json'], willLeave: ['server-copy/db/.types.xml.studio-tmp'] })) }, { startOpen: true });
     const dlg = await open(api);

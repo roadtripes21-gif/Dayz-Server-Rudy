@@ -39,6 +39,8 @@ export interface FailureRecord {
   files: FailedFile[];
   /** This is the note of a run that had only just begun (stopped.ts), not of one that failed. Found at a later start it means that Studio was stopped in the middle. */
   running?: true;
+  /** This record took the place of such a note, because the run failed: a file it was in the middle of writing is recognised in the same way (stopped.ts, afterNote). */
+  wasRunning?: true;
 }
 
 const ZERO = /^0+$/;

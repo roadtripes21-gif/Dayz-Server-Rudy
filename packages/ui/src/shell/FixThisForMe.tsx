@@ -7,6 +7,9 @@ export const fixIdOf = (e: unknown): string | undefined => (e instanceof Error &
 /** FR2 (X-10): the failure text without terminal commands when the service sent it; the full message only as the last resort. */
 export const plainOf = (e: unknown): string => (e instanceof Error && typeof (e as unknown as { plain?: unknown }).plain === 'string' ? (e as unknown as { plain: string }).plain : e instanceof Error ? e.message : 'Something went wrong.');
 
+/** A failure of which nothing is left to put back after all: what went wrong stays on the screen, without the words about the button (F-330). */
+export const nothingLeftText = (plain: string): string => `${plain.split(' The "Fix this for me" button')[0]} Studio has looked again since, and nothing of it is left to put back.`;
+
 const errText = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
 const list = (l: string[]) => l.join(', ');
 
@@ -27,19 +30,21 @@ export function fixedText(r: FixResult): { text: string; warn: boolean } {
 /**
  * R1 (DV-060, option B): every failed run Studio kept a record of, shown in the usual alert place with a "Fix this for me" button. The list comes from the
  * service (so it survives a reload and leaving the screen); `refresh` is bumped when a screen has just seen a failure, and `hint` is that failure itself, so
- * the button stays on screen even if the list cannot be fetched (X-24). A late answer from an older request is ignored. The button opens the shared
- * confirmation, which lists the files first. Nothing is fixed until "Fix now".
+ * the button stays on screen even if the list cannot be fetched (X-24); when the list then does not have it, `onNothingLeft` gets what to say instead. A late
+ * answer from an older request is ignored. The button opens the shared confirmation, which lists the files first. Nothing is fixed until "Fix now".
  */
-export function FixPanel({ api, refresh, onFixed, hint }: { api: StudioApi; refresh: number; onFixed: () => unknown; hint?: { uid: string; id?: string; plain: string } | null }) {
+export function FixPanel({ api, refresh, onFixed, onNothingLeft, hint }: { api: StudioApi; refresh: number; onFixed: () => unknown; onNothingLeft?: (text: string) => void; hint?: { uid: string; id?: string; plain: string } | null }) {
   const [open, setOpen] = useState<FixOpen[]>([]);
   const [gone, setGone] = useState<string[]>([]); // fallback buttons the service has said it does not know (retired or never kept)
   const [listError, setListError] = useState<string | null>(null);
   const [notes, setNotes] = useState<{ id: string; text: string; warn: boolean }[]>([]);
   const [dialogFor, setDialogFor] = useState<string | null>(null);
   const seq = useRef(0);
+  const fixed = useRef<string[]>([]); // what the button has put right here: nothing more needs saying about it
+  const nothingLeft = useRef(onNothingLeft); nothingLeft.current = onNothingLeft;
   const load = useCallback(() => {
     const mine = ++seq.current;
-    api.listFailures().then((l) => { if (mine === seq.current) { setOpen(l); setListError(null); if (hint && !l.some((f) => f.uid === hint.uid)) setGone((g) => (g.includes(hint.uid) ? g : [...g, hint.uid])); } }).catch((e) => { if (mine === seq.current) setListError(errText(e)); });
+    api.listFailures().then((l) => { if (mine === seq.current) { setOpen(l); setListError(null); if (hint && !l.some((f) => f.uid === hint.uid)) { setGone((g) => (g.includes(hint.uid) ? g : [...g, hint.uid])); if (!fixed.current.includes(hint.uid)) nothingLeft.current?.(nothingLeftText(hint.plain)); } } }).catch((e) => { if (mine === seq.current) setListError(errText(e)); });
   }, [api, hint]);
   useEffect(() => { load(); }, [load, refresh]);
   const rows = [...open.map((f) => ({ uid: f.uid, id: f.id, plain: f.plain })), ...(hint && !gone.includes(hint.uid) && !open.some((f) => f.uid === hint.uid) ? [{ uid: hint.uid, id: hint.id ?? '', plain: hint.plain }] : [])];
@@ -62,7 +67,7 @@ export function FixPanel({ api, refresh, onFixed, hint }: { api: StudioApi; refr
         </div>
       ))}
       {dialogFor ? <FixDialog api={api} uid={dialogFor} onCancel={() => { setDialogFor(null); load(); }} onFixed={(r) => {
-        const t = fixedText(r);
+        const t = fixedText(r); fixed.current.push(dialogFor);
         setDialogFor(null); setNotes((n) => [...n, { id: `${r.id}-${n.length}`, ...t }]); load(); void onFixed();
       }} /> : null}
     </>

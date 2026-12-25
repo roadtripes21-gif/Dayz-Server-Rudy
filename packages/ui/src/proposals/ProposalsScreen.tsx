@@ -77,7 +77,7 @@ export function ProposalsScreen({ api }: { api: StudioApi }) {
       <div className="body">
         <section className="pmain">
           {error ? <div role="alert" className="alert flat">{error}</div> : null}
-          <FixPanel api={api} hint={hint} refresh={failures} onFixed={() => { setHint(null); return load(); }} />
+          <FixPanel api={api} hint={hint} refresh={failures} onNothingLeft={(text) => { setHint(null); setError(text); }} onFixed={() => { setHint(null); return load(); }} />
           {desk.gone.map((g) => (
             <div key={g.key} className="donebar">
               <div role="alert" className="banner warnbanner" data-testid="typed-gone"><span>{g.text}</span><button type="button" className="btn" onClick={() => setDesk((d) => ({ ...d, gone: d.gone.filter((x) => x.key !== g.key) }))}>Close</button></div>

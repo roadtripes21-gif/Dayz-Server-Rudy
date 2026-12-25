@@ -7,10 +7,10 @@ import { checkManagedPath, checkRoots } from './paths';
 import { readLedgerRecords, nextId, writeLedgerFile, canonicalJson, type BatchRecord, type EconomyNote, type ProposedEntry } from './ledger';
 import { verifySnapshotRestores, gitBlobOid } from './verify';
 import { withRecovery, ledgerPathOf } from './failure';
-import { finishCleanup, nothingChanged, ownCommitIsNewest, headIsWhereRunLeftIt, withUntracked, withKept, withRetryAdvice, withEmptyFolders } from './recovery';
+import { checking, finishCleanup, nothingChanged, ownCommitIsNewest, headIsWhereRunLeftIt, withUntracked, withKept, withRetryAdvice, withEmptyFolders } from './recovery';
 import { PrivateIndex, commitFromPrivate, finishStaging, healOrRefuse, clearPending, STAGING_PENDING_NOTE } from './commit';
 import { workingOid, MISSING, chunks, lit } from './fixstate';
-import { startNote, storedEdits, withCommit, type KeepNote } from './stopped';
+import { startNote, storedEdits, withCommit, type Complete, type KeepNote } from './stopped';
 import { cutText, COMMIT_SUMMARY_MAX } from './summary';
 
 /**
@@ -26,6 +26,7 @@ export interface ApplyBatchOptions {
   repoRoot: string; managedRoots: string[]; changes: ProposedFileChange[]; summary: string; now?: () => Date;
   /** Where the note of this run is kept until it is over (stopped.ts). */
   keepNote?: KeepNote;
+  complete?: Complete;
   testHooks?: { afterWrite?: (path: string) => void; beforeCommit?: (ctx: { indexFile: string }) => void | Promise<void>; beforeTagRetry?: () => void };
 }
 export interface ApplyBatchResult { batch: string; commit: string; tags: { before: string; after: string }; snapshotsVerified: boolean;
@@ -148,14 +149,14 @@ export async function atomicWrite(full: string, data: Uint8Array): Promise<void>
  */
 async function undoOwnCommit(repoRoot: string, id: string, made: string, preHead: string, tags: { before: string; after: string }, cause: unknown): Promise<void> {
   // `made` is the commit this run made; it is Studio's to take back only while HEAD still sits right on top of where the run started
-  const stillThere = async (why: string, commit = '', noFix = true): Promise<never> => {
+  const stillThere = async (why: string, commit = '', button = false): Promise<never> => {
     // FR7 (X-71): a failure never writes the owner's index. The commit stays and the note that its staging update is unfinished stays too: the next save or restore finishes it (healIndex)
     const plain = `Git still holds batch ${id}${commit} without its "after" tag because ${why} check the Git history before applying anything else. ` +
-      `The changed files, the ledger record and the snapshot "${tags.before}" stay as they are. Studio printed no Git command; if you need this finished, ask for help and keep the snapshot.`;
-    throw Object.assign(new BatchError('git-failed', plain), { cause, plain }, noFix ? { noFix: true } : {});
+      `The changed files, the ledger record and the snapshot "${tags.before}" stay as they are.${button ? '' : ' Studio printed no Git command; if you need this finished, ask for help and keep the snapshot.'}`;
+    throw Object.assign(new BatchError('git-failed', plain), { cause, plain }, button ? {} : { noFix: true });
   };
   const newest = await ownCommitIsNewest(repoRoot, made, preHead);
-  if (newest === 'unknown') await stillThere('Git gave no answer, so Studio changed nothing more;', '', false);
+  if (newest === 'unknown') await stillThere('Git gave no answer, so Studio changed nothing more;', '', true);
   if (!newest) await stillThere('HEAD has moved since, so Studio changed nothing more;');
   // FR1 (X-4), FR6, FR7: only HEAD moves, in one ref update that names the commit it expects to take back (it needs no index, so an unreadable owner's index cannot stop it, and it does nothing if HEAD moved since)
   const undo = await git(repoRoot, ['update-ref', '-m', 'Studio: undo', 'HEAD', preHead, made], { allowFail: true });
@@ -346,7 +347,7 @@ export async function applyBatch(o: ApplyBatchOptions): Promise<ApplyBatchResult
         // reads back what is left: throws "restore-failed" naming what is left (no command is printed), or returns the untracked files it found (F-221) when everything is back and the tags are gone
         const scope = { repoRoot: o.repoRoot, kind: 'batch' as const, id, tags, created: { before: tagged, after: afterMade }, paths, kept: [...kept], introduced: createdPaths, scanRoots: roots, ledgerRel, preHead, made };
         let untrackedLeft: string[];
-        try { untrackedLeft = await finishCleanup(scope, e, still); } catch (left) { throw withEmptyFolders(left, foldersLeft); } // throws "restore-failed" unless everything is verified back
+        try { untrackedLeft = await finishCleanup(scope, e, still === 'unknown' ? still : !still); } catch (left) { throw withEmptyFolders(left, foldersLeft); } // throws "restore-failed" unless everything is verified back
         throw withEmptyFolders(withKept(withUntracked(kept.size ? e : withRetryAdvice(e), untrackedLeft), [...kept]), foldersLeft); // X-47: "nothing was changed" only when no file was deliberately left as somebody else's version
       } catch (failure) {
         // R1: what this run touched, recorded so "Fix this for me" can undo exactly that (and nothing else)
@@ -355,6 +356,7 @@ export async function applyBatch(o: ApplyBatchOptions): Promise<ApplyBatchResult
       }
     }
   }
+  o.complete?.();
   await pi?.dispose();
   const commit = made;
   // T5: a file the batch created is not in the "before" snapshot: it is checked to be absent there, never expected
@@ -370,8 +372,9 @@ export async function applyBatch(o: ApplyBatchOptions): Promise<ApplyBatchResult
   // FR6, FR7: the commit is made, tagged and the files are as saved: the owner's own index is brought up to date now (path by path, only where it still equals the starting commit's), before the slow read-back,
   // so that a plain `git commit` by the owner cannot pick up the old index. When that cannot be finished the note stays (X-78): the owner is told, and the next save or restore finishes it
   const staged = await finishStaging(o.repoRoot, preHead, made, [...paths, ledgerRel!]);
-  const b = await verifySnapshotRestores({ repoRoot: o.repoRoot, ref: tags.before, managedRoots: roots, expected: expected(tags.before), absent: createdPaths });
-  const a = await verifySnapshotRestores({ repoRoot: o.repoRoot, ref: tags.after, managedRoots: roots, expected: expected(tags.after), absent: removedPaths });
+  const [b, a] = await checking(`Batch ${id} is saved, with its snapshots "${tags.before}" and "${tags.after}"`, async () => [
+    await verifySnapshotRestores({ repoRoot: o.repoRoot, ref: tags.before, managedRoots: roots, expected: expected(tags.before), absent: createdPaths }),
+    await verifySnapshotRestores({ repoRoot: o.repoRoot, ref: tags.after, managedRoots: roots, expected: expected(tags.after), absent: removedPaths })] as const);
   if (!a.ok || !b.ok) throw new BatchError('snapshot-verify-failed', `The Git snapshots for ${id} did not restore byte-for-byte: ${[...a.mismatches, ...b.mismatches].join(', ')}`);
   return { batch: id, commit, tags, snapshotsVerified: true, ...(staged ? {} : { stagingNote: STAGING_PENDING_NOTE }) };
 }

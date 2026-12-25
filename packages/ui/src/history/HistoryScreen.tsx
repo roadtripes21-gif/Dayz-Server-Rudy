@@ -90,7 +90,7 @@ export function HistoryScreen({ api, now }: { api: StudioApi; now?: () => Date }
     <Shell api={api} title="History and backups">
       {error ? <div role="alert" className="alert">{error}</div> : null}
       {data?.unavailable ? <div role="alert" className="alert">{data.unavailable}</div> : null}
-      <FixPanel api={api} hint={hint} refresh={failures} onFixed={() => { setHint(null); return load(); }} />
+      <FixPanel api={api} hint={hint} refresh={failures} onNothingLeft={(text) => { setHint(null); setError(text); }} onFixed={() => { setHint(null); return load(); }} />
       <div className="body">
         <section className="list" aria-label="Approved batches">
           <div className="lab">Approved batches, newest first</div>

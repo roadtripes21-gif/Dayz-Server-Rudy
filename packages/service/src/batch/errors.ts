@@ -13,6 +13,8 @@ export class BatchError extends Error {
   recovery?: import('./failure').FailureRecord;
   /** Which kept note this error is about, when "Fix this for me" can be offered for a run that Studio was stopped in. */
   fixId?: string;
+  /** The run failed before it touched anything: nothing of it can be left, whatever Git answers now. */
+  untouched?: boolean;
   constructor(public code: BatchErrorCode, message: string) {
     super(message);
     this.name = 'BatchError';

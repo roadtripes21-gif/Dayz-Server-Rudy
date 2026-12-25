@@ -17,7 +17,7 @@ import { checkManagedPath } from './paths';
 import type { FailureRecord } from './failure';
 import { clearPending, reconcileQuietly } from './commit';
 import { MISSING, OTHER, names, want, workingOid, fileIdentity, oidOfIdentity, tagTarget, currentBranch } from './fixstate';
-import { halfFix, halfRecord, halfWritten, locksOf, onlyPartOf } from './stopped';
+import { fromStart, halfFix, halfRecord, halfWritten, locksOf, onlyPartOf } from './stopped';
 
 export interface FixOptions { repoRoot: string; managedRoots: string[]; /** When Studio was started: a lock file of a stopped run is older (stopped.ts). */ since?: number; testHooks?: { beforeReset?: () => void | Promise<void>; afterReset?: () => void | Promise<void>; beforeWrite?: (path: string) => void | Promise<void>; beforeLedgerRemove?: () => void | Promise<void>; beforeTagDelete?: (tag: string) => void | Promise<void> } }
 export interface FixConflict { path: string; why: string }
@@ -75,8 +75,8 @@ async function ledgerInPlace(o: FixOptions, rec: FailureRecord): Promise<boolean
 }
 const tmpNames = (path: string) => [`.${basename(path)}.studio-tmp`, `.${basename(path)}.studio-fix`].map((n) => join(dirname(path), n).split('\\').join('/'));
 
-/** The failed run's record; for a run that was stopped also the file that record is written through (ledger.ts), which would be in the way of the next one with this number. */
-const ledgerNames = (rec: FailureRecord) => (rec.running ? [rec.ledgerRel, `${rec.ledgerRel}.tmp`] : [rec.ledgerRel]);
+/** The failed run's record, and also the file that record is written through (ledger.ts), which would be in the way of the next one with this number, when Studio knows what it holds. */
+const ledgerNames = (rec: FailureRecord) => (fromStart(rec) ? [rec.ledgerRel, `${rec.ledgerRel}.tmp`] : [rec.ledgerRel]);
 
 interface Look { head: string; branch: string; states: { path: string; wt: string }[]; conflicts: FixConflict[]; restore: string[]; remove: string[]; half: Map<string, string>; locks: string[]; cleanup: string[]; /** X-9: the identity each listed leftover had when the preview saw it; only a file that still has it is ever deleted */ cleanupIds: Map<string, string>; willLeave: string[]; moved: string | null }
 const obsolete = (rec: FailureRecord, what: string) => Object.assign(new BatchError('nothing-to-fix', `${rec.kind} ${rec.id} was already dealt with: ${what}. Studio changed nothing and has dropped its old note about this failure.`), { retire: true });

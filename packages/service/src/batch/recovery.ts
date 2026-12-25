@@ -123,7 +123,15 @@ export async function ownCommitIsNewest(repoRoot: string, made: string, preHead:
 /** F-206: the "before" tag could not be made, so nothing had been changed: say so, and claim no snapshot. */
 export function nothingChanged(e: unknown): BatchError {
   const cause = e instanceof Error ? e.message : String(e);
-  return Object.assign(new BatchError(e instanceof BatchError ? e.code : 'git-failed', `${cause} No files were changed, so nothing needed to be put back.`), { cause: e });
+  return Object.assign(new BatchError(e instanceof BatchError ? e.code : 'git-failed', `${cause} No files were changed, so nothing needed to be put back.`), { cause: e, untouched: true });
+}
+
+/** F-328: a check of a run that is complete could not be made: the run stays as it is, and is not called verified. What the check itself found out is said in its own words. */
+export async function checking<T>(what: string, check: () => Promise<T>): Promise<T> {
+  try { return await check(); } catch (e) {
+    if (e instanceof BatchError && e.code !== 'git-failed') throw e;
+    throw Object.assign(new BatchError('snapshot-verify-failed', `${what}, but Studio could not check it just now (Git may have given no answer, or the disk may be full), so it is NOT reported as verified. Nothing is lost, and there is nothing to do again. Open History to see it.`), { cause: e });
+  }
 }
 
 /** F-221: files Studio did not make and will not delete. */
@@ -167,10 +175,10 @@ const quoted = (list: string[]) => list.map((p) => `"${p}"`).join(' ');
 /**
  * Called after the clean-up steps have been tried. Reads back what is left. If everything is back, deletes the snapshot tags (reading the result of
  * each deletion) and returns. If anything is left, throws a "restore-failed" error that names exactly what is left and prints no Git command.
- * `still`: is HEAD where the run left it? When it is not, or Git cannot say, Studio changed nothing more.
+ * `gone`: has HEAD moved from where the run left it? When it has, or Git cannot say, Studio changed nothing more.
  */
-export async function finishCleanup(s: CleanupScope, cause: unknown, still: Knows): Promise<string[]> {
-  const moved = still !== true;
+export async function finishCleanup(s: CleanupScope, cause: unknown, gone: Knows): Promise<string[]> {
+  const moved = gone !== false;
   let left = await inspectLeft(s);
   if (!moved && isClean(left) && left.tags.length) {
     // the files, the index, the ledger record and the commit are verified back: only now is the recovery point let go
@@ -184,7 +192,7 @@ export async function finishCleanup(s: CleanupScope, cause: unknown, still: Know
   const parts: string[] = [];
   if (left.unknown) parts.push('Studio could not read back everything, so treat each of these as possible');
   if (left.files.length) parts.push(moved ? `these files still differ from how they were before the ${s.kind === 'batch' ? 'batch' : 'rollback'}: ${short(left.files)}` : `these files could not be put back as they were and may still hold the ${values} values: ${short(left.files)}`);
-  if (left.commit) parts.push(still === false || (still === 'unknown' && left.commit !== s.made) ? `Git history has moved: HEAD is now ${left.commit.slice(0, 7)}, not where this ${s.kind === 'batch' ? 'batch' : 'rollback'} left it` : `Git still holds the commit ${left.commit.slice(0, 7)} made by ${s.kind === 'batch' ? 'this batch' : 'this rollback'}`);
+  if (left.commit) parts.push(gone === true || (gone === 'unknown' && left.commit !== s.made) ? `Git history has moved: HEAD is now ${left.commit.slice(0, 7)}, not where this ${s.kind === 'batch' ? 'batch' : 'rollback'} left it` : `Git still holds the commit ${left.commit.slice(0, 7)} made by ${s.kind === 'batch' ? 'this batch' : 'this rollback'}`);
   if (left.ledgerFile && s.ledgerRel) parts.push(`the record file ${s.ledgerRel} is still on disk`);
   if (left.tags.length) parts.push(`the snapshot tag${left.tags.length === 1 ? '' : 's'} ${left.tags.join(', ')} could not be deleted`);
   if (left.untracked.length) parts.push(untrackedPart(left.untracked));
@@ -196,7 +204,7 @@ export async function finishCleanup(s: CleanupScope, cause: unknown, still: Know
   const hasBefore = left.tags.includes(s.tags.before);
   if (hasBefore && (left.files.length || left.commit || left.unknown || left.unproven.length)) text += ` Studio kept the snapshot "${s.tags.before}", so nothing is lost.`;
 
-  if (still === 'unknown') { const said = `${text} Git gave no answer, so Studio changed nothing more.`; return fail(said, said, false); }
+  if (gone === 'unknown') { const said = `${text} Git gave no answer, so Studio changed nothing more.`; return fail(said, said, false); }
   if (moved) {
     return fail(`${text} Git history has moved since, so Studio changed nothing more. Check the Git history before applying anything else.`, undefined, true);
   }

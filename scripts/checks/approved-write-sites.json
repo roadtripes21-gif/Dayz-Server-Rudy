@@ -12,7 +12,7 @@
     }
   },
   "packages/service/src/batch/rollback.ts": {
-    "reason": "undoFailedRollback: removes (1) the rollback's own ledger file (studio/ledger/<id>.json) when a rollback fails and is undone, so History does not show it; (2) FR3 (X-22): a file the rollback brought back that the starting commit does not have, and only while it still holds exactly the bytes the rollback wrote. Nothing else is removed (FR1: the other files of a failed rollback are put back with Git, one file at a time, only while they still hold what the rollback wrote). onDisk (F-326) opens a file that Git has just put back and waits until it is on the disk; it writes nothing into it, so a power cut a moment after a restore cannot leave it empty (owner, 25 Dec 2026, 09:12 UTC: \"Yes that's fine\").",
+    "reason": "undoFailedRollback: removes (1) the rollback's own ledger file (studio/ledger/<id>.json) when a rollback fails and is undone, so History does not show it; (2) FR3 (X-22): a file the rollback brought back that the starting commit does not have, and only while it still holds exactly the bytes the rollback wrote. Nothing else is removed (FR1: the other files of a failed rollback are put back one at a time, only while they still hold what the rollback wrote, or a piece of it; F-329: through atomicWrite in batch.ts, with the snapshot's bytes, so that a full disk never leaves half a file). onDisk (F-326) opens a file that Git has just put back and waits until it is on the disk; it writes nothing into it, so a power cut a moment after a restore cannot leave it empty (owner, 25 Dec 2026, 09:12 UTC: \"Yes that's fine\").",
     "calls": {
       "rm": 2, "open(write)": 1
     }

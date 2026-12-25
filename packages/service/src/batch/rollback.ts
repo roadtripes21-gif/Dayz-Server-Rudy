@@ -7,10 +7,11 @@ import { join } from 'node:path';
 import { readLedgerWithHistory, nextId, writeLedgerFile, canonicalJson, type Ledger, type RollbackRecord } from './ledger';
 import { verifySnapshotRestores, gitBlobOid } from './verify';
 import { withRecovery, rollbackFiles, ledgerPathOf, type FailedFile } from './failure';
-import { finishCleanup, nothingChanged, headIsWhereRunLeftIt, withUntracked, withKept, untrackedPart, withRetryAdvice } from './recovery';
+import { checking, finishCleanup, nothingChanged, headIsWhereRunLeftIt, withUntracked, withKept, untrackedPart, withRetryAdvice } from './recovery';
 import { PrivateIndex, commitFromPrivate, finishStaging, healIndex, healOrRefuse, clearPending, STAGING_PENDING_NOTE } from './commit';
 import { workingOid, want, lit, chunks } from './fixstate';
-import { startNote, withCommit, type KeepNote } from './stopped';
+import { halfWritten, startNote, withCommit, type Complete, type KeepNote } from './stopped';
+import { atomicWrite } from './batch';
 
 export interface RollbackOptions {
   repoRoot: string; managedRoots: string[]; target: string; now?: () => Date;
@@ -18,6 +19,7 @@ export interface RollbackOptions {
   token?: string;
   /** Where the note of this run is kept until it is over (stopped.ts). */
   keepNote?: KeepNote;
+  complete?: Complete;
   testHooks?: { beforeStart?: () => void | Promise<void>; afterRestore?: () => void | Promise<void>; afterStage?: (ctx: { indexFile: string }) => void | Promise<void>; beforeCommit?: (ctx: { indexFile: string }) => void | Promise<void>; afterTag?: () => void | Promise<void>; beforeTagRetry?: () => void };
 }
 export interface RollbackResult { id: string; commit: string; undoneBatches: string[]; tags: { before: string; after: string }; restoreVerified: boolean; stagingNote?: string }
@@ -161,6 +163,7 @@ export async function rollbackTo(o: RollbackOptions): Promise<RollbackResult> {
   let pi: PrivateIndex | null = null; // FR6: Studio's own staging area; the owner's index is never written until the rollback is verified
   let ledgerRel: string | null = null;
   let ledgerText = ''; // the exact bytes of the record that is written, staged and must be committed (F-214)
+  const begun = new Set<string>(); // the files Git was told to write: only one of those can be half written (F-329)
   try {
     await git(o.repoRoot, ['tag', tags.before, preHead]);
     tagged = true;
@@ -169,6 +172,7 @@ export async function rollbackTo(o: RollbackOptions): Promise<RollbackResult> {
     for (const part of chunks(planned.map((f) => f.path), 40)) {
       const now = await changedMeanwhile(planned.filter((f) => part.includes(f.path)));
       if (now.length) throw outsideEdit(now);
+      for (const p of part) begun.add(p);
       await pi.git(['restore', `--source=${commit}`, '--staged', '--worktree', '--', ...lit(part)]); // the working files and Studio's private index only
     }
     for (const f of planned) if (f.runOid !== null) await onDisk(join(o.repoRoot, f.path));
@@ -198,7 +202,7 @@ export async function rollbackTo(o: RollbackOptions): Promise<RollbackResult> {
     }
     if (!tagMadeNow) {
       try {
-        throw await undoFailedRollback(o, { id, commit, tags, created: { before: tagged, after: afterMade }, preHead, made, committed, tagged, ledgerRel, roots, planned }, e);
+        throw await undoFailedRollback(o, { id, commit, tags, created: { before: tagged, after: afterMade }, preHead, made, committed, tagged, ledgerRel, roots, planned, begun }, e);
       } catch (failure) {
         // R1: what this rollback touched (every managed file that differs between where it started and the chosen point), recorded for "Fix this for me"
         throw await withRecovery(failure, o.repoRoot, async () => ({ id, kind: 'rollback' as const, preHead, made, tags, ledgerRel: ledgerPathOf(id), ledgerOid: ledgerText ? gitBlobOid(Buffer.from(ledgerText)) : null,
@@ -206,6 +210,7 @@ export async function rollbackTo(o: RollbackOptions): Promise<RollbackResult> {
       }
     }
   }
+  o.complete?.();
   await pi?.dispose();
   await o.testHooks?.afterTag?.();
   // FR7 (X-72): the ledger record on disk must still be the bytes Studio wrote (History reads it). Another program's version is left as it is and the restore is NOT reported as verified; the owner's index is not written on this failure
@@ -225,12 +230,13 @@ export async function rollbackTo(o: RollbackOptions): Promise<RollbackResult> {
   // FR6, FR7: the owner's own index is brought up to date now (only where it still equals the starting commit's), before the slow read-back. When that cannot be finished the note stays (X-78): the owner is told and the next save or restore finishes it
   const staged = await finishStaging(o.repoRoot, preHead, made, [...planned.map((f) => f.path), ledgerRel!]);
   // F-218: the commit that was verified is the commit returned, and HEAD must still be it (a tag retry may have been made while something else moved HEAD)
-  const headNow = (await gitText(o.repoRoot, ['rev-parse', 'HEAD'])).trim();
+  const saved = `The rollback ${id} is saved, with its snapshots "${tags.before}" and "${tags.after}"`;
+  const headNow = (await checking(saved, () => gitText(o.repoRoot, ['rev-parse', 'HEAD']))).trim();
   if (headNow !== made) {
     throw new BatchError('git-failed', `The rollback ${id} was committed as ${made.slice(0, 7)} and tagged "${tags.after}", but Git history moved while it ran (HEAD is now ${headNow.slice(0, 7)}). Studio changed nothing more. ` +
       `Check the history with the "git log" command before applying anything else; the snapshots "${tags.before}" and "${tags.after}" are kept.`);
   }
-  const v = await verifySnapshotRestores({ repoRoot: o.repoRoot, ref: tags.after, managedRoots: roots });
+  const v = await checking(saved, () => verifySnapshotRestores({ repoRoot: o.repoRoot, ref: tags.after, managedRoots: roots }));
   // F-202: "verified" means the new commit's managed tree is the chosen point's tree (not the snapshot compared with itself), and the commit holds nothing else but its own ledger record (checked again here, through the tag)
   const exact = await commitIsExact(o.repoRoot, commit, preHead, tags.after, roots, ledgerRel!, ledgerText);
   // FR8 (X-91): the record file is read once more at the very end (the staging update and the read-backs take time); another program's version is left alone and the restore is not reported as verified
@@ -298,7 +304,7 @@ async function commitIsExact(repoRoot: string, target: string, preHead: string, 
  */
 async function undoFailedRollback(
   o: RollbackOptions,
-  s: { id: string; commit: string; tags: { before: string; after: string }; created: { before: boolean; after: boolean }; preHead: string; made: string; committed: boolean; tagged: boolean; ledgerRel: string | null; roots: string[]; planned: FailedFile[] },
+  s: { id: string; commit: string; tags: { before: string; after: string }; created: { before: boolean; after: boolean }; preHead: string; made: string; committed: boolean; tagged: boolean; ledgerRel: string | null; roots: string[]; planned: FailedFile[]; begun: Set<string> },
   cause: unknown,
 ): Promise<never> {
   if (s.committed) await clearPending(o.repoRoot, s.made); // FR7: a failed rollback has a recovery record; its staging update is never finished behind the owner's back
@@ -307,26 +313,27 @@ async function undoFailedRollback(
   // with the rollback commit made: take back that commit, and only if it is still the newest one and sits right on top of where the rollback started
   // F-217: and when HEAD is not where this run left it (before the commit: the commit it started from), no ref is moved and nothing else is touched
   const still = await headIsWhereRunLeftIt(o.repoRoot, s.made, s.preHead);
-  let restorePi: PrivateIndex | null = null;
   if (still === true) {
     // FR1 (X-3): files first, one by one, and only the files the rollback was going to change, and only while each still holds what the rollback wrote
     // (the chosen point's bytes, or no file when the rollback removed it). A file anyone else changed is left as it is and reported.
     for (const f of s.planned) {
       const now = await workingOid(o.repoRoot, f.path);
       // FR3 (X-18, X-22): the working file and the index are judged separately. Here only the working file is put back (or taken away, when the starting commit has no such file); the index is dealt with below, entry by entry
-      if (now === want(f.runOid)) {
+      // F-329: Git can have been stopped, or have run out of disk space, in the middle of writing this file. That half is the rollback's as well, not somebody else's work
+      const half = s.begun.has(f.path) && (await halfWritten(o.repoRoot, { running: true, kind: 'rollback' }, f, now).catch(() => null));
+      if (half === null) continue; // Git gives no answer: read back below
+      if (half || now === want(f.runOid)) {
         if (f.snapshotOid === null) await rm(join(o.repoRoot, f.path), { force: true }).catch(() => {});
-        else { // FR6: through a private index of the starting commit, so a lock on the owner's own index (another Git program is busy) cannot stop the put-back
-          try { restorePi ??= await PrivateIndex.create(o.repoRoot, s.preHead); await restorePi.git(['restore', `--source=${s.preHead}`, '--worktree', '--', ...lit([f.path])], { allowFail: true }); await onDisk(join(o.repoRoot, f.path)); } catch { /* read back below */ }
+        else { // F-329: written next to it first, as in a save, so that a full disk leaves the file as it is and never half of it. It needs no index, so a lock on the owner's own (FR6) cannot stop it
+          try { await atomicWrite(join(o.repoRoot, f.path), (await git(o.repoRoot, ['cat-file', 'blob', f.snapshotOid])).stdout); } catch { /* read back below */ }
         }
       } else if (now !== want(f.snapshotOid)) kept.add(f.path);
     }
-    await restorePi?.dispose();
     // then HEAD only (the owner's index was never written), then the ledger record
     if (s.committed) await git(o.repoRoot, ['update-ref', '-m', 'Studio: undo', 'HEAD', s.preHead, s.made], { allowFail: true }); // FR7: expects exactly the commit it takes back, needs no index
     if (s.ledgerRel) await rm(join(o.repoRoot, s.ledgerRel), { force: true }).catch(() => {}); // History reads this file: it goes whatever Git says
   }
   const scope = { repoRoot: o.repoRoot, kind: 'rollback' as const, id: s.id, tags: s.tags, created: s.created, paths: s.planned.map((f) => f.path), kept: [...kept], introduced: s.planned.filter((f) => f.snapshotOid === null).map((f) => f.path), scanRoots: s.roots, ledgerRel: s.ledgerRel, preHead: s.preHead, made: s.made };
-  const untrackedLeft = await finishCleanup(scope, cause, still); // throws "restore-failed" unless everything is verified back
+  const untrackedLeft = await finishCleanup(scope, cause, still === 'unknown' ? still : !still); // throws "restore-failed" unless everything is verified back
   return withKept(withUntracked(kept.size ? cause : withRetryAdvice(cause), untrackedLeft), [...kept]) as never;
 }
