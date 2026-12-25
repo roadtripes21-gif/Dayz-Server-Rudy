@@ -61,6 +61,27 @@ The old way is the length rule of 17 December: numbered parts under about 12,000
 - May it merge although the Proposals test found three more faults in today's screen (F-293, F-294 and F-296) besides X-4, and although it changes rule files and skills that the list of 18:23 UTC did not name? The faults are marked as faults and are fixed next, in Studio.
 - May one older Export test take 4 minutes instead of 1 (F-295)? What it checks stays the same.
 
+**25 December, 05:03 UTC**, the owner answered four numbered questions, each with a recommendation:
+
+> 1-3 all agreed
+> 4. I still need to read the plan. Once I have I’ll come back with its approval or changes
+>
+> You have until 8am to use as much usage and power as you like to get these fixes and test complete.
+
+What he agreed:
+1. When a proposal changes in another window while he is typing a number in it, Studio keeps his number, shows what changed, and makes him look again before approving (Codex X-4). An older test expected the number to be dropped; it changes with this.
+2. When a proposal is rejected in another window while he is typing in it, Studio says that it was rejected and shows the number that was not saved (F-294).
+3. That day's Codex review waits until the fixes are merged.
+
+The fourth question was about the plan for milestone 2. It is not answered yet.
+
+**25 December, 05:12 UTC**, on effort and helpers, the owner:
+
+> If max is slower don’t use it unless it going to catch more/fix more and get milestone 1 across the line today.
+> If ultracode doesn’t work but what you said does you have my authority until 8am to use as many helpers as you like.
+
+So until 8am that day more than three helpers may work at once: a one-off exception to D-048. **Claude's reading, not the owner's words:** this also covers helpers that change files, each in its own copy and no two in the same file, with one Claude putting the pieces together and running every check on the result. Three helpers built the screen fixes of that morning like this.
+
 | Change | Decision |
 |---|---|
 | 12 Less paperwork | D-042 |

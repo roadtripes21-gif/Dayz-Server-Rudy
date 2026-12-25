@@ -4,6 +4,7 @@ import { describe, it, expect } from 'vitest';
 import { parseConfigCpp, parseConfigBin, ConfigError, canonicalClass, type ConfigClass } from '../src/config';
 import { buildFacts } from '../src/facts';
 import { sha256Hex } from '../src/profile';
+import { workMs } from './work-ms';
 import { rapify, sharedBodyBin, doublingChainBin, SAMPLE_CPP, SAMPLE_TREE } from './mod-fixtures';
 
 const hash = (x: unknown) => sha256Hex(new TextEncoder().encode(JSON.stringify(x)));
@@ -13,9 +14,8 @@ const crlf = (s: string) => s.replace(/\r?\n/g, '\r\n');
 
 describe('F-017: a config.bin body that many entries point at is parsed once', () => {
   it('the review\'s shared-body file (N = M = 4000) parses in under a second', () => {
-    const b = sharedBodyBin(4000, 4000); const t = Date.now();
-    const { root } = parseConfigBin(b); const ms = Date.now() - t;
-    expect(ms).toBeLessThan(1000);
+    const b = sharedBodyBin(4000, 4000); let root!: ConfigClass;
+    expect(workMs(() => { root = parseConfigBin(b).root; })).toBeLessThan(1000);
     const a = cls(root, 'A'); expect(a.children.size).toBe(1); // 4000 entries, all named "b": one class
     expect(val(cls(a, 'b'), 'a')).toBe('');
   });
@@ -26,9 +26,7 @@ describe('F-017: a config.bin body that many entries point at is parsed once', (
     expect(cls(a, 'b').children.size).toBe(cls(a, 'c').children.size);
   });
   it('a tiny file that would be billions of classes if read as a tree is refused with a plain error, quickly', () => {
-    const t = Date.now();
-    expect(() => parseConfigBin(doublingChainBin(40))).toThrow(/far larger or more tangled than a real config/);
-    expect(Date.now() - t).toBeLessThan(1000);
+    expect(workMs(() => { expect(() => parseConfigBin(doublingChainBin(40))).toThrow(/far larger or more tangled than a real config/); })).toBeLessThan(1000);
   });
   it('a real-looking file gives exactly the tree it gave before the change (golden hashes taken before the fix)', () => {
     expect(hash(canonicalClass(parseConfigBin(rapify(SAMPLE_TREE)).root))).toBe('dbdd67eb50f1d8880d5a67edab0e45effd4aac12e86395c485b5006aded18845');
