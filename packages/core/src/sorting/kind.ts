@@ -9,11 +9,11 @@ export type ClueSource = 'mods' | 'list' | 'market' | 'name' | 'stats' | 'mod na
 export interface Clue { from: ClueSource; /** Null: it only says which category. */ group: string | null; weight: number; /** What was seen, in the source's own words. */ saw: string; /** Whose word it is in the end. Two clues with the same one are not two sources: what a list measured and what it calls an item, or an item's name and its mod's other names. */ basis: 'mods' | 'list' | 'market' | 'name' }
 export interface Kind { group: string | null; /** Only when no group is known, but its category is. */ category?: string; sure: Sureness; clues: Clue[] }
 
-interface Known { id: string; category: string; words: { word: string; ends: boolean }[]; slots: Set<string> }
+interface Known { id: string; category: string; words: { word: string; ends: boolean; /** Its words apart: "plate carrier" is two. */ parts: string[] }[]; slots: Set<string> }
 export type Vocabulary = readonly Known[];
 const plain = (s: string): string => pieces(s).flat().filter((t) => !/^\d+$/.test(t) && t !== 'slot').join(' ');
 const listOf = (s: string | undefined): string[] => (s ? s.split(',').map((w) => w.trim()).filter(Boolean) : []);
-export const vocabularyOf = (groups: readonly StartGroup[]): Vocabulary => groups.map((g) => ({ id: g.id, category: g.category, words: listOf(g.words).map((w) => (w.startsWith('-') ? { word: w.slice(1), ends: true } : { word: w, ends: false })), slots: new Set(listOf(g.slots).map(plain)) }));
+export const vocabularyOf = (groups: readonly StartGroup[]): Vocabulary => groups.map((g) => ({ id: g.id, category: g.category, words: listOf(g.words).map((w) => (w.startsWith('-') ? { word: w.slice(1), ends: true } : { word: w, ends: false })).map((w) => ({ ...w, parts: w.word.split(' ') })), slots: new Set(listOf(g.slots).map(plain)) }));
 
 /** A word that is also a colour ("orange") says what a thing is only where it is a whole part of the name and something follows it, or where it is all there is. */
 const asThing = (parts: readonly string[][], word: string): boolean => parts.some((p, k) => (p.join('') === word || p.join('') === `${word}s`) && (parts.length === 1 || k < parts.length - 1));
@@ -26,7 +26,7 @@ interface Said { group: string; word: string; /** Nothing else in the name says 
  */
 function said(name: string, v: Vocabulary, only?: (g: Known) => boolean): (Said & { score: number })[] {
   const raw = pieces(name); const parts = /[A-Z]/.test(name) ? raw : [raw.filter((p, k) => k === 0 || !isLook(p)).flat()]; const letters = parts.map((p) => p.filter((t) => !/^\d+$/.test(t)).join('')).join(''); // a quick look first: most words are nowhere in the name
-  const all = v.filter((g) => !only || only(g)).flatMap((g) => g.words.flatMap(({ word, ends }) => { const at = word.split(' ').every((w) => letters.includes(w)) && (!isColour(word) || asThing(raw, word)) ? findWord(parts, word, ends) : null; return at ? [{ group: g.id, word, at }] : []; }));
+  const all = v.filter((g) => !only || only(g)).flatMap((g) => g.words.flatMap(({ word, ends, parts: wanted }) => { const at = wanted.every((w) => letters.includes(w)) && (!isColour(word) || asThing(raw, word)) ? findWord(parts, word, ends) : null; return at ? [{ group: g.id, word, at }] : []; }));
   const inside = (a: (typeof all)[number], b: (typeof all)[number]) => b.group !== a.group && b.word.length > a.word.length && b.at.from <= a.at.from && b.at.to >= a.at.to;
   const best = new Map<string, Said & { score: number }>();
   for (const x of all) {

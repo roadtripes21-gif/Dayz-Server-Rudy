@@ -81,10 +81,13 @@ function sureOf(like: Likeness | null, names: number, share: number | null): Sur
 
 /** The closest of `candidates`, which are the items of the same kind, or null when there is none. */
 export function closest(i: KindInput, mark: string, candidates: readonly Candidate[]): Match | null {
-  const mine = nameWords(i.name, mark); const shown = i.traits.shown ? pieces(i.traits.shown).flat() : []; const look = lookOf(i.name);
+  // a word that many of them have only says what kind they are ("Ammo", "Mag"), and they are all of that kind
+  const words = new Map(candidates.map((c) => [c, nameWords(c.name)])); const often = new Map<string, number>(); for (const w of words.values()) for (const x of new Set(w)) often.set(x, (often.get(x) ?? 0) + 1);
+  const telling = (w: readonly string[]) => (candidates.length < 5 ? w : w.filter((x) => (often.get(x) ?? 0) * 3 < candidates.length));
+  const mine = telling(nameWords(i.name, mark)); const shown = i.traits.shown ? telling(pieces(i.traits.shown).flat()) : []; const look = lookOf(i.name);
   const all = candidates.filter((c) => c.name.toLowerCase() !== i.name.toLowerCase()).map((c) => {
     const like = likeness(i, c);
-    const names = Math.max(alikeNames(mine, nameWords(c.name)), shown.length && c.traits.shown ? alikeNames(shown, pieces(c.traits.shown).flat()) : 0);
+    const names = Math.max(alikeNames(mine, telling(words.get(c)!)), shown.length && c.traits.shown ? alikeNames(shown, telling(pieces(c.traits.shown).flat())) : 0);
     const score = (like?.distance ?? UNMEASURED) - names * NAMES + placesApart(i.usages, c.usages) * USAGES - (look && look === lookOf(c.name) ? LOOKS : 0);
     return { c, like, names, score };
   }).sort((a, b) => (Math.abs(a.score - b.score) > 1e-9 ? a.score - b.score : b.c.stock - a.c.stock || (a.c.name < b.c.name ? -1 : 1)));
@@ -99,6 +102,7 @@ export function markOf(names: readonly string[]): string {
   const count = new Map<string, number>();
   for (const n of names) { const [first = []] = pieces(n); for (const m of new Set([first[0] ?? '', first.join('')])) if (m.length > 1) count.set(m, (count.get(m) ?? 0) + 1); }
   const has = (m: string) => names.filter((n) => n.toLowerCase().startsWith(m)).length;
-  const best = [...count.keys()].map((m) => ({ m, n: has(m) })).sort((a, b) => b.n - a.n || b.m.length - a.m.length)[0];
+  // the longest that nearly all of the names with the commonest one have: "ABC", not the "AB" that two others start with too
+  const all = [...count.keys()].map((m) => ({ m, n: has(m) })); const most = Math.max(0, ...all.map((x) => x.n)); const best = all.filter((x) => x.n * 10 >= most * 9).sort((a, b) => b.m.length - a.m.length)[0];
   return names.length >= 5 && best && best.n * 5 >= names.length * 2 ? best.m : '';
 }

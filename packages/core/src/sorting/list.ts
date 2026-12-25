@@ -59,16 +59,24 @@ export function nameProblem(list: SortList, category: string, name: string, exce
 }
 /** The owner's words, tidied: no spaces, nothing shorter than two characters, each once. */
 export const ruleWords = (words: readonly string[]): string[] => { const seen = new Set<string>(); return words.map((w) => w.trim()).filter((w) => w.length > 1 && !seen.has(w.toLowerCase()) && !!seen.add(w.toLowerCase())); };
-/** The subcategory the owner's own words put an item in, if any. A word counts where it is a word of its own in the name (`standsIn`), and the longest one wins. */
-export function ruleFor(list: SortList, name: string): { group: Group; word: string } | null {
+/** The subcategory the owner's own words put an item in, if any. A word counts where it is a word of its own in the name (`standsIn`), and the longest one wins. `mark`: what its mod writes in front of its names. */
+export function ruleFor(list: SortList, name: string, mark = ''): { group: Group; word: string } | null {
   let best: { group: Group; word: string } | null = null; let parts: string[][] | null = null;
-  for (const group of list.groups) for (const word of group.rule) if (word.length > (best?.word.length ?? 0) && standsIn(parts ??= pieces(name), word)) best = { group, word };
+  for (const group of list.groups) for (const word of group.rule) if (word.length > (best?.word.length ?? 0) && standsIn(parts ??= pieces(name), word, mark)) best = { group, word };
   return best;
 }
-/** Words that these items have in their names and none of `others` has: what a rule could say. */
-export function wordsFor(items: readonly string[], others: readonly string[], parts: (name: string) => readonly string[]): string[] {
-  const elsewhere = new Set(others.flatMap((n) => parts(n).map((p) => p.toLowerCase()))); const out = new Map<string, string>(); const left = new Set(items);
-  const use = new Map<string, string[]>(); for (const n of items) for (const p of parts(n)) if (p.length > 2 && !elsewhere.has(p.toLowerCase())) use.set(p, [...(use.get(p) ?? []), n]);
-  for (const [word, names] of [...use].sort((a, b) => b[1].length - a[1].length || a[0].length - b[0].length)) { if (!names.some((n) => left.has(n))) continue; out.set(word.toLowerCase(), word); for (const n of names) left.delete(n); }
-  return left.size ? [] : [...out.values()];
+/** An item's name, and what its mod writes in front of its names (markOf). */
+export interface Named { name: string; mark: string }
+/** Words that would bring these items together and take none of `others` along, by the same reading as the rule itself (`standsIn`): what a rule could say. None when no words do that for all of them. */
+export function wordsFor(items: readonly Named[], others: readonly Named[], parts: (name: string) => readonly string[]): string[] {
+  const read = (x: Named) => { const p = pieces(x.name); return { p, all: p.flat().join(''), mark: x.mark }; }; type Read = ReturnType<typeof read>;
+  const has = (x: Read, word: string, plain: string) => x.all.includes(plain) && standsIn(x.p, word, x.mark); const mine = items.map(read); const rest = others.map(read);
+  const words = new Map<string, string>(); for (const i of items) for (const w of ruleWords(parts(i.name))) if (w.length > 2 && !words.has(w.toLowerCase())) words.set(w.toLowerCase(), w);
+  const use = [...words.values()].map((word) => { const plain = pieces(word).flat().join(''); return { word, plain, at: mine.flatMap((x, k) => (has(x, word, plain) ? [k] : [])) }; }).filter((u) => u.at.length);
+  const left = new Set(mine.keys()); const out: string[] = [];
+  for (const u of use.sort((a, b) => b.at.length - a.at.length || a.word.length - b.word.length)) {
+    if (!left.size) break; if (!u.at.some((k) => left.has(k)) || rest.some((x) => has(x, u.word, u.plain))) continue;
+    out.push(u.word); for (const k of u.at) left.delete(k);
+  }
+  return left.size ? [] : out;
 }
