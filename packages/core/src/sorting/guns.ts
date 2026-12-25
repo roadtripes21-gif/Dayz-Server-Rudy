@@ -24,6 +24,7 @@ export function gunReader(known: readonly KnownGun[]): (i: KindInput) => Clue | 
     const length = t.numbers.list.length ?? t.numbers.mods.length;
     if (t.automatic && pistolRound(t.rounds) && group !== 'pistols') { group = 'smgs'; saw = 'automatic, and it fires pistol rounds'; }
     else if (t.automatic && length !== undefined && length < SHORT && LONG_GUNS.has(group)) { group = 'carbines'; saw = `an automatic rifle of only ${length} m`; }
-    return { from: 'stats', group, weight: group === 'carbines' && best.k.group !== 'carbines' ? 4 : best.d < 0.15 ? 2.5 : far ? 1 : 1.5, saw };
+    const basis = likeness(i, best.k.input)!.compared.every((c) => c.from === 'mods') ? 'mods' as const : 'list' as const;
+    return { from: 'stats', basis, group, weight: group === 'carbines' && best.k.group !== 'carbines' ? 4 : best.d < 0.15 ? 2.5 : far ? 1 : 1.5, saw };
   };
 }

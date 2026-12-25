@@ -8,9 +8,10 @@ export type Numbers = Partial<Record<Measure, number>>;
 export interface Traits {
   /** The name players see, and what the list calls its kind ("Magazines", "Vest"). */
   shown: string | null; calls: string[];
-  slots: string[];
+  /** `from`: which of the two sources says so. */
+  slots: { name: string; from: 'mods' | 'list' }[];
   /** The classes it is made from, nearest first. */
-  parents: string[];
+  parents: { name: string; from: 'mods' | 'list' }[];
   /** The rounds that go into it, in small letters. */
   rounds: string[];
   /** It fires more than one shot for one pull of the trigger. Null: not known. */
@@ -33,7 +34,7 @@ function fromList(it: ListItem, list: ItemList, t: Traits): void {
   t.shown = it.name;
   const calibre = f['Rounds'] !== undefined || f['Takes Rounds'] !== undefined; // the group of a gun or a magazine is its ammunition, which says nothing about its kind
   t.calls.push(...[calibre ? undefined : f['Group'], it.category].filter((x): x is string => !!x));
-  for (const s of [f['Worn Slot'], f['Fits Slot']]) if (s) t.slots.push(...s.split(', '));
+  for (const s of [f['Worn Slot'], f['Fits Slot']]) if (s) t.slots.push(...s.split(', ').map((name) => ({ name, from: 'list' as const })));
   for (const [field, key] of Object.entries(LISTED)) put(n, key, num(f[field]));
   const size = /^(\d+)x(\d+)$/.exec(f['Size'] ?? '');
   if (size) { put(n, 'width', Number(size[1])); put(n, 'area', Number(size[1]) * Number(size[2])); }
@@ -42,15 +43,15 @@ function fromList(it: ListItem, list: ItemList, t: Traits): void {
   if (f['Worn Slot']) { put(n, 'bullet', 0); put(n, 'melee', 0); put(n, 'cargo', 0); }
   const line = f['Rounds'] ?? f['Takes Rounds'] ?? f['Box Of'];
   if (line && !t.rounds.length) t.rounds = list.named(line).map((x) => x.classNames[0] ?? x.name).map((x) => x.toLowerCase());
-  const base = f['Built On']; if (base && !t.parents.length) t.parents = [base];
+  const base = f['Built On']; if (base && !t.parents.length) t.parents = [{ name: base, from: 'list' }];
 }
 
 const total = (v: unknown): number | undefined => (Array.isArray(v) ? v.reduce<number>((a, b) => a * (typeof b === 'number' ? b : NaN), 1) : num(v));
 function fromMods(facts: readonly ItemFact[], t: Traits): void {
   const n = t.numbers.mods;
   for (const f of facts) {
-    if (f.chainStatus !== 'ambiguous' && f.chainStatus !== 'cycle') t.parents.push(...f.parentChain.slice(1));
-    t.slots.push(...(f.slot ?? []));
+    if (f.chainStatus !== 'ambiguous' && f.chainStatus !== 'cycle') t.parents.push(...f.parentChain.slice(1).map((name) => ({ name, from: 'mods' as const })));
+    t.slots.push(...(f.slot ?? []).map((name) => ({ name, from: 'mods' as const })));
     if (f.chamberableFrom?.length) { t.gun = t.gun || f.section.toLowerCase() === 'cfgweapons'; t.rounds.push(...f.chamberableFrom.map((x) => x.toLowerCase())); }
     put(n, 'weight', f.weight); put(n, 'durability', f.damage['DamageSystem.GlobalHealth.Health.hitpoints']);
     if (f.itemSize?.length === 2) { put(n, 'width', f.itemSize[0]); put(n, 'area', f.itemSize[0]! * f.itemSize[1]!); }

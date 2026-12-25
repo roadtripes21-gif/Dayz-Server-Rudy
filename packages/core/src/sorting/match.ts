@@ -1,4 +1,5 @@
 // How alike two items are, and the vanilla item closest to one. The distance is 0 for twins and about 1 for things that have nothing in common.
+import { stemOf } from './families';
 import { isLook, pieces } from './words';
 import type { KindInput, Sureness } from './kind';
 import type { Measure, Numbers, Traits } from './traits';
@@ -10,7 +11,7 @@ const OTHER: Numbers = { damage: 4, capacity: 4, zoom: 4, energy: 3, water: 2, n
 const PERCENT = new Set<Measure>(['bullet', 'melee', 'noise', 'recoil', 'sway']);
 const apart = (m: Measure, a: number, b: number): number => (PERCENT.has(m) ? Math.min(1, Math.abs(a - b) / 50) : a === b ? 0 : a <= 0 || b <= 0 ? 1 : Math.min(1, Math.abs(Math.log(a / b)) / Math.log(3)));
 
-export interface Likeness { distance: number; /** The measurements both have, from one and the same source. */ compared: { measure: Measure; mine: number; theirs: number }[]; sameRounds: boolean | null }
+export interface Likeness { distance: number; /** The measurements both have, from one and the same source. */ compared: { measure: Measure; mine: number; theirs: number; from: 'mods' | 'list' }[]; sameRounds: boolean | null }
 const weightsFor = (t: Traits): Numbers => (t.gun ? GUN : t.numbers.list.heat !== undefined || t.numbers.list.bullet !== undefined ? WORN : OTHER);
 
 /** Null: the two have no measurement in common, so only their names can be compared. */
@@ -20,7 +21,7 @@ export function likeness(a: Pick<KindInput, 'traits'>, b: Pick<KindInput, 'trait
     const from = a.traits.numbers.mods[m] !== undefined && b.traits.numbers.mods[m] !== undefined ? 'mods' as const : 'list' as const;
     const mine = a.traits.numbers[from][m], theirs = b.traits.numbers[from][m];
     if (mine === undefined || theirs === undefined) continue;
-    compared.push({ measure: m, mine, theirs }); sum += weights[m]! * apart(m, mine, theirs); of += weights[m]!;
+    compared.push({ measure: m, mine, theirs, from }); sum += weights[m]! * apart(m, mine, theirs); of += weights[m]!;
   }
   if (!compared.length) return null;
   const { rounds } = a.traits; const sameRounds = rounds.length && b.traits.rounds.length ? rounds.some((r) => b.traits.rounds.includes(r)) : null;
@@ -64,14 +65,15 @@ const placesApart = (a: readonly string[] = [], b: readonly string[] = []): numb
 const lookOf = (name: string): string => pieces(name).slice(1).filter((p) => isLook(p) && !/^\d+$/.test(p.join(''))).flat().join(' ');
 
 /**
- * How sure the closest item's tiers are the right ones. Measuring the same is not enough: on the map's own items (test "200 items with their answers hidden") the closest one is right
- * about eight times in ten when the next closest are in the same tiers too, and half the time or less when they are not. So "high" needs both.
+ * How sure the closest item's tiers are the right ones. High needs all of it: the mods' own files say that the two measure the same, and the next closest things are in the same tiers.
+ * That is the owner-agreed rule (docs/research/tiers-and-classification.md, section 11): what only a list on the internet measured is never more than medium. It deserves no more: on the
+ * map's own items, with every colour of an item hidden, such a match is right about half the time (docs/records/milestone-2/goal-2.md).
  */
 function sureOf(like: Likeness | null, names: number, share: number | null): Sureness {
   const alike = share !== null && share >= 0.6;
   if (!like) return names < 0.45 ? 'unknown' : alike ? 'medium' : 'low';
   if (like.sameRounds === false) return like.distance <= 0.45 ? 'low' : 'unknown';
-  if (like.distance <= 0.08 && like.compared.length >= 3) return alike ? 'high' : share === null || share >= 0.2 ? 'medium' : 'low';
+  if (like.distance <= 0.08 && like.compared.length >= 3) return alike && like.compared.filter((c) => c.from === 'mods').length >= 3 ? 'high' : share === null || share >= 0.2 ? 'medium' : 'low';
   return like.distance <= 0.16 && alike ? 'medium' : like.distance <= 0.3 ? 'low' : 'unknown';
 }
 
@@ -86,7 +88,8 @@ export function closest(i: KindInput, mark: string, group: string | null, candid
     return { c, like, names, score };
   }).sort((a, b) => (Math.abs(a.score - b.score) > 1e-9 ? a.score - b.score : b.c.stock - a.c.stock || (a.c.name < b.c.name ? -1 : 1)));
   const best = all[0]; if (!best) return null;
-  const near = all.slice(1, 4).filter((x) => x.score - best.score < 0.2); const share = near.length ? near.reduce((n, x) => n + shareOf(best.c.tiers, x.c.tiers), 0) / near.length : 0;
+  // the colours of one thing are one thing: three of them do not agree with each other three times
+  const seen = new Set([stemOf(best.c.name).toLowerCase()]); const near = all.slice(1).filter((x) => { const stem = stemOf(x.c.name).toLowerCase(); return x.score - best.score < 0.2 && !seen.has(stem) && !!seen.add(stem); }).slice(0, 3); const share = near.length ? near.reduce((n, x) => n + shareOf(best.c.tiers, x.c.tiers), 0) / near.length : 0;
   return { to: best.c, likeness: best.like, names: best.names, sure: sureOf(best.like, best.names, near.length ? share : null), next: { names: near.map((x) => x.c.name), share } };
 }
 

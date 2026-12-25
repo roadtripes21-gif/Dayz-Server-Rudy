@@ -23,7 +23,8 @@ const fact = (classname: string, ...chain: string[]): ItemFact => ({ mod: 'm', s
 
 describe('names', () => {
   it('cuts a name at underscores, capitals and digits', () => expect(pieces('ABC_AK103Mag_Tan')).toEqual([['abc'], ['ak', '103', 'mag'], ['tan']]));
-  it.each([['Woobie_Hoodie', 'hood', false], ['WoobieHoodie', 'hood', false], ['FlightSuit', 'light', true], ['Gloves_Red', 'glove', true], ['Fleececap', 'cap', true], ['Riflesling', 'rifles', false], ['Gun_Rack', 'gun rack', true], ['PlateCarrier', 'plate carrier', true], ['M4RISHndgrd', 'hndgrd', true]])('%s: does it say "%s"? %s', (name, word, yes) => expect(findWord(pieces(name), word) !== null).toBe(yes));
+  it.each([['Woobie_Hoodie', 'hood', false], ['WoobieHoodie', 'hood', false], ['FlightSuit', 'light', false], ['Gloves_Red', 'glove', true], ['Fleececap', 'cap', false], ['Riflesling', 'rifles', false], ['Gun_Rack', 'gun rack', true], ['Trashcan_Red', 'trash can', true], ['Modified', 'ied', false], ['Spraycan', 'can', false], ['PlateCarrier', 'plate carrier', true], ['M4RISHndgrd', 'hndgrd', true]])('%s: does it say "%s"? %s', (name, word, yes) => expect(findWord(pieces(name), word) !== null).toBe(yes));
+  it('counts a word at the end of a longer one only where the list says so', () => { expect(findWord(pieces('Fleececap'), 'cap', true)).not.toBeNull(); expect(listNow([], categories).groups.every((g) => !g.name.includes('-'))).toBe(true); });
   it('leaves colours out of a name wherever they stand, and keeps a number in the middle', () => {
     expect(['X_Vest_Tan', 'X_Black_Vest', 'X_M200Green', 'X_Gun_12_Long', 'X_Patch_3', 'X_Vest'].map(stemOf)).toEqual(['X_Vest', 'X_Vest', 'X_M200', 'X_Gun_12_Long', 'X_Patch', 'X_Vest']);
   });
@@ -80,15 +81,27 @@ describe('sortItems', () => {
 
   const guns = [places, type('OldGun', { c: 'weapons', v: ['Tier2', 'Tier3'], u: ['Base'] }), type('Ammo_7', { c: 'weapons', v: ['Tier1'] })];
   it('else takes the tiers of the closest item that measures the same', () => {
-    const f = one(input([type('NewGun', { c: 'weapons', v: ['Tier4'], u: ['Base'] })], guns, { published })); expect(f).toMatchObject({ how: 'match', based: 'OldGun', tiers: ['Tier2', 'Tier3'], group: 'assault-rifles' });
+    const f = one(input([type('NewGun', { c: 'weapons', v: ['Tier4'], u: ['Base'] })], guns, { published })); expect(f).toMatchObject({ how: 'match', based: 'OldGun', tiers: ['Tier2', 'Tier3'], group: 'assault-rifles', kindSure: 'medium' }); // what the list calls it and what the list measured are one source
     expect(f.why.match).toMatchObject({ to: 'OldGun', toShown: 'Old Assault Rifle', used: true }); expect(changeFor(f.items[0]!, f)).toEqual({ tiers: ['Tier2', 'Tier3'] });
   });
   it('leaves an item alone when nothing is close', () => { const f = one(input([type('WildGun', { c: 'weapons', v: ['Tier4'] })], guns, { published })); expect(f).toMatchObject({ tiers: null, sure: 'unknown', group: 'assault-rifles', note: 'nothing close enough' }); expect(changeFor(f.items[0]!, f)).toBeNull(); });
-  it('never takes the category a mod gives away for a weak reason', () => expect(one(input([type('X_Odd', { c: 'tools', v: ['Tier1'] })], vests))).toMatchObject({ category: null, group: null, sure: 'unknown' }));
+  it('never takes the category a mod gives away for a weak reason', () => {
+    expect(one(input([type('X_Odd', { c: 'tools', v: ['Tier1'] })], vests))).toMatchObject({ category: null, group: null, sure: 'unknown' }); // no reason at all
+    expect(one(input([type('X_VestThing')], vests))).toMatchObject({ category: 'clothes', group: 'vests', kindSure: 'low' }); // a weak one: a word in front of another
+    const weak = one(input([type('X_VestThing', { c: 'tools', v: ['Tier1'] })], vests)); expect(weak).toMatchObject({ category: null, group: null }); expect(changeFor(weak.items[0]!, weak)?.category).toBeUndefined();
+    const mixed = one(input([type('X_VestThing_Tan', { c: 'tools', v: ['Tier1'] }), type('X_VestThing_Black', { c: 'food', v: ['Tier1'] })], vests)); expect([mixed.items.length, mixed.category]).toEqual([2, null]);
+    const half = one(input([type('X_VestThing_Tan', { c: 'tools', v: ['Tier1'] }), type('X_VestThing_Black', { v: ['Tier1'] })], vests)); expect([half.items.length, half.category]).toEqual([2, null]); // one of them has no category, the other is in another one
+  });
   it("follows the owner's rule for the subcategory", () => {
     const list = listNow([{ id: '1', do: 'add', group: 'rigs', category: 'clothes', name: 'Chest rigs', rule: ['SSMK'] }], categories);
     expect(one(input([type('X_Vest_SSMK4', { n: 0 })], vests, { list }))).toMatchObject({ category: 'clothes', group: 'rigs', kindSure: 'high' }); expect(one(input([type('X_SSMK4', { n: 0 })], vests, { list }))).toMatchObject({ category: 'clothes', group: 'rigs', how: 'rule' });
   });
+  it("puts the owner's own words before another category that Studio would guess, and only when they fit the whole family", () => {
+    const list = listNow([{ id: '1', do: 'rule', group: 'magazines', rule: ['BADGER', 'Tan'], was: [] }], categories);
+    const f = one(input([type('X_Vest_BADGER', { c: 'clothes', v: ['Tier1'] })], vests, { list })); expect(f).toMatchObject({ category: 'weapons', group: 'magazines', kindSure: 'high' }); expect(f.why.rule).toEqual({ word: 'BADGER', group: 'magazines' });
+    const colours = one(input([type('X_Vest_Tan'), type('X_Vest_Black')], vests, { list })); expect(colours).toMatchObject({ category: 'clothes', group: 'vests' }); expect(colours.why.rule).toBeNull();
+  });
+  it('an approved category the map no longer has counts for nothing', () => expect(one(input([type('X_Vest')], vests, { chosen: new Map([['mods/m/types.xml\0X_Vest', { category: 'gone', group: null, tiers: null }]]) }))).toMatchObject({ approved: 'none', category: 'clothes' }));
   it('lets what the owner approved stand, and says when the evidence now says something else', () => {
     const chosen = new Map<string, Chosen>([['mods/m/types.xml\0NewGun', { category: 'weapons', group: 'carbines', tiers: ['Tier1'] }]]);
     const f = one(input([type('NewGun', { c: 'weapons', v: ['Tier1'], u: ['Base'] })], guns, { published, chosen })); expect(f).toMatchObject({ how: 'yours', approved: 'all', group: 'carbines', tiers: ['Tier1'], instead: { group: 'assault-rifles', tiers: ['Tier2', 'Tier3'] } });
@@ -96,6 +109,10 @@ describe('sortItems', () => {
   it('corrects spelling only, one row for the mod, and leaves what is right', () => {
     const s = sortItems(input([type('X_Mask', { c: 'clothes', v: ['tier1'] }), type('X_Boots', { c: 'clothes', v: ['TIER1'] }), type('X_Cap', { c: 'clothes', v: ['Tier1'] })], vests)); const row = s.families.find((f) => f.how === 'spelling')!;
     expect(row.items.map((i) => i.name)).toEqual(['X_Mask', 'X_Boots']); expect([row.tiers, row.sure, row.differ]).toEqual([['Tier1'], 'high', 'all']);
+  });
+  it('a spelling correction changes the spelling and nothing else, also when the items of the mod are different kinds of thing', () => {
+    const f = sortItems(input([...['Fine', 'Good', 'New'].map((n) => type(`X_${n}Vest`, { c: 'clothes', v: ['tier1'] })), type('X_Rifles', { c: 'weapons', v: ['tier1'] })], vests)).families.find((x) => x.how === 'spelling')!;
+    expect(f.items.map((i) => changeFor(i, f))).toEqual(Array(4).fill({ tiers: ['Tier1'] })); expect([f.category, f.group]).toEqual([null, null]);
   });
   it('drops a tier the map does not have, and asks the owner when none is left', () => {
     expect(one(input([type('X_Zap', { c: 'tools', v: ['Tier2', 'Tier13'] })], vests))).toMatchObject({ how: 'undefined', tiers: ['Tier2'], note: 'Tier13' }); expect(one(input([type('X_Zap', { c: 'tools', v: ['Tier13'] })], vests))).toMatchObject({ how: 'undefined', tiers: null, sure: 'unknown' });
@@ -105,5 +122,63 @@ describe('sortItems', () => {
   });
   it('changes two entries of one name when they say the same', () => expect(one(input([type('X_Vest', { v: ['Tier1'] }), type('X_Vest', { v: ['Tier1'] })], vests)).items[0]).toMatchObject({ copies: 2, aside: null }));
   it('takes the places of the map when they are known', () => expect(sortItems(input([], vests, { zones: new Set(['Tier3']) })).zones).toEqual(['Tier3']));
+  it('leaves two entries of one name alone when only one of them has stock: nobody knows which of the two the game uses', () => {
+    const two = (a: number, b: number) => one(input([type('X_Vest', { n: a, c: 'tools', v: ['Tier1'] }), type('X_Vest', { n: b, c: 'tools', v: ['Tier1'] })], vests)).items[0]!;
+    expect([two(0, 2).aside, two(2, 0).aside, two(0, 0).aside, two(3, 5).aside]).toEqual(['layout', 'layout', 'no stock', null]);
+  });
+  it('a tier that is no place on the map stays what it is when it is spelt wrong too', () => expect(one(input([type('X_Vest', { v: ['hidden'] })], vests))).toMatchObject({ items: [{ aside: 'not a place' }] }));
   it("keeps the map's own items in their category", () => expect(sortItems(input([], [type('Odd_Vest', { c: 'tools' }), type('Odd_Knife', { c: 'tools' })])).own.map((o) => [o.category, o.group])).toEqual([['tools', null], ['tools', 'hand-tools']]));
+});
+
+describe('what a name says', () => {
+  const groupOf = (name: string) => sortItems(input([type(name)])).families[0]!.group;
+  it.each<[string, string | null]>([
+    ['X_HoneyBadger_30rdMag_Tan', 'magazines'], ['Modified_AB58_30RND_BK', 'magazines'], ['x_trashcan_red', 'storage'], ['x_grenade_case_green', 'cases'], ['x_locker_green_kit', 'base-building'], ['HuntingBag', 'backpacks'], ['X_Pouch_Mag_AVS', 'belts'], ['X_SafeLarge', 'storage'], ['X_SodaCan', 'drinks'],
+    ['Orange', 'fresh'], ['X_BoatOrange', null], ['X_Boat_Orange', null], ['Flag_North', 'base-building'], ['X_Car_Hood', null], ['X_Spraycan', null], ['OvenIndoor', null], ['X_GhillieBushrag_Grass', 'ghillie'],
+  ])('%s: %s', (name, group) => expect(groupOf(name)).toBe(group));
+});
+
+describe('how sure', () => {
+  const one = (i: SortInput) => { const s = sortItems(i); const f = s.families[0]!; return { ...f, why: s.why(f.id)! }; };
+  const listed = (k: string, n: string, c: number, s: object) => ({ c, k, n, m: 0, s });
+  const listOf = (...items: { k: string }[]) => { const l = parseItemList(new TextEncoder().encode(JSON.stringify({ meta: { madeBy: 'x', date: '2026-01-01' }, mods: ['Game'], cats: ['Clothing', 'Food And Drink'], fields: ['Worn Slot', 'Built On', 'Bullet Protection %', 'Melee Protection %', 'Cargo Slots', 'Weight (g)'], items, prices: { [items[0]!.k.toLowerCase()]: [1, 2, -1, 1] } }))); expect(l.issues).toEqual([]); return l; };
+  const own = [places, type('GameVest', { c: 'clothes', v: ['Tier3'] }), type('OtherVest', { c: 'clothes', v: ['Tier3'] })];
+  const vest = { 0: 'Vest', 2: '20', 3: '10', 4: '12', 5: '900' };
+  const measured = (n: string, weight = 900, slot = 'Vest', more: Partial<ItemFact> = {}): ItemFact => ({ ...fact(n), slot: [slot], weight, itemSize: [3, 4], capacity: { count: 12, itemsCargoSize: [4, 3] }, ...more });
+  const facts = (...f: ItemFact[]) => ({ factsOf: (n: string) => f.filter((x) => x.classname === n) });
+
+  it('one list is one source, however many things it says; it is named for what it is, and never makes anything High', () => {
+    const f = one(input([type('X_Thing')], own, { published: listOf(listed('X_Thing', 'Fine Vest', 0, vest), listed('GameVest', 'Vest', 0, vest), listed('OtherVest', 'Vest', 0, vest)) }));
+    expect(f).toMatchObject({ group: 'vests', kindSure: 'medium', how: 'match', tiers: ['Tier3'], tiersSure: 'medium' }); expect(new Set(f.why.clues.map((c) => c.from))).toEqual(new Set(['list'])); expect(f.why.match!.likeness!.distance).toBe(0);
+  });
+  it('the list and the name together are two', () => expect(one(input([type('X_Vest')], own, { published: listOf(listed('X_Vest', 'Thing', 0, vest)) }))).toMatchObject({ group: 'vests', kindSure: 'high' }));
+  it("the mods' own files are enough alone, and High for tiers needs the next closest things to agree", () => {
+    const all = facts(measured('X_Thing'), measured('GameVest'), measured('OtherVest', 950)); expect(one(input([type('X_Thing')], own, all))).toMatchObject({ kindSure: 'high', tiers: ['Tier3'], tiersSure: 'high' });
+    const other = [places, own[1]!, type('OtherVest', { c: 'clothes', v: ['Tier1'] })]; expect(one(input([type('X_Thing')], other, all)).tiersSure).not.toBe('high');
+    // colours of one thing do not agree with each other
+    const colours = [places, own[1]!, type('GameVest_Black', { c: 'clothes', v: ['Tier3'] })]; expect(one(input([type('X_Thing')], colours, facts(measured('X_Thing'), measured('GameVest'), measured('GameVest_Black'))))).toMatchObject({ tiersSure: 'medium' });
+  });
+  it('a parent the list names is less sure than one the mod files name', () => {
+    expect(one(input([type('X_Vest')], own, { published: listOf(listed('X_Vest', 'Thing', 0, { 0: 'Vest', 1: 'GameVest' })) }))).toMatchObject({ how: 'parent', tiersSure: 'medium' });
+    expect(one(input([type('X_Vest')], own, facts({ ...fact('X_Vest', 'GameVest'), slot: ['Vest'] })))).toMatchObject({ how: 'parent', tiersSure: 'high' });
+  });
+  it('a parent that measures differently, or that takes other ammunition, is not copied', () => {
+    const f = one(input([type('X_Vest')], own, facts({ ...measured('X_Vest', 9000), itemSize: [9, 9], capacity: { count: 90, itemsCargoSize: [10, 10] }, parentChain: ['X_Vest', 'GameVest'] }, measured('GameVest')))); expect(f.why.parent).toEqual({ name: 'GameVest', used: false, note: 'measures differently' });
+    const round = (n: string, r: string, ...chain: string[]) => ({ ...measured(n, 900, 'Magazine'), parentChain: [n, ...chain], chamberableFrom: [r] }); const mags = [places, type('GameMag', { c: 'weapons', v: ['Tier2'] })];
+    expect(one(input([type('X_Mag')], mags, facts(round('X_Mag', 'Ammo_A', 'GameMag'), round('GameMag', 'Ammo_B')))).why.parent).toEqual({ name: 'GameMag', used: false, note: 'other ammunition' });
+    expect(one(input([type('X_Mag')], mags, facts(round('X_Mag', 'Ammo_B', 'GameMag'), round('GameMag', 'Ammo_B')))).why.parent.used).toBe(true);
+  });
+  it('the closest item with other ammunition is Low at most, and the screen says why', () => {
+    const round = (n: string, r: string) => ({ ...measured(n, 900, 'Magazine'), chamberableFrom: [r] }); const mags = [places, type('GameMag', { c: 'weapons', v: ['Tier2'] }), type('OtherMag', { c: 'weapons', v: ['Tier2'] })];
+    const f = (r: string) => one(input([type('X_Mag')], mags, facts(round('X_Mag', r), round('GameMag', 'Ammo_B'), round('OtherMag', 'Ammo_B')))); expect(f('Ammo_A')).toMatchObject({ tiersSure: 'low', note: 'other ammunition' }); expect(f('Ammo_B')).toMatchObject({ tiersSure: 'high', note: null });
+    const larger = (r: string) => one(input([type('X_Mag')], mags, facts({ ...round('X_Mag', r), capacity: { count: 18, itemsCargoSize: [4, 3] } }, round('GameMag', 'Ammo_B'), round('OtherMag', 'Ammo_B')))).tiersSure; expect([larger('Ammo_A'), larger('Ammo_B')]).toEqual(['low', 'low']);
+  });
+  it('when more than one in three of a family are something else, the kind is Low, and then so are the tiers', () => {
+    const names = ['X_Thing_Black', 'X_Thing_Tan', 'X_Thing_Red', 'X_Thing_Blue', 'X_Thing_Green']; const kinds = (feet: number) => facts(...names.map((n, k) => measured(n, 900, k < feet ? 'Feet' : 'Vest')), measured('GameVest'), measured('OtherVest'));
+    expect(one(input(names.map((n) => type(n)), own, kinds(1)))).toMatchObject({ group: 'vests', kindSure: 'high', tiersSure: 'high' }); expect(one(input(names.map((n) => type(n)), own, kinds(2)))).toMatchObject({ group: 'vests', kindSure: 'low', tiersSure: 'low' });
+  });
+  it('a heading over several things names the category at most', () => {
+    const f = one(input([type('X_Thing')], own, { published: listOf(listed('X_Thing', 'Thing', 1, {})) })); expect(f).toMatchObject({ category: 'food', group: null, kindSure: 'low', tiers: null });
+    expect(one(input([type('X_Thing', { c: 'tools', v: ['Tier1'] })], own, { published: listOf(listed('X_Thing', 'Thing', 1, {})) })).category).toBeNull();
+  });
 });
