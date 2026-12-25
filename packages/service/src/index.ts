@@ -6,6 +6,7 @@ export * from './batch/rollback';
 export * from './batch/changes';
 export * from './batch/fix';
 export * from './batch/failure';
+export * from './batch/stopped';
 export { startService, type ServiceOptions, type RunningService } from './api/service';
 export { buildTypesChange } from './api/proposals';
 export { modsHealth, type ModHealth, type ModProblem, type ModState, type ModsHealth } from './api/mods';

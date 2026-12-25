@@ -84,6 +84,10 @@ The fourth question was about the plan for milestone 2. It is not answered yet.
 
 So until 8am that day more than three helpers may work at once: a one-off exception to D-048. **Claude's reading, not the owner's words:** this also covers helpers that change files, each in its own copy and no two in the same file, with one Claude putting the pieces together and running every check on the result. Three helpers built the screen fixes of that morning like this.
 
+**25 December, 07:21 UTC**, the owner: "Yes". That answers Claude's message of 07:18 UTC in the same thread: "Please look at 8 pictures and type "yes" if these small screen changes may stay." The eight are DV-112 to DV-115, DV-117 to DV-119, and what is seen after Studio was stopped during a save or a restore, or when another program holds a file, which comes with the pull request for F-163.
+
+**25 December, 07:26 UTC**, the owner, in the project chat: "Yes happy". That answers the coordinator's message of 07:22 UTC: "Four small lines of text were left off the list you just approved. None of them adds or changes a button, and I recommend yes to all four [...] Are you happy with all four?" The four are DV-116, DV-120, DV-123 and the lines about lock files in DV-121.
+
 | Change | Decision |
 |---|---|
 | 12 Less paperwork | D-042 |

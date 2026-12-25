@@ -10,6 +10,7 @@ import { withRecovery, ledgerPathOf } from './failure';
 import { finishCleanup, nothingChanged, ownCommitIsNewest, headIsWhereRunLeftIt, withUntracked, withKept, withRetryAdvice, withEmptyFolders } from './recovery';
 import { PrivateIndex, commitFromPrivate, finishStaging, healOrRefuse, clearPending, STAGING_PENDING_NOTE } from './commit';
 import { workingOid, MISSING, chunks, lit } from './fixstate';
+import { startNote, storedEdits, withCommit, type KeepNote } from './stopped';
 import { cutText, COMMIT_SUMMARY_MAX } from './summary';
 
 /**
@@ -23,6 +24,8 @@ export interface ProposedFileChange { path: string; baseSha256: string; edits: B
   economy?: EconomyNote[] }
 export interface ApplyBatchOptions {
   repoRoot: string; managedRoots: string[]; changes: ProposedFileChange[]; summary: string; now?: () => Date;
+  /** Where the note of this run is kept until it is over (stopped.ts). */
+  keepNote?: KeepNote;
   testHooks?: { afterWrite?: (path: string) => void; beforeCommit?: (ctx: { indexFile: string }) => void | Promise<void>; beforeTagRetry?: () => void };
 }
 export interface ApplyBatchResult { batch: string; commit: string; tags: { before: string; after: string }; snapshotsVerified: boolean;
@@ -131,7 +134,7 @@ export async function atomicWrite(full: string, data: Uint8Array): Promise<void>
       throw e;
     }
     created = true;
-    try { await fh.writeFile(data); } finally { await fh.close(); }
+    try { await fh.writeFile(data); await fh.sync(); } finally { await fh.close(); } // on the disk before it takes the place of the old one: a power cut never leaves an empty file behind
     await rename(tmp, full);
   } catch (e) {
     if (created) await rm(tmp, { force: true }).catch(() => {}); // never let a failed clean-up hide the real error (F-170); only a temp file this call made
@@ -208,12 +211,23 @@ export async function applyBatch(o: ApplyBatchOptions): Promise<ApplyBatchResult
   const foldersLeft: string[] = []; // Codex X-7: empty folders this run made whose removal was refused every time (named in the failure)
 
   const ledger = readLedgerRecords(o.repoRoot, () => {}); // F-198: the next id needs the names of the record files only, not the Git ancestry; a damaged record is History's to report and stops no save
-  const id = nextId(ledger, 'B');
+  const id = nextId(ledger, 'B', (await gitText(o.repoRoot, ['tag', '--list', 'studio/B-*'])).split('\n'));
   const tags = { before: `studio/${id}-before`, after: `studio/${id}-after` };
-  const existing = (await gitText(o.repoRoot, ['tag', '--list', `studio/${id}-*`])).trim();
-  if (existing) throw new BatchError('git-failed', `Tags for ${id} already exist (${existing}).`);
 
   const preHead = (await gitText(o.repoRoot, ['rev-parse', 'HEAD'])).trim();
+  // the record is complete before anything is touched: the note of this run names it, so a run that is stopped can be told from anybody else's work
+  const at = o.now?.() ?? new Date();
+  const record: BatchRecord = {
+    batch: id, createdAt: at.toISOString(), summary: o.summary,
+    files: planned.map((p) => ({ path: p.c.path, ...(p.c.create ? { created: true as const } : {}), ...(p.c.remove ? { deleted: true as const } : {}), sha256Before: sha256Hex(p.before), sha256After: sha256Hex(p.after) })),
+    entries: planned.flatMap((p) => p.c.entries.map((e) => ({ batch: id, path: p.c.path, ...e }))),
+    ...(planned.some((p) => p.c.economy?.length) ? { economy: planned.flatMap((p) => p.c.economy ?? []) } : {}),
+    tags,
+  };
+  const recordText = canonicalJson(record); // the exact bytes writeLedgerFile writes
+  const note = o.keepNote && (await startNote(o.repoRoot, { id, kind: 'batch', preHead, tags, ledgerText: recordText, at,
+    files: planned.map((p) => ({ path: p.c.path, snapshotOid: p.c.create ? null : gitBlobOid(p.before), runOid: p.c.remove ? null : gitBlobOid(p.after), ...(p.c.remove ? {} : { edits: storedEdits(p.c.edits) }) })) }));
+  if (note) o.keepNote!(note);
   let committed = false;
   let made = ''; // the commit this run made
   const written: typeof planned = [];
@@ -261,21 +275,14 @@ export async function applyBatch(o: ApplyBatchOptions): Promise<ApplyBatchResult
       const back = new Uint8Array(await readFile(full));
       if (!same(back, p.after)) throw new BatchError('read-back-failed', `${p.c.path} did not read back as written.`);
     }
-    const record: BatchRecord = {
-      batch: id, createdAt: (o.now?.() ?? new Date()).toISOString(), summary: o.summary,
-      files: planned.map((p) => ({ path: p.c.path, ...(p.c.create ? { created: true as const } : {}), ...(p.c.remove ? { deleted: true as const } : {}), sha256Before: sha256Hex(p.before), sha256After: sha256Hex(p.after) })),
-      entries: planned.flatMap((p) => p.c.entries.map((e) => ({ batch: id, path: p.c.path, ...e }))),
-      ...(planned.some((p) => p.c.economy?.length) ? { economy: planned.flatMap((p) => p.c.economy ?? []) } : {}),
-      tags,
-    };
-    ledgerText = canonicalJson(record); // the exact bytes writeLedgerFile writes
+    ledgerText = recordText;
     ledgerRel = writeLedgerFile(o.repoRoot, id, record);
     pi = await PrivateIndex.create(o.repoRoot, preHead);
     for (const part of chunks([...paths, ledgerRel], 50)) await pi.git(['add', '-A', '--', ...lit(part)]); // block 4 W1: Windows' command-line limit
     await assertStagedIsBatch(pi, preHead, paths, ledgerRel); // F-222
     await o.testHooks?.beforeCommit?.({ indexFile: pi.file });
     // FR6: the commit is made from Studio's private index and HEAD moves in one compare-and-swap from the starting commit; the owner's own index is not touched
-    made = await commitFromPrivate(pi, preHead, `Studio ${id}: ${cutText(o.summary, COMMIT_SUMMARY_MAX)}`);
+    made = await commitFromPrivate(pi, preHead, `Studio ${id}: ${cutText(o.summary, COMMIT_SUMMARY_MAX)}`, (oid) => { if (note) o.keepNote!(withCommit(note, oid)); });
     committed = true;
     // F-230, F-231: before the "after" tag exists the commit must hold exactly what was written; otherwise the clean-up below takes it back
     await assertCommitIsBatch(o.repoRoot, preHead, made, new Map([...planned.map((p) => [p.c.path, p.c.remove ? null : gitBlobOid(p.after)] as const), [ledgerRel, gitBlobOid(Buffer.from(ledgerText))] as const]));

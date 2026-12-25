@@ -1,6 +1,6 @@
 // Append-only ledger: one JSON file per batch (B-0001.json) and per rollback (R-0001.json) under studio/ledger/.
 // Old files are never rewritten; statuses (in effect / replaced by / rolled back) are computed on read.
-import { readdirSync, readFileSync, existsSync, mkdirSync, writeFileSync, renameSync, rmSync, openSync, closeSync } from 'node:fs';
+import { readdirSync, readFileSync, existsSync, mkdirSync, writeFileSync, renameSync, rmSync, openSync, closeSync, fsyncSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { gitTextSync, gitCodeSync } from './git';
 import { BatchError } from './errors';
@@ -296,8 +296,13 @@ function ancestryContext(repoRoot: string, ledger: Ledger, pinned = 'HEAD', file
     }
   };
 }
-export const nextId = (ledger: Ledger, kind: 'B' | 'R'): string => {
-  const ids = (ledger.ids?.filter((id) => id.startsWith(kind)) ?? (kind === 'B' ? ledger.batches.map((b) => b.batch) : ledger.rollbacks.map((r) => r.id))).map((s) => Number(s.slice(2)));
+/**
+ * The next number that is free among Studio's records AND among its snapshots in Git (`tags`: the names of the snapshots there are). A snapshot can be left without a record: by a save that
+ * was stopped before it wrote anything, or by one made on another branch. Taking its number again made every later save fail (F-163). A number that is skipped does no harm.
+ */
+export const nextId = (ledger: Ledger, kind: 'B' | 'R', tags: string[] = []): string => {
+  const named = tags.flatMap((t) => /^studio\/([BR]-\d{4,})-/.exec(t)?.[1] ?? []).filter((id) => id.startsWith(kind));
+  const ids = [...(ledger.ids?.filter((id) => id.startsWith(kind)) ?? (kind === 'B' ? ledger.batches.map((b) => b.batch) : ledger.rollbacks.map((r) => r.id))), ...named].map((s) => Number(s.slice(2)));
   return `${kind}-${pad(Math.max(0, ...ids) + 1)}`;
 };
 /**
@@ -319,7 +324,7 @@ export function writeLedgerFile(repoRoot: string, id: string, rec: unknown): str
     }
     created = true;
     const bytes = Buffer.from(canonicalJson(rec));
-    try { writeFileSync(fd, bytes); } finally { closeSync(fd); }
+    try { writeFileSync(fd, bytes); fsyncSync(fd); } finally { closeSync(fd); }
     renameSync(tmp, full);
     origins.set(originKey(repoRoot, id), gitBlobOid(bytes));
   } catch (e) {

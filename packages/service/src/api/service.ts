@@ -1,7 +1,7 @@
 // The Studio service: a small HTTP API on 127.0.0.1 over the working copy, the pending-proposal store and the batch library.
 import { createServer, type IncomingMessage, type ServerResponse, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { join } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import { readdirSync } from 'node:fs';
 import { checkTypesNames, isExchangeCategory, zoneDisplayName, offerLine, tokenizeLines, parseTradersMap, sha256Hex, type ByteEdit, type TypesDoc, type TraderEntry, type MarketIndex } from '@studio/core';
 import { Store, type StoredProposal } from './store';
@@ -20,7 +20,8 @@ import { batchSummary } from '../batch/summary';
 import { economyHistory, remembered } from '../batch/economy';
 import { BatchError } from '../batch/errors';
 import { previewFix, fixFromSnapshot } from '../batch/fix';
-import { FIX_TAIL, NO_FIX_TAIL } from '../batch/failure';
+import { FIX_TAIL, NO_FIX_TAIL, type FailureRecord } from '../batch/failure';
+import { stoppedState, type KeepNote } from '../batch/stopped';
 import { git, gitText } from '../batch/git';
 
 export interface ServiceOptions { repoRoot: string; workDir: string; dbPath?: string; port?: number; host?: string; now?: () => Date; /** Folder with the built screens to serve at / (same origin as the API). */ staticDir?: string }
@@ -41,7 +42,7 @@ const BATCH_STATUS: Record<string, number> = {
   // history that cannot be read is a service that cannot answer right now (503). The wording of both messages is unchanged.
   'restore-failed': 409, 'history-unavailable': 503,
   // R1: nothing kept to fix, or history moved since: both are the state of the working copy, so 409
-  'nothing-to-fix': 409, 'history-moved': 409, 'fix-conflict': 409, 'fix-stale': 409,
+  'unfinished-run': 409, 'nothing-to-fix': 409, 'history-moved': 409, 'fix-conflict': 409, 'fix-stale': 409,
   'nothing-to-export': 409, 'export-blocked': 409, 'answer-needed': 409, 'export-failed': 500, // X1
 };
 
@@ -50,10 +51,61 @@ type Handler = (ctx: { q: URLSearchParams; body: any; params: string[] }) => Pro
 export async function startService(opts: ServiceOptions): Promise<RunningService> {
   const ws = new Workspace(opts.repoRoot, opts.workDir);
   const roots = [opts.workDir];
+  const since = Date.now(); // what a stopped save or restore left behind is older than this
   const store = new Store(opts.dbPath ?? join(opts.repoRoot, 'studio', 'pending.sqlite'));
   const now = () => (opts.now?.() ?? new Date()).toISOString();
   let chain: Promise<unknown> = Promise.resolve();
-  const exclusive = <T>(fn: () => Promise<T>): Promise<T> => { const r = chain.then(fn, fn); chain = r.catch(() => {}); return r; };
+  /** Studio is being stopped: what is going on is finished, and nothing new is started. */
+  let stopping = false; let waiting = 0;
+  const exclusive = <T>(fn: () => Promise<T>): Promise<T> => {
+    const go = async () => { if (stopping) throw new ApiError(503, 'stopping', 'Studio is being stopped, so this was not done and nothing was changed by it. Start Studio again, then try again.'); return fn(); };
+    waiting++;
+    const r = chain.then(go, go).finally(() => { waiting--; }); chain = r.catch(() => {}); return r;
+  };
+
+  // ---- the note of a save or restore that is going on, and what is left when Studio was stopped in the middle of one (batch/stopped.ts)
+  /** The save or restore that is going on now: its note is not a failure. */
+  let going: string | null = null;
+  /** The failure that is being fixed now: its files are half way, so its note is not judged. */
+  let fixing: string | null = null;
+  async function noted<T>(run: (keepNote: KeepNote) => Promise<T>): Promise<T> {
+    const last: { note?: FailureRecord } = {}; let over = true;
+    // a database that cannot keep the note stops no save and no restore: they then work as they did before there was a note
+    try { return await run((n) => { try { going = n.uid; store.saveFailure(n); last.note = n; } catch { /* an earlier note of this run still says which run it was */ } }); }
+    catch (e) {
+      const n = last.note;
+      if (n && e instanceof BatchError && (e.recovery || (e.code === 'restore-failed' && !e.noFix))) {
+        // not everything could be put back: what the failure recorded takes the place of the note. When that cannot be stored the note stays, and it leads to the same fix
+        over = false;
+        if (e.recovery) e.recovery.uid = n.uid;
+        else { e.plain = (e.plain ?? e.message).replace(NO_FIX_TAIL, ''); e.message = e.message.replace(NO_FIX_TAIL, '') + FIX_TAIL; e.fixId = n.uid; }
+        try { store.saveFailure(e.recovery ?? { ...n, plain: e.plain! }); } catch { /* the note stays */ }
+      }
+      throw e;
+    } finally {
+      if (over && last.note) { try { store.deleteFailure(last.note.uid); } catch { /* the next look sees that it is over */ } }
+      going = null;
+    }
+  }
+  /** The failures "Fix this for me" can be offered for. A note of a run that turns out to be over is dropped: only Studio's own note, never a file. */
+  async function openFailures(): Promise<FailureRecord[]> {
+    const out: FailureRecord[] = [];
+    for (const r of store.listFailures()) {
+      if (r.uid === going) continue;
+      if (r.running && r.uid !== fixing) {
+        const state = await stoppedState(opts.repoRoot, r, since).catch(() => 'unfinished' as const); // it cannot be looked at just now: said, not hidden
+        if (state === 'over' && r.uid !== fixing) { try { if (store.getFailure(r.uid)?.running) store.deleteFailure(r.uid); } catch { /* next time */ } continue; }
+      }
+      out.push(r);
+    }
+    return out;
+  }
+  const unfinished = async (): Promise<FailureRecord | undefined> => (await openFailures()).find((r) => r.running);
+  /** Nothing is saved, restored or exported on top of a run that Studio was stopped in: the owner is told what happened and where the button is. */
+  async function refuseUnfinished(): Promise<void> {
+    const r = await unfinished();
+    if (r) throw Object.assign(new BatchError('unfinished-run', `${r.plain} Open Proposals or History and press "Fix this for me".`), { fixId: r.uid, plain: r.plain });
+  }
 
   // ---- proposals as shown to the client
   // A trader file also gets one key for the whole file: two proposals that change the same trader file are planned against the
@@ -363,6 +415,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
   }));
   route('POST', '/api/proposals/:id/approve', async ({ params, body }) => exclusive(async () => {
     const p = need(params[0]!);
+    await refuseUnfinished();
     const rd = reads(true); // F-141 round 2: approve reads the Market files and compares hashes
     const st = await currentStatus(p, rd);
     if (st === 'stale') throw conflict('stale-proposal', `${p.id} was made from files or percentages that have changed since. Make the proposal again.`);
@@ -406,13 +459,27 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     if (!technical) return e; // the other reasons are already plain and say what to do
     console.error('Studio: applying a batch failed.', e);
     if ((await repoState(paths)) !== was) return e;
+    const held = heldFile(e);
+    if (held) return new ApiError(409, 'file-in-use', `${held} could not be written, because another program has it open or Windows does not allow it. Nothing was written or changed. Close the program that uses it (an editor, antivirus, backup or sync tool), then try again.`);
     return new ApiError(500, 'apply-failed', 'The changes could not be saved to Git. Nothing was written or changed.');
+  }
+  /** The file another program kept Studio from writing, by its name in the working copy; undefined when that is not what went wrong. */
+  function heldFile(e: unknown): string | undefined {
+    for (let x = e as (NodeJS.ErrnoException & { dest?: string; cause?: unknown }) | undefined, i = 0; x && i < 5; x = x.cause as typeof x, i++) {
+      if (!['EPERM', 'EBUSY', 'EACCES'].includes(String(x.code)) || !(x.dest ?? x.path)) continue;
+      const full = x.dest ?? x.path!;
+      const rel = relative(opts.repoRoot, join(dirname(full), basename(full).replace(/^\.(.+)\.studio-tmp$/, '$1'))).split('\\').join('/');
+      return rel.startsWith('..') || isAbsolute(rel) ? undefined : rel;
+    }
+    // Git says it in words when it puts a file back
+    return e instanceof BatchError && e.code === 'git-failed' ? /unable to (?:unlink old|create file) '?([^'\n]+?)'?: (?:Permission denied|Invalid argument|Device or resource busy)/.exec(e.message)?.[1] : undefined;
   }
   route('POST', '/api/batches', async ({ body }) => exclusive(async () => {
     const ids = body?.proposalIds;
     if (!Array.isArray(ids) || !ids.length || !ids.every((x) => typeof x === 'string')) throw bad('Give the ids of the approved proposals to apply.');
     if (new Set(ids).size !== ids.length) throw bad('A proposal is listed twice.');
     const ps = ids.map(need);
+    await refuseUnfinished();
     const rd = reads(true); // F-172: each file is read once for the checks below; applyBatch reads and checks the files again itself. F-141 round 2: the Market is read and hashed
     for (const p of ps) {
       const st = await currentStatus(p, rd);
@@ -470,7 +537,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     const pids = ps.map((p) => p.id);
     // FR6 (X-59): the proposals are marked 'applying' on disk BEFORE anything is saved. If Studio stops, the database fails or the outcome is unclear they stay that way and can never be applied again
     store.reserve(pids, now());
-    try { r = await applyBatch({ repoRoot: opts.repoRoot, managedRoots: roots, changes, summary, now: opts.now }); }
+    try { r = await noted((keepNote) => applyBatch({ repoRoot: opts.repoRoot, managedRoots: roots, changes, summary, now: opts.now, keepNote })); }
     catch (e) {
       const out = await applyFailure(e, paths, was);
       // back to 'approved' only when the repository is seen to be exactly as it was before the run (nothing committed, nothing written, nothing left)
@@ -504,6 +571,12 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
   }
   route('GET', '/api/history', async () => {
     const l = readLedger(opts.repoRoot);
+    // a run that Studio was stopped in is not in the list as if it had been saved; its half-made record is also why nothing can be said about the others, not a lost snapshot
+    const left = await unfinished();
+    if (left) {
+      l.batches = l.batches.filter((b) => b.batch !== left.id); l.rollbacks = l.rollbacks.filter((r) => r.id !== left.id);
+      if (l.unavailable) l.unavailable = `The status of the changes is not known until "Fix this for me" is pressed for ${left.id}: Studio was stopped in the middle of it.`;
+    }
     const snapshots = await snapshotCommits();
     return { body: { batches: l.batches, rollbacks: l.rollbacks, entries: computeStatuses(l).map((r) => ({ ...r.entry, status: r.status })), snapshots, ...(l.unavailable ? { unavailable: l.unavailable } : {}) } };
   });
@@ -511,21 +584,28 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     if (typeof body?.target !== 'string' || !body.target) throw bad('Give the snapshot to roll back to.');
     if (body.target.includes('\0') || body.target.length > 500) throw bad('That is not a snapshot name.');
     if (typeof body.token !== 'string' || !body.token) throw bad('Look at the restore first: the request must carry the token from its preview.');
-    const r = await rollbackTo({ repoRoot: opts.repoRoot, managedRoots: roots, target: body.target, token: body.token, now: opts.now });
-    return { status: 201, body: r };
+    await refuseUnfinished();
+    try { return { status: 201, body: await noted((keepNote) => rollbackTo({ repoRoot: opts.repoRoot, managedRoots: roots, target: body.target, token: body.token, now: opts.now, keepNote })) }; }
+    catch (e) {
+      const held = heldFile(e);
+      const { recovery, plain, noFix } = e as BatchError;
+      if (!held || recovery || plain || noFix) throw e; // with none of these the clean-up has seen that everything is back as it was (batch/recovery.ts)
+      throw new ApiError(409, 'file-in-use', `${held} could not be put back, because another program has it open or Windows does not allow it. Nothing was restored or changed. Close the program that uses it (an editor, antivirus, backup or sync tool), then restore again.`);
+    }
   }));
 
   route('POST', '/api/rollbacks/preview', async ({ body }) => {
     if (typeof body?.target !== 'string' || !body.target) throw bad('Give the snapshot to preview.');
     if (body.target.includes('\0') || body.target.length > 500) throw bad('That is not a snapshot name.');
+    await refuseUnfinished();
     return { body: await previewRollback({ repoRoot: opts.repoRoot, managedRoots: roots, target: body.target }) };
   });
   // R1: "Fix this for me" after a failed apply or rollback. It works only from the record Studio made of the failed run (never from a guess), the preview changes
   // nothing, and the fix is a data write, so it runs one at a time like every other write. A fix needs the token its preview returned.
-  const fixOpts = { repoRoot: opts.repoRoot, managedRoots: roots };
+  const fixOpts = { repoRoot: opts.repoRoot, managedRoots: roots, since };
   const recordOf = (uid: unknown) => {
     if (typeof uid !== 'string' || !/^[0-9a-f-]{36}$/.test(uid)) throw bad('Give the failure to fix (the fixId the error came with).');
-    const rec = store.getFailure(uid);
+    const rec = uid === going ? undefined : store.getFailure(uid);
     if (!rec) throw new BatchError('nothing-to-fix', 'There is nothing to fix here: Studio has no record of this failure (it may already have been fixed).');
     return rec;
   };
@@ -534,22 +614,25 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     try { return await run(); }
     catch (e) { if ((e as { retire?: boolean }).retire) { try { store.deleteFailure(rec.uid); } catch { /* the note stays; the message is the same */ } } throw e; }
   };
-  route('GET', '/api/fixes/open', async () => ({ body: { failures: store.listFailures().map((r) => ({ id: r.id, uid: r.uid, kind: r.kind, plain: r.plain, createdAt: r.createdAt })) } }));
+  route('GET', '/api/fixes/open', async () => ({ body: { failures: (await openFailures()).map((r) => ({ id: r.id, uid: r.uid, kind: r.kind, plain: r.plain, createdAt: r.createdAt })) } }));
   route('POST', '/api/fixes/preview', async ({ body }) => { const rec = recordOf(body?.uid); return { body: await retiring(rec, () => previewFix(fixOpts, rec)) }; });
   route('POST', '/api/fixes', async ({ body }) => exclusive(async () => {
     const rec = recordOf(body?.uid);
     if (typeof body?.token !== 'string') throw bad('Open the fix preview first: the fix needs the token it gives.');
-    const r = await retiring(rec, () => fixFromSnapshot(fixOpts, rec, body.token));
+    fixing = rec.uid;
+    let r: Awaited<ReturnType<typeof fixFromSnapshot>>;
+    try { r = await retiring(rec, () => fixFromSnapshot(fixOpts, rec, body.token)); } finally { fixing = null; }
     // X-23: the files are back; if only Studio's own note cannot be cleared, say so (pressing the button again finishes it: nothing is left to change)
     try { store.deleteFailure(rec.uid); } catch { return { body: { ...r, noteKept: true } }; }
     return { body: r };
   }));
   // X1: export. All three take their turn with the saves, so a list is never made from a half-finished one.
   const where = { repoRoot: opts.repoRoot, workDir: opts.workDir };
-  route('GET', '/api/export', async ({ q }) => exclusive(async () => ({ body: await exportState({ ...where, all: q.get('from') === 'start' }) })));
+  route('GET', '/api/export', async ({ q }) => exclusive(async () => { await refuseUnfinished(); return { body: await exportState({ ...where, all: q.get('from') === 'start' }) }; }));
   route('POST', '/api/export', async ({ body }) => exclusive(async () => {
     if (typeof body?.token !== 'string' || !body.token) throw bad('Look at the list first: the request must carry the token it came with.');
     const all = body.all === true;
+    await refuseUnfinished();
     await makeExport({ ...where, all, token: body.token, notCopied: typeof body.notCopied === 'string' ? body.notCopied : undefined });
     return { status: 201, body: await exportState({ ...where, all }) };
   }));
@@ -582,7 +665,8 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
   const fail = (res: ServerResponse, status: number, code: string, message: string, fixId?: string, plain?: string) => send(res, status, { error: { code, message, ...(fixId ? { fixId } : {}), ...(fixId && plain ? { plain } : {}) } }); // FR2 (X-10): the plain text (no terminal commands) travels with the fixId, so a screen that cannot load the failure list still shows no commands
 
   let port = 0;
-  const server: Server = createServer((req, res) => { void handle(req, res); });
+  let answering = 0; // requests without an answer yet
+  const server: Server = createServer((req, res) => { answering++; void handle(req, res).finally(() => { answering--; }); });
   async function handle(req: IncomingMessage, res: ServerResponse) {
     try {
       const host = (req.headers.host ?? '').toLowerCase();
@@ -626,7 +710,8 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
         let fixId: string | undefined;
         let message = e.message;
         // FR7 (X-74): the button is promised only after the database has stored the record; when it could not, the message says there is no button
-        if (e.recovery) { try { store.saveFailure(e.recovery); fixId = e.recovery.uid; message += FIX_TAIL; } catch { message += NO_FIX_TAIL; } }
+        if (e.fixId) { fixId = e.fixId; return fail(res, BATCH_STATUS[e.code] ?? 500, e.code, message, fixId, (e.plain ?? message) + FIX_TAIL); }
+        if (e.recovery) { try { store.saveFailure(e.recovery); fixId = e.recovery.uid; } catch { try { fixId = store.getFailure(e.recovery.uid)?.uid; } catch { /* no button */ } } message += fixId ? FIX_TAIL : NO_FIX_TAIL; }
         return fail(res, BATCH_STATUS[e.code] ?? 500, e.code, message, fixId, fixId ? (e.recovery?.plain ?? '') + FIX_TAIL : undefined);
       }
       if (e instanceof RangeError) { const a = rangeErrorToApi(e); return fail(res, a.status, a.code, a.message); }
@@ -642,6 +727,13 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
   port = addr.port;
   return {
     port, address: addr.address,
-    close: () => (closing ??= new Promise<void>((resolve) => { server.close(() => { store.close(); resolve(); }); server.closeAllConnections(); })), // F-077: safe to call twice
+    // F-077: safe to call twice. A save or restore that is going on is finished first, and its answer is sent
+    close: () => (closing ??= (async () => {
+      stopping = true; const busy = waiting > 0;
+      const closed = new Promise<void>((resolve) => { server.close(() => resolve()); });
+      if (busy) { await chain; for (let i = 0; i < 40 && answering > 0; i++) await new Promise((r) => setTimeout(r, 25)); }
+      server.closeAllConnections();
+      await closed; store.close();
+    })()),
   };
 }

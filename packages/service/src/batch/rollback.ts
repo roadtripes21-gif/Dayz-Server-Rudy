@@ -10,11 +10,14 @@ import { withRecovery, rollbackFiles, ledgerPathOf, type FailedFile } from './fa
 import { finishCleanup, nothingChanged, headIsWhereRunLeftIt, withUntracked, withKept, untrackedPart, withRetryAdvice } from './recovery';
 import { PrivateIndex, commitFromPrivate, finishStaging, healIndex, healOrRefuse, clearPending, STAGING_PENDING_NOTE } from './commit';
 import { workingOid, want, lit, chunks } from './fixstate';
+import { startNote, withCommit, type KeepNote } from './stopped';
 
 export interface RollbackOptions {
   repoRoot: string; managedRoots: string[]; target: string; now?: () => Date;
   /** FR2 (X-5): the token of the preview the owner confirmed. The API requires it; when given, the rollback runs only if the plan is still exactly that one. */
   token?: string;
+  /** Where the note of this run is kept until it is over (stopped.ts). */
+  keepNote?: KeepNote;
   testHooks?: { beforeStart?: () => void | Promise<void>; afterRestore?: () => void | Promise<void>; afterStage?: (ctx: { indexFile: string }) => void | Promise<void>; beforeCommit?: (ctx: { indexFile: string }) => void | Promise<void>; afterTag?: () => void | Promise<void>; beforeTagRetry?: () => void };
 }
 export interface RollbackResult { id: string; commit: string; undoneBatches: string[]; tags: { before: string; after: string }; restoreVerified: boolean; stagingNote?: string }
@@ -124,10 +127,8 @@ export async function rollbackTo(o: RollbackOptions): Promise<RollbackResult> {
     if (now !== o.token) throw new BatchError('plan-changed', `The history changed after you looked at this restore, so Studio did not restore anything. Another batch or restore may have been saved in between, so what it would undo is no longer what you saw. Open the restore again to see the new list, then confirm it if it is right.`);
   }
 
-  const id = nextId(ledger, 'R');
+  const id = nextId(ledger, 'R', (await gitText(o.repoRoot, ['tag', '--list', 'studio/R-*'])).split('\n'));
   const tags = { before: `studio/${id}-before`, after: `studio/${id}-after` };
-  const existing = (await gitText(o.repoRoot, ['tag', '--list', `studio/${id}-*`])).trim();
-  if (existing) throw new BatchError('git-failed', `Tags for ${id} already exist (${existing}).`);
   await o.testHooks?.beforeStart?.();
   // FR3 (X-26): nothing has been changed yet, so if HEAD moved while the plan was being read the rollback simply does not start
   if ((await headOf(o.repoRoot)) !== preHead) throw new BatchError('plan-changed', 'The history changed while Studio was getting ready to restore, so Studio did not restore anything. Open the restore again to see the current list.');
@@ -138,6 +139,11 @@ export async function rollbackTo(o: RollbackOptions): Promise<RollbackResult> {
   const changedMeanwhile = async (list: FailedFile[]): Promise<string[]> => { const out: string[] = []; for (const f of list) if ((await workingOid(o.repoRoot, f.path)) !== want(f.snapshotOid)) out.push(f.path); return out; };
   const outsideEdit = (list: string[]) => new BatchError('external-change', `${list.slice(0, 5).join(', ')}${list.length > 5 ? `, and ${list.length - 5} more` : ''} ${list.length === 1 ? 'was' : 'were'} changed by something else after Studio checked the files, so Studio did not replace ${list.length === 1 ? 'it' : 'them'} and left ${list.length === 1 ? 'it' : 'them'} exactly as ${list.length === 1 ? 'it is' : 'they are'}. Nothing was restored. Look at ${list.length === 1 ? 'the file' : 'the files'}, then restore again.`);
   { const early = await changedMeanwhile(planned); if (early.length) throw outsideEdit(early); }
+  // the record is complete before anything is touched: the note of this run names it, so a run that is stopped can be told from anybody else's work
+  const at = o.now?.() ?? new Date();
+  const rec: RollbackRecord = { id, createdAt: at.toISOString(), target: o.target, targetCommit: commit, undone, tags };
+  const note = o.keepNote && (await startNote(o.repoRoot, { id, kind: 'rollback', preHead, tags, ledgerText: canonicalJson(rec), at, files: planned }));
+  if (note) o.keepNote!(note);
   let tagged = false;
   let committed = false;
   let taggingAfter = false;
@@ -158,14 +164,13 @@ export async function rollbackTo(o: RollbackOptions): Promise<RollbackResult> {
     }
     await o.testHooks?.afterRestore?.();
     if ((await workingCopyDifferences(o.repoRoot, commit, roots, pi)).length) throw new BatchError('snapshot-verify-failed', 'The working copy does not match the chosen point after restoring.');
-    const rec: RollbackRecord = { id, createdAt: (o.now?.() ?? new Date()).toISOString(), target: o.target, targetCommit: commit, undone, tags };
     ledgerText = canonicalJson(rec);
     ledgerRel = writeLedgerFile(o.repoRoot, id, rec);
     await pi.git(['add', '--', `:(literal)${ledgerRel}`]);
     await o.testHooks?.afterStage?.({ indexFile: pi.file });
     await assertStagedIsExact(pi, preHead, commit, roots, ledgerRel); // F-202: the commit will hold exactly the chosen point plus the ledger record, nothing else
     await o.testHooks?.beforeCommit?.({ indexFile: pi.file });
-    made = await commitFromPrivate(pi, preHead, `Studio ${id}: rolled back to ${o.target}`);
+    made = await commitFromPrivate(pi, preHead, `Studio ${id}: rolled back to ${o.target}`, (oid) => { if (note) o.keepNote!(withCommit(note, oid)); });
     committed = true;
     // F-202: the new commit's managed tree must be the chosen point's tree and it must hold nothing else but the ledger record; if not, it is taken back below
     if (!(await commitIsExact(o.repoRoot, commit, preHead, made, roots, ledgerRel, ledgerText))) throw new BatchError('snapshot-verify-failed', 'The rollback commit does not hold exactly the chosen point and its own ledger record, so it was taken back.');

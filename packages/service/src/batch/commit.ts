@@ -92,7 +92,7 @@ async function refAbsent(repoRoot: string, ref: string): Promise<boolean> {
  * FR9 (X-86): "the staging update for this commit IS finished, only its note could not be removed". A second Studio ref (its own lock file, not the note's),
  * written only after the owner's index was brought in line. healIndex then only tidies the note away and never replays the update over what the owner staged since.
  */
-const DONE_REF = 'refs/studio/staging-done';
+export const DONE_REF = 'refs/studio/staging-done';
 async function markDone(repoRoot: string, made: string): Promise<boolean> {
   for (let i = 0; i < 4; i++) { // a lock file under .git may be held for a moment on Windows (antivirus)
     await git(repoRoot, ['update-ref', DONE_REF, made], { allowFail: true }).catch(() => {});
@@ -126,9 +126,10 @@ export async function clearPending(repoRoot: string, made?: string): Promise<boo
  * Makes the commit from the private index and moves the current branch to it in one compare-and-swap from `parent`. Returns the new commit; throws, changing nothing, when the branch could not be moved.
  * FR7: the note "the owner's staging area for this commit is not up to date yet" is written before the branch moves (so a crash in between still leaves it), and removed again if the branch does not move.
  */
-export async function commitFromPrivate(pi: PrivateIndex, parent: string, message: string): Promise<string> {
+export async function commitFromPrivate(pi: PrivateIndex, parent: string, message: string, beforeMove?: (made: string) => void): Promise<string> {
   const tree = (await pi.git(['write-tree'])).stdout.toString('utf8').trim();
   const made = (await git(pi.repoRoot, ['commit-tree', tree, '-p', parent, '-m', message])).stdout.toString('utf8').trim();
+  beforeMove?.(made); // the run's own note learns which commit is its own while the branch is still where it was (stopped.ts)
   for (let i = 0; ; i++) { // a lock file under .git may be held for a moment on Windows (antivirus): a few tries, then the save stops before anything moved
     try { await git(pi.repoRoot, ['update-ref', PENDING_REF, made]); break; } catch (e) { if (i >= 3) throw e; await new Promise((r) => setTimeout(r, 100 * 2 ** i)); }
   }

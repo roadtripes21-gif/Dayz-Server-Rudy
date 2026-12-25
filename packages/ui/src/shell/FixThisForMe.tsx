@@ -92,6 +92,7 @@ function FixDialog({ api, uid, onCancel, onFixed }: { api: StudioApi; uid: strin
     finally { running.current = false; }
   }
   const id = preview?.id ?? 'the failed run';
+  const [locks, own] = [true, false].map((git) => (preview?.cleanup ?? []).filter((f) => f.startsWith('.git/') === git)) as [string[], string[]];
   const files = preview ? [...preview.restore.map((f) => ({ f, what: 'put back' })), ...preview.remove.map((f) => ({ f, what: 'removed: the failed run added it' }))] : [];
   return (
     <ModalDialog title={`Put the files back from before ${id}?`} confirmLabel={busy ? 'Fixing…' : 'Fix now'} onCancel={onCancel} onConfirm={() => void go()} confirmDisabled={!preview || preview.conflicts.length > 0} busy={busy}>
@@ -101,7 +102,8 @@ function FixDialog({ api, uid, onCancel, onFixed }: { api: StudioApi; uid: strin
           <p className="what">{files.length ? `${files.length} ${files.length === 1 ? 'file' : 'files'} will be put back as they were in the kept snapshot "${preview.snapshot}", taken before ${id}:` : `No file needs changing. Studio will only finish tidying up and delete the kept snapshot "${preview.snapshot}".`}</p>
           <ul className="files mono">{files.map(({ f, what }) => <li key={f}>{f} <span className="sub">({what})</span></li>)}</ul>
           {preview.takesBackCommit ? <p className="what">Studio's own unfinished save ({preview.takesBackCommit}) is taken back too.</p> : null}
-          {preview.cleanup.length ? <><p className="what">Studio's own leftovers that are deleted too, because each holds exactly what Studio wrote:</p><ul className="files mono">{preview.cleanup.map((f) => <li key={f}>{f}</li>)}</ul></> : null}
+          {own.length ? <><p className="what">Studio's own leftovers that are deleted too, because each holds exactly what Studio wrote:</p><ul className="files mono">{own.map((f) => <li key={f}>{f}</li>)}</ul></> : null}
+          {locks.length ? <><p className="what">Lock files that Git left when it was stopped together with Studio. They are deleted too, because Git saves nothing while they are there:</p><ul className="files mono">{locks.map((f) => <li key={f}>{f}</li>)}</ul></> : null}
           {preview.willLeave.length ? <><p className="what">These are not provably Studio's, so Studio leaves them (the next change will be refused until you move or delete them):</p><ul className="files mono">{preview.willLeave.map((f) => <li key={f}>{f}</li>)}</ul></> : null}
           {preview.conflicts.length ? (
             <div role="alert" className="alert inline">

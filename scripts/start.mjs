@@ -18,4 +18,5 @@ try {
 console.log('Starting Studio...');
 const child = spawn(process.execPath, ['--import', 'tsx', join(root, 'packages', 'service', 'src', 'launch.ts')], { cwd: root, stdio: 'inherit' });
 child.on('exit', (code) => process.exit(code ?? 0));
-process.on('SIGINT', () => {}); // Ctrl+C reaches the service directly; it stops cleanly and this script then ends
+// Ctrl+C, or closing the window, reaches the service directly; it finishes a save or restore that is going on, stops cleanly, and this script then ends
+for (const s of ['SIGINT', 'SIGHUP', 'SIGBREAK']) process.on(s, () => {});

@@ -25,13 +25,18 @@ const BASE = [
   // F-078: the machine's own global ignore and attributes files must not decide what Studio can stage. An empty value turns them off;
   // no null device is used (os.devNull is a path Git for Windows refuses, F-073). Global safe.directory and credentials are left alone.
   '-c', 'core.excludesFile=', '-c', 'core.attributesFile=',
+  // F-316: what Git makes for a save (its objects and names) is on the disk before Git says it is done, so a power cut a moment later does not leave it empty
+  '-c', 'core.fsync=objects,reference', '-c', 'core.fsyncMethod=fsync',
 ];
+
+/** On Windows Git gets a (hidden) console of its own. In Studio's window, Ctrl+C and closing the window would stop Git as well, in the middle of a save that Studio is finishing (F-317). */
+const APART = { windowsHide: true } as const;
 
 export interface GitResult { code: number; stdout: Buffer; stderr: string }
 
 export function git(repoRoot: string, args: string[], opts: { allowFail?: boolean; /** Handed to Git on its standard input */ input?: string; /** FR6: extra environment, used to point Git at Studio's own private index file (GIT_INDEX_FILE) */ env?: Record<string, string | undefined> } = {}): Promise<GitResult> {
   return new Promise((resolve, reject) => {
-    const child = execFile('git', [...BASE, ...args], { cwd: repoRoot, encoding: 'buffer', maxBuffer: 256 * 1024 * 1024, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', ...(opts.env ?? {}) } }, (err, stdout, stderr) => {
+    const child = execFile('git', [...BASE, ...args], { ...APART, cwd: repoRoot, encoding: 'buffer', maxBuffer: 256 * 1024 * 1024, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', ...(opts.env ?? {}) } }, (err, stdout, stderr) => {
       // FR8 (pre-mortem): Git that could not start or was killed (antivirus, a busy file) gave NO answer: it is 255, never 1, because 1 is an answer for some commands ("no such ref", "not an ancestor")
       const code = err ? (typeof (err as { code?: unknown }).code === 'number' ? ((err as { code: number }).code) : 255) : 0;
       const res = { code, stdout: stdout as Buffer, stderr: String(stderr) };
@@ -46,11 +51,11 @@ export function git(repoRoot: string, args: string[], opts: { allowFail?: boolea
 }
 /** Same settings as `git`, but synchronous, for the ledger reader. Returns null when Git fails (not a repository, no commit, a bad ref). */
 export function gitTextSync(repoRoot: string, args: string[], input?: string): string | null {
-  try { return execFileSync('git', [...BASE, ...args], { cwd: repoRoot, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, input, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'ignore'], env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } }); } catch { return null; }
+  try { return execFileSync('git', [...BASE, ...args], { ...APART, cwd: repoRoot, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, input, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'ignore'], env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } }); } catch { return null; }
 }
 /** Exit code of a synchronous Git call: 0 or 1 are answers (for example "is an ancestor"), anything else (a bad ref, a broken repository) is null. */
 export function gitCodeSync(repoRoot: string, args: string[]): 0 | 1 | null {
-  try { execFileSync('git', [...BASE, ...args], { cwd: repoRoot, stdio: 'ignore', env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } }); return 0; } catch (e) { return (e as { status?: unknown }).status === 1 ? 1 : null; }
+  try { execFileSync('git', [...BASE, ...args], { ...APART, cwd: repoRoot, stdio: 'ignore', env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } }); return 0; } catch (e) { return (e as { status?: unknown }).status === 1 ? 1 : null; }
 }
 /**
  * F-171: reads many blobs through ONE `git cat-file --batch` process instead of one process per file (a process start costs 50 to 150 ms on Windows).
@@ -60,7 +65,7 @@ export function gitCodeSync(repoRoot: string, args: string[]): 0 | 1 | null {
  */
 export async function gitCatBlobs(repoRoot: string, oids: string[], onBlob: (oid: string, index: number, data: Buffer) => Promise<void>): Promise<void> {
   if (!oids.length) return;
-  const child = spawn('git', [...BASE, 'cat-file', '--batch'], { cwd: repoRoot, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } });
+  const child = spawn('git', [...BASE, 'cat-file', '--batch'], { ...APART, cwd: repoRoot, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } });
   const stderr: Buffer[] = [];
   child.stderr.on('data', (c: Buffer) => stderr.push(c));
   const exited = new Promise<number | null>((resolve, reject) => { child.once('error', reject); child.once('close', (code) => resolve(code)); });

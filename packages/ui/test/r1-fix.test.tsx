@@ -198,6 +198,15 @@ describe('R1 hardening: the button stays, the lists are complete, a retry is on 
     expect(dlg.textContent).toContain('studio/ledger/B-0001.json');
     expect(dlg.textContent).toMatch(/not provably Studio's.*\.types\.xml\.studio-tmp/s);
   });
+  it('lock files that Git left are named apart from Studio\'s own leftovers, and each line is there only when there is something to name (F-319)', async () => {
+    const shown = async (files: string[]) => {
+      const { api } = stateful({ previewFix: vi.fn(async () => ({ ...PREVIEW, cleanup: files })) }, { startOpen: true }); const dlg = await open(api); await within(dlg).findByText(/studio\/B-0001-before/);
+      const lists = [...dlg.querySelectorAll('p.what')].slice(1).map((p) => [p.textContent!.slice(0, 26), [...p.nextElementSibling!.querySelectorAll('li')].map((li) => li.textContent)]); cleanup(); return lists;
+    };
+    const own = ['Studio\'s own leftovers that', ['studio/ledger/B-0001.json']]; const git = ['Lock files that Git left wh', ['.git/HEAD.lock', '.git/refs/heads/main.lock']];
+    expect(await shown(['.git/HEAD.lock', 'studio/ledger/B-0001.json', '.git/refs/heads/main.lock'])).toEqual([own, git].map(([t, l]) => [(t as string).slice(0, 26), l]));
+    expect(await shown(['studio/ledger/B-0001.json'])).toHaveLength(1); expect(await shown(['.git/HEAD.lock'])).toHaveLength(1); expect(await shown([])).toEqual([]);
+  });
   it('X-25: after a fix every leftover and every staged file is named, none cut off, and Studio is not said to be usable', async () => {
     const many = Array.from({ length: 9 }, (_, i) => `server-copy/extra-${i}.txt`);
     const { api } = stateful({ fix: vi.fn(async () => ({ ...FIXED, untracked: many.slice(0, 4), leftovers: many.slice(4), staged: ['server-copy/staged-1.xml'], noteKept: true })) }, { startOpen: true });

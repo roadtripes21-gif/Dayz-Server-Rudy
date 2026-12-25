@@ -3,6 +3,7 @@ import { lstat, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { git } from './git';
 import { gitBlobOid } from './verify';
+import { BatchError } from './errors';
 
 export const MISSING = 'missing';
 export const OTHER = 'other';
@@ -85,8 +86,9 @@ export async function tagTarget(repoRoot: string, tag: string): Promise<string |
   const r = await git(repoRoot, ['rev-parse', '--verify', '--quiet', `refs/tags/${tag}`], { allowFail: true });
   return r.code === 0 ? r.stdout.toString('utf8').trim() : null;
 }
-/** The branch HEAD is on (full ref name), or '' when HEAD is detached. */
+/** The branch HEAD is on (full ref name), or '' when HEAD is detached (Git says 1). A Git that gives no answer throws: it is never taken for another branch. */
 export async function currentBranch(repoRoot: string): Promise<string> {
   const r = await git(repoRoot, ['symbolic-ref', '--quiet', 'HEAD'], { allowFail: true });
+  if (r.code > 1) throw new BatchError('git-failed', `Git could not say which branch it is on (exit ${r.code}). ${r.stderr.trim()}`.trim());
   return r.code === 0 ? r.stdout.toString('utf8').trim() : '';
 }
