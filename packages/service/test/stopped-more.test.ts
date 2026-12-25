@@ -10,6 +10,7 @@ import { asks, cleanUp, nominal, offered, photograph, press, ready, save, startO
 import { step } from './step-mocks';
 import { DatabaseSync } from 'node:sqlite';
 import { onlyPartOf } from '../src/index';
+import { stopOnSignals } from '../src/launch';
 import { Store } from '../src/api/store';
 
 vi.mock('node:child_process', async (original) => (await import('./step-mocks')).childProcessWithSteps(original));
@@ -55,6 +56,27 @@ describe('stopped in the middle of writing one file', () => {
     await back(dir, before, (root) => { expect(existsSync(join(root, LEDGER))).toBe(true); writeFileSync(join(root, LEDGER), ''); });
     await cleanUp(); await rig!.cleanup(); const again = await justBefore('record');
     await back(again.dir, again.before, (root) => { const whole = readFileSync(join(root, LEDGER)); rmSync(join(root, LEDGER)); writeFileSync(join(root, `${LEDGER}.tmp`), whole.fill(0)); });
+  });
+  it('Studio\'s own record, or the file it is written through, is only half there (F-323)', async () => {
+    const { dir, before } = await justBefore('record');
+    await back(dir, before, (root) => truncateSync(join(root, LEDGER), 120));
+    await cleanUp(); await rig!.cleanup(); const again = await justBefore('record');
+    await back(again.dir, again.before, (root) => { const whole = readFileSync(join(root, LEDGER)); rmSync(join(root, LEDGER)); writeFileSync(join(root, `${LEDGER}.tmp`), whole.subarray(0, 120)); });
+  });
+  it('a record that holds anything else is not Studio\'s: it is named and left', async () => {
+    const { dir } = await justBefore('record'); writeFileSync(join(dir, 'data', `${LEDGER}.tmp`), '{ "mine": 1 }');
+    const s = await startOn(dir); const [f] = await offered(s); const r = await press(s, f!.uid); expect(r.body.leftovers).toEqual([`${LEDGER}.tmp`]); expect(s.read(`${LEDGER}.tmp`)).toBe('{ "mine": 1 }');
+  });
+  it('stopped once more while "Fix this for me" was writing: the half file of the fix is not called left behind, and one press is enough', async () => {
+    const { dir, before } = await justBefore('record'); const half = join(dirname(TYPES), `.${basename(TYPES)}.studio-fix`).split('\\').join('/');
+    writeFileSync(join(dir, 'data', half), before.slice(0, 200));
+    const s = await startOn(dir); const [f] = await offered(s); const pv = await s.post('/api/fixes/preview', { uid: f!.uid }); expect(pv.body.cleanup).toContain(half); expect(pv.body.willLeave).toEqual([]);
+    const r = await press(s, f!.uid); expect(r.status, JSON.stringify(r.body)).toBe(200); expect(r.body.leftovers).toEqual([]); expect(s.read(TYPES)).toBe(before); expect(status(s)).toBe('');
+  });
+  it('a file that is gone after a stopped save was taken away by somebody else: Studio says so and changes nothing', async () => {
+    const { dir } = await justBefore('record'); rmSync(join(dir, 'data', TYPES));
+    const s = await startOn(dir); const [f] = await offered(s); const pv = await s.post('/api/fixes/preview', { uid: f!.uid });
+    expect(pv.body.conflicts).toEqual([expect.objectContaining({ path: TYPES })]); expect((await s.post('/api/fixes', { uid: f!.uid, token: pv.body.token })).status).toBe(409); expect(existsSync(join(dir, 'data', TYPES))).toBe(false);
   });
   it('a restore that had taken a file away and not yet put the other one in its place', async () => {
     rig = await makeRig(); await save(rig, nominal(40)); const before = text(rig);
@@ -171,7 +193,67 @@ describe('the note a save or restore keeps', () => {
   });
 });
 
+describe('Studio runs on, but the clean-up of a failed save or restore cannot be done just then (F-325)', () => {
+  /** From this step on Git does not start any more (an antivirus that blocks it, no memory left, Windows that is shutting down). */
+  const noGitFrom = (from: string) => { let gone = false; step.at = (n) => { if (n.startsWith(from)) gone = true; if (gone && n.startsWith('before git')) throw new Error('Git could not start'); }; };
+  const isOffered = async (r: { status: number; body: any }, id: string) => {
+    expect(r.status, JSON.stringify(r.body)).toBeGreaterThanOrEqual(400); expect(r.body.error.fixId, JSON.stringify(r.body)).toBeTruthy(); expect(r.body.error.message).toContain('"Fix this for me" button'); expect(r.body.error.message).not.toMatch(/has moved|not available/);
+    for (const again of [false, true]) { if (again) await rig!.restart(); expect(await offered(rig!)).toEqual([expect.objectContaining({ uid: r.body.error.fixId, id })]); } // also after a new start
+  };
+  it.each(['before git add', 'before git write-tree', 'before git update-ref', 'before git tag studio/B-0001-after'])('a save, no Git from "%s" on: the button is there, and one press puts everything back', { timeout: 120_000 }, async (from) => {
+    rig = await makeRig(); const id = await ready(rig, nominal(40)); const before = text(rig);
+    noGitFrom(from); const r = await rig.post('/api/batches', { proposalIds: [id] }); step.at = null; expect(text(rig)).not.toBe(before);
+    await isOffered(r, 'B-0001'); expect((await rig.get('/api/history')).body.unavailable ?? 'for B-0001: it could not be put back completely.').toContain('for B-0001: it could not be put back completely.');
+    expect((await press(rig, r.body.error.fixId)).status).toBe(200);
+    expect(text(rig)).toBe(before); expect(rig.repo.git('status', '--porcelain', '--untracked-files=all')).toBe(''); expect((await save(rig, nominal(50))).status).toBe(201);
+  });
+  it.each(['after git restore', 'before git write-tree', 'before git update-ref', 'before git tag studio/R-0001-after'])('a restore, no Git from "%s" on: the same', { timeout: 120_000 }, async (from) => {
+    rig = await makeRig(); await save(rig, nominal(40)); const before = text(rig);
+    noGitFrom(from); const r = await rollBack(rig.post, 'studio/B-0001-before'); step.at = null; expect(text(rig)).not.toBe(before);
+    await isOffered(r, 'R-0001'); expect((await press(rig, r.body.error.fixId)).status).toBe(200);
+    expect(text(rig)).toBe(before); expect(rig.repo.git('status', '--porcelain', '--untracked-files=all')).toBe(''); expect((await rollBack(rig.post, 'studio/B-0001-before')).status).toBe(201);
+  });
+  it('Git is back after a moment: everything is put back by the clean-up itself, and no button is needed', async () => {
+    rig = await makeRig(); const id = await ready(rig, nominal(40)); const before = text(rig); let missed = 0;
+    step.at = (n) => { if ((missed || n.startsWith('before git write-tree')) && n.startsWith('before git') && missed < 3) { missed++; throw new Error('Git could not start'); } };
+    const r = await rig.post('/api/batches', { proposalIds: [id] }); step.at = null; expect(r.status).toBe(500); expect(r.body.error).toMatchObject({ code: 'apply-failed' }); expect(missed).toBe(3);
+    expect(text(rig)).toBe(before); expect(await offered(rig)).toEqual([]); expect((await rig.post('/api/batches', { proposalIds: [id] })).status).toBe(201);
+  });
+  it('the file it was writing through cannot be deleted either: said, and one press later it is gone', async () => {
+    rig = await makeRig(); const id = await ready(rig, nominal(40)); const before = text(rig); held.path = join(rig.repo.root, tmp(TYPES));
+    step.at = (n) => { if (n.startsWith('before rename') && n.endsWith('types.xml')) throw Object.assign(new Error('EPERM'), { code: 'EPERM' }); };
+    const r = await rig.post('/api/batches', { proposalIds: [id] }); step.at = null; held.path = '';
+    expect(r.body.error.plain).toMatch(/^Saving B-0001 failed, and something of it is still on the disk\. Nothing is lost/); await isOffered(r, 'B-0001');
+    const done = await press(rig, r.body.error.fixId); expect(done.status, JSON.stringify(done.body)).toBe(200); expect(done.body.leftovers).toEqual([]);
+    expect(text(rig)).toBe(before); expect(rig.repo.git('status', '--porcelain', '--untracked-files=all')).toBe(''); expect((await save(rig, nominal(50))).status).toBe(201);
+  });
+});
+
+describe('a power cut a moment after the answer (F-326)', () => {
+  it('Studio waits until a file is on the disk before it goes on: in a save, a restore and a fix; Git does too, in a window of its own', async () => {
+    rig = await makeRig(); let steps: string[] = []; const all = (n: string) => { steps.push(n); }; const first = (start: string, end: string) => steps.findIndex((n) => n.startsWith(start) && n.endsWith(end));
+    const starts: { args: string[]; opts: { windowsHide?: boolean } }[] = []; step.git = (args, opts) => { starts.push({ args, opts }); };
+    const inOrder = (...at: number[]) => { expect(at).not.toContain(-1); expect([...at].sort((a, b) => a - b)).toEqual(at); };
+    const id = await ready(rig, nominal(40)); step.at = all; expect((await rig.post('/api/batches', { proposalIds: [id] })).status).toBe(201);
+    inOrder(first('before sync', '.types.xml.studio-tmp'), first('before rename', '/types.xml'), first('before git add', ''));
+    steps = []; expect((await rollBack(rig.post, 'studio/B-0001-before')).status).toBe(201); inOrder(first('after git restore', ''), first('before sync', '/types.xml'), first('before git add', ''));
+    step.at = null; const again = await ready(rig, nominal(50)); const [shot] = await stoppedAt(rig, () => rig!.post('/api/batches', { proposalIds: [again] }), (n) => n.startsWith('before git add'));
+    const s = await startOn(shot!.dir); const [f] = await offered(s); steps = []; step.at = all; expect((await press(s, f!.uid)).status).toBe(200); inOrder(first('after flush', '.types.xml.studio-fix'), first('before rename', '/types.xml'));
+    expect(starts.length).toBeGreaterThan(20); for (const g of starts) { expect(g.opts.windowsHide).toBe(true); expect(g.args).toContain('core.fsync=objects,reference,index'); }
+  });
+});
+
 describe('Studio is closed while it is saving', () => {
+  it('one key press can arrive twice; a second one, more than a second later, does not wait; closing the window never shortens the wait', async () => {
+    const on = vi.spyOn(process, 'on').mockImplementation(() => process); const exit = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never); const now = vi.spyOn(Date, 'now');
+    try {
+      let done!: () => void; stopOnSignals(() => ({ close: () => new Promise<void>((r) => { done = r; }) }));
+      const gets = (signal: string, at: number) => { now.mockReturnValue(at); (on.mock.calls.find(([n]) => n === signal)![1] as (s: string) => void)(signal); };
+      gets('SIGINT', 10_000); gets('SIGINT', 10_300); gets('SIGHUP', 15_000); expect(exit).not.toHaveBeenCalled();
+      gets('SIGINT', 16_000); expect(exit.mock.calls).toEqual([[1]]);
+      done(); await vi.waitFor(() => expect(exit.mock.calls).toEqual([[1], [0]]));
+    } finally { vi.restoreAllMocks(); }
+  });
   it('the save is finished and answered first; what comes after it is refused, and nothing is left behind', async () => {
     rig = await makeRig(); const id = await ready(rig, nominal(40)); const other = await ready(rig, { kind: 'market-global-sell', value: 60 }); let go!: () => void; let there!: () => void; const reached = new Promise<void>((r) => { there = r; }); const wait = new Promise<void>((r) => { go = r; });
     step.at = (n) => { if (n.startsWith('after rename') && n.endsWith('types.xml')) { there(); return wait; } };

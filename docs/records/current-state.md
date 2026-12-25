@@ -18,7 +18,7 @@ One page: what is accepted, what is authorised and what comes next. The charter 
 - The way of working: pull requests 16 (D-041) and 17 (D-042 to D-049), 24 December 2026. Ordinary work inside an authorised goal now merges without the owner's yes; `build-block-rule.md`, section 4, says what always needs one.
 
 ## Authorised now
-- All fixes before milestone 2 (owner, 25 December, 04:59 UTC): the Codex findings of 24 December and the Proposals faults (F-293, F-294, F-296, F-297 to F-305), merged with pull request 19 on 25 December; and, as a pull request of their own, the failed saves of 14 December (F-163) and Studio getting stuck when it is stopped during a save or a restore (F-316 to F-319). They merge without another yes when every check is green and a fresh review has nothing serious open (asked 24 December, 21:22 and 22:08 UTC; `decisions-2026-12-24.md`).
+- All fixes before milestone 2 (owner, 25 December, 04:59 UTC): the Codex findings of 24 December and the Proposals faults (F-293, F-294, F-296, F-297 to F-305), merged with pull request 19 on 25 December; and, as a pull request of their own, the failed saves of 14 December (F-163) and Studio getting stuck when it is stopped during a save or a restore (F-316 to F-319, F-325, F-326). They merge without another yes when every check is green and a fresh review has nothing serious open (asked 24 December, 21:22 and 22:08 UTC; `decisions-2026-12-24.md`).
 - Checks on Windows by Claude (D-047), on GitHub's machines: approving and restoring a Traders change, which failed on the owner's PC on 14 December (F-163), passed there on 24 December with made-up files. The owner cannot check on the PC for now (24 December, 21:30 UTC); what only the PC can show is one line in `owner-actions.md`.
 
 Nothing else is authorised (GR-007).
@@ -33,7 +33,7 @@ Nothing else is authorised (GR-007).
 
 ## Worth knowing
 - `npm run setup` makes a fresh copy ready, private test files included. Three tests play random orders of what the owner can do: Export, the percentages and Proposals (`decisions-2026-12-24.md`, 18:23 UTC).
-- Findings: `docs/records/findings-log.md`, and closed ones in `findings-archive.md`. F-163 is fixed, and so is Studio getting stuck when it is stopped during a save or a restore (F-316 to F-319); approving a Traders change is still to be repeated on the owner's PC. F-279 to F-284 are small limits left in the percentage step. F-026 and F-031 matter for sorting items: patched classes are separate rows, and CfgVehicles holds things that are not items. F-066, F-139 and F-261 are browser tests that depend on timing.
+- Findings: `docs/records/findings-log.md`, and closed ones in `findings-archive.md`. F-163 is fixed, and so is Studio getting stuck when it is stopped during a save or a restore (F-316 to F-319, F-325, F-326); small rests are F-323 and F-327; approving a Traders change is still to be repeated on the owner's PC. F-279 to F-284 are small limits left in the percentage step. F-026 and F-031 matter for sorting items: patched classes are separate rows, and CfgVehicles holds things that are not items. F-066, F-139 and F-261 are browser tests that depend on timing.
 - The step-by-step plan until 23 December: `docs/archive/records/plan.md`.
 
 ## Where to find things

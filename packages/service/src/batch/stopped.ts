@@ -18,11 +18,16 @@ export const stoppedText = (kind: 'batch' | 'rollback', id: string): string => (
   ? `Studio was stopped while it was saving ${id}, so that save is not finished. Nothing is lost: the files can be put back as they were before it. After that you can make the change again.`
   : `Studio was stopped while it was restoring an earlier state (${id}), so that restore is not finished. Nothing is lost: the files can be put back as they were before it. After that you can restore again.`);
 
+/** The same box after a save or restore that failed while Studio was running, when no other words say what is left. */
+export const failedText = (kind: 'batch' | 'rollback', id: string): string => (kind === 'batch'
+  ? `Saving ${id} failed, and something of it is still on the disk. Nothing is lost: the files can be put back as they were before it. After that you can make the change again.`
+  : `Restoring an earlier state (${id}) failed, and something of it is still on the disk. Nothing is lost: the files can be put back as they were before it. After that you can restore again.`);
+
 /** The note of a run that is about to start. */
 export async function startNote(repoRoot: string, r: { id: string; kind: 'batch' | 'rollback'; preHead: string; tags: { before: string; after: string }; ledgerText: string; files: FailedFile[]; at: Date }): Promise<FailureRecord> {
   return { uid: randomUUID(), running: true, id: r.id, kind: r.kind, createdAt: r.at.toISOString(), plain: stoppedText(r.kind, r.id), preHead: r.preHead, made: '', tags: r.tags,
     // the "before" snapshot does not exist yet; it will point at exactly this commit
-    tagOids: { before: r.preHead, after: null }, branch: await currentBranch(repoRoot), ledgerRel: ledgerPathOf(r.id), ledgerOid: gitBlobOid(Buffer.from(r.ledgerText)), files: r.files };
+    tagOids: { before: r.preHead, after: null }, branch: await currentBranch(repoRoot), ledgerRel: ledgerPathOf(r.id), ledgerOid: gitBlobOid(Buffer.from(r.ledgerText)), ledgerText: r.ledgerText, files: r.files };
 }
 /** The same note, once the run's commit exists and before the branch moves to it. */
 export const withCommit = (note: FailureRecord, made: string): FailureRecord => ({ ...note, made, tagOids: { ...note.tagOids, after: made } });
@@ -55,10 +60,17 @@ export async function halfWritten(repoRoot: string, rec: FailureRecord, f: Faile
   const whole = have && (await runBytes(repoRoot, f));
   return !!have && !!whole && gitBlobOid(have) === wt && onlyPartOf(have, whole);
 }
-/** Studio's record of the run, or the file it is written through, that never got its text: empty, or only zeros. */
-export async function neverFilled(repoRoot: string, rel: string): Promise<boolean> {
+/** Studio's record of the run, or the file it is written through, that did not get all of its text. */
+export async function halfRecord(repoRoot: string, rec: FailureRecord, rel: string): Promise<boolean> {
+  if (!rec.running) return false;
   const have = await bytesOf(join(repoRoot, rel));
-  return !!have && have.every((b) => b === 0);
+  return !!have && onlyPartOf(have, Buffer.from(rec.ledgerText ?? '\0'.repeat(have.length)));
+}
+/** The file "Fix this for me" itself was writing the old text through when Studio was stopped once more: the next press replaces it (fix.ts, writeBytes). */
+export async function halfFix(repoRoot: string, f: FailedFile, rel: string): Promise<boolean> {
+  if (f.snapshotOid === null) return false;
+  const have = await bytesOf(join(repoRoot, rel));
+  return !!have && onlyPartOf(have, (await git(repoRoot, ['cat-file', 'blob', f.snapshotOid])).stdout);
 }
 export const tmpOf = (path: string): string => join(dirname(path), `.${basename(path)}.studio-tmp`).split('\\').join('/');
 

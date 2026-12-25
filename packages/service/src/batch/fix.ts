@@ -17,7 +17,7 @@ import { checkManagedPath } from './paths';
 import type { FailureRecord } from './failure';
 import { clearPending, reconcileQuietly } from './commit';
 import { MISSING, OTHER, names, want, workingOid, fileIdentity, oidOfIdentity, tagTarget, currentBranch } from './fixstate';
-import { halfWritten, locksOf, neverFilled, onlyPartOf } from './stopped';
+import { halfFix, halfRecord, halfWritten, locksOf, onlyPartOf } from './stopped';
 
 export interface FixOptions { repoRoot: string; managedRoots: string[]; /** When Studio was started: a lock file of a stopped run is older (stopped.ts). */ since?: number; testHooks?: { beforeReset?: () => void | Promise<void>; afterReset?: () => void | Promise<void>; beforeWrite?: (path: string) => void | Promise<void>; beforeLedgerRemove?: () => void | Promise<void>; beforeTagDelete?: (tag: string) => void | Promise<void> } }
 export interface FixConflict { path: string; why: string }
@@ -51,11 +51,11 @@ async function writeBytes(full: string, data: Uint8Array): Promise<void> {
   await mkdir(dirname(full), { recursive: true });
   let created = false;
   try {
-    try { await writeFile(tmp, data, { flag: 'wx' }); created = true; }
+    try { await writeFile(tmp, data, { flag: 'wx', flush: true }); created = true; } // flush: on the disk before it takes the place of the other one (F-326)
     catch (e) {
       if ((e as { code?: string }).code !== 'EEXIST') throw e;
       if ((await workingOid(dirname(full), basename(tmp))) === OTHER || !onlyPartOf(await readFile(tmp), data)) throw new Error(`a file named ${basename(tmp)} is in the way`);
-      await rm(tmp); await writeFile(tmp, data, { flag: 'wx' }); created = true;
+      await rm(tmp); await writeFile(tmp, data, { flag: 'wx', flush: true }); created = true;
     }
     await rename(tmp, full);
   } catch (e) { if (created) await rm(tmp, { force: true }).catch(() => {}); throw e; }
@@ -117,13 +117,13 @@ async function look(o: FixOptions, rec: FailureRecord): Promise<Look> {
       const id = await fileIdentity(o.repoRoot, tmp);
       if (id === MISSING) continue;
       const t = oidOfIdentity(id);
-      if (t !== OTHER && (t === want(f.snapshotOid) || t === want(f.runOid) || (await halfWritten(o.repoRoot, rec, f, t, tmp)))) { cleanup.push(tmp); cleanupIds.set(tmp, id); } else willLeave.push(tmp);
+      if (t !== OTHER && (t === want(f.snapshotOid) || t === want(f.runOid) || (await halfWritten(o.repoRoot, rec, f, t, tmp)) || (tmp.endsWith('.studio-fix') && restore.includes(f.path) && (await halfFix(o.repoRoot, f, tmp))))) { cleanup.push(tmp); cleanupIds.set(tmp, id); } else willLeave.push(tmp);
     }
   }
   for (const rel of ledgerNames(rec)) {
     const lid = await fileIdentity(o.repoRoot, rel);
     if (lid === MISSING) continue;
-    if ((await ledgerInPlace(o, rec)) && rec.ledgerOid !== null && (oidOfIdentity(lid) === rec.ledgerOid || (rec.running && (await neverFilled(o.repoRoot, rel))))) { cleanup.push(rel); cleanupIds.set(rel, lid); } else willLeave.push(rel);
+    if ((await ledgerInPlace(o, rec)) && rec.ledgerOid !== null && (oidOfIdentity(lid) === rec.ledgerOid || (await halfRecord(o.repoRoot, rec, rel)))) { cleanup.push(rel); cleanupIds.set(rel, lid); } else willLeave.push(rel);
   }
   const locks = await locksOf(o.repoRoot, rec, o.since ?? Date.now());
   for (const rel of locks) { cleanup.push(rel); cleanupIds.set(rel, await fileIdentity(o.repoRoot, rel)); }

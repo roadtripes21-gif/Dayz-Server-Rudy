@@ -1,7 +1,7 @@
 import { BatchError } from './errors';
 import { git, gitText, assertRepo, assertNothingStaged, assertManagedClean, assertFullWorkingCopy } from './git';
 import { checkRoots } from './paths';
-import { rm } from 'node:fs/promises';
+import { open, rm } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { readLedgerWithHistory, nextId, writeLedgerFile, canonicalJson, type Ledger, type RollbackRecord } from './ledger';
@@ -109,6 +109,15 @@ export async function previewRollback(o: { repoRoot: string; managedRoots: strin
 }
 
 /**
+ * F-326: Git does not wait until a file it puts back is on the disk, so a power cut a moment later could leave it empty. This opens the file, waits for the disk, and changes nothing in it.
+ * A file another program holds is left to Windows.
+ */
+async function onDisk(full: string): Promise<void> {
+  const fh = await open(full, 'r+').catch(() => null);
+  try { await fh?.sync(); } catch { /* its bytes are checked next */ } finally { await fh?.close().catch(() => {}); }
+}
+
+/**
  * Rollback = a new forward commit that puts the managed folders back exactly as they were at `target`
  * (any tag or commit in this branch's history). Later batches are undone; history and ledger are kept.
  */
@@ -162,6 +171,7 @@ export async function rollbackTo(o: RollbackOptions): Promise<RollbackResult> {
       if (now.length) throw outsideEdit(now);
       await pi.git(['restore', `--source=${commit}`, '--staged', '--worktree', '--', ...lit(part)]); // the working files and Studio's private index only
     }
+    for (const f of planned) if (f.runOid !== null) await onDisk(join(o.repoRoot, f.path));
     await o.testHooks?.afterRestore?.();
     if ((await workingCopyDifferences(o.repoRoot, commit, roots, pi)).length) throw new BatchError('snapshot-verify-failed', 'The working copy does not match the chosen point after restoring.');
     ledgerText = canonicalJson(rec);
@@ -296,9 +306,9 @@ async function undoFailedRollback(
   const kept = new Set<string>(); // FR1: files something else changed while the rollback ran: the owner's, left exactly as they are
   // with the rollback commit made: take back that commit, and only if it is still the newest one and sits right on top of where the rollback started
   // F-217: and when HEAD is not where this run left it (before the commit: the commit it started from), no ref is moved and nothing else is touched
-  const moved = !(await headIsWhereRunLeftIt(o.repoRoot, s.made, s.preHead));
+  const still = await headIsWhereRunLeftIt(o.repoRoot, s.made, s.preHead);
   let restorePi: PrivateIndex | null = null;
-  if (!moved) {
+  if (still === true) {
     // FR1 (X-3): files first, one by one, and only the files the rollback was going to change, and only while each still holds what the rollback wrote
     // (the chosen point's bytes, or no file when the rollback removed it). A file anyone else changed is left as it is and reported.
     for (const f of s.planned) {
@@ -307,7 +317,7 @@ async function undoFailedRollback(
       if (now === want(f.runOid)) {
         if (f.snapshotOid === null) await rm(join(o.repoRoot, f.path), { force: true }).catch(() => {});
         else { // FR6: through a private index of the starting commit, so a lock on the owner's own index (another Git program is busy) cannot stop the put-back
-          try { restorePi ??= await PrivateIndex.create(o.repoRoot, s.preHead); await restorePi.git(['restore', `--source=${s.preHead}`, '--worktree', '--', ...lit([f.path])], { allowFail: true }); } catch { /* read back below */ }
+          try { restorePi ??= await PrivateIndex.create(o.repoRoot, s.preHead); await restorePi.git(['restore', `--source=${s.preHead}`, '--worktree', '--', ...lit([f.path])], { allowFail: true }); await onDisk(join(o.repoRoot, f.path)); } catch { /* read back below */ }
         }
       } else if (now !== want(f.snapshotOid)) kept.add(f.path);
     }
@@ -317,6 +327,6 @@ async function undoFailedRollback(
     if (s.ledgerRel) await rm(join(o.repoRoot, s.ledgerRel), { force: true }).catch(() => {}); // History reads this file: it goes whatever Git says
   }
   const scope = { repoRoot: o.repoRoot, kind: 'rollback' as const, id: s.id, tags: s.tags, created: s.created, paths: s.planned.map((f) => f.path), kept: [...kept], introduced: s.planned.filter((f) => f.snapshotOid === null).map((f) => f.path), scanRoots: s.roots, ledgerRel: s.ledgerRel, preHead: s.preHead, made: s.made };
-  const untrackedLeft = await finishCleanup(scope, cause, moved); // throws "restore-failed" unless everything is verified back
+  const untrackedLeft = await finishCleanup(scope, cause, still); // throws "restore-failed" unless everything is verified back
   return withKept(withUntracked(kept.size ? cause : withRetryAdvice(cause), untrackedLeft), [...kept]) as never;
 }

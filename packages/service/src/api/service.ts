@@ -21,7 +21,7 @@ import { economyHistory, remembered } from '../batch/economy';
 import { BatchError } from '../batch/errors';
 import { previewFix, fixFromSnapshot } from '../batch/fix';
 import { FIX_TAIL, NO_FIX_TAIL, type FailureRecord } from '../batch/failure';
-import { stoppedState, type KeepNote } from '../batch/stopped';
+import { failedText, stoppedState, stoppedText, type KeepNote } from '../batch/stopped';
 import { git, gitText } from '../batch/git';
 
 export interface ServiceOptions { repoRoot: string; workDir: string; dbPath?: string; port?: number; host?: string; now?: () => Date; /** Folder with the built screens to serve at / (same origin as the API). */ staticDir?: string }
@@ -74,14 +74,22 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     try { return await run((n) => { try { going = n.uid; store.saveFailure(n); last.note = n; } catch { /* an earlier note of this run still says which run it was */ } }); }
     catch (e) {
       const n = last.note;
-      if (n && e instanceof BatchError && (e.recovery || (e.code === 'restore-failed' && !e.noFix))) {
-        // not everything could be put back: what the failure recorded takes the place of the note. When that cannot be stored the note stays, and it leads to the same fix
-        over = false;
-        if (e.recovery) e.recovery.uid = n.uid;
-        else { e.plain = (e.plain ?? e.message).replace(NO_FIX_TAIL, ''); e.message = e.message.replace(NO_FIX_TAIL, '') + FIX_TAIL; e.fixId = n.uid; }
-        try { store.saveFailure(e.recovery ?? { ...n, plain: e.plain! }); } catch { /* the note stays */ }
+      if (!n) throw e;
+      const left = e instanceof BatchError && (e.recovery || (e.code === 'restore-failed' && !e.noFix)); // not everything could be put back
+      // F-325: the note goes only when it is certain that nothing of this run is left. A Git that gives no answer is not certain
+      if (!left && (await stoppedState(opts.repoRoot, n, since).catch(() => 'unfinished' as const)) === 'over') throw e;
+      over = false;
+      if (e instanceof BatchError && e.recovery) {
+        // what the failure recorded takes the place of the note. When that cannot be stored the note stays, and it leads to the same fix
+        e.recovery.uid = n.uid; try { store.saveFailure(e.recovery); } catch { /* the note stays */ }
+        throw e;
       }
-      throw e;
+      const technical = !(e instanceof BatchError) || (e.plain === undefined && ['git-failed', 'read-back-failed'].includes(e.code));
+      if (technical) console.error(`Studio: ${n.id} failed.`, e);
+      const f = technical ? Object.assign(new BatchError('restore-failed', failedText(n.kind, n.id)), { cause: e }) : e;
+      f.plain = (f.plain ?? f.message).replace(NO_FIX_TAIL, ''); f.message = f.message.replace(NO_FIX_TAIL, '') + FIX_TAIL; f.fixId = n.uid;
+      try { store.saveFailure({ ...n, plain: f.plain }); } catch { /* the note stays, with its own words */ }
+      throw f;
     } finally {
       if (over && last.note) { try { store.deleteFailure(last.note.uid); } catch { /* the next look sees that it is over */ } }
       going = null;
@@ -455,6 +463,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
   }
   /** F-131: a Git or system failure is said plainly, but only when it is seen that nothing was written (GR-093). */
   async function applyFailure(e: unknown, paths: string[], was: string): Promise<unknown> {
+    if (e instanceof BatchError && e.fixId) return e; // something is left, and "Fix this for me" is offered for it (noted)
     const technical = e instanceof BatchError ? e.code === 'git-failed' || e.code === 'read-back-failed' : !(e instanceof RangeError);
     if (!technical) return e; // the other reasons are already plain and say what to do
     console.error('Studio: applying a batch failed.', e);
@@ -575,7 +584,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     const left = await unfinished();
     if (left) {
       l.batches = l.batches.filter((b) => b.batch !== left.id); l.rollbacks = l.rollbacks.filter((r) => r.id !== left.id);
-      if (l.unavailable) l.unavailable = `The status of the changes is not known until "Fix this for me" is pressed for ${left.id}: Studio was stopped in the middle of it.`;
+      if (l.unavailable) l.unavailable = `The status of the changes is not known until "Fix this for me" is pressed for ${left.id}: ${left.plain === stoppedText(left.kind, left.id) ? 'Studio was stopped in the middle of it' : 'it could not be put back completely'}.`;
     }
     const snapshots = await snapshotCommits();
     return { body: { batches: l.batches, rollbacks: l.rollbacks, entries: computeStatuses(l).map((r) => ({ ...r.entry, status: r.status })), snapshots, ...(l.unavailable ? { unavailable: l.unavailable } : {}) } };

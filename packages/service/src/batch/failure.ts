@@ -34,6 +34,8 @@ export interface FailureRecord {
   ledgerRel: string;
   /** Git blob id of the ledger record the run wrote, or null when none was written. */
   ledgerOid: string | null;
+  /** The text of that record, kept in the note of a run that is going on, so that a half-written one is recognised. */
+  ledgerText?: string;
   files: FailedFile[];
   /** This is the note of a run that had only just begun (stopped.ts), not of one that failed. Found at a later start it means that Studio was stopped in the middle. */
   running?: true;

@@ -15,13 +15,13 @@ import { ownerFetch } from './seen';
 import { step } from './step-mocks';
 
 const places: string[] = []; const started: RunningService[] = [];
-export async function cleanUp(): Promise<void> { step.at = null; step.read = null; for (const s of started.splice(0)) await s.close(); for (const d of places.splice(0)) await rm(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
+export async function cleanUp(): Promise<void> { step.at = null; step.read = null; step.git = null; for (const s of started.splice(0)) await s.close(); for (const d of places.splice(0)) await rm(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
 
 export interface Studio { root: string; url: string; get(p: string): Promise<Api>; post(p: string, b?: unknown): Promise<Api>; read(rel: string): string; git(...a: string[]): string; stop(): Promise<void> }
 type Asks = Pick<Studio, 'get' | 'post'>;
-/** Studio started on a folder as it was left. */
+/** Studio started on a folder as it was left, a moment later: in the same thousandth of a second a file can look newer than the start on Windows, whose clocks are finer. */
 export async function startOn(dir: string, staticDir?: string): Promise<Studio> {
-  const root = join(dir, 'data');
+  const root = join(dir, 'data'); await new Promise((r) => setTimeout(r, 50));
   const svc = await startService({ repoRoot: root, workDir: 'server-copy', dbPath: join(dir, 'pending.sqlite'), port: 0, staticDir }); started.push(svc);
   const url = `http://127.0.0.1:${svc.port}`;
   return { root, url, ...asks(url), read: (rel) => readFileSync(join(root, rel), 'utf8'), git: (...a) => execFileSync('git', a, { cwd: root, env: isolatedGitEnv(), encoding: 'utf8' }), stop: () => svc.close() };

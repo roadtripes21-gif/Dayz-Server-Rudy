@@ -88,6 +88,10 @@ So until 8am that day more than three helpers may work at once: a one-off except
 
 **25 December, 07:26 UTC**, the owner, in the project chat: "Yes happy". That answers the coordinator's message of 07:22 UTC: "Four small lines of text were left off the list you just approved. None of them adds or changes a button, and I recommend yes to all four [...] Are you happy with all four?" The four are DV-116, DV-120, DV-123 and the lines about lock files in DV-121.
 
+**25 December, 09:11 UTC**, the owner, in the project chat: "Yes to both 1 & 2". That answers the coordinator's message of 07:52 UTC, which recommended yes to both: "1. Two small behaviours: can both stay as they are? If Windows is holding a file, Studio doesn't try again by itself. If a save fails and is undone, it's left out of History. 2. Test times in Claude's main instructions: can I correct them to about 3 minutes on GitHub's Linux, 9 to 15 in a project thread and over 20 on GitHub's Windows? It's a rule file, so it needs your typed yes."
+
+**25 December, 09:12 UTC**, the owner, in the project chat: "Yes that's fine". That answers the coordinator's message of 09:11 UTC: "Restore: can Studio open your restored files once more, so Windows puts them safely on the disk before it says 'done'? This doesn't change what's in them. [...] It adds one place to the list of where Studio may open your files for writing, so it needs your typed yes. I recommend yes." It is `onDisk` in `packages/service/src/batch/rollback.ts` (F-326).
+
 | Change | Decision |
 |---|---|
 | 12 Less paperwork | D-042 |

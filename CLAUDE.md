@@ -28,7 +28,7 @@ A local Windows browser app (React/TypeScript/Vite, small Node service, SQLite, 
 - Set up: `npm run setup`, once in each fresh copy. It installs everything, puts the private test files in place and hides them from Git (`docs/records/public-repo-ci.md`).
 - Types: `npx tsc --noEmit -p .`
 - One test file: `npx vitest run <file>`
-- Everything: `npx vitest run` (about 3 minutes on Linux, over 20 on Windows)
+- Everything: `npx vitest run` (about 3 minutes on GitHub's Linux, 9 to 15 in a project thread, over 20 on GitHub's Windows)
 - The real screens: `npm run clickthrough` (about 4 minutes)
 
 ## How much to check

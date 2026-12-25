@@ -25,8 +25,8 @@ const BASE = [
   // F-078: the machine's own global ignore and attributes files must not decide what Studio can stage. An empty value turns them off;
   // no null device is used (os.devNull is a path Git for Windows refuses, F-073). Global safe.directory and credentials are left alone.
   '-c', 'core.excludesFile=', '-c', 'core.attributesFile=',
-  // F-316: what Git makes for a save (its objects and names) is on the disk before Git says it is done, so a power cut a moment later does not leave it empty
-  '-c', 'core.fsync=objects,reference', '-c', 'core.fsyncMethod=fsync',
+  // F-316, F-326: what Git makes for a save (its objects, its names and its staging file) is on the disk before Git says it is done, so a power cut a moment later does not leave it empty
+  '-c', 'core.fsync=objects,reference,index', '-c', 'core.fsyncMethod=fsync',
 ];
 
 /** On Windows Git gets a (hidden) console of its own. In Studio's window, Ctrl+C and closing the window would stop Git as well, in the middle of a save that Studio is finishing (F-317). */

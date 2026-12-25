@@ -148,13 +148,15 @@ export async function atomicWrite(full: string, data: Uint8Array): Promise<void>
  */
 async function undoOwnCommit(repoRoot: string, id: string, made: string, preHead: string, tags: { before: string; after: string }, cause: unknown): Promise<void> {
   // `made` is the commit this run made; it is Studio's to take back only while HEAD still sits right on top of where the run started
-  const stillThere = async (why: string, commit = ''): Promise<never> => {
+  const stillThere = async (why: string, commit = '', noFix = true): Promise<never> => {
     // FR7 (X-71): a failure never writes the owner's index. The commit stays and the note that its staging update is unfinished stays too: the next save or restore finishes it (healIndex)
     const plain = `Git still holds batch ${id}${commit} without its "after" tag because ${why} check the Git history before applying anything else. ` +
       `The changed files, the ledger record and the snapshot "${tags.before}" stay as they are. Studio printed no Git command; if you need this finished, ask for help and keep the snapshot.`;
-    throw Object.assign(new BatchError('git-failed', plain), { cause, plain }, { noFix: true });
+    throw Object.assign(new BatchError('git-failed', plain), { cause, plain }, noFix ? { noFix: true } : {});
   };
-  if (!(await ownCommitIsNewest(repoRoot, made, preHead))) await stillThere('HEAD has moved since, so Studio changed nothing more;');
+  const newest = await ownCommitIsNewest(repoRoot, made, preHead);
+  if (newest === 'unknown') await stillThere('Git gave no answer, so Studio changed nothing more;', '', false);
+  if (!newest) await stillThere('HEAD has moved since, so Studio changed nothing more;');
   // FR1 (X-4), FR6, FR7: only HEAD moves, in one ref update that names the commit it expects to take back (it needs no index, so an unreadable owner's index cannot stop it, and it does nothing if HEAD moved since)
   const undo = await git(repoRoot, ['update-ref', '-m', 'Studio: undo', 'HEAD', preHead, made], { allowFail: true });
   if (undo.code !== 0) {
@@ -305,8 +307,8 @@ export async function applyBatch(o: ApplyBatchOptions): Promise<ApplyBatchResult
         if (committed) await undoOwnCommit(o.repoRoot, id, made, preHead, tags, e); // F-135: throws when the commit cannot be taken back; the batch then stays committed
         if (committed) await clearPending(o.repoRoot, made); // FR7: the commit was taken back, so its staging update is no longer due
         // F-217: no ref is moved and no file touched when another Git operation moved HEAD since the run started
-        const moved = !committed && !(await headIsWhereRunLeftIt(o.repoRoot, '', preHead));
-        if (!moved) {
+        const still = committed || (await headIsWhereRunLeftIt(o.repoRoot, '', preHead));
+        if (still === true) {
           // FR1 (X-2): a file is put back only while it still holds the bytes this run wrote. Anything else there is someone else's work: it stays, and is reported (F-170: a failed restore is still read back below)
           for (const p of written) {
             const now = await workingOid(o.repoRoot, p.c.path);
@@ -344,7 +346,7 @@ export async function applyBatch(o: ApplyBatchOptions): Promise<ApplyBatchResult
         // reads back what is left: throws "restore-failed" naming what is left (no command is printed), or returns the untracked files it found (F-221) when everything is back and the tags are gone
         const scope = { repoRoot: o.repoRoot, kind: 'batch' as const, id, tags, created: { before: tagged, after: afterMade }, paths, kept: [...kept], introduced: createdPaths, scanRoots: roots, ledgerRel, preHead, made };
         let untrackedLeft: string[];
-        try { untrackedLeft = await finishCleanup(scope, e, moved); } catch (left) { throw withEmptyFolders(left, foldersLeft); } // throws "restore-failed" unless everything is verified back
+        try { untrackedLeft = await finishCleanup(scope, e, still); } catch (left) { throw withEmptyFolders(left, foldersLeft); } // throws "restore-failed" unless everything is verified back
         throw withEmptyFolders(withKept(withUntracked(kept.size ? e : withRetryAdvice(e), untrackedLeft), [...kept]), foldersLeft); // X-47: "nothing was changed" only when no file was deliberately left as somebody else's version
       } catch (failure) {
         // R1: what this run touched, recorded so "Fix this for me" can undo exactly that (and nothing else)
