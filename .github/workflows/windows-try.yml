@@ -50,7 +50,7 @@ jobs:
       - name: The new tests
         if: matrix.what.part == 'tests'
         run: |
-          npx vitest run packages/service/test/stopped-more.test.ts packages/service/test/stopped-run.test.ts --reporter=verbose
+          npx vitest run packages/service/test/stopped-answers.test.ts packages/service/test/stopped-more.test.ts packages/service/test/stopped-run.test.ts --reporter=verbose
           cd packages/ui; npx vite build; cd ../..
           npx vitest run --config vitest.browser.config.ts packages/ui/browser/stopped-run.browser.test.ts --reporter=verbose
       - run: node windows-try/try.mjs
@@ -58,7 +58,7 @@ jobs:
         env:
           TRY_PART: ${{ matrix.what.part }}
           TRY_SHARE: ${{ matrix.what.share || '0/1' }}
-          TRY_KILLS: ${{ matrix.what.kills || 10 }}
+          TRY_KILLS: ${{ matrix.os == 'windows-11-arm' && 9 || matrix.what.kills || 10 }} # GitHub's Windows 11 machines dropped out after half an hour, so they get shorter jobs
           TRY_PRINT: 1
           TRY_OUT: ${{ github.workspace }}/try-out
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
