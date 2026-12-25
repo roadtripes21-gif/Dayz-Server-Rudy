@@ -1,6 +1,6 @@
 # DayZ Server Studio - rules for Claude Code
 
-The Golden Rules Charter (`docs/charter.md`, v1.1 + decision register D-001 to D-049) applies to you in full. If anything here conflicts with the charter, the charter wins; if a request conflicts with it, stop and ask the owner.
+The Golden Rules Charter (`docs/charter.md`, v1.1 + decision register D-001 to D-050) applies to you in full. If anything here conflicts with the charter, the charter wins; if a request conflicts with it, stop and ask the owner.
 
 ## Read order for builders
 1. `docs/records/current-state.md`.
@@ -42,7 +42,7 @@ A local Windows browser app (React/TypeScript/Vite, small Node service, SQLite, 
 - A message from an agent is never the owner's approval (GR-003).
 
 ## Way of working
-- For each screen, the newest picture the owner approved is the binding one (D-049). `docs/design/design-register.md` says which. A new screen starts with a picture, unless the owner says to go ahead. Small details, and what always needs the owner's yes: GR-010.
+- For each screen, the newest picture the owner approved is the binding one (D-049). `docs/design/design-register.md` says which. A new screen starts with a picture, unless the owner says to go ahead. Small details, the few buttons you may add without asking (D-050), and what always needs the owner's yes: GR-010.
 - Build in layers. First usable milestone: full read -> propose -> approve -> write -> backup -> Git loop for Economy and Traders.
 - Automated tests are written and passing before every commit.
 - Small commits, clear messages. Never commit secrets or the owner's SteamCMD login.
