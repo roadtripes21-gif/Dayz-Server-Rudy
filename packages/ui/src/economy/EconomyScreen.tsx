@@ -3,7 +3,9 @@
 //   useChanges.ts     everything typed and not sent yet, and what the boxes and buttons do
 //   states.ts         what each category's percentage does to its items (worked out only, nothing drawn)
 //   jobs.ts           the proposals that Send makes
-//   SimpleView.tsx    a percentage for each category; SimpleItems.tsx: the items of the chosen one
+//   units.ts          which items share one percentage: a category, or each of its subcategories
+//   SimpleView.tsx    a percentage for each category; IntermediateView.tsx: for each subcategory of one; SimpleItems.tsx: the items of the chosen one
+//   PercentRow.tsx, Tiles.tsx   the slider, the box and the line of one percentage; the five numbers at the top
 //   AdvancedView.tsx  every item, with useFilters.ts (filters and search) and ItemRow.tsx (one item)
 //   SendBar.tsx, SidePanel.tsx   the bar at the bottom and the panel on the right
 //   model.ts, percent.ts, filterMemory.ts   the rows and filters, the rules for percentages, and what is remembered between visits (no React)
@@ -13,6 +15,7 @@ import { ModalDialog } from '../shell/ModalDialog';
 import { Shell } from '../shell/Shell';
 import { SEND_RUNNING, useLeaveProtection, useSender } from '../shell/unsent';
 import { AdvancedView } from './AdvancedView';
+import { IntermediateView } from './IntermediateView';
 import { editState } from './ItemRow';
 import { sendJobs } from './jobs';
 import { buildRows, isVanillaFile } from './model';
@@ -20,9 +23,10 @@ import { loadMode, saveMode, type EconomyMode } from './percent';
 import { SendBar } from './SendBar';
 import { SidePanel } from './SidePanel';
 import { SimpleView } from './SimpleView';
+import { isPartKey } from './units';
 import { useChanges } from './useChanges';
 import { useFilters } from './useFilters';
-import { useTypesFile } from './useTypesFile';
+import { useSubcategories, useTypesFile } from './useTypesFile';
 
 export function EconomyScreen({ api }: { api: StudioApi }) {
   const { busy, busyRef, send: runJobs } = useSender(api);
@@ -30,9 +34,11 @@ export function EconomyScreen({ api }: { api: StudioApi }) {
   const { files, file, fileRef, setFile, data, error, setError, open, openUnknown, looking, loadOpen, read, lookAgain } = types;
   const rows = useMemo(() => (data ? buildRows(data) : []), [data]);
   const filter = useFilters(file, data, rows);
-  const changes = useChanges(api, types, rows, busyRef);
+  const hasParts = !!api.getSubcategories; const [chosenMode, setMode] = useState<EconomyMode>(loadMode); const mode = chosenMode === 'intermediate' && !hasParts ? 'simple' : chosenMode;
+  // sorting every item takes a few seconds, so it is asked for only where it matters: in Intermediate, and when a subcategory has a percentage of its own
+  const parts = useSubcategories(api, data, mode === 'intermediate' || !!data?.remembered.parts?.length || Object.keys(types.openGroups).some(isPartKey));
+  const changes = useChanges(api, types, rows, busyRef, parts.subs);
   const { edits, unsent } = changes;
-  const [mode, setMode] = useState<EconomyMode>(loadMode);
   const [pendingFile, setPendingFile] = useState<string | null>(null);
   const [focusName, setFocusName] = useState<string | null>(null);
   const [chosenCat, setChosenCat] = useState('');
@@ -70,9 +76,9 @@ export function EconomyScreen({ api }: { api: StudioApi }) {
             <>
               <div className="eco-head">
                 <div className="modes" role="group" aria-label="View">
-                  {([['simple', 'Simple', 'Percent of stock, per category'], ['later', 'Intermediate', 'Later, needs subcategories'], ['advanced', 'Advanced', 'Every item: nominal and min']] as const).map(([key, label, sub]) => (
-                    <button key={key} type="button" className={`mode${mode === key ? ' on' : ''}`} aria-pressed={mode === key} disabled={key === 'later'} title={key === 'later' ? 'Not built yet' : undefined}
-                      onClick={() => { if (key !== 'later') { setMode(key); saveMode(key); } }}><b>{label}</b><span>{sub}</span></button>
+                  {([['simple', 'Simple', 'Percent of stock, per category'], ['intermediate', 'Intermediate', 'Percent of stock, per subcategory'], ['advanced', 'Advanced', 'Every item: nominal and min']] as const).map(([key, label, sub]) => (
+                    <button key={key} type="button" className={`mode${mode === key ? ' on' : ''}`} aria-pressed={mode === key} disabled={key === 'intermediate' && !hasParts} title={key === 'intermediate' && !hasParts ? 'There are no subcategories here' : undefined}
+                      onClick={() => { setMode(key); saveMode(key); }}><b>{label}</b><span>{sub}</span></button>
                   ))}
                 </div>
                 <label className="filebox">Types file
@@ -92,10 +98,15 @@ export function EconomyScreen({ api }: { api: StudioApi }) {
                 <>
                   {data.remembered.note ? <div role="note" className="note warn" data-testid="renamed-note">{data.remembered.note}</div> : null}
                   {openUnknown ? <div role="note" className="note warn" data-testid="proposals-unknown">Studio could not check what is already in Proposals, so a change you send may be there twice. {checkAgain}</div> : null}
-                  {mode === 'simple' && !data.remembered.ok ? (
+                  {parts.message ? <div role="alert" className="alert flat">Your subcategories could not be read: {parts.message} Nothing was changed. Categories whose subcategories have different percentages cannot be changed until then. <button type="button" className="link" onClick={parts.again}>Try again</button></div> : null}
+                  {mode !== 'advanced' && !data.remembered.ok ? (
                     <div role="alert" className="alert flat">Percentages cannot be used right now. {data.remembered.message} You can still change items one by one in Advanced.</div>
                   ) : mode === 'simple' ? (
                     <SimpleView rows={rows} changes={changes} open={open} selected={chosenCat} busy={busy} onSelect={setChosenCat} onFocus={setFocusName} />
+                  ) : mode === 'intermediate' && !parts.subs ? (parts.message ? null
+                    : <div className="card empty" role="status">Studio is reading which item is in which subcategory. That can take a few seconds…</div>
+                  ) : mode === 'intermediate' ? (
+                    <IntermediateView rows={rows} data={data} subs={parts.subs!} changes={changes} open={open} selected={chosenCat} busy={busy} onSelect={setChosenCat} onFocus={setFocusName} />
                   ) : <AdvancedView rows={rows} filter={filter} changes={changes} proposals={types} busy={busy} onFocus={setFocusName} />}
                   <SendBar unsent={unsent} sent={sent} canSend={canSend} onSend={() => void send()} checkAgain={checkAgain} />
                 </>
@@ -103,7 +114,7 @@ export function EconomyScreen({ api }: { api: StudioApi }) {
             </>
           ) : null}
         </section>
-        <SidePanel data={data} focusRow={focusName ? changes.byName.get(focusName) ?? null : null} />
+        <SidePanel data={data} percents={mode === 'intermediate' ? { ...changes, selected: chosenCat } : null} focusRow={focusName ? changes.byName.get(focusName) ?? null : null} />
       </div>
       {pendingFile ? (
         busy ? (
