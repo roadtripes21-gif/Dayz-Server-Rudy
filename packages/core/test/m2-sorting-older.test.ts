@@ -51,6 +51,7 @@ describe('an item whose mod uses older tier numbers', () => {
   });
   it('is left to the other rules when its mod says something new since the owner approved it, also when he only said what it is', () => {
     for (const his of [['Tier3'], ['Tier5'], null]) { const f = after(his, ['Tier2', 'Tier4']); expect(f.instead?.tiers ?? null, String(his)).toBeNull(); expect(f.why.older).toBeNull(); }
+    const back = after(['Tier3'], ['Tier3'], ['Tier2', 'Tier4']); expect(back.instead?.tiers ?? null).toBeNull(); expect(back.why.older).toBeNull(); // he put his own back over the new ones: they are his word, not the mod's
     const chosen = new Map(['Tan', 'Red'].map((c, i) => [`mods/m/types.xml\0X_Vest_${c}`, { category: 'clothes', group: 'vests', tiers: [`Tier${i + 1}`], given: OLD }])); const two = (...v: string[][]) => one(['Tan', 'Red'].map((c, i) => type(`X_Vest_${c}`, { c: 'clothes', v: v[i]! })), { older: read({ ...FILE, items: { X_Vest_Tan: OLD, X_Vest_Red: OLD } }), chosen });
     expect(two(['Tier1'], ['Tier2'])).toMatchObject({ approved: 'some', how: 'older', tiers: ['Tier1', 'Tier2', 'Tier4'] }); expect(two(['Tier2', 'Tier4'], ['Tier2', 'Tier4']).how).not.toBe('older'); // he approved each colour apart
   });

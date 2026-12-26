@@ -178,7 +178,7 @@ export function sortItems(input: SortInput): Sorting {
   const ruleOf = (names: readonly string[], mark: string) => { const first = ruleFor(list, names[0]!, mark); return first && names.every((n) => ruleFor(list, n, mark)?.group === first.group) ? first : null; };
 
   /** While the file says what the owner approved, the mod's own word is what it said before; anything else in the file is the mod's word of today, also after an update. */
-  const todayFor = (i: ItemNow) => { const his = input.chosen.get(itemKey(i.path, i.name)); return older ? todayOf(older, i.name, his?.tiers && his.given && sameTiers(his.tiers, i.tiers) ? [i.tiers, his.given] : [i.tiers], defined, zones) : null; };
+  const todayFor = (i: ItemNow) => { const his = input.chosen.get(itemKey(i.path, i.name)); return older ? todayOf(older, i.name, his?.tiers && his.given && sameTiers(his.tiers, i.tiers) ? his.given : i.tiers, defined, zones) : null; };
 
   const families: FamilySort[] = []; const about = new Map<string, { lead: string; kind: Kind; mark: string; among: readonly Candidate[] | null; kin: readonly Candidate[] | null; /** Its tiers, or the second thought about them, are older numbers in today's. */ translated: boolean }>();
   for (const f of mods) {

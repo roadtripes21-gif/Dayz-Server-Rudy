@@ -18,7 +18,7 @@ const GONE = { recursive: true, force: true, maxRetries: 10, retryDelay: 200 };
 const M = 'server-copy/mpmissions/demo.island', MOD = 'server-copy/mods/Demo Gear/types.xml', FILE = 'studio/older-tiers.json';
 const type = (name: string, n: number, c: string, ...v: string[]) => `<type name="${name}">\n<nominal>${n}</nominal>\n<min>2</min>\n<category name="${c}"/>\n<usage name="Town"/>\n${v.map((x) => `<value name="${x}"/>\n`).join('')}</type>\n`;
 const types = (...t: string[]) => `<types>\n${t.join('')}</types>\n`;
-const LIMITS = `<lists><categories>${['clothes', 'tools'].map((c) => `<category name="${c}"/>`).join('')}</categories><usageflags><usage name="Town"/></usageflags><valueflags>${['Tier1', 'Tier2', 'Tier3'].map((v) => `<value name="${v}"/>`).join('')}</valueflags></lists>`;
+const LIMITS = `<lists><categories>${['clothes', 'tools'].map((c) => `<category name="${c}"/>`).join('')}</categories><usageflags><usage name="Town"/></usageflags><valueflags>${['Tier1', 'Tier2', 'Tier3', 'Unique'].map((v) => `<value name="${v}"/>`).join('')}</valueflags></lists>`;
 const files = { [`${M}/cfglimitsdefinition.xml`]: LIMITS, [`${M}/db/types.xml`]: types(type('Place', 5, 'tools', 'Tier1', 'Tier2', 'Tier3')), [MOD]: types(type('DG_Vest', 5, 'clothes', 'Tier2', 'Tier8'), type('DG_Boots', 5, 'clothes', 'Tier2')) };
 const older = (map = 'Demo Island of 2021') => JSON.stringify({ map, tiers: { Tier2: ['Tier1'], Tier8: ['Tier3'] }, items: { DG_Vest: ['Tier2', 'Tier8'] } });
 
@@ -39,7 +39,7 @@ it('what the mod gave an item last is what its entry said before an approval, un
 
 describe('the file with older tier numbers', () => {
   it('that is not there is said while a mod names tiers the map does not have, with the mod, the tiers and where the file goes; and not when no mod does, or only the spelling is wrong', async () => {
-    const s = await studio(); const { ok, message } = (await s.sorting()).sources.older; expect(ok).toBe(false); for (const part of ['Demo Gear', 'Tier8', s.at]) expect(message).toContain(part); expect(message).not.toContain('Tier2');
+    const s = await studio(); const { ok, message } = (await s.sorting()).sources.older; expect(ok).toBe(false); for (const part of ['Demo Gear', 'Tier8', `before you approve their tiers, put it here: ${s.at}`]) expect(message).toContain(part); expect(message).not.toContain('Tier2');
     writeFileSync(join(s.repo.root, MOD), types(type('DG_Vest', 5, 'clothes', 'Tier1', 'tier3'), type('DG_Boots', 5, 'clothes', 'Tier2'))); expect((await s.sorting()).sources).not.toHaveProperty('older');
   });
   it('counts from the moment it is copied in, and no longer when it is gone', async () => {
@@ -54,9 +54,10 @@ describe('the file with older tier numbers', () => {
     put(good); expect((await s.sorting()).sources.older).toEqual({ ok: true }); expect((await s.family('DG_Vest')).how).toBe('older');
     rmSync(s.at, GONE); mkdirSync(s.at); expect((await s.sorting()).sources.older.message).toMatch(/could not be read just now/); // Windows says the same of a file that is still being copied
   });
-  it('that calls a place by a name the map does not have is not used, and that is said with both names', async () => {
-    const s = await studio(); writeFileSync(s.at, older().replace('"Tier3"', '"tier3"')); const { ok, message } = (await s.sorting()).sources.older; expect(ok).toBe(false); for (const part of [s.at, 'Tier8 is tier3 today', 'no place with that name']) expect(message).toContain(part); expect(await s.family('DG_Vest')).toMatchObject({ how: 'undefined' });
+  it('that calls a place by a name the map does not have is not used, and that is said with both names; so is one where nothing spawns', async () => {
+    const s = await studio(); writeFileSync(s.at, older().replace('"Tier3"', '"Unique"')); expect((await s.sorting()).sources.older.message).toContain('Tier8 is Unique today'); writeFileSync(s.at, older().replace('"Tier3"', '"tier3"')); const { ok, message } = (await s.sorting()).sources.older; expect(ok).toBe(false); for (const part of [s.at, 'Tier8 is tier3 today', 'no place with that name']) expect(message).toContain(part); expect(await s.family('DG_Vest')).toMatchObject({ how: 'undefined' });
     writeFileSync(s.at, older()); expect((await s.sorting()).sources.older).toEqual({ ok: true });
+    writeFileSync(join(s.repo.root, `${M}/db/types.xml`), '<types>\n<type name="Pl'); const d = await s.sorting(); expect(d.unread.map((u: any) => u.path)).toEqual([`${M}/db/types.xml`]); expect(d.sources.older).toEqual({ ok: true }); // then no place is known, and it is not this file that is wrong
   });
   it('that comes after the owner approved what Studio said without it still leads to the tiers of today, as a second thought with its reason', async () => {
     const s = await studio(); const { category, group, tiers } = await s.family('DG_Vest'); expect(tiers).toEqual(['Tier2']); await s.approve('DG_Vest', { category, group, tiers });

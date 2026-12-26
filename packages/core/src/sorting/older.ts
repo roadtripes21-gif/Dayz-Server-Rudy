@@ -24,12 +24,11 @@ export function parseOlderTiers(bytes: Uint8Array): OlderResult {
 
 const same = (a: Iterable<string>, b: Iterable<string>): boolean => { const A = new Set(a), B = new Set(b); return A.size === B.size && [...A].every((t) => B.has(t)); };
 /**
- * The tiers of today for an item the file names, or null. `said`: what its entry says now, and what its mod said there before the owner's own tiers went in. One of these must be the old tiers, whole or
- * without those the map does not have (dropping such a tier translates nothing), or those of today already: then the answer stays the same, and nothing is translated twice. Anything else was changed
- * by somebody. All the places have to be there on the map.
+ * The tiers of today for an item the file names, or null. `said`: the tiers its mod gives it. They must be the old ones, whole or without those the map does not have (dropping such a tier
+ * translates nothing), or those of today already: then the answer stays the same, and nothing is translated twice. Anything else was changed by somebody. All the places have to be there on the map.
  */
-export function todayOf(older: OlderTiers, name: string, said: readonly (readonly string[])[], defined: ReadonlySet<string>, zones: ReadonlySet<string>): string[] | null {
+export function todayOf(older: OlderTiers, name: string, said: readonly string[], defined: ReadonlySet<string>, zones: ReadonlySet<string>): string[] | null {
   const had = older.items.get(name.toLowerCase()); if (!had) return null;
   const today = [...new Set(had.flatMap((t) => older.tiers.get(t)!))]; const left = had.filter((t) => defined.has(t));
-  return today.every((t) => zones.has(t)) && said.some((s) => same(s, had) || same(s, today) || (left.length > 0 && same(s, left))) ? today : null;
+  return today.every((t) => zones.has(t)) && (same(said, had) || same(said, today) || (left.length > 0 && same(said, left))) ? today : null;
 }

@@ -108,12 +108,13 @@ function readAllFacts(files: LookupFiles): { state: SourceState; by: Map<string,
 
 const sameState = (a: SourceState | null, b: SourceState): boolean => a !== null && a.ok === b.ok && (a.ok || b.ok || a.message === b.message);
 /** `state` is null while there is no such file. */
+/* While no place is known, the map's own loot file could not be read, and that is said already. */
 function readOlder(path: string, zones: ReadonlySet<string>): { state: SourceState | null; older: OlderTiers | null } {
   if (stamp(path) === 'none') return { state: null, older: null };
   const no = (why: string) => ({ state: { ok: false as const, message: `The file with older tier numbers (${path}) could not be used: ${why} Until then Studio does not suggest today's tiers for the mods that need it.` }, older: null });
   try {
     const r = parseOlderTiers(readFileSync(path)); if (!r.ok) return no(r.message);
-    for (const [old, now] of r.older.tiers) { const not = now.find((t) => !zones.has(t)); if (not !== undefined) return no(`it says that ${old} is ${not} today, and the map has no place with that name.`); }
+    for (const [old, now] of r.older.tiers) { const not = now.find((t) => zones.size > 0 && !zones.has(t)); if (not !== undefined) return no(`it says that ${old} is ${not} today, and the map has no place with that name.`); }
     return { state: { ok: true }, older: r.older };
   } catch { return no('it could not be read just now. Is it still being copied? Load this screen again in a moment.'); }
 }
@@ -122,5 +123,5 @@ function readOlder(path: string, zones: ReadonlySet<string>): { state: SourceSta
 function missesOlder(sorting: Sorting, path: string): SourceState | null {
   const by = new Map<string, Set<string>>(); for (const f of sorting.families) for (const i of f.items) for (const t of i.undefinedTiers) if (i.respelt[t] === undefined) by.set(f.mod ?? f.path, (by.get(f.mod ?? f.path) ?? new Set()).add(t));
   if (!by.size) return null; const who = [...by].map(([mod, tiers]) => `${mod} (${[...tiers].join(', ')})`).join(', ');
-  return { ok: false, message: `Some loot files name tiers that the map does not have: ${who}. They may use the numbers of an older version of the map, so their other tiers may be wrong too. Studio can suggest today's numbers once the file that translates them is there, best before you approve their tiers: ${path}` };
+  return { ok: false, message: `Some loot files name tiers that the map does not have: ${who}. They may use the numbers of an older version of the map, so their other tiers may be wrong too. Studio can suggest today's numbers with a file that translates them. Best before you approve their tiers, put it here: ${path}` };
 }
