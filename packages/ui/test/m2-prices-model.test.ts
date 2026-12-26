@@ -52,6 +52,7 @@ describe('which price is used', () => {
   });
   it('a price for an item that is locked now stops nothing, and is named', () => {
     const d = type(EMPTY, keyOf(guns, row('Demo_Rifle')), '12.5'); const now = [{ ...guns, rows: guns.rows.map((r) => (r.name === 'Demo_Rifle' ? { ...r, locked: true } : r)) }]; expect(wrongTexts([guns], d, null)).toBe(1); expect(wrongTexts(now, d, null)).toBe(0); expect(jobsOf(now, d, null)).toEqual([]); expect(awayText(d, away(d, now))).toBe('your price for Demo_Rifle');
+    const both = type(d, keyOf(guns, row('Demo_Carbine')), '7'); const [job] = jobsOf(now, both, null); expect(sentOff(both, guns.path, job!.done).typed).toEqual(d.typed);
   });
   it('an emptied box is forgotten too when all get a price that its category has none of, and when its category was sent while it was hidden', () => {
     const band = keyOf(bands, bands.rows[0]!); const d = type(pickAll(EMPTY, all, 'own'), band, ''); expect(d.typed).toEqual({ [band]: '' }); expect(pickAll(d, all, 'theirs').typed).toEqual({}); expect(sentOff(d, bands.path, []).typed).toEqual({});
@@ -59,7 +60,7 @@ describe('which price is used', () => {
   });
   it('what is not on the page after reading again is kept and named, until he forgets it', () => {
     const d = type(pickAll(EMPTY, all, 'own'), keyOf(guns, guns.rows[0]!), '5'); expect(away(d, all)).toEqual({ picks: [], typed: [] }); expect(awayText(d, away(d, all))).toBe('');
-    const now = [{ ...guns, rows: guns.rows.slice(1) }]; expect(awayText(d, away(d, now))).toBe('your price for Demo_Rifle, your choice for Demo_Food, your choice for Demo_Bands'); expect(forget(d, away(d, now))).toMatchObject({ picks: { [guns.path]: 'own' }, typed: {} });
+    const now = [{ ...guns, rows: guns.rows.slice(1) }]; expect(awayText(d, away(d, now))).toBe('your price for Demo_Rifle, your choice for Demo_Food, your choice for Demo_Bands'); expect(forget(d, away(d, now))).toMatchObject({ picks: { [guns.path]: 'own' }, typed: {} }); expect(forget({ ...d, extra: new Set([food.path, guns.path]) }, away(d, now)).extra).toEqual(new Set([guns.path]));
     expect(awayText(d, { ...away(d, now), picks: [food.path, bands.path, 'x/A.json', 'x/B.json'] })).toMatch(/ and 2 more$/);
   });
   it('an open category shows a few items first, new ones among them, and says small gaps so they are not nothing', () => {

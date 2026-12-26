@@ -43,12 +43,12 @@ export function heldBy(w: Waiting | null, c: PriceCategory, r: PriceRow): { id: 
   for (const x of c.rows) { const other = isNew(x) ? waitsIn(w, x) : null; if (other) return { id: other, own: false }; } return null;
 }
 
-export interface Job { path: string; name: string; request: Record<string, unknown>; items: number; fresh: number; /** The items this decides, sent or left out: what he typed for them is dropped then. Not those that wait for another proposal, and not those that a file hides that cannot be read now. */ done: string[] }
+export interface Job { path: string; name: string; request: Record<string, unknown>; items: number; fresh: number; /** The items this decides, sent or left out: what he typed for them is dropped then. Not those that wait for another proposal, not those that are locked, and not those that are not here now. */ done: string[] }
 /** One proposal for each category in which something would change. */
 export function jobsOf(all: readonly PriceCategory[], d: Draft, waiting: Waiting | null): Job[] {
   return all.flatMap((c) => {
     if (!isChosen(c, d)) return []; const rows = c.rows.flatMap((r) => { const u = heldBy(waiting, c, r) ? null : useOf(c, r, d); return u && !unchanged(r, u) ? [{ name: r.name, price: u.price, from: u.from, ...(u.from === 'own' && r.own!.guess ? { guess: true } : {}), ...(r.now ? {} : { colours: r.colours }) }] : []; });
-    return rows.length ? [{ path: c.path, name: c.name, request: { kind: 'prices-chosen', file: c.path, rows }, items: rows.length, fresh: rows.filter((r) => 'colours' in r).length, done: c.rows.filter((r) => !heldBy(waiting, c, r)).map((r) => keyOf(c, r)) }] : [];
+    return rows.length ? [{ path: c.path, name: c.name, request: { kind: 'prices-chosen', file: c.path, rows }, items: rows.length, fresh: rows.filter((r) => 'colours' in r).length, done: c.rows.filter((r) => !r.locked && !heldBy(waiting, c, r)).map((r) => keyOf(c, r)) }] : [];
   });
 }
 export const typedIn = (c: PriceCategory, d: Draft): boolean => c.rows.some((r) => d.typed[keyOf(c, r)] !== undefined);
@@ -71,7 +71,7 @@ export const sentOff = (d: Draft, path: string, done: readonly string[]): Draft 
 export function away(d: Draft, all: readonly PriceCategory[]): { picks: string[]; typed: string[] } {
   const paths = new Set(all.map((c) => c.path)), keys = new Set(all.flatMap((c) => c.rows.filter((r) => !r.locked).map((r) => keyOf(c, r)))); return { picks: Object.keys(d.picks).filter((k) => !paths.has(k)), typed: Object.keys(d.typed).filter((k) => !keys.has(k)) };
 }
-export function forget(d: Draft, what: { picks: string[]; typed: string[] }): Draft { return tidy({ ...d, picks: without(d.picks, (k) => what.picks.includes(k)), typed: without(d.typed, (k) => what.typed.includes(k)) }); }
+export function forget(d: Draft, what: { picks: string[]; typed: string[] }): Draft { return tidy({ extra: new Set([...d.extra].filter((x) => !what.picks.includes(x))), picks: without(d.picks, (k) => what.picks.includes(k)), typed: without(d.typed, (k) => what.typed.includes(k)) }); }
 /** Those in words: a category by its file's name, an item by its own. */
 export const awayText = (d: Draft, a: { picks: string[]; typed: string[] }): string => {
   const names = [...a.typed.filter((k) => d.typed[k]!.trim()).map((k) => `your price for ${k.split('\0')[1]}`), ...a.picks.map((p) => `your choice for ${p.split('/').pop()!.replace(/\.json$/i, '')}`)]; const more = names.length - 3;
