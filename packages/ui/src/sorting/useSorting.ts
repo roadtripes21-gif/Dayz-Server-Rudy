@@ -20,16 +20,19 @@ export function waitingIn(proposals: readonly Proposal[]): Map<string, string> {
   return out;
 }
 
+/** The open proposal that has a change to the owner's table of tiers by ammunition in it. */
+export const tableIn = (proposals: readonly Proposal[]): string | null => proposals.find((p) => OPEN.includes(p.status) && p.kind === 'sorting-list' && (p.request as { change?: { do?: unknown } }).change?.do === 'ammo')?.id ?? null;
+
 export function useSorting(api: StudioApi, sorting: SortingApi) {
-  const [data, setData] = useState<SortingData | null>(null); const [waiting, setWaiting] = useState<Waiting | null>(null); /** Why it could not be read. What went wrong with a send is the screen's own to say: reading again must not wipe it out. */ const [failed, setFailed] = useState<string | null>(null);
+  const [data, setData] = useState<SortingData | null>(null); const [waiting, setWaiting] = useState<Waiting | null>(null); const [table, setTable] = useState<string | null>(null); /** Why it could not be read. What went wrong with a send is the screen's own to say: reading again must not wipe it out. */ const [failed, setFailed] = useState<string | null>(null);
   const asked = useRef(0); const live = useRef(true); useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   /** Reads both again. Only the newest answer counts. Until it is known what waits in Proposals nothing can be sent. */
   const load = useCallback(async (): Promise<void> => {
     const mine = ++asked.current; const current = () => live.current && mine === asked.current;
     const [d, p] = await Promise.allSettled([sorting.get(), api.listProposals()]); if (!current()) return;
-    if (d.status === 'fulfilled') setData(d.value); setWaiting(p.status === 'fulfilled' ? waitingIn(p.value) : null);
+    if (d.status === 'fulfilled') setData(d.value); setWaiting(p.status === 'fulfilled' ? waitingIn(p.value) : null); setTable(p.status === 'fulfilled' ? tableIn(p.value) : null);
     const wrong = [d, p].find((x) => x.status === 'rejected') as PromiseRejectedResult | undefined; setFailed(wrong ? errorText(wrong.reason) : null);
   }, [api, sorting]);
   useEffect(() => { void load(); }, [load]);
-  return { data, waiting, failed, load };
+  return { data, waiting, table, failed, load };
 }

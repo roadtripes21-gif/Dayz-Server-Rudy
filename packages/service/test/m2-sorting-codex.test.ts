@@ -97,6 +97,12 @@ it('X-6: one colour of a family, switched on with tiers of its own: the rest kee
   await s.save(await s.propose([row(C.filter((n) => n !== GOLD), 'clothes', 'vests', ['Tier3'])])); expect(await rows()).toEqual([[3, 'yours', ['Tier3'], 'all'], [1, 'yours', ['Tier2'], 'all']]); expect(await shared()).toEqual(waits); expect(s.text().match(/value name="[^"]+/g)!.map((t) => t.slice(12))).toEqual(['Tier3', 'Tier3', 'Tier2', 'Tier3']);
 });
 
+it('the stock suggestions know a family by the same id before and after one of its colours is a row of its own on Sorting, so what the owner chose for it there stays', async () => {
+  const families = { DG_Vest: ['Black', 'Blue', 'Gold'], DG_Cap: ['Black', 'Gold'] }; const all = Object.entries(families).flatMap(([f, c]) => c.map((x) => `${f}_${x}`)); const s = await studio({ [MOD]: types(...all.map((n) => type(n, 0, 'clothes', ...T(n.endsWith('Gold') ? 'Special' : 'Tier1')))) });
+  const ids = async () => (await s.ok('GET', '/api/stock')).families.map((f: any) => [f.id, f.name, f.items.length]).sort(); const before = await ids(); expect(before.map((f: any) => f.slice(1))).toEqual([['DG_Cap', 2], ['DG_Vest', 3]]);
+  for (const n of all) s.stock(n, 4); expect((await s.sorting()).families).toHaveLength(4); expect(await ids()).toEqual(before); // of the caps one is left that is not special
+});
+
 describe('what he sorted while it had no stock, offered for the file once it has some', () => {
   it.each([['merged into another', { do: 'merge', group: 'footwear', into: 'belts' }, 'belts', 'Belts and pouches'], ['removed', { do: 'remove', group: 'footwear' }, null, '']] as const)('goes to the subcategory that counts now, when his was %s in between', async (_what, change, group, name) => {
     const s = await studio(); await s.save(await s.propose([row(['DG_Boots'], 'clothes', 'footwear', ['Tier1']), row(['DG_Cap'], 'clothes', 'hats', ['Tier3'])])); await s.save(await s.ok('POST', '/api/proposals', { kind: 'sorting-list', change })); s.stock('DG_Boots', 3); s.stock('DG_Cap', 3);
