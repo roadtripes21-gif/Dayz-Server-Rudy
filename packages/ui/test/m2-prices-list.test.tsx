@@ -6,6 +6,7 @@ import './wait';
 import { App } from '../src/App';
 import { PricesScreen } from '../src/prices/PricesScreen';
 import { lastText, listAge, listDate, type KeptList, type LastFetch, type ListApi, type ListNow } from '../src/prices/list';
+import { fakePrices } from './m2-prices-fixtures';
 import { fakeProposalApi } from './proposal-fixtures';
 
 beforeEach(() => { window.location.hash = ''; });
@@ -22,7 +23,7 @@ function service(k: KeptList | null): Fake {
     list: { now: async () => { s.asked++; return s.state; }, fetchNewest: async () => { s.pressed++; return (s.state = { ...s.state, fetching: true, last: null }); } } };
   return s;
 }
-const open = (s: { list: ListApi }) => render(<PricesScreen api={fakeProposalApi()} list={s.list} />);
+const open = (s: { list: ListApi }) => render(<PricesScreen api={fakeProposalApi()} list={s.list} prices={fakePrices()} />);
 const show = (k: KeptList | null) => { const s = service(k); open(s); return s; };
 const press = async () => { fireEvent.click(button()); await waitFor(() => expect(button().textContent).toBe('Fetching…')); expect(button().disabled).toBe(true); };
 const button = () => screen.getByRole('button', { name: /Fetch the newest list|Fetching/ }) as HTMLButtonElement;
@@ -37,8 +38,7 @@ describe("BRAZZ & BLOOD's list on the screen", () => {
   it('shows the date, the credit and the age, and asks their site only when the button is pressed', async () => {
     const s = show(kept());
     expect((await screen.findByTestId('list-credit')).textContent).toBe("brazzblood's list of 18 December 2026by BRAZZ & BLOOD, kept on this PC only");
-    expect(screen.getByTestId('tile-age').textContent).toContain('7 days old'); expect(screen.getByTestId('tile-items').textContent).toContain('1,234'); expect(screen.getByTestId('tile-items').textContent).toContain('1,200 with a price');
-    expect(screen.getByTestId('tile-fetched').textContent).toContain('20 December 2026, 09:05');
+    expect(screen.getByTestId('list-credit').title).toBe('7 days old. Fetched on 20 December 2026, 09:05.');
     expect([s.asked, s.pressed]).toEqual([1, 0]);
   });
   it('without a list it says what to do; pressing the button brings it', async () => {
