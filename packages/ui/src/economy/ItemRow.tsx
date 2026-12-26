@@ -45,8 +45,8 @@ interface Props {
   back: Release | undefined;
   /** False while the item or its category is in Proposals. */
   canRelease: boolean;
-  /** Its category is in Proposals. */
-  shut?: boolean;
+  /** Its category is in Proposals, or (`part`) its subcategory, where that has a percentage of its own. */
+  shut?: boolean; part?: boolean;
   /** Typed back to today's number, so the category's percentage leaves it alone. */
   kept?: boolean; onDrop?: (r: EcoRow) => void;
   onRelease: (r: EcoRow, text: null) => void; onUnrelease: (r: EcoRow) => void;
@@ -56,10 +56,10 @@ interface Props {
 }
 
 /** One item row. Memoised: it is drawn again only when its own item, edit or open proposals change (step 7c, typing speed). */
-export const ItemRow = memo(function ItemRow({ r, e, proposals, planned, back, canRelease, shut = false, kept, onDrop, onRelease, onUnrelease, locked, onNominal, onMin, onUseComputed, onFocus }: Props) {
+export const ItemRow = memo(function ItemRow({ r, e, proposals, planned, back, canRelease, shut = false, part = false, kept, onDrop, onRelease, onUnrelease, locked, onNominal, onMin, onUseComputed, onFocus }: Props) {
   if (rowRenders.on) rowRenders.counts.set(r.name, (rowRenders.counts.get(r.name) ?? 0) + 1);
   const s2 = editState(r, e);
-  const waits = itemWaitText(back ?? (s2 ? 'number' : kept ? 'kept' : null), shut, proposals);
+  const waits = itemWaitText(back ?? (s2 ? 'number' : kept ? 'kept' : null), shut, proposals, part ? 'subcategory' : 'category');
   const overridden = !!(e?.hint && s2?.m !== undefined && s2.m !== null && s2.m !== e.hint.computed);
   return (
     <tr data-testid={`item-${r.name}`} className={s2 || back || kept || planned ? 'pick' : undefined}>

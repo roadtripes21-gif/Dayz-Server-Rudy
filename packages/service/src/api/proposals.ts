@@ -4,8 +4,9 @@ import {
   PERCENT_MAX, planZoneEdits, planTraderPosition, isExchangeCategory, sha256Hex, planTraderOffers, offerLine, MODE_WORDS, type TraderChange, type OfferPlan, type MarketIndex, type ByteEdit, type TypesDoc, type TypesEntry, type TypesChange, type FixedPricePlan,
 } from '@studio/core';
 import type { EconomyNote, ProposedEntry, SortingNote } from '../batch/ledger';
-import { economyHistory, remembered, type Remembered } from '../batch/economy';
+import { economyHistory, partsOf, percentOf, remembered, type Remembered } from '../batch/economy';
 import { bad, notFound, unprocessable } from './errors';
+import { NOT_SORTED, subcategories } from './subcategories';
 import type { Workspace } from './workspace';
 import { buildZoneNew, buildTraderPlace, buildZoneDelete, buildTraderRemove } from './places';
 
@@ -23,13 +24,15 @@ export interface Preview {
   /** Types proposals only: the min that goes with the nominal, always shown so the owner can change it (owner rules, 8 Dec 2026). */
   minInfo?: { nominalBefore: number; nominalAfter: number; minBefore: number; minComputed: number | null; minProposed: number; rule: string | null; overridden: boolean };
   /** E1, types-percent proposals only: the whole category at a glance. `before` and `after` are the nominal totals of its editable items, without the ones left out. */
-  group?: { category: string | null; percent: number; items: number; before: number; after: number; zeros: number; unchanged: number; locked: string[]; excepted: string[]; overLimit: { name: string; wouldBe: number }[];
+  group?: { category: string | null; /** Only this subcategory of it (`id` null: the items in none). */ part?: { id: string | null; name: string }; /** The subcategories that had a percentage of their own, which this one takes the place of. */ parts?: { name: string; was: number }[]; percent: number; items: number; before: number; after: number; zeros: number; unchanged: number; locked: string[]; excepted: string[]; overLimit: { name: string; wouldBe: number }[];
     /** The percentage remembered until now. */
     was: number;
     /** Left alone because the owner set them himself; because their number was changed outside Studio; put back to stock with this proposal; kept at their number with it; stock amounts typed with it. */
     own: string[]; outside: string[]; follow: string[]; keep: string[]; stock: { name: string; from: number; to: number }[] };
   /** Proposals of the Sorting screen only: how many families were ticked (0: a change to the list of subcategories), and how many items change in the file and in Studio only. */
   sorting?: { title: string; change: string; rows: number; inFile: number; inStudio: number; suggested: boolean };
+  /** A change to the list of subcategories that gives items another percentage of their stock: from which to which, for how many, and what stays as it is and why. */
+  amounts?: { moves: { from: number; to: number; items: number }[]; stays: string[] };
   /** A proposal about many items, for any part of Studio that makes one (stock and price suggestions). Then this is what the Proposals screen shows, and `fields` only says which files change. */
   list?: ProposalList;
 }
@@ -188,7 +191,7 @@ async function buildTypes(ws: Workspace, req: Req): Promise<Built> {
   };
 }
 
-/** E1 (D-009): one percentage for one category, 100% = the stock amounts (batch/economy.ts), remembered with the batch. The owner approves it as one proposal; every item is listed and recorded on its own. */
+/** E1 (D-009): one percentage for one category, or for one of its subcategories (`group`), 100% = the stock amounts (batch/economy.ts), remembered with the batch. The owner approves it as one proposal; every item is listed and recorded on its own. */
 const nameList = (v: unknown, what: string): string[] => {
   if (v === undefined) return [];
   if (!Array.isArray(v) || !v.every((n) => typeof n === 'string')) throw bad(`${what} must be a list of names.`);
@@ -196,8 +199,10 @@ const nameList = (v: unknown, what: string): string[] => {
 };
 async function buildTypesPercent(ws: Workspace, req: Req, from: TypesReads): Promise<Built> {
   const path = ws.path(req.file, 'types');
-  const { category, percent } = req;
+  const { category, percent, group } = req;
   if (category !== null && (typeof category !== 'string' || !category)) throw bad('The category is needed (null for the items without one).');
+  if (group !== undefined && group !== null && (typeof group !== 'string' || !group)) throw bad('The subcategory must be one of your list (null for the items in none).');
+  if (group !== undefined && category === null) throw bad('Items without a category are in no subcategory.');
   if (!isInt(percent) || percent > PERCENT_MAX) throw bad(`The percentage must be a whole number from 0 to ${PERCENT_MAX}.`);
   const except = nameList(req.except, 'The items to leave out');
   const keep = nameList(req.keep, 'The items to keep as they are');
@@ -210,25 +215,30 @@ async function buildTypesPercent(ws: Workspace, req: Req, from: TypesReads): Pro
   if (twice !== undefined) throw bad(`"${twice}" cannot be put back to stock and left out at the same time.`);
   const { buf, doc } = await from.types(path);
   if (!doc.ok) throw unprocessable('read-only-file', `${path} is read-only: ${doc.issues.map((i) => i.message).join(' ')}`);
+  const subs = group === undefined ? null : await subcategories(ws, path, from);
+  const called = group === null ? NOT_SORTED : subs?.list.groups.find((g) => g.id === group && g.category === category)?.name;
+  if (subs && called === undefined) throw unprocessable('invalid', `That subcategory of ${category} is not in your list any more.`);
+  const part = subs ? { id: group as string | null, said: called! } : undefined; const groupOf = (name: string) => subs?.of.get(name) ?? null;
   const known = await from.remembered(path, doc);
-  const entries = doc.entries.map((e) => { const k = known.items.get(e.name); return { name: e.name, category: e.category, locked: e.locked, nominal: e.nominal, min: e.min, ...(k ? { stock: k.stock, first: k.first, own: !!k.own } : {}) }; });
-  const plan = planCategoryPercent({ ok: true, entries }, { category, percent, except: [...except, ...keep], follow, stock, limit: COUNT_MAX });
+  const entries = doc.entries.map((e) => { const k = known.items.get(e.name); return { name: e.name, category: e.category, group: groupOf(e.name), locked: e.locked, nominal: e.nominal, min: e.min, ...(k ? { stock: k.stock, first: k.first, own: !!k.own } : {}) }; });
+  const plan = planCategoryPercent({ ok: true, entries }, { category, ...(part ? { group: part.id } : {}), percent, except: [...except, ...keep], follow, stock, limit: COUNT_MAX });
   if (plan.errors.length) throw unprocessable('invalid', plan.errors.join(' '));
-  const mine = doc.entries.filter((e) => e.category === category);
-  const where = category === null ? 'the items without a category' : `the category "${category}"`;
+  const mine = doc.entries.filter((e) => e.category === category && (!part || groupOf(e.name) === part.id));
+  const where = part ? `"${part.said}" of the category "${category}"` : category === null ? 'the items without a category' : `the category "${category}"`;
   const unknown = [...except, ...keep].find((n) => !mine.some((e) => e.name === n));
   if (unknown !== undefined) throw unprocessable('invalid', `"${unknown}" is not in ${where}, so it cannot be left out.`);
   const notMine = released.find((n) => !mine.some((e) => e.name === n));
   if (notMine !== undefined) throw unprocessable('invalid', `"${notMine}" is not in ${where}, so it cannot be put back to stock here.`);
   const shut = mine.find((e) => e.locked && (released.includes(e.name) || keep.includes(e.name)));
   if (shut) throw unprocessable('locked-entry', lockText(shut.name, shut.locked!));
-  const was = known.percents.get(category) ?? 100;
+  const was = percentOf(known, category, part?.id);
+  const parts = part || category === null ? [] : partsOf(known, category).map((p) => ({ id: p.id, said: p.said, was: p.percent }));
   const freed = plan.follow.filter((f) => known.items.get(f.name)?.own);
   const kept = mine.filter((e) => keep.includes(e.name) && known.items.get(e.name)?.own !== 'hand').map((e) => ({ name: e.name, nominal: e.nominal!.value, min: e.min!.value, was: known.items.get(e.name)?.own ? 'outside' as const : 'percent' as const }));
   const ownBy = (who: 'hand' | 'outside') => plan.own.filter((n) => known.items.get(n)?.own === who);
-  if (!plan.changed.length && percent === was && !freed.length && !kept.length && !plan.stock.length) throw unprocessable('no-change', 'That would not change anything.');
+  if (!plan.changed.length && percent === was && parts.every((p) => p.was === percent) && !freed.length && !kept.length && !plan.stock.length) throw unprocessable('no-change', 'That would not change anything.');
   const note: EconomyNote = {
-    path, proposal: '', category, percent, was,
+    path, proposal: '', category, ...(part ? { group: part } : {}), percent, was, ...(parts.length ? { parts } : {}),
     ...(plan.follow.length ? { follow: plan.follow.map((f) => { const by = known.items.get(f.name)?.own; return by ? { ...f, was: by } : f; }) } : {}), ...(kept.length ? { keep: kept } : {}),
     ...(plan.stock.length ? { stock: plan.stock } : {}),
   };
@@ -245,13 +255,13 @@ async function buildTypesPercent(ws: Workspace, req: Req, from: TypesReads): Pro
       fields: planned.map((i) => ({ path, item: i.name, field: i.field, before: i.before, after: i.after! })),
       bytes: [], notes: [], warnings: edits.warnings, // no byte lines: hundreds of them, each saying what its row in the item list says
       group: {
-        category, percent, items: n, before: plan.totals.before - leftOut, after: plan.totals.after - leftOut, zeros: plan.zeros.length, unchanged: plan.unchanged.length,
+        category, ...(part ? { part: { id: part.id, name: part.said } } : {}), ...(parts.length ? { parts: parts.map((p) => ({ name: p.said, was: p.was })) } : {}), percent, items: n, before: plan.totals.before - leftOut, after: plan.totals.after - leftOut, zeros: plan.zeros.length, unchanged: plan.unchanged.length,
         locked: [...new Set(plan.locked.map((l) => l.name))], excepted: except, overLimit: plan.overLimit,
         was, own: ownBy('hand'), outside: ownBy('outside'), follow: plan.follow.map((f) => f.name), keep: kept.map((k) => k.name), stock: plan.stock.map((s) => ({ name: s.name, from: s.was.nominal, to: s.nominal })),
       },
     },
     requiresConfirmation: false,
-    summary: `${category ?? 'No category'}: ${percent}% of stock (${n} item${n === 1 ? '' : 's'})`,
+    summary: `${category ?? 'No category'}${part ? `, ${part.said}` : ''}: ${percent}% of stock (${n} item${n === 1 ? '' : 's'})`,
   };
 }
 

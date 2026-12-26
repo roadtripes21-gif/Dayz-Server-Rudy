@@ -4,7 +4,7 @@ import { readdirSync, readFileSync, existsSync, mkdirSync, writeFileSync, rename
 import { join, dirname, resolve } from 'node:path';
 import { gitTextSync, gitCodeSync } from './git';
 import { BatchError } from './errors';
-import { sortingRows } from './sorting-rows';
+import { endedGroups, sortingRows } from './sorting-rows';
 import { gitBlobOid } from './verify';
 import { isListChange, type ListChange } from '@studio/core';
 
@@ -17,14 +17,19 @@ export interface ProposedEntry {
 }
 export interface LedgerEntry extends ProposedEntry { batch: string; path: string }
 export interface NamedCounts { name: string; nominal: number; min: number }
+export interface Subcategory { id: string | null; said: string }
 /** What the owner approved for one types file: a category percentage, or (without `percent`) an item he set himself. What is remembered is worked out from these notes of the batches in effect (batch/economy.ts), so a restore brings it back too. */
 export interface EconomyNote {
   path: string;
   /** The proposal it comes from (GR-097). */
   proposal: string;
   category?: string | null; percent?: number;
+  /** The percentage is for one subcategory of the category only: its number in the owner's own list (null: the items in none of them), and what it was called then. Never in a server file. */
+  group?: Subcategory;
   /** The percentage it had until then. */
   was?: number;
+  /** A percentage for a whole category takes the place of the ones its subcategories had: those, with what they were. */
+  parts?: (Subcategory & { was: number })[];
   /** Items put back to stock, with the numbers they then have; `was`: who had set them until then. */
   follow?: (NamedCounts & { was?: 'hand' | 'outside' })[];
   /** Items the owner set himself, or chose to leave at the number they have: the numbers they then have. `was`: who decided them until then, when that is known. */
@@ -108,11 +113,12 @@ function builtLikeARecord(v: any, id: string): boolean {
   if (id.startsWith('R-')) return v.id === id && text(v.target) && text(v.targetCommit) && list(v.undone, text);
   const counts = (c: any) => thing(c) && typeof c.nominal === 'number' && typeof c.min === 'number';
   const said = (w: any) => thing(w) && orNull(w.category) && list(w.tiers, text);
+  const part = (g: any) => thing(g) && orNull(g.id) && text(g.said);
   const items = (x: unknown, more: (i: any) => boolean = () => true) => x === undefined || list(x, (i) => counts(i) && text(i.name) && more(i));
   return v.batch === id && text(v.summary) && list(v.files, (f) => thing(f) && text(f.path))
     && list(v.entries, (e) => thing(e) && [e.path, e.item, e.field, e.oldValue, e.newValue].every(text))
     && (v.economy === undefined || list(v.economy, (n) => thing(n) && text(n.path) && (n.category === undefined || n.category === null || text(n.category))
-      && (n.percent === undefined || typeof n.percent === 'number') && items(n.follow) && items(n.keep) && items(n.stock, (s) => counts(s.was))))
+      && (n.percent === undefined || typeof n.percent === 'number') && (n.group === undefined || part(n.group)) && (n.parts === undefined || list(n.parts, (g) => part(g) && typeof g.was === 'number')) && items(n.follow) && items(n.keep) && items(n.stock, (s) => counts(s.was))))
     && (v.sorting === undefined || list(v.sorting, (n) => thing(n) && text(n.path) && (n.list === undefined || list(n.list, (c) => isListChange(c) && text(c.said)))
       && (n.items === undefined || list(n.items, (i) => thing(i) && list(i.names, text) && orNull(i.category) && orNull(i.group) && (i.tiers === null || list(i.tiers, text)) && said(i.was) && (i.held === undefined || said(i.held)) && text(i.said) && text(i.before)))));
 }
@@ -393,14 +399,23 @@ export const undoneBatches = (l: Ledger): Set<string> => {
   return new Set(l.rollbacks.flatMap((r) => r.undone));
 };
 
+/** A row of History, and which value it is about: the same one in a later batch takes its place. */
+interface Row { entry: LedgerEntry; key: string; /** The subcategory whose percentage it is. */ part?: string | null }
+const valueKey = (e: { path: string; item: string; field: string }) => `${e.path}\0${e.item}\0${e.field}`;
+/** The percentage of one subcategory. Known by its own number: it can get another name. */
+const partKey = (n: EconomyNote, id: string | null) => `${valueKey({ path: n.path, item: n.category ?? '', field: 'percentOfStock' })}\0${id ?? ''}`;
+
 /** GR-097 (Codex X-5 of 23 Dec): what a batch made Studio remember for Economy, as rows like its file changes: what it was, what it became, and by which proposal. For Sorting: sorting-rows.ts. */
-function economyRows(b: BatchRecord): LedgerEntry[] {
+function economyRows(b: BatchRecord): Row[] {
   return (b.economy ?? []).flatMap((n) => {
-    const row = (item: string, field: string, oldValue: string | number, newValue: string | number): LedgerEntry[] =>
-      oldValue === newValue ? [] : [{ batch: b.batch, path: n.path, item, field, oldValue: String(oldValue), newValue: String(newValue), proposal: n.proposal, source: 'manual' }];
+    const row = (item: string, field: string, oldValue: string | number, newValue: string | number): Row[] => {
+      const entry: LedgerEntry = { batch: b.batch, path: n.path, item, field, oldValue: String(oldValue), newValue: String(newValue), proposal: n.proposal, source: 'manual' };
+      return oldValue === newValue ? [] : [{ entry, key: valueKey(entry) }];
+    };
     const by = { hand: 'you', percent: 'the percentage', outside: 'something outside Studio' };
+    const part = (g: Subcategory, was: number | undefined) => row(`${n.category}, ${g.said}`, 'percentOfStock', `${was}%`, `${n.percent}%`).map((r): Row => ({ ...r, key: partKey(n, g.id), part: g.id }));
     return [
-      ...(n.percent === undefined ? [] : row(n.category ?? 'Items without a category', 'percentOfStock', `${n.was}%`, `${n.percent}%`)),
+      ...(n.percent === undefined ? [] : n.group ? part(n.group, n.was) : [...row(n.category ?? 'Items without a category', 'percentOfStock', `${n.was}%`, `${n.percent}%`), ...(n.parts ?? []).flatMap((g) => part(g, g.was))]),
       ...(n.stock ?? []).flatMap((s) => [...row(s.name, 'stockNominal', s.was.nominal, s.nominal), ...row(s.name, 'stockMin', s.was.min, s.min)]),
       ...(n.follow ?? []).flatMap((f) => (f.was ? row(f.name, 'setBy', by[f.was], by.percent) : [])),
       ...(n.keep ?? []).flatMap((k) => (k.was ? row(k.name, 'setBy', by[k.was], by.hand) : [])),
@@ -410,25 +425,31 @@ function economyRows(b: BatchRecord): LedgerEntry[] {
 export interface StatusRow { entry: LedgerEntry; status: string }
 /** Every change of every batch with its status now: what it made Studio remember first, then the numbers in the files. */
 export function computeStatuses(l: Ledger): StatusRow[] {
-  const all = new Map(l.batches.map((b) => [b, [...economyRows(b), ...b.entries]])); const undone = l.unavailable ? new Set<string>() : undoneBatches(l); const sorting = sortingRows(l.batches, undone);
-  if (l.unavailable) return l.batches.flatMap((b) => [...sorting.get(b.batch)!.map((r) => r.entry), ...all.get(b)!].map((entry) => ({ entry, status: 'unavailable' })));
+  const all = new Map(l.batches.map((b) => [b, [...economyRows(b), ...b.entries.map((entry): Row => ({ entry, key: valueKey(entry) }))]])); const undone = l.unavailable ? new Set<string>() : undoneBatches(l); const sorting = sortingRows(l.batches, undone);
+  if (l.unavailable) return l.batches.flatMap((b) => [...sorting.get(b.batch)!, ...all.get(b)!].map(({ entry }) => ({ entry, status: 'unavailable' })));
   const rows: StatusRow[] = [];
-  const key = (e: LedgerEntry) => `${e.path}\0${e.item}\0${e.field}`;
   // F-173: for each value (path, item, field) the batches that are in effect and set it, in ledger order; found once, not by searching every batch for every entry
   const setBy = new Map<string, string[]>();
+  /** The subcategories of a category of a file that had a percentage until now. */ const partsOf = new Map<string, Set<string>>();
   for (const b of l.batches) {
     if (undone.has(b.batch)) continue;
     // a number the owner types for an item also decides who sets it from then on
-    const typed = b.entries.filter((e) => e.source === 'manual' && (e.field === 'nominal' || e.field === 'min')).map((e) => ({ ...e, field: 'setBy' }));
-    for (const k of new Set([...all.get(b)!, ...typed].map(key))) { const list = setBy.get(k); if (list) list.push(b.batch); else setBy.set(k, [b.batch]); }
+    const typed = b.entries.filter((e) => e.source === 'manual' && (e.field === 'nominal' || e.field === 'min')).map((e) => valueKey({ ...e, field: 'setBy' }));
+    // and a percentage for a whole category sets it for its subcategories, also for one that had the same percentage, or that is merged away: that is no row
+    const parts = (b.economy ?? []).flatMap((n) => {
+      if (n.percent === undefined) return [];
+      const at = `${n.path}\0${n.category}`; const mine = partsOf.get(at) ?? new Set<string>(); partsOf.set(at, mine); if (n.group) { mine.add(partKey(n, n.group.id)); return []; } return [...mine];
+    });
+    for (const k of new Set([...all.get(b)!.map((r) => r.key), ...typed, ...parts])) { const list = setBy.get(k); if (list) list.push(b.batch); else setBy.set(k, [b.batch]); }
   }
+  const gone = endedGroups(l.batches, undone);
   for (const b of l.batches) {
     for (const { entry, by } of sorting.get(b.batch)!) rows.push({ entry, status: undone.has(b.batch) ? 'rolled back' : by ? `replaced by ${by}` : 'in effect' });
-    for (const e of all.get(b)!) {
-      if (undone.has(b.batch)) { rows.push({ entry: e, status: 'rolled back' }); continue; }
-      // the first batch in ledger order that comes after this one, is in effect and sets the same value
-      const later = setBy.get(key(e))!.find((id) => id > b.batch);
-      rows.push({ entry: e, status: later ? `replaced by ${later}` : 'in effect' });
+    for (const { entry, key, part } of all.get(b)!) {
+      if (undone.has(b.batch)) { rows.push({ entry, status: 'rolled back' }); continue; }
+      // the first batch in ledger order that comes after this one, is in effect and sets the same value; or the one that merged the subcategory away or removed it
+      const later = setBy.get(key)!.find((id) => id > b.batch) ?? (part ? gone.get(part) : undefined);
+      rows.push({ entry, status: later ? `replaced by ${later}` : 'in effect' });
     }
   }
   return rows;
