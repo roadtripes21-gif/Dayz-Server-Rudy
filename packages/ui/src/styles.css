@@ -385,6 +385,7 @@ tr.going .name,tr.going td:first-child .mono{text-decoration:line-through;opacit
 .group-list td,.group-list th{padding:8px 10px}
 .group-list td:first-child{overflow-wrap:anywhere;font-size:17px}
 .group-list td+td{white-space:nowrap}
+.item-note{font-size:16.5px;line-height:1.35;color:var(--mute)}
 .simple-items th{position:sticky;top:0;z-index:1}
 .simple-items .num{padding:5px 12px;font-size:21px;max-width:96px}
 /* X1 (mock-ups 12 and 13): Export and Validate */
