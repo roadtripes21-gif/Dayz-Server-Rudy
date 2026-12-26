@@ -20,7 +20,7 @@ export interface LostRow extends Choice { names: string[]; now: { category: stri
 export interface LostFile { path: string; mod: string | null; back: LostRow[]; ready: LostRow[]; both: LostRow[] }
 /** A line of the owner's table of tiers by ammunition. `rest`: magazines and ammunition. */
 export interface AmmoTiers { guns: string[]; rest: string[] }
-export interface AmmoLine extends AmmoTiers { ammo: string }
+export interface AmmoLine extends AmmoTiers { ammo: string; name: string; /** He did not touch it: it is Studio's draft, and takes no place of a line that was saved in the meantime. */ draft?: true }
 export interface AmmoRow {
   ammo: string; name: string; mods: { mod: string; guns: number; rest: number }[]; /** The tiers every one of these items has now; null: not all the same. */ today: string[] | null;
   /** How many of the map's own the draft follows. */ own: { guns: number; rest: number }; /** The map has none for it: the ammunition the draft follows instead; null: there is nothing to compare. */ near: string | null; draft: AmmoTiers; /** Null: not in the table yet. */ saved: AmmoTiers | null;

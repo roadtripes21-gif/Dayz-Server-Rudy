@@ -85,7 +85,7 @@ export function ammunitionOf(items: readonly AmmoItem[], lines: readonly AmmoLin
       return { ammo: saved.get(at)?.ammo ?? members.get(at)![0]!, name: nameOf(at), mods: [...by.values()].sort((a, b) => b.guns + b.rest - a.guns - a.rest), today: same ? [...all[0]!.tiers] : null, own: { guns: own.get(at)?.guns.length ?? 0, rest: own.get(at)?.rest.length ?? 0 },
         near: near && nameOf(near), draft: drafts.get(near ?? at) ?? { guns: [], rest: [] }, saved: mineOf(at) };
     }).sort((a, b) => sum(b) - sum(a) || (a.name < b.name ? -1 : 1));
-    const shown = new Set(rows.map((r) => r.ammo)); return { rows, unused: lines.filter((l) => !shown.has(l.ammo)).map((l) => (root.has(l.ammo) ? nameOf(find(l.ammo)) : nameFor([l.ammo], published))) };
+    const shown = new Set(rows.map((r) => r.ammo)); return { rows, unused: lines.filter((l) => !shown.has(l.ammo)).map((l) => l.name) };
   }
 }
 const sum = (r: AmmoRow) => r.mods.reduce((n, m) => n + m.guns + m.rest, 0);

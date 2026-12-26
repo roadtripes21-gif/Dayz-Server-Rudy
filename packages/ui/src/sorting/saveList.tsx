@@ -6,7 +6,7 @@ import { errorText } from '../shell/unsent';
 import { sortingOf } from './api';
 import { items } from './model';
 
-export type Saved = { is: 'saved' | 'waits'; proposal: Proposal } | { is: 'failed'; error: string };
+export type Saved = { is: 'saved' | 'waits'; proposal: Proposal } | { is: 'failed'; error: string; /** Saving stopped halfway: it is in Proposals. */ waits: boolean };
 /** `load`: reads the screen again; it is done before the answer comes, whatever that is. */
 export async function saveList(api: StudioApi, request: Record<string, unknown>, load: () => Promise<void>): Promise<Saved> {
   let made: Proposal | null = null;
@@ -15,10 +15,10 @@ export async function saveList(api: StudioApi, request: Record<string, unknown>,
     if (!waits) await api.applyBatch([(await api.approveProposal(made.id, false, made.revision)).id]);
     await load(); return { is: waits ? 'waits' : 'saved', proposal: made };
   } catch (e) {
-    await load(); if (!made) return { is: 'failed', error: errorText(e) };
+    await load(); if (!made) return { is: 'failed', error: errorText(e), waits: false };
     // the answer can get lost after all was saved, so ask how the proposal stands before saying anything about it
     const id = made.id; const now = await api.listProposals().then((all) => all.find((p) => p.id === id)?.status, () => undefined); if (now === 'applied') return { is: 'saved', proposal: made }; const waits = now === 'pending' || now === 'approved' || now === 'stale';
-    return { is: 'failed', error: `${errorText(e)} ${waits ? `The change is not saved. It is in Proposals as ${id}.` : 'Look in History to see whether the change was saved before you make it again.'}` };
+    return { is: 'failed', waits, error: `${errorText(e)} ${waits ? `The change is not saved. It is in Proposals as ${id}.` : 'Look in History to see whether the change was saved before you make it again.'}` };
   }
 }
 

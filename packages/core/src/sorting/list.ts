@@ -3,8 +3,11 @@ import { START_LIST } from './start-list';
 import { pieces, standsIn } from './words';
 
 export interface Group { id: string; category: string; name: string; /** Words in an item's name that put it here: the owner's rule. */ rule: string[]; /** The owner's line "When nothing else fits, use these tiers"; empty: he gave none. */ tiers: string[]; /** Added by the owner. */ own: boolean }
-/** A line of the owner's table of tiers by ammunition. `ammo`: one of its rounds, in small letters. No tier: the line is not used. `rest`: magazines and ammunition. */
-export interface AmmoLine { ammo: string; guns: string[]; rest: string[] }
+/** A line of the owner's table of tiers by ammunition. `ammo`: one of its rounds, in small letters; `name`: what it was called on the screen. No tier: the line is not used. `rest`: magazines and ammunition. */
+export interface AmmoLine extends AmmoTiers { ammo: string; name: string }
+export interface AmmoTiers { guns: string[]; rest: string[] }
+/** A line in words, for Proposals and History. */
+export const ammoText = (l: AmmoTiers): string => `guns ${l.guns.join(', ') || 'none'}; magazines and ammunition ${l.rest.join(', ') || 'none'}`;
 /** One change. `id` is its own number, so that it can be undone. */
 export type ListChange = { id: string } & (
   | { do: 'add'; group: string; category: string; name: string; rule?: string[] }
@@ -13,7 +16,7 @@ export type ListChange = { id: string } & (
   | { do: 'tiers'; group: string; tiers: string[]; was: string[] }
   | { do: 'merge'; group: string; into: string }
   | { do: 'remove'; group: string }
-  /** The lines of the table that were new or changed. */ | { do: 'ammo'; lines: AmmoLine[] }
+  /** The lines of the table that were new or changed. `was`: null for a new one. */ | { do: 'ammo'; lines: (AmmoLine & { was: AmmoTiers | null })[] }
   | { do: 'undo'; change: string });
 
 export interface SortList {
@@ -39,7 +42,7 @@ export function isListChange(v: any): boolean {
     case 'tiers': return has('group') && texts(v.tiers) && texts(v.was);
     case 'merge': return has('group', 'into');
     case 'remove': return has('group');
-    case 'ammo': return Array.isArray(v.lines) && v.lines.every((l: any) => !!l && typeof l === 'object' && typeof l.ammo === 'string' && l.ammo !== '' && texts(l.guns) && texts(l.rest));
+    case 'ammo': return Array.isArray(v.lines) && v.lines.every((l: any) => !!l && typeof l === 'object' && [l.ammo, l.name].every((x) => typeof x === 'string' && x !== '') && [l, ...(l.was === null ? [] : [l.was])].every((x) => !!x && texts(x.guns) && texts(x.rest)));
     case 'undo': return has('change');
     default: return false;
   }

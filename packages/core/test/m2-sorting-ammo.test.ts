@@ -1,6 +1,6 @@
 // The owner's table of tiers by ammunition (approved 26 December 2026): which items are for which ammunition, the draft, and what a saved line does. Everything is made up.
 import { describe, it, expect } from 'vitest';
-import { isListChange, listNow, parseItemList, parseTypes, sortItems, type AmmoLine, type Chosen, type ItemFact, type ListChange, type SortInput } from '../src/index';
+import { isListChange, listNow, parseItemList, parseTypes, sortItems, type Chosen, type ItemFact, type ListChange, type SortInput } from '../src/index';
 
 const categories = new Set(['weapons', 'clothes', 'tools']); const tiers = new Set(['T1', 'T2', 'T3', 'T4', 'T5', 'Hidden']);
 const type = (name: string, v: string[] = [], n = 5, c = 'weapons') => `<type name="${name}"><nominal>${n}</nominal><min>1</min><category name="${c}"/>${v.map((t) => `<value name="${t}"/>`).join('')}</type>`;
@@ -19,9 +19,9 @@ const FACTS = [
 const factsOf = (name: string) => FACTS.filter((f) => f.classname.toLowerCase() === name.toLowerCase());
 const OWN = [type('Place', ['T1', 'T2', 'T3', 'T4', 'T5'], 5, 'tools'), type('Game_Rifle', ['T3', 'T4']), type('Game_Rifle2', ['T3', 'T4', 'T5']), type('Game_Pistol', ['T1']), type('Mag_Game_Rifle', ['T2', 'T3']), type('Mag_Game_Pistol', ['T1', 'T2'])];
 const MOD = [type('X_Rifle', ['T5']), type('Mag_X_Rifle', ['T5']), type('X_Cannon', ['T5']), type('Mag_X_Cannon', ['T5']), type('X_Revolver', ['T1']), type('X_Ammo_Lone', ['T5']), type('X_Odd', ['T5'])];
-const sort = (o: { mod?: string[]; own?: string[]; lines?: AmmoLine[]; changes?: ListChange[] } & Partial<SortInput> = {}) => { const { mod = MOD, own = OWN, lines, changes, ...more } = o; return sortItems({ files: [{ path: 'own', mod: null, entries: entries(...own) }, { path: 'mod', mod: 'Demo', entries: entries(...mod) }], categories, tiers, list: listNow(changes ?? (lines ? [{ id: '1', do: 'ammo', lines }] : []), categories), published: LIST, factsOf, market: new Map(), chosen: new Map(), ...more }); };
+const sort = (o: { mod?: string[]; own?: string[]; lines?: ReturnType<typeof LINE>[]; changes?: ListChange[] } & Partial<SortInput> = {}) => { const { mod = MOD, own = OWN, lines, changes, ...more } = o; return sortItems({ files: [{ path: 'own', mod: null, entries: entries(...own) }, { path: 'mod', mod: 'Demo', entries: entries(...mod) }], categories, tiers, list: listNow(changes ?? (lines ? [{ id: '1', do: 'ammo', lines }] : []), categories), published: LIST, factsOf, market: new Map(), chosen: new Map(), ...more }); };
 const family = (s: ReturnType<typeof sort>, name: string) => s.families.find((f) => f.items.some((i) => i.name === name))!; const said = (s: ReturnType<typeof sort>, name: string) => { const f = family(s, name); return [f.how, f.tiers, f.tiersSure, f.note]; };
-const LINE = (ammo: string, guns: string[], rest: string[] = []): AmmoLine => ({ ammo, guns, rest });
+const LINE = (ammo: string, guns: string[], rest: string[] = []) => ({ ammo, name: `line ${ammo}`, guns, rest, was: null });
 
 describe('the ammunition of the mods', () => {
   it('is a line for each: how many guns, magazines and rounds, the tiers they have today, and a draft from the map\'s own', () => {
@@ -66,7 +66,7 @@ describe('a line the owner saved', () => {
     const group = family(sort(), 'X_Rifle').group!; const own: ListChange = { id: '0', do: 'tiers', group, tiers: ['T4'], was: [] }; expect(said(sort({ changes: [own, { id: '1', do: 'ammo', lines }] }), 'X_Rifle').slice(0, 2)).toEqual(['ammo', ['T1', 'T5']]);
   });
   it('a tier the map has no more is left out, and a line for ammunition nothing is for is named', () => {
-    const { rows, unused } = sort({ lines: [LINE('gone_round', ['T1']), LINE('ammo_9', ['T1']), LINE('ammo_7', ['T1', 'Hidden', 'T9'])] }).ammo(); expect(unused).toEqual(['gone_round', '9mm']); expect(rows.find((r) => r.ammo === 'ammo_7')!.saved).toEqual({ guns: ['T1'], rest: [] });
+    const { rows, unused } = sort({ lines: [LINE('gone_round', ['T1']), LINE('ammo_9', ['T1']), LINE('ammo_7', ['T1', 'Hidden', 'T9'])] }).ammo(); expect(unused).toEqual(['line gone_round', 'line ammo_9']); expect(rows.find((r) => r.ammo === 'ammo_7')!.saved).toEqual({ guns: ['T1'], rest: [] });
   });
   it('is known by the round it was saved with, also when its ammunition has a shorter name now', () => expect(sort({ lines }).ammo().rows.map((r) => [r.ammo, r.name, r.saved?.guns])).toEqual([['x_ammo_20', '20mm', undefined], ['ammo_7tracer', '7mm', ['T1', 'T5']], ['x_ammo_45', 'x_ammo_45', undefined]]));
   it('stays a line of its own when a new gun takes the rounds of two of them, so neither is gone without a word', () => {
@@ -86,5 +86,5 @@ describe('the table in the owner\'s list of changes', () => {
   it('has of each line what he saved last, and an undo brings the one before back', () => {
     const now = (...c: ListChange[]) => listNow(c, categories).ammo.map((l) => l.ammo + l.guns.join('')); const undo = (change: string): ListChange => ({ id: '3', do: 'undo', change }); expect(now()).toEqual([]); expect(now(A, B)).toEqual(['aT3', 'bT2']); expect(now(A, B, undo('2'))).toEqual(['aT1']); expect(now(A, B, undo('1'))).toEqual(['bT2', 'aT3']); expect(now(A, undo('1'))).toEqual([]);
   });
-  it('is only read when it is whole', () => { for (const lines of [undefined, 'x', [null], [{ ammo: '', guns: [], rest: [] }], [{ ammo: 'a', guns: ['T1'] }], [{ ammo: 'a', guns: [1], rest: [] }]]) expect(isListChange({ do: 'ammo', lines })).toBe(false); expect(isListChange(A)).toBe(true); });
+  it('is only read when it is whole', () => { const l = LINE('a', ['T1']); for (const lines of [undefined, 'x', [null], [{ ...l, ammo: '' }], [{ ...l, name: undefined }], [{ ...l, rest: undefined }], [{ ...l, guns: [1] }], [{ ...l, was: undefined }], [{ ...l, was: { guns: [] } }]]) expect(isListChange({ do: 'ammo', lines })).toBe(false); expect(isListChange(A)).toBe(true); });
 });

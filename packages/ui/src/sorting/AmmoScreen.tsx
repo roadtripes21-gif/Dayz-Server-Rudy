@@ -24,13 +24,13 @@ export function AmmoScreen({ api, sorting = httpSortingApi }: { api: StudioApi; 
   const leaveDialog = useLeaveProtection({ unsent: changed, busy, what: `You changed ${count(changed)} line${changed === 1 ? '' : 's'} of the table and did not save ${changed === 1 ? 'it' : 'them'}. Leave and lose that?` });
 
   const aside = useRef<HTMLElement>(null); useKeyboardBack(busy, aside);
-  // what waits in Proposals is no unsaved work any more, also when saving it here stopped halfway: the screen then shows the table that counts
-  useEffect(() => { if (waits !== null) setPicks({}); }, [waits]);
+  // it may have been decided in another window
+  useEffect(() => { if (waits === null) return; const again = () => void load(); window.addEventListener('focus', again); return () => window.removeEventListener('focus', again); }, [waits, load]);
   const pick = (r: AmmoRow, part: keyof AmmoTiers, tiers: string[]) => { setPicks((p) => ({ ...p, [r.ammo]: { ...lit(r, p), [part]: tiers } })); setFocus(r.ammo); setDone(null); };
   async function save(): Promise<void> {
     if (locked || !open) return; setBusy(true); setError(null); setDone(null); setLeft(null);
-    const r = await saveList(api, { change: { do: 'ammo', lines: linesOf(table, picks) } }, load); setBusy(false); if (r.is === 'failed') { setError(r.error); return; }
-    setPicks({}); if (r.is === 'waits') { setLeft(r.proposal); return; }
+    const r = await saveList(api, { change: { do: 'ammo', lines: linesOf(table, picks) } }, load); setBusy(false); if (r.is !== 'failed' || r.waits) setPicks({}); // what is in Proposals is no unsaved work any more
+    if (r.is === 'failed') { setError(r.error); return; } if (r.is === 'waits') { setLeft(r.proposal); return; }
     setDone(`Saved: ${sortingOf(r.proposal)?.change ?? r.proposal.summary}. No server file was changed. You can undo it on the Categories tab.`);
   }
 
@@ -44,7 +44,7 @@ export function AmmoScreen({ api, sorting = httpSortingApi }: { api: StudioApi; 
             <div className="eco-intro" style={{ fontSize: 20 }}>Choose where the guns of your mods spawn, one line for each ammunition. Click the numbers. Where Studio has no proof of its own, it goes by this table and no longer guesses.</div>
           </div>
           <SavedNotes busy={busy} done={done} left={left} />
-          {waits && !left ? <div className="srt-note warn" role="note"><span>A change to this table waits in Proposals ({waits}). Approve or reject it there first. Below is the table that counts now.</span><a className="link" href="#/proposals">Open Proposals</a></div> : null}
+          {waits && !left ? <div className="srt-note warn" role="note"><span>A change to this table waits in Proposals ({waits}). It says there what changes. Approve or reject it there first.{first || changed ? '' : ' Below is the table that counts now.'}</span><a className="link" href="#/proposals">Open Proposals</a></div> : null}
           {data ? <>
             <Unread files={data.unread} />
             {data.sources.facts.ok ? null : <div className="srt-note" role="note">{data.sources.facts.message} Until then Studio knows the ammunition of fewer items.</div>}
