@@ -26,7 +26,7 @@ export interface FeatureTools {
  * proposal is out of date. So the same request on the same files must give the same answer.
  */
 export type ProposalMaker = (ws: Workspace, request: Record<string, unknown>, from: TypesReads) => Promise<Built>;
-export interface Feature { name: string; routes?(tools: FeatureTools): void; /** By kind. A kind starts with the feature's own name: "stock-suggested". */ kinds?: Record<string, ProposalMaker> }
+export interface Feature { name: string; routes?(tools: FeatureTools): void; /** Studio is closing: stop at once what goes on by itself. */ close?(): void; /** By kind. A kind starts with the feature's own name: "stock-suggested". */ kinds?: Record<string, ProposalMaker> }
 
 export const FEATURES: readonly Feature[] = [lookup, sorting, stock, prices, ai, loot];
 

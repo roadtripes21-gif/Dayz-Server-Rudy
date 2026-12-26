@@ -889,7 +889,8 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
     port, address: addr.address,
     // F-077: safe to call twice. A save or restore that is going on is finished first, and its answer is sent
     close: () => (closing ??= (async () => {
-      stopping = true; const busy = waiting > 0;
+      stopping = true; for (const f of features) f.close?.(); // before the wait for a save, so that an AI run asks nothing more meanwhile
+      const busy = waiting > 0;
       const closed = new Promise<void>((resolve) => { server.close(() => resolve()); });
       if (busy) { await chain; for (let i = 0; i < 40 && answering > 0; i++) await new Promise((r) => setTimeout(r, 25)); }
       server.closeAllConnections();

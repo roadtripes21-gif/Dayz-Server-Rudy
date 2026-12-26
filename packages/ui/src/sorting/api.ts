@@ -10,7 +10,7 @@ export interface NowRow { category: string | null; tiers: string[]; aside: Aside
 export interface Choice { category: string | null; group: string | null; tiers: string[] | null }
 export interface Family extends Choice {
   id: string; path: string; mod: string | null; name: string; differ: 'colours' | 'designs' | 'all' | null; now: NowRow[];
-  kindSure: Sure; tiersSure: Sure; sure: Sure; how: 'parent' | 'match' | 'spelling' | 'undefined' | 'rule' | 'group' | 'older' | 'special' | 'ammo' | 'yours' | 'none'; based: string | null; note: string | null;
+  kindSure: Sure; tiersSure: Sure; sure: Sure; how: 'parent' | 'match' | 'spelling' | 'undefined' | 'rule' | 'group' | 'older' | 'special' | 'ammo' | 'ai' | 'yours' | 'none'; /** Claude's answer is used, for what Studio itself was unsure of. */ ai?: { id: number; claude: string }; based: string | null; note: string | null;
   approved: 'all' | 'some' | 'none'; /** What Studio would say without the approval, when that is something else. */ instead: (Choice & { /** How sure it is of what differs. */ sure: Sure }) | null;
 }
 export interface OwnFamily { path: string; name: string; differ: 'colours' | 'designs' | null; category: string | null; group: string | null; items: string[] }
@@ -34,29 +34,38 @@ export interface SortingData {
   unread: { path: string; message: string }[]; sources: Record<'facts' | 'list', { ok: boolean; message?: string }> & { /** The tier numbers of an older version of the map; missing while there is no such file and no mod seems to need one. */ older?: { ok: boolean; message?: string } };
   /** The items about which the item facts file changed something; null while there is none. */ fromFacts: { path: string; name: string }[] | null;
   changes: ListChange[]; ammo?: AmmoTable;
+  /** By family: what Claude suggests for what Studio itself was unsure of. Only the first tab shows it. */ claude?: Record<string, Choice & Pick<Family, 'kindSure' | 'tiersSure' | 'sure'> & { id: number; claude: string; like: string | null }>;
 }
 export interface Why {
   item: string; shown: string | null;
   clues: { from: 'mods' | 'list' | 'market' | 'name' | 'stats' | 'mod name'; group: string | null; saw: string }[];
   parent: { name: string | null; used: boolean; note: string };
   match: { to: string; toShown: string | null; tiers: string[]; mine: string[]; theirs: string[]; likeness: { compared: { measure: string; mine: number; theirs: number }[]; sameRounds: boolean | null } | null; sure: Sure; used: boolean } | null;
-  rule: { word: string; group: string } | null; /** The line of the owner's table it goes by. */ ammo?: { name: string; part: keyof AmmoTiers } | null;
+  rule: { word: string; group: string } | null; /** The line of the owner's table it goes by. */ ammo?: { name: string; part: keyof AmmoTiers } | null; /** Null: Claude was never asked, and it is no question for it. */ ai?: AiWhy | null;
   /** Its mod uses the tier numbers of an older version of the map: each of them, and what that place is called today. */ older?: { map: string; tiers: { was: string; now: string[] }[] } | null;
 }
 export type Zones = TierZones | (Extract<TierZones, { ok: true }> & { metres: { east: number; north: number } });
 export type Places = { ok: false; message: string } | { ok: true; places: number; points: [number, number][] };
 
-export interface SortingApi { get(): Promise<SortingData>; why(family: string): Promise<Why>; words(names: string[]): Promise<string[]>; zones(): Promise<Zones>; places(): Promise<Places> }
+/** One answer of Claude about a family. `used`: the one that counts. `but`: why it is unsure, or why Studio refused it. */
+export interface ClaudeAnswer {
+  id: number; claude: string; job: string; at: string; state: 'kept' | 'unsure' | 'refused' | 'missing'; used: boolean; /** It counts no more: the family has changed since. */ old: boolean; category: string | null; subcategory: string | null; tiers: string[]; like: string | null; sure: 'medium' | 'low' | null; why: string | null;
+  sources: { what: string; url?: string }[]; but: string | null; sent: string; got: string | null;
+}
+export interface AiWhy { answers: ClaudeAnswer[]; /** A second opinion can be asked for. */ can: boolean; /** It waits on the AI settings. */ asked: boolean; /** Which answer the table shows. */ row: number | null; /** What it does not show of that answer, and why. */ left: string | null; /** He approved it, or Studio is sure itself now. */ over: 'approved' | 'sure' | null }
+
+export interface SortingApi { get(): Promise<SortingData>; why(family: string): Promise<Why>; words(names: string[]): Promise<string[]>; zones(): Promise<Zones>; places(): Promise<Places>; second?(family: string, want: boolean): Promise<AiWhy> }
 export const httpSortingApi: SortingApi = {
   get: () => call('GET', '/api/sorting'),
   why: (family) => call('GET', `/api/sorting/why?family=${encodeURIComponent(family)}`),
   words: async (names) => (await call<{ words: string[] }>('POST', '/api/sorting/words', { names })).words,
   zones: () => call('GET', '/api/tier-zones'),
   places: () => call('GET', '/api/sorting/places'),
+  second: (family, want) => call('POST', '/api/ai/second', { family, want }),
 };
 
 /** What a proposal of this part adds to its preview: the words the Proposals screen shows for it. */
-export interface SortingPreview { title: string; change: string; rows: number; inFile: number; inStudio: number; /** Every row is as Studio suggested it. */ suggested: boolean }
+export interface SortingPreview { title: string; change: string; rows: number; inFile: number; inStudio: number; /** Every row is as Studio suggested it. */ suggested: boolean; /** So many of the rows began as a suggestion of Claude, and so many of those he changed. */ byAi?: number; changedAi?: number }
 /** What the owner decides for some items of one loot file, in the same words as the service (api/proposals.ts). `after` null: he leaves it as it is. `only`: why it is kept in Studio only; null: it goes into the file. */
 export interface SortedRow {
   path: string; names: string[]; category: { before: string | null; after: string | null }; group: { before: string; after: string }; tiers: { before: string[]; after: string[] | null }; only: Aside | 'the same' | null;

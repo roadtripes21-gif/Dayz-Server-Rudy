@@ -38,6 +38,8 @@ export function costOf(model: ModelId, u: Usage): number {
 export type JobId = 'sort' | 'harder' | 'web' | 'second';
 interface Job {
   title: string; about: string; /** In the list of what was done. */ done: string; model: ModelId;
+  /** How hard Claude thinks before it answers. What it thinks is paid for as output. */ effort: 'low' | 'medium' | 'high';
+  /** Off until the owner switches it on, after a question that says why (GR-102). */ startsOff?: true;
   /** How many items go in one request. */
   together: number;
   /** What one item is expected to take, on top of the text that is sent for it. To be compared with real runs. */
@@ -49,10 +51,10 @@ interface Job {
   most: { output: number; searches: number; found: number };
 }
 export const JOBS: Record<JobId, Job> = {
-  sort: { title: 'Sort leftover items', about: 'a first guess, in bulk', done: 'Sorted leftovers', model: 'claude-haiku-5-5', together: 40, expected: { output: 150, searches: 0, found: 0 }, most: { output: 16_000, searches: 0, found: 0 } },
-  harder: { title: 'Look harder at difficult items', about: 'stats and similar items together', done: 'Looked harder', model: 'claude-sonnet-5-6', together: 10, expected: { output: 700, searches: 0, found: 0 }, most: { output: 16_000, searches: 0, found: 0 } },
-  web: { title: 'Search the web for a family', about: 'the dear one, so once for each family', done: 'Searched the web', model: 'claude-sonnet-5-6', together: 1, expected: { output: 2_500, searches: 2, found: 8_000 }, most: { output: 8_000, searches: 3, found: 25_000 } },
-  second: { title: 'Second opinion', about: 'only when you press the button', done: 'Second opinion', model: 'claude-opus-5-6', together: 1, expected: { output: 6_000, searches: 0, found: 0 }, most: { output: 16_000, searches: 0, found: 0 } },
+  sort: { title: 'Sort leftover items', about: 'a first guess, in bulk', done: 'Sorted leftovers', model: 'claude-haiku-5-5', effort: 'low', together: 40, expected: { output: 150, searches: 0, found: 0 }, most: { output: 16_000, searches: 0, found: 0 } },
+  harder: { title: 'Look harder at difficult items', about: 'stats and similar items together', done: 'Looked harder', model: 'claude-sonnet-5-6', effort: 'medium', together: 10, expected: { output: 700, searches: 0, found: 0 }, most: { output: 16_000, searches: 0, found: 0 } },
+  web: { title: 'Search the web for a family', about: 'the dear one, so once for each family', done: 'Searched the web', model: 'claude-sonnet-5-6', effort: 'medium', startsOff: true, together: 1, expected: { output: 2_500, searches: 2, found: 8_000 }, most: { output: 8_000, searches: 3, found: 25_000 } },
+  second: { title: 'Second opinion', about: 'only when you press the button', done: 'Second opinion', model: 'claude-opus-5-6', effort: 'high', together: 1, expected: { output: 6_000, searches: 0, found: 0 }, most: { output: 16_000, searches: 0, found: 0 } },
 };
 export const JOB_IDS = Object.keys(JOBS) as JobId[];
 

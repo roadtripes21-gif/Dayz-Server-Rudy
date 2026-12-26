@@ -1,11 +1,13 @@
-// Goal 6 of milestone 2: the AI. So far its settings: the owner's key, the monthly limit, what was spent, and the runs that are ready, with their likely cost.
-// The suggestions themselves come later: they hand their work to `works` below. Until then nothing can be asked, so nothing is spent.
-import type { Feature } from '../api/features';
+// Goal 6 of milestone 2: the AI. The owner's key, the monthly limit, what was spent, the runs that are ready with their likely cost, and what came back of them.
+//   sorting.ts    what there is to ask about the sorting of items, and the check of the answers (nothing here knows what an item is)
+//   runs.ts       a run: showing it, starting it, keeping to the limit, stopping it
+import type { Feature, FeatureTools } from '../api/features';
 import { ApiError, bad, conflict } from '../api/errors';
 import { anthropic } from './anthropic';
 import { JOB_IDS, JOBS, likely, MODELS, pence, PRICES_OF, type JobId } from './cost';
 import { keyGuard, LockError, type KeyGuard } from './key-guard';
 import { itemText, readyView, runner, runView, type OpenKey, type Provider, type Runner, type WorkSource } from './runs';
+import { sortingWork, tally, unsureOnes } from './sorting';
 import { AiStore } from './store';
 
 /** In pence. The highest is there to catch a slip of the finger. */
@@ -28,9 +30,14 @@ function readKey(v: unknown): string {
 /** Only the words of LockError go into the log: another error could hold the key. */
 const note = (e: unknown): void => { console.error('Studio: the AI key.', e instanceof LockError ? e.message : 'It could not be locked or opened.'); };
 
-export interface AiParts { works?: readonly WorkSource[]; provider?: Provider; guard?: KeyGuard; /** For tests. */ onRunner?(r: Runner): void }
-export function aiFeature({ works = [], provider = anthropic, guard = keyGuard, onRunner }: AiParts = {}): Feature {
-  return { name: 'ai', routes: ({ route, files, now }) => {
+/** For the box in the menu, also before there is a data folder: the spending is kept apart from it. */
+export const spendNow = (folder: string | undefined, now: string) => AiStore.use(folder, 'read', (s) => ({ spent: pence(s.spent(monthOf(now).id)) / 100, cap: s.limit() / 100, currency: 'GBP' }));
+
+export interface AiParts { /** The parts of Studio that have work for the AI. */ parts?: readonly ((tools: FeatureTools) => WorkSource)[]; /** For tests: work made there. */ works?: readonly WorkSource[]; provider?: Provider; guard?: KeyGuard; /** For tests. */ onRunner?(r: Runner): void }
+export function aiFeature({ parts = [], works: made = [], provider = anthropic, guard = keyGuard, onRunner }: AiParts = {}): Feature {
+  let stop = () => {};
+  return { name: 'ai', close: () => stop(), routes: (tools) => {
+    const { route, files, now } = tools; const works = [...parts.map((p) => p(tools)), ...made];
     const folder = files.aiFolder; // not given: the AI is off, and nothing is read or kept
     const use = <T,>(what: 'read' | 'write', fn: (s: AiStore) => T): T => AiStore.use(folder, what, fn);
     /** Each part of Studio by itself: one that cannot say what it has does not take the key, the limit and Stop with it. */
@@ -49,7 +56,7 @@ export function aiFeature({ works = [], provider = anthropic, guard = keyGuard, 
       }
     }
     const run = runner({ folder, works: async () => (await allWorks()).all, provider, openKey, now, month: () => monthOf(now()).id });
-    onRunner?.(run);
+    onRunner?.(run); stop = () => run.stop('Studio was closed, so it stopped.');
 
     async function state() {
       const month = monthOf(now()); const { all, missing } = await allWorks(); const live = run.running();
@@ -59,13 +66,13 @@ export function aiFeature({ works = [], provider = anthropic, guard = keyGuard, 
         return {
           canKeep: folder !== undefined, key: k && { end: k.end, state: k.state }, month: { until: month.until, next: month.next }, limit, spent, left: Math.max(0, limit - spent), pricesOf: PRICES_OF,
           jobs: JOB_IDS.map((id) => ({ id, title: JOBS[id].title, about: JOBS[id].about, claude: MODELS[JOBS[id].model].name, likely: likely(id), on: s.isOn(id) })),
-          ready: all.map((w) => readyView(w, s, month.id)), missing, running: runs.find((r) => r.id === live) ?? null, runs: runs.filter((r) => r.id !== live),
+          ready: all.map((w) => readyView(w, s, month.id)), missing, running: runs.find((r) => r.id === live) ?? null, runs: runs.filter((r) => r.id !== live), answers: tally(s.answers(month.id)),
         };
       });
     }
     const answer = async () => ({ body: await state() });
 
-    route('GET', '/api/ai-spend', async () => ({ body: use('read', (s) => ({ spent: pence(s.spent(monthOf(now()).id)) / 100, cap: s.limit() / 100, currency: 'GBP' })) }));
+    route('GET', '/api/ai-spend', async () => ({ body: spendNow(folder, now()) }));
     route('GET', '/api/ai', answer);
     route('GET', '/api/ai/sent', async ({ q }) => {
       const w = (await allWorks()).all.find((x) => x.id === q.get('id')); const n = Number(q.get('n') ?? 0);
@@ -103,6 +110,7 @@ export function aiFeature({ works = [], provider = anthropic, guard = keyGuard, 
     });
     route('POST', '/api/ai/job', async ({ body }) => {
       if (!JOB_IDS.includes(body.id as JobId) || typeof body.on !== 'boolean') throw bad('Say which job to switch on or off.');
+      if (body.on && JOBS[body.id as JobId].startsOff && body.understood !== true) throw bad('This one can go past your limit by a part of one request, so Studio asks you first. Switch it on on the AI settings screen.');
       use('write', (s) => s.setOn(body.id as JobId, body.on));
       return answer();
     });
@@ -118,8 +126,9 @@ export function aiFeature({ works = [], provider = anthropic, guard = keyGuard, 
       await run.start({ id: body.id, count: body.count, cost: body.cost, seen: body.seen });
       return answer();
     });
+    route('GET', '/api/ai/answers', async () => ({ body: { answers: unsureOnes(use('read', (s) => s.answers(monthOf(now()).id))) } }));
     route('POST', '/api/ai/stop', async () => { run.stop(); return answer(); });
   } };
 }
 
-export const ai: Feature = aiFeature();
+export const ai: Feature = aiFeature({ parts: [sortingWork] });

@@ -5,11 +5,13 @@
 // Every other /api address answers 503 "setup-needed". The same host, origin and JSON checks as the main service: only this computer, never other websites.
 import { createServer, type IncomingMessage, type ServerResponse, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { spendNow } from '../ai';
+import { ApiError } from '../api/errors';
 import { serveStatic } from '../api/static';
 import { folderState, makeDataFolder, saveStartingPoint, type FolderState } from './data-folder';
 import { plainError } from './look';
 
-export interface SetupOptions { projectRoot: string; staticDir?: string; port?: number; host?: string; env?: Record<string, string | undefined>; platform?: NodeJS.Platform;
+export interface SetupOptions { projectRoot: string; staticDir?: string; port?: number; host?: string; env?: Record<string, string | undefined>; platform?: NodeJS.Platform; /** Where the AI's spending is kept (launch.ts). */ aiFolder?: string;
   /** Called once the starting point is saved, after the answer has gone: the launcher then swaps this service for the main one on the same port. */
   onReady?: (dataFolder: string) => void }
 export interface RunningSetup { port: number; close(): Promise<void> }
@@ -59,7 +61,7 @@ export async function startSetupService(opts: SetupOptions): Promise<RunningSetu
         return send(res, 200, st);
       }
       if (at === 'GET /api/health') return send(res, 200, { ok: true, setup: true });
-      if (at === 'GET /api/ai-spend') return send(res, 200, { spent: 0, cap: 20, currency: 'GBP' });
+      if (at === 'GET /api/ai-spend') return send(res, 200, spendNow(opts.aiFolder, new Date().toISOString()));
       if (at === 'POST /api/setup/folder' || at === 'POST /api/setup/finish') {
         if (busy) return fail(res, 409, 'busy', 'Studio is still working on the last step. Wait a moment.');
         busy = true;
@@ -97,7 +99,8 @@ export async function startSetupService(opts: SetupOptions): Promise<RunningSetu
         if (hit) { res.writeHead(200, { 'content-type': hit.type, 'content-length': hit.data.length, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }); return res.end(req.method === 'HEAD' ? undefined : hit.data); }
       }
       return fail(res, 404, 'not-found', `There is no such address: ${url.pathname}`);
-    } catch {
+    } catch (e) {
+      if (e instanceof ApiError) return fail(res, e.status, e.code, e.message); // the AI's file could not be read
       return fail(res, 500, 'internal', 'Something went wrong inside Studio. Nothing was changed by this request unless it says otherwise.');
     }
   }

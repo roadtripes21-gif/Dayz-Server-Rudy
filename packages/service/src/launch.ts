@@ -89,7 +89,7 @@ async function main() {
   // block 4 D1: the first-start page; once the starting point is saved, the main service takes over on the same port
   const opts = launchOptions(root);
   if (!existsSync(join(opts.staticDir, 'index.html'))) throw new Error('The screens have not been built yet. Run "npm start" (it builds them first) instead of starting the service on its own.');
-  const setup = await startSetupService({ projectRoot: root, staticDir: opts.staticDir, port: opts.port, host: opts.host, onReady: (dataFolder) => {
+  const setup = await startSetupService({ projectRoot: root, staticDir: opts.staticDir, port: opts.port, host: opts.host, aiFolder: aiFolder(), onReady: (dataFolder) => {
     void setup.close().then(() => go(dataFolder)).catch((e) => { console.error(`\nStudio could not start: ${e instanceof Error ? e.message : String(e)}\n`); process.exit(1); });
   } }).catch((e) => {
     if ((e as NodeJS.ErrnoException).code === 'EADDRINUSE') throw new Error(`Port ${opts.port} is already in use. Studio may already be running (check your browser tabs), or close the other program that uses it, then run "npm start" again.`);

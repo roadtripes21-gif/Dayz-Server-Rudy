@@ -49,3 +49,8 @@
 .ai-more{margin-top:12px;font-size:19px;color:var(--mute)}
 .ai-more summary{cursor:pointer}
 .ai-more .ai-code{margin-top:10px}
+.ai-flags{justify-content:space-between;margin-top:16px;align-items:flex-end}
+.ai-flags .link{flex:none}
+.ai-adv .ai-head .link{font-size:19px;flex:none}
+.ai-adv .ai-small{margin-top:8px}
+.ai-name{font-size:18px;overflow-wrap:anywhere;min-width:0}

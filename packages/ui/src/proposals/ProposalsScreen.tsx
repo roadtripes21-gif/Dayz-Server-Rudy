@@ -317,9 +317,9 @@ function Advisor({ p, desk, onType, onForget, confirmed, onConfirm, onReject, on
 
       <div>
         <div className="lab">Why</div>
-        <div className="pnote">{list ? list.made : sorting ? (sorting.suggested ? 'You ticked these on the Sorting screen, as Studio suggested them. What each suggestion rests on is there under "Why?". No AI was used.' : 'You chose this on the Sorting screen. No AI was used.') : group ? 'You set this percentage. Each nominal is worked out from its stock amount and rounded up, and each min keeps its ratio to the nominal. Studio remembers the percentage. There is no AI in this version, so there are no AI sources.' : basisLabel(p) === 'Arithmetic'
-          ? 'The nominal was set by hand and the min was worked out by arithmetic from your rules. There is no AI in this version, so there are no AI sources.'
-          : 'Made by hand. There is no AI in this version, so there are no AI sources.'}</div>
+        <div className="pnote">{list ? list.made : sorting ? `${sorting.suggested ? 'You ticked these on the Sorting screen, as Studio suggested them. What each suggestion rests on is there under "Why?".' : 'You chose this on the Sorting screen.'} ${sorting.byAi ? `Claude suggested ${sorting.byAi.toLocaleString('en-GB')} of the ${sorting.rows.toLocaleString('en-GB')} famil${sorting.rows === 1 ? 'y' : 'ies'}, with its sources there.${sorting.changedAi ? (sorting.byAi === sorting.changedAi ? ' You changed what it said.' : ` You changed ${sorting.changedAi.toLocaleString('en-GB')} of those.`) : ''}` : 'No AI was used.'}` : group ? 'You set this percentage. Each nominal is worked out from its stock amount and rounded up, and each min keeps its ratio to the nominal. Studio remembers the percentage. No AI was used.' : basisLabel(p) === 'Arithmetic'
+          ? 'The nominal was set by hand and the min was worked out by arithmetic from your rules. No AI was used.'
+          : 'Made by hand. No AI was used.'}</div>
       </div>
       {(p.preview.notes.length && !st.needsConfirm) || p.preview.warnings.length ? (
         <div>

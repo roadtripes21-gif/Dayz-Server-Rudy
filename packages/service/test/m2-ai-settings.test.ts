@@ -3,6 +3,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { startService } from '../src/index';
+import { startSetupService } from '../src/setup/setup-service';
 import { LockError } from '../src/ai/key-guard';
 import { AI_FILE, AiStore } from '../src/ai/store';
 import { TYPES, typesXml } from './api-helpers';
@@ -114,10 +115,29 @@ describe('the limit, the switches and the file', () => {
   it('a job that is switched off does not start', async () => {
     const r = await rig({ works: [work()] }); await r.post('/api/ai/key', { key: KEY });
     const a = await r.post('/api/ai/job', { id: 'sort', on: false });
-    expect(a.body.jobs.map((j: any) => [j.id, j.on])).toEqual([['sort', false], ['harder', true], ['web', true], ['second', true]]); expect(a.body.ready[0].blocked).toEqual({ why: 'off', what: 'Sort leftover items' });
+    expect(a.body.jobs.map((j: any) => [j.id, j.on])).toEqual([['sort', false], ['harder', true], ['web', false], ['second', true]]); expect(a.body.ready[0].blocked).toEqual({ why: 'off', what: 'Sort leftover items' });
     expect(await r.start()).toMatchObject({ status: 409, body: { error: { code: 'ai-blocked' } } }); expect(r.provider.asked).toEqual([]);
     expect((await r.post('/api/ai/job', { id: 'sort', on: true })).body.ready[0].blocked).toBeNull();
     for (const b of [{ id: 'nothing', on: true }, { id: 'sort' }, { id: 'toString', on: false }]) expect((await r.post('/api/ai/job', b)).status).toBe(400);
+  });
+  it('the web search starts switched off, and is switched on only by someone who read what it can do to the limit', async () => {
+    const r = await rig({ works: [work({ id: 'web-1', job: 'web', count: 1 })] }); await r.post('/api/ai/key', { key: KEY });
+    expect((await state(r)).ready[0].blocked).toEqual({ why: 'off', what: 'Search the web for a family' }); expect(await r.start()).toMatchObject({ status: 409, body: { error: { code: 'ai-blocked' } } });
+    for (const b of [{ id: 'web', on: true }, { id: 'web', on: true, understood: 'yes' }]) expect((await r.post('/api/ai/job', b)).status).toBe(400); expect((await state(r)).ready[0].blocked).toMatchObject({ why: 'off' });
+    expect((await r.post('/api/ai/job', { id: 'web', on: true, understood: true })).body.ready[0].blocked).toBeNull(); await r.restart(); expect((await state(r)).ready[0].blocked).toBeNull();
+    expect((await r.post('/api/ai/job', { id: 'web', on: false })).body.ready[0].blocked).toMatchObject({ why: 'off' }); expect(r.provider.asked).toEqual([]);
+  });
+  it('the page of a first start shows what was spent and his limit too: a new data folder does not start the count again', async () => {
+    const r = await rig(); const d = new Date(); r.spend(214, `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-15T12:00:00.000Z`); await r.post('/api/ai/limit', { pence: 3000 }); const s = await startSetupService({ projectRoot: r.root, port: 0, env: {}, aiFolder: r.folder }); undo.push(() => s.close());
+    expect(await (await fetch(`http://127.0.0.1:${s.port}/api/ai-spend`)).json()).toEqual({ spent: 2.14, cap: 30, currency: 'GBP' });
+    writeFileSync(join(r.folder, AI_FILE), 'not a database, but long enough to be looked at as one'); const no = await fetch(`http://127.0.0.1:${s.port}/api/ai-spend`); expect(no.status).toBe(503); expect((await no.json() as { error: { message: string } }).error.message).toMatch(/AI/);
+  });
+  it('a file of the first version keeps everything it holds: a look changes nothing in it, and the first change adds what is new', async () => {
+    const r = await rig(); r.spend(500); await r.post('/api/ai/limit', { pence: 3000 }); await r.post('/api/ai/job', { id: 'sort', on: false }); const { DatabaseSync } = await import('node:sqlite'); const open = () => new DatabaseSync(join(r.folder, AI_FILE));
+    let db = open(); db.exec('DROP TABLE answers; DROP TABLE wanted; PRAGMA user_version = 1'); db.close(); const before = readFileSync(join(r.folder, AI_FILE));
+    expect(await state(r)).toMatchObject({ spent: 500, limit: 3000, answers: { unsure: 0, refused: 0 } }); expect(readFileSync(join(r.folder, AI_FILE)).equals(before)).toBe(true);
+    await r.post('/api/ai/limit', { pence: 4000 }); const now = await state(r); expect(now).toMatchObject({ spent: 500, limit: 4000 }); expect(now.jobs[0].on).toBe(false); expect(now.runs).toHaveLength(1);
+    db = open(); expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 2 }); expect(db.prepare('SELECT COUNT(*) AS n FROM answers').get()).toEqual({ n: 0 }); db.close();
   });
   it('a new month starts at nothing, and what was spent before is still known', async () => {
     const r = await rig(); r.spend(1900);
@@ -150,7 +170,7 @@ describe('the limit, the switches and the file', () => {
   it('a file of a newer Studio is left alone', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const r = await rig(); r.spend(500);
-    const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(join(r.folder, AI_FILE)); db.exec('PRAGMA user_version = 2'); db.close();
+    const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(join(r.folder, AI_FILE)); db.exec('PRAGMA user_version = 3'); db.close();
     expect((await r.get('/api/ai')).status).toBe(503); expect((await r.post('/api/ai/limit', { pence: 5000 })).status).toBe(503);
   });
   it('something that fails half way changes nothing', async () => {
