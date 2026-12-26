@@ -192,7 +192,7 @@ const FamilyRow = memo(function FamilyRow({ r, on, asking, wanted, looked, data,
   const placed = (i: { name: string; category: string | null }) => [i.category ?? 'no category', f.items.find((x) => x.name === i.name)?.part?.said].filter(Boolean).join(', ');
   const at = stands ? stands.part?.percent ?? data.percents.find((p) => p.path === f.path && p.category === stands.category)?.percent ?? 100 : 100;
   // one that is in another subcategory since, say, keeps its number until "Bring along" in Economy: then the percentage is not why it is that number
-  const first = end ? { is: end.next.nominal, why: `${placed(end)} is at ${end.percent}%` } : stands ? { is: stands.nominal ?? 0, why: Math.ceil((stands.stock!.nominal * at) / 100) === stands.nominal ? `${placed(stands)} is at ${at}%` : `not at the ${at}% of ${placed(stands)} yet` } : null;
+  const first = end ? { is: end.next.nominal, why: `${placed(end)} is at ${end.percent}%` } : stands ? { is: stands.nominal ?? 0, why: Math.ceil((stands.stock!.nominal * at) / 100) === stands.nominal ? `${placed(stands)} is at ${at}%` : `not at the ${at}% of ${placed(stands)}` } : null;
   const how = r.typed || r.state === 'approved' || r.state === 'waits' || r.state === 'hand' ? (each ? `Studio says ${count(each.each)}` : null) : !each ? null : each.among > 1 ? `${amount(each.of)} shared by ${count(each.among)}` : Number.isInteger(each.of) ? null : `${amount(each.of)} rounded up`;
   return (
     <tr className={`${r.ticked ? 'pick' : ''}${on ? ' on' : ''}`} data-testid="family">
