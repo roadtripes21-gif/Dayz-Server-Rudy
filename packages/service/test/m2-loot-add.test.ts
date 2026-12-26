@@ -9,24 +9,22 @@ const RED = 'TW_Crowbar_Red', BLUE = 'TW_Crowbar_Blue', SAW = 'TW_Hacksaw';
 const LINE = core(...ce('mod_loot/Added_by_Studio', 'added_types.xml'));
 
 describe('GET /api/loot/items', () => {
-  it('lists what a player can carry and no loot file has, by where it comes from', async () => {
-    const { status, body } = await (await studio()).get('/api/loot/items'); expect(status).toBe(200); expect(body).toMatchObject({ facts: { ok: true }, unread: [], categories: ['weapons', 'clothes', 'tools'], tiers: ['Tier1', 'Tier2'] });
-    expect(body.from).toEqual([{ from: '@Tools', mod: 'Twin', items: [{ name: BLUE, addon: 'tw_tools' }, { name: RED, addon: 'tw_tools' }, { name: SAW, addon: 'tw_tools' }] }]);
+  const rows = (body: any) => body.from.flatMap((f: any) => f.families); const of = (body: any, name: string) => rows(body).find((x: any) => x.names.includes(name));
+  it('lists what a player can carry and no loot file has, by where it comes from, with the item of the map each family is like', async () => {
+    const { status, body } = await (await studio()).get('/api/loot/items'); expect(status).toBe(200); expect(body).toMatchObject({ facts: { ok: true }, unread: [], problem: null, own: 'mod_loot/Added_by_Studio/added_types.xml', ownRead: false, holdsExport: false, categories: ['weapons', 'clothes', 'tools'], tiers: ['Tier1', 'Tier2'], zones: ['Tier1', 'Tier2'] });
+    expect(body.from.map((f: any) => [f.from, f.game, f.mod, f.items, f.families.length])).toEqual([['@Tools', false, 'Twin', 3, 2]]);
+    expect(of(body, RED)).toMatchObject({ names: expect.arrayContaining([RED, BLUE]), like: 'Crowbar', category: 'tools', tiers: ['Tier1'], sure: 'low' }); expect(of(body, SAW)).toMatchObject({ names: [SAW], like: 'Hacksaw', category: 'tools', tiers: ['Tier2'] });
+    expect(body.map).toEqual([{ name: 'Crowbar', category: 'tools', tiers: ['Tier1'], usages: ['Town'], lifetime: 3600, nominal: 10, marked: false }, { name: 'Hacksaw', category: 'tools', tiers: ['Tier2'], usages: ['Town'], lifetime: 3600, nominal: 8, marked: false }, { name: 'Log', category: 'tools', tiers: ['Tier1'], usages: ['Town'], lifetime: 3600, nominal: 3, marked: false }]);
   });
-  it('says so when there is no item facts file, and when a loot file cannot be read', async () => {
+  it('names no item of the map when the closest one is nothing like it, however sure it is of the category, and tells the folders of the game from a mod', async () => {
+    const pbo = (patch: string, item: string) => `class CfgPatches { class ${patch} { requiredAddons[] = {"Game_Gear"}; }; }; class CfgVehicles { class Inventory_Base; class ${item}: Inventory_Base { scope = 2; itemSize[] = {10, 10}; weight = 90000; }; };`;
+    const s = await studio({}, { mods: { '@Walls/addons/w.pbo': pbo('W', 'WL_Hammer'), '1234567/addons/n.pbo': pbo('N', 'NN_Anvil'), 'winter/addons/i.pbo': pbo('I', 'WI_Sled') } }); const { body } = await s.get('/api/loot/items');
+    expect(of(body, 'WL_Hammer')).toMatchObject({ like: null, sure: 'unknown' }); expect(of(body, RED).like).toBe('Crowbar');
+    expect(body.from.map((f: any) => [f.from, f.game, f.mod]).sort()).toEqual([['1234567', false, null], ['@Tools', false, 'Twin'], ['@Walls', false, null], ['winter', true, null]]);
+  });
+  it('says so when there is no item facts file, when a loot file cannot be read, and when there is nothing to write an entry like', async () => {
     const s = await studio({ 'server-copy/mods/Broken/types.xml': '<types>' }, { facts: false }); const { body } = await s.get('/api/loot/items'); expect(body.facts).toEqual({ ok: false, message: expect.stringContaining('no item facts file') }); expect(body.from).toEqual([]); expect(body.unread).toEqual([{ path: 'server-copy/mods/Broken/types.xml', message: expect.any(String) }]);
-    expect((await s.refused(add(like([RED])))).code).toBe('no-facts');
-  });
-});
-
-describe('POST /api/loot/like', () => {
-  it('says for each family which item of the map it is like, and the category and tiers that go with it', async () => {
-    const s = await studio(); const r = await s.post('/api/loot/like', { names: [RED, SAW, BLUE] }); expect(r.status).toBe(200); expect(r.body.rows).toHaveLength(2);
-    expect(r.body.rows.find((x: any) => x.names.includes(RED))).toMatchObject({ names: expect.arrayContaining([RED, BLUE]), like: 'Crowbar', category: 'tools', tiers: ['Tier1'] }); expect(r.body.rows.find((x: any) => x.names.includes(SAW))).toMatchObject({ like: 'Hacksaw', category: 'tools', tiers: ['Tier2'] });
-    // the closest one there is can still be nothing like it: then no item is named, however sure Studio is of the category
-    const w = await studio({}, { mods: { '@Walls/addons/w.pbo': 'class CfgPatches { class W { requiredAddons[] = {"Game_Gear"}; }; }; class CfgVehicles { class Inventory_Base; class WL_Hammer: Inventory_Base { scope = 2; itemSize[] = {10, 10}; weight = 90000; }; };' } });
-    const { rows } = (await w.post('/api/loot/like', { names: ['WL_Hammer', RED] })).body; expect(rows.find((x: any) => x.names.includes('WL_Hammer'))).toMatchObject({ like: null, sure: 'unknown' }); expect(rows.find((x: any) => x.names.includes(RED)).like).toBe('Crowbar');
-    expect((await s.post('/api/loot/like', { names: ['Nobody'] })).status).toBe(404); expect((await s.post('/api/loot/like', {})).status).toBe(400);
+    expect((await s.refused(add(like([RED])))).code).toBe('no-facts'); s.write(OWN, '<types>'); expect((await s.get('/api/loot/items')).body.problem).toMatch(/db\/types\.xml cannot be read, so there is no entry/); s.write(OWN, FILES[OWN]!); rmSync(s.full(CORE)); expect((await s.get('/api/loot/items')).body.problem).toMatch(/has no cfgeconomycore\.xml/);
   });
 });
 
@@ -38,6 +36,18 @@ describe('loot-add', () => {
     const l = await s.loot(); expect(l.files.find((f: any) => f.path === MADE)).toMatchObject({ status: 'loaded', mod: 'Added by Studio', inPlace: true, items: 3 }); expect(l.lines).toEqual([expect.objectContaining({ how: 'here', path: MADE })]); expect((await s.get('/api/loot/items')).body.from).toEqual([]);
     await s.restore(batch); expect(existsSync(s.full(MADE))).toBe(false); expect(s.text(CORE)).toBe(FILES[CORE]);
   });
+  it('two proposals cannot both make the file; once it is there they go together', async () => {
+    const s = await studio(); const a = await s.ask(add(like([RED]))), b = await s.ask(add(like([SAW], 'Hacksaw'))); expect(b.conflictsWith).toEqual([a.id]); expect((await s.get('/api/loot/items')).body.ownRead).toBe(false); await s.post(`/api/proposals/${b.id}/reject`); await s.approve(a); expect((await s.get('/api/loot/items')).body.ownRead).toBe(true);
+    await s.approve(await s.ask(add(like([BLUE]))), await s.ask(add(like([SAW], 'Hacksaw')))); for (const n of [RED, BLUE, SAW]) expect(s.text(MADE)).toContain(`<type name="${n}">`);
+  });
+  it('the file without its line counts as not read: again only one proposal can bring the line', async () => {
+    const s = await studio(); await s.save(add(like([RED]))); s.write(CORE, core()); s.commit(); expect((await s.get('/api/loot/items')).body.ownRead).toBe(false); const a = await s.ask(add(like([BLUE]))), b = await s.ask(add(like([SAW], 'Hacksaw'))); expect(b.conflictsWith).toEqual([a.id]);
+  });
+  it('says of its own file that Export can copy it, unless a line for a mod holds Export up, and Export says the same', async () => {
+    const at = `${M}/extra_ce/x_types.xml`; const s = await studio({ [at]: types(type('X_One')) }); const now = async () => { const held = (await s.get('/api/loot/items')).body.holdsExport; expect((await s.loot()).holdsExport).toBe(held); expect((await s.get('/api/export')).body.checks.some((c: any) => c.id === 'loot-lines' && c.level === 'fix')).toBe(held); return held; };
+    await s.save(add(like([RED]))); expect(await now()).toBe(false); await s.save(load(at)); expect(await now()).toBe(false); await s.save(load(CARS)); expect(await now()).toBe(true); renameSync(s.full(CARS), s.full(CARS.replace('types.xml', 'cars_types.xml'))); s.commit(); expect(await now()).toBe(true); await s.save(drop(['mod_loot/Demo_Cars', 'types.xml'])); expect(await now()).toBe(false);
+    rmSync(s.full(MADE)); s.commit(); expect((await s.get('/api/loot/items')).body).toMatchObject({ holdsExport: false, ownRead: false }); // the next entry makes the file again
+  });
   it('later items go into the same file, at its end, and cfgeconomycore.xml stays as it is', async () => {
     const s = await studio(); await s.save(add(like([RED]))); const p = await s.ask(add(like([SAW], 'Hacksaw'))); expect(p.preview.list.writes).toBe(`New entries at the end of ${MADE}. Nothing else changes.`); await s.approve(p); expect(s.text(MADE)).toBe(types(type(RED), type(SAW, 0, 0, 'tools', 'Tier2'))); expect(s.text(CORE)).toBe(LINE);
   });
@@ -48,9 +58,9 @@ describe('loot-add', () => {
   it('keeps the spelling of a folder that is there already: Windows sees one folder, and so must Git', async () => {
     const s = await studio({ [`${M}/Mod_Loot/his.txt`]: 'x' }); await s.save(add(like([RED]))); expect(s.repo.git('ls-files', `${M}/*added_types.xml`).trim()).toBe(`${M}/Mod_Loot/Added_by_Studio/added_types.xml`); expect(s.text(CORE)).toBe(core(...ce('Mod_Loot/Added_by_Studio', 'added_types.xml'))); expect((await s.get('/api/export')).body.blocked).toBe(false);
   });
-  it('says so when a loot file cannot be read, and when the item it is like is marked as crafted or as loot of events', async () => {
-    const s = await studio({ 'server-copy/mods/Broken/types.xml': '<types><type', [OWN]: FILES[OWN]!.replace('crafted="0"', 'crafted="1"') }); const p = await s.ask(add(like([RED]), like([SAW], 'Hacksaw')));
-    expect(p.preview.warnings).toEqual(['server-copy/mods/Broken/types.xml cannot be read, so Studio does not know whether one of these items has an entry there.']); expect(p.preview.notes[1]).toMatch(/^Crowbar is marked in the map's file as crafted/); expect((await s.ask(add(like([SAW], 'Hacksaw')))).preview.notes).toHaveLength(1);
+  it.each([['crafted', 'crafted="0"', 'crafted="1"'], ['loot of events', 'deloot="0"', 'deloot="1"']])('says so when a loot file cannot be read, and when the item it is like is marked as %s', async (_, was, is) => {
+    const s = await studio({ 'server-copy/mods/Broken/types.xml': '<types><type', [OWN]: FILES[OWN]!.replace(was, is) }); const p = await s.ask(add(like([RED]), like([SAW], 'Hacksaw')));
+    expect(p.preview.warnings).toEqual(['server-copy/mods/Broken/types.xml cannot be read, so Studio does not know whether one of these items has an entry there.']); expect(p.preview.notes[1]).toMatch(/^Crowbar is marked in the map's file as crafted/); expect((await s.get('/api/loot/items')).body.map.map((m: any) => m.marked)).toEqual([true, false, false]); expect(p.preview.list.made).toMatch(/^You ticked these on the screen "Items without an entry"\. /); expect((await s.ask(add(like([SAW], 'Hacksaw')))).preview.notes).toHaveLength(1);
   });
   it('names the item of the map when that one has an unusual layout', async () => {
     const s = await studio({ [OWN]: FILES[OWN]!.replace('<value name="Tier1"/>', '<value user="Tier12"/>') }); expect((await s.refused(add(like([RED], 'Crowbar', { tiers: ['Tier1'] })))).message).toMatch(/^"Crowbar" has an unusual layout/);
