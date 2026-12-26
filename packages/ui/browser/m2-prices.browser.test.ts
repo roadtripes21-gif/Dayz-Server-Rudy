@@ -49,11 +49,15 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))('Goal 5: both prices in C
   it('one price for a category, one typed, and they wait in Proposals: nothing is written yet', async () => {
     await cat('Demo_Rifles').getByRole('button', { name: 'brazzblood', exact: true }).click(); expect(await box('Demo_Rifle').inputValue()).toBe('4,000');
     // reached with Tab the whole price is marked, as in any box, so typing takes its place
-    await box('Demo_Rifle').focus(); await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Tab'); await page.keyboard.type('70'); expect(await box('Demo_Rifle').inputValue()).toBe('70');
-    // back from another window the browser gives the box its focus again, with the caret where it was: he types on
-    await box('Demo_Rifle').evaluate((e: HTMLInputElement) => { e.blur(); }); await box('Demo_Rifle').evaluate((e: HTMLInputElement) => { e.focus(); }); await page.keyboard.type('0'); expect(await box('Demo_Rifle').inputValue()).toBe('700');
+    const at = (name: string) => box(name).evaluate((e: HTMLInputElement) => [e.value, e.selectionStart, e.selectionEnd]);
+    await box('Demo_Rifle').focus(); await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Tab'); expect(await at('Demo_Rifle')).toEqual(['4000', 0, 4]);
+    // another window and back: the box stays the page's own, the browser only tells it so. Nothing moves, so he types on where he was
+    for (const t of ['focusout', 'focusin']) await box('Demo_Rifle').evaluate((e: HTMLInputElement, type: string) => { e.dispatchEvent(new FocusEvent(type, { bubbles: true })); }, t); expect(await at('Demo_Rifle')).toEqual(['4000', 0, 4]);
+    await page.keyboard.type('700'); expect(await box('Demo_Rifle').inputValue()).toBe('700');
     // clicked at its end, a figure is added
     const place = await box('Demo_Musket').boundingBox(); await box('Demo_Musket').click({ position: { x: place.width - 14, y: place.height / 2 } }); await page.keyboard.type('0'); await page.keyboard.press('Tab'); expect(await box('Demo_Musket').inputValue()).toBe('4,000'); expect(await box('Demo_Rifle').inputValue()).toBe('700');
+    // also when the whole price was marked the last time
+    await put('Demo_Musket', '400'); await page.keyboard.press('Control+A'); await page.keyboard.press('Tab'); await box('Demo_Musket').click({ position: { x: place.width - 14, y: place.height / 2 } }); await page.keyboard.type('5'); expect(await box('Demo_Musket').inputValue()).toBe('4005');
     await put('Demo_Musket', '2147483647'); await page.keyboard.press('Tab'); expect(await box('Demo_Musket').evaluate((e: HTMLInputElement) => [e.value, e.scrollWidth <= e.clientWidth])).toEqual(['2,147,483,647', true]);
     await page.getByRole('button', { name: 'Undo what you typed for Demo_Rifle' }).click(); await put('Demo_Musket', '450'); await page.getByTestId('chosen-line').getByText('1 category chosen, 3 prices (1 for new items).').waitFor(); await fits(); await shot('5-chosen');
     await sent().click(); await page.getByTestId('sent-banner').waitFor(); await cat('Demo_Rifles').getByText('3 in Proposals').waitFor(); await cat('Demo_Hats').getByRole('button', { name: "Studio's own" }).click();
