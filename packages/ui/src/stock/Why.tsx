@@ -20,7 +20,6 @@ export function StockWhy({ row, data, choices, tiles, lines, asking, locked, onS
         <div className="what">At 100%, with the colours sharing, everything in it that is like a vanilla item would add {count(low.adds)} to the {count(low.own)} the map has by itself. That is {count(Math.round((low.adds * 100) / low.own))}% more, and Studio warns you when a category grows by more than half.</div></div> : null}
     <div className="card dark"><div className="lab">How the min is chosen</div><div className="what">From 0, the min is 60% of the new amount, rounded up: 20 gives 12. Otherwise it keeps its share of the amount.</div></div>
     <div className="card dark"><div className="lab">Your percentages still count</div><div className="what">An approved stock of 10 in a group at 120% is written as 12. Anything marked "Set by you" does not move.</div></div>
-    <div className="card dark"><div className="lab">What the game reads</div><div className="what">The game only uses the loot file of a mod when the server's <Mono>cfgeconomycore.xml</Mono> names it. Studio does not look at that yet.</div></div>
   </>;
 }
 

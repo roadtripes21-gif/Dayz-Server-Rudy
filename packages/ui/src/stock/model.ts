@@ -85,9 +85,9 @@ function together(r: Row, plan: StockPlan | null): { now: number; next: number; 
 export const span = (of: readonly number[]): string => { const a = Math.min(...of), b = Math.max(...of); return a === b ? count(a) : `${count(a)}–${count(b)}`; };
 
 const ORDER = { high: 0, medium: 1, low: 2 } as const;
-/** The rows to look at first on top: the surest, and under the ones Studio has nothing for those that wait or are done. */
+/** The rows to look at first on top: the surest. The map's own by name: Studio looks at one of those when he ticks it, and it must not move away under his hand. */
 export function inOrder(rows: readonly Row[]): Row[] {
-  const at = (r: Row) => (r.match ? ORDER[r.match.sure] : 3); return [...rows].sort((a, b) => at(a) - at(b) || (a.f.name.toLowerCase() < b.f.name.toLowerCase() ? -1 : 1));
+  const at = (r: Row) => (r.f.mod === null || !r.match ? 3 : ORDER[r.match.sure]); return [...rows].sort((a, b) => at(a) - at(b) || (a.f.name.toLowerCase() < b.f.name.toLowerCase() ? -1 : 1));
 }
 
 export interface ModLine { mod: string; items: number; /** Everything it has is at 0. */ zero: boolean; on: boolean }
