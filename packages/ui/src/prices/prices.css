@@ -30,6 +30,7 @@
 .prc-seg .on{background:var(--acc-soft);color:#fff;font-weight:600;box-shadow:inset 0 0 0 1px var(--acc-line)}
 .prc-seg .lv{background:#1a2025;color:var(--text);font-weight:600}
 .prc-inp{font:inherit;font-size:21px;width:138px;padding:5px 12px;border-radius:8px;border:1px solid var(--line2);background:#0a0d0f;color:var(--text);text-align:right;font-variant-numeric:tabular-nums}
+.prc-inp.long{width:182px}
 .prc-inp.ed{border-color:var(--acc)}
 .prc-inp[aria-invalid=true]{border-color:var(--bad)}
 .prc-inp:disabled{opacity:.6}
