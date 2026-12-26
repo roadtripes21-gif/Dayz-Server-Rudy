@@ -30,10 +30,10 @@ export function asks(base: string): Asks {
   const call = async (method: string, p: string, body?: unknown): Promise<Api> => { const r = await ownerFetch(base + p, { method, headers: body === undefined ? {} : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }); const t = await r.text(); return { status: r.status, body: t ? JSON.parse(t) : null }; };
   return { get: (p) => call('GET', p), post: (p, b) => call('POST', p, b ?? {}) };
 }
-/** Everything on the disk now: the data folder with its Git folder, and Studio's database. */
+/** Everything on the disk now: the data folder with its Git folder, and Studio's database. With the times the files have: a stop does not make them newer, and Studio tells its own lock files from later ones by them too. */
 export function photograph(rig: Pick<Rig, 'repo' | 'db'>): string {
   const dir = mkdtempSync(join(tmpdir(), 'studio-stopped-')); places.push(dir);
-  cpSync(rig.repo.root, join(dir, 'data'), { recursive: true });
+  cpSync(rig.repo.root, join(dir, 'data'), { recursive: true, preserveTimestamps: true });
   for (const f of readdirSync(dirname(rig.db))) cpSync(join(dirname(rig.db), f), join(dir, f));
   return dir;
 }

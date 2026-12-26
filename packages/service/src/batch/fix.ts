@@ -146,6 +146,7 @@ async function clearListed(repoRoot: string, rel: string, ids: ReadonlyMap<strin
 }
 const lockInTheWay = (rec: FailureRecord, leftovers: string[], nothing: string) => Object.assign(new BatchError('restore-failed', `${nothing}, because it could not delete ${show(leftovers)}. Git left that behind and saves nothing while it is there. Nothing else was changed, and Studio kept its notes about the failure. Close the programs that may use it (an editor, antivirus, backup or sync tool, GitHub Desktop), then press "Fix this for me" again.`), { recovery: rec, plain: undefined });
 
+export const staleFix = (rec: FailureRecord) => new BatchError('fix-stale', `Something changed since you looked at the fix for ${rec.kind} ${rec.id}, so Studio did nothing. Open "Fix this for me" again to see the current list.`);
 /** F-334: what is left of a run that is complete, or that was put back completely: the lock files that Git left. */
 const onlyLocks = (rec: FailureRecord): { saved: true } | { putBack: true } | null => (rec.saved ? { saved: true } : rec.putBack ? { putBack: true } : null);
 async function lookLocks(o: FixOptions, rec: FailureRecord): Promise<{ locks: string[]; ids: Map<string, string>; token: string }> {
@@ -156,7 +157,7 @@ async function lookLocks(o: FixOptions, rec: FailureRecord): Promise<{ locks: st
 /** F-334: a complete run is never taken back, and of one that was put back nothing is left to do. The lock files go, and then Studio's own recorded, unfinished update of the staging area is finished, as at the start of every save. */
 async function finishLocks(o: FixOptions, rec: FailureRecord, token: string, what: { saved: true } | { putBack: true }): Promise<FixResult> {
   const l = await lookLocks(o, rec);
-  if (token !== l.token) throw new BatchError('fix-stale', `Something changed since you looked at the fix for ${rec.kind} ${rec.id}, so Studio did nothing. Open "Fix this for me" again to see the current list.`);
+  if (token !== l.token) throw staleFix(rec);
   const leftovers: string[] = [];
   for (const rel of l.locks) if (!(await clearListed(o.repoRoot, rel, l.ids))) leftovers.push(rel);
   if (leftovers.length) throw lockInTheWay(rec, leftovers, rec.saved ? `${rec.id} is saved, but Studio could not finish it in Git yet` : 'Studio could not get Git going again yet');
@@ -184,7 +185,7 @@ export async function fixFromSnapshot(o: FixOptions, rec: FailureRecord, token: 
   const l = await look(o, rec);
   if (l.moved) throw new BatchError('history-moved', l.moved);
   if (l.conflicts.length) throw new BatchError('fix-conflict', `Studio did not fix ${label}, because ${l.conflicts.length === 1 ? 'a file' : 'files'} changed since the failure and may hold your work: ${l.conflicts.map((c) => `${c.path} (${c.why})`).join('; ')}. Nothing was changed. Look at ${l.conflicts.length === 1 ? 'it' : 'them'}, then try again.`);
-  if (token !== tokenOf(rec, l)) throw new BatchError('fix-stale', `Something changed since you looked at the fix for ${label}, so Studio did nothing. Open "Fix this for me" again to see the current list.`);
+  if (token !== tokenOf(rec, l)) throw staleFix(rec);
   // Studio's own leftovers: only the ones the owner was shown in the preview, looked at again right before each is deleted. What is left is named.
   const leftovers: string[] = [];
   const listed = new Set(l.cleanup);

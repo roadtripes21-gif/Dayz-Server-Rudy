@@ -18,6 +18,18 @@ export interface FailedFile {
   /** F-329: what this file was when a restore failed, when that was neither version although Git had been told to write it (fixstate.ts, workingOid): perhaps half of it, or nothing. */
   left?: string;
 }
+/**
+ * F-349 (Codex X-2 of 26 Dec 2026): what Studio saw of Git's lock files, so that it can show which ones are its own. Never judged by how old a file is: one that another program made just
+ * before a save looks as new as Studio's own.
+ */
+export interface LockWatch {
+  /** Lock names that were taken already when Studio's Git was about to start: somebody else's, whatever happens under that name later on. */
+  there: string[];
+  /** When Studio began: a lock file that says it is older than this is not claimed either. */
+  from: string;
+  /** Written once Studio's Git is no longer at work for this run: exactly the lock files that had come in the meantime (name, content, size and time). Nothing that comes later is claimed. */
+  own?: string[];
+}
 export interface FailureRecord {
   /** X-16: this failure's own identity. Batch ids can be used again; this never is. The fix and the stored note are addressed by it. */
   uid: string;
@@ -45,8 +57,8 @@ export interface FailureRecord {
   saved?: true;
   /** The run failed, and everything of it was put back. Only a lock file that Git left may still be there (stopped.ts, F-334): the files are the owner's again. */
   putBack?: true;
-  /** A run before this one left a lock file that was still there when this one began: lock files count from that run on. */
-  locksFrom?: string;
+  /** Which lock files of Git are this run's (stopped.ts, F-349). A note without this, from an older Studio, can show of none that it is its own. */
+  locks?: LockWatch;
 }
 
 const ZERO = /^0+$/;

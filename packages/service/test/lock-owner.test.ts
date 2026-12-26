@@ -1,0 +1,120 @@
+// F-349 (Codex X-2 of 26 Dec 2026): Studio deletes a lock file of Git only when it can show that the file is its own. It used to go by the time on the file, with two seconds to spare, so a
+// lock file that another program had made just before a save was taken for Studio's own. Now it writes down which lock names were taken before its own Git started, and which had come when that
+// Git had stopped. SYNTHETIC files, real HTTP service. "Stopped" is played as in stopping.ts.
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { cpSync, existsSync, mkdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { makeRig, rollBack, TYPES, type Rig } from './api-helpers';
+import { cleanUp, nominal, offered, photograph, press, ready, save, startOn, status, type Studio } from './stopping';
+import { step } from './step-mocks';
+
+vi.mock('node:child_process', async (original) => (await import('./step-mocks')).childProcessWithSteps(original));
+vi.mock('node:fs/promises', async (original) => (await import('./step-mocks')).fsWithSteps(original));
+
+let rig: Rig | undefined;
+afterEach(async () => { await cleanUp(); await rig?.cleanup(); rig = undefined; });
+const SLOW = { timeout: 300_000 };
+/** What another program left: it has something in it, so it is told from Studio's own. */
+const theirs = (root: string, name: string, secondsAgo = 0) => { const f = join(root, '.git', `${name}.lock`); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, 'of another program'); if (secondsAgo) { const t = new Date(Date.now() - secondsAgo * 1000); utimesSync(f, t, t); } return f; };
+const own = (root: string, name: string) => { const f = join(root, '.git', `${name}.lock`); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, ''); return f; };
+const later = () => new Promise((r) => setTimeout(r, 60));
+/** Everything the owner can press, pressed: whatever Studio offers, it must leave `file` alone. */
+async function pressAll(s: Rig | Studio): Promise<string[]> { const names: string[] = []; for (const f of await offered(s)) { names.push(...(await s.post('/api/fixes/preview', { uid: f.uid })).body.cleanup); await press(s, f.uid); } return names; }
+/** The same as photograph, of a Studio that was started on a folder. */
+const photographOf = (s: Studio): string => { const to = photograph(rig!); rmSync(to, { recursive: true, maxRetries: 10, retryDelay: 200 }); cpSync(dirname(s.root), to, { recursive: true }); return to; };
+/** The note in Studio's database, changed by hand. */
+function note(dbFile: string, change: (r: any) => void): void { const db = new DatabaseSync(dbFile); try { const row = db.prepare('SELECT id, record FROM failed_runs').get() as { id: string; record: string }; const r = JSON.parse(row.record); change(r); db.prepare('UPDATE failed_runs SET record = ? WHERE id = ?').run(JSON.stringify(r), row.id); } finally { db.close(); } }
+/** B-0002 is saved, and Studio was stopped dead just before Git's staging area was written. */
+async function stoppedAtTheEnd(): Promise<string> {
+  rig = await makeRig(); expect((await save(rig, nominal(20))).status).toBe(201); const id = await ready(rig, nominal(40)); let made = false; let dir = '';
+  step.at = (n) => { if (n === 'after git tag studio/B-0002-after') made = true; if (made && !dir && n === 'before git update-index --add') dir = photograph(rig!); };
+  expect((await rig.post('/api/batches', { proposalIds: [id] })).status).toBe(201); step.at = null; return dir;
+}
+
+describe('a lock file that was there before the save or restore is never Studio\'s own, however new it is', SLOW, () => {
+  it.each(['index', 'HEAD', 'refs/heads/main', 'packed-refs', 'refs/tags/studio/B-0002-before', 'refs/studio/pending-staging'])('%s.lock, made just before the save', async (name) => {
+    rig = await makeRig(); expect((await save(rig, nominal(20))).status).toBe(201); const id = await ready(rig, nominal(40)); const file = theirs(rig.repo.root, name);
+    const first = await rig.post('/api/batches', { proposalIds: [id] }); expect([201, 409, 500]).toContain(first.status); await later(); await rig.restart();
+    expect(await pressAll(rig)).not.toContain(`.git/${name}.lock`); expect(existsSync(file), 'the lock file of the other program').toBe(true);
+    // and it is named, with what to do about it, by the first thing that it stops
+    if (name !== 'packed-refs') { // Git waits a second for that one each time, and then does without it: it stops nothing
+      let said = await rig.get('/api/export'); if (said.status === 200) said = await rig.post('/api/batches', { proposalIds: [await ready(rig, nominal(60, 'Big'))] });
+      expect(first.status >= 400 || said.status >= 400, 'the lock file really was in the way').toBe(true); if (said.status >= 400) expect(said.body.error.message).toContain('Studio does not do that itself, because it cannot tell whose it is.');
+      if (said.status >= 400) expect(said.body.error.message).toContain(file); expect(existsSync(file)).toBe(true);
+    }
+    rmSync(file); expect((await save(rig, nominal(61, 'Same'))).status).toBe(201); expect(status(rig.repo)).toBe('');
+  });
+  it('whatever its age: from an hour to "just now", on both sides of the two seconds that Studio used to allow, and with a time that is a little ahead', async () => {
+    rig = await makeRig(); expect((await save(rig, nominal(20))).status).toBe(201); let n = 30;
+    for (const ago of [3600, 2.1, 1.9, 1, 0, -0.5]) {
+      const id = await ready(rig, nominal(n++)); const file = theirs(rig.repo.root, 'index', ago); const r = await rig.post('/api/batches', { proposalIds: [id] }); await later(); await rig.restart();
+      expect(await pressAll(rig), `made ${ago} seconds before the save`).not.toContain('.git/index.lock'); expect(existsSync(file), `made ${ago} seconds before the save`).toBe(true); rmSync(file);
+      if (r.status !== 201) expect((await rig.post('/api/batches', { proposalIds: [id] })).status, 'with that lock file gone, the same save goes through').toBe(201);
+    }
+    expect((await save(rig, nominal(61, 'Same'))).status).toBe(201); expect(status(rig.repo)).toBe('');
+  });
+  it.each(['index', 'HEAD'])('%s.lock, made just before a restore', async (name) => {
+    rig = await makeRig(); expect((await save(rig, nominal(20))).status).toBe(201); const pv = await rig.post('/api/rollbacks/preview', { target: 'studio/B-0001-before' }); const file = theirs(rig.repo.root, name);
+    await rig.post('/api/rollbacks', { target: 'studio/B-0001-before', token: pv.body.token }); await later(); await rig.restart();
+    expect(await pressAll(rig)).not.toContain(`.git/${name}.lock`); expect(existsSync(file)).toBe(true); rmSync(file); expect((await save(rig, nominal(61))).status).toBe(201);
+  });
+  it('also when Studio is stopped dead in that save: only the lock file that came during it goes', async () => {
+    rig = await makeRig(); expect((await save(rig, nominal(20))).status).toBe(201); const id = await ready(rig, nominal(40)); const before = Buffer.from(rig.repo.read(TYPES)).toString('utf8'); theirs(rig.repo.root, 'index'); let dir = '';
+    step.at = (n) => { if (!dir && n === 'before git update-ref -m') dir = photograph(rig!); }; await rig.post('/api/batches', { proposalIds: [id] }); step.at = null;
+    const mine = own(join(dir, 'data'), 'HEAD'); const s = await startOn(dir); const kept = join(s.root, '.git', 'index.lock'); const [f] = await offered(s); expect(f).toMatchObject({ id: 'B-0002' });
+    const pv = await s.post('/api/fixes/preview', { uid: f!.uid }); expect(pv.body.cleanup).toContain('.git/HEAD.lock'); expect(pv.body.cleanup).not.toContain('.git/index.lock');
+    await press(s, f!.uid); expect([existsSync(mine), existsSync(kept)]).toEqual([false, true]);
+    rmSync(kept); for (const g of await offered(s)) expect((await press(s, g.uid)).status).toBe(200); expect(s.read(TYPES)).toBe(before); expect(status(s)).toBe('');
+  });
+  it('a name that cannot be looked at counts as taken', async () => {
+    rig = await makeRig(); expect((await save(rig, nominal(20))).status).toBe(201); const folder = join(rig.repo.root, '.git', 'packed-refs.lock'); mkdirSync(folder); let dir = ''; const id = await ready(rig, nominal(40));
+    step.at = (n) => { if (!dir && n === 'before git update-ref -m') dir = photograph(rig!); }; await rig.post('/api/batches', { proposalIds: [id] }); step.at = null;
+    rmSync(join(dir, 'data', '.git', 'packed-refs.lock'), { recursive: true }); const file = theirs(join(dir, 'data'), 'packed-refs'); const s = await startOn(dir); expect(await pressAll(s)).not.toContain('.git/packed-refs.lock'); expect(existsSync(file)).toBe(true);
+  });
+});
+
+describe('a lock file that comes after Studio\'s own Git has stopped is not Studio\'s own either', SLOW, () => {
+  it('while Studio is doing nothing, with the end of a save still to be finished: also after a new start it is left alone and named', async () => {
+    const s = await startOn(await stoppedAtTheEnd()); expect(await offered(s)).toEqual([]); await later(); const file = theirs(s.root, 'index'); await later(); await s.stop();
+    const t = await startOn(dirname(s.root)); expect(await offered(t)).toEqual([]); const r = await t.post('/api/batches', { proposalIds: [await ready(t, nominal(60, 'Big'))] }); expect(r.status).toBe(409); expect(r.body.error.message).toContain(file); expect(r.body.error.message).toContain('close Studio, delete only that lock file');
+    expect(existsSync(file)).toBe(true); rmSync(file); expect((await save(t, nominal(61))).status).toBe(201); expect(status(t)).toBe('');
+  });
+  it('Studio\'s own lock file is waiting for the button, and another one comes: after one more start only Studio\'s own is listed', async () => {
+    const dir = await stoppedAtTheEnd(); const mine = own(join(dir, 'data'), 'index'); const s = await startOn(dir); expect(await offered(s)).toHaveLength(1); await later(); const file = theirs(s.root, 'HEAD'); await later(); await s.stop();
+    const t = await startOn(dir); const [f] = await offered(t); expect((await t.post('/api/fixes/preview', { uid: f!.uid })).body.cleanup).toEqual(['.git/index.lock']);
+    expect((await press(t, f!.uid)).body).toMatchObject({ saved: true, locked: [file] }); expect([existsSync(mine), existsSync(file)]).toEqual([false, true]);
+  });
+  it('the owner took Studio\'s own away by hand, and another program left one under the same name', async () => {
+    const dir = await stoppedAtTheEnd(); const mine = own(join(dir, 'data'), 'index'); const s = await startOn(dir); expect(await offered(s)).toHaveLength(1); await s.stop(); rmSync(mine); await later(); const file = theirs(join(dir, 'data'), 'index'); await later();
+    const t = await startOn(dir); expect(await pressAll(t)).toEqual([]); expect(existsSync(file)).toBe(true); rmSync(file); expect((await save(t, nominal(61))).status).toBe(201); expect(status(t)).toBe('');
+  });
+  it('a note of an older Studio does not say which lock files were there: none is claimed, and the save stays', async () => {
+    const dir = await stoppedAtTheEnd(); const file = own(join(dir, 'data'), 'index'); note(join(dir, 'pending.sqlite'), (r) => { delete r.locks; }); const s = await startOn(dir); const head = s.git('rev-parse', 'HEAD');
+    expect(await offered(s)).toEqual([]); const r = await s.post('/api/batches', { proposalIds: [await ready(s, nominal(60, 'Big'))] }); expect(r.status).toBe(409); expect(r.body.error.message).toContain(file); expect(s.git('rev-parse', 'HEAD')).toBe(head);
+    rmSync(file); expect((await save(s, nominal(61))).status).toBe(201); expect(status(s)).toBe('');
+  });
+});
+
+describe('what Studio\'s own Git left is still found, so one press is still enough', SLOW, () => {
+  it.each(['export', 'restore'] as const)('Studio was stopped once more, while a look at %s finished that save', async (what) => {
+    const dir = await stoppedAtTheEnd(); const s = await startOn(dir); let shot = ''; step.at = (n) => { if (!shot && n === 'before git update-index --add') shot = photographOf(s); };
+    if (what === 'export') await s.get('/api/export'); else await s.post('/api/rollbacks/preview', { target: 'studio/B-0001-before' }); step.at = null; expect(shot).not.toBe('');
+    const file = own(join(shot, 'data'), 'index'); const t = await startOn(shot); const [f] = await offered(t); expect(f).toMatchObject({ id: 'B-0002', saved: true }); expect((await press(t, f!.uid)).status).toBe(200); expect(existsSync(file)).toBe(false); expect(status(t)).toBe('');
+  });
+  it('Git died alone while Export finished that save: Studio says so, and after a new start one press is enough', async () => {
+    const dir = await stoppedAtTheEnd(); const s = await startOn(dir); let file = ''; step.at = (n) => { if (!file && n === 'before git update-index --add') file = own(s.root, 'index'); };
+    const x = await s.get('/api/export'); step.at = null; expect(x.status).toBe(500); expect(x.body.error.message).toContain('stop Studio and start it again: it then offers "Fix this for me" for it'); await s.stop(); await later();
+    const t = await startOn(dir); const [f] = await offered(t); expect(f).toMatchObject({ saved: true }); expect((await press(t, f!.uid)).status).toBe(200); expect(existsSync(file)).toBe(false); expect(status(t)).toBe('');
+  });
+  it('Studio was stopped once more, in the middle of "Fix this for me"', async () => {
+    rig = await makeRig(); const before = Buffer.from(rig.repo.read(TYPES)).toString('utf8'); const id = await ready(rig, nominal(40)); let dir = ''; step.at = (n) => { if (!dir && n === 'before git tag studio/B-0001-after') dir = photograph(rig!); }; await rig.post('/api/batches', { proposalIds: [id] }); step.at = null;
+    const s = await startOn(dir); const [f] = await offered(s); let shot = ''; step.at = (n) => { if (!shot && n === 'before git update-ref -m') shot = photographOf(s); }; await press(s, f!.uid); step.at = null; expect(shot).not.toBe('');
+    const file = own(join(shot, 'data'), 'HEAD'); const t = await startOn(shot); const [g] = await offered(t); expect((await t.post('/api/fixes/preview', { uid: g!.uid })).body.cleanup).toContain('.git/HEAD.lock'); expect((await press(t, g!.uid)).status).toBe(200); expect(existsSync(file)).toBe(false); expect(t.read(TYPES)).toBe(before); expect(status(t)).toBe('');
+  });
+  it('the restore after it: what the save before it left is still Studio\'s own', async () => {
+    rig = await makeRig(); expect((await save(rig, nominal(20))).status).toBe(201); let made = false; let file = '';
+    step.at = (n) => { if (n === 'after git tag studio/B-0002-after') made = true; if (made && !file && n === 'after git update-ref -d') file = own(rig!.repo.root, 'packed-refs'); }; expect((await save(rig, nominal(40))).status).toBe(201); step.at = null; expect(file).not.toBe('');
+    expect((await rollBack(rig.post, 'studio/B-0002-before')).status).toBe(201); await later(); await rig.restart(); const [f, ...more] = await offered(rig); expect(more).toEqual([]); expect(f).toMatchObject({ saved: true }); expect((await press(rig, f!.uid)).status).toBe(200); expect(existsSync(file)).toBe(false);
+  });
+});
