@@ -81,7 +81,9 @@ describe('trader prices', () => {
   });
   it('one that is refused stops the ones after it, and it says which it was', async () => {
     await show(demoPrices(), { createProposal: async (r) => { if (String(r.file).includes('Guns')) throw new Error('No.'); return priceProposal('P-1', 'x', 1, 2); } }); for (const c of ['Demo_Guns', 'Demo_Food', 'Demo_Bands']) choose(c, "Studio's own"); fireEvent.click(send());
-    expect((await screen.findByRole('alert')).textContent).toBe('Demo_Guns was not sent: No. The 2 after it were not sent either. Leave Demo_Guns as it is to send the rest.');
+    expect((await screen.findByRole('alert')).textContent).toBe('Demo_Guns was not sent: No. The 2 after it were not sent either. Leave Demo_Guns as it is to send the rest.'); cleanup();
+    await show(demoPrices(), { createProposal: async () => { throw new Error('No.'); } }); fireEvent.click(screen.getByRole('button', { name: 'Use one for every category' })); fireEvent.click(within(screen.getByRole('group', { name: 'Use one for every category' })).getByRole('button', { name: "Studio's own" })); unfold('Demo_Guns'); fireEvent.change(box('Demo_Rifle'), { target: { value: '7' } }); fireEvent.click(send());
+    expect((await screen.findByRole('alert')).textContent).toMatch(/Leave Demo_Guns as it is, and undo what you typed in it, to send the rest\.$/);
   });
   it('a price that is shown can be changed by one figure: while he types there are no commas in it', async () => {
     await show(); unfold('Demo_Food'); const d = box('Demo_Bean'); fireEvent.change(d, { target: { value: '1300' } }); expect(d.value).toBe('1,300'); fireEvent.focus(d); expect(d.value).toBe('1300'); fireEvent.change(d, { target: { value: '13000' } }); expect(d.value).toBe('13000'); fireEvent.blur(d); expect(d.value).toBe('13,000');
@@ -97,6 +99,13 @@ describe('trader prices', () => {
     const d = demoPrices(); await show(d); unfold('Demo_Guns'); fireEvent.change(box('DG_Rifle'), { target: { value: '12345' } }); d.unread = [{ path: 'Market/Bad.json', message: 'It is no JSON.' }]; const back = async () => { fireEvent.blur(window); fireEvent.focus(window); };
     await back(); await waitFor(() => expect(screen.queryByTestId('item-DG_Rifle')).toBeNull()); expect(item('Demo_Rifle')).toBeTruthy(); expect(screen.getByTestId('tile-far').textContent).toContain('1items'); expect(send().disabled).toBe(true);
     const leaving = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(leaving); expect(leaving.defaultPrevented).toBe(true); d.unread = []; await back(); await waitFor(() => expect(box('DG_Rifle').value).toBe('12,345')); expect(send().disabled).toBe(false);
+  });
+  it('a price he typed for an item that is not on the page after reading again, with every file readable, is named and kept until he forgets it', async () => {
+    const d = demoPrices(); await show(d); unfold('Demo_Guns'); fireEvent.change(box('DG_Rifle'), { target: { value: '12345' } }); const guns = d.categories[0]!, rows = guns.rows; const back = () => { fireEvent.blur(window); fireEvent.focus(window); };
+    guns.rows = rows.filter((r) => r.name !== 'DG_Rifle'); back(); expect((await screen.findByTestId('away')).textContent).toMatch(/^Kept, but not sent: your price for DG_Rifle\. /); expect(send().disabled).toBe(true);
+    guns.rows = rows; back(); await waitFor(() => expect(box('DG_Rifle').value).toBe('12,345')); expect(screen.queryByTestId('away')).toBeNull();
+    guns.rows = rows.filter((r) => r.name !== 'DG_Rifle'); back(); fireEvent.click(within(await screen.findByTestId('away')).getByRole('button', { name: 'Forget it' })); expect(screen.queryByTestId('away')).toBeNull();
+    const leaving = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(leaving); expect(leaving.defaultPrevented).toBe(false);
   });
   it('a loot file that cannot be read is said too, and an item that no loot file has is not called vanilla', async () => {
     const d = demoPrices(); d.unreadLoot = [{ path: 'mods/Demo Guns/types.xml', message: 'It breaks off.' }]; d.categories[1]!.rows[0]!.listed = false; await show(d); expect(screen.getByRole('note').textContent).toBe('mods/Demo Guns/types.xml could not be read, so new items can be missing here: It breaks off.');

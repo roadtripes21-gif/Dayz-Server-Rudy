@@ -2,7 +2,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { Proposal } from '../src/api';
 import { httpPrices, waitingPrices } from '../src/prices/api';
-import { EMPTY, firstRows, heldBy, jobsOf, keepThere, keyOf, leftOut, pick, pickAll, sentOff, times, type, typedPrice, useOf, wrongTexts } from '../src/prices/model';
+import { EMPTY, away, awayText, firstRows, forget, heldBy, jobsOf, keyOf, leftOut, pick, pickAll, sentOff, times, type, typedPrice, useOf, wrongTexts } from '../src/prices/model';
 import { category, demoPrices, newRow, priceRow } from './m2-prices-fixtures';
 
 const { categories: all } = demoPrices(); const [guns, food, bands] = all as [typeof all[0], typeof all[0], typeof all[0]]; const row = (name: string) => guns.rows.find((r) => r.name === name)!;
@@ -50,12 +50,17 @@ describe('which price is used', () => {
     const a = keyOf(guns, row('Demo_Rifle')), b = keyOf(guns, row('Demo_Carbine')); const d = type(type(pick(EMPTY, guns.path, 'theirs'), a, ''), b, '5'); expect(pick(d, guns.path, 'own').typed).toEqual({ [a]: '', [b]: '5' });
     expect(pick(d, guns.path, null)).toEqual({ ...EMPTY, typed: { [b]: '5' } }); expect(pickAll(d, all, null)).toEqual({ ...EMPTY, typed: { [b]: '5' } }); expect(pick(d, food.path, null).typed).toEqual(d.typed);
   });
-  it('a price for an item that is locked now stops nothing, and is forgotten', () => {
-    const d = type(EMPTY, keyOf(guns, row('Demo_Rifle')), '12.5'); const now = [{ ...guns, rows: guns.rows.map((r) => (r.name === 'Demo_Rifle' ? { ...r, locked: true } : r)) }]; expect(wrongTexts([guns], d, null)).toBe(1); expect(wrongTexts(now, d, null)).toBe(0); expect(keepThere(d, now).typed).toEqual({});
+  it('a price for an item that is locked now stops nothing, and is named', () => {
+    const d = type(EMPTY, keyOf(guns, row('Demo_Rifle')), '12.5'); const now = [{ ...guns, rows: guns.rows.map((r) => (r.name === 'Demo_Rifle' ? { ...r, locked: true } : r)) }]; expect(wrongTexts([guns], d, null)).toBe(1); expect(wrongTexts(now, d, null)).toBe(0); expect(jobsOf(now, d, null)).toEqual([]); expect(awayText(d, away(d, now))).toBe('your price for Demo_Rifle');
   });
-  it('what is gone after reading again is no unsent work any more; otherwise nothing changes', () => {
-    const d = type(pickAll(EMPTY, all, 'own'), keyOf(guns, guns.rows[0]!), '5'); expect(keepThere(d, all)).toBe(d);
-    expect(keepThere(d, [{ ...guns, rows: guns.rows.slice(1) }])).toMatchObject({ picks: { [guns.path]: 'own' }, typed: {} });
+  it('an emptied box is forgotten too when all get a price that its category has none of, and when its category was sent while it was hidden', () => {
+    const band = keyOf(bands, bands.rows[0]!); const d = type(pickAll(EMPTY, all, 'own'), band, ''); expect(d.typed).toEqual({ [band]: '' }); expect(pickAll(d, all, 'theirs').typed).toEqual({}); expect(sentOff(d, bands.path, []).typed).toEqual({});
+    expect(type(EMPTY, band, '')).toEqual(EMPTY);
+  });
+  it('what is not on the page after reading again is kept and named, until he forgets it', () => {
+    const d = type(pickAll(EMPTY, all, 'own'), keyOf(guns, guns.rows[0]!), '5'); expect(away(d, all)).toEqual({ picks: [], typed: [] }); expect(awayText(d, away(d, all))).toBe('');
+    const now = [{ ...guns, rows: guns.rows.slice(1) }]; expect(awayText(d, away(d, now))).toBe('your price for Demo_Rifle, your choice for Demo_Food, your choice for Demo_Bands'); expect(forget(d, away(d, now))).toMatchObject({ picks: { [guns.path]: 'own' }, typed: {} });
+    expect(awayText(d, { ...away(d, now), picks: [food.path, bands.path, 'x/A.json', 'x/B.json'] })).toMatch(/ and 2 more$/);
   });
   it('an open category shows a few items first, new ones among them, and says small gaps so they are not nothing', () => {
     const many = category('Many', [...Array.from({ length: 9 }, (_, i) => priceRow(`Old_${i}`)), ...Array.from({ length: 4 }, (_, i) => newRow(`New_${i}`, 5))]);

@@ -12,7 +12,7 @@ import { Shell } from '../shell/Shell';
 import { errorText, SEND_RUNNING, SentBanner, useLeaveProtection, useSender } from '../shell/unsent';
 import { httpPrices, waitingPrices, type PricesApi, type PricesData } from './api';
 import { fetchedText, httpList, listAge, listTitle, THEIR_PAGE, type ListApi } from './list';
-import { EMPTY, isChosen, isNew, jobsOf, keepThere, money, pickAll, sentOff, times, unsentIn, wrongTexts, type Draft, type Waiting } from './model';
+import { EMPTY, away, awayText, forget, isChosen, isNew, jobsOf, money, pickAll, sentOff, times, typedIn, unsentIn, wrongTexts, type Draft, type Waiting } from './model';
 import { PriceTable, type Focus } from './PriceTable';
 import { useList } from './useList';
 import { WhyPanel } from './Why';
@@ -21,14 +21,14 @@ import './prices.css';
 export function PricesScreen({ api, list = httpList, prices = httpPrices }: { api: StudioApi; list?: ListApi; prices?: PricesApi }) {
   const { kept, busy: fetching, problem, news, version, fetchNewest } = useList(list); const { data, waiting, failed, load } = usePrices(api, prices, version); const { busy, send: run } = useSender(api);
   const [draft, setDraft] = useState<Draft>(EMPTY); const [focus, setFocus] = useState<Focus | null>(null); const [error, setError] = useState<string | null>(null); const [sent, setSent] = useState<Proposal[] | null>(null); const [every, setEvery] = useState(false);
-  useEffect(() => { if (data && !data.unread.length && !data.unreadLoot.length) setDraft((d) => keepThere(d, data.categories)); }, [data]);
 
   const jobs = useMemo(() => (data ? jobsOf(data.categories, draft, waiting) : []), [data, draft, waiting]); const wrong = data ? wrongTexts(data.categories, draft, waiting) : 0;
   const chosen = data?.categories.filter((c) => isChosen(c, draft)).length ?? 0; const locked = busy || !waiting; const total = data?.categories.length ?? 0;
+  const gone = data ? away(draft, data.categories) : null; const goneText = gone ? awayText(draft, gone) : '';
   const unsent = unsentIn(draft); const leaveDialog = useLeaveProtection({ unsent, busy, what: `You chose prices in ${unsent === 1 ? 'one category' : `${money(unsent)} categories`} and did not send them to Proposals. Leave and lose that? None of it has been written or proposed.` });
   const send = () => {
     if (locked || wrong) return; let at = 0; // one that is refused stops the rest, so he has to know which it was
-    const refused = (why: string) => { const j = jobs[at]; const rest = jobs.length - at - 1; setError(j ? `${j.name} was not sent: ${why}${rest ? ` The ${rest === 1 ? 'one' : money(rest)} after it ${rest === 1 ? 'was' : 'were'} not sent either. Leave ${j.name} as it is to send the rest.` : ''}` : why); };
+    const refused = (why: string) => { const j = jobs[at]; const rest = jobs.length - at - 1; setError(j ? `${j.name} was not sent: ${why}${rest ? ` The ${rest === 1 ? 'one' : money(rest)} after it ${rest === 1 ? 'was' : 'were'} not sent either. Leave ${j.name} as it is${data!.categories.some((c) => c.path === j.path && typedIn(c, draft)) ? ', and undo what you typed in it,' : ''} to send the rest.` : ''}` : why); };
     void run(jobs.map((j) => ({ request: j.request, onSent: () => { at++; setDraft((d) => sentOff(d, j.path, j.done)); } })), { start: () => { setError(null); setSent(null); setEvery(false); }, error: refused, refresh: load, done: (made) => { if (made.length) setSent(made); } });
   };
   const forAll = (p: 'own' | 'theirs' | null) => { if (data) setDraft((d) => pickAll(d, data.categories, p)); setEvery(false); };
@@ -56,6 +56,7 @@ export function PricesScreen({ api, list = httpList, prices = httpPrices }: { ap
             {data.unread.map((u) => <div key={u.path} className="prc-note warn" role="note">{u.path} could not be read, so its items are not here. New items are not here either, because they could be in it: {u.message}</div>)}
             {data.unreadLoot.map((u) => <div key={u.path} className="prc-note warn" role="note">{u.path} could not be read, so new items can be missing here: {u.message}</div>)}
             {data.sources.facts.ok ? null : <div className="prc-note" role="note">{data.sources.facts.message} Until then Studio can compare fewer mod items with what you sell.</div>}
+            {gone && goneText ? <div className="prc-note" role="note" data-testid="away">Kept, but not sent: {goneText}. That is not on this page now, or it is locked. <button type="button" className="btn small" disabled={busy} onClick={() => setDraft((d) => forget(d, gone))}>Forget it</button></div> : null}
             <Tiles data={data} draft={draft} chosen={chosen} />
             <PriceTable data={data} draft={draft} onDraft={setDraft} waiting={waiting} locked={locked} focus={focus} onFocus={setFocus} />
             {sent ? <SentBanner made={sent} /> : null}

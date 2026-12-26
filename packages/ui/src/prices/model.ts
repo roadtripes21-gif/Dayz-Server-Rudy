@@ -10,6 +10,7 @@ export interface Draft {
 export const EMPTY: Draft = { picks: {}, typed: {}, extra: new Set() };
 export const MAX_PRICE = 2_147_483_647;
 export const keyOf = (c: PriceCategory, r: PriceRow): string => `${c.path}\0${r.name}`;
+const pathOf = (key: string): string => key.split('\0')[0]!;
 
 /** In no Market file yet. One that is there, but whose price cannot be read, is locked. */
 export const isNew = (r: PriceRow): boolean => !r.now && !r.locked;
@@ -50,26 +51,32 @@ export function jobsOf(all: readonly PriceCategory[], d: Draft, waiting: Waiting
     return rows.length ? [{ path: c.path, name: c.name, request: { kind: 'prices-chosen', file: c.path, rows }, items: rows.length, fresh: rows.filter((r) => 'colours' in r).length, done: c.rows.filter((r) => !heldBy(waiting, c, r)).map((r) => keyOf(c, r)) }] : [];
   });
 }
-const typedIn = (c: PriceCategory, d: Draft): boolean => c.rows.some((r) => d.typed[keyOf(c, r)] !== undefined);
+export const typedIn = (c: PriceCategory, d: Draft): boolean => c.rows.some((r) => d.typed[keyOf(c, r)] !== undefined);
 export const isChosen = (c: PriceCategory, d: Draft): boolean => d.picks[c.path] !== undefined || typedIn(c, d);
 export const wrongTexts = (all: readonly PriceCategory[], d: Draft, waiting: Waiting | null): number => all.reduce((n, c) => n + c.rows.filter((r) => wrongText(c, r, d) && !heldBy(waiting, c, r)).length, 0);
 /** How many categories he chose or typed in, also those that cannot be read at the moment. */
-export const unsentIn = (d: Draft): number => new Set([...Object.keys(d.picks), ...Object.keys(d.typed).map((k) => k.split('\0')[0]!)]).size;
+export const unsentIn = (d: Draft): number => new Set([...Object.keys(d.picks), ...Object.keys(d.typed).map(pathOf)]).size;
 
 const without = <T,>(o: Readonly<Record<string, T>>, drop: (key: string) => boolean): Record<string, T> => Object.fromEntries(Object.entries(o).filter(([k]) => !drop(k)));
-/** An emptied box says "leave this one out" of the price chosen for its category: without one it says nothing. */
-const filled = (d: Draft, path?: string): Draft['typed'] => without(d.typed, (k) => !d.typed[k]!.trim() && (path === undefined || k.startsWith(`${path}\0`)));
-export const pick = (d: Draft, path: string, p: Pick | null): Draft => ({ typed: p ? d.typed : filled(d, path), picks: { ...without(d.picks, (k) => k === path), ...(p ? { [path]: p } : {}) }, extra: p ? d.extra : new Set([...d.extra].filter((x) => x !== path)) });
+/** An emptied box says "leave this one out" of the price chosen for its category: without one it says nothing, so it is no choice. */
+const tidy = (d: Draft): Draft => ({ ...d, typed: without(d.typed, (k) => !d.typed[k]!.trim() && !d.picks[pathOf(k)]) });
+export const pick = (d: Draft, path: string, p: Pick | null): Draft => tidy({ ...d, picks: { ...without(d.picks, (k) => k === path), ...(p ? { [path]: p } : {}) }, extra: p ? d.extra : new Set([...d.extra].filter((x) => x !== path)) });
 /** One price for every category that has it. What he typed himself always stays. */
-export const pickAll = (d: Draft, all: readonly PriceCategory[], p: Pick | null): Draft => ({ typed: p ? d.typed : filled(d), picks: p ? Object.fromEntries(all.filter((c) => c.rows.some((r) => (p === 'own' ? r.own : r.theirs) !== null)).map((c) => [c.path, p])) : {}, extra: p ? d.extra : new Set() });
-export const type = (d: Draft, key: string, text: string | null): Draft => ({ ...d, typed: { ...without(d.typed, (k) => k === key), ...(text === null ? {} : { [key]: text }) } });
+export const pickAll = (d: Draft, all: readonly PriceCategory[], p: Pick | null): Draft => tidy({ ...d, picks: p ? Object.fromEntries(all.filter((c) => c.rows.some((r) => (p === 'own' ? r.own : r.theirs) !== null)).map((c) => [c.path, p])) : {}, extra: p ? d.extra : new Set() });
+export const type = (d: Draft, key: string, text: string | null): Draft => tidy({ ...d, typed: { ...without(d.typed, (k) => k === key), ...(text === null ? {} : { [key]: text }) } });
 /** Its proposal is made: of this category only what it does not decide is unsent still. */
-export const sentOff = (d: Draft, path: string, done: readonly string[]): Draft => ({ picks: without(d.picks, (k) => k === path), typed: without(d.typed, (k) => done.includes(k)), extra: new Set([...d.extra].filter((x) => x !== path)) });
-/** After reading again: what is not there any more, or is locked now, is no unsent work. Only when everything could be read: a file that is half saved now can be back the next time. */
-export function keepThere(d: Draft, all: readonly PriceCategory[]): Draft {
-  const paths = new Set(all.map((c) => c.path)), keys = new Set(all.flatMap((c) => c.rows.filter((r) => !r.locked).map((r) => keyOf(c, r)))); const gone = Object.keys(d.picks).some((k) => !paths.has(k)) || Object.keys(d.typed).some((k) => !keys.has(k));
-  return gone ? { picks: without(d.picks, (k) => !paths.has(k)), typed: without(d.typed, (k) => !keys.has(k)), extra: d.extra } : d;
+export const sentOff = (d: Draft, path: string, done: readonly string[]): Draft => tidy({ picks: without(d.picks, (k) => k === path), typed: without(d.typed, (k) => done.includes(k)), extra: new Set([...d.extra].filter((x) => x !== path)) });
+/** What he chose or typed for something that he cannot price here now: a file or the list cannot be read, the item is grouped another way, or it is locked. It is never dropped without a word:
+    the page names it, and he forgets it himself. */
+export function away(d: Draft, all: readonly PriceCategory[]): { picks: string[]; typed: string[] } {
+  const paths = new Set(all.map((c) => c.path)), keys = new Set(all.flatMap((c) => c.rows.filter((r) => !r.locked).map((r) => keyOf(c, r)))); return { picks: Object.keys(d.picks).filter((k) => !paths.has(k)), typed: Object.keys(d.typed).filter((k) => !keys.has(k)) };
 }
+export function forget(d: Draft, what: { picks: string[]; typed: string[] }): Draft { return tidy({ ...d, picks: without(d.picks, (k) => what.picks.includes(k)), typed: without(d.typed, (k) => what.typed.includes(k)) }); }
+/** Those in words: a category by its file's name, an item by its own. */
+export const awayText = (d: Draft, a: { picks: string[]; typed: string[] }): string => {
+  const names = [...a.typed.filter((k) => d.typed[k]!.trim()).map((k) => `your price for ${k.split('\0')[1]}`), ...a.picks.map((p) => `your choice for ${p.split('/').pop()!.replace(/\.json$/i, '')}`)]; const more = names.length - 3;
+  return names.length ? `${names.slice(0, 3).join(', ')}${more > 0 ? ` and ${money(more)} more` : ''}` : '';
+};
 
 export const FEW = 6;
 /** What an open category shows first: a few items he sells, and one or two new ones when there are any. */
