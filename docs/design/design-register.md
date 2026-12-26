@@ -11,7 +11,7 @@
 | Export and Validate | `docs/reports/screenshots/block5/` |
 | S-02 Mods | `docs/reports/screenshots/block6/` |
 | First start | `docs/reports/screenshots/block4/` |
-| Sorting (built on `milestone-2`, pull requests 31 and 35) | `1-sorting`; the list of categories: `2a-categories-merge`, `2b-categories-add` (milestone 2, below). How the screens differ from them, the tiers in the table at the owner's request among it: `docs/records/milestone-2/goal-2.md` |
+| Sorting (built on `milestone-2`, pull requests 31 and 35) | `1-sorting`; the list of categories: `2a-categories-merge`, `2b-categories-add` (milestone 2, below). How the screens differ from them: the tiers in the table, at the owner's request, in `docs/records/milestone-2/goal-2.md`; the rest in the description of pull request 31, under "Differences from the approved pictures" |
 | Suggestions, not built yet but for the top part of `3b` (on `milestone-2`, pull request 26) | `3a-stock-suggestions` (loot on the map), `3b-price-suggestions` (trader prices) (milestone 2, below) |
 | AI settings (built on `milestone-2`, pull request 29) | `4-ai-settings` (milestone 2, below). How the screen differs from it: `docs/records/milestone-2/goal-6.md` |
 | S-01, S-02b, S-07 to S-11 | v0.8 below. Not built yet; they will take the v0.9 look (D-030) |
