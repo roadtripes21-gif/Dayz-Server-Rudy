@@ -10,6 +10,7 @@ import { build, fromStored, named, previewMin, planOffer, type Built, type Types
 import { exportState, makeExport, markCopied } from './export';
 import { modsHealth } from './mods';
 import { newPlaces, removeMapLines } from './places';
+import { groupPercents, subcategories } from './subcategories';
 import { FEATURES, proposalMakers, type Feature, type Handler } from './features';
 import type { LookupFiles } from '../lookup/items';
 import { ApiError, bad, conflict, notFound, rangeErrorToApi } from './errors';
@@ -17,9 +18,9 @@ import { applyBatch, type ProposedFileChange } from '../batch/batch';
 import { rollbackTo, previewRollback } from '../batch/rollback';
 import { verifySnapshotRestores } from '../batch/verify';
 import { serveStatic } from './static';
-import { readLedger, recordToCheckBy, computeStatuses, LEDGER_DIR } from '../batch/ledger';
+import { readLedger, recordToCheckBy, computeStatuses, LEDGER_DIR, type EconomyNote } from '../batch/ledger';
 import { batchSummary } from '../batch/summary';
-import { economyHistory, remembered } from '../batch/economy';
+import { economyHistory, partsOf, remembered } from '../batch/economy';
 import { BatchError } from '../batch/errors';
 import { previewFix, fixFromSnapshot } from '../batch/fix';
 import { FIX_TAIL, NO_FIX_TAIL, type FailureRecord } from '../batch/failure';
@@ -172,6 +173,10 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
   const make = (req: Record<string, unknown>, from: TypesReads): Promise<Built> => (makers.get(req.kind as string) ?? build)(ws, req, from);
 
   // ---- proposals as shown to the client
+  const isAmount = (e: { field: string }) => e.field === 'nominal' || e.field === 'min';
+  const percentKey = (n: Pick<EconomyNote, 'path' | 'category' | 'group'>) => `${n.path}\0${n.category ?? 'no category'}\0percentage${n.group ? ` of ${n.group.said}` : ''}`;
+  const byGroup = (path: string) => `${path}\0\0amounts by subcategory`;
+  const theGroup = (id: string) => `\0${id}\0the subcategory`;
   // A trader file also gets one key for the whole file: two proposals that change the same trader file are planned against the
   // same bytes and cannot both be applied, so they always conflict (step 8b).
   // T5: two proposals that make the same new file, or that both add lines at the end of traders.map, always conflict (only one can be applied as made)
@@ -180,10 +185,17 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
   // also when one changes only its nominal and the other only its min
   // A percentage is remembered for its category also when it changes no number, so two for one category always conflict; so do an item put back to stock (or kept) and a hand edit of it
   // Sorting: two that decide the same item, or that both change the list of subcategories, always conflict, also when one of them changes nothing in a file
-  const keys = (b: Built) => b.files.flatMap((f) => [...(f.sorting ?? []).flatMap((n) => [...(n.list?.length ? [`${f.path}\0\0the list of subcategories`] : []), ...(n.items ?? []).flatMap((i) => i.names.map((name) => `${f.path}\0${name}\0sorting`))]), ...(f.economy ?? []).flatMap((n) => [...(n.percent === undefined ? [] : [`${f.path}\0${n.category ?? 'no category'}\0percentage`]), ...[...(n.follow ?? []), ...(n.keep ?? [])].map((x) => `${f.path}\0${x.name}\0nominal and min`)]),
-    ...new Set(f.entries.map((e) => (classify(f.path) === 'types' && (e.field === 'nominal' || e.field === 'min') ? `${f.path}\0${e.item}\0nominal and min` : `${f.path}\0${e.item}\0${e.field}`))), ...(classify(f.path) === 'trader' ? [`${f.path}\0\0the whole trader file`] : []),
+  // A subcategory's percentage is a value of its own, so two subcategories go together; what it does not go together with is in `under`
+  const keys = (b: Built) => b.files.flatMap((f) => [...(f.sorting ?? []).flatMap((n) => [...(n.list?.length ? [`${f.path}\0\0the list of subcategories`, ...n.list.flatMap((c) => (c.do === 'merge' ? [theGroup(c.group), theGroup(c.into)] : c.do === 'remove' ? [theGroup(c.group)] : []))] : []), ...(n.items ?? []).flatMap((i) => i.names.map((name) => `${f.path}\0${name}\0sorting`))]), ...(f.economy ?? []).flatMap((n) => [...(n.percent === undefined ? [] : [percentKey(n)]), ...[...(n.follow ?? []), ...(n.keep ?? [])].map((x) => `${f.path}\0${x.name}\0nominal and min`)]),
+    ...new Set(f.entries.map((e) => (classify(f.path) === 'types' && isAmount(e) ? `${f.path}\0${e.item}\0nominal and min` : `${f.path}\0${e.item}\0${e.field}`))), ...(classify(f.path) === 'trader' ? [`${f.path}\0\0the whole trader file`] : []),
+    ...(f.entries.some(isAmount) && b.files.some((x) => x.sorting?.some((n) => n.list?.length)) ? [byGroup(f.path)] : []),
     ...(f.create ? [`${f.path.toLowerCase()}\0\0the new file (Windows file names ignore case)`] : []), ...(f.remove ? [`${f.path.toLowerCase()}\0\0the file it deletes`] : []), ...(classify(f.path) === 'traders-map' && f.edits.some((e) => e.start === e.end && e.text.length) ? [`${f.path}\0\0new lines at the end`] : []),
 ]);
+  /**
+   * What a percentage does not go together with, found by the other's key, so that two for two subcategories do not get in each other's way. One for a subcategory: with one for its whole
+   * category, which takes its place, and with merging or removing that subcategory. Any: with a change to the list that gives items of that file other amounts, which rest on the percentages.
+   */
+  const under = (b: Built) => b.files.flatMap((f) => (f.economy ?? []).flatMap((n) => (n.percent === undefined ? [] : [byGroup(f.path), ...(n.group ? [percentKey({ ...n, group: undefined }), ...(n.group.id === null ? [] : [theGroup(n.group.id)])] : [])])));
   // T6: a proposal that deletes a file clashes with every other proposal that changes, makes or deletes that file (whatever value it changes)
   const touched = (b: Built) => [...new Set(b.files.map((f) => f.path.toLowerCase()))];
   const deleted = (b: Built) => [...new Set(b.files.filter((f) => f.remove).map((f) => f.path.toLowerCase()))];
@@ -285,22 +297,24 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
    * F-172: the proposals that change the same value, found through an index (value -> the pending or approved proposals that change it), built once per list
    * instead of comparing every proposal with every other one. The answer is the same ids in the same order (the order of the list).
    */
-  const conflictIndexes = new WeakMap<Row[], { keys: Map<string, number[]>; touches: Map<string, number[]>; deletes: Map<string, number[]> }>();
+  const conflictIndexes = new WeakMap<Row[], { keys: Map<string, number[]>; under: Map<string, number[]>; touches: Map<string, number[]>; deletes: Map<string, number[]> }>();
   function conflictsOf(p: StoredProposal, all: Row[]): string[] {
     let index = conflictIndexes.get(all);
     if (!index) {
-      index = { keys: new Map(), touches: new Map(), deletes: new Map() };
+      index = { keys: new Map(), under: new Map(), touches: new Map(), deletes: new Map() };
       const put = (m: Map<string, number[]>, k: string, i: number) => { const at = m.get(k); if (at) at.push(i); else m.set(k, [i]); };
       all.forEach((o, i) => {
         if (o.status !== 'pending' && o.status !== 'approved') return;
         for (const k of new Set(keys(o.p.payload as Built))) put(index!.keys, k, i);
+        for (const k of new Set(under(o.p.payload as Built))) put(index!.under, k, i);
         for (const f of touched(o.p.payload as Built)) put(index!.touches, f, i);
         for (const f of deleted(o.p.payload as Built)) put(index!.deletes, f, i);
       });
       conflictIndexes.set(all, index);
     }
     const hit = new Set<number>();
-    for (const k of new Set(keys(p.payload as Built))) for (const i of index.keys.get(k) ?? []) hit.add(i);
+    for (const k of new Set(keys(p.payload as Built))) for (const i of [...(index.keys.get(k) ?? []), ...(index.under.get(k) ?? [])]) hit.add(i);
+    for (const k of new Set(under(p.payload as Built))) for (const i of index.keys.get(k) ?? []) hit.add(i);
     for (const f of touched(p.payload as Built)) for (const i of index.deletes.get(f) ?? []) hit.add(i); // T6
     for (const f of deleted(p.payload as Built)) for (const i of index.touches.get(f) ?? []) hit.add(i);
     return [...hit].filter((i) => all[i]!.p.id !== p.id).sort((a, b) => a - b).map((i) => all[i]!.p.id);
@@ -355,6 +369,13 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
     const nameWarnings = found.map(({ entry, kind, name, caseOf, message }) => ({ entry, kind, name, ...(caseOf ? { caseOf } : {}), message }));
     return { body: { path, ok: doc.ok, issues: doc.issues.map((i) => i.message), limits, warnings, nameWarnings, ...(await economyRows(path, doc)) } };
   });
+  // The subcategories of the items of a file. Apart from the file itself, because sorting every item takes a few seconds the first time. It takes its turn, so nothing half saved is seen.
+  route('GET', '/api/types/subcategories', async ({ q }) => {
+    const path = ws.path(q.get('file'), 'types'); const { list, zones, of } = await exclusive(() => subcategories(ws, path));
+    return { body: { groups: list.groups.map(({ id, category, name }) => ({ id, category, name })), of: Object.fromEntries(of), zones } };
+  });
+  // The percentage of each subcategory, for the Categories tab. A percentage is for one types file, so a subcategory with items in several files can have more than one.
+  route('GET', '/api/types/percentages', async () => ({ body: { groups: await exclusive(() => groupPercents(ws, reads().from)) } }));
   const maybeRenamed = (gone: string[]) => `Studio changed ${gone.slice(0, 3).join(', ')}${gone.length > 3 ? ` and ${gone.length - 3} more` : ''} before, and ${gone.length === 1 ? 'that file is' : 'those files are'} gone now. If this is the same file under a new name, Studio could not tell. It starts again here: the numbers this file came in with are its stock, and every percentage is 100%.`;
   const otherCapitals = (git: string) => `Git knows this file as ${git}, with other capital letters. Studio can show it, but it cannot save a change to it. Give the file that name again first.`;
   const NOT_SAVED = 'This file is not saved in Git yet, so Studio cannot tell its stock amounts or percentages: it shows the numbers in the file as 100%. If it is an older file under a new name, what Studio remembers for it comes back once it is saved. Changes to it cannot be saved before that.';
@@ -363,9 +384,9 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
     const rows = typesRows(doc);
     if (!doc.ok) return { remembered: { ok: true, percents: [] }, entries: rows.map((r) => ({ ...r, stock: null, own: null })) };
     try {
-      const m = await rememberedNow(path, doc);
+      const m = await rememberedNow(path, doc); const own = [...m.parts.keys()].flatMap((category) => partsOf(m, category).map(({ id, percent }) => ({ category, group: id, percent })));
       return {
-        remembered: { ok: true, percents: [...m.percents].map(([category, percent]) => ({ category, percent })), ...(m.mayBe || m.knownAs || m.unsaved ? { note: [m.knownAs ? otherCapitals(m.knownAs) : '', m.unsaved ? NOT_SAVED : '', m.mayBe ? maybeRenamed(m.mayBe) : ''].filter(Boolean).join(' ') } : {}) },
+        remembered: { ok: true, percents: [...m.percents].map(([category, percent]) => ({ category, percent })), ...(own.length ? { parts: own } : {}), ...(m.mayBe || m.knownAs || m.unsaved ? { note: [m.knownAs ? otherCapitals(m.knownAs) : '', m.unsaved ? NOT_SAVED : '', m.mayBe ? maybeRenamed(m.mayBe) : ''].filter(Boolean).join(' ') } : {}) },
         entries: rows.map((r) => { const k = r.locked ? undefined : m.items.get(r.name); return { ...r, stock: k ? { ...k.stock, first: k.first.nominal, firstMin: k.first.min } : null, own: k?.own ?? null }; }),
       };
     } catch (e) {
@@ -461,6 +482,11 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
       store.insert({ id, kind: body.kind, status: 'pending', request: body, payload: built, requiresConfirmation: built.requiresConfirmation }, now());
       return { status: 201, body: await viewOne(id, rd) };
     });
+  });
+  // What a change would do, before the owner makes it: nothing is stored
+  route('POST', '/api/proposals/check', async ({ body }) => {
+    if (!body || typeof body !== 'object') throw bad('A proposal request is needed.');
+    return { body: await exclusive(async () => { const { preview, summary } = await make(body, reads().from); return { preview, summary }; }) };
   });
   route('GET', '/api/proposals', async () => ({ body: { proposals: await viewAll(reads()) } }));
   route('GET', '/api/proposals/:id', async ({ params }) => {
