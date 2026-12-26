@@ -1,14 +1,11 @@
 // The owner's Market files as the price suggestions and their proposals see them, and the file new items go in. Read only.
 import { posix } from 'node:path';
-import { isExchangeCategory, NEW_ENDING, parseMarketCategory, type MarketCategoryDoc, type Shelf } from '@studio/core';
-import type { Workspace } from '../api/workspace';
+import { isExchangeCategory, NEW_ENDING, parseMarketCategory, type MarketCategoryDoc, type Shelf, type TraderDoc } from '@studio/core';
 
 export interface MarketFile { path: string; name: string; buf: Uint8Array; doc: MarketCategoryDoc; /** It holds what players pay with. */ money: boolean }
 export const nameOf = (path: string): string => posix.basename(path).replace(/\.json$/i, '');
 
-export async function marketFiles(ws: Workspace): Promise<MarketFile[]> {
-  const m = await ws.marketDocs(); return m.paths.map((path, i) => ({ path, name: nameOf(path), buf: m.bufs[i]!, doc: m.docs[i]!, money: isExchangeCategory(m.bufs[i]!) }));
-}
+export const marketFile = (path: string, buf: Uint8Array): MarketFile => ({ path, name: nameOf(path), buf, doc: parseMarketCategory(buf), money: isExchangeCategory(buf) });
 
 /** The files that hold goods, and can be read. An item that is in two files is locked in both: which of them the game uses is not known. */
 export function shelvesOf(files: readonly MarketFile[]): Shelf[] {
@@ -30,6 +27,5 @@ export function fileForNew(files: readonly MarketFile[], home: MarketFile): { pa
 }
 
 /** The traders that offer a whole Market file, by the names of their files. */
-export async function offering(ws: Workspace): Promise<(name: string) => string[]> {
-  const docs = await ws.traderDocs(); return (name) => docs.filter((t) => t.doc.categories.some((c) => c.name.toLowerCase() === name.toLowerCase())).map((t) => nameOf(t.path)).sort();
-}
+export const offeredBy = (traders: readonly { path: string; doc: TraderDoc }[]) => (name: string): string[] =>
+  traders.filter((t) => t.doc.categories.some((c) => c.name.toLowerCase() === name.toLowerCase())).map((t) => nameOf(t.path)).sort();

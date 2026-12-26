@@ -1,18 +1,16 @@
 // The proposal of the page "Trader prices": the prices the owner chose for one Market category. It writes nothing; approving and saving go the way of every proposal.
 // An item the file has gets one fixed price (lowest and highest the same). An item no Market file has is added, in a file of its own beside it (shelves.ts).
-import { classify } from '../api/workspace';
-import { newMarketFile, planFixedPrice, planNewItems, sha256Hex, type NewItem } from '@studio/core';
+import { newMarketFile, parseTrader, parseTypes, planFixedPrice, planNewItems, sha256Hex, type NewItem } from '@studio/core';
 import type { ProposalMaker } from '../api/features';
 import { bad, notFound, unprocessable } from '../api/errors';
-import { toStored, type Built, type FileChangeData, type PreviewField, type TypesReads } from '../api/proposals';
-import type { Workspace } from '../api/workspace';
+import { toStored, type FileChangeData, type Preview, type PreviewField, type ProposalList, type TypesReads } from '../api/proposals';
+import { classify, type Workspace } from '../api/workspace';
 import type { ProposedEntry } from '../batch/ledger';
-import { fileForNew, marketFiles, offering, type MarketFile } from './shelves';
+import { fileForNew, marketFile, offeredBy, type MarketFile } from './shelves';
 
 /** Which of the two prices it is, or one the owner typed. */
 type Whose = 'own' | 'theirs' | 'typed';
 interface Wanted { name: string; price: number; from: Whose; /** Only for an item that is in no Market file: its other colours, which follow its price. */ colours: string[] | null }
-interface ListRow { item: string; note?: string; before: string | null; after: string }
 
 const SOURCE: Record<Whose, ProposedEntry['source']> = { own: 'arithmetic', theirs: 'rule', typed: 'manual' };
 const EMPTY = sha256Hex(new Uint8Array(0));
@@ -28,11 +26,15 @@ function wantedOf(v: any): Wanted {
 interface Now { files: MarketFile[]; offered: (name: string) => string[]; /** The names in the loot files, by their small letters. */ known: Map<string, string> }
 /** Read once for each request: every open proposal is made again for the list. */
 const asked = new WeakMap<TypesReads, Promise<Now>>();
-function nowOf(ws: Workspace, from: TypesReads): Promise<Now> { let r = asked.get(from); if (!r) asked.set(from, r = readNow(ws, from)); return r; }
-async function readNow(ws: Workspace, from: TypesReads): Promise<Now> {
-  const loot = await Promise.all((await ws.list()).filter((p) => classify(p) === 'types').map((p) => from.types(p))); const known = new Map<string, string>();
-  for (const { doc } of loot) if (doc.ok) for (const e of doc.entries) if (!known.has(e.name.toLowerCase())) known.set(e.name.toLowerCase(), e.name);
-  return { files: await marketFiles(ws), offered: await offering(ws), known };
+function nowOf(ws: Workspace, from: TypesReads): Promise<Now> { let r = asked.get(from); if (!r) asked.set(from, r = readNow(ws)); return r; }
+/** What the files said last time. They are read each time, and taken apart again only when a byte of them changed: with sixty categories open that is most of the work. */
+const parsed = new WeakMap<Workspace, { key: string; now: Now }>();
+async function readNow(ws: Workspace): Promise<Now> {
+  const paths = (await ws.list()).filter((p) => ['types', 'market-category', 'trader'].includes(classify(p))); const bufs = await Promise.all(paths.map((p) => ws.read(p))); const key = JSON.stringify(paths.map((p, i) => [p, sha256Hex(bufs[i]!)]));
+  const last = parsed.get(ws); if (last?.key === key) return last.now;
+  const of = (kind: string) => paths.flatMap((path, i) => (classify(path) === kind ? [{ path, buf: bufs[i]! }] : [])); const known = new Map<string, string>();
+  for (const { buf } of of('types')) { const doc = parseTypes(buf); if (doc.ok) for (const e of doc.entries) if (!known.has(e.name.toLowerCase())) known.set(e.name.toLowerCase(), e.name); }
+  const now: Now = { files: of('market-category').map(({ path, buf }) => marketFile(path, buf)), offered: offeredBy(of('trader').map(({ path, buf }) => ({ path, doc: parseTrader(buf) }))), known }; parsed.set(ws, { key, now }); return now;
 }
 
 const chosen: ProposalMaker = async (ws, req, from) => {
@@ -42,7 +44,7 @@ const chosen: ProposalMaker = async (ws, req, from) => {
   if (!home.doc.ok) throw unprocessable('read-only-file', `${path} is read-only: ${home.doc.issues.map((i) => i.message).join(' ')}`);
   if (home.money) throw unprocessable('invalid', `${home.name} holds the money players pay with, so Studio suggests no prices for it.`);
 
-  const docs = files.map((f) => f.doc); const fields: PreviewField[] = []; const list: ListRow[] = []; const change: FileChangeData = { path, baseSha256: sha256Hex(home.buf), edits: [], entries: [] }; let same = 0, follow = 0;
+  const docs = files.map((f) => f.doc); const fields: PreviewField[] = []; const list: ProposalList['rows'] = []; const change: FileChangeData = { path, baseSha256: sha256Hex(home.buf), edits: [], entries: [] }; let same = 0, follow = 0;
   const say = (into: FileChangeData, whose: Whose, item: string, field: string, before: string | number | null, after: string | number) => {
     fields.push({ path: into.path, item, field, before, after }); into.entries.push({ item, field, oldValue: before === null ? '' : String(before), newValue: String(after), proposal: '', source: SOURCE[whose] });
   };
@@ -87,7 +89,7 @@ const chosen: ProposalMaker = async (ws, req, from) => {
   if (same) notes.push(`${count(same, 'item')} already ${same === 1 ? 'costs' : 'cost'} that.`);
   const what = `${count(list.length, 'price')}${fresh.length ? `, ${count(fresh.length, 'new item')}` : ''}`;
   const made = 'You chose these on Suggestions, Trader prices. No AI was used.'; const writes = `Only the lowest and the highest price of the items above, which become the same.${fresh.length ? ' New items are added after the ones that are there.' : ''} Nothing else in the file changes.`;
-  const preview: Built['preview'] & { list: object } = { fields, bytes: [], notes, warnings, list: { title: `Prices: ${home.name}`, change: what, suggested: rows.every((r) => r.from !== 'typed'), added: fresh.length, made, writes, rows: list } };
+  const preview: Preview = { fields, bytes: [], notes, warnings, list: { title: `Prices: ${home.name}`, change: what, suggested: rows.every((r) => r.from !== 'typed'), added: fresh.length, made, writes, rows: list } };
   return { files: changes, preview, requiresConfirmation: false, summary: `Prices ${home.name}: ${what}` };
 };
 

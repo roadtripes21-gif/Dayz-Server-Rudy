@@ -1,0 +1,92 @@
+// Goal 5 of milestone 2 through the real service, on made-up files: both prices are read, what the owner chose becomes a proposal, approving writes one fixed price, and a new item goes in a Market file of its own.
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { startService } from '../src/index';
+import type { Api } from './api-helpers';
+import { makeRepo } from './helpers';
+import { ownerFetch } from './seen';
+
+// Git is several times slower on Windows, and each of these saves more than once.
+vi.setConfig({ testTimeout: 240000 });
+const undo: (() => void | Promise<void>)[] = [];
+afterEach(async () => { while (undo.length) await undo.pop()!(); });
+
+const M = 'server-copy/mpmissions/demo.island', B = 'server-copy/mods/Bundle'; const RIFLES = `${B}/Market/Rifles.json`, NEW = `${B}/Market/Rifles_Mods.json`, MONEY = `${B}/Market/Coins.json`, TRADER = `${B}/Traders/Guns.json`;
+const type = (name: string, n = 5) => `<type name="${name}"><nominal>${n}</nominal><min>1</min><flags count_in_map="1"/><category name="weapons"/><value name="Tier1"/></type>`;
+const types = (...t: string[]) => ['<types>', ...t, '</types>', ''].join('\n');
+const limits = '<lists><categories><category name="weapons"/></categories><usageflags/><valueflags><value name="Tier1"/></valueflags></lists>\n';
+const entry = (name: string, low: number, top: number, variants: string[] = []) => ({ ClassName: name, MaxPriceThreshold: top, MinPriceThreshold: low, SellPricePercent: -1, MaxStockThreshold: 100, MinStockThreshold: 1, QuantityPercent: -1, SpawnAttachments: [], Variants: variants });
+const market = (shown: string, items: object[], money = 0) => JSON.stringify({ m_Version: 12, DisplayName: shown, Icon: 'Deliver', Color: 'FBFCFEFF', IsExchange: money, InitStockPercent: 75, Items: items }, null, 4);
+const trader = (...categories: string[]) => JSON.stringify({ m_Version: 13, DisplayName: 'Guns', MinRequiredReputation: 0, MaxRequiredReputation: 0, RequiredFaction: '', RequiredCompletedQuestID: -1, TraderIcon: 'Deliver', Currencies: [], DisplayCurrencyValue: 1, DisplayCurrencyName: '', UseCategoryOrder: 0, Categories: categories, Items: {} }, null, 4);
+const files = { [`${M}/cfglimitsdefinition.xml`]: limits, [`${M}/db/types.xml`]: types(type('Rifle_One'), type('Rifle_Two'), type('Rifle_Two_Black')), 'server-copy/mods/Demo Guns/types.xml': types(type('DG_Rifle_Tan'), type('DG_Rifle_Green'), type('DG_Rifle_Long', 0)),
+  [RIFLES]: market('#STR_RIFLES', [entry('rifle_one', 100, 1000), entry('rifle_two', 400, 400, ['rifle_two_black'])]), [MONEY]: market('Coins', [entry('coin', 1, 1)], 1), [TRADER]: trader('Rifles:1') };
+/** Another server's list, in its own layout. */
+const list = (prices: Record<string, [number, number]>) => JSON.stringify({ meta: { madeBy: 'someone', date: '2026-12-01' }, mods: ['x'], cats: ['Weapons'], fields: ['Damage (Health)', 'Fire Rate (rpm)', 'Length (m)', 'Rounds'], prices: Object.fromEntries(Object.entries(prices).map(([k, [a, b]]) => [k, [a, b, 0, 0]])),
+  items: ['Rifle_One', 'Rifle_Two', 'DG_Rifle_Tan', 'DG_Rifle_Green'].map((k) => ({ k, n: k, c: 0, m: 0, s: { 0: '100', 1: k.startsWith('DG') ? '660' : '600', 2: '0.9', 3: 'Ammo_X' } })) });
+
+async function studio(more: Record<string, string> = {}, prices: Record<string, [number, number]> | null = { Rifle_One: [4000, 5000], DG_Rifle_Tan: [1500, 1500], DG_Rifle_Green: [1500, 1500] }) {
+  const repo = makeRepo({ attributes: true, files: { ...files, ...more } }); undo.push(() => repo.removeWhenFree()); const db = mkdtempSync(join(tmpdir(), 'm2-prices-')); undo.push(() => rmSync(db, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
+  const itemListPath = join(db, 'list.json'); if (prices) writeFileSync(itemListPath, list(prices));
+  const s = await startService({ repoRoot: repo.root, workDir: 'server-copy', dbPath: join(db, 'pending.sqlite'), port: 0, itemListPath }); undo.push(() => s.close());
+  const call = async (method: string, p: string, body?: unknown): Promise<Api> => { const r = await ownerFetch(`http://127.0.0.1:${s.port}${p}`, { method, headers: body === undefined ? {} : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }); return { status: r.status, body: await r.json() }; };
+  const post = (p: string, b: unknown = {}) => call('POST', p, b), get = (p: string) => call('GET', p); const json = (p: string) => JSON.parse(readFileSync(join(repo.root, p), 'utf8'));
+  const send = (rows: unknown, file = RIFLES) => post('/api/proposals', { kind: 'prices-chosen', file, rows });
+  const save = async (rows: unknown, file = RIFLES) => { const p = await send(rows, file); expect(p.status, JSON.stringify(p.body)).toBe(201); const a = await post(`/api/proposals/${p.body.id}/approve`, { revision: p.body.revision }); expect(a.status, JSON.stringify(a.body)).toBe(200); const b = await post('/api/batches', { proposalIds: [p.body.id] }); expect(b.status, JSON.stringify(b.body)).toBe(201); return { proposal: p.body, batch: b.body.batch as string }; };
+  const row = async (name: string) => (await get('/api/prices')).body.categories.flatMap((c: any) => c.rows).find((r: any) => r.name === name);
+  return { repo, get, post, json, send, save, row, itemListPath };
+}
+const TAN = { name: 'DG_Rifle_Green', colours: ['DG_Rifle_Tan'] };
+
+describe('the two prices', () => {
+  it('are given for each item with what they rest on, for each Market file that holds goods', async () => {
+    const s = await studio(); const { status, body } = await s.get('/api/prices'); expect(status).toBe(200); expect(body.categories.map((c: any) => [c.name, c.items, c.into])).toEqual([['Rifles', 2, { name: 'Rifles_Mods', there: false, offered: [] }]]);
+    expect(await s.row('Rifle_One')).toMatchObject({ now: { low: 100, top: 1000, follow: 0 }, own: { price: 1000, from: null }, theirs: 4000, far: true }); expect(await s.row('Rifle_Two')).toMatchObject({ now: { low: 400, top: 400, follow: 1 }, theirs: null, far: false });
+    expect(await s.row('DG_Rifle_Tan')).toMatchObject({ colours: ['DG_Rifle_Green'], now: null, mod: 'Demo Guns', own: { price: 1100, from: { name: 'Rifle_One', top: 1000 } }, theirs: 1500 }); expect(body.sources).toMatchObject({ facts: { ok: false }, list: { ok: true } });
+  });
+  it('change when the list, a Market file or a trader does', async () => {
+    const s = await studio({}, null); expect((await s.row('Rifle_One')).theirs).toBeNull(); writeFileSync(s.itemListPath, list({ Rifle_One: [7, 9] })); expect((await s.row('Rifle_One')).theirs).toBe(7);
+    s.repo.write(RIFLES, market('#STR_RIFLES', [entry('rifle_one', 5, 50)])); expect(await s.row('Rifle_One')).toMatchObject({ own: { price: 50 } }); s.repo.write(TRADER, trader('Rifles', 'Rifles_Mods:2')); expect((await s.get('/api/prices')).body.categories[0].into.offered).toEqual(['Guns']);
+  });
+  it('leave out a Market file that cannot be read, and say so; an item in two files is locked in both', async () => {
+    const s = await studio({ [`${B}/Market/Bad.json`]: '{ "m_Version": 99 }', [`${B}/Market/Twice.json`]: market('Twice', [entry('rifle_one', 1, 2)]) }); const { body } = await s.get('/api/prices');
+    expect(body.unread).toEqual([{ path: `${B}/Market/Bad.json`, message: expect.stringContaining('version') }]); expect(body.categories.flatMap((c: any) => c.rows).filter((r: any) => r.name === 'Rifle_One').map((r: any) => r.locked)).toEqual([true, true]);
+  });
+});
+
+describe('approving a price', () => {
+  it('writes it as the lowest and the highest price of an item in the file, and says what it was', async () => {
+    const s = await studio(); const { proposal, batch } = await s.save([{ name: 'Rifle_One', price: 4000, from: 'theirs' }, { name: 'Rifle_Two', price: 401, from: 'typed' }]);
+    expect(proposal.preview.list).toMatchObject({ title: 'Prices: Rifles', change: '2 prices', suggested: false, added: 0, rows: [{ item: 'Rifle_One', before: '100 to 1,000', after: '4,000' }, { item: 'Rifle_Two', note: 'and 1 colour that follow it', before: '400', after: '401' }] }); // the names as the loot files spell them
+    expect(s.json(RIFLES).Items.map((i: any) => [i.MinPriceThreshold, i.MaxPriceThreshold])).toEqual([[4000, 4000], [401, 401]]); expect(existsSync(join(s.repo.root, NEW))).toBe(false);
+    const rows = (await s.get('/api/history')).body.entries.filter((e: any) => e.batch === batch); expect(rows.map((e: any) => [e.item, e.field, e.oldValue, e.newValue, e.source])).toContainEqual(['rifle_one', 'MaxPriceThreshold', '1000', '4000', 'rule']); expect(rows).toHaveLength(4);
+  });
+  it('puts an item no file has in a Market file of its own, that no trader offers; the next one goes in the same file; Restore takes the file away again', async () => {
+    const s = await studio(); const before = s.repo.git('rev-parse', 'HEAD:server-copy'); const first = await s.save([{ ...TAN, price: 1100, from: 'own' }]); expect(first.proposal.preview.notes.join(' ')).toMatch(/a new Market file, Rifles_Mods\.json\. No trader offers that file, so nothing in it is sold until you add it to a trader/); expect(first.proposal.preview.warnings).toEqual([]);
+    expect(first.proposal.preview.list).toMatchObject({ change: '1 price, 1 new item', suggested: true, added: 1, rows: [{ item: 'DG_Rifle_Green', note: 'and 1 colour at the same price', before: null, after: '1,100' }] });
+    expect(s.json(NEW)).toEqual({ ...s.json(RIFLES), DisplayName: 'Rifles (mods)', Items: [entry('dg_rifle_green', 1100, 1100, ['dg_rifle_tan'])] }); expect(readFileSync(join(s.repo.root, RIFLES), 'utf8')).toBe(files[RIFLES]);
+    await s.save([{ name: 'DG_Rifle_Long', colours: [], price: 9, from: 'typed' }, { name: 'Rifle_One', price: 1000, from: 'own' }]); expect(s.json(NEW).Items.map((i: any) => i.ClassName)).toEqual(['dg_rifle_green', 'dg_rifle_long']); expect((await s.get('/api/prices')).body.categories.map((c: any) => [c.name, c.into.name, c.into.there])).toEqual([['Rifles', 'Rifles_Mods', true], ['Rifles_Mods', 'Rifles_Mods', true]]);
+    const target = `studio/${first.batch}-before`; const { token } = (await s.post('/api/rollbacks/preview', { target })).body; expect((await s.post('/api/rollbacks', { target, token })).status).toBe(201); expect(s.repo.git('rev-parse', 'HEAD:server-copy')).toBe(before); expect(existsSync(join(s.repo.root, NEW))).toBe(false);
+  });
+  it('warns when a trader offers the file for new items already', async () => {
+    const s = await studio({ [TRADER]: trader('Rifles', 'rifles_mods') }); expect((await s.send([{ ...TAN, price: 5, from: 'own' }])).body.preview.warnings).toEqual(['The new item is on sale at once: Guns offers everything in Rifles_Mods.json.']);
+  });
+  it('one proposal can hold both, and is out of date when its file changes', async () => {
+    const s = await studio(); const p = await s.send([{ name: 'Rifle_One', price: 1000, from: 'own' }, { ...TAN, price: 1100, from: 'own' }]); expect(p.body.preview.list.change).toBe('2 prices, 1 new item'); s.repo.write(RIFLES, market('#STR_RIFLES', [entry('rifle_one', 1, 2)])); expect((await s.get(`/api/proposals/${p.body.id}`)).body.status).toBe('stale');
+    const q = await s.send([{ ...TAN, price: 1100, from: 'own' }]); s.repo.write(NEW, market('Mine', [entry('x', 1, 1)])); expect((await s.get(`/api/proposals/${q.body.id}`)).body.status).toBe('stale'); // the file it would make is there now
+  });
+  it('two proposals that would make the same file, or price the same item, conflict', async () => {
+    const s = await studio(); const a = (await s.send([{ ...TAN, price: 1, from: 'own' }])).body, b = (await s.send([{ name: 'DG_Rifle_Long', colours: [], price: 2, from: 'own' }])).body; expect(b.conflictsWith).toEqual([a.id]);
+  });
+  it('is refused, and nothing is stored, when a row is not what the files say', async () => {
+    const s = await studio({ [`${B}/Market/Empty.json`]: market('Empty', []), [`${B}/Market/Pistols.json`]: market('Pistols', [entry('pistol', 1, 2)]) }); const one = { price: 5, from: 'own' }; const no = async (rows: unknown, file = RIFLES) => { const r = await s.send(rows, file); expect(r.status).toBeGreaterThanOrEqual(400); return `${r.status} ${r.body.error.message}`; };
+    expect(await no([])).toMatch(/^400 Choose at least one/); expect(await no([{ name: 'rifle_one', price: '5', from: 'own' }])).toMatch(/^400/); expect(await no([{ name: 'rifle_one', price: 5, from: 'x' }])).toMatch(/^400/); expect(await no([{ name: 'rifle_one', ...one }, { name: 'Rifle_One', ...one }])).toMatch(/^400 .*twice/);
+    expect(await no([{ name: 'rifle_one', price: 1.5, from: 'typed' }])).toMatch(/^422 .*whole number/); expect(await no([{ name: 'pistol', ...one }])).toMatch(/^422 .*not in Rifles/); expect(await no([{ name: 'rifle_two', price: 400, from: 'own' }])).toMatch(/^422 That would not change/);
+    expect(await no([{ name: 'coin', ...one }], MONEY)).toMatch(/^422 .*money/); expect(await no([{ name: 'rifle_two_black', colours: [], ...one }])).toMatch(/^422 .*Market file already/); expect(await no([{ name: 'Nowhere', colours: [], ...one }])).toMatch(/^404 .*no loot file/);
+    expect(await no([{ ...TAN, ...one }], `${B}/Market/Empty.json`)).toMatch(/^422 .*no item yet/); expect(await no([{ name: 'rifle_one', ...one }], TRADER)).toMatch(/^400/); expect(await no([{ name: 'rifle_one', ...one }], `${B}/Market/None.json`)).toMatch(/^404/); expect((await s.get('/api/proposals')).body.proposals).toEqual([]);
+  });
+  it('adds nothing while a Market file cannot be read: the item could be in it', async () => {
+    const s = await studio({ [`${B}/Market/Bad.json`]: '{ "m_Version": 99 }' }); expect((await s.send([{ ...TAN, price: 5, from: 'own' }])).body.error.message).toMatch(/Bad\.json cannot be read/); expect((await s.send([{ name: 'rifle_one', price: 5, from: 'own' }])).status).toBe(201);
+  });
+});
