@@ -1,7 +1,7 @@
 // Reads everything the sorting engine needs from the working copy and from the two sources of facts, runs it, and keeps the answer until one of them changes. Read only.
 import { statSync } from 'node:fs';
 import { posix } from 'node:path';
-import { compareSorting, listNow, parseMarketCategory, parseTypes, sha256Hex, sortItems, type ItemFact, type ItemList, type SortFile, type SortInput, type SortList, type Sorting } from '@studio/core';
+import { compareSorting, listNow, OWN_PLACE, parseMarketCategory, parseTypes, sha256Hex, sortItems, type ItemFact, type ItemList, type SortFile, type SortInput, type SortList, type Sorting } from '@studio/core';
 import { classify, type Workspace } from '../api/workspace';
 import { unprocessable } from '../api/errors';
 import { gitText } from '../batch/git';
@@ -18,9 +18,11 @@ export interface SortingNow {
   /** What the item facts changed, against the same sorting without them; null while there are none. */ fromFacts: ReturnType<typeof compareSorting> | null;
 }
 
-/** The mod a loot file belongs to: its folder under mods/, or the name of the file. Null for the files of the map itself, which lie in the folder of its limits file. */
+/** What Studio's own loot file, for items that have no entry in any other, is called beside the mods. */
+export const OWN_MOD = 'Added by Studio';
+/** The mod a loot file belongs to: its folder under mods/, or the name of the file. Null for the files of the map itself, which lie in the folder of its limits file, as Studio's own one does. */
 export function modOfFile(path: string, mission: string): string | null {
-  if (path.startsWith(`${mission}/`)) return null;
+  if (path.startsWith(`${mission}/`)) return path.slice(mission.length + 1).toLowerCase() === `${OWN_PLACE.folder}/${OWN_PLACE.file}`.toLowerCase() ? OWN_MOD : null;
   const parts = path.split('/'); const at = parts.findIndex((p) => p.toLowerCase() === 'mods');
   return at >= 0 && parts.length > at + 2 ? parts[at + 1]! : posix.basename(path).replace(/\.xml$/i, '');
 }

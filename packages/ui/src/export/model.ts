@@ -21,6 +21,7 @@ export function checkText(c: ExportCheck, toCopy: number): [string, string] {
     case 'duplicates': return ok ? ['Item names.', 'None appears twice in a types file.'] : c.items.some((i) => /not checked/.test(i.detail)) ? [`Item names: ${n(k)} to look at,`, 'listed twice in a types file, or in a file that could not be checked.'] : [`${s(k, 'item name appears', 'item names appear')} twice`, 'in a types file. Studio leaves them alone.'];
     case 'market-no-types': return ok ? ['Market items.', 'Every one is in a types file.'] : [`${s(k, 'Market item')} to look at:`, 'not in any types file, so never spawned (or it could not be checked).'];
     case 'other-unreadable': return ok ? ['Other files.', 'No fault found in the kinds of file Studio checks.'] : [`${s(k, 'file')} Studio cannot read or edit, or with a fault.`, 'This does not stop you: the server may still read them.'];
+    case 'loot-lines': return ['Loot files that cfgeconomycore.xml names.', `${k === 1 ? 'One' : n(k)} would be missing on your server, or Studio cannot tell. Unless it says something else below, take ${k === 1 ? 'its line' : 'their lines'} out on the Loot files screen, or go back in History to before ${k === 1 ? 'it was' : 'they were'} added.`];
     default: return [String(c.id), ''];
   }
 }
@@ -36,9 +37,10 @@ function changedToLookAt(k: number, unchecked: number): [string, string] {
 export const WAITING = { label: 'Checking…', tone: 'mute' as Tone };
 /** A file that a "Fix" line names is not called "Replace", "New file" or "Delete" anywhere: first that line has to be put right (fresh review R-3 of 24 Dec, F-339). */
 export const LOOK_FIRST = { label: 'Look first', tone: 'warn' as Tone };
-export const lookFirst = (f: ExportFile): string => (f.change === 'delete' ? 'may still be in your working copy: see the "Fix" line above' : 'see the "Fix" line above');
+/** A deleted file that a "Fix" line is about only because another file still names it is really gone. */
+export const lookFirst = (f: ExportFile, checks: ExportCheck[]): string => (f.change === 'delete' && checks.some((c) => c.level === 'fix' && c.items.some((i) => i.path.toLowerCase() === f.path.toLowerCase())) ? 'may still be in your working copy: see the "Fix" line above' : 'see the "Fix" line above');
 /** Windows sees two names that differ only in capitals as one file. */
-export const toPutRight = (checks: ExportCheck[]): ((f: ExportFile) => boolean) => { const paths = new Set(checks.filter((c) => c.level === 'fix').flatMap((c) => c.items.map((i) => i.path.toLowerCase()))); return (f) => paths.has(f.path.toLowerCase()); };
+export const toPutRight = (checks: ExportCheck[]): ((f: ExportFile) => boolean) => { const paths = new Set(checks.filter((c) => c.level === 'fix').flatMap((c) => c.items.flatMap((i) => [i.path, ...(i.also ?? [])]).map((p) => p.toLowerCase()))); return (f) => paths.has(f.path.toLowerCase()); };
 export const CHANGE: Record<ExportFile['change'], { label: string; tone: Tone }> = { replace: { label: 'Replace', tone: 'info' }, new: { label: 'New file', tone: 'ok' }, delete: { label: 'Delete', tone: 'bad' } };
 const ids = (list: string[]) => (list.length <= 3 ? list.join(', ') : `${list[0]} to ${list[list.length - 1]}, ${list.length} changes`);
 export function whatChanged(f: ExportFile): string {
