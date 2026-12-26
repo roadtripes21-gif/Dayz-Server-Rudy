@@ -29,6 +29,15 @@ describe('a stock amount approved on the Suggestions screen, where subcategories
     expect((await s.clashes(id)).sort()).toEqual([mine, whole, gone].sort()); for (const x of [mine, whole, gone]) await s.post(`/api/proposals/${x}/reject`);
     const all = (await s.get('/api/proposals')).body.proposals; await s.save(...(await Promise.all([id, other].map((x) => s.approve({ status: 201, body: all.find((p: any) => p.id === x) }))))); expect([s.counts('Red_Carbine'), s.counts('Grey_AssaultRifle')]).toEqual([[18, 10], [22, 11]]);
   });
+  it('amounts for items of two subcategories do not go together with a percentage for either, also when that leaves the item out', async () => {
+    const s = await studio(); const id = (await s.post('/api/proposals', amounts({ Red_Carbine: 15, Zorb: 20 }))).body.id as string;
+    const rest = (await s.propose(130, null, { except: ['Zorb'] })).body.id, carbines = (await s.propose(130, CARBINES, { except: ['Red_Carbine'] })).body.id; await s.propose(110, RIFLES); expect((await s.clashes(id)).sort()).toEqual([rest, carbines].sort());
+  });
+  it('leaves the percentage of a subcategory that was removed as well: it is there again when that is undone', async () => {
+    const s = await start(undo); await s.set(120, CARBINES); const gone = await s.save(await s.approve(await s.list({ do: 'remove', group: CARBINES }))); expect(s.counts('Red_Carbine')).toEqual([10, 5]);
+    await s.save(await s.approve(await s.post('/api/proposals', amounts({ Red_Carbine: 15 })))); expect(s.counts('Red_Carbine')).toEqual([15, 8]);
+    await s.save(await s.approve(await s.list({ do: 'undo', change: `${gone}/0` }))); expect([s.counts('Red_Carbine'), s.counts('Blue_Carbine')]).toEqual([[18, 10], [9, 9]]); expect((await s.at()).parts!.find((x) => x.group === CARBINES)!.percent).toBe(120);
+  });
   it('is out of date once the subcategory has another percentage, here by a restore', async () => {
     const s = await start(undo); await s.save(await s.approve(await s.post('/api/proposals', amounts({ Red_Carbine: 15 })))); const b = await s.set(120, CARBINES); const id = (await s.post('/api/proposals', amounts({ Red_Carbine: 20 }))).body.id as string;
     expect((await rollBack(s.post, `studio/${b}-before`)).status).toBeLessThan(300); expect((await s.get('/api/proposals')).body.proposals.find((p: any) => p.id === id).status).toBe('stale');
