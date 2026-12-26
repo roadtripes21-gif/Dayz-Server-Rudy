@@ -11,6 +11,8 @@ import type { Api } from './api-helpers';
 import { makeRepo } from './helpers';
 import { ownerFetch } from './seen';
 
+// Git is several times slower on Windows, and each of these saves more than once.
+vi.setConfig({ testTimeout: 240000 });
 const undo: (() => void | Promise<void>)[] = [];
 afterEach(async () => { while (undo.length) await undo.pop()!(); });
 

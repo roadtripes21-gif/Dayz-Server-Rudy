@@ -1,5 +1,5 @@
 // Goal 2 of milestone 2, "Done means" lines 5, 6 and 7, through the real service on a copy of the owner's own files (private test files): what an approval writes, and that Restore takes all of it back.
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { tmpdir } from 'node:os';
@@ -9,6 +9,8 @@ import { startService, type RunningService } from '../src/index';
 import { closeIfStarted, makeRepo, requireRealFiles, type TestRepo } from './helpers';
 import { ownerFetch } from './seen';
 
+// Git is several times slower on Windows, and these are all the owner's loot files.
+vi.setConfig({ testTimeout: 240000, hookTimeout: 240000 });
 const root = fileURLToPath(new URL('../../../', import.meta.url)); const FOLDERS = ['mods', 'mpmissions/empty.deerisle/db'];
 let repo: TestRepo, svc: RunningService | undefined, db: string;
 const call = async (method: string, p: string, body?: unknown) => { const r = await ownerFetch(`http://127.0.0.1:${svc!.port}${p}`, { method, headers: body === undefined ? {} : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }); return { status: r.status, body: await r.json() as any }; };

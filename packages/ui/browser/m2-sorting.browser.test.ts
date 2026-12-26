@@ -37,24 +37,24 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))('Goal 2: Sorting in Chrom
 
   it('from the menu: the families of the mods, each with what it is now and what Studio suggests', async () => {
     await page.goto(`http://127.0.0.1:${svc.port}/#/proposals`); await page.getByRole('link', { name: 'Sorting' }).click(); await row('DG_Vest').waitFor();
-    expect(await row('DG_Vest').innerText()).toMatch(/2 colours[^]*weapons[^]*clothes › Vests[^]*Tier1[^]*Tier3/); expect(await page.getByRole('row').filter({ hasText: 'Spelling only' }).count()).toBeGreaterThan(0); await fits(); await shot('1-sort');
+    expect(await row('DG_Vest').innerText()).toMatch(/2 colours[^]*weapons[^]*clothes › Vests/); const lit = row('DG_Vest').getByRole('button', { pressed: true }); expect([await lit.count(), await lit.first().getAttribute('aria-label')]).toEqual([1, 'Tier3']); expect(await page.getByRole('row').filter({ hasText: 'Spelling only' }).count()).toBeGreaterThan(0); await fits(); await shot('1-sort');
   });
   it('a tick, his own tiers, and both files wait in Proposals; nothing is written yet', async () => {
-    await page.getByRole('checkbox', { name: 'Tick DG_Vest' }).check(); await row('DG_Zorb').getByRole('button', { name: 'DG_Zorb' }).click(); await panel().getByRole('button', { name: 'Tier2', exact: true }).click(); await panel().getByRole('button', { name: 'Tier1', exact: true }).click(); await page.getByRole('button', { name: 'Tick every High' }).click();
+    await page.getByRole('checkbox', { name: 'Tick DG_Vest' }).check(); for (const t of ['Tier2', 'Tier1']) await row('DG_Zorb').getByRole('button', { name: t, exact: true }).click(); await page.getByRole('button', { name: 'Tick every High' }).click();
     await page.getByTestId('ticked-line').getByText(/ in your files, /).waitFor(); await shot('2-ticked'); await page.getByRole('button', { name: 'Send to Proposals' }).click(); await page.getByTestId('sent-banner').waitFor(); await page.getByText('In Proposals').first().waitFor(); await fits(); for (const f of [GEAR, RED]) expect(text(f)).toBe(files[f]);
   });
   it('approving writes only the category and tier lines of those items', async () => {
-    await page.getByRole('link', { name: 'Proposals', exact: true }).first().click(); await page.getByTestId('sorted-items').waitFor(); await fits(); await shot('3-proposals'); await page.getByRole('button', { name: /^Approve \d+ selected$/ }).click(); await expect.poll(() => text(GEAR), { timeout: 30000 }).not.toBe(files[GEAR]);
+    await page.getByRole('link', { name: 'Proposals', exact: true }).first().click(); await page.getByTestId('sorted-items').waitFor(); await fits(); await shot('3-proposals'); await page.getByRole('button', { name: /^Approve \d+ selected$/ }).click(); await page.getByTestId('batch-banner').waitFor({ timeout: 60000 });
     const vest = (name: string) => type(name, { c: 'clothes', v: ['Tier3'] }); expect(text(GEAR)).toBe(types(vest('DG_Vest_Black'), vest('DG_Vest_Tan'), type('DG_Boots', { n: 0, c: 'tools', v: ['Tier2'] }), type('DG_Zorb', { c: 'tools', v: ['Tier2'] }))); expect(text(RED)).toBe(files[RED]!.replaceAll('tier1', 'Tier1'));
   });
   it('the list of subcategories: a new name is saved at once and can be undone, with no server file touched', async () => {
     const before = [GEAR, RED].map(text); await page.getByRole('link', { name: 'Sorting' }).click(); await page.getByRole('link', { name: /Categories/ }).or(page.getByRole('button', { name: /Categories/ })).first().click(); await page.getByRole('button', { name: 'Vests', exact: true }).click();
-    await panel().getByRole('textbox', { name: 'New name' }).fill('Plate carriers'); await panel().getByRole('button', { name: 'Save', exact: true }).click(); await page.getByText(/^Saved: Vests is now called Plate carriers/).waitFor(); await fits(); await shot('4-categories');
-    await panel().getByRole('button', { name: /^Undo: Vests is now called/ }).click(); await page.getByText(/^Saved: undone/).waitFor(); await page.getByRole('button', { name: 'Vests', exact: true }).waitFor(); expect([GEAR, RED].map(text)).toEqual(before);
+    await panel().getByRole('textbox', { name: 'New name' }).fill('Plate carriers'); await panel().getByRole('button', { name: 'Save', exact: true }).click(); await page.getByText(/^Saved: Vests is now called Plate carriers/).waitFor({ timeout: 60000 }); await fits(); await shot('4-categories');
+    await panel().getByRole('button', { name: /^Undo: Vests is now called/ }).click(); await page.getByText(/^Saved: undone/).waitFor({ timeout: 60000 }); await page.getByRole('button', { name: 'Vests', exact: true }).waitFor(); expect([GEAR, RED].map(text)).toEqual(before);
   });
   it('a restore brings the files back exactly, and the choices are gone too', async () => {
     await page.getByRole('link', { name: 'History and backups' }).click(); await page.getByTestId('batch-B-0001').click(); await page.getByText('Before B-0001').waitFor(); await fits(); await shot('5-history'); await page.getByRole('button', { name: /^Review restore/ }).click(); const ask = page.getByRole('dialog'); await ask.waitFor(); await shot('6-restore'); await ask.getByRole('button', { name: 'Restore now' }).click();
-    await expect.poll(() => [GEAR, RED].map(text), { timeout: 30000 }).toEqual([files[GEAR], files[RED]]); await page.getByRole('link', { name: 'Sorting' }).click(); await row('DG_Vest').waitFor(); expect(await page.getByRole('checkbox', { name: 'Tick DG_Vest' }).isEnabled()).toBe(true); expect(await page.getByText('Approved', { exact: true }).count()).toBe(1); // the word in the filter
+    await page.getByTestId('restore-result').waitFor({ timeout: 60000 }); expect([GEAR, RED].map(text)).toEqual([files[GEAR], files[RED]]); await page.getByRole('link', { name: 'Sorting' }).click(); await row('DG_Vest').waitFor(); expect(await page.getByRole('checkbox', { name: 'Tick DG_Vest' }).isEnabled()).toBe(true); expect(await page.getByText('Approved', { exact: true }).count()).toBe(1); // the word in the filter
   });
   it('nothing went wrong on any page', () => expect(problems).toEqual([]));
 });
