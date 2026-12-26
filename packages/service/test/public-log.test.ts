@@ -18,6 +18,7 @@ describe('what a public log may say', () => {
   it('a reason names the code, Studio\'s own file in the throw-away folder and the line, or the time limit', () => {
     expect(safeReason(busy)).toBe('EBUSY (rmdir) on the folder itself in studio-test at packages/service/test/helpers.ts:81');
     expect(safeReason({ ...busy, path: '/tmp/studio-db-x/pending.sqlite', stacks: [] })).toBe('EBUSY (rmdir) on pending.sqlite in studio-db');
+    expect(safeReason({ ...busy, path: 'C:\\Temp\\studio-facts-x\\studio\\item-facts.sqlite-wal', stacks: [] })).toBe('EBUSY (rmdir) on item-facts.sqlite-wal in studio-facts');
     expect(safeReason({ name: 'Error', message: 'Hook timed out in 120000ms.\nIf this is a long-running hook' })).toBe('timed out in 120000ms');
     expect(safeReason({ name: 'AssertionError', message: 'expected 3 to be 4', stacks })).toBe('AssertionError at packages/service/test/helpers.ts:81');
     expect(safeReason({ name: 'Error', code: 'UNKNOWN', syscall: 'open' })).toBe('UNKNOWN (open)'); // Windows, for some locked files
@@ -31,6 +32,10 @@ describe('what a public log may say', () => {
       { ...busy, syscall: 'PRIVATE' }, { ...busy, path: '/tmp/studio-test-x/server-copy/PRIVATE.json' }, { ...busy, path: '/tmp/studio-test-x/PRIVATE/PRIVATE.xml' }, { ...busy, path: '/srv/PRIVATE/file.xml' },
       { name: 'Error', stacks: [{ file: '/srv/PRIVATE/packages/PRIVATE.xml', line: 3 }] }, { name: 'Error', stack: 'Error: PRIVATE\n    at PRIVATE (/srv/PRIVATE.ts:1:1)' },
     ]) expect(safeReason(e), JSON.stringify(e)).not.toMatch(/PRIVATE/);
+  });
+  it('a database that is not Studio\'s own is "a file", whatever it is called and wherever it is (Codex X-7 of 25 Dec)', () => {
+    for (const path of ['server-copy/example-private.sqlite', 'example-private.sqlite', 'studio/example-private.sqlite-wal', 'server-copy/pending.sqlite', 'server-copy/studio/item-facts.sqlite', 'pending.sqlite/example-private', 'studio/example-private/pending.sqlite', 'x-pending.sqlite'])
+      for (const p of [`/tmp/studio-test-x/${path}`, `C:\\Temp\\studio-test-x\\${path.replaceAll('/', '\\')}`]) expect(safeReason({ ...busy, path: p, stacks: [] }), p).toBe('EBUSY (rmdir) on a file in studio-test');
   });
   it('a title is shown only when it stands word for word in the public test file; otherwise the line is', () => {
     const source = "it('reads the file', () => {});\nit('Studio\\'s own', () => {});\nit.each(names)('reads %s', () => {});\n";

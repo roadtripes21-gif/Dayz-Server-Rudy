@@ -32,8 +32,13 @@ function changedToLookAt(k: number, unchecked: number): [string, string] {
   return [`${s(faults, 'changed file has', 'changed files have')} a fault.`, `This does not stop you, but the server may refuse a file with a fault. Put it right if you can.${unchecked ? ` ${n(unchecked)} more ${unchecked === 1 ? 'was' : 'were'} not checked: Studio does not check ${kinds} of file.` : ''}`];
 }
 
-/** A file to delete that may still be in the working copy is not called "Delete" anywhere (fresh review, R-3). */
-export const NOT_GONE = { label: 'Look first', tone: 'warn' as Tone, what: 'may still be in your working copy: see the "Fix" line above' };
+/** While a request runs, the answer on the screen can be older than the files: then the list does not say what to do on the server either (F-338). */
+export const WAITING = { label: 'Checking…', tone: 'mute' as Tone };
+/** A file that a "Fix" line names is not called "Replace", "New file" or "Delete" anywhere: first that line has to be put right (fresh review R-3 of 24 Dec, F-339). */
+export const LOOK_FIRST = { label: 'Look first', tone: 'warn' as Tone };
+export const lookFirst = (f: ExportFile): string => (f.change === 'delete' ? 'may still be in your working copy: see the "Fix" line above' : 'see the "Fix" line above');
+/** Windows sees two names that differ only in capitals as one file. */
+export const toPutRight = (checks: ExportCheck[]): ((f: ExportFile) => boolean) => { const paths = new Set(checks.filter((c) => c.level === 'fix').flatMap((c) => c.items.map((i) => i.path.toLowerCase()))); return (f) => paths.has(f.path.toLowerCase()); };
 export const CHANGE: Record<ExportFile['change'], { label: string; tone: Tone }> = { replace: { label: 'Replace', tone: 'info' }, new: { label: 'New file', tone: 'ok' }, delete: { label: 'Delete', tone: 'bad' } };
 const ids = (list: string[]) => (list.length <= 3 ? list.join(', ') : `${list[0]} to ${list[list.length - 1]}, ${list.length} changes`);
 export function whatChanged(f: ExportFile): string {

@@ -41,6 +41,12 @@ export interface FailureRecord {
   files: FailedFile[];
   /** This is the note of a run that had only just begun (stopped.ts), not of one that failed. Found at a later start it means that Studio was stopped in the middle. */
   running?: true;
+  /** The run is complete: its commit and both its snapshots are made, and nothing takes it back any more. Only Git's staging area may still have to follow (stopped.ts, F-334). */
+  saved?: true;
+  /** The run failed, and everything of it was put back. Only a lock file that Git left may still be there (stopped.ts, F-334): the files are the owner's again. */
+  putBack?: true;
+  /** A run before this one left a lock file that was still there when this one began: lock files count from that run on. */
+  locksFrom?: string;
 }
 
 const ZERO = /^0+$/;

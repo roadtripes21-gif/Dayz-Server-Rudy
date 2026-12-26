@@ -4,7 +4,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { render, screen, within, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import './wait';
 import { ProposalsScreen } from '../src/proposals/ProposalsScreen';
-import { FixPanel } from '../src/shell/FixThisForMe';
+import { FixPanel, fixedText } from '../src/shell/FixThisForMe';
 import { HistoryScreen } from '../src/history/HistoryScreen';
 import { ApiFailure, httpApi, type FixOpen, type FixPreview, type FixResult } from '../src/api';
 import { fakeProposalApi, openSet } from './proposal-fixtures';
@@ -233,6 +233,49 @@ describe('R1 hardening: the button stays, the lists are complete, a retry is on 
     const own = ['Studio\'s own leftovers that', ['studio/ledger/B-0001.json']]; const git = ['Lock files that Git left wh', ['.git/HEAD.lock', '.git/refs/heads/main.lock']];
     expect(await shown(['.git/HEAD.lock', 'studio/ledger/B-0001.json', '.git/refs/heads/main.lock'])).toEqual([own, git].map(([t, l]) => [(t as string).slice(0, 26), l]));
     expect(await shown(['studio/ledger/B-0001.json'])).toHaveLength(1); expect(await shown(['.git/HEAD.lock'])).toHaveLength(1); expect(await shown([])).toEqual([]);
+  });
+  it('a save that is complete and stays: nowhere is it said that files are put back, only the lock file is named, and it says that the save stands (F-334)', async () => {
+    const saved: FixOpen = { ...OPEN, saved: true, plain: 'B-0001 is saved, and nothing of it has to be put back. Git left a lock file behind.' }; let list = [saved];
+    const fix = vi.fn(async () => { list = []; return { ...FIXED, restored: [], saved: true } as FixResult; });
+    const api = await open(fakeProposalApi(openSet(), { listFailures: async () => list, previewFix: async () => ({ ...PREVIEW, restore: [], saved: true, cleanup: ['.git/index.lock'] }), fix } as never)).then((d) => d);
+    expect(screen.getByTestId('failure-B-0001').textContent).toContain('B-0001 stays saved.'); expect(within(api).getByRole('heading').textContent).toBe('Finish saving B-0001?');
+    await waitFor(() => expect(api.textContent).toContain('B-0001 stays saved, and none of your files is changed.')); expect(api.textContent).toContain('.git/index.lock');
+    expect(document.body.textContent).not.toMatch(/put back as|can be put back|kept snapshot/);
+    fireEvent.click(within(api).getByRole('button', { name: 'Fix now' })); const r = await screen.findByTestId('fix-result');
+    expect(r.textContent).toBe('Fixed. B-0001 stays saved, none of your files was changed, and Git is up to date again. Studio can work again.'); expect(fix).toHaveBeenCalledWith('uid-1', 'tok-1');
+  });
+  it('one that failed and was put back already: only the lock files are named, and nothing is said of a kept snapshot or of files that are put back (F-344)', async () => {
+    const back: FixOpen = { ...OPEN, putBack: true, plain: 'Saving B-0001 failed, and your files are as they were before it. But Git left a lock file behind.' }; let list = [back];
+    const fix = vi.fn(async () => { list = []; return { ...FIXED, restored: [], putBack: true } as FixResult; });
+    const d = await open(fakeProposalApi(openSet(), { listFailures: async () => list, previewFix: async () => ({ ...PREVIEW, restore: [], putBack: true, cleanup: ['.git/HEAD.lock', '.git/refs/heads/main.lock'] }), fix } as never));
+    const box = screen.getByTestId('failure-B-0001').textContent!; expect(box).toContain('Studio can take that lock file away.'); await waitFor(() => expect(within(d).getByRole('heading').textContent).toBe('Delete the lock files that Git left?'));
+    expect(d.textContent).toContain('None of your files is changed. Studio only deletes these lock files of Git'); expect(d.textContent).toContain('.git/HEAD.lock'); fireEvent.click(within(d).getByRole('button', { name: 'Fix now' }));
+    const r = await screen.findByTestId('fix-result'); expect(r.textContent).toBe('Fixed. What Git had left behind is gone, and none of your files was changed. Studio can work again.'); expect(`${box}${d.textContent}${r.textContent}`).not.toMatch(/snapshot|put back/);
+  });
+  it('another lock file is still in the way: it is named, with what to do, and it is not said that Studio can work again (F-345)', () => {
+    const t = fixedText({ ...FIXED, restored: [], putBack: true, locked: ['/data/.git/index.lock'] } as FixResult); expect(t.warn).toBe(true); expect(t.text).not.toContain('Studio can work again');
+    expect(t.text).toContain('But a lock file of Git is still in the way: /data/.git/index.lock. Another program that uses Git is busy'); expect(t.text).toContain('close Studio, delete only that lock file, and start Studio again.');
+    expect(fixedText({ ...FIXED, locked: ['/data/.git/index.lock', '/data/.git/HEAD.lock'] } as FixResult).text).toContain('lock files of Git are still in the way: /data/.git/index.lock, /data/.git/HEAD.lock.');
+  });
+  it('the button did not finish and named a lock file: that stays in the window, also when nothing more is left to put back (F-345)', async () => {
+    const coded = (code: string, text: string) => Object.assign(new ApiFailure(text), { code }); const why = 'Studio could not yet remove its own note. A lock file of Git is in the way (/data/.git/packed-refs.lock).'; let pressed = false;
+    const d = await open(fakeProposalApi(openSet(), { listFailures: async () => (pressed ? [] : [OPEN]), previewFix: async () => { if (pressed) throw coded('nothing-to-fix', 'Studio has looked again, and nothing of B-0001 is left to put back, so it changed nothing.'); return PREVIEW; }, fix: async () => { pressed = true; throw coded('restore-failed', why); } } as never));
+    await waitFor(() => expect((within(d).getByRole('button', { name: 'Fix now' }) as HTMLButtonElement).disabled).toBe(false)); fireEvent.click(within(d).getByRole('button', { name: 'Fix now' })); const all = `${why} Studio has looked again since, and nothing of it is left to put back.`;
+    await waitFor(() => expect(within(d).getByRole('alert').textContent).toBe(all)); expect((within(d).getByRole('button', { name: 'Fix now' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+  it('nothing is left when the window opens: it says so, and does not go on working it out', async () => {
+    const said = 'Studio has looked again, and nothing of B-0001 is left to put back, so it changed nothing.'; const d = await open(fakeProposalApi(openSet(), { listFailures: async () => [OPEN], previewFix: async () => { throw Object.assign(new ApiFailure(said), { code: 'nothing-to-fix' }); } } as never));
+    await waitFor(() => expect(within(d).getByRole('alert').textContent).toBe(said)); expect(within(d).queryByText('Working out what would change…')).toBeNull();
+  });
+  it('but when looking again finds something else, that is what the window says', async () => {
+    let pressed = false; const d = await open(fakeProposalApi(openSet(), { listFailures: async () => [OPEN], previewFix: async () => { if (pressed) throw new ApiFailure('Studio could not look at the files.'); return PREVIEW; }, fix: async () => { pressed = true; throw new ApiFailure('These files changed just now.'); } } as never));
+    await waitFor(() => expect((within(d).getByRole('button', { name: 'Fix now' }) as HTMLButtonElement).disabled).toBe(false)); fireEvent.click(within(d).getByRole('button', { name: 'Fix now' })); await waitFor(() => expect(within(d).getByRole('alert').textContent).toBe('Studio could not look at the files.'));
+  });
+  it('the same for a restore, also when the lock file is gone already (F-334)', async () => {
+    const saved: FixOpen = { ...OPEN, id: 'R-0002', kind: 'rollback', saved: true, plain: 'The restore R-0002 is done.' };
+    const d = await open(fakeProposalApi(openSet(), { listFailures: async () => [saved], previewFix: async () => ({ ...PREVIEW, id: 'R-0002', kind: 'rollback', restore: [], saved: true }) } as never));
+    expect(within(d).getByRole('heading').textContent).toBe('Finish the restore R-0002?');
+    await waitFor(() => expect(d.textContent).toContain('The restore R-0002 stays as it is, and none of your files is changed. The lock file that was in the way is gone already'));
   });
   it('X-25: after a fix every leftover and every staged file is named, none cut off, and Studio is not said to be usable', async () => {
     const many = Array.from({ length: 9 }, (_, i) => `server-copy/extra-${i}.txt`);

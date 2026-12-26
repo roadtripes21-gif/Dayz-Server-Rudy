@@ -15,13 +15,15 @@ const CODES = new Set([...Object.keys(constants.errno), ...[...getSystemErrorMap
 const NAMES = new Set(['AssertionError', 'AggregateError', 'EvalError', 'RangeError', 'ReferenceError', 'SyntaxError', 'TypeError', 'TimeoutError', 'URIError']);
 const OWN_CODE = /(?:^|[\\/(])((?:packages|scripts)[\\/][\w.@\\/-]+\.(?:tsx?|mjs|js))$/;
 const slashes = (s) => s.replaceAll('\\', '/');
+/** Studio's own databases, each only where Studio keeps it: no other name in a throw-away folder is ever shown, because a private file can have any name (F-340). */
+const OWN_DATABASES = new Set(['pending.sqlite', 'studio/pending.sqlite', 'studio/item-facts.sqlite'].flatMap((f) => ['', '-wal', '-shm', '-journal'].map((end) => f + end)));
 
 /** Why a test, or its set-up or clean-up, failed: the system's error code, the time limit or the kind of error, and the line in the project's own code. Never the message, which can quote a server file. */
 export function safeReason(e) {
   const code = String(e?.code ?? ''); const known = CODES.has(code) || /^ERR_[A-Z0-9_]+$/.test(code);
   const timeout = /\btimed out in \d+ ?ms/.exec(String(e?.message ?? ''))?.[0];
-  const place = /[\\/](studio-[a-z0-9]+)-[^\\/]+(?:[\\/](.*))?$/.exec(String(e?.path ?? '')); // Studio's throw-away folders; a file in one is named only when Studio made it itself (its databases)
-  const inside = place?.[2] === undefined ? 'the folder itself' : /(?:^|[\\/])([a-z-]+\.sqlite(?:-wal|-shm|-journal)?)$/.exec(place[2])?.[1] ?? 'a file';
+  const place = /[\\/](studio-[a-z0-9]+)-[^\\/]+(?:[\\/](.*))?$/.exec(String(e?.path ?? '')); // Studio's throw-away folders
+  const inside = place?.[2] === undefined ? 'the folder itself' : OWN_DATABASES.has(slashes(place[2])) ? slashes(place[2]).replace('studio/', '') : 'a file';
   const own = (file) => { const f = OWN_CODE.exec(String(file ?? ''))?.[1]; return f && slashes(f); };
   const frame = (Array.isArray(e?.stacks) ? e.stacks : []).map((s) => own(s?.file) && `at ${own(s.file)}:${Number(s.line)}`).find(Boolean)
     ?? String(e?.stack ?? '').replace(String(e?.message ?? ''), () => '').split('\n').map((l) => own(/^\s+at (?:.*\()?(.*?):\d+:\d+\)?\s*$/.exec(l)?.[1])).filter(Boolean).map((f) => `in ${f}`)[0]; // an error outside every test has no worked-out lines; its stack starts with the message, which is cut off first
