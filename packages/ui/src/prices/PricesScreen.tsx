@@ -1,74 +1,104 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import type { StudioApi } from '../api';
-import { useInFront } from '../shell/otherWindows';
+// Suggestions: trader prices (approved picture 3b-price-suggestions). Both prices of each item side by side; the owner picks one for a whole category, or types his own. That makes proposals and
+// writes nothing.
+//   model.ts        which price is used for each item, and what is sent (no React)
+//   PriceTable.tsx  the categories, and the items in an open one
+//   Why.tsx         the panel on the right
+//   useList.ts      BRAZZ & BLOOD's list, and fetching it
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { Proposal, StudioApi } from '../api';
 import { ScreenButtons } from '../shell/ScreenButtons';
 import { Shell } from '../shell/Shell';
-import { errorText } from '../shell/unsent';
-import { count, fetchedText, httpList, lastText, listAge, listTitle, THEIR_PAGE, type ListApi, type ListNow } from './list';
+import { errorText, SEND_RUNNING, SentBanner, useLeaveProtection, useSender } from '../shell/unsent';
+import { httpPrices, waitingPrices, type PricesApi, type PricesData } from './api';
+import { fetchedText, httpList, listAge, listTitle, THEIR_PAGE, type ListApi } from './list';
+import { EMPTY, isChosen, jobsOf, keepThere, money, pickAll, sentOff, times, wrongTexts, type Draft, type Waiting } from './model';
+import { PriceTable, type Focus } from './PriceTable';
+import { useList } from './useList';
+import { WhyPanel } from './Why';
 import './prices.css';
 
-/** Suggestions: trader prices (picture 3b-price-suggestions). So far the list that the prices are compared with; the prices themselves come with the next piece of Goal 5. */
-export function PricesScreen({ api, list = httpList }: { api: StudioApi; list?: ListApi }) {
-  const [now, setNow] = useState<ListNow | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [pressed, setPressed] = useState(false);
-  const [answers, setAnswers] = useState(0);
-  const live = useRef(true); const pressing = useRef(false); const newest = useRef(0);
-  /** Everything on this page is what the service says now. Only the answer to the newest question counts. */
-  const ask = useCallback(async (question: () => Promise<ListNow>) => {
-    const mine = ++newest.current; const late = () => !live.current || mine !== newest.current;
-    try { const n = await question(); if (!late()) { setNow(n); setError(null); } } catch (e) { if (!late()) setError(errorText(e)); }
-    if (!late()) setAnswers((n) => n + 1);
-  }, []);
-  const look = useCallback(() => { if (!pressing.current) void ask(list.now); }, [ask, list]);
-  useEffect(() => { live.current = true; look(); return () => { live.current = false; }; }, [look]);
-  useInFront(look);
-  const kept = now?.kept; const fetching = !!now?.fetching; const busy = pressed || fetching;
-  // while a fetch goes on, pressed here, before this page was left, or in another window: looks again every second, also when Studio did not answer
-  useEffect(() => { if (!fetching) return; const t = setTimeout(look, 1000); return () => clearTimeout(t); }, [fetching, answers, look]);
-  async function fetchNewest() {
-    if (pressing.current) return;
-    pressing.current = true; setPressed(true);
-    await ask(list.fetchNewest);
-    pressing.current = false; if (live.current) setPressed(false);
-  }
-  const last = now?.last; const problem = error ?? (last && !last.ok ? lastText(last, now.kept) : null);
-  const news = !error && last?.ok && kept?.ok ? lastText(last, kept) : null;
+export function PricesScreen({ api, list = httpList, prices = httpPrices }: { api: StudioApi; list?: ListApi; prices?: PricesApi }) {
+  const { kept, busy: fetching, problem, news, version, fetchNewest } = useList(list); const { data, waiting, failed, load } = usePrices(api, prices, version); const { busy, send: run } = useSender(api);
+  const [draft, setDraft] = useState<Draft>(EMPTY); const [focus, setFocus] = useState<Focus | null>(null); const [error, setError] = useState<string | null>(null); const [sent, setSent] = useState<Proposal[] | null>(null); const [every, setEvery] = useState(false);
+  useEffect(() => { if (data) setDraft((d) => keepThere(d, data.categories)); }, [data]);
+
+  const jobs = useMemo(() => (data ? jobsOf(data.categories, draft, waiting) : []), [data, draft, waiting]); const wrong = data ? wrongTexts(data.categories, draft) : 0;
+  const chosen = data?.categories.filter((c) => isChosen(c, draft)).length ?? 0; const locked = busy || !waiting; const total = data?.categories.length ?? 0;
+  const leaveDialog = useLeaveProtection({ unsent: chosen, busy, what: `You chose prices in ${chosen === 1 ? 'one category' : `${money(chosen)} categories`} and did not send them to Proposals. Leave and lose that? None of it has been written or proposed.` });
+  const send = () => { if (locked || wrong) return; void run(jobs.map((j) => ({ request: j.request, onSent: () => setDraft((d) => sentOff(d, j.path)) })), { start: () => { setError(null); setSent(null); setEvery(false); }, error: setError, refresh: load, done: (made) => { if (made.length) setSent(made); } }); };
+  const forAll = (p: 'own' | 'theirs' | null) => { if (data) setDraft((d) => pickAll(d, data.categories, p)); setEvery(false); };
+  const items = jobs.reduce((n, j) => n + j.items, 0), fresh = jobs.reduce((n, j) => n + j.fresh, 0);
+  const row = focus && data ? data.categories.find((c) => c.path === focus.path)?.rows.find((r) => r.name === focus.name) ?? null : null; const category = row ? data!.categories.find((c) => c.path === focus!.path)! : null;
 
   return (
     <Shell api={api} title="Suggestions: trader prices" current="Suggestions">
+      {error ? <div className="alert" role="alert">{error}</div> : null}
+      {failed ? <div className="alert" role="alert">{failed} <button type="button" className="btn small" disabled={busy} onClick={() => void load()}>Try again</button></div> : null}
       <div className="body">
-        <section className="pmain prices">
+        <section className="pmain eco prices">
           <div className="prices-head">
             <ScreenButtons menu="Suggestions" href="#/suggestions/prices" />
             <div className="prices-list">
-              {kept?.ok ? <div className="prices-credit" data-testid="list-credit">{listTitle(kept.date)}<br />by BRAZZ &amp; BLOOD, kept on this PC only</div> : null}
-              <button type="button" className="btn small" disabled={busy} onClick={() => void fetchNewest()}>{busy ? 'Fetching…' : 'Fetch the newest list'}</button>
+              {kept?.ok ? <div className="prices-credit" data-testid="list-credit" title={`${listAge(kept.days)}. Fetched on ${fetchedText(kept.fetchedAt)}.`}>{listTitle(kept.date)}<br />by <a className="link" href={THEIR_PAGE} target="_blank" rel="noreferrer noopener">BRAZZ &amp; BLOOD</a>, kept on this PC only</div> : null}
+              <button type="button" className="btn small" disabled={fetching} onClick={() => void fetchNewest()}>{fetching ? 'Fetching…' : 'Fetch the newest list'}</button>
             </div>
           </div>
           {problem ? <div role="alert" className="alert flat">{problem}</div> : null}
           {news ? <div role="status" className="banner">{news}</div> : null}
-          {kept === undefined && !problem && !busy ? <div className="card empty" role="status">Looking for the list on this PC…</div> : null}
-          {kept === null ? <div className="card empty" data-testid="no-list">There is no list on this PC yet. Press "Fetch the newest list" to get it from BRAZZ &amp; BLOOD's site. Studio only asks their site when you press that button.</div> : null}
-          {kept && !kept.ok ? <div className="card empty" data-testid="bad-list">The list on this PC cannot be read. {kept.message} Press "Fetch the newest list" to get it again.</div> : null}
-          {kept?.ok ? (
-            <>
-              <div className="tiles prices-tiles">
-                <div className="card tile" data-testid="tile-items"><span className="lab">Items on their list</span><span className="tile-n">{count(kept.items)}</span><span className="sub">{count(kept.priced)} with a price</span></div>
-                <div className="card tile" data-testid="tile-age"><span className="lab">Age of the list</span><span className="tile-n">{listAge(kept.days)}</span><span className="sub">{kept.days === null ? 'their list gives no date to count from' : 'by the date they gave it'}</span></div>
-                <div className="card tile" data-testid="tile-fetched"><span className="lab">Fetched to this PC</span><span className="tile-n">{fetchedText(kept.fetchedAt)}</span><span className="sub">it stays here when their site is down</span></div>
-              </div>
-              <div className="card">Your prices are not shown beside theirs yet: that is the next piece to be built. Nothing on this page changes a price.</div>
-            </>
-          ) : null}
+          {kept === null ? <div className="prc-note" data-testid="no-list">There is no list on this PC yet, so only Studio's own prices are here. Press "Fetch the newest list" to get it from BRAZZ &amp; BLOOD's site. Studio only asks their site when you press that button.</div> : null}
+          {kept && !kept.ok ? <div className="prc-note warn" data-testid="bad-list">The list on this PC cannot be read. {kept.message} Press "Fetch the newest list" to get it again.</div> : null}
+          {data ? <>
+            {data.unread.map((u) => <div key={u.path} className="prc-note warn" role="note">{u.path} could not be read, so its items are not here, and no new item can be added until it can: {u.message}</div>)}
+            {data.sources.facts.ok ? null : <div className="prc-note" role="note">{data.sources.facts.message} Until then Studio can compare fewer mod items with what you sell.</div>}
+            <Tiles data={data} draft={draft} chosen={chosen} />
+            <PriceTable data={data} draft={draft} onDraft={setDraft} waiting={waiting} locked={locked} focus={focus} onFocus={setFocus} />
+            <div className="card foot ecofoot">
+              {sent ? <SentBanner made={sent} /> : null}
+              {sent && !chosen ? null : <span className="selected-line" data-testid="chosen-line">
+                {chosen ? <><b>{money(chosen)} {chosen === 1 ? 'category' : 'categories'} chosen{jobs.length ? `, ${money(items)} price${items === 1 ? '' : 's'}${fresh ? ` (${money(fresh)} for new items)` : ''}` : ''}.</b> {wrong ? <span className="badtext">{wrong === 1 ? 'One price is' : `${money(wrong)} prices are`} not a whole number yet.</span> : jobs.length ? <>{total > chosen ? `The other ${money(total - chosen)} stay as they are. ` : ''}Nothing is written until you approve.</> : 'That changes nothing: they cost that already.'}</>
+                  : 'Choose a price for a category, or open one and type your own. Nothing is written until you approve it in Proposals.'}
+              </span>}
+              {every ? <span className="prc-every" role="group" aria-label="Use one for every category">
+                <span className="sub">For every category:</span><button type="button" className="btn small" onClick={() => forAll('own')}>Studio's own</button><button type="button" className="btn small" disabled={!data.both} onClick={() => forAll('theirs')}>brazzblood</button><button type="button" className="btn small" onClick={() => forAll(null)}>Leave them</button><button type="button" className="link" onClick={() => setEvery(false)}>Cancel</button>
+              </span> : <span className="prc-every">
+                <button type="button" className="btn" disabled={locked} onClick={() => setEvery(true)}>Use one for every category</button>
+                <button type="button" className="btn pri" disabled={locked || !jobs.length || wrong > 0} onClick={send}>{busy ? 'Sending…' : 'Send to Proposals'}</button>
+              </span>}
+            </div>
+          </> : failed ? null : <div className="empty sub">Working out the prices…</div>}
         </section>
-        <aside className="adv" aria-label="About brazzblood's list">
-          <h2 className="h2">About brazzblood's list</h2>
-          <div className="card tight"><div className="lab">Who made it</div>The item database of the BRAZZ &amp; BLOOD DayZ servers, made by MCCAM. <a className="link" href={THEIR_PAGE} target="_blank" rel="noreferrer noopener">Open their page</a></div>
-          <div className="card tight"><div className="lab">What Studio uses</div>Their buy price as it is. Where they give a range, the lower one. Also what they know about an item, such as the ammunition it takes.</div>
-          <div className="card tight"><div className="lab">What Studio never uses</div>What their traders pay when you sell, and where their traders stand.</div>
-        </aside>
+        <aside className="adv prc-why" aria-label="Why?"><WhyPanel row={row} category={category} data={data} /></aside>
       </div>
+      {leaveDialog}
+      {busy ? <span className="sr" role="status">{SEND_RUNNING}</span> : null}
     </Shell>
   );
+}
+
+function Tiles({ data, draft, chosen }: { data: PricesData; draft: Draft; chosen: number }) {
+  const tile = (id: string, lab: string, n: string, sub: string, tone = '') => <div className="card tile" data-testid={`tile-${id}`}><span className="lab">{lab}</span><span className={`tile-n${tone}`}>{n}</span><span className="sub">{sub}</span></div>;
+  const of = (p: 'own' | 'theirs') => data.categories.filter((c) => draft.picks[c.path] === p).length; const typed = chosen - of('own') - of('theirs'); const none = data.level === null;
+  return (
+    <div className="tiles" data-testid="tiles">
+      {tile('items', 'Items in your market', money(data.items), `in ${money(data.categories.filter((c) => c.items).length)} categories`)}
+      {tile('both', 'On both lists', none ? '–' : money(data.both), none ? "without brazzblood's list" : `${money(data.items - data.both)} only on yours`)}
+      {tile('level', "brazzblood's level", none ? '–' : times(data.level!), none ? 'of yours' : `typical item${data.guns === null ? '' : `, guns ${times(data.guns)}`}`)}
+      {tile('far', 'More than 3× apart', none ? '–' : money(data.far), 'items, shown in yellow', data.far ? ' warntext' : '')}
+      {tile('chosen', 'Categories chosen', `${money(chosen)} of ${money(data.categories.length)}`, chosen ? [of('theirs') ? `brazzblood ${of('theirs')}` : '', of('own') ? `Studio's own ${of('own')}` : '', typed ? `typed ${typed}` : ''].filter(Boolean).join(', ') : 'nothing is chosen for you', chosen ? ' prc-acc' : '')}
+    </div>
+  );
+}
+
+/** Both prices as the service works them out now, and what already waits in Proposals. Read again when the list is another one. */
+function usePrices(api: StudioApi, prices: PricesApi, version: string | null) {
+  const [data, setData] = useState<PricesData | null>(null); const [waiting, setWaiting] = useState<Waiting | null>(null); const [failed, setFailed] = useState<string | null>(null);
+  const asked = useRef(0); const live = useRef(true); useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
+  /** Only the newest answer counts. Until it is known what waits in Proposals nothing can be sent. */
+  const load = useCallback(async (): Promise<void> => {
+    const mine = ++asked.current; const [d, p] = await Promise.allSettled([prices.get(), api.listProposals()]); if (!live.current || mine !== asked.current) return;
+    if (d.status === 'fulfilled') setData(d.value); setWaiting(p.status === 'fulfilled' ? waitingPrices(p.value) : null);
+    const wrong = [d, p].find((x) => x.status === 'rejected') as PromiseRejectedResult | undefined; setFailed(wrong ? errorText(wrong.reason) : null);
+  }, [api, prices]);
+  useEffect(() => { if (version !== null) void load(); }, [load, version]);
+  return { data, waiting, failed, load };
 }

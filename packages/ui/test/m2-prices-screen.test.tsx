@@ -1,0 +1,84 @@
+// @vitest-environment jsdom
+// Milestone 2, Goal 5, "Done means" lines 2 to 7 on the page "Trader prices": both prices side by side, one chosen for a category, and one proposal for each. MADE-UP prices.
+import { describe, it, expect, afterEach, beforeEach } from 'vitest';
+import { render, screen, fireEvent, cleanup, waitFor, within } from '@testing-library/react';
+import './wait';
+import type { Proposal, StudioApi } from '../src/api';
+import { PricesScreen } from '../src/prices/PricesScreen';
+import type { ListApi } from '../src/prices/list';
+import type { PricesData } from '../src/prices/api';
+import { demoPrices, fakePrices } from './m2-prices-fixtures';
+import { fakeProposalApi, priceProposal } from './proposal-fixtures';
+
+beforeEach(() => { window.location.hash = '#/suggestions/prices'; });
+afterEach(cleanup);
+const list: ListApi = { now: async () => ({ kept: { ok: true, madeBy: 'Made-up list', date: '2026-12-18', days: 7, fetchedAt: '2026-12-20T09:05:00', items: 9, priced: 9 }, fetching: false, last: null }) as Awaited<ReturnType<ListApi['now']>>, fetchNewest: async () => { throw new Error('never pressed'); } };
+const show = async (data: PricesData = demoPrices(), over: Partial<StudioApi> = {}, open: Proposal[] = []) => {
+  const requests: Record<string, any>[] = []; const api = fakeProposalApi(open, { ...over }); const add = over.propose ?? api.propose; api.propose = async (r: any) => { requests.push(r); return add(r); };
+  render(<PricesScreen api={api} list={list} prices={fakePrices(data)} />); await screen.findByTestId('tiles'); return { requests, api };
+};
+const cat = (name: string) => within(screen.getByTestId(`cat-${name}`)); const item = (name: string) => screen.getByTestId(`item-${name}`); const box = (name: string) => screen.getByLabelText(`Price for ${name}`) as HTMLInputElement;
+const unfold = (name: string) => fireEvent.click(cat(name).getByRole('button', { name })); const choose = (name: string, which: string) => fireEvent.click(cat(name).getByRole('button', { name: which }));
+const send = () => screen.getByRole('button', { name: /Send to Proposals|Sending/ }) as HTMLButtonElement; const why = () => screen.getByRole('complementary', { name: 'Why?' });
+
+describe('trader prices', () => {
+  it('every category starts at Leave, and nothing can be sent', async () => {
+    await show(); for (const name of ['Demo_Guns', 'Demo_Food', 'Demo_Bands']) expect(cat(name).getByRole('button', { name: 'Leave' }).getAttribute('aria-pressed')).toBe('true');
+    expect(send().disabled).toBe(true); expect(screen.getByTestId('tile-chosen').textContent).toBe('Categories chosen0 of 3nothing is chosen for you');
+    expect(screen.getByTestId('tile-items').textContent).toBe('Items in your market6in 3 categories'); expect(screen.getByTestId('tile-level').textContent).toBe("brazzblood's level1.5×typical item, guns 6.2×");
+    expect((cat('Demo_Bands').getByRole('button', { name: 'brazzblood' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+  it('an open category shows both prices, where they come from, the gap in yellow, and only one price where only one side has it', async () => {
+    await show(); unfold('Demo_Guns'); const text = (n: string) => item(n).textContent; fireEvent.click(cat('Demo_Guns').getByRole('button', { name: 'Show all 3, and the 4 new items that belong here' }));
+    expect(text('Demo_Rifle')).toBe('Demo_Rifle100 to 200200low for its stats9004.5×'); expect(within(item('Demo_Rifle')).getByText('4.5×').className).toBe('warntext'); expect(within(item('Demo_Carbine')).getByText('1.2×').className).toBe('');
+    expect(text('Demo_Carbine')).toBe('Demo_Carbine3 colours, one price500500your top price6001.2×'); expect(text('Demo_Musket')).toBe('Demo_Musket100 to 200200your top price–not on it');
+    expect(text('DG_Rifle')).toBe('DG_Rifle2 colours, one pricenot in your market300from the Demo_Rifle and its stats8002.7×'); expect(text('DG_Odd')).toContain('250low confidence, from the Demo_Rifle–'); expect(text('DG_Bare')).toBe('DG_Barenot in your market–650');
+    expect(box('Demo_Rifle').value).toBe('');
+  });
+  it('"Why?" names the item it starts from with the stats that were compared, and what is low for its stats', async () => {
+    await show(); unfold('Demo_Guns'); expect(within(why()).getByTestId('why').textContent).toBe("Demo_RifleVanillaYour price now100 to 200Studio's own price200brazzblood's price900Gap4.5×");
+    expect(why().textContent).toContain('Your prices are ranges todayThe Demo_Rifle goes from 100 to 200.'); expect(why().textContent).toContain('Low for its stats: Demo_RifleYour Demo_Carbine has the same ammunition, damage and rate of fire, and costs 500.');
+    fireEvent.click(screen.getByRole('button', { name: 'DG_Rifle' })); expect(within(why()).getByTestId('why').textContent).toBe("DG_RifleDemo GunsClosest gun you sellDemo_RifleYour price for it200, your top priceDamage90, the Demo_Rifle 60Rounds a minutethe same, 600Studio's own price300brazzblood's price800Gap2.7×");
+    expect(why().textContent).toContain('Studio puts them in a Market file for new items, Demo_Guns_Mods. They are sold only once you add them to a trader.');
+  });
+  it('a new item that would be on sale at once is said', async () => {
+    const d = demoPrices(); d.categories[0]!.into = { name: 'Demo_Guns_Mods', there: true, offered: ['Demo Trader'] }; await show(d); unfold('Demo_Guns'); fireEvent.click(screen.getByRole('button', { name: 'DG_Rifle' }));
+    expect(why().textContent).toContain('in the Market file for new items, Demo_Guns_Mods. Demo Trader offers that whole file, so it is on sale at once.');
+  });
+  it("choosing brazzblood fills the boxes, a typed price wins, and each category becomes one proposal; what is sent is marked and can't be sent twice", async () => {
+    const { requests } = await show(); unfold('Demo_Guns'); choose('Demo_Guns', 'brazzblood'); choose('Demo_Food', "Studio's own");
+    expect([box('Demo_Rifle').value, box('Demo_Musket').value, box('DG_Rifle').value]).toEqual(['900', '200', '800']); expect(item('Demo_Musket').textContent).toContain("not on it Studio's own");
+    fireEvent.change(box('Demo_Rifle'), { target: { value: '1,000' } }); expect(screen.getByTestId('chosen-line').textContent).toBe('2 categories chosen, 6 prices (2 for new items). The other 1 stay as they are. Nothing is written until you approve.'); expect(screen.getByTestId('tile-chosen').textContent).toContain("brazzblood 1, Studio's own 1");
+    fireEvent.click(send()); await screen.findByTestId('sent-banner');
+    expect(requests).toEqual([
+      { kind: 'prices-chosen', file: 'mods/Demo/Market/Demo_Guns.json', rows: [{ name: 'Demo_Rifle', price: 1000, from: 'typed' }, { name: 'Demo_Carbine', price: 600, from: 'theirs' }, { name: 'Demo_Musket', price: 200, from: 'own' }, { name: 'DG_Rifle', price: 800, from: 'theirs', colours: ['DG_Rifle_Tan'] }, { name: 'DG_Bare', price: 650, from: 'theirs', colours: [] }] },
+      { kind: 'prices-chosen', file: 'mods/Demo/Market/Demo_Food.json', rows: [{ name: 'Demo_Bean', price: 200, from: 'own' }] },
+    ]);
+    expect(send().disabled).toBe(true); expect(cat('Demo_Guns').getByRole('button', { name: 'Leave' }).getAttribute('aria-pressed')).toBe('true');
+  });
+  it('an item that waits in Proposals has no box, and its category says how many wait', async () => {
+    await show(demoPrices(), {}, [priceProposal('P-1', 'Demo_Rifle', 200, 300)]); await waitFor(() => expect(cat('Demo_Guns').getByText('1 in Proposals')).toBeTruthy()); unfold('Demo_Guns');
+    expect(within(item('Demo_Rifle')).getByText('In Proposals')).toBeTruthy(); expect(screen.queryByLabelText('Price for Demo_Rifle')).toBeNull(); expect(box('Demo_Carbine')).toBeTruthy();
+  });
+  it('a price that is no whole number stops the sending until it is right or undone', async () => {
+    await show(); unfold('Demo_Guns'); fireEvent.change(box('Demo_Rifle'), { target: { value: '12.5' } }); expect(box('Demo_Rifle').getAttribute('aria-invalid')).toBe('true'); expect(send().disabled).toBe(true); expect(screen.getByTestId('chosen-line').textContent).toContain('One price is not a whole number yet.');
+    fireEvent.click(screen.getByRole('button', { name: 'Undo what you typed for Demo_Rifle' })); expect(box('Demo_Rifle').value).toBe(''); expect(screen.getByTestId('chosen-line').textContent).toMatch(/^Choose a price for a category/);
+  });
+  it('new items that are left out are counted with the reason, and come along when asked', async () => {
+    await show(); unfold('Demo_Guns'); choose('Demo_Guns', "Studio's own"); const line = cat('Demo_Guns').getByText(/are left out/); expect(line.textContent).toBe("2 new items are left out: for 1 Studio's price is a guess, 1 does not spawn on the map. Put them in too");
+    fireEvent.click(within(line).getByRole('button', { name: 'Put them in too' })); expect(screen.getByTestId('chosen-line').textContent).toContain('5 prices (3 for new items)'); expect(cat('Demo_Guns').queryByText(/left out/)).toBeNull();
+  });
+  it('one for every category, and taking it back', async () => {
+    await show(); fireEvent.click(screen.getByRole('button', { name: 'Use one for every category' })); const all = () => within(screen.getByRole('group', { name: 'Use one for every category' }));
+    fireEvent.click(all().getByRole('button', { name: "Studio's own" })); expect(screen.getByTestId('tile-chosen').textContent).toContain('3 of 3'); fireEvent.click(screen.getByRole('button', { name: 'Use one for every category' })); fireEvent.click(all().getByRole('button', { name: 'Leave them' })); expect(screen.getByTestId('tile-chosen').textContent).toContain('0 of 3');
+  });
+  it('a proposal that is refused leaves its category chosen, with the reason', async () => {
+    await show(demoPrices(), { propose: async () => { throw new Error('Demo_Food.json changed.'); } }); choose('Demo_Food', 'brazzblood'); fireEvent.click(send());
+    expect((await screen.findByRole('alert')).textContent).toContain('Demo_Food.json changed.'); await waitFor(() => expect(cat('Demo_Food').getByRole('button', { name: 'brazzblood' }).getAttribute('aria-pressed')).toBe('true'));
+  });
+  it('what could not be read and what is not here are said; without their list there is one price', async () => {
+    const d = demoPrices(); d.level = null; d.guns = null; d.unread = [{ path: 'mods/Demo/Market/Bad.json', message: 'It is no JSON.' }]; d.left = { noKind: 3, noPrice: 1 }; d.sources.facts = { ok: false, message: 'There is no item facts file yet.' }; await show(d);
+    expect(screen.getAllByRole('note').map((n) => n.textContent)).toEqual(['mods/Demo/Market/Bad.json could not be read, so its items are not here, and no new item can be added until it can: It is no JSON.', 'There is no item facts file yet. Until then Studio can compare fewer mod items with what you sell.']);
+    expect(screen.getByTestId('left').textContent).toBe('Not here: 3 mod items that Studio cannot place beside anything you sell (a subcategory on Sorting helps), and 1 that neither side has a price for.'); expect(screen.getByTestId('tile-far').textContent).toBe('More than 3× apart–items, shown in yellow');
+  });
+});

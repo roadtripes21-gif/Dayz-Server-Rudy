@@ -1,0 +1,50 @@
+// Milestone 2, Goal 5, "Done means" lines 4 and 6 without a screen: which price is used for each item, and what is sent. MADE-UP prices.
+import { describe, it, expect } from 'vitest';
+import type { Proposal } from '../src/api';
+import { waitingPrices } from '../src/prices/api';
+import { EMPTY, firstRows, jobsOf, keepThere, keyOf, leftOut, pick, pickAll, sentOff, times, type, typedPrice, useOf, wrongTexts } from '../src/prices/model';
+import { category, demoPrices, newRow, priceRow } from './m2-prices-fixtures';
+
+const { categories: all } = demoPrices(); const [guns, food, bands] = all as [typeof all[0], typeof all[0], typeof all[0]]; const row = (name: string) => guns.rows.find((r) => r.name === name)!;
+const sent = (d: typeof EMPTY, waiting = new Map<string, string>()) => jobsOf(all, d, waiting).map((j) => [j.path.split('/').pop(), (j.request.rows as { name: string; price: number; from: string; colours?: string[] }[]).map((r) => `${r.name} ${r.price} ${r.from}${r.colours ? ` new+${r.colours.length}` : ''}`)]);
+
+describe('which price is used', () => {
+  it('nothing is picked beforehand, so nothing is sent', () => expect(sent(EMPTY)).toEqual([]));
+  it("brazzblood's for a category: items they do not price get the owner's own one, a new one of those stays out", () =>
+    expect(sent(pick(EMPTY, guns.path, 'theirs'))).toEqual([['Demo_Guns.json', ['Demo_Rifle 900 theirs', 'Demo_Carbine 600 theirs', 'Demo_Musket 200 own', 'DG_Rifle 800 theirs new+1', 'DG_Bare 650 theirs new+0']]]));
+  it("Studio's own: what costs that already is not sent, nor are guesses, items that do not spawn, and items it has no price for", () =>
+    expect(sent(pick(EMPTY, guns.path, 'own'))).toEqual([['Demo_Guns.json', ['Demo_Rifle 200 own', 'Demo_Musket 200 own', 'DG_Rifle 300 own new+1']]]));
+  it('those left out come along when he asks for them', () => {
+    expect(guns.rows.map((r) => leftOut(r, 'own')).filter(Boolean)).toEqual(['guess', 'stock']); expect(leftOut(row('DG_Unseen'), 'theirs')).toBe('stock');
+    expect(sent({ ...pick(EMPTY, guns.path, 'own'), extra: new Set([guns.path]) })[0]![1]).toEqual(['Demo_Rifle 200 own', 'Demo_Musket 200 own', 'DG_Rifle 300 own new+1', 'DG_Odd 250 own new+0', 'DG_Unseen 260 own new+0']);
+  });
+  it('a typed price wins, also in a category that is left as it is; an emptied box leaves that item out', () => {
+    let d = type(EMPTY, keyOf(guns, row('DG_Bare')), '1,250'); expect(sent(d)).toEqual([['Demo_Guns.json', ['DG_Bare 1250 typed new+0']]]);
+    d = type(type(pick(EMPTY, guns.path, 'theirs'), keyOf(guns, row('Demo_Rifle')), ''), keyOf(guns, row('Demo_Carbine')), '500'); // it costs 500 already
+    expect(sent(d)[0]![1]).toEqual(['Demo_Musket 200 own', 'DG_Rifle 800 theirs new+1', 'DG_Bare 650 theirs new+0']);
+  });
+  it('only whole numbers the game can hold are a price', () => {
+    expect(['5', '0', ' 12 ', '1,250', '1 250 000', '2147483647'].map(typedPrice)).toEqual([5, 0, 12, 1250, 1250000, 2147483647]);
+    expect(['', '-5', '1.5', '1,5', '12,50', '1e3', 'ten', '2147483648', '0x10'].map(typedPrice)).toEqual(Array(9).fill(null));
+    expect(wrongTexts(all, type(type(EMPTY, keyOf(guns, row('DG_Bare')), '1,5'), keyOf(guns, row('Demo_Rifle')), ''))).toBe(1);
+  });
+  it('an item that Studio does not edit, or that waits in Proposals under any of its colours, is never sent', () => {
+    expect(sent(pick(EMPTY, food.path, 'theirs'))).toEqual([['Demo_Food.json', ['Demo_Bean 300 theirs']]]); expect(useOf(food, food.rows[1]!, type(EMPTY, keyOf(food, food.rows[1]!), '5'))).toBeNull();
+    const w = waitingPrices([{ id: 'P-1', kind: 'prices-chosen', status: 'pending', request: { rows: [{ name: 'dg_rifle_tan', colours: [] }] } }, { id: 'P-2', kind: 'market-price', status: 'approved', request: { className: 'Demo_Rifle' } }, { id: 'P-3', kind: 'market-price', status: 'rejected', request: { className: 'Demo_Musket' } }] as unknown as Proposal[]);
+    expect(sent(pick(EMPTY, guns.path, 'own'), w as Map<string, string>)).toEqual([['Demo_Guns.json', ['Demo_Musket 200 own']]]);
+  });
+  it('one for every category leaves those alone that have none; leaving them takes back everything', () => {
+    const d = pickAll(pick(EMPTY, bands.path, 'own'), all, 'theirs'); expect(Object.keys(d.picks)).toEqual([guns.path, food.path]);
+    expect(Object.keys(pickAll(d, all, 'own').picks)).toHaveLength(3); expect(pickAll(type(d, keyOf(guns, guns.rows[0]!), '5'), all, null)).toEqual(EMPTY);
+    expect(pick(type(d, keyOf(guns, guns.rows[0]!), '5'), guns.path, null)).toEqual({ ...EMPTY, picks: { [food.path]: 'theirs' } }); expect(sentOff(d, food.path).picks).toEqual({ [guns.path]: 'theirs' });
+  });
+  it('what is gone after reading again is no unsent work any more; otherwise nothing changes', () => {
+    const d = type(pickAll(EMPTY, all, 'own'), keyOf(guns, guns.rows[0]!), '5'); expect(keepThere(d, all)).toBe(d);
+    expect(keepThere(d, [{ ...guns, rows: guns.rows.slice(1) }])).toMatchObject({ picks: { [guns.path]: 'own' }, typed: {} });
+  });
+  it('an open category shows a few items first, new ones among them, and says small gaps so they are not nothing', () => {
+    const many = category('Many', [...Array.from({ length: 9 }, (_, i) => priceRow(`Old_${i}`)), ...Array.from({ length: 4 }, (_, i) => newRow(`New_${i}`, 5))]);
+    expect(firstRows(many).map((r) => r.name)).toEqual(['Old_0', 'Old_1', 'Old_2', 'Old_3', 'New_0', 'New_1']); expect(firstRows(food)).toHaveLength(2); expect(firstRows(category('New', many.rows.slice(9)))).toHaveLength(4);
+    expect([7.06, 0.5, 0.027].map(times)).toEqual(['7.1×', '0.5×', '0.03×']);
+  });
+});

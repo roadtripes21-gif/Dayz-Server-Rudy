@@ -59,7 +59,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))("Goal 5: BRAZZ & BLOOD's 
     up = false; await page.getByRole('button', { name: 'Fetch the newest list' }).click();
     expect(await page.getByRole('alert').innerText()).toMatch(/could not be reached[^]*of 18 December 2026, which is 7 days old\.$/);
     expect(await fits()).toEqual({ w: 2560, h: 1440 }); await page.screenshot({ path: join(shots, 'm2-prices-3-site-down.png') });
-    await page.reload(); await page.getByTestId('list-credit').waitFor(); expect(await page.getByTestId('tile-age').innerText()).toContain('7 days old');
+    await page.reload(); await page.getByTestId('list-credit').waitFor(); expect(await page.getByTestId('list-credit').getAttribute('title')).toContain('7 days old');
     expect(readFileSync(file(), 'utf8')).toBe(demo); expect(problems).toEqual([]);
   });
 });
