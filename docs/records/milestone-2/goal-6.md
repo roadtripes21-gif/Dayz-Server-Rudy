@@ -6,15 +6,15 @@ Everything was built and tested with made-up answers. Nothing was ever sent to A
 ## Decided while building the suggestions
 - **Claude is only asked about what is left**: families that nothing settled above Low, that the owner has not approved, and that are not merely spelt wrong, numbered for an older map, or meant for a place that is no tier. When nothing is left there is no run.
 - **Who is asked first.** Haiku 5.5 sorts what Studio knows nothing about. Sonnet 5.6 looks harder at what is Low and at what Haiku left unsure or got refused, one run for each mod and one for the small mods together. The web search comes after that. Opus 5.6 only gives a second opinion, for a family where the owner asks for it. Each looks at a family once. Every run waits for the owner's click, with its cost.
-- **An answer is a suggestion on the Sorting screen and nothing more.** Economy, stock and prices go by Studio's own sorting until the owner approves the answer in Proposals. The save then remembers that Claude suggested it.
-- **What Studio has good evidence for stays.** Claude fills in what is missing. When it says another category than good evidence does, the answer is flagged and moves nothing.
+- **An answer is a suggestion on the first tab of the Sorting screen and nothing more.** The list of categories, Economy, stock and prices go by Studio's own sorting until the owner approves the answer in Proposals. The save then remembers that Claude suggested it.
+- **What Studio has good evidence for stays.** Claude fills in what is missing. When it says another category than good evidence does, or only guesses at another one than the mod's file has, the table takes nothing from that answer, its tiers neither. The card shows what Claude said and says what was left out.
 - **An answer is never surer than Medium**, and only when Claude says so itself, names at least one fact from the owner's files and has nothing against it. Everything else is Low and flagged, with the reason. High stays for facts that agree (`docs/research/tiers-and-classification.md`, section 11).
 - **Refused, and not used anywhere** (line 5): an answer that names a tier, category or subcategory the map does not have, in exactly that spelling, and one that is not complete. A tier that is in the limits file but is no place on the map is refused too. The other answers of the same request still count.
 - **Sources are checked.** A fact has to be one that was sent, and a web page one that the search really found. What Claude names besides is left out.
-- **What is sent for a family**: its name, its mod, how many colours, category, numbers from the mods' files, ammunition, the tiers it has now, the closest vanilla item and the tiers of the map. With it go the map's categories, subcategories and tiers, with how many of the map's own items are where. All of that is read from the owner's files (D-016). No price, path, server or trader.
-- **An answer belongs to the family as it was.** When the mod's file or the map's names change, the answer does not count any more and the family can be asked about again.
+- **What is sent for a family**: its name, its mod, how many colours, category, numbers and ammunition from the mods' files, and where those say nothing the name, numbers and ammunition from the published item list, the tiers it has now, the closest vanilla item and the tiers of the map. With it go the map's categories, subcategories and tiers, with how many of the map's own items are where. All of that is read from the owner's files (D-016). No price, path, server or trader.
+- **An answer belongs to the family as it was.** When the mod's file or the map's names change, the answer does not count any more and the family can be asked about again. A name that looks like a folder, an address or a key is left out, so that one mod does not stop a run.
 - **The web search starts switched off.** Switching it on asks first and says that one unusually large search can pass the limit by a part of one request. The service refuses it without that answer.
-- **What was sent and what came back is kept** in `ai.sqlite` and can be read under "Why?" and on the AI settings. That file is now version 2. Looking at a file of version 1 changes nothing in it; the first save brings it over.
+- **What was sent and what came back is kept** in `ai.sqlite` and can be read under "Why?", also after the owner approved the family or its file changed. The AI settings list what was flagged this month. That file is now version 2. Looking at a file of version 1 changes nothing in it; the first save brings it over.
 
 ## The three small notes from the review of pull request 34
 1. Closing Studio during a save now stops an AI run at once and no longer only after the save. The request that is going on is not waited for: it counts as the most it can have cost.
@@ -49,13 +49,13 @@ The owner approved all of this on 25 December 2026, 23:31 UTC: "AI settings scre
 4. The line "12 unsure answers were flagged ... Show them" is there since the second part.
 
 ## The suggestions: not in an approved picture
-**Shown to the owner afterwards, not approved.** He was at work, and had allowed everything that could be worked through until midnight (26 December 2026, 15:30 UTC). The pictures, with made-up data, are in the project's own files: `milestone-2/ai-suggestions/`.
+**Shown to the owner afterwards, not approved.** He had allowed everything that could be worked through until midnight (26 December 2026, 15:30 UTC). The pictures, with made-up data, are in the project's own files: `milestone-2/ai-suggestions/`.
 
 1. Sorting, the table: "Claude, Haiku 5.5" with "Most like ..." under "Based on", and "Suggested by Claude" as a choice under "How sure".
-2. Sorting, "Why?": a card "What Claude said" with the reason, what it rests on, "Unsure, so look at it yourself" with why, the other answers, and "What was sent, and what came back". Below it "Ask for a second opinion", and "Never mind" while that waits. The approved settings picture speaks of that button ("only when you press the button"), but no picture shows it.
-3. Sorting, "What Studio tried": the fourth line, "Ask the AI", says "used this", "no answer to use", "not used", or "not asked yet" with a link to the AI settings. It said "comes later".
+2. Sorting, "Why?": a card "What Claude said" with the category and tiers, the reason, what it rests on, "Unsure, so look at it yourself" with why, what the table left out, the other answers and those from before, "Read it again" when the table is older than the answer, and "What was sent, and what came back". Below it "Ask for a second opinion", and "Never mind" while that waits. The approved settings picture speaks of that button ("only when you press the button"), but no picture shows it.
+3. Sorting, "What Studio tried": the fourth line, "Ask the AI", says "used this", "no answer to use", "not used", "asked before", or "not asked yet" and "ask again" with a link to the AI settings. It said "comes later".
 4. AI settings: the list "Unsure and refused answers" on the right after "Show them", and the question "Let Claude search the web?". The switch for the web search is off at first; the picture has it on.
-5. Proposals: a sentence that says how many of the families Claude suggested.
+5. Proposals: a sentence that says how many of the families Claude suggested. The others say "No AI was used."; three of them said "There is no AI in this version", which is not true any more.
 
 ## Notes for later
 | # | What |
@@ -76,3 +76,4 @@ The owner approved all of this on 25 December 2026, 23:31 UTC: "AI settings scre
 | G6-14 | How good Claude's answers are is not known. Before the first large run, try one small mod and compare its answers with what the owner would choose |
 | G6-15 | A family that already waits in Proposals still counts as left over, so it can be asked about again. Approve or reject what waits before a run |
 | G6-16 | The settings say that what comes back "waits on Sorting or Suggestions". For now it only waits on Sorting. "Most like" is not used for stock amounts or prices yet (G4-N4) |
+| G6-17 | When another program holds `ai.sqlite` for more than about ten seconds just when an answer comes in, that answer is lost and counted as the most it can have cost. The list then says that Studio was closed in the middle of it, which is not the reason. Nothing is spent twice |

@@ -1,7 +1,7 @@
 // The AI and the sorting of items (goal 6, lines 4 and 5): which families Claude is asked about, what is said about them, the check of each answer, and how an answer shows on the Sorting screen.
 //
-// Claude is only asked about what matching, copying and the owner's own rules left Low or Unknown. An answer is a suggestion for that one screen: it is laid over the family in what the screen
-// gets, and nowhere else. Economy, stock and prices go by the sorting itself, so they see nothing of it before the owner approved it.
+// Claude is only asked about what matching, copying and the owner's own rules left Low or Unknown. An answer is a suggestion for the first tab of that screen, which gets it beside the sorting and
+// not in it. The categories, Economy, stock and prices go by the sorting itself, so they see nothing of it before the owner approved it.
 // Everything that is sent comes from the owner's files and from the map's names (D-016): no path, no server, no trader, no price.
 import { sha256Hex, traitsOf, type FamilySort, type Measure, type Sureness } from '@studio/core';
 import type { FeatureTools } from '../api/features';
@@ -10,7 +10,7 @@ import type { Workspace } from '../api/workspace';
 import type { LookupFiles } from '../lookup/items';
 import { sharedReader, type SortingNow } from '../sorting/read';
 import { JOBS, MODELS, type JobId } from './cost';
-import { type AiItem, type AiWork, type Taken, type WorkSource } from './runs';
+import { neverSent, type AiItem, type AiWork, type Taken, type WorkSource } from './runs';
 import { AiStore, type AnswerRow, type NewAnswer } from './store';
 
 const RANK: Record<Sureness, number> = { unknown: 0, low: 1, medium: 2, high: 3 };
@@ -35,7 +35,7 @@ interface Asked { f: FamilySort; about: string; item: AiItem; /** The facts that
 const round = (n: number): number => Number(n.toFixed(2));
 function askAbout(now: SortingNow, f: FamilySort, about: string, name: string): Asked {
   const { input, sorting, list, published } = now; const why = sorting.why(f.id)!; const t = traitsOf(input.factsOf(why.item), published?.find(why.item), published); const solid = new Set<string>(); const item: Record<string, AiItem[string]> = { item: name };
-  const put = (key: string, value: AiItem[string] | undefined, sure = false) => { if (value === undefined || value === null || value === '' || (Array.isArray(value) && !value.length)) return; item[key] = value; if (sure) solid.add(key); };
+  const put = (key: string, value: AiItem[string] | undefined, sure = false) => { if (value === undefined || value === null || value === '' || (Array.isArray(value) && !value.length)) return; if (typeof value === 'string' && neverSent(value)) return; /* a mod called "Pack 1.0.0.5" would stop the whole run */ item[key] = value; if (sure) solid.add(key); };
   const inFile = [...new Set(f.items.flatMap((i) => i.category ?? []))]; const category = f.category ?? (inFile.length === 1 ? inFile[0]! : null);
   put('mod', f.mod); if (f.items.length > 1) put('how many', `${f.items.length} ${f.differ === 'colours' || f.differ === 'designs' ? f.differ : 'items'}`);
   put('name players see', t.shown); put('category', category); put('subcategory', list.groups.find((g) => g.id === f.group)?.name); if (inFile.some((c) => c !== category)) put('category in its file', inFile);
@@ -106,6 +106,8 @@ export function objectsIn(text: string): Record<string, unknown>[] {
   }
   return out;
 }
+/** The ones that name an item, also when they stand in a list inside another one. */
+const answersIn = (o: Record<string, unknown>): Record<string, unknown>[] => (typeof o.item === 'string' ? [o] : Object.values(o).flatMap((v) => (Array.isArray(v) ? v.filter((x) => x !== null && typeof x === 'object' && !Array.isArray(x)).flatMap(answersIn) : [])));
 const words = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';
 const short = (v: string, most: number): string => { const t = v.replace(/\s+/g, ' ').trim(); return t.length > most ? `${t.slice(0, most - 1)}…` : t; };
 
@@ -133,36 +135,43 @@ export function judge(now: SortingNow, { f, item, solid }: Asked, a: Record<stri
 const clash = (f: FamilySort, category: string): boolean => settled(f.kindSure) && f.category !== null && f.category !== category;
 
 // ---- how it shows
-/** On a family Claude has an answer for. */
-export interface FromAi { claude: string; like: string | null }
-export type Shown = Omit<FamilySort, 'how'> & { how: FamilySort['how'] | 'ai'; ai?: FromAi };
-/** What Studio knows well itself stays; Claude's answer fills in the rest. A guess moves nothing out of the category its mod gave it, as with Studio's own (core, sort.ts). */
-export function laidOver(f: FamilySort, a: Said, claude: string, now: Pick<SortingNow, 'list' | 'names'>): Shown {
-  const sure: Sureness = a.sure === 'low' || clash(f, a.category) ? 'low' : 'medium'; let { category, group, tiers } = f; const place = now.list.now(a.group);
-  const moves = f.items.some((i) => i.category !== null && now.names.categories.has(i.category) && i.category !== a.category);
-  if (settled(f.kindSure) && category !== null ? category === a.category && group === null : !(sure === 'low' && moves)) { category = a.category; group = place; }
-  if (!(settled(f.tiersSure) && tiers !== null) && a.tiers.length) tiers = [...a.tiers];
-  return { ...f, category, group, tiers, kindSure: settled(f.kindSure) ? f.kindSure : sure, tiersSure: settled(f.tiersSure) ? f.tiersSure : tiers === null ? 'unknown' : sure, sure, how: 'ai', based: a.like, note: null, ai: { claude, like: a.like } };
+/** What the first tab shows of Claude's answer in the row of a family, in place of what Studio says itself. */
+export interface Laid extends Pick<FamilySort, 'category' | 'group' | 'tiers' | 'kindSure' | 'tiersSure' | 'sure'> { /** Which answer. */ id: number; claude: string; like: string | null }
+/** What Studio knows well itself stays; Claude's answer fills in the rest. A guess moves nothing out of the category its mod gave it, as with Studio's own (core, sort.ts), and then its tiers do not count either: they are the
+ *  tiers of another kind of thing. `left`: what was not taken over, and why. */
+export function laidOver(f: FamilySort, a: Said, now: Pick<SortingNow, 'list' | 'names'>): { row: Omit<Laid, 'id' | 'claude'> | null; left: string | null } {
+  const against = clash(f, a.category); const sure: Sureness = a.sure === 'low' || against ? 'low' : 'medium'; const own = [...new Set(f.items.flatMap((i) => (i.category !== null && now.names.categories.has(i.category) ? i.category : [])))];
+  if (settled(f.kindSure) && f.category !== null ? f.category !== a.category : sure === 'low' && own.some((c) => c !== a.category)) {
+    return { row: null, left: `Studio left it in ${f.category ?? own.join(' and ')}${against ? '' : ', because Claude is not sure'}. So the table shows nothing of this answer.` };
+  }
+  const place = now.list.now(a.group); const group = settled(f.kindSure) && f.group !== null ? f.group : place; const keeps = settled(f.tiersSure) && f.tiers !== null; const tiers = keeps || !a.tiers.length ? f.tiers : [...a.tiers]; const left: string[] = [];
+  if (group !== place) left.push(`Studio kept the subcategory ${now.list.groups.find((g) => g.id === group)?.name}, which it is sure of.`);
+  if (keeps && a.tiers.length && a.tiers.join() !== f.tiers!.join()) left.push(`Studio kept ${f.tiers!.join(', ')}, which it is sure of.`); else if (!keeps && !a.tiers.length && f.tiers) left.push('The tiers in the table are what Studio thinks itself.');
+  return { row: { category: a.category, group, tiers, kindSure: settled(f.kindSure) ? f.kindSure : sure, tiersSure: settled(f.tiersSure) ? f.tiersSure : tiers === null ? 'unknown' : sure, sure, like: a.like }, left: left.join(' ') || null };
 }
 
 /** An answer as the screens show it. */
 export interface AnswerView {
-  claude: string; job: string; at: string; state: AnswerRow['state']; /** This is the one that counts. */ used: boolean; category: string | null; subcategory: string | null; tiers: string[]; like: string | null; sure: 'medium' | 'low' | null; why: string | null; sources: Source[]; /** Why it is unsure, or was refused. */ but: string | null;
+  id: number; claude: string; job: string; at: string; state: AnswerRow['state']; /** This is the one that counts. */ used: boolean; /** From before the mod's file or the map changed, or before he approved it: it counts no more. */ old: boolean; category: string | null; subcategory: string | null; tiers: string[]; like: string | null; sure: 'medium' | 'low' | null; why: string | null; sources: Source[]; /** Why it is unsure, or was refused. */ but: string | null;
   sent: string; got: string | null;
 }
-export interface AiWhy { answers: AnswerView[]; /** He can ask for a second opinion. */ can: boolean; /** He did, and it waits on the AI settings. */ asked: boolean }
+export interface AiWhy {
+  answers: AnswerView[]; /** He can ask for a second opinion. */ can: boolean; /** He did, and it waits on the AI settings. */ asked: boolean;
+  /** Which answer the table shows; null: what Studio says itself. */ row: number | null; /** What the table does not show of the answer that counts, and why. */ left: string | null;
+  /** No question for Claude any more: he approved it, or Studio is sure itself now. The answers are there to look back at. */ over: 'approved' | 'sure' | null;
+}
 const claudeOf = (job: JobId): string => MODELS[JOBS[job].model].name;
 const usable = (r: AnswerRow): boolean => r.state === 'kept' || r.state === 'unsure';
-function viewOf(r: AnswerRow, used: boolean, now: SortingNow | null): AnswerView {
-  const base = { claude: claudeOf(r.job), job: JOBS[r.job].title, at: r.at, state: r.state, used, sent: r.sent, got: r.got };
+function viewOf(r: AnswerRow, used: boolean, old: boolean, now: SortingNow | null): AnswerView {
+  const base = { id: r.id, old, claude: claudeOf(r.job), job: JOBS[r.job].title, at: r.at, state: r.state, used, sent: r.sent, got: r.got };
   if (r.state === 'refused') return { ...base, category: null, subcategory: null, tiers: [], like: null, sure: null, why: null, sources: [], but: (JSON.parse(r.said) as Refused).no };
   if (r.state === 'missing') return { ...base, category: null, subcategory: null, tiers: [], like: null, sure: null, why: null, sources: [], but: 'Claude gave no answer about this one.' };
   const a = JSON.parse(r.said) as Said; const at = now?.list.now(a.group) ?? null;
   return { ...base, category: a.category, subcategory: now?.list.groups.find((g) => g.id === at)?.name ?? null, tiers: a.tiers, like: a.like, sure: a.sure, why: a.why, sources: a.sources, but: a.doubt };
 }
 
-interface Kept { last: number; /** By what they are about, the oldest first. */ by: Map<string, AnswerRow[]>; wanted: Set<string> }
-const NONE: Kept = { last: 0, by: new Map(), wanted: new Set() };
+interface Kept { last: number; /** By what they are about, the oldest first. */ by: Map<string, AnswerRow[]>; /** By family, in whatever state it was. */ of: Map<string, AnswerRow[]>; wanted: Set<string> }
+const NONE: Kept = { last: 0, by: new Map(), of: new Map(), wanted: new Set() };
 
 /** What Claude said about the sorting, and what there is to ask. One for each working copy, for the Sorting screen and for the AI settings. */
 export class SortingAi {
@@ -173,7 +182,8 @@ export class SortingAi {
     const folder = this.files.aiFolder; if (folder === undefined) return NONE;
     return this.kept = AiStore.use(folder, 'read', (s) => {
       const last = s.lastAnswer(); const wanted = new Set(s.wanted()); if (last === this.kept.last) return { ...this.kept, wanted };
-      const by = new Map<string, AnswerRow[]>(); for (const r of s.answers()) { const l = by.get(r.about); if (l) l.push(r); else by.set(r.about, [r]); } return { last, by, wanted };
+      const by = new Map<string, AnswerRow[]>(); const of = new Map<string, AnswerRow[]>(); const put = (m: typeof by, k: string, r: AnswerRow) => { const l = m.get(k); if (l) l.push(r); else m.set(k, [r]); };
+      for (const r of s.answers()) { put(by, r.about, r); put(of, r.whose, r); } return { last, by, of, wanted };
     });
   }
   /** For the Sorting screen: when the file cannot be used, the AI settings say so, and the sorting goes on without the answers. */
@@ -182,20 +192,25 @@ export class SortingAi {
   /** The answer that counts: the last one of the strongest that could be used. */
   private best(rows: readonly AnswerRow[]): AnswerRow | null { for (const job of STRONGEST) { const r = rows.filter((x) => x.job === job && usable(x)).at(-1); if (r) return r; } return null; }
 
-  /** The families as the Sorting screen shows them. */
-  over(now: SortingNow): Shown[] {
-    const kept = this.look(); if (!kept.by.size) return now.sorting.families;
-    return now.sorting.families.map((f) => { if (!leftOver(f)) return f; const r = this.best(kept.by.get(this.about(now, f)) ?? []); return r ? laidOver(f, JSON.parse(r.said) as Said, claudeOf(r.job), now) : f; });
+  /** By family: what the first tab of the Sorting screen shows in place of what Studio says itself. */
+  over(now: SortingNow): Record<string, Laid> {
+    const kept = this.look(); if (!kept.by.size) return {}; const out: Record<string, Laid> = {};
+    for (const f of now.sorting.families) { if (!leftOver(f)) continue; const r = this.best(kept.by.get(this.about(now, f)) ?? []); const { row } = r ? laidOver(f, JSON.parse(r.said) as Said, now) : { row: null }; if (r && row) out[f.id] = { ...row, id: r.id, claude: claudeOf(r.job) }; }
+    return out;
   }
-  /** For "Why?". Null: this is no question for Claude. */
+  /** For "Why?". Null: Claude was never asked, and it is no question for it. */
   why(now: SortingNow, id: string): AiWhy | null {
-    const f = now.sorting.families.find((x) => x.id === id); if (!f || !leftOver(f)) return null;
-    const kept = this.look(); const about = this.about(now, f); const rows = kept.by.get(about) ?? []; const best = this.best(rows); const asked = kept.wanted.has(about);
-    return { answers: [...rows].reverse().sort((a, b) => Number(b === best) - Number(a === best)).map((r) => viewOf(r, r === best, now)), can: rows.length > 0 && !asked && !rows.some((r) => r.job === 'second'), asked };
+    const f = now.sorting.families.find((x) => x.id === id); if (!f) return null;
+    const kept = this.look(); const about = this.about(now, f); const all = kept.of.get(f.id) ?? []; const over = leftOver(f) ? null : f.approved === 'none' ? 'sure' : 'approved'; if (over && !all.length) return null;
+    const rows = over ? [] : kept.by.get(about) ?? []; const best = this.best(rows); const laid = best && laidOver(f, JSON.parse(best.said) as Said, now); const asked = !over && kept.wanted.has(about); const rank = (r: AnswerRow) => (r === best ? 0 : rows.includes(r) ? 1 : 2);
+    return {
+      answers: [...new Set([...all, ...rows])].reverse().sort((a, b) => rank(a) - rank(b)).map((r) => viewOf(r, r === best, !rows.includes(r), now)), row: best && laid?.row ? best.id : null, left: laid?.left ?? null, over, asked,
+      can: rows.length > 0 && !asked && !rows.some((r) => r.job === 'second' && r.state !== 'missing'),
+    };
   }
   async want(id: string, wanted: boolean, at: string): Promise<AiWhy> {
     const now = await sharedReader(this.ws, this.files).now(); const f = now.sorting.families.find((x) => x.id === id); const why = f && this.why(now, id);
-    if (!f || !why) throw notFound('That family is not there any more, or Studio is sure of it now. Load the screen again.');
+    if (!f || !why || why.over) throw notFound('That family is not there any more, or Studio is sure of it now. Load the screen again.');
     if (wanted && !why.can && !why.asked) throw bad('Claude has to look at it once before there can be a second opinion.');
     AiStore.use(this.files.aiFolder, 'write', (s) => s.want(this.about(now, f), wanted ? at : null)); return this.why(now, id)!;
   }
@@ -226,10 +241,10 @@ export class SortingAi {
     return [{
       id: `sorting-${job}${job === 'harder' || job === 'web' ? ` ${mods.length === 1 ? mods[0] : 'smaller mods'}` : ''}`, job, title, unit: { one: 'family', many: 'families' }, instructions: instructionsFor(now, job), items: asked.map((a) => a.item),
       take: (items, answer, t) => {
-        const said = new Map<string, Record<string, unknown>>(); for (const o of objectsIn(answer)) if (typeof o.item === 'string' && !said.has(o.item)) said.set(o.item, o);
+        const said = new Map<string, Record<string, unknown>>(); for (const o of objectsIn(answer).flatMap(answersIn)) if (!said.has(o.item as string)) said.set(o.item as string, o);
         const rows: NewAnswer[] = []; let some = false;
         items.forEach((item, k) => {
-          const a = by.get(item)!; const o = said.get(item.item as string); const base = { about: a.about, label: a.f.mod ? `${a.f.name}, ${a.f.mod}` : a.f.name, sent: t.texts[k]! };
+          const a = by.get(item)!; const o = said.get(item.item as string); const base = { about: a.about, whose: a.f.id, label: a.f.mod ? `${a.f.name}, ${a.f.mod}` : a.f.name, sent: t.texts[k]! };
           if (o) { some = true; const j = judge(now, a, o, t.found); rows.push({ ...base, got: JSON.stringify(o), state: j.state, said: JSON.stringify(j.said) }); }
           else if (t.whole || items.length === 1) rows.push({ ...base, got: null, state: 'missing', said: '{}' }); // one that was cut off after others is asked again next time
         });
@@ -259,7 +274,7 @@ export function sortingWork({ route, ws, files, exclusive, now }: FeatureTools):
 }
 
 /** What was flagged or refused in a month, the last one first, for the list on the AI settings. */
-export const unsureOnes = (rows: readonly AnswerRow[]) => rows.filter((r) => r.state !== 'kept').reverse().map((r) => ({ id: r.id, label: r.label, ...viewOf(r, false, null) }));
+export const unsureOnes = (rows: readonly AnswerRow[]) => rows.filter((r) => r.state !== 'kept').reverse().map((r) => ({ label: r.label, ...viewOf(r, false, false, null) }));
 /** How many, and for the refused ones what they named. */
 export function tally(rows: readonly AnswerRow[]) {
   const refused = rows.filter((r) => r.state === 'refused').map((r) => (JSON.parse(r.said) as Refused).of); const of = (what: Refused['of']) => refused.filter((x) => x === what).length;

@@ -8,7 +8,7 @@ import type { AiRequest } from '../src/ai/runs';
 import { objectsIn } from '../src/ai/sorting';
 import { AI_FILE, AiStore } from '../src/ai/store';
 import { aiRig, KEY } from './m2-ai-rig';
-import { CONFIG, FILES, GEAR, gear, OWN } from './m2-ai-sorting-files';
+import { CONFIG, FILES, GEAR, gear, LIMITS, OWN, type, types } from './m2-ai-sorting-files';
 
 vi.setConfig({ testTimeout: 240000, hookTimeout: 240000 }); // Git is several times slower on Windows
 const undo: (() => void | Promise<void>)[] = [];
@@ -21,7 +21,8 @@ const answers = (says: Record<string, Said | null> = {}) => (q: AiRequest) => ({
 
 async function studio(says?: Record<string, Said | null>) {
   const r = await aiRig({ sorting: true, files: FILES, config: CONFIG }); undo.push(() => r.close()); r.provider.answer = answers(says); await r.post('/api/ai/key', { key: KEY });
-  const all = async (): Promise<any[]> => (await r.get('/api/sorting')).body.families; const family = async (name: string) => (await all()).find((f) => f.name === name);
+  /** The rows of the first tab, as the screen puts them together (ui, model.ts withClaude). */
+  const all = async (): Promise<any[]> => { const { body } = await r.get('/api/sorting'); return body.families.map((f: any) => { const c = body.claude[f.id]; return c ? { ...f, ...c, id: f.id, how: 'ai' } : f; }); }; const family = async (name: string) => (await all()).find((f) => f.name === name);
   const why = async (name: string) => (await r.get(`/api/sorting/why?family=${encodeURIComponent((await family(name)).id)}`)).body.ai;
   const ready = async (): Promise<any[]> => (await r.get('/api/ai')).body.ready;
   const run = async (id: string) => { const s = await r.start(id); expect(s.status, JSON.stringify(s.body)).toBe(200); await r.run.idle(); return (await r.get('/api/ai')).body; };
@@ -42,6 +43,10 @@ describe('what Claude is asked', () => {
     expect(s.provider.asked).toEqual([]); await s.run(SORT); expect(s.provider.asked).toHaveLength(1); const q = s.provider.asked[0]!; expect(q).toMatchObject({ model: 'claude-haiku-5-5', effort: 'low', mostSearches: 0, instructions: shown.instructions }); expect(q.content).toContain(shown.text);
     for (const no of [KEY, s.root, s.folder, 'server-copy', 'mpmissions', 'demo.island', 'types.xml', '127.0.0.1']) expect(q.instructions + q.content).not.toContain(no);
   });
+  it('a mod with a name that looks like something private is asked about without that name', async () => {
+    const r = await aiRig({ sorting: true, files: { ...FILES, 'server-copy/mods/Odd Pack 1.0.0.5/types.xml': types(type('OP_Wub', { c: 'tools', v: ['Tier1'] })) } }); undo.push(() => r.close()); const run = (await r.get('/api/ai')).body.ready[0]; expect(run).toMatchObject({ id: SORT, count: 5, blocked: null });
+    const texts = await Promise.all([0, 1, 2, 3, 4].map(async (n) => (await r.get(`/api/ai/sent?id=${SORT}&n=${n}`)).body.text)); expect(texts.filter((t) => t.includes('OP_Wub'))).toHaveLength(1); expect(texts.join()).not.toContain('1.0.0.5');
+  });
   it('nothing, while there is no map or everything is settled', async () => {
     const none = await aiRig({ sorting: true }); undo.push(() => none.close()); const { body } = await none.get('/api/ai'); expect(body).toMatchObject({ ready: [], missing: false });
     const s = await studio(); for (const f of await s.all()) await s.save({ kind: 'sorting-items', file: f.path, rows: [{ names: f.now.flatMap((n: any) => n.names), category: 'tools', group: null, tiers: ['Tier1'], own: true }] }); expect(await s.ready()).toEqual([]);
@@ -51,7 +56,8 @@ describe('what Claude is asked', () => {
 describe('an answer on the Sorting screen', () => {
   it('fills in what was left, never above Medium, with where it comes from, and changes nothing else in Studio', async () => {
     const s = await studio(); const files = () => createHash('sha256').update(s.text(OWN) + s.text(GEAR)).digest('hex'); const before = files(); const types = (await s.get(`/api/types?file=${encodeURIComponent(GEAR)}`)).body; const vest = await s.family('DG_Vest'); const body = await s.run(SORT);
-    expect(await s.family('DG_Zorb')).toMatchObject({ category: 'tools', group: 'hand-tools', tiers: ['Tier1', 'Tier2'], sure: 'medium', how: 'ai', based: 'Saw', approved: 'none', ai: { claude: 'Haiku 5.5', like: 'Saw' } }); expect(await s.family('DG_Vest')).toEqual(vest);
+    expect(await s.family('DG_Zorb')).toMatchObject({ category: 'tools', group: 'hand-tools', tiers: ['Tier1', 'Tier2'], sure: 'medium', how: 'ai', like: 'Saw', approved: 'none', claude: 'Haiku 5.5' });
+    expect((await s.get('/api/sorting')).body.families.map((f: any) => [f.name, f.category, f.how])).toEqual([['DG_Vest', 'clothes', 'match'], ['DG_Zorb', null, 'none'], ['DG_Quib', null, 'none'], ['DG_Nub', null, 'none'], ['RP_Zig', null, 'none']]); // the other tabs go by this expect(await s.family('DG_Vest')).toEqual(vest);
     expect(body).toMatchObject({ running: null, runs: [{ state: 'done', done: 4 }], answers: { unsure: 2, refused: 0, missing: 0 } }); // RP_Zig and DG_Nub have no fact in the files
     expect(files()).toBe(before); expect((await s.get(`/api/types?file=${encodeURIComponent(GEAR)}`)).body).toEqual(types); expect((await s.get('/api/proposals')).body.proposals ?? []).toEqual([]);
     const { answers } = await s.why('DG_Zorb'); expect(answers).toHaveLength(1); expect(answers[0]).toMatchObject({ claude: 'Haiku 5.5', state: 'kept', used: true, category: 'tools', subcategory: 'Hand tools', tiers: ['Tier1', 'Tier2'], like: 'Saw', sure: 'medium', why: 'It weighs as much as a saw.', sources: [{ what: 'weight in g' }, { what: 'own knowledge' }], but: null });
@@ -64,8 +70,13 @@ describe('an answer on the Sorting screen', () => {
     for (const n of ['DG_Zorb', 'DG_Quib', 'RP_Zig', 'DG_Nub']) expect((await s.family(n)).sure, n).toBe('low'); const list = (await s.get('/api/ai/answers')).body.answers; expect(list.map((a: any) => a.label).sort()).toEqual(['DG_Nub, Demo Gear', 'DG_Quib, Demo Gear', 'DG_Zorb, Demo Gear', 'RP_Zig, Red Pack']);
   });
   it('against good evidence of Studio itself does not move the item, and is flagged', async () => {
-    const s = await studio({ DG_Vest: { category: 'weapons', subcategory: 'Melee', sources: ['closest vanilla'] } }); await s.run(HARDER);
-    expect(await s.family('DG_Vest')).toMatchObject({ category: 'clothes', group: 'vests', sure: 'low' }); expect((await s.why('DG_Vest')).answers[0]).toMatchObject({ state: 'unsure', but: expect.stringContaining("Studio's own evidence says clothes.") });
+    const s = await studio({ DG_Vest: { category: 'weapons', subcategory: 'Melee', sources: ['closest vanilla'] } }); const before = await s.family('DG_Vest'); await s.run(HARDER);
+    expect(await s.family('DG_Vest')).toEqual(before); expect((await s.why('DG_Vest'))).toMatchObject({ row: null, left: 'Studio left it in clothes. So the table shows nothing of this answer.', answers: [{ state: 'unsure', used: true, category: 'weapons', but: expect.stringContaining("Studio's own evidence says clothes.") }] });
+  });
+  it('that only guesses at another category moves nothing and gives no tiers of another kind of thing, and says so; without tiers it says whose they are', async () => {
+    const s = await studio({ DG_Zorb: { category: 'clothes', subcategory: 'Vests', tiers: ['Tier3'], like: 'Vest_Green', sure: 'low' }, DG_Vest: { category: 'clothes', subcategory: 'Helmets', tiers: [], sources: ['closest vanilla'] } }); const before = await s.family('DG_Zorb'); await s.run(SORT);
+    expect(await s.family('DG_Zorb')).toEqual(before); expect(await s.why('DG_Zorb')).toMatchObject({ row: null, left: 'Studio left it in tools, because Claude is not sure. So the table shows nothing of this answer.', answers: [{ category: 'clothes', subcategory: 'Vests', tiers: ['Tier3'] }] });
+    await s.run(SMALL); expect(await s.family('DG_Vest')).toMatchObject({ how: 'ai', group: 'vests', tiers: ['Tier3'], sure: 'low' }); expect((await s.why('DG_Vest')).left).toBe('Studio kept the subcategory Vests, which it is sure of. The tiers in the table are what Studio thinks itself.');
   });
 });
 
@@ -99,6 +110,11 @@ describe('an answer that is not as it was asked', () => {
     const s = await studio(); s.provider.answer = (q) => ({ text: answers()(q).text.slice(0, 260), whole: false }); const body = await s.run(SORT); expect(body.answers.missing).toBe(0); expect((await s.family('DG_Quib')).how).toBe('ai'); expect((await s.ready())[0]).toMatchObject({ id: SORT, count: 3 });
     s.provider.answer = () => 'I cannot help with that.'; expect((await s.run(SORT)).runs[0]).toMatchObject({ state: 'stopped', message: 'Studio could not use the answer, so it stopped.' });
   });
+  it('is found too when the answers stand in a list inside one object', async () => { const s = await studio(); s.provider.answer = (q) => JSON.stringify({ items: objectsIn(answers()(q).text) }); await s.run(SORT); expect((await s.all()).filter((f) => f.how === 'ai')).toHaveLength(4); });
+  it('names a page only when the search found it and it is a web address', async () => {
+    const s = await studio({ DG_Zorb: { sources: ['weight in g', 'https://example.invalid/a', 'javascript:alert(1)', 'https://example.invalid/b'] } }); const say = s.provider.answer!; s.provider.answer = (q) => ({ ...(say(q) as object), found: [{ url: 'https://example.invalid/a', title: 'A page' }, { url: 'javascript:alert(1)', title: 'Bad' }] });
+    await s.run(SORT); expect((await s.why('DG_Zorb')).answers[0].sources).toEqual([{ what: 'weight in g' }, { what: 'A page', url: 'https://example.invalid/a' }]);
+  });
   it('about items nobody asked about is left alone, and only the first answer about one counts', async () => {
     const s = await studio(); s.provider.answer = (q) => `${JSON.stringify({ item: 'Hammer', ...SAW })}\n${answers()(q).text}\n${JSON.stringify({ item: 'DG_Zorb', ...SAW, tiers: ['Tier3'] })}`; await s.run(SORT); expect((await s.family('DG_Zorb')).tiers).toEqual(['Tier1', 'Tier2']); expect((await s.all()).filter((f) => f.how === 'ai')).toHaveLength(4);
   });
@@ -115,11 +131,14 @@ describe('a second opinion', () => {
     const s = await studio(); expect((await s.second('DG_Zorb', true)).status).toBe(400); await s.run(SORT); expect(await s.why('DG_Zorb')).toMatchObject({ can: true, asked: false });
     expect((await s.second('DG_Zorb', true)).body).toMatchObject({ can: false, asked: true }); expect((await s.ready()).find((x) => x.id === 'sorting-second')).toMatchObject({ title: 'A second opinion on DG_Zorb', claude: 'Opus 5.6', count: 1 }); expect(s.provider.asked).toHaveLength(1);
     expect((await s.second('DG_Zorb', false)).body).toMatchObject({ can: true, asked: false }); expect((await s.ready()).some((x) => x.id === 'sorting-second')).toBe(false); await s.second('DG_Zorb', true);
-    s.provider.answer = answers({ DG_Zorb: { tiers: ['Tier3'], why: 'It is heavier than that.' } }); await s.run('sorting-second'); expect(await s.family('DG_Zorb')).toMatchObject({ tiers: ['Tier3'], ai: { claude: 'Opus 5.6' } });
+    s.provider.answer = answers({ DG_Zorb: { tiers: ['Tier3'], why: 'It is heavier than that.' } }); await s.run('sorting-second'); expect(await s.family('DG_Zorb')).toMatchObject({ tiers: ['Tier3'], claude: 'Opus 5.6' });
     const why = await s.why('DG_Zorb'); expect(why).toMatchObject({ can: false, asked: false }); expect(why.answers.map((a: any) => [a.claude, a.used])).toEqual([['Opus 5.6', true], ['Haiku 5.5', false]]); expect((await s.second('DG_Zorb', true)).status).toBe(400);
   });
+  it('that brought no answer can be asked for again', async () => {
+    const s = await studio(); await s.run(SORT); await s.second('DG_Zorb', true); s.provider.answer = () => 'I would rather not say.'; await s.run('sorting-second'); expect(await s.why('DG_Zorb')).toMatchObject({ can: true, asked: false }); expect((await s.second('DG_Zorb', true)).status).toBe(200);
+  });
   it('that is refused leaves the first answer in place', async () => {
-    const s = await studio(); await s.run(SORT); await s.second('DG_Zorb', true); s.provider.answer = answers({ DG_Zorb: { tiers: ['Tier13'] } }); await s.run('sorting-second'); expect(await s.family('DG_Zorb')).toMatchObject({ tiers: ['Tier1', 'Tier2'], ai: { claude: 'Haiku 5.5' } });
+    const s = await studio(); await s.run(SORT); await s.second('DG_Zorb', true); s.provider.answer = answers({ DG_Zorb: { tiers: ['Tier13'] } }); await s.run('sorting-second'); expect(await s.family('DG_Zorb')).toMatchObject({ tiers: ['Tier1', 'Tier2'], claude: 'Haiku 5.5' });
   });
   it('needs a family that is there, and a clear wish', async () => { const s = await studio(); expect((await s.post('/api/ai/second', { family: 'x', want: true })).status).toBe(404); expect((await s.post('/api/ai/second', { family: 'x' })).status).toBe(400); });
 });
@@ -128,19 +147,26 @@ describe('after an answer', () => {
   it('approving it writes only the category and tiers, remembers that Claude said it, and the family is his from then on', async () => {
     const s = await studio(); await s.run(SORT); const f = await s.family('DG_Zorb'); const p = await s.save({ kind: 'sorting-items', file: GEAR, rows: [{ names: ['DG_Zorb'], category: f.category, group: f.group, tiers: f.tiers, own: false, ai: true }] });
     expect(p.preview.sorting).toMatchObject({ byAi: 1 }); expect(s.text(GEAR)).toBe(gear({ zorb: ['Tier1', 'Tier2'] })); const { entries } = JSON.parse(s.text(`studio/ledger/${p.batch}.json`)) as { entries: { source: string }[] }; expect(entries.length).toBeGreaterThan(0); expect(entries.every((e) => e.source === 'ai')).toBe(true);
-    expect(await s.family('DG_Zorb')).toMatchObject({ approved: 'all' }); expect((await s.family('DG_Zorb')).how).not.toBe('ai'); expect(await s.why('DG_Zorb')).toBeNull();
+    expect(await s.family('DG_Zorb')).toMatchObject({ approved: 'all' }); expect((await s.family('DG_Zorb')).how).not.toBe('ai'); const why = await s.why('DG_Zorb'); expect(why).toMatchObject({ over: 'approved', row: null, can: false, asked: false }); expect(why.answers).toEqual([expect.objectContaining({ used: false, old: true, why: 'It weighs as much as a saw.', sent: expect.stringContaining('DG_Zorb'), got: expect.stringContaining('Tier2') })]); expect((await s.second('DG_Zorb', true)).status).toBe(404);
   });
   it('a change in the file of its mod makes the answer count no more, and the family is asked about again', async () => {
     const s = await studio(); await s.run(SORT); expect((await s.ready()).map((x) => x.id)).not.toContain(SORT); writeFileSync(join(s.root, GEAR), gear({ zorb: ['Tier3'] })); expect((await s.family('DG_Zorb')).how).not.toBe('ai'); expect((await s.ready())[0]).toMatchObject({ id: SORT, count: 1 }); expect((await s.family('DG_Quib')).how).toBe('ai');
   });
-  it('and a restart they are all still there', async () => { const s = await studio(); await s.run(SORT); await s.r.restart(); const again = await s.r.get('/api/sorting'); expect(again.body.families.filter((f: any) => f.how === 'ai')).toHaveLength(4); });
+  it('a tier or category the map has lost since makes it count no more (line 5), and it can still be looked back at', async () => {
+    const s = await studio(); await s.run(SORT); const at = join(s.root, LIMITS); const limits = readFileSync(at, 'utf8'); expect((await s.family('DG_Zorb')).tiers).toEqual(['Tier1', 'Tier2']);
+    for (const [was, now] of [['Tier2', 'Tier7'], ['"tools"', '"gadgets"']] as const) {
+      writeFileSync(at, limits.replace(was, now)); expect((await s.all()).filter((f) => f.how === 'ai'), was).toEqual([]); expect(await s.why('DG_Zorb')).toMatchObject({ row: null, over: null, can: false, answers: [{ used: false, old: true, like: 'Saw' }] }); expect((await s.ready())[0], was).toMatchObject({ id: SORT, count: 4 });
+    }
+    writeFileSync(at, limits); expect((await s.all()).filter((f) => f.how === 'ai')).toHaveLength(4);
+  });
+  it('and a restart they are all still there', async () => { const s = await studio(); await s.run(SORT); await s.r.restart(); expect(Object.keys((await s.r.get('/api/sorting')).body.claude)).toHaveLength(4); });
 });
 
 describe('when the AI file cannot be used', () => {
   it('sorting goes on without the answers, and nothing in the file is changed', async () => {
     const s = await studio(); await s.run(SORT); const file = join(s.folder, AI_FILE); expect(existsSync(file)).toBe(true);
-    const db = new DatabaseSync(file); db.exec('BEGIN EXCLUSIVE'); try { const r = await s.get('/api/sorting'); expect(r.status).toBe(200); expect(r.body.families).toHaveLength(5); expect(await s.get('/api/ai')).toMatchObject({ status: 503 }); const t = Date.now(); expect(() => AiStore.use(s.folder, 'read', () => {})).toThrow(); expect(Date.now() - t).toBeLessThan(4000); /* a look waits one second, a save five */ } finally { db.exec('ROLLBACK'); db.close(); }
+    const db = new DatabaseSync(file); db.exec('BEGIN EXCLUSIVE'); try { const r = await s.get('/api/sorting'); expect(r.status).toBe(200); expect(r.body.families).toHaveLength(5); expect(r.body.claude).toEqual({}); expect(await s.get('/api/ai')).toMatchObject({ status: 503 }); const t = Date.now(); expect(() => AiStore.use(s.folder, 'read', () => {})).toThrow(); expect(Date.now() - t).toBeLessThan(4000); /* a look waits one second, a save five */ } finally { db.exec('ROLLBACK'); db.close(); }
     expect((await s.family('DG_Zorb')).how).toBe('ai'); // and is back when the file is
-    writeFileSync(file, 'not a database, but long enough to be looked at as one'); const r = await s.get('/api/sorting'); expect(r.status).toBe(200); expect(r.body.families.every((f: any) => f.how !== 'ai')).toBe(true); expect(readFileSync(file, 'utf8')).toMatch(/^not a database/);
+    writeFileSync(file, 'not a database, but long enough to be looked at as one'); const r = await s.get('/api/sorting'); expect(r.status).toBe(200); expect(r.body.claude).toEqual({}); expect(readFileSync(file, 'utf8')).toMatch(/^not a database/);
   });
 });

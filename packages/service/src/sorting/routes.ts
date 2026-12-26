@@ -1,8 +1,8 @@
 // What the Sorting and Categories screens show. Read only: every change is a proposal (kinds.ts).
 import { posix } from 'node:path';
-import { changeFor, markOf, pieces, sameTiers, wordsFor, type ItemNow, type Named } from '@studio/core';
+import { changeFor, markOf, pieces, sameTiers, wordsFor, type FamilySort, type ItemNow, type Named } from '@studio/core';
 import type { FeatureTools } from '../api/features';
-import { sortingAi, type Shown } from '../ai/sorting';
+import { sortingAi } from '../ai/sorting';
 import { bad, notFound } from '../api/errors';
 import { lootPlaces } from './places';
 import { sharedReader, type SortingNow } from './read';
@@ -14,7 +14,7 @@ const together = (items: readonly ItemNow[]): NowRow[] => {
   for (const i of items) { const spawns = (i.stock ?? 0) > 0; const key = JSON.stringify([i.category, i.tiers, i.aside, spawns]); const r = out.get(key); if (r) { r.names.push(i.name); r.entries += i.copies; } else out.set(key, { category: i.category, tiers: i.tiers, aside: i.aside, spawns, entries: i.copies, names: [i.name] }); }
   return [...out.values()];
 };
-const rowOf = ({ items, ...f }: Shown) => ({ ...f, now: together(items) });
+const rowOf = ({ items, ...f }: FamilySort) => ({ ...f, now: together(items) });
 
 /** Approved choices a file does not have (any more): after a mod update, or because the item had no stock when they were approved. What he approved, he chose himself. */
 function lost(now: SortingNow) {
@@ -41,7 +41,7 @@ export function routes({ route, ws, files, exclusive }: FeatureTools): void {
     return { body: {
       counts: { items: entries.length, files: now.files.filter((f) => f.mod !== null).length, spawning: spawning.length, noTier: without.length, misspelt: without.filter((e) => e.tiers.some((t) => right.has(t.toLowerCase()))).length, own: now.files.filter((f) => f.mod === null).reduce((n, f) => n + f.entries.length, 0) },
       mission: posix.dirname(now.names.path), zones: sorting.zones, tiers: [...now.names.tiers], categories: [...now.names.categories],
-      families: ai.over(now).map(rowOf), own: sorting.ownFamilies, groups: list.groups, ammo: sorting.ammo(), lost: lost(now), unread: now.unread, sources: now.sources, fromFacts: changed,
+      families: mods.map(rowOf), claude: ai.over(now), own: sorting.ownFamilies, groups: list.groups, ammo: sorting.ammo(), lost: lost(now), unread: now.unread, sources: now.sources, fromFacts: changed,
       changes: now.changes.map((c) => ({ id: c.change.id, at: c.at, batch: c.batch, said: c.said, counts: list.counts.has(c.change.id), undo: c.change.do === 'undo' })),
     } };
   });

@@ -9,6 +9,9 @@ export const namesOf = (f: Family): string[] => f.now.flatMap((r) => r.names);
 export const sameTiers = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((t) => b.includes(t));
 const sameChoice = (a: Choice, b: Choice): boolean => a.category === b.category && a.group === b.group && (a.tiers === null ? b.tiers === null : b.tiers !== null && sameTiers(a.tiers, b.tiers));
 
+/** The rows of the first tab: what Claude suggests stands in place of what Studio was unsure of. */
+export const withClaude = (data: SortingData): SortingData => ({ ...data, families: data.families.map((f) => { const c = data.claude?.[f.id]; if (!c) return f; const { id, claude, like, ...says } = c; return { ...f, ...says, how: 'ai', based: like, note: null, ai: { id, claude } }; }) });
+
 /** What the owner did on the screen and has not sent yet. */
 export interface Draft { ticked: ReadonlySet<string>; /** By family: what he chose himself, and whether it would be ticked without that choice. */ picks: Readonly<Record<string, Choice & { was: boolean }>> }
 export const EMPTY: Draft = { ticked: new Set(), picks: {} };

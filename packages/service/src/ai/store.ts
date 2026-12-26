@@ -20,14 +20,14 @@ const DDL = `
   CREATE INDEX requests_month ON requests (month);`;
 /** What version 2 added. `about`: what was asked, as the part of Studio that asked names it; it names the state it was in too, so that an answer never outlives what it was about. */
 const ANSWERS = `
-  CREATE TABLE answers (id INTEGER PRIMARY KEY, run INTEGER NOT NULL, about TEXT NOT NULL, label TEXT NOT NULL, sent TEXT NOT NULL, got TEXT, state TEXT NOT NULL, said TEXT NOT NULL, at TEXT NOT NULL);
+  CREATE TABLE answers (id INTEGER PRIMARY KEY, run INTEGER NOT NULL, about TEXT NOT NULL, whose TEXT NOT NULL, label TEXT NOT NULL, sent TEXT NOT NULL, got TEXT, state TEXT NOT NULL, said TEXT NOT NULL, at TEXT NOT NULL);
   CREATE TABLE wanted (about TEXT PRIMARY KEY, at TEXT NOT NULL);`;
 
 export interface KeptKey { locked: string; end: string; state: 'works' | 'refused' | 'unchecked' }
 export interface RunRow { id: number; startedAt: string; job: JobId; items: number; done: number; /** pence */ expected: number; /** millionths */ cost: number; state: 'running' | 'done' | 'stopped'; message: string | null }
 /** `kept`: it can be used; `unsure`: that too, but it is flagged; `refused`: it names something the map does not have, or cannot be read; `missing`: Claude left this item out. */
 export type AnswerState = 'kept' | 'unsure' | 'refused' | 'missing';
-export interface NewAnswer { about: string; /** Whose it is, for a list. */ label: string; sent: string; /** The answer's own words; null when it is missing. */ got: string | null; state: AnswerState; /** What the part of Studio made of it, in its own form. */ said: string }
+export interface NewAnswer { /** What it is about, in the state it was in. */ about: string; /** The same in every state. */ whose: string; /** Its name, for a list. */ label: string; sent: string; /** The answer's own words; null when it is missing. */ got: string | null; state: AnswerState; /** What the part of Studio made of it, in its own form. */ said: string }
 export interface AnswerRow extends NewAnswer { id: number; run: number; job: JobId; at: string }
 
 export class AiStore {
@@ -103,12 +103,12 @@ export class AiStore {
 
   // ---- what came back
   keep(run: number, at: string, rows: readonly NewAnswer[]): void {
-    const add = this.db.prepare('INSERT INTO answers (run, about, label, sent, got, state, said, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
-    for (const r of rows) add.run(run, r.about, r.label, r.sent, r.got, r.state, r.said, at);
+    const add = this.db.prepare('INSERT INTO answers (run, about, whose, label, sent, got, state, said, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    for (const r of rows) add.run(run, r.about, r.whose, r.label, r.sent, r.got, r.state, r.said, at);
   }
   /** Every answer, the oldest first; with `month`, those of the runs that began in it. */
   answers(month?: string): AnswerRow[] {
-    return (this.db.prepare(`SELECT a.id, a.run, runs.job, a.about, a.label, a.sent, a.got, a.state, a.said, a.at FROM answers a JOIN runs ON runs.id = a.run ${month === undefined ? '' : 'WHERE runs.month = ?'} ORDER BY a.id`)
+    return (this.db.prepare(`SELECT a.id, a.run, runs.job, a.about, a.whose, a.label, a.sent, a.got, a.state, a.said, a.at FROM answers a JOIN runs ON runs.id = a.run ${month === undefined ? '' : 'WHERE runs.month = ?'} ORDER BY a.id`)
       .all(...(month === undefined ? [] : [month])) as unknown as AnswerRow[]).map((r) => ({ ...r }));
   }
   /** Changes when there is another answer. */

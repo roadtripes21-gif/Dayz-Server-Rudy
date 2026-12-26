@@ -9,7 +9,7 @@ import { Shell } from '../shell/Shell';
 import { SEND_RUNNING, SentBanner, useLeaveProtection, useSender } from '../shell/unsent';
 import { httpSortingApi, type Choice, type Family, type LostFile, type LostRow, type SortingApi, type SortingData } from './api';
 import { LostPanel } from './LostPanel';
-import { aboutMod, asksForTiers, canTick, categoryOf, chipsOf, choiceOf, choose, count, drop, EMPTY, groupName, items, lostRows, membersText, modsOf, namesOf, oldCategories, requestsOf, secondThought, tick, tickedTotals, tiersNow, tiersOf, type Draft, type Filter, type SureFilter } from './model';
+import { aboutMod, asksForTiers, canTick, categoryOf, chipsOf, choiceOf, choose, count, drop, EMPTY, groupName, items, lostRows, membersText, modsOf, namesOf, oldCategories, requestsOf, secondThought, tick, tickedTotals, tiersNow, tiersOf, withClaude, type Draft, type Filter, type SureFilter } from './model';
 import { Alerts, Mono, Name, Place, SurePill, SURE_WORDS, TierButtons, Tiers, Unread } from './parts';
 import { ammoName } from './ammo';
 import { isWaiting, keyOf, useSorting } from './useSorting';
@@ -22,7 +22,7 @@ const FEW = 5;
 const NONE: ReadonlySet<string> = new Set();
 
 export function SortScreen({ api, sorting = httpSortingApi }: { api: StudioApi; sorting?: SortingApi }) {
-  const { data, waiting, failed, load } = useSorting(api, sorting); const [error, setError] = useState<string | null>(null); const { busy, send: run } = useSender(api);
+  const { data: own, waiting, failed, load } = useSorting(api, sorting); const data = useMemo(() => own && withClaude(own), [own]); const [error, setError] = useState<string | null>(null); const { busy, send: run } = useSender(api);
   const [draft, setDraft] = useState<Draft>(EMPTY); const [filter, setFilter] = useState<Filter>({ mod: null, sure: 'any', search: '' }); const [whole, setWhole] = useState<ReadonlySet<string>>(new Set()); const [more, setMore] = useState(false);
   const [focus, setFocus] = useState<string | null>(null); const [lost, setLost] = useState<string | null>(null); /** By loot file: what he clicked in "Put them back", and whether that was sent. */ const [flips, setFlips] = useState<Readonly<Record<string, { keys: ReadonlySet<string>; sent: boolean }>>>({}); const [sent, setSent] = useState<Proposal[] | null>(null);
 
@@ -95,7 +95,7 @@ export function SortScreen({ api, sorting = httpSortingApi }: { api: StudioApi; 
         </div>
         {data ? <aside className="adv srt-panel" aria-label={lostFile ? 'Put them back' : 'Why?'}>
           {lostFile ? <LostPanel key={lostFile.path} file={lostFile} data={data} locked={locked} waiting={waiting} flipped={flips[lostFile.path]?.keys ?? NONE} onFlip={(key) => flip(lostFile.path, key)} onBack={(rows) => void putBack(lostFile, rows)} onClose={() => setLost(null)} />
-            : focused ? <WhyPanel key={focused.id} f={focused} choice={choiceOf(focused, draft)} own={!!draft.picks[focused.id]} waits={inProposals(focused)} data={data} sorting={sorting} locked={locked} onChoose={(c) => setDraft((d) => choose(d, focused, c))} />
+            : focused ? <WhyPanel key={focused.id} f={focused} choice={choiceOf(focused, draft)} own={!!draft.picks[focused.id]} waits={inProposals(focused)} data={data} sorting={sorting} locked={locked} onLoad={load} onChoose={(c) => setDraft((d) => choose(d, focused, c))} />
             : <div className="adv-title">Why?</div>}
         </aside> : null}
       </div>

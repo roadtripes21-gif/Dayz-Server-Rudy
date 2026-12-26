@@ -1,6 +1,7 @@
 // Milestone 2, goal 6, lines 2 and 3: a run shows its cost and exactly what is sent, starts only as it was shown, and never goes over the limit. All answers are made up (line 7).
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { JOBS, mostCost, neededFor, pence } from '../src/ai/cost';
+import { ApiError } from '../src/api/errors';
 import { itemText, NotCharged } from '../src/ai/runs';
 import { AiStore } from '../src/ai/store';
 import { aiRig, family, KEY, madeUpKey, work, type AiRig } from './m2-ai-rig';
@@ -30,6 +31,9 @@ describe('before a run', () => {
   it('closing Studio stops it: the request that is going on is the last one', async () => {
     const r = await rig({ works: [work({ count: 45 })] }); let answer!: () => void; const wait = new Promise<void>((ok) => { answer = ok; }); r.provider.before = () => wait; await r.start(); const run = r.run; const again = r.restart(); await vi.waitFor(() => expect(run.stopping()).toBe(true)); answer(); await run.idle(); await again; expect(r.provider.asked).toHaveLength(1);
     expect((await state(r)).runs[0]).toMatchObject({ state: 'stopped', done: 40, message: 'Studio was closed, so it stopped.' });
+  });
+  it("Studio's own refusal before anything is sent costs nothing and is told as it is", async () => {
+    const r = await rig({ works: [work()] }); r.provider.before = () => { throw new ApiError(503, 'x', 'This version of Studio cannot do that.'); }; await r.start(); await r.run.idle(); const s = await state(r); expect(s.spent).toBe(0); expect(s.runs[0]).toMatchObject({ state: 'stopped', cost: 0, message: 'This version of Studio cannot do that.' });
   });
   it('one that was changed after it was looked at is not started', async () => {
     const r = await rig({ works: [work()] }); const seen = (await state(r)).ready[0];

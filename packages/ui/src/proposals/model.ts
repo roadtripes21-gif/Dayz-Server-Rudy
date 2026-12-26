@@ -21,7 +21,7 @@ export interface ProposalList {
 }
 export const listOf = (p: Proposal): ProposalList | undefined => (p.preview as { list?: ProposalList }).list;
 
-/** M1 has no AI, so there is no confidence. The column says what the proposal rests on. */
+/** The column says what the proposal rests on. What Claude suggested for the sorting is said beside it, under "Why". */
 export const basisLabel = (p: Proposal): 'Arithmetic' | 'Manual' | 'Suggested' => ((listOf(p) ?? sortingOf(p))?.suggested ? 'Suggested' : p.kind === 'types-percent' || (p.kind === 'types' && p.request.nominal !== undefined) ? 'Arithmetic' : 'Manual');
 
 export interface RowState { label: string; tone: Tone; selectable: boolean; attention: boolean; needsConfirm: boolean }

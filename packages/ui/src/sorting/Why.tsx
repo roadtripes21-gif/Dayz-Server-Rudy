@@ -10,7 +10,7 @@ import { Mono, Name, Tiers } from './parts';
 import { AI_HREF, ClaudeSaid } from './Claude';
 import { SpawnMap } from './SpawnMap';
 
-export function WhyPanel({ f, choice, own, waits, data, sorting, locked, onChoose }: { f: Family; choice: Choice; /** It is the owner's own. */ own: boolean; /** The proposal it is in. */ waits: string | null; data: SortingData; sorting: SortingApi; locked: boolean; onChoose: (c: Choice) => void }) {
+export function WhyPanel({ f, choice, own, waits, data, sorting, locked, onLoad, onChoose }: { f: Family; choice: Choice; /** It is the owner's own. */ own: boolean; /** The proposal it is in. */ waits: string | null; data: SortingData; sorting: SortingApi; locked: boolean; /** Reads the table again. */ onLoad: () => Promise<void>; onChoose: (c: Choice) => void }) {
   const [why, setWhy] = useState<Why | null>(null); const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let live = true; setError(null);
@@ -39,7 +39,7 @@ export function WhyPanel({ f, choice, own, waits, data, sorting, locked, onChoos
       {instead ? <div className="srt-f" style={{ marginTop: 10 }}>You approved this before. Studio would now say {[[instead.category, groupName(data.groups, instead.group)].filter(Boolean).join(' › '), (instead.tiers ?? []).join(', ')].filter(Boolean).join(', ')}. <button type="button" className="link" disabled={off} onClick={() => onChoose({ ...(instead.category === null ? { category: f.category, group: f.group } : { category: instead.category, group: instead.group }), tiers: instead.tiers })}>Use that</button></div> : null}
     </div>
     {error ? <div className="alert flat" role="alert">{error}</div> : null}
-    {why ? <>{why.ai ? <ClaudeSaid f={f} first={why.ai} sorting={sorting} /> : null}{why.older ? null : <Closest why={why} />}<Tried f={f} why={why} data={data} /></> : null}
+    {why ? <>{why.ai ? <ClaudeSaid key={JSON.stringify([why.ai.answers.map((a) => a.id), why.ai.asked, why.ai.over])} f={f} first={why.ai} sorting={sorting} onLoad={onLoad} /> : null}{why.older ? null : <Closest why={why} />}<Tried f={f} why={why} data={data} /></> : null}
     <SpawnMap sorting={sorting} tiers={tiersOf(f, choice, data.zones)} />
   </>;
 }
@@ -92,7 +92,7 @@ function Tried({ f, why, data }: { f: Family; why: Why; data: SortingData }) {
         {step(1, 'Copy its parent item', f.how === 'parent' || (f.how === 'yours' && parent.used), !parent.name ? 'no entry' : asks ? 'not used' : ai && parent.note === 'used this' ? 'not sure enough' : parent.note)}
         {step(2, 'Match the closest vanilla item', f.how === 'match', match && match.sure !== 'unknown' ? (asks ? 'not used' : ai ? 'not sure enough' : 'not needed') : 'none is close')}
         {step(3, 'Your own rules', !!rule || line || table, 'none fits')}
-        {step(4, 'Ask the AI', ai, why.ai ? (why.ai.answers.length ? 'no answer to use' : <a className="link" href={AI_HREF}>not asked yet</a>) : special ? 'not used' : 'not needed')}
+        {step(4, 'Ask the AI', ai, why.ai ? (why.ai.over ? 'asked before' : why.ai.answers.some((a) => a.used) ? 'not used' : why.ai.answers.some((a) => !a.old) ? 'no answer to use' : <a className="link" href={AI_HREF}>{why.ai.answers.length ? 'ask again' : 'not asked yet'}</a>) : special ? 'not used' : 'not needed')}
       </div>
       {special && f.note ? about(<>{f.note} is no place on the map, so Studio suggests no tiers. You say where it goes.</>) : null}
       {line ? about(<>Your line for {groupName(data.groups, f.group)}: when nothing else fits, use {f.tiers!.join(', ')}.</>) : null}

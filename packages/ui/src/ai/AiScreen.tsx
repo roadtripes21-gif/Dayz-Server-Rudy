@@ -267,7 +267,7 @@ function Flagged({ onClose }: { onClose: () => void }) {
   return (
     <aside className="adv ai-adv" aria-label="Unsure and refused answers">
       <div className="ai-head"><div className="adv-title">Unsure and refused answers</div><button type="button" className="link" onClick={onClose}>Close</button></div>
-      <div className="sub">Unsure ones wait on Sorting, marked Low. Refused ones are not used anywhere.</div>
+      <div className="sub">Everything that was flagged this month, also what you decided about since. Unsure ones were marked Low on Sorting. Refused ones are not used anywhere.</div>
       {error ? <div role="alert" className="alert inline">{error} <button type="button" className="link" onClick={() => setAgain(again + 1)}>Try again</button></div> : null}
       {rows?.slice(0, all ? undefined : FEW).map((r) => (
         <div key={r.id} className="card" data-testid="ai-answer">
