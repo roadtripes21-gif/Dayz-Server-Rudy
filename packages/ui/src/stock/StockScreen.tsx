@@ -11,7 +11,7 @@ import { errorText, SEND_RUNNING, SentBanner, useLeaveProtection, useSender } fr
 import { Alerts, Mono, Name, SurePill } from '../sorting/parts';
 import { httpStockApi, type StockApi, type StockData, type StockFamily } from './api';
 import { isPercent, loadChoices, saveChoices, type Choices } from './memory';
-import { changeOf, count, EMPTY, families as familiesText, inOrder, items, modLines, modOf, nameOf, onMap, percentOf, requestsOf, rowOf, sharesAtFirst, span, tilesOf, VANILLA, waitingIn, without, type Draft, type ModLine, type Row, type Tile } from './model';
+import { changeOf, count, EMPTY, families as familiesText, inOrder, items, modLines, modOf, nameOf, onMap, percentOf, requestsOf, rowOf, span, tilesOf, VANILLA, waitingIn, without, type Draft, type ModLine, type Row, type Tile } from './model';
 import { useStock } from './useStock';
 import { StockWhy } from './Why';
 import './stock.css';
@@ -56,11 +56,8 @@ export function StockScreen({ api, stock = httpStockApi }: { api: StudioApi; sto
   const onType = useCallback((f: StockFamily, text: string, suggested: string) => {
     setFocus(f.id); setDraft((d) => (text === suggested ? { ...d, typed: without(d.typed, new Set([f.id])), ticks: without(d.ticks, new Set([f.id])) } : { ...d, typed: { ...d.typed, [f.id]: text }, ticks: { ...d.ticks, [f.id]: true } }));
   }, []);
-  /** For one family. Where another amount stands there, his own or one he approved, he asks for this one instead: the family is ticked with it, unless it has that amount already. */
-  const onShare = ({ f, state }: Row, share: boolean) => {
-    const it = new Set([f.id]); const next = { ...choices, shares: { ...without(choices.shares, it), ...(share === sharesAtFirst(f, choices) ? {} : { [f.id]: share }) } }; choose({ shares: next.shares }); if (state !== 'yours' && state !== 'approved') return;
-    const instead = { ...draft, typed: without(draft.typed, it), ticks: { ...draft.ticks, [f.id]: true } }; setDraft(rowOf(data!, f, next, instead, waiting).ticked ? instead : { ...instead, ticks: without(draft.ticks, it) });
-  };
+  /** For one family, and only about what Studio suggests for it: an amount he typed or approved stays, and nothing is ticked. */
+  const onShare = (f: StockFamily, share: boolean) => choose({ shares: { ...choices.shares, [f.id]: share } });
   const openOwn = async () => {
     if (own.open) return setOwn({ ...own, open: false }); setOwn({ ...own, open: true }); if (box.current) box.current.scrollTop = 0; if (own.families) return;
     try { const all = await stock.own(); setOwn((o) => ({ ...o, families: all })); } catch (e) { setError(errorText(e)); setOwn((o) => ({ ...o, open: false })); }
@@ -186,9 +183,9 @@ const FamilyRow = memo(function FamilyRow({ r, on, asking, wanted, looked, data,
   const { f, match, each } = r; const map = onMap(r); const under = f.items.length > 1 ? f.differ === 'colours' || f.differ === 'designs' ? `${count(f.items.length)} ${f.differ}` : items(f.items.length) : null; const mine = f.items.filter((i) => i.own === 'hand').length; const shut = f.items.filter((i) => i.locked).length;
   const now = span(f.items.map((i) => i.nominal ?? 0));
   // of one that keeps its amount too: 5 in the box can be 6 in the file
-  const moves = new Set([...(r.plan?.ends ?? []), ...(r.plan?.over ?? [])].map((e) => e.name)); const stands = r.state === 'waits' ? undefined : f.items.find((i) => !i.own && !i.locked && i.stock && i.nominal !== i.stock.nominal && !moves.has(i.name)); const end = r.plan?.ends.find((e) => e.next.nominal !== e.stock.nominal);
+  const moves = new Set([...(r.plan?.ends ?? []), ...(r.plan?.over ?? [])].map((e) => e.name)); const stands = r.state === 'waits' ? undefined : f.items.find((i) => !i.own && !i.locked && i.stock && i.nominal !== i.stock.nominal && String(i.stock.nominal) === r.text && !moves.has(i.name)); const end = r.plan?.ends.find((e) => e.next.nominal !== e.stock.nominal);
   const first = end ? { is: end.next.nominal, category: end.category, percent: end.percent } : stands ? { is: stands.nominal ?? 0, category: stands.category, percent: data.percents.find((p) => p.path === f.path && p.category === stands.category)?.percent ?? 100 } : null;
-  const how = r.typed || r.state === 'approved' || r.state === 'waits' || r.state === 'hand' ? (each && String(each.each) !== r.text ? `Studio says ${count(each.each)}` : null) : !each ? null : each.among > 1 ? `${amount(each.of)} shared by ${count(each.among)}` : Number.isInteger(each.of) ? null : `${amount(each.of)} rounded up`;
+  const how = r.typed || r.state === 'approved' || r.state === 'waits' || r.state === 'hand' ? (each ? `Studio says ${count(each.each)}` : null) : !each ? null : each.among > 1 ? `${amount(each.of)} shared by ${count(each.among)}` : Number.isInteger(each.of) ? null : `${amount(each.of)} rounded up`;
   return (
     <tr className={`${r.ticked ? 'pick' : ''}${on ? ' on' : ''}`} data-testid="family">
       <td><input type="checkbox" className="chk" aria-label={`Tick ${f.name}`} checked={r.ticked || (asking && wanted)} disabled={locked || asking || !!r.waits || (!r.can && !r.ticked && looked)} onChange={(e) => onTick(f, e.target.checked)} /></td>

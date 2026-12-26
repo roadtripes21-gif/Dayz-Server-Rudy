@@ -2,13 +2,13 @@
 import type { ReactNode } from 'react';
 import { START_SHARE, amountFor } from '@studio/core/src/stock';
 import { Mono, Name } from '../sorting/parts';
-import type { StockData } from './api';
+import type { StockData, StockFamily } from './api';
 import type { Choices } from './memory';
 import { changeOf, count, nameOf, onMapWith, percentOf, sharesOf, modOf, type ModLine, type Row, type Tile } from './model';
 
 const amount = (n: number) => n.toLocaleString('en-GB', { maximumFractionDigits: 2 });
 
-export function StockWhy({ row, data, choices, tiles, lines, asking, locked, onShare }: { row: Row | null; data: StockData; choices: Choices; tiles: readonly Tile[]; lines: readonly ModLine[]; asking: boolean; locked: boolean; onShare: (row: Row, share: boolean) => void }) {
+export function StockWhy({ row, data, choices, tiles, lines, asking, locked, onShare }: { row: Row | null; data: StockData; choices: Choices; tiles: readonly Tile[]; lines: readonly ModLine[]; asking: boolean; locked: boolean; onShare: (f: StockFamily, share: boolean) => void }) {
   const grown = tiles.filter((t) => t.much); const mod = row ? row.f.mod : lines[0]?.mod ?? null; const start = data.mods.find((m) => m.mod === mod)?.start; const low = start?.because && mod !== null && percentOf(data, choices, mod) === START_SHARE ? start.because : null;
   return <>
     <div className="adv-title">Why?</div>
@@ -48,15 +48,13 @@ function Family({ row, data, choices, asking }: { row: Row; data: StockData; cho
   );
 }
 
-function Colours({ row, data, choices, locked, onShare }: { row: Row; data: StockData; choices: Choices; locked: boolean; onShare: (row: Row, share: boolean) => void }) {
+function Colours({ row, data, choices, locked, onShare }: { row: Row; data: StockData; choices: Choices; locked: boolean; onShare: (f: StockFamily, share: boolean) => void }) {
   const { f, match } = row; const n = f.items.length; const pct = percentOf(data, choices, modOf(f)); const shares = sharesOf(f, choices); const word = f.differ === 'designs' ? 'design' : f.differ === 'colours' ? 'colour' : 'item';
   const other = row.state === 'yours' ? 'typed' : row.state === 'approved' ? 'approved' : null; const each = (share: boolean) => amountFor(match!.stock, pct, share ? n : 1).each;
-  // where an amount of his own stands there, the one of the two that is the same, if any
-  const now = !other || each(true) === each(false) ? shares : row.text === String(each(true)) ? true : row.text === String(each(false)) ? false : null;
-  const pick = (share: boolean, title: string) => <button type="button" className={now === share ? 'on' : ''} aria-pressed={now === share} disabled={locked} onClick={() => onShare(row, share)}><span className="sub">{title}</span><b>{count(onMapWith(data, row, each(share)))} on the map</b><span className="stk-f">{count(each(share))} of each {word}</span></button>;
+  const pick = (share: boolean, title: string) => <button type="button" className={shares === share ? 'on' : ''} aria-pressed={shares === share} disabled={locked} onClick={() => onShare(f, share)}><span className="sub">{title}</span><b>{count(onMapWith(data, row, each(share)))} on the map</b><span className="stk-f">{count(each(share))} of each {word}</span></button>;
   return (
-    <div className="card"><div className="lab">Its {word}s</div>
+    <div className="card"><div className="lab">{other ? `What Studio suggests for its ${word}s` : `Its ${word}s`}</div>
       <div className="stk-two">{pick(true, 'Share the stock')}{pick(false, 'Full stock each')}</div>
-      <div className="stk-f" style={{ marginTop: 12 }}>{other ? `Click one to use it for this family instead of the amount you ${other}.` : 'Click one to change only this family.'} {f.mod === null ? `The switch at the top is for the mods: the map has an amount for each ${word} of its own items.` : other ? 'The switch at the top leaves that amount alone.' : 'The switch at the top is for everything.'}</div></div>
+      <div className="stk-f" style={{ marginTop: 12 }}>{other === 'approved' ? 'The amount you approved stays until you tick the family with another one. ' : other ? 'The amount you typed stays. ' : ''}Click one to change only this family. {f.mod === null ? `The switch at the top is for the mods: the map has an amount for each ${word} of its own items.` : 'The switch at the top is for everything.'}</div></div>
   );
 }

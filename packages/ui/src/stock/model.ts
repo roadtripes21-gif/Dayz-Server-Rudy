@@ -33,9 +33,8 @@ export interface SentRow { names: string[]; amount: number; like: string | null;
 const rowsIn = (p: Proposal): SentRow[] => (Array.isArray(p.request.rows) ? (p.request.rows as SentRow[]) : []);
 
 export const percentOf = (data: StockData, c: Choices, mod: string): number => c.percents[mod] ?? data.mods.find((m) => m.mod === mod)?.start.percent ?? 100;
-/** What counts for a family before he chooses for it alone. The map's own items do not share: each colour already has an amount of its own in the map's file, so sharing would take most of it away. */
-export const sharesAtFirst = (f: StockFamily, c: Choices): boolean => f.mod !== null && c.share;
-export const sharesOf = (f: StockFamily, c: Choices): boolean => c.shares[f.id] ?? sharesAtFirst(f, c);
+/** His choice for the family, or else the switch. The map's own items do not share before he says so: each colour already has an amount of its own in the map's file, so sharing would take most of it away. */
+export const sharesOf = (f: StockFamily, c: Choices): boolean => c.shares[f.id] ?? (f.mod !== null && c.share);
 
 export type State = 'waits' | 'yours' | 'hand' | 'approved' | 'none' | 'open';
 export interface Row {
