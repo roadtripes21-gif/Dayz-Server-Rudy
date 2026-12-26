@@ -1,6 +1,6 @@
 // Entries for items that have none, in a loot file of Studio's own, through the real service. Made-up items (m2-loot-rig.ts).
 import { describe, it, expect } from 'vitest';
-import { existsSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { checkNewFile } from '../src/batch/batch';
 import { numbers } from './m2-stock-rig';
 import { add, CARS, ce, core, CORE, drop, FILES, GEAR, like, load, M, MADE, OWN, studio, type, types } from './m2-loot-rig';
@@ -116,6 +116,10 @@ describe('Export, until it can put these files in their place', () => {
     s.write(at, types(type('X_One'))); expect(await stops(s)).toEqual(['It makes the game read his_ce/his_types.xml, and that file is not saved in Git, so it would not be copied. Save it in Git, or take the line out.']); s.commit(); expect((await s.get('/api/export')).body.blocked).toBe(false); await s.save(add(like([RED]))); const OLD = 'It makes the game read mod_loot/Old/old_types.xml, and that file is not in your working copy. Studio has no record of writing that line. If your server has the file, put a copy of it in the same place in your working copy and save it in Git. If not, take the line out.'; expect(await stops(s)).toEqual([OLD]);
     const p = await s.ask(drop(['mod_loot/Old', 'old_types.xml'])); expect(p.preview.warnings).toEqual(['Studio has no record of writing the line for mod_loot/Old/old_types.xml. If your server has that file, the game stops reading it.']);
     s.write(`${M}/mod_loot/Old/old_types.xml`, types(type('X_Old'))); expect(await stops(s)).toEqual(['It makes the game read mod_loot/Old/old_types.xml, and that file is not saved in Git, so it would not be copied. Save it in Git, or take the line out.']); s.commit(); expect((await s.get('/api/export')).body.blocked).toBe(false);
+  });
+  it('and it takes no line out while its own records are damaged: nobody can tell then whose line it is', async () => {
+    const s = await studio(); await s.save(load(GEAR)); const saved = s.text(CORE); const [record] = readdirSync(s.full('studio/ledger')).filter((f) => f.endsWith('.json')); s.write(`studio/ledger/${record}`, '{');
+    expect((await s.refused(drop(['mod_loot/Demo_Gear', 'gear_types.xml']))).code).toBe('history-unavailable'); expect(s.text(CORE)).toBe(saved);
   });
   it('and it knows its own line after he wrote it another way, a damaged file that is not copied itself, and a mission folder with another name or in another place', async () => {
     const at = `${M}/extra_ce/x_types.xml`; const s = await studio({ [at]: types(type('X_One')) }); await s.save(load(at)); s.write(CORE, s.text(CORE).replace('folder="extra_ce"', 'folder=".\\Extra_CE"')); rmSync(s.full(at)); s.commit(); expect(await stops(s)).toEqual(['It makes the game read .\\Extra_CE/x_types.xml, and that file is gone from your working copy.']); await s.save(drop(['extra_ce', 'x_types.xml'])); expect((await s.get('/api/export')).body.blocked).toBe(false);
