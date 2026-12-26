@@ -22,6 +22,7 @@ describe('stock-suggested', () => {
   it('an item the owner set himself does not move, and an amount he typed here does not make it one', async () => {
     const s = await studio(); await s.save({ kind: 'types', file: GEAR, name: 'DG_Crowbar_Long', nominal: 2 }); const alone = await s.post('/api/proposals', stock(GEAR, row(['DG_Crowbar_Long'], 8))); expect(alone.status).toBe(422); expect(alone.body.error.message).toMatch(/Set by you before, so left alone: DG_Crowbar_Long/);
     const p = await s.ask(stock(GEAR, row(['DG_Crowbar_Long'], 8), row(['DG_Hunting_Rifle'], 7, { typed: true, like: null }))); expect(p.preview.notes).toContain('Set by you before, so left alone: DG_Crowbar_Long.'); expect(p.preview.list).toMatchObject({ suggested: false, rows: [{ item: 'DG_Hunting_Rifle', note: 'typed by you' }] });
+    const both = (await s.ask(stock(GEAR, row([VEST[0]!], 1), row(['DG_Hunting_Rifle'], 9, { typed: true, like: null })))).preview.list; expect(both.suggested).toBe(true); expect(both.made).toContain('and typed 1 of the amounts yourself');
     await s.approve(p); expect(numbers(s.text(GEAR), 'DG_Crowbar_Long')).toEqual([2, 2]); expect(await s.item('DG_Hunting_Rifle')).toMatchObject({ nominal: 7, own: null, stock: { nominal: 7, min: 7 } });
   });
   it('one that something outside Studio changed goes back to being counted from its 100%', async () => {

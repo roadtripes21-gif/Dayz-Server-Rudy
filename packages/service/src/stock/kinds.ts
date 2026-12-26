@@ -55,7 +55,7 @@ const suggested: ProposalMaker = async (ws, request, from) => {
       fields: planned.map((i) => ({ path, item: i.name, field: i.field, before: i.before, after: i.after! })), bytes: [], warnings: edits.warnings,
       notes: [...left, ...(plan.same.length ? [`${items(plan.same.length)} already ${plan.same.length === 1 ? 'has' : 'have'} that amount.`] : [])],
       list: {
-        title, added: 0, suggested: !own, change: moved.length ? `${items(plan.ends.length)}, ${total('now')} → ${total('next')} on the map` : `${items(plan.ends.length)}: no number changes now, only what 100% stands for`,
+        title, added: 0, suggested: own < plan.ends.length, change: moved.length ? `${items(plan.ends.length)}, ${total('now')} → ${total('next')} on the map` : `${items(plan.ends.length)}: no number changes now, only what 100% stands for`,
         made: `You ticked these on the Suggestions screen${own === plan.ends.length ? ' and typed the amounts yourself' : own ? `, and typed ${n(own)} of the amounts yourself` : ''}. ${own === plan.ends.length ? 'Each amount' : 'Studio takes an amount from the vanilla item each one is like. Each amount'} becomes the item's 100% in Economy, so the percentages count from there. No AI was used.`,
         writes: moved.length ? 'Only the nominal and min of the items in the list above. Nothing else in the file changes.' : 'Nothing in the file changes. Studio only remembers the new amounts.',
         rows: plan.ends.map((e) => {

@@ -29,6 +29,7 @@
 .stk-table th{position:sticky;top:0;z-index:1}
 .stk-table td{padding:7px 12px;overflow-wrap:anywhere}
 .stk-table .mono{font-size:18.5px}
+.stk-table td:nth-child(2),.stk-table td:nth-child(4){padding-right:0}
 .stk-table .stk-sect td{background:var(--raise);padding:9px 16px;font-size:20px;border-bottom:1px solid var(--line2)}
 .stk-sect td>div{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
 .stk-sect .link{font-size:18px}
