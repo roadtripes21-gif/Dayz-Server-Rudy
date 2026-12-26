@@ -11,6 +11,7 @@ import { FactsReader } from '../src/facts/store';
 import { buildPbo } from '../../core/test/mod-fixtures';
 import { runFacts } from '../src/facts/run';
 import { readFacts } from '../src/lookup/facts-file';
+import { lookup } from '../src/lookup';
 import { knownItem } from '../src/lookup/items';
 import { launchOptions } from '../src/launch';
 import { startService } from '../src/index';
@@ -134,6 +135,11 @@ async function service(files: Record<string, string | Uint8Array>, more: { facts
 }
 
 describe('GET /api/tier-zones', () => {
+  it('waits its turn, so that a restore that is going on is never seen half done', async () => {
+    let turns = 0; const routes = new Map<string, () => Promise<unknown>>(); const ws = { repoRoot: folder(), list: async () => { expect(turns).toBe(1); return []; } };
+    lookup.routes!({ route: (_m: string, p: string, fn: () => Promise<unknown>) => { routes.set(p, fn); }, ws, files: {}, exclusive: async (fn: () => Promise<unknown>) => { turns++; try { return await fn(); } finally { turns--; } } } as never);
+    expect(await routes.get('/api/tier-zones')!()).toMatchObject({ body: { ok: false } }); expect.assertions(2);
+  });
   it('gives the zones of the map in the working copy, and a drawing with north at the top', async () => {
     const { get, repo } = await service({ [`${M}/areaflags.map`]: smallMap(), [`${M}/cfglimitsdefinition.xml`]: LIMITS });
     const r = await get('/api/tier-zones');

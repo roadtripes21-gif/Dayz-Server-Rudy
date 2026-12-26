@@ -87,6 +87,8 @@ function spread(rows: readonly NowRow[], of: (r: NowRow) => string): { row: NowR
 }
 /** Tiers as they are now. Where only some of them have any, those are named and the others are the rest. */
 export const tiersNow = (f: Family) => { const all = spread(f.now, (r) => [...r.tiers].sort().join(' ')); const some = all.filter((x) => x.row.tiers.length); return some.length ? some : all; };
+/** The tiers a family has as things stand: the chosen ones; where they are left as they are, those its file gives that the map has. So the first click on a tier starts from these. */
+export function tiersOf(f: Family, c: Choice, zones: readonly string[]): string[] { const now = tiersNow(f); return c.tiers ?? (now.length === 1 ? zones.filter((z) => now[0]!.row.tiers.includes(z)) : []); }
 /** The categories that would go, with how many items are in each when not all are. */
 export const oldCategories = (f: Family, c: Choice) => (c.category === null ? [] : spread(f.now, (r) => r.category ?? '').filter((x) => x.row.category !== null && x.row.category !== c.category).map((x) => ({ category: x.row.category!, n: x.n })));
 export const groupName = (groups: readonly Group[], id: string | null): string | null => groups.find((g) => g.id === id)?.name ?? null;

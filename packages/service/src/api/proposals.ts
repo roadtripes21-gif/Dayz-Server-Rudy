@@ -3,7 +3,7 @@ import {
   proposeNominal, planTypesChanges, planCategoryPercent, planFixedPrice, planItemSellPercent, planGlobalSellPercent,
   PERCENT_MAX, planZoneEdits, planTraderPosition, isExchangeCategory, sha256Hex, planTraderOffers, offerLine, MODE_WORDS, type TraderChange, type OfferPlan, type MarketIndex, type ByteEdit, type TypesDoc, type TypesEntry, type TypesChange, type FixedPricePlan,
 } from '@studio/core';
-import type { EconomyNote, ProposedEntry } from '../batch/ledger';
+import type { EconomyNote, ProposedEntry, SortingNote } from '../batch/ledger';
 import { economyHistory, remembered, type Remembered } from '../batch/economy';
 import { bad, notFound, unprocessable } from './errors';
 import type { Workspace } from './workspace';
@@ -14,7 +14,7 @@ export interface StoredEdit { start: number; end: number; text: string }
  * `create` (T5): the file does not exist yet and the change makes it (its base is the empty file). `remove` (T6): the change deletes the file (no edits).
  * `removesLines` (T6): the traders.map lines (0-based) the change takes out, so that two proposals taking out lines of one traders.map can be applied together.
  */
-export interface FileChangeData { path: string; baseSha256: string; edits: StoredEdit[]; entries: ProposedEntry[]; create?: true; remove?: true; removesLines?: number[]; economy?: EconomyNote[] }
+export interface FileChangeData { path: string; baseSha256: string; edits: StoredEdit[]; entries: ProposedEntry[]; create?: true; remove?: true; removesLines?: number[]; economy?: EconomyNote[]; sorting?: SortingNote[] }
 export interface PreviewField { path: string; item: string; field: string; before: number | string | null; after: number | string; overridden?: boolean }
 export interface Preview {
   fields: PreviewField[];
@@ -28,10 +28,12 @@ export interface Preview {
     was: number;
     /** Left alone because the owner set them himself; because their number was changed outside Studio; put back to stock with this proposal; kept at their number with it; stock amounts typed with it. */
     own: string[]; outside: string[]; follow: string[]; keep: string[]; stock: { name: string; from: number; to: number }[] };
+  /** Proposals of the Sorting screen only: how many families were ticked (0: a change to the list of subcategories), and how many items change in the file and in Studio only. */
+  sorting?: { title: string; change: string; rows: number; inFile: number; inStudio: number; suggested: boolean };
 }
-/** Writes the proposal's id with everything it will record: each changed field, and what is remembered for Economy (GR-097). */
+/** Writes the proposal's id with everything it will record: each changed field, and what is remembered for Economy and Sorting (GR-097). */
 export function named(b: Built, id: string): Built {
-  for (const f of b.files) { for (const e of f.entries) e.proposal = id; for (const n of f.economy ?? []) n.proposal = id; }
+  for (const f of b.files) { for (const e of f.entries) e.proposal = id; for (const n of [...(f.economy ?? []), ...(f.sorting ?? [])]) n.proposal = id; }
   return b;
 }
 export interface Built { files: FileChangeData[]; preview: Preview; requiresConfirmation: boolean; summary: string }
@@ -89,7 +91,7 @@ export function buildTypesChange(entry: TypesEntry, req: { nominal?: number; min
   return change;
 }
 
-const toStored = (edits: ByteEdit[]): StoredEdit[] => edits.map((e) => ({ start: e.start, end: e.end, text: dec.decode(e.replacement) }));
+export const toStored = (edits: ByteEdit[]): StoredEdit[] => edits.map((e) => ({ start: e.start, end: e.end, text: dec.decode(e.replacement) }));
 export const fromStored = (edits: StoredEdit[]): ByteEdit[] => edits.map((e) => ({ start: e.start, end: e.end, replacement: enc.encode(e.text) }));
 
 function previewBytes(path: string, buf: Uint8Array, edits: ByteEdit[]): Preview['bytes'] {

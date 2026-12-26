@@ -217,6 +217,9 @@ describe('sortItems', () => {
   it('drops a tier the map does not have, and asks the owner when none is left', () => {
     expect(one(input([type('X_Zap', { c: 'tools', v: ['Tier2', 'Tier13'] })], vests))).toMatchObject({ how: 'undefined', tiers: ['Tier2'], note: 'Tier13' }); expect(one(input([type('X_Zap', { c: 'tools', v: ['Tier13'] })], vests))).toMatchObject({ how: 'undefined', tiers: null, sure: 'unknown' });
   });
+  it('what is left of them is a guess: a file that names one tier the map does not have was made for another map, or another version of it, and its other numbers may be too', () => {
+    const f = one(input([type('X_Zap', { c: 'tools', v: ['Tier2', 'Tier13'] })], vests)); expect(f).toMatchObject({ how: 'undefined', tiers: ['Tier2'], tiersSure: 'low', sure: 'low' });
+  });
   it.each<[string, string[], string]>([['no stock', [type('X_Vest', { n: 0 })], 'no stock'], ['a tier that is no place on the map', [type('X_Vest', { v: ['Hidden'] })], 'not a place'], ['only some of its fields', ['<type name="X_Vest"><category name="tools"/></type>'], 'layout'], ['a group of tiers', [type('X_Vest').replace('</type>', '<value user="G"/></type>')], 'layout'], ['two entries that differ', [type('X_Vest', { v: ['Tier1'] }), type('X_Vest', { v: ['Tier2'] })], 'layout']])('sorts an item with %s inside Studio only', (_w, mod, aside) => {
     const f = one(input(mod, vests)); expect(f.items[0]!.aside).toBe(aside); expect([f.category, f.group]).toEqual(['clothes', 'vests']); expect(changeFor(f.items[0]!, { category: 'clothes', tiers: ['Tier1'] })).toBeNull();
   });

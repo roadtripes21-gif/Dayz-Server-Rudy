@@ -2,8 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiFailure, type BatchResult, type Proposal, type StudioApi } from '../api';
 import { Shell } from '../shell/Shell';
 import { FixPanel, fixIdOf, plainOf } from '../shell/FixThisForMe';
-import { bytesLines, basisLabel, changedText, changeText, countsByFilter, drop, EMPTY_DESK, filterRows, groupItems, groupNotes, kindLabel, listArrived, openProposals, remade, rowState, ruleText, saved, savedNumbers, titleOf, typedWords, typeIn, unsavedNumbers, type Box, type Desk, type Filter } from './model';
+import { bytesLines, basisLabel, changedText, changeText, countsByFilter, drop, EMPTY_DESK, filterRows, groupItems, groupNotes, kindLabel, listArrived, openProposals, remade, rowState, ruleText, saved, savedNumbers, sortedItems, titleOf, typedWords, typeIn, unsavedNumbers, type Box, type Desk, type Filter } from './model';
 import { fieldLabel } from '../history/model';
+import { sortingOf } from '../sorting/api';
+import { Name } from '../sorting/parts';
 import { useLeaveProtection } from '../shell/unsent';
 
 const Pill = ({ tone, children }: { tone: string; children: React.ReactNode }) => <span className={`pill ${tone}`}>{children}</span>;
@@ -89,7 +91,7 @@ export function ProposalsScreen({ api }: { api: StudioApi }) {
             ))}
           </div>
           <div className="card table-card grow">
-            {all && !open.length ? <div className="empty sub">No open proposals. Proposals appear here when they are made from the Economy and Traders screens.</div> : null}
+            {all && !open.length ? <div className="empty sub">No open proposals. Proposals appear here when they are made from the Sorting, Economy and Traders screens.</div> : null}
             {open.length ? (
               <table aria-label="Open proposals">
                 <thead><tr><th style={{ width: 80 }}><span className="sr">Select</span></th><th>Item</th><th>Type</th><th>Change</th><th>Basis</th><th>Status</th></tr></thead>
@@ -169,7 +171,7 @@ function Advisor({ p, desk, onType, onForget, confirmed, onConfirm, onReject, on
   const mi = p.preview.minInfo;
   const [formError, setFormError] = useState<string | null>(null);
   const item = titleOf(p);
-  const group = p.preview.group;
+  const group = p.preview.group; const sorting = sortingOf(p); const sorted = sorting ? sortedItems(p) : [];
   const paths = [...new Set(p.preview.fields.map((f) => f.path))];
   const mine = unsavedNumbers(p, desk.typed[p.id]);
   const { nominal: nom, min } = { ...savedNumbers(p), ...mine };
@@ -269,9 +271,21 @@ function Advisor({ p, desk, onType, onForget, confirmed, onConfirm, onReject, on
         </div>
       ) : null}
 
+      {sorted.length ? (
+        <div className="card tight dark" data-testid="sorted-items">
+          <div className="lab">Items it changes in the file</div>
+          <div className="group-list sorted-list">
+            <table>
+              <thead><tr><th>Item</th><th>Category</th><th>Tiers</th></tr></thead>
+              <tbody>{sorted.map((i, k) => <tr key={k}><td className="mono"><Name of={i.item} /></td><td>{i.category ?? 'stays'}</td><td>{i.tiers ?? 'stays'}</td></tr>)}</tbody>
+            </table>
+          </div>
+        </div>
+      ) : null}
+
       <div>
         <div className="lab">Why</div>
-        <div className="pnote">{group ? 'You set this percentage. Each nominal is worked out from its stock amount and rounded up, and each min keeps its ratio to the nominal. Studio remembers the percentage. There is no AI in this version, so there are no AI sources.' : basisLabel(p) === 'Arithmetic'
+        <div className="pnote">{sorting ? (sorting.suggested ? 'You ticked these on the Sorting screen, as Studio suggested them. What each suggestion rests on is there under "Why?". No AI was used.' : 'You chose this on the Sorting screen. No AI was used.') : group ? 'You set this percentage. Each nominal is worked out from its stock amount and rounded up, and each min keeps its ratio to the nominal. Studio remembers the percentage. There is no AI in this version, so there are no AI sources.' : basisLabel(p) === 'Arithmetic'
           ? 'The nominal was set by hand and the min was worked out by arithmetic from your rules. There is no AI in this version, so there are no AI sources.'
           : 'Made by hand. There is no AI in this version, so there are no AI sources.'}</div>
       </div>
@@ -286,7 +300,7 @@ function Advisor({ p, desk, onType, onForget, confirmed, onConfirm, onReject, on
         <div className="lab">Exact file change</div>
         <div className="mono exact">
           {paths.map((path) => <div key={path}>{path}</div>)}
-          {group && !p.preview.fields.length ? <div className="exfield">Nothing in the file changes. Studio only remembers the percentage and the choices above.</div> : group ? <div className="exfield">Only the {p.preview.fields.length.toLocaleString('en-GB')} numbers in the list above. Nothing else in the file changes.</div> : p.preview.fields.map((f, i) => (
+          {sorting ? <div className="exfield" style={{ wordBreak: 'normal' }}>{sorted.length ? 'Only the category and tier lines of the items in the list above. Nothing else in the file changes.' : 'Nothing in a server file changes. Studio only remembers what you chose.'}</div> : group && !p.preview.fields.length ? <div className="exfield">Nothing in the file changes. Studio only remembers the percentage and the choices above.</div> : group ? <div className="exfield">Only the {p.preview.fields.length.toLocaleString('en-GB')} numbers in the list above. Nothing else in the file changes.</div> : p.preview.fields.map((f, i) => (
             <div key={i} className="exfield">field: {f.field} ({fieldLabel(f.field)})<br />old: {f.before === null ? '(none)' : String(f.before)}<br />new: {String(f.after)}</div>
           ))}
           {bytesLines(p).map((b, i) => <div key={i} className="exbytes">{b.range}: {b.around}</div>)}

@@ -9,8 +9,8 @@ import { Shell } from '../shell/Shell';
 import { SEND_RUNNING, SentBanner, useLeaveProtection, useSender } from '../shell/unsent';
 import { httpSortingApi, type Choice, type Family, type LostFile, type LostRow, type SortingApi, type SortingData } from './api';
 import { LostPanel } from './LostPanel';
-import { aboutMod, canTick, categoryOf, chipsOf, choiceOf, choose, count, drop, EMPTY, groupName, items, lostRows, membersText, modsOf, namesOf, oldCategories, requestsOf, secondThought, tick, tickedTotals, tiersNow, type Draft, type Filter, type SureFilter } from './model';
-import { Alerts, Mono, Name, Place, SurePill, SURE_WORDS, Tiers } from './parts';
+import { aboutMod, canTick, categoryOf, chipsOf, choiceOf, choose, count, drop, EMPTY, groupName, items, lostRows, membersText, modsOf, namesOf, oldCategories, requestsOf, secondThought, tick, tickedTotals, tiersNow, tiersOf, type Draft, type Filter, type SureFilter } from './model';
+import { Alerts, Mono, Name, Place, SurePill, SURE_WORDS, TierButtons, Tiers } from './parts';
 import { isWaiting, keyOf, useSorting } from './useSorting';
 import { WhyPanel } from './Why';
 import './sorting.css';
@@ -39,6 +39,7 @@ export function SortScreen({ api, sorting = httpSortingApi }: { api: StudioApi; 
   const leaveDialog = useLeaveProtection({ unsent: unsent + undecided, busy, what: `${unsent ? `You ticked or changed ${count(unsent)} famil${unsent === 1 ? 'y' : 'ies'} and did not send ${unsent === 1 ? 'it' : 'them'} to Proposals. ` : ''}${undecided ? 'You changed ticks in "Put them back" and did not send that to Proposals. ' : ''}Leave and lose that? None of it has been written or proposed.` });
 
   const onTick = useCallback((f: Family, on: boolean) => { setDraft((d) => tick(d, [f], on)); setFocus(f.id); }, []); const onFocus = useCallback((f: Family) => { setFocus(f.id); setLost(null); }, []);
+  const onTiers = useCallback((f: Family, tiers: string[]) => { setDraft((d) => choose(d, f, { ...choiceOf(f, d), tiers })); onFocus(f); }, [onFocus]);
   const free = (f: Family) => inProposals(f) === null; const high = visible.filter((f) => f.sure === 'high' && free(f) && canTick(f, draft));
   const hooks = { start: () => { setError(null); setSent(null); }, error: setError, refresh: load, done: (made: Proposal[]) => { if (made.length) setSent(made); } };
   const send = () => data && !locked && run(requestsOf(data, draft).map(({ ids, request }) => ({ request, onSent: () => setDraft((d) => drop(d, (id) => ids.includes(id))) })), hooks);
@@ -60,7 +61,7 @@ export function SortScreen({ api, sorting = httpSortingApi }: { api: StudioApi; 
             <Filters data={data} filter={filter} onFilter={setFilter} more={more} onMore={() => setMore(!more)} />
             <div className="card grow table-card">
               <table className="srt-table">
-                <colgroup><col style={{ width: 56 }} /><col style={{ width: 290 }} /><col style={{ width: 318 }} /><col style={{ width: 118 }} /><col style={{ width: 366 }} /><col /><col style={{ width: 158 }} /></colgroup>
+                <colgroup><col style={{ width: 56 }} /><col style={{ width: 290 }} /><col style={{ width: 312 }} /><col style={{ width: 164 }} /><col style={{ width: 350 }} /><col /><col style={{ width: 140 }} /></colgroup>
                 <thead><tr><th><span className="sr">Tick</span></th><th>Family</th><th>Category and subcategory</th><th>Now</th><th>Suggested tiers</th><th>Based on</th><th>How sure</th></tr></thead>
                 {shown.map((m) => {
                   const all = narrow || whole.has(m.mod) || m.shown.length <= FEW; const rows = all ? m.shown : m.shown.slice(0, FEW);
@@ -69,7 +70,7 @@ export function SortScreen({ api, sorting = httpSortingApi }: { api: StudioApi; 
                       <tr className="sect"><td colSpan={7}><b>{m.mod}</b> <span className="sub">{aboutMod(m)}</span>
                         {narrow ? (m.shown.length < m.families.length ? <span className="sub">{` (${count(m.shown.length)} shown)`}</span> : null) : m.shown.length > FEW ? <button type="button" className="link" onClick={() => setWhole((w) => { const n = new Set(w); if (!n.delete(m.mod)) n.add(m.mod); return n; })}>{all ? 'Show fewer' : `Show all ${count(m.shown.length)}`}</button> : null}
                       </td></tr>
-                      {rows.map((f) => <Row key={f.id} f={f} choice={draft.picks[f.id] ?? null} ticked={draft.ticked.has(f.id)} can={canTick(f, draft)} on={focused?.id === f.id && !lostFile} waits={inProposals(f)} data={data} locked={locked} onTick={onTick} onFocus={onFocus} />)}
+                      {rows.map((f) => <Row key={f.id} f={f} choice={draft.picks[f.id] ?? null} ticked={draft.ticked.has(f.id)} can={canTick(f, draft)} on={focused?.id === f.id && !lostFile} waits={inProposals(f)} data={data} locked={locked} onTick={onTick} onFocus={onFocus} onTiers={onTiers} />)}
                     </tbody>
                   );
                 })}
@@ -150,15 +151,16 @@ function Filters({ data, filter, onFilter, more, onMore }: { data: SortingData; 
   );
 }
 
-const Row = memo(function Row({ f, choice, ticked, can, on, waits, data, locked, onTick, onFocus }: { f: Family; /** The owner's own; null: as Studio says. */ choice: Choice | null; ticked: boolean; can: boolean; on: boolean; waits: string | null; data: SortingData; locked: boolean; onTick: (f: Family, on: boolean) => void; onFocus: (f: Family) => void }) {
+const Row = memo(function Row({ f, choice, ticked, can, on, waits, data, locked, onTick, onFocus, onTiers }: { f: Family; /** The owner's own; null: as Studio says. */ choice: Choice | null; ticked: boolean; can: boolean; on: boolean; waits: string | null; data: SortingData; locked: boolean; onTick: (f: Family, on: boolean) => void; onFocus: (f: Family) => void; onTiers: (f: Family, tiers: string[]) => void }) {
   const c = choice ?? f; const old = oldCategories(f, c); const category = categoryOf(f, c); const now = tiersNow(f); const none = now.every((x) => !x.row.tiers.length); const under = membersText(f);
   return (
     <tr className={`${ticked ? 'pick' : ''}${on ? ' on' : ''}`} data-testid="family">
       <td><input type="checkbox" className="chk" aria-label={`Tick ${f.name}`} checked={ticked} disabled={locked || !!waits || (!can && !ticked)} onChange={(e) => onTick(f, e.target.checked)} /></td>
       <td><button type="button" className="mono srt-name" aria-current={on ? 'true' : undefined} onClick={() => onFocus(f)}><Name of={f.name} /></button>{under ? <div className="srt-f">{under}</div> : null}</td>
       <td>{old.map((o) => <span key={o.category}><span className="old">{o.category}{o.n === null ? '' : ` (${count(o.n)})`}</span> </span>)}<Place category={category} group={groupName(data.groups, c.group)} asks={data.groups.some((g) => g.category === category)} /></td>
-      <td>{none ? <span className="srt-f">none</span> : now.slice(0, 2).map((x, k) => <div key={k}><Tiers of={x.row.tiers} names={data} tight />{x.n === null ? null : <div className="srt-f">{count(x.n)} {f.differ === 'colours' || f.differ === 'designs' ? f.differ : 'items'}</div>}</div>)}{now.length > 2 ? <div className="srt-f">and more</div> : null}</td>
-      <td>{c.tiers === null ? (f.how === 'undefined' ? <span className="warntext">pick them</span> : <span className="srt-f">{none ? 'none' : 'left as they are'}</span>) : c.tiers.length ? <Tiers of={c.tiers} names={data} /> : <span className="warntext">pick at least one</span>}</td>
+      <td>{none ? <span className="srt-f">none</span> : now.slice(0, 2).map((x, k) => <div key={k}><Tiers of={x.row.tiers} names={data} short />{x.n === null ? null : <div className="srt-f">{count(x.n)} {f.differ === 'colours' || f.differ === 'designs' ? f.differ : 'items'}</div>}</div>)}{now.length > 2 ? <div className="srt-f">and more</div> : null}</td>
+      <td><TierButtons on={tiersOf(f, c, data.zones)} names={data} of={f.name} disabled={locked || !!waits} onChange={(t) => onTiers(f, t)} />
+        {c.tiers === null ? (f.how === 'undefined' ? <span className="warntext">pick them</span> : none ? null : <span className="srt-f">left as they are</span>) : c.tiers.length ? null : <span className="warntext">pick at least one</span>}</td>
       <td>{choice ? 'Your own choice' : <Based f={f} />}</td>
       <td>{waits ? <span className="pill info" title={`It is in ${waits}. Approve or reject that first.`}>In Proposals</span> : f.approved === 'all' && !choice ? <span className="pill mute">Approved</span> : choice ? <span className="srt-f">yours</span> : <SurePill sure={f.sure} />}</td>
     </tr>
@@ -174,7 +176,7 @@ export function Based({ f }: { f: Family }) {
     case 'parent': return <>Made from <Mono>{f.based}</Mono>{doubt}</>;
     case 'match': return <>Closest to <Mono>{f.based}</Mono>{doubt}</>;
     case 'spelling': return <>Spelling only{under(`The map calls it ${(f.tiers ?? []).join(', ')}`)}</>;
-    case 'undefined': return <>The map has no {f.note}</>;
+    case 'undefined': return <>The map has no {f.note}{f.tiers ? under('Its other tiers may be for another map too') : null}</>;
     case 'group': return <>Your own tiers{under('For what nothing else fits')}</>;
     case 'rule': return <>Your own rule{under('It says nothing about tiers')}</>;
     default: return <>{f.note === 'no evidence yet' ? 'No evidence yet' : 'No vanilla item is close'}</>;

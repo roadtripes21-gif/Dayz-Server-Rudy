@@ -1,0 +1,148 @@
+// The proposals of the Sorting screen: what the owner ticked there, and changes to his list of subcategories. They write nothing; approving and saving go the way of every proposal.
+// A subcategory is Studio's own. It is kept in the record of the batch (SortingNote) and never written into a file of the server.
+import { changeFor, itemsNow, listNow, nameProblem, planNames, ruleWords, sameTiers, sha256Hex, zonesOf, type ItemNow, type Group, type ListChange, type SortList } from '@studio/core';
+import type { ProposalMaker } from '../api/features';
+import { bad, notFound, unprocessable } from '../api/errors';
+import { toStored, type FileChangeData, type PreviewField, type TypesReads } from '../api/proposals';
+import { classify, type Workspace } from '../api/workspace';
+import type { ProposedEntry, SortedItems, SortingNote } from '../batch/ledger';
+import { modOfFile, namesOf, type Names } from './read';
+import { decisions, sortingState, type Decision } from './state';
+import { posix } from 'node:path';
+
+/** What the owner ticked for some items of one loot file. */
+export interface WantedRow { names: string[]; category: string | null; group: string | null; tiers: string[] | null; /** He chose it himself, or changed what Studio said. */ own: boolean }
+type Without<T> = T extends unknown ? Omit<T, 'id'> : never;
+export type NewChange = Without<ListChange>;
+
+const text = (v: unknown): v is string => typeof v === 'string' && v !== '';
+const texts = (v: unknown): v is string[] => Array.isArray(v) && v.every(text);
+function rowOf(v: any): WantedRow {
+  if (!v || !texts(v.names) || !v.names.length || !(v.category === null || text(v.category)) || !(v.group === null || text(v.group)) || !(v.tiers === null || texts(v.tiers))) throw bad('Each row needs its items, a category, a subcategory and its tiers.');
+  if (v.category === null && v.tiers === null) throw bad(`Nothing was chosen for ${v.names[0]}: give it a category or tiers first.`);
+  return { names: [...new Set<string>(v.names)], category: v.category, group: v.group, tiers: v.tiers, own: v.own === true };
+}
+const items = (n: number) => `${n.toLocaleString('en-GB')} item${n === 1 ? '' : 's'}`;
+
+interface Now { names: Names; list: SortList; changes: ListChange[]; decided: Map<string, Decision>; zones: ReadonlySet<string>; mission: string }
+/** Read once for each request, like the files: every open proposal is made again for the list, and Git is slow to ask. */
+const asked = new WeakMap<TypesReads, Promise<Now>>();
+function nowOf(ws: Workspace, from: TypesReads): Promise<Now> { let r = asked.get(from); if (!r) asked.set(from, r = readNow(ws, from)); return r; }
+async function readNow(ws: Workspace, from: TypesReads): Promise<Now> {
+  const names = await namesOf(ws); const mission = posix.dirname(names.path); const state = await sortingState(ws.repoRoot); const changes = state.changes.map((c) => c.change); const list = listNow(changes, names.categories);
+  const own = await Promise.all((await ws.list()).filter((p) => classify(p) === 'types' && modOfFile(p, mission) === null).map((p) => from.types(p)));
+  return { names, list, changes, decided: decisions(state, list), zones: zonesOf(own.flatMap((o) => o.doc.entries), names.tiers), mission };
+}
+
+const nameOf = (list: SortList, id: string | null): string => { const at = list.now(id); return list.groups.find((g) => g.id === at)?.name ?? ''; };
+/** One loot file: the lines that change in it, and what is remembered. */
+async function forFile(now: Now, path: string, rows: readonly WantedRow[], list: SortList, from: TypesReads): Promise<{ file: FileChangeData; fields: PreviewField[]; inFile: number; aside: number; same: number }> {
+  const { buf, doc } = await from.types(path); if (!doc.ok) throw unprocessable('read-only-file', `${path} is read-only: ${doc.issues.map((i) => i.message).join(' ')}`);
+  const there = itemsNow(doc.entries, { path, mod: modOfFile(path, now.mission) }, now.names.tiers, now.zones); const seen = new Set<string>();
+  const wanted = new Map<string, { row: WantedRow; item: ItemNow; change: ReturnType<typeof changeFor> }>(); const kept = new Map<string, SortedItems>(); let same = 0;
+  for (const row of rows) {
+    if (row.category !== null && !now.names.categories.has(row.category)) throw unprocessable('invalid', `The map does not define the category "${row.category}", so it is not written.`);
+    const strange = row.tiers?.find((t) => !now.zones.has(t)); if (strange !== undefined) throw unprocessable('invalid', `The map has no tier "${strange}", so it is not written.`);
+    if (row.tiers && !row.tiers.length) throw unprocessable('invalid', 'An item needs at least one tier.');
+    const group = row.group === null ? null : list.groups.find((g) => g.id === row.group); if (group === undefined) throw unprocessable('invalid', 'That subcategory is not in your list any more.');
+    if (group && group.category !== row.category) throw unprocessable('invalid', `"${group.name}" is a subcategory of ${group.category}, not of ${row.category ?? 'no category'}.`);
+    for (const name of row.names) {
+      const item = there.get(name); if (!item) throw notFound(`"${name}" is not in ${path}.`);
+      if (seen.has(name)) throw bad(`"${name}" is listed twice.`); seen.add(name);
+      const change = changeFor(item, row); const d = now.decided.get(`${path}\0${name}`);
+      if (!change && d && (row.category === null || (d.category === row.category && d.group === row.group)) && (row.tiers === null || (d.tiers !== null && sameTiers(d.tiers, row.tiers)))) { same += item.copies; continue; }
+      wanted.set(name, { row, item, change });
+      const before = d ? nameOf(now.list, d.group) : ''; const held = !change && d ? { category: d.category ?? item.category, tiers: d.tiers ?? item.tiers } : null; const stood = !held || (held.category === item.category && sameTiers(held.tiers, item.tiers));
+      const note: SortedItems = { names: [], category: row.category, group: row.group, tiers: row.tiers, was: { category: item.category, tiers: item.tiers }, ...(stood ? {} : { held }), ...(change ? { wrote: true as const } : {}), said: row.category === null ? before : group?.name ?? '', before };
+      const key = JSON.stringify(note); const into = kept.get(key) ?? note; into.names.push(name); kept.set(key, into);
+    }
+  }
+  const plan = planNames(buf, [...wanted].flatMap(([name, w]) => (w.change ? [{ name, ...w.change }] : [])), now.names); if (plan.errors.length) throw unprocessable('invalid', plan.errors.join(' '));
+  const planned = plan.items.filter((i, k) => plan.items.findIndex((x) => x.name === i.name && x.field === i.field) === k); // two entries with one name say the same
+  const entries: ProposedEntry[] = planned.map((i) => ({ item: i.name, field: i.field, oldValue: i.before, newValue: i.after, proposal: '', source: wanted.get(i.name)!.row.own ? 'manual' : 'rule' }));
+  const note: SortingNote = { path, proposal: '', items: [...kept.values()] }; const count = (of: (w: { change: unknown }) => boolean) => [...wanted.values()].reduce((n, w) => n + (of(w) ? w.item.copies : 0), 0); const inFile = count((w) => !!w.change); // entries, as the screen counts them
+  return { file: { path, baseSha256: sha256Hex(buf), edits: toStored(plan.edits), entries, ...(kept.size ? { sorting: [note] } : {}) }, fields: planned.map((i) => ({ path, item: i.name, field: i.field, before: i.before, after: i.after })), inFile, aside: count((w) => !w.change), same };
+}
+
+/** What the owner ticked, for one loot file: its category and tier lines, and the subcategories that are kept in Studio. */
+const sortItemsOf: ProposalMaker = async (ws, req, from) => {
+  const path = ws.path(req.file, 'types'); if (!Array.isArray(req.rows) || !req.rows.length) throw bad('Tick at least one family first.');
+  const now = await nowOf(ws, from); const rows = req.rows.map(rowOf); const r = await forFile(now, path, rows, now.list, from);
+  if (!r.inFile && !r.aside) throw unprocessable('no-change', 'That would not change anything.');
+  const mod = modOfFile(path, now.mission) ?? posix.basename(path); const parts = [...(r.inFile ? [`${items(r.inFile)} in the file`] : []), ...(r.aside ? [`${items(r.aside)} in Studio only`] : [])];
+  return { files: [r.file], preview: { fields: r.fields, bytes: [], notes: notesFor(r, rows, now.list), warnings: [], sorting: { title: `Sorting: ${mod}`, change: parts.join(', '), rows: rows.length, inFile: r.inFile, inStudio: r.aside, suggested: rows.every((x) => !x.own) } }, requiresConfirmation: false, summary: `Sorting ${mod}: ${parts.join(', ')}` };
+};
+function notesFor(r: { inFile: number; aside: number; same: number }, rows: readonly WantedRow[], list: SortList): string[] {
+  const groups = new Map<string, number>(); for (const row of rows) { const g = list.groups.find((x) => x.id === row.group); const name = g ? `${g.category}, ${g.name}` : 'not in a subcategory'; groups.set(name, (groups.get(name) ?? 0) + row.names.length); }
+  return [
+    ...(r.aside ? [`${items(r.aside)} ${r.aside === 1 ? 'is' : 'are'} sorted in Studio only: ${r.aside === 1 ? 'its' : 'their'} entry in the file stays as it is.`] : []),
+    `Subcategories, kept in Studio: ${[...groups].sort((a, b) => b[1] - a[1]).map(([n, k]) => `${n} (${k.toLocaleString('en-GB')})`).join('; ')}.`,
+    ...(r.same ? [`${items(r.same)} already ${r.same === 1 ? 'was' : 'were'} as you chose.`] : []),
+  ];
+}
+
+/** A change to the owner's list of subcategories, with the items he puts in a new one or moves. */
+const sortListOf: ProposalMaker = async (ws, req, from) => {
+  const now = await nowOf(ws, from); const buf = await ws.read(now.names.path); const change = newChange(now, req.change);
+  const list = listNow([...now.changes, ...(change ? [{ ...change, id: 'new' } as ListChange] : [])], now.names.categories);
+  const files: FileChangeData[] = change ? [{ path: now.names.path, baseSha256: sha256Hex(buf), edits: [], entries: [], sorting: [{ path: now.names.path, proposal: '', list: [{ ...change, said: saidOf(change, now, list) }] }] }] : [];
+  const fields: PreviewField[] = []; let inFile = 0, aside = 0;
+  const to = change?.do === 'add' ? change.group : req.to; const group = to === null || to === undefined ? null : list.groups.find((g) => g.id === to);
+  if (req.items !== undefined) {
+    if (!Array.isArray(req.items) || group === undefined || (group === null && to !== null)) throw bad('Say which items go where.');
+    const byFile = new Map<string, WantedRow[]>();
+    for (const part of req.items as { file?: unknown; names?: unknown; category?: unknown }[]) {
+      const path = ws.path(part?.file, 'types'); if (!texts(part.names) || !part.names.length) throw bad('Say which items go where.');
+      const row = { names: [...new Set(part.names)], category: group ? group.category : text(part.category) ? part.category : null, group: group?.id ?? null, tiers: null, own: true };
+      byFile.set(path, [...(byFile.get(path) ?? []), row]);
+    }
+    for (const [path, rows] of byFile) {
+      const r = await forFile(now, path, rows, list, from);
+      if (r.inFile || r.aside) { files.push(r.file); fields.push(...r.fields); inFile += r.inFile; aside += r.aside; }
+    }
+  }
+  if (!files.length) throw unprocessable('no-change', 'That would not change anything.');
+  const moved = inFile + aside; const what = change ? saidOf(change, now, list) : `${items(moved)} moved to ${group ? group.name : '"Not sorted yet"'}`;
+  return { files, preview: { fields, bytes: [], notes: [...(change && moved ? [`${items(moved)} go into it.`] : []), 'Subcategories are kept in Studio. Their names are never written into a server file.'], warnings: [], sorting: { title: 'Subcategories', change: `${what}${change && moved ? `, with ${items(moved)}` : ''}`, rows: 0, inFile, inStudio: aside, suggested: false } }, requiresConfirmation: false, summary: `Subcategories: ${what}` };
+};
+
+function newChange(now: Now, v: any): NewChange | null {
+  if (v === undefined || v === null) return null;
+  const { list } = now; const group = (id: unknown): Group => { const g = list.groups.find((x) => x.id === id); if (!g) throw unprocessable('invalid', 'That subcategory is not in your list any more.'); return g; };
+  const rule = (w: unknown) => { if (!Array.isArray(w) || !w.every((x) => typeof x === 'string')) throw bad('The words of a rule must be a list.'); return ruleWords(w); };
+  switch (v.do) {
+    case 'add': {
+      if (!text(v.category) || !list.groups.some((g) => g.category === v.category)) throw bad('Choose a category for the new subcategory.');
+      const problem = nameProblem(list, v.category, String(v.name ?? '')); if (problem) throw unprocessable('invalid', problem);
+      // its number is the next one no change ever had, so it is the same each time this proposal is looked at, and never that of another subcategory
+      const n = now.changes.filter((c) => c.do === 'add').length + 1; const words = v.rule === undefined ? [] : rule(v.rule);
+      return { do: 'add', group: `own-${n}`, category: v.category, name: String(v.name).trim(), ...(words.length ? { rule: words } : {}) };
+    }
+    case 'rename': { const g = group(v.group); const problem = nameProblem(list, g.category, String(v.name ?? ''), g.id); if (problem) throw unprocessable('invalid', problem); const name = String(v.name).trim(); if (name === g.name) throw unprocessable('no-change', 'That is its name already.'); return { do: 'rename', group: g.id, name, was: g.name }; }
+    case 'rule': { const g = group(v.group); const words = rule(v.rule); if (words.join('\0') === g.rule.join('\0')) throw unprocessable('no-change', 'Those are its words already.'); return { do: 'rule', group: g.id, rule: words, was: g.rule }; }
+    case 'tiers': {
+      const g = group(v.group); if (!texts(v.tiers)) throw bad('The tiers must be a list.'); const strange = v.tiers.find((t: string) => !now.zones.has(t)); if (strange !== undefined) throw unprocessable('invalid', `The map has no tier "${strange}", so it cannot be used.`);
+      const tiers = [...now.names.tiers].filter((t) => v.tiers.includes(t)); if (sameTiers(tiers, g.tiers)) throw unprocessable('no-change', 'Those are its tiers already.'); return { do: 'tiers', group: g.id, tiers, was: g.tiers };
+    }
+    case 'merge': { const g = group(v.group), into = group(v.into); if (g === into) throw bad('Choose another subcategory to merge into.'); if (g.category !== into.category) throw unprocessable('invalid', `${g.name} and ${into.name} are not in the same category.`); return { do: 'merge', group: g.id, into: into.id }; }
+    case 'remove': return { do: 'remove', group: group(v.group).id };
+    case 'undo': if (!text(v.change) || !list.counts.has(v.change)) throw unprocessable('invalid', 'That change does not count any more, so there is nothing to undo.'); return { do: 'undo', change: v.change };
+    default: throw bad('Unknown change to the list of subcategories.');
+  }
+}
+/** A change in words, for Proposals and History. */
+export function saidOf(c: NewChange | ListChange, now: { list: SortList; changes: readonly ListChange[] }, after: SortList = now.list): string {
+  const name = (id: string) => after.groups.find((g) => g.id === id)?.name ?? now.list.groups.find((g) => g.id === id)?.name ?? listed(now.changes, id);
+  switch (c.do) {
+    case 'add': return `${c.name} added to ${c.category}`;
+    case 'rename': return `${c.was} is now called ${c.name}`;
+    case 'rule': return c.rule.length ? `new items with ${c.rule.join(' or ')} in their name go to ${name(c.group)}` : `${name(c.group)} has no rule any more`;
+    case 'tiers': return c.tiers.length ? `${name(c.group)}: ${c.tiers.join(', ')} when nothing else fits` : `${name(c.group)} has no tiers of its own any more`;
+    case 'merge': return `${name(c.group)} merged into ${name(c.into)}`;
+    case 'remove': return `${name(c.group)} removed`;
+    case 'undo': { const what = now.changes.find((x) => x.id === c.change); return what ? `undone: ${saidOf(what, now, after)}` : 'a change undone'; }
+  }
+}
+const listed = (changes: readonly ListChange[], id: string): string => { const a = changes.find((c) => c.do === 'add' && c.group === id); return a?.do === 'add' ? a.name : id; };
+
+export const kinds: Record<string, ProposalMaker> = { 'sorting-items': sortItemsOf, 'sorting-list': sortListOf };

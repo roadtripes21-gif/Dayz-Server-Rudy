@@ -179,7 +179,8 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
   // Review R-3 (block 5): the nominal and the min of one item belong together (min is never above nominal), so two proposals for the same item in a types file conflict,
   // also when one changes only its nominal and the other only its min
   // A percentage is remembered for its category also when it changes no number, so two for one category always conflict; so do an item put back to stock (or kept) and a hand edit of it
-  const keys = (b: Built) => b.files.flatMap((f) => [...(f.economy ?? []).flatMap((n) => [...(n.percent === undefined ? [] : [`${f.path}\0${n.category ?? 'no category'}\0percentage`]), ...[...(n.follow ?? []), ...(n.keep ?? [])].map((x) => `${f.path}\0${x.name}\0nominal and min`)]),
+  // Sorting: two that decide the same item, or that both change the list of subcategories, always conflict, also when one of them changes nothing in a file
+  const keys = (b: Built) => b.files.flatMap((f) => [...(f.sorting ?? []).flatMap((n) => [...(n.list?.length ? [`${f.path}\0\0the list of subcategories`] : []), ...(n.items ?? []).flatMap((i) => i.names.map((name) => `${f.path}\0${name}\0sorting`))]), ...(f.economy ?? []).flatMap((n) => [...(n.percent === undefined ? [] : [`${f.path}\0${n.category ?? 'no category'}\0percentage`]), ...[...(n.follow ?? []), ...(n.keep ?? [])].map((x) => `${f.path}\0${x.name}\0nominal and min`)]),
     ...new Set(f.entries.map((e) => (classify(f.path) === 'types' && (e.field === 'nominal' || e.field === 'min') ? `${f.path}\0${e.item}\0nominal and min` : `${f.path}\0${e.item}\0${e.field}`))), ...(classify(f.path) === 'trader' ? [`${f.path}\0\0the whole trader file`] : []),
     ...(f.create ? [`${f.path.toLowerCase()}\0\0the new file (Windows file names ignore case)`] : []), ...(f.remove ? [`${f.path.toLowerCase()}\0\0the file it deletes`] : []), ...(classify(f.path) === 'traders-map' && f.edits.some((e) => e.start === e.end && e.text.length) ? [`${f.path}\0\0new lines at the end`] : []),
 ]);
@@ -250,7 +251,7 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
       if (makers.has(p.kind) && (now.summary !== (p.payload as Built).summary || JSON.stringify(now.preview) !== JSON.stringify((p.payload as Built).preview))) return false;
       return now.files.length === was.length && now.files.every((f, i) => {
         const w = was[i]!;
-        return f.path === w.path && !!f.create === !!w.create && !!f.remove === !!w.remove && f.baseSha256 === w.baseSha256 && JSON.stringify(f.economy) === JSON.stringify(w.economy) && f.edits.length === w.edits.length
+        return f.path === w.path && !!f.create === !!w.create && !!f.remove === !!w.remove && f.baseSha256 === w.baseSha256 && JSON.stringify(f.economy) === JSON.stringify(w.economy) && JSON.stringify(f.sorting) === JSON.stringify(w.sorting) && f.edits.length === w.edits.length
           && f.edits.every((e, k) => e.start === w.edits[k]!.start && e.end === w.edits[k]!.end && e.text === w.edits[k]!.text);
       });
     } catch (e) {
@@ -582,8 +583,8 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
       if (f.create && [...byPath.keys()].some((k) => k !== f.path && k.toLowerCase() === f.path.toLowerCase())) throw conflict('conflict', `${p.id} makes ${f.path}, and another proposal in this batch makes a file of the same name in different capitals (one file on Windows). Apply only one of them.`);
       if (cur && (cur.remove || f.remove)) throw conflict('conflict', `${p.id} and another proposal both change ${f.path}, and one of them deletes it. Apply only one of them.`);
       if (cur && (cur.create || f.create)) throw conflict('conflict', `${p.id} and another proposal both make or change the new file ${f.path}. Apply only one of them.`);
-      if (cur) { cur.edits.push(...fromStored(f.edits)); cur.entries.push(...f.entries.map((e) => ({ ...e, proposal: p.id }))); if (f.economy) cur.economy = [...(cur.economy ?? []), ...f.economy]; }
-      else byPath.set(f.path, { path: f.path, baseSha256: f.baseSha256, edits: fromStored(f.edits), entries: f.entries.map((e) => ({ ...e, proposal: p.id })), ...(f.create ? { create: true } : {}), ...(f.remove ? { remove: true } : {}), ...(f.economy ? { economy: [...f.economy] } : {}) });
+      if (cur) { cur.edits.push(...fromStored(f.edits)); cur.entries.push(...f.entries.map((e) => ({ ...e, proposal: p.id }))); if (f.economy) cur.economy = [...(cur.economy ?? []), ...f.economy]; if (f.sorting) cur.sorting = [...(cur.sorting ?? []), ...f.sorting]; }
+      else byPath.set(f.path, { path: f.path, baseSha256: f.baseSha256, edits: fromStored(f.edits), entries: f.entries.map((e) => ({ ...e, proposal: p.id })), ...(f.create ? { create: true } : {}), ...(f.remove ? { remove: true } : {}), ...(f.economy ? { economy: [...f.economy] } : {}), ...(f.sorting ? { sorting: [...f.sorting] } : {}) });
     }
     for (const p of ps) for (const f of (p.payload as Built).files) if (lineCuts.has(f.path) && !f.removesLines) lineCuts.get(f.path)!.others.push(...fromStored(f.edits));
     // T6: every line the proposals take out goes at once, planned again on the file as it is (its hash is each proposal's base, checked above). When no

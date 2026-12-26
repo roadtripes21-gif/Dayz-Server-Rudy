@@ -2,8 +2,8 @@
 import { useEffect, useState } from 'react';
 import { errorText } from '../shell/unsent';
 import type { Choice, Family, SortingApi, SortingData, Why } from './api';
-import { categoryOf, count, groupName, membersText, secondThought, tiersNow } from './model';
-import { Mono, Name, TierButtons } from './parts';
+import { categoryOf, count, groupName, membersText, secondThought, tiersOf } from './model';
+import { Mono, Name } from './parts';
 import { SpawnMap } from './SpawnMap';
 
 export function WhyPanel({ f, choice, own, waits, data, sorting, locked, onChoose }: { f: Family; choice: Choice; /** It is the owner's own. */ own: boolean; /** The proposal it is in. */ waits: string | null; data: SortingData; sorting: SortingApi; locked: boolean; onChoose: (c: Choice) => void }) {
@@ -14,9 +14,7 @@ export function WhyPanel({ f, choice, own, waits, data, sorting, locked, onChoos
     return () => { live = false; };
   }, [sorting, f]);
 
-  const category = categoryOf(f, choice); const groups = data.groups.filter((g) => g.category === category); const now = tiersNow(f); const off = locked || !!waits; const under = membersText(f);
-  // where tiers are left as they are, the first click starts from what the file says, as far as those are tiers of the map
-  const tiers = choice.tiers ?? (now.length === 1 ? data.zones.filter((z) => now[0]!.row.tiers.includes(z)) : []);
+  const category = categoryOf(f, choice); const groups = data.groups.filter((g) => g.category === category); const off = locked || !!waits; const under = membersText(f);
   const instead = own ? null : secondThought(f);
   return <>
     <div className="adv-title">Why?</div>
@@ -31,15 +29,14 @@ export function WhyPanel({ f, choice, own, waits, data, sorting, locked, onChoos
           <option value="">Not sorted yet</option>{groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
         </select> : null}
       </div>
-      <div style={{ marginTop: 12 }}><TierButtons on={tiers} names={data} disabled={off} onChange={(t) => onChoose({ ...choice, tiers: t })} /></div>
       <div className="srt-f" style={{ marginTop: 10 }}>
-        {waits ? <>This is in <a className="link" href="#/proposals">Proposals</a> now ({waits}). Approve or reject it there first.</> : own ? <>This is your own choice. <button type="button" className="link" disabled={off} onClick={() => onChoose({ category: f.category, group: f.group, tiers: f.tiers })}>{f.approved === 'all' ? 'Back to what you approved' : 'Back to what Studio said'}</button></> : 'Click anything here to change it.'}
+        {waits ? <>This is in <a className="link" href="#/proposals">Proposals</a> now ({waits}). Approve or reject it there first.</> : own ? <>This is your own choice. <button type="button" className="link" disabled={off} onClick={() => onChoose({ category: f.category, group: f.group, tiers: f.tiers })}>{f.approved === 'all' ? 'Back to what you approved' : 'Back to what Studio said'}</button></> : 'You can change both here, and the tiers in the table.'}
       </div>
-      {instead ? <div className="srt-f" style={{ marginTop: 10 }}>You approved this before. Studio would now say {[[instead.category, groupName(data.groups, instead.group)].filter(Boolean).join(' › '), (instead.tiers ?? []).join(', ')].filter(Boolean).join(', ')}. <button type="button" className="link" disabled={off} onClick={() => onChoose({ category: instead.category, group: instead.group, tiers: instead.tiers })}>Use that</button></div> : null}
+      {instead ? <div className="srt-f" style={{ marginTop: 10 }}>You approved this before. Studio would now say {[[instead.category, groupName(data.groups, instead.group)].filter(Boolean).join(' › '), (instead.tiers ?? []).join(', ')].filter(Boolean).join(', ')}. <button type="button" className="link" disabled={off} onClick={() => onChoose({ ...(instead.category === null ? { category: f.category, group: f.group } : { category: instead.category, group: instead.group }), tiers: instead.tiers })}>Use that</button></div> : null}
     </div>
     {error ? <div className="alert flat" role="alert">{error}</div> : null}
     {why ? <><Closest why={why} /><Tried f={f} why={why} data={data} /></> : null}
-    <SpawnMap sorting={sorting} tiers={tiers} />
+    <SpawnMap sorting={sorting} tiers={tiersOf(f, choice, data.zones)} />
   </>;
 }
 

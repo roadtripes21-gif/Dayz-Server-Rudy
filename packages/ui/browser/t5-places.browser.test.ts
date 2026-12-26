@@ -80,7 +80,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')) || !have)('T5: add a zone 
   it('Send, approve and apply: the new zone file and traders.map are exactly as planned; the screen shows the zone with its trader', async () => {
     await page.getByRole('button', { name: 'Send 2 changes to Proposals' }).click();
     await expect.poll(async () => (await api('GET', '/api/proposals')).body.proposals.length, { timeout: 15000 }).toBe(2);
-    expect(await page.getByTestId('tile-unsent').textContent()).toContain('0');
+    await expect.poll(() => page.getByTestId('tile-unsent').textContent(), { timeout: 15000 }).toContain('0'); // the service has them a moment before the screen knows
     await page.screenshot({ path: join(shots, 't5-3b-sent.png') });
     const open2 = (await api('GET', '/api/proposals')).body.proposals.filter((p: any) => p.status === 'pending');
     expect(open2.map((p: any) => p.kind).sort()).toEqual(['trader-place', 'zone-new']);

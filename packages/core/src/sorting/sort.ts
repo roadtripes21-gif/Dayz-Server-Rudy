@@ -227,9 +227,9 @@ export function sortItems(input: SortInput): Sorting {
       const undefinedOnes = [...new Set(members.flatMap((m) => m.undefinedTiers.filter((t) => m.respelt[t] === undefined)))];
       if (row.spelling) { tiers = row.spelling; how = 'spelling'; tiersSure = 'high'; based = null; note = null; }
       else if (undefinedOnes.length && RANK[tiersSure] < RANK.medium) {
-        // drop what the map does not have; when nothing is left the owner picks
+        // drop what the map does not have; when nothing is left the owner picks. The rest is a guess: a mod that names such a tier was made for another map, or another version of this one, and its other numbers may be too
         const left = members.map(repaired); const same = left[0]!.length > 0 && left.every((l) => sameTiers(l, left[0]!));
-        how = 'undefined'; tiers = same ? left[0]! : null; tiersSure = same ? 'high' : 'unknown'; based = null; note = undefinedOnes.join(', ');
+        how = 'undefined'; tiers = same ? left[0]! : null; tiersSure = same ? 'low' : 'unknown'; based = null; note = undefinedOnes.join(', ');
       }
 
       const fileCategories = new Set(members.map((m) => m.category)); const one = fileCategories.size === 1 ? [...fileCategories][0]! : null;
