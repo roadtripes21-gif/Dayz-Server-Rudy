@@ -8,11 +8,11 @@ import { changeOf, count, nameOf, onMapWith, percentOf, sharesOf, modOf, type Mo
 
 const amount = (n: number) => n.toLocaleString('en-GB', { maximumFractionDigits: 2 });
 
-export function StockWhy({ row, data, choices, tiles, lines, asking, locked, onShare }: { row: Row | null; data: StockData; choices: Choices; tiles: readonly Tile[]; lines: readonly ModLine[]; asking: boolean; locked: boolean; onShare: (f: StockFamily, share: boolean) => void }) {
+export function StockWhy({ row, data, choices, tiles, lines, asking, looked, locked, onShare }: { row: Row | null; data: StockData; choices: Choices; tiles: readonly Tile[]; lines: readonly ModLine[]; asking: boolean; looked: boolean; locked: boolean; onShare: (f: StockFamily, share: boolean) => void }) {
   const grown = tiles.filter((t) => t.much); const mod = row ? row.f.mod : lines[0]?.mod ?? null; const start = data.mods.find((m) => m.mod === mod)?.start; const low = start?.because && mod !== null && percentOf(data, choices, mod) === START_SHARE ? start.because : null;
   return <>
     <div className="adv-title">Why?</div>
-    {row ? <Family row={row} data={data} choices={choices} asking={asking} /> : null}
+    {row ? <Family row={row} data={data} choices={choices} asking={asking} looked={looked} /> : null}
     {row && row.f.items.length > 1 && row.match && row.state !== 'waits' && row.f.items.some((i) => !i.locked && i.own !== 'hand') ? <Colours row={row} data={data} choices={choices} locked={locked} onShare={onShare} /> : null}
     {grown.length ? grown.map((t) => <div key={t.category ?? ''} className="card warnbox" role="note"><div className="lab" style={{ color: 'var(--warn)' }}>{nameOf(t.category)}: more than half as much again</div>
       <div className="what">What is ticked takes this category from {count(t.now)} to {count(t.next)} on the map. That is {changeOf(t)}. Lower a percentage or untick something if that is too much.</div></div>)
@@ -23,16 +23,15 @@ export function StockWhy({ row, data, choices, tiles, lines, asking, locked, onS
   </>;
 }
 
-function Family({ row, data, choices, asking }: { row: Row; data: StockData; choices: Choices; asking: boolean }) {
+function Family({ row, data, choices, asking, looked }: { row: Row; data: StockData; choices: Choices; asking: boolean; looked: boolean }) {
   const { f, match, each } = row; const pct = percentOf(data, choices, modOf(f)); const line = (name: ReactNode, value: ReactNode) => <tr><td>{name}</td><td>{value}</td></tr>;
   const what = f.differ === 'designs' ? 'Designs' : f.differ === 'colours' ? 'Colours' : 'Items';
   const says = asking ? 'Studio is comparing it with all the other vanilla items.' : row.waits ? <>This is in <a className="link" href="#/proposals">Proposals</a> now ({row.waits}). Approve or reject it there first.</>
     : f.differ === 'all' ? 'These items only have the same mistake in their tiers in common. Correct that on the Sorting screen, and Studio can look at each of them here.'
     : row.state === 'hand' ? 'You typed its amount in Economy, so it does not move.'
-    : !match ? f.mod === null ? 'Tick it, and Studio looks for the closest of the other vanilla items.' : 'No vanilla item is close enough to go by, so it stays as it is. You can type an amount yourself.'
+    : !match ? !looked ? 'Click its name, and Studio looks for the closest of the other vanilla items.' : `No ${f.mod === null ? 'other ' : ''}vanilla item is close enough to go by, so it stays as it is. You can type an amount yourself.`
     : match.by === 'middle' && match.near.length === 1 ? <>The closest vanilla item has no stock. Of the next closest only <Mono><Name of={match.to} /></Mono> has one.</>
-    : match.by === 'middle' ? <>The closest that have a stock are {match.near.map((x, k) => <span key={x.name}>{k ? (k === match.near.length - 1 ? ' and ' : ', ') : ''}<Mono><Name of={x.name} /></Mono> ({count(x.stock)})</span>)}. None is really close, so Studio takes {match.near.length === 2 ? 'the higher of the two amounts' : 'the middle one of their amounts'}.</>
-    : match.near.length > 1 ? <>Next closest: {match.near.slice(1).map((x, k) => <span key={x.name}>{k ? ', ' : ''}<Mono><Name of={x.name} /></Mono> ({count(x.stock)})</span>)}.</> : null;
+    : match.by === 'middle' ? <>The closest that have a stock are {match.near.map((x, k) => <span key={x.name}>{k ? (k === match.near.length - 1 ? ' and ' : ', ') : ''}<Mono><Name of={x.name} /></Mono> ({count(x.stock)})</span>)}. None is really close, so Studio takes {match.near.length === 2 ? 'the higher of the two amounts' : 'the middle one of their amounts'}.</> : null;
   return (
     <div className="card" data-testid="why-family">
       <div className="mono big" style={{ overflowWrap: 'anywhere' }}><Name of={f.name} /></div>

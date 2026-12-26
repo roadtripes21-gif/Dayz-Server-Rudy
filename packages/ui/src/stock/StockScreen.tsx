@@ -42,9 +42,11 @@ export function StockScreen({ api, stock = httpStockApi }: { api: StudioApi; sto
 
   const ticked = rows.filter((r) => r.ticked); const wrong = ticked.filter((r) => r.amount === null); const tiles = useMemo(() => (data ? tilesOf(data, rows) : []), [data, rows]); const tickedItems = ticked.reduce((n, r) => n + (r.plan?.ends.length ?? 0), 0);
   const locked = busy || !waiting; const focused = rows.find((r) => r.f.id === focus) ?? (on[0] ? byMod.get(on[0].mod)?.[0] : undefined) ?? null;
-  const touched = rows.filter((r) => !r.waits && (r.typed || (draft.ticks[r.f.id] !== undefined && r.can))).length;
+  // also what he did for a mod he then put back on its current values: it is there again when he puts that one on
+  const touched = data ? [...data.families, ...(own.families ?? [])].filter((f) => draft.ticks[f.id] !== undefined || draft.typed[f.id] !== undefined).map((f) => rowOf(data, f, choices, draft, waiting)).filter((r) => !r.waits && (r.typed || r.can)).length : 0;
   const leaveDialog = useLeaveProtection({ unsent: touched, busy, what: `You ticked, unticked or typed something for ${familiesText(touched)} and did not send it to Proposals. Leave and lose that? None of it has been written or proposed. What you chose for each mod is kept.` });
 
+  const looked = (f: StockFamily) => f.mod !== null || draft.likes[f.id] !== undefined;
   /** A vanilla item is looked at when he wants it: Studio then compares it with all the others. */
   const look = useCallback(async (f: StockFamily) => {
     if (f.mod !== null) return; setAsking((a) => new Set(a).add(f.id));
@@ -75,15 +77,15 @@ export function StockScreen({ api, stock = httpStockApi }: { api: StudioApi; sto
   };
   const untick = () => setDraft((d) => ({ ...d, ticks: { ...Object.fromEntries(Object.entries(d.ticks).filter(([, yes]) => !yes)), ...Object.fromEntries(ticked.map((r) => [r.f.id, false])) } })); // what he typed stays in its box
 
-  // the map's own: what he ticked, and what waits, is there too when it comes after the first few
+  // the map's own: what he ticked or typed, and what waits, is there too when it comes after the first few
   const table = (mod: string, list: Row[], few: number) => {
-    const all = whole.has(mod) || list.length <= few || (few === FEW && on.length === 1 && !own.open); const shown = all ? list : list.filter((r, k) => k < few || (mod === VANILLA && (r.ticked || !!r.waits))); const pct = percentOf(data!, choices, mod);
+    const all = whole.has(mod) || list.length <= few || (few === FEW && on.length === 1 && !own.open); const shown = all ? list : list.filter((r, k) => k < few || (mod === VANILLA && (r.ticked || r.typed || !!r.waits))); const pct = percentOf(data!, choices, mod);
     return (
       <tbody key={mod} data-testid={mod === VANILLA ? 'vanilla' : `mod-${mod}`}>
         <tr className="stk-sect"><td colSpan={8}><div><b>{mod === VANILLA ? 'Vanilla' : mod}</b> <span className="sub">{familiesText(list.length)}</span>
           {list.length > few && !(few === FEW && on.length === 1 && !own.open) ? <button type="button" className="link" onClick={() => setWhole((w) => { const n = new Set(w); if (!n.delete(mod)) n.add(mod); return n; })}>{all ? 'Show fewer' : `Show all ${count(list.length)}`}</button> : null}
           {mod === VANILLA ? null : <span className="stk-give"><PercentBox key={mod} value={pct} of={mod} disabled={busy} onChange={(v) => choose({ percents: { ...choices.percents, [mod]: v } })} /></span>}</div></td></tr>
-        {shown.map((r) => <FamilyRow key={r.f.id} r={r} on={focused?.f.id === r.f.id} asking={asking.has(r.f.id)} wanted={draft.ticks[r.f.id] === true} looked={r.f.mod !== null || draft.likes[r.f.id] !== undefined} data={data!} locked={locked} onTick={onTick} onFocus={onFocus} onType={onType} />)}
+        {shown.map((r) => <FamilyRow key={r.f.id} r={r} on={focused?.f.id === r.f.id} asking={asking.has(r.f.id)} wanted={draft.ticks[r.f.id] === true} looked={looked(r.f)} data={data!} locked={locked} onTick={onTick} onFocus={onFocus} onType={onType} />)}
       </tbody>
     );
   };
@@ -106,13 +108,13 @@ export function StockScreen({ api, stock = httpStockApi }: { api: StudioApi; sto
               <div className="card grow table-card" ref={box}>
                 {on.length || own.open ? (
                   <table className="stk-table">
-                    <colgroup><col style={{ width: 48 }} /><col style={{ width: 260 }} /><col style={{ width: 76 }} /><col /><col style={{ width: 236 }} /><col style={{ width: 66 }} /><col style={{ width: 72 }} /><col style={{ width: 140 }} /></colgroup>
+                    <colgroup><col style={{ width: 48 }} /><col style={{ width: 260 }} /><col style={{ width: own.open ? 76 : 60 }} /><col /><col style={{ width: 236 }} /><col style={{ width: own.open ? 66 : 54 }} /><col style={{ width: 72 }} /><col style={{ width: 140 }} /></colgroup>
                     <thead><tr><th><span className="sr">Tick</span></th><th>Family</th><th>Now</th><th>Closest vanilla item</th><th>Suggested each</th><th>Min</th><th>Total</th><th>How sure</th></tr></thead>
                     {own.open ? own.families ? table(VANILLA, byMod.get(VANILLA) ?? [], SOME)
                       : <tbody><tr><td colSpan={8} className="sub">Reading the map's own items…</td></tr></tbody> : null}
                     {on.map((l) => table(l.mod, byMod.get(l.mod) ?? [], FEW))}
                   </table>
-                ) : <div className="empty sub">{lines.length ? 'Choose "Engine" for a mod on the left, and Studio suggests an amount for each of its items. Until then every item keeps the amount its file came with.' : 'There are no mod loot files in the working copy yet, so there is nothing to suggest.'}</div>}
+                ) : <div className="empty sub">{lines.length ? 'Choose "Engine" for a mod on the left, and Studio suggests an amount for each of its items. Until then every item keeps the amount it has now.' : 'There are no mod loot files in the working copy yet, so there is nothing to suggest.'}</div>}
               </div>
             </div>
             <div className="card foot ecofoot">
@@ -127,7 +129,7 @@ export function StockScreen({ api, stock = httpStockApi }: { api: StudioApi; sto
             </div>
           </> : failed ? null : <div className="empty sub">Comparing the items of your mods with the vanilla ones…</div>}
         </div>
-        {data ? <aside className="adv stk-panel" aria-label="Why?"><StockWhy row={focused} data={data} choices={choices} tiles={tiles} lines={on} asking={!!focused && asking.has(focused.f.id)} locked={locked} onShare={onShare} /></aside> : null}
+        {data ? <aside className="adv stk-panel" aria-label="Why?"><StockWhy row={focused} data={data} choices={choices} tiles={tiles} lines={on} asking={!!focused && asking.has(focused.f.id)} looked={!!focused && looked(focused.f)} locked={locked} onShare={onShare} /></aside> : null}
       </div>
       {leaveDialog}
       {busy ? <span className="sr" role="status">{SEND_RUNNING}</span> : null}
