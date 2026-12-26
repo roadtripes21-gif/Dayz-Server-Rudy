@@ -4,6 +4,7 @@ export { listNow, undoneBy, inForce, isListChange, nameProblem, ruleWords, ruleF
 export type { Clue, ClueSource, Sureness } from './kind';
 export type { Measure } from './traits';
 export { markOf, mostlySame } from './match';
+export { parseOlderTiers, type OlderTiers, type OlderResult } from './older';
 export { sortItems, compareSorting, itemsNow, zonesOf, changeFor, itemKey, sameTiers, type SortFile, type SortInput, type Sorting, type OwnFamily, type FamilySort, type ItemNow, type Chosen, type Why, type How, type Aside } from './sort';
 export { planNames, NO_TIERS, type NamesChange, type NamesItem, type NamesPlan } from './write';
 export { pieces } from './words';

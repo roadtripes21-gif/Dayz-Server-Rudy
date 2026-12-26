@@ -135,8 +135,8 @@ describe('8: 200 items of the map with their answers hidden', () => {
   const of200 = (n: number, r: { of: number }) => (n / r.of) * 200; const rate = (x: { said: number; right: number }) => x.right / x.said;
 
   it('puts at least 180 of 200 in the right category (the target), also with the other colours hidden', () => { expect(of200(alone.category, alone)).toBeGreaterThanOrEqual(180); expect(of200(colours.category, colours)).toBeGreaterThanOrEqual(180); });
-  // the target is 140. It is not met, and the owner is told so: docs/records/milestone-2/goal-2.md, G2-1. These keep the scores from getting worse without anyone seeing it
-  it('gets most of the tiers right for at least 90 of 200 (the target of 140 is not met), and for 65 with the other colours hidden', () => { expect(of200(alone.tiers, alone)).toBeGreaterThanOrEqual(90); expect(of200(colours.tiers, colours)).toBeGreaterThanOrEqual(65); });
+  // no target (the owner dropped the one of 140 on 26 December 2026: docs/records/milestone-2/goal-2.md). These keep the scores from getting worse without anyone seeing it
+  it('gets most of the tiers right for at least 90 of 200, and for 65 with the other colours hidden', () => { expect(of200(alone.tiers, alone)).toBeGreaterThanOrEqual(90); expect(of200(colours.tiers, colours)).toBeGreaterThanOrEqual(65); });
   it("never says High for tiers without the mods' own files, and Medium is right more often than Low", () => {
     expect([alone.by.high.said, colours.by.high.said]).toEqual([0, 0]); expect(rate(alone.by.medium)).toBeGreaterThan(0.65); expect(rate(colours.by.medium)).toBeGreaterThan(0.45);
     for (const r of [alone, colours]) expect(rate(r.by.medium)).toBeGreaterThan(rate(r.by.low) + 0.1);

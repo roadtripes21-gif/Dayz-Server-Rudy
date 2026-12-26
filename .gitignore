@@ -29,6 +29,9 @@ ssfn*
 # The owner's map file, in Studio's own folder: other people's work too, and 67 MB
 /studio/areaflags.map
 
+# What an older version of the map called its tiers, for the items of some mods: the owner's file, from other people's work
+/studio/older-tiers.json
+
 # Mod and game binaries: the working copy tracks text config only
 *.pbo
 *.ebo

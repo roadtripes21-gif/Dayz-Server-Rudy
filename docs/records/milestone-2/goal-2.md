@@ -7,21 +7,25 @@ Started 25 December 2026. The goal, its "Done means" list and who changes which 
 
 | | Target | Without facts: one item hidden | Its colours hidden too | With the real facts: one item hidden | Its colours hidden too |
 |---|---|---|---|---|---|
-| Category right, of 200 | 180 | **181** (176 to 185) | **181** | **183** (179 to 186). Met | **184**. Met |
-| Most of the tiers right, of 200 (more than half of all tiers named by either are named by both) | 140 | **92** (82 to 101) | **65** | **99** (86 to 109). Not met | **73**. Not met |
+| Category right, of 200 | 180 | **181** (176 to 185) | **181** | **183** (179 to 186). Met | **183**. Met |
+| Most of the tiers right, of 200 (more than half of all tiers named by either are named by both) | none since 26 December (it was 140) | **92** (82 to 101) | **65** | **99** (86 to 109) | **73** |
 | Right when Studio said High | | never said | never said | 97 of 120 (81 in 100) | 66 of 98 (67 in 100) |
-| Right at Medium | | 717 of 1,016 (71 in 100) | 226 of 463 (49 in 100) | 721 of 1,086 (66 in 100) | 201 of 469 (43 in 100) |
-| Right at Low | | 206 of 620 (33 in 100) | 164 of 460 (36 in 100) | 168 of 575 (29 in 100) | 171 of 461 (37 in 100) |
-| No tiers suggested | | 364 of 2,000 | 277 of 1,200 | 219 of 2,000 | 172 of 1,200 |
+| Right at Medium | | 717 of 1,016 (71 in 100) | 226 of 463 (49 in 100) | 727 of 1,089 (67 in 100) | 205 of 469 (44 in 100) |
+| Right at Low | | 206 of 620 (33 in 100) | 164 of 460 (36 in 100) | 163 of 571 (29 in 100) | 166 of 461 (36 in 100) |
+| No tiers suggested | | 364 of 2,000 | 277 of 1,200 | 220 of 2,000 | 172 of 1,200 |
 
-Why the tiers fall short: the closest item is usually found, but Deer Isle's own file often puts two items that are the same in different tiers. The black and the plain version of one vest, or two colours of one ghillie suit, share no tier at all.
+**The target of 140 is gone** (the owner, 26 December 2026, 12:03 UTC). The tier research of that night showed that nobody could reach it: copying the same item in another colour scores 137 on the owner's own file. In its place two things are measured. The first is the one he said yes to; the second comes from the tier research and was added by Claude. What stands here is what they are today, not a new target:
+- **How often High is right:** 81 in 100, and 67 in 100 with the other colours hidden. That is the row "Right when Studio said High" above, with the real facts.
+- **How many families are left for the owner to decide**, because Studio is not sure of their tiers (Low) or does not know them (Unknown): 395 of the 546 families with an item in the game, and 427 without the file with older tier numbers. 288 of the 395 are of SNAFU Weapons. On the screen 349 of the 395 say Low or Unknown under "How sure"; the other 46 only change their category, and it says how sure that is.
+
+Why the tiers are right for only half: the closest item is usually found, but Deer Isle's own file often puts two items that are the same in different tiers. The black and the plain version of one vest, or two colours of one ghillie suit, share no tier at all.
 
 **What High means.** The owner-agreed page (`docs/research/tiers-and-classification.md`, sections 3 and 11) asks for proof from the mods' own files, or for two sources that do not lean on each other. So:
 - Tiers are High only when the mods' own files say that two items measure the same and the next closest things are in the same tiers. A parent the mods' files name is High on the same proof and when the closest item has exactly its tiers, Medium when nothing was measured, and Low when the closest item is in other tiers: a mod often starts from a thing that only looks like its own. Tried on the map's own items, tiers copied from a parent that disagreed with the closest item were almost never right (1 of 24, and none of 41 when the reviewer counted again). So an exact copy of its parent can be Low where one nothing is known about is Medium: the measurements are a reason to doubt, and not having any is not. Without the item facts file no match is High: everything that was measured comes from one list on the internet. Only corrected names (`tier1`, `Tier13`) are.
 - A kind is High when two different sources say it: the name, the list, the owner's Market files, the mods' files. What the list calls an item and what it measured count as one. Of the mods' files alone the slot an item goes in is enough; a word in the name of its base class is not.
 - In the first version High was said for tiers too. The review of pull request 27 showed that it was right only half the time for mod items.
 
-The rules were not changed to score better on these items. `m2-sorting-real.test.ts` keeps the columns without facts from getting worse unseen. The real facts are the owner's own and not among the test files, so the other columns are measured by hand.
+The rules were not changed to score better on these items. `m2-sorting-real.test.ts` keeps the columns without facts from getting worse unseen. The real facts are the owner's own and not among the test files, so the other columns are measured by hand. They were measured again on 26 December, with the changes of that day.
 
 **What the real facts showed.** With them Studio first said High for things that are nothing alike: a silencer had the tiers of a bayonet, because both weigh about the same, take as many squares and hold nothing. Four things were put right for that. None was chosen for its score: together they cost the vanilla items a few points (102 to 99, and 77 to 73 with the colours hidden), nearly all of it by the second one. Of the mods' families, 47 were High by a parent or a closest item before, and 6 are now: two magazines, and four gas masks whose mod copied the game's gas mask number for number.
 - **Where something goes counts.** Two parts for different places on a gun are compared only when nothing better is there, and are Low at most ("goes somewhere else"). The place is a word in the name of the slot, as the mods' files have it; "stock" and "buttstock" are the same place. Where they name a slot for only one of the two, nothing is held against it. A parent that goes somewhere else is a guess (Low): the mod's own files then say two things. A closest item that does fit goes before it.
@@ -47,12 +51,14 @@ The rules were not changed to score better on these items. `m2-sorting-real.test
 - **History says of each sorting change whether it still counts.** Nothing of it is in a file, so that is worked out from the later records (`batch/sorting-rows.ts`): an undo, a newer name or rule, a subcategory that was merged away or removed, a later choice for the item, or the same choice going into the file.
 - **Undoing "subcategory added" takes only the subcategory away.** The category and the tiers the owner approved for the items in it stay, and the subcategory they had before counts again when it is of the same category.
 - **A source that is there but cannot be read** (on Windows while it is copied or looked through by the virus scanner) is tried again at every look, and the answer without it is not kept.
+- **A gun is a gun** (26 December 2026). What fires is never a magazine, ammunition, a sight or a part, whatever words are in its name or in the name of what it is made from. Bolt-action rifles come from a class with "ExternalMagazine" in its name, so 15 rifles of SNAFU Weapons and seven of the map's own guns stood under Magazines, and the map's own were no example for other rifles. Now they are under sniper, hunting or assault rifles, or without a subcategory where nothing says which.
+- **Older tier numbers are translated** (the owner's yes of 26 December 2026, below). A mod can use the numbers of an older version of the map, where the same number stood for another place. Which items those are, and what each number is called today, is not in the code (D-016). It comes from `studio/older-tiers.json` in the data folder, beside the map file, and Studio only reads it. An item it names gets today's tiers when its loot file still has the old ones, also when only those the map does not have were dropped, or when it has today's already, so nothing is translated twice. When somebody changed the entry since, the other rules go on as before. What the owner approved for an item before the file was there stays, and today's tiers are a second thought ("Studio would say something else now") with the reason in "Why?". That lasts while the file has what he approved: once the mod's own file says something new, that counts. A file that is damaged, or that names a place the map does not have, is not used, and the screen says why. It goes before the parent item and the closest item, because it is what the mod itself says. It is Medium, so "Tick every High" does not take it along. While the file is not there and a mod names tiers the map does not have, the screen says so and names the place for the file.
 - **Forward Operator Gear's wiki is not used.** It is not one of the two outside sites the owner agreed to. Without the item facts file its items get a category and a subcategory from their names, and tiers for only 15 of 269 families. With the real file 179 of 270 families get tiers, most of them Low.
 
 ## Notes for the later goals
 | # | For | What |
 |---|---|---|
-| G2-1 | The owner | The tier score is 99 of 200 with his real item facts, and 73 with the other colours hidden too, not 140 (above). When Studio says High for a mod item, it is right about 2 times in 3, and it now says so for few of them |
+| G2-1 | Done | The tier score is 99 of 200 with his real item facts, and 73 with the other colours hidden too. The target of 140 is gone (above). When Studio says High for a mod item, it is right about 2 times in 3, and it now says so for few of them |
 | G2-2 | A goal of its own | **`cfgeconomycore.xml` does not list the mods' loot files**, in the test files and in the owner's own mission. The game reads only the files listed there, so a change to a mod's loot file does nothing in the game until those lines are added. The owner agreed to that step (answer 5), and no goal builds it. The Sorting screen therefore never says that a change already works in the game |
 | G2-3 | The same | Studio's own loot file for items that have no entry anywhere (answer 4) is not built either. It also needs the item facts file |
 | G2-4 | Goals 3, 4 and 5 | The subcategory of an item is asked from the sorting, never worked out again: `sortItems` in core, and in the service the one function that reads the files for it |
@@ -60,5 +66,23 @@ The rules were not changed to score better on these items. `m2-sorting-real.test
 | G2-6 | Done | **O-017, approved choices after a mod update.** They are offered again per mod, through Proposals; items the mod maker changed too are listed apart and not ticked. The owner said yes on 25 December 2026, and also to keeping the map file in Studio's own folder |
 | G2-7 | Done | **High is measured on the real facts**: right for 81 in 100, and for 67 in 100 with the other colours hidden. A guess before the file came, with the numbers of the outside list put in its place, had said about 8 and 6 in 10 |
 | G2-8 | Goal 3 | Merging two subcategories that have different percentages changes amounts, so that has to go through Proposals (the owner's yes to number 6 of the pictures). Now that no subcategory has a percentage yet, a merge is saved at once like every change to the list |
-| G2-9 | The owner | **Expansion's tier numbers are those of an older Deer Isle.** The tier research of 26 December 2026 asks him whether Studio should translate them. Until he says so nothing is translated: 31 families that lose `Tier13` and keep the rest are Low, and "Tick every High" leaves them alone |
+| G2-9 | Done | **Expansion's tier numbers are those of an older Deer Isle**, and the owner said yes to translating them (26 December 2026). With his own files all 65 entries that have tiers get today's. He approves each one. The file with the numbers and the names is the owner's and is never in this repository. `docs/research/tiers-and-classification.md` still says that dropping Tier13 loses nothing, which is wrong. That page is one he agreed, so it waits for his yes |
 | G2-10 | Later | When the folder of a mod is renamed in capitals only, Studio takes its loot file for another one and shows what was approved in it as not approved. Nothing in the file changes. Found by the Windows check of 26 December 2026 |
+| G2-11 | The owner | **His own table of tiers by ammunition.** He asked for a draft first. The picture and the question are with him since 26 December 2026, 12:13 UTC. Nothing of it is built |
+
+## The owner's two answers of 26 December 2026
+Eight questions were put to him that morning (`cmsg_01XLuyjwBAS8aj7mNBQwd1zmXfdoPtQhZzNThTcKxkWDwW`). At 12:03 UTC he answered "1. Yes 2. Yes 3. Yes 4. Yes 5. Yes 6. Yes 7. Yes 8. Yes" (`cmsg_01XLuyjwBAS8aj7mNBQwd1zm2v7CL4hYEJ8RvNjpNMfBTv`). Two are about sorting.
+
+**Number 5:** "Sorting extras: can these stay? They went into the milestone 2 copy before you'd seen them, which was a mistake. They are Undo for recent changes, words that send new items to a subcategory, extra filters and buttons, and putting your choices back after a mod update." Three pictures came with it. So these are approved:
+- on Categories, the list of the last changes, each with Undo, and the panel for moving items with "Tick all";
+- on Categories, the words of the owner's own that send new items to a subcategory;
+- on Sort items, the buttons "Untick all" and "Back to what Studio said";
+- on Sort items, the panel that puts his choices back after a mod update.
+
+Not named in that question and not in its pictures, so that answer does not approve them:
+- on Sort items, the choices "Approved" and "Changed by the item facts" under "How sure", and the button "Use that", which takes over what Studio would say now about something he approved before;
+- how Proposals and History show a sorting change;
+- the second line of that last panel, "Put them in the file", for items he sorted while they had no stock;
+- new since then: the words "Older tier numbers", their table in "Why?", and the yellow line that asks for the file or says why it is not used.
+
+**Number 8:** "Tiers: can Studio suggest today's tiers for those Expansion items, for you to approve? Can I also draft a small table of tiers by ammo type, and replace the 140 out of 200 target with how often 'High' is right?" So the translation is built, the table is drafted and not built (G2-11), and the target is replaced (above).

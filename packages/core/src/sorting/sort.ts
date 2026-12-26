@@ -9,12 +9,13 @@ import { gunReader, type KnownGun } from './guns';
 import { fromWords, kindOf, vocabularyOf, type Clue, type Kind, type KindInput, type Sureness } from './kind';
 import { ruleFor, type SortList } from './list';
 import { closest, likeness, markOf, mostlySame, type Candidate, type Match } from './match';
+import { todayOf, type OlderTiers } from './older';
 import { START_LIST } from './start-list';
 import { traitsOf } from './traits';
 
 export interface SortFile { path: string; /** The mod's name; null for the map's own loot file. */ mod: string | null; entries: readonly TypesEntry[] }
 /** What the owner approved for an item. `tiers` null: he left them as they were. */
-export interface Chosen { category: string | null; group: string | null; tiers: readonly string[] | null }
+export interface Chosen { category: string | null; group: string | null; tiers: readonly string[] | null; /** The tiers its mod gave it last, before the owner's own went into the file. */ given?: readonly string[] }
 export interface SortInput {
   files: readonly SortFile[];
   /** The names the map's limits file defines, exactly as it spells them. */ categories: ReadonlySet<string>; tiers: ReadonlySet<string>;
@@ -24,6 +25,7 @@ export interface SortInput {
   factsOf: (name: string) => readonly ItemFact[];
   /** For an item's name in small letters, the name of the owner's Market file it is in. */ market: ReadonlyMap<string, string>;
   /** By file and item (itemKey). */ chosen: ReadonlyMap<string, Chosen>;
+  /** What an older version of the map called its tiers, for the items whose mod still uses those. */ older?: OlderTiers | null;
 }
 export const itemKey = (path: string, name: string): string => `${path}\0${name}`;
 
@@ -33,7 +35,7 @@ export interface ItemNow {
   name: string; path: string; mod: string | null; category: string | null; tiers: string[]; usages: string[]; stock: number | null; copies: number; aside: Aside | null;
   /** Tiers it has that the map does not define, and the right spelling of those that differ by capitals only. */ undefinedTiers: string[]; respelt: Record<string, string>;
 }
-export type How = 'parent' | 'match' | 'spelling' | 'undefined' | 'rule' | /** The owner's own tiers for its subcategory. */ 'group' | 'yours' | 'none';
+export type How = 'parent' | 'match' | 'spelling' | 'undefined' | 'rule' | /** The owner's own tiers for its subcategory. */ 'group' | /** Its mod uses the tier numbers of an older version of the map. */ 'older' | 'yours' | 'none';
 export interface FamilySort {
   id: string; path: string; mod: string | null; name: string; differ: 'colours' | 'designs' | 'all' | null; items: ItemNow[];
   category: string | null; group: string | null; kindSure: Sureness;
@@ -51,6 +53,7 @@ export interface Why {
   parent: { name: string | null; used: boolean; note: string };
   match: (Omit<Match, 'to'> & { to: string; toShown: string | null; tiers: readonly string[]; mine: readonly string[]; theirs: readonly string[]; used: boolean }) | null;
   rule: { word: string; group: string } | null;
+  /** Each old number of its mod, and what that place is called today. */ older: { map: string; tiers: { was: string; now: readonly string[] }[] } | null;
 }
 export interface OwnFamily { path: string; name: string; differ: 'colours' | 'designs' | null; category: string | null; group: string | null; items: string[] }
 export interface Sorting {
@@ -94,7 +97,7 @@ function nowOf(copies: readonly TypesEntry[], f: Pick<SortFile, 'path' | 'mod'>,
 }
 
 export function sortItems(input: SortInput): Sorting {
-  const { categories, tiers: defined, list, published, market } = input;
+  const { categories, tiers: defined, list, published, market, older } = input;
   const start = START_LIST.filter((g) => categories.has(g.category)); const vocabulary = vocabularyOf(start);
   const big = new Set(list.groups.map((g) => g.category)); const catOf = new Map([...start, ...list.groups].map((g) => [g.id, g.category]));
   const order = [...defined]; const inOrder = (t: Iterable<string>) => { const s = new Set(t); return order.filter((x) => s.has(x)); };
@@ -174,7 +177,10 @@ export function sortItems(input: SortInput): Sorting {
   /** The owner's own words go before everything Studio works out, also before another category. They say something about a family when they fit each of its members. */
   const ruleOf = (names: readonly string[], mark: string) => { const first = ruleFor(list, names[0]!, mark); return first && names.every((n) => ruleFor(list, n, mark)?.group === first.group) ? first : null; };
 
-  const families: FamilySort[] = []; const about = new Map<string, { lead: string; kind: Kind; mark: string; among: readonly Candidate[] | null; kin: readonly Candidate[] | null }>();
+  /** While the file says what the owner approved, the mod's own word is what it said before; anything else in the file is the mod's word of today, also after an update. */
+  const todayFor = (i: ItemNow) => { const his = input.chosen.get(itemKey(i.path, i.name)); return older ? todayOf(older, i.name, his?.tiers && his.given && sameTiers(his.tiers, i.tiers) ? [i.tiers, his.given] : [i.tiers], defined, zones) : null; };
+
+  const families: FamilySort[] = []; const about = new Map<string, { lead: string; kind: Kind; mark: string; among: readonly Candidate[] | null; kin: readonly Candidate[] | null; /** Its tiers, or the second thought about them, are older numbers in today's. */ translated: boolean }>();
   for (const f of mods) {
     const byName = byNameOf(f.entries); const items = itemsNow(f.entries, f, defined, zones);
     const names = [...byName.keys()]; const mark = markOf(names); const label = `${f.mod} ${f.path.split('/').pop()!.replace(/\.xml$/i, '')}`;
@@ -198,9 +204,12 @@ export function sortItems(input: SortInput): Sorting {
     }
     for (const row of bySpelling.values()) if (row.members.length === 1) row.differ = null;
 
+    // a plain item and the family of its colours can have one name ("Crate_02"): then its first item tells which of them it is
+    const called = new Map<string, number>(); for (const row of rows) called.set(row.name, (called.get(row.name) ?? 0) + 1);
+
     for (const row of rows) {
       const rule = row.spelling ? null : ruleOf(row.members, mark);
-      const members = row.members.map((n) => items.get(n)!); const id = `${f.path}|${row.name}${row.spelling ? '|spelling' : ''}`;
+      const members = row.members.map((n) => items.get(n)!); const id = `${f.path}|${row.name}${row.spelling ? '|spelling' : called.get(row.name)! > 1 ? `|${row.members[0]}` : ''}`;
       // the kind most of them are, the surest first; one that could not be read goes with the others
       const kinds = row.members.map((n) => ({ n, k: kindFor(mine.get(n)!) })); const votes = new Map<string, number>();
       for (const { k } of kinds) if (k.group) votes.set(k.group, (votes.get(k.group) ?? 0) + RANK[k.sure]);
@@ -231,6 +240,9 @@ export function sortItems(input: SortInput): Sorting {
         const left = members.map(repaired); const same = left[0]!.length > 0 && left.every((l) => sameTiers(l, left[0]!));
         how = 'undefined'; tiers = same ? left[0]! : null; tiersSure = same ? 'low' : 'unknown'; based = null; note = undefinedOnes.join(', ');
       }
+      // its own file says where it belongs, only in older numbers: that goes before what Studio finds alike. Those that stay out of the file have a say only when all of them do
+      const inGame = members.filter((m) => m.aside === null); const today = row.spelling ? [] : (inGame.length ? inGame : members).map(todayFor);
+      if (today[0] && today.every((t) => t !== null && sameTiers(t, today[0]!))) { tiers = inOrder(today[0]); how = 'older'; tiersSure = 'medium'; based = null; note = older!.map; }
 
       const fileCategories = new Set(members.map((m) => m.category)); const one = fileCategories.size === 1 ? [...fileCategories][0]! : null;
       const spelt = one !== null && !categories.has(one) ? categorySpelling.get(one.toLowerCase()) ?? null : null;
@@ -246,20 +258,23 @@ export function sortItems(input: SortInput): Sorting {
       const poor = (how === 'match' || how === 'parent') && note !== null; const his = (tiers !== null && !poor) || place === null ? [] : inOrder(list.groups.find((g) => g.id === place)!.tiers.filter((t) => zones.has(t)));
       if (his.length) { tiers = his; how = 'group'; tiersSure = weaker(kindSure, 'medium'); based = null; note = null; }
 
-      const said = { category, group: place, tiers }; const picks = members.map((m) => { const p = input.chosen.get(itemKey(f.path, m.name)); return p && (p.category === null || categories.has(p.category)) ? p : undefined; }); // a category the map no longer has counts for nothing
+      const said = { category, group: place, tiers }; let translated = how === 'older'; const picks = members.map((m) => { const p = input.chosen.get(itemKey(f.path, m.name)); return p && (p.category === null || categories.has(p.category)) ? p : undefined; }); // a category the map no longer has counts for nothing
       const given = picks.filter((p) => p !== undefined); const same = given.length > 0 && given.every((p) => p.category === given[0]!.category && list.now(p.group) === list.now(given[0]!.group) && (p.tiers === null ? given[0]!.tiers === null : given[0]!.tiers !== null && sameTiers(p.tiers, given[0]!.tiers)));
       let instead: FamilySort['instead'] = null;
       if (same) {
         category = given[0]!.category; place = list.now(given[0]!.group); tiers = given[0]!.tiers ? inOrder(given[0]!.tiers) : null; how = 'yours';
-        const other = said.tiers !== null && (tiers === null || !sameTiers(said.tiers, tiers)); if (said.category !== category || said.group !== place || other) instead = { ...said, sure: other ? tiersSure : kindSure };
+        const other = said.tiers !== null && (tiers === null || !sameTiers(said.tiers, tiers)); translated &&= other; if (said.category !== category || said.group !== place || other) instead = { ...said, sure: other ? tiersSure : kindSure };
       }
       const inFile = members.map((m) => changeFor(m, { category, tiers })); const touches = (k: 'category' | 'tiers') => inFile.some((c) => c?.[k] !== undefined);
       const writable = members.some((m) => m.aside === null);
       const sure: Sureness = !writable ? (tiers === null ? kindSure : weaker(kindSure, tiersSure)) : touches('category') && !touches('tiers') ? kindSure : tiers === null ? 'unknown' : touches('category') ? weaker(kindSure, tiersSure) : tiersSure;
       families.push({ id, path: f.path, mod: f.mod, name: row.name, differ: row.differ, items: members, category, group: place, kindSure, tiers, tiersSure, sure, how, based, note, approved: !given.length ? 'none' : given.length === members.length && same ? 'all' : 'some', instead });
-      const lead = best?.n ?? agreeing[0]?.n ?? row.members[0]!; about.set(id, { lead, kind: kinds.find((x) => x.n === lead)!.k, mark, among, kin }); // the reasons are those of the item it names
+      const lead = best?.n ?? agreeing[0]?.n ?? row.members[0]!; about.set(id, { lead, kind: kinds.find((x) => x.n === lead)!.k, mark, among, kin, translated }); // the reasons are those of the item it names
     }
   }
+
+  /** The old numbers of a family, each once, in the order the file has them. */
+  const olderOf = (f: FamilySort) => [...new Set(f.items.flatMap((i) => (sameTiers(todayFor(i) ?? [], (f.instead ?? f).tiers!) ? older!.items.get(i.name.toLowerCase())! : [])))].map((was) => ({ was, now: older!.tiers.get(was)! }));
 
   function why(id: string): Why | null {
     const a = about.get(id); const f = families.find((x) => x.id === id); if (!a || !f) return null;
@@ -268,6 +283,7 @@ export function sortItems(input: SortInput): Sorting {
       item: a.lead, shown: i.traits.shown, clues: a.kind.clues, parent: { name: parent.name, used: f.how === 'parent', note: parent.note },
       match: m ? { to: m.to.name, toShown: m.to.traits.shown, tiers: m.to.tiers, mine: i.traits.rounds, theirs: m.to.traits.rounds, likeness: m.likeness, names: m.names, sure: m.sure, next: m.next, used: f.how === 'match' } : null,
       rule: rule ? { word: rule.word, group: rule.group.id } : null,
+      older: a.translated ? { map: older!.map, tiers: olderOf(f) } : null,
     };
   }
   const ownItems = [...base.values()].map(({ e, path }) => ({ name: e.name, path, category: e.category, group: placeOf(e, path), tiers: e.tiers, stock: e.nominal?.value ?? null }));

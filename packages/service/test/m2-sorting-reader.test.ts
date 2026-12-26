@@ -1,6 +1,6 @@
 // Milestone 2: the stock and price suggestions rest on the same sorting as the Sorting screen, so all of them ask one reader. What it keeps must never outlive what it was worked out from.
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { sortItems } from '@studio/core';
@@ -60,6 +60,11 @@ describe('what is kept never outlives what it was worked out from', () => {
   it('a changed Market file', async () => {
     const { reader, put } = desk(); expect((await reader.now()).input.market!.get('dg_zorb')).toBeUndefined(); put(MARKET, market('DG_Zorbs')); expect((await reader.now()).input.market!.get('dg_zorb')).toBeUndefined();
     put(MARKET, market('DG_Zorb')); expect((await reader.now()).input.market!.get('dg_zorb')).toBe('Hats');
+  });
+  it('a file with older tier numbers that cannot be used is not worked out again and again, but as soon as there is another reason, or none, it is', async () => {
+    const { reader, put, repo } = desk(); mkdirSync(join(repo.root, 'studio'), { recursive: true }); const at = new Date(1e12); const older = (now: string) => JSON.stringify({ map: 'Demo', tiers: { Tier8: [now] }, items: { DG_Zorb: ['Tier8'] } });
+    const write = (text: string) => { put('studio/older-tiers.json', text); utimesSync(join(repo.root, 'studio/older-tiers.json'), at, at); }; const why = async () => { const now = await reader.now(); expect(await reader.now()).toBe(now); const { older } = now.sources; return older!.ok ? 'fine' : older!.message; };
+    write(older('Tier7')); expect(await why()).toContain('Tier8 is Tier7 today'); write('x'.repeat(older('Tier7').length)); expect(await why()).toContain('not complete'); write(older('Tier3')); expect(await why()).toBe('fine'); // the same size and time each time, as with a file that was locked at the first look
   });
   it('new item facts, and a new list from another server', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'm2-reader-')); undo.push(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })); mkdirSync(join(dir, 'mods/@Demo/addons'), { recursive: true }); const factsPath = join(dir, 'studio/item-facts.sqlite'), itemListPath = join(dir, 'list.json');

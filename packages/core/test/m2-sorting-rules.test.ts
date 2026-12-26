@@ -223,6 +223,10 @@ describe('sortItems', () => {
   it.each<[string, string[], string]>([['no stock', [type('X_Vest', { n: 0 })], 'no stock'], ['a tier that is no place on the map', [type('X_Vest', { v: ['Hidden'] })], 'not a place'], ['only some of its fields', ['<type name="X_Vest"><category name="tools"/></type>'], 'layout'], ['a group of tiers', [type('X_Vest').replace('</type>', '<value user="G"/></type>')], 'layout'], ['two entries that differ', [type('X_Vest', { v: ['Tier1'] }), type('X_Vest', { v: ['Tier2'] })], 'layout']])('sorts an item with %s inside Studio only', (_w, mod, aside) => {
     const f = one(input(mod, vests)); expect(f.items[0]!.aside).toBe(aside); expect([f.category, f.group]).toEqual(['clothes', 'vests']); expect(changeFor(f.items[0]!, { category: 'clothes', tiers: ['Tier1'] })).toBeNull();
   });
+  it('a plain item and the family of its colours can have one name: they are two rows, each with an id and reasons of its own', () => {
+    const s = sortItems(input([type('X_Crate_02'), type('X_Crate_02_Black'), type('X_Crate_02_Blue')])); expect(s.families.map((f) => [f.name, f.items.length])).toEqual([['X_Crate_02', 1], ['X_Crate_02', 2]]);
+    expect(new Set(s.families.map((f) => f.id)).size).toBe(2); expect(s.families.map((f) => s.why(f.id)!.item)).toEqual(['X_Crate_02', 'X_Crate_02_Black']);
+  });
   it('changes two entries of one name when they say the same', () => expect(one(input([type('X_Vest', { v: ['Tier1'] }), type('X_Vest', { v: ['Tier1'] })], vests)).items[0]).toMatchObject({ copies: 2, aside: null }));
   it('takes the places of the map when they are known', () => expect(sortItems(input([], vests, { zones: new Set(['Tier3']) })).zones).toEqual(['Tier3']));
   it('leaves two entries of one name alone when only one of them has stock: nobody knows which of the two the game uses', () => {
@@ -291,6 +295,13 @@ describe('how sure', () => {
     expect(f('Ammo_X')).toMatchObject({ group: 'ammunition', kindSure: 'high' }); expect(f('X_Thing').why.clues.filter((c) => c.group === 'magazines')).toEqual([{ from: 'mods', group: 'magazines', weight: 3, saw: 'magazine', basis: 'mods' }]);
     // another kind of place, and another source, still count
     const worn = one(input([type('X_Thing')], own, { published: listOf(listed('X_Thing', 'Thing', 0, { 0: 'Vest' })), ...facts({ ...fact('X_Thing'), slot: ['Vest', 'Feet', 'Vest'] }) })); expect(worn.why.clues.map((c) => [c.from, c.group, c.weight])).toEqual([['mods', 'vests', 3], ['mods', 'footwear', 1.5], ['list', 'vests', 3]]);
+  });
+  it('what fires is a gun: a word for a part of one, in its name or in the name of what it is made from, does not make it that part', () => {
+    const fires = (n: string, ...chain: string[]): ItemFact => ({ ...fact(n, ...chain), section: 'CfgWeapons', chamberableFrom: ['Ammo_7'], weight: 4000, itemSize: [9, 3] }); const kind = (...f: ItemFact[]) => { const x = one(input([type(f[0]!.classname)], [places, type('Game_Sniper', { c: 'weapons', v: ['Tier3'] })], facts(...f))); return [x.group, x.why.clues.map((c) => c.saw)]; };
+    expect(kind(fires('X_Thing', 'BoltAction_ExternalMagazine_Base'))).toEqual([null, []]); expect(kind(fires('X_Scope_Thing'))).toEqual([null, []]); expect(kind(fires('X_Thing', 'BoltAction_ExternalMagazine_Base'), fires('Game_Sniper', 'BoltAction_ExternalMagazine_Base'))).toEqual(['sniper-rifles', ['built like Game_Sniper']]);
+    expect(kind({ ...fact('X_Thing', 'Magazine_Base'), section: 'CfgMagazines', chamberableFrom: ['Ammo_7'] })[0]).toBe('magazines'); expect(kind(fact('X_Thing', 'BoltAction_ExternalMagazine_Base'))[0]).toBe('magazines');
+    // the map's own guns too: they are what the guns of the mods are compared with
+    const own = sortItems(input([], [type('GameGun', { c: 'weapons', v: ['Tier3'] })], facts(fires('GameGun', 'Shotgun_ExternalMagazine_Base')))).own; expect(own.map((o) => o.group)).toEqual(['shotguns']);
   });
   it("a mod's own name, and what most of its items are, say no more than the names of its items do", () => {
     const f = sortItems(input(['A_Vest', 'B_Vest', 'C_Vest', 'D_Vest', 'E_Vest'].map((n) => type(n)), own)).families; expect(f.map((x) => [x.group, x.kindSure])).toEqual(Array(5).fill(['vests', 'medium']));
