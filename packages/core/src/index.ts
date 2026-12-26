@@ -21,3 +21,4 @@ export * from './trader-offers';
 export * from './sorting';
 export * from './stock';
 export * from './prices';
+export * from './loot';
