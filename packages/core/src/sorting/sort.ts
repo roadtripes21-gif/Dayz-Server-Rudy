@@ -201,9 +201,12 @@ export function sortItems(input: SortInput): Sorting {
     }
     for (const row of bySpelling.values()) if (row.members.length === 1) row.differ = null;
 
+    // a plain item and the family of its colours can have one name ("Crate_02"): then its first item tells which of them it is
+    const called = new Map<string, number>(); for (const row of rows) called.set(row.name, (called.get(row.name) ?? 0) + 1);
+
     for (const row of rows) {
       const rule = row.spelling ? null : ruleOf(row.members, mark);
-      const members = row.members.map((n) => items.get(n)!); const id = `${f.path}|${row.name}${row.spelling ? '|spelling' : ''}`;
+      const members = row.members.map((n) => items.get(n)!); const id = `${f.path}|${row.name}${row.spelling ? '|spelling' : called.get(row.name)! > 1 ? `|${row.members[0]}` : ''}`;
       // the kind most of them are, the surest first; one that could not be read goes with the others
       const kinds = row.members.map((n) => ({ n, k: kindFor(mine.get(n)!) })); const votes = new Map<string, number>();
       for (const { k } of kinds) if (k.group) votes.set(k.group, (votes.get(k.group) ?? 0) + RANK[k.sure]);

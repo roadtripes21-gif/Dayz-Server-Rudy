@@ -223,6 +223,10 @@ describe('sortItems', () => {
   it.each<[string, string[], string]>([['no stock', [type('X_Vest', { n: 0 })], 'no stock'], ['a tier that is no place on the map', [type('X_Vest', { v: ['Hidden'] })], 'not a place'], ['only some of its fields', ['<type name="X_Vest"><category name="tools"/></type>'], 'layout'], ['a group of tiers', [type('X_Vest').replace('</type>', '<value user="G"/></type>')], 'layout'], ['two entries that differ', [type('X_Vest', { v: ['Tier1'] }), type('X_Vest', { v: ['Tier2'] })], 'layout']])('sorts an item with %s inside Studio only', (_w, mod, aside) => {
     const f = one(input(mod, vests)); expect(f.items[0]!.aside).toBe(aside); expect([f.category, f.group]).toEqual(['clothes', 'vests']); expect(changeFor(f.items[0]!, { category: 'clothes', tiers: ['Tier1'] })).toBeNull();
   });
+  it('a plain item and the family of its colours can have one name: they are two rows, each with an id and reasons of its own', () => {
+    const s = sortItems(input([type('X_Crate_02'), type('X_Crate_02_Black'), type('X_Crate_02_Blue')])); expect(s.families.map((f) => [f.name, f.items.length])).toEqual([['X_Crate_02', 1], ['X_Crate_02', 2]]);
+    expect(new Set(s.families.map((f) => f.id)).size).toBe(2); expect(s.families.map((f) => s.why(f.id)!.item)).toEqual(['X_Crate_02', 'X_Crate_02_Black']);
+  });
   it('changes two entries of one name when they say the same', () => expect(one(input([type('X_Vest', { v: ['Tier1'] }), type('X_Vest', { v: ['Tier1'] })], vests)).items[0]).toMatchObject({ copies: 2, aside: null }));
   it('takes the places of the map when they are known', () => expect(sortItems(input([], vests, { zones: new Set(['Tier3']) })).zones).toEqual(['Tier3']));
   it('leaves two entries of one name alone when only one of them has stock: nobody knows which of the two the game uses', () => {
