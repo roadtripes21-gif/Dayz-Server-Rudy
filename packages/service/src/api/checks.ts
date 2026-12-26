@@ -4,17 +4,21 @@ import { posix } from 'node:path';
 import { checkTypesNames, parseJson, parseTrader, parseTradersMap, parseTypes, tokenizeXml, type Issue, type TypesDoc } from '@studio/core';
 import { Workspace, classify } from './workspace';
 import { strictXmlFaults } from './xml-strict';
+import type { PlacedLoot } from '../loot/placed';
 import { linesWithoutFile } from '../loot/unplaced';
 
 export type CheckId = 'outside' | 'not-gone' | 'other-bytes' | 'changed-readable' | 'min-above-nominal' | 'names' | 'limits-untouched' | 'duplicates' | 'market-no-types' | 'other-unreadable' | 'loot-lines';
 export interface CheckItem { path: string; detail: string; /** Other files this is about: the list does not say what to do with them either. */ also?: string[] }
 export interface Check { id: CheckId; level: 'ok' | 'look' | 'fix'; items: CheckItem[]; /** How many of `items`, the last ones, are only of a kind Studio does not check. */ unchecked?: number }
-export interface WorkingCopyChange { path: string; change: 'replace' | 'new' | 'delete'; again?: 'same' | 'unsure'; asAtStart?: true }
+export interface WorkingCopyChange { path: string; /** The file in the working copy, when it goes to another path on the server. */ source?: string; change: 'replace' | 'new' | 'delete'; again?: 'same' | 'unsure'; asAtStart?: true }
 
-export async function checkWorkingCopy(o: { repoRoot: string; workDir: string; files: WorkingCopyChange[]; outside: string[] }): Promise<Check[]> {
+export async function checkWorkingCopy(o: { repoRoot: string; workDir: string; files: WorkingCopyChange[]; outside: string[]; /** Where Export puts the mods' loot files. */ loot?: PlacedLoot }): Promise<Check[]> {
   const ws = new Workspace(o.repoRoot, o.workDir);
-  const toCopy = new Set(o.files.filter((f) => f.change !== 'delete').map((f) => f.path));
-  const listed = await ws.list();
+  const toCopy = new Set(o.files.filter((f) => f.change !== 'delete').map((f) => f.source ?? f.path));
+  const listed = await ws.list(); const there = new Set(listed);
+  // Git on Windows keeps the old capitals of a folder that got others: the file is there then, under a name that is the same to Windows
+  const missing: CheckItem[] = []; const left = new Map<string, string[]>(); for (const p of listed) if (!toCopy.has(p)) left.set(p.toLowerCase(), [...(left.get(p.toLowerCase()) ?? []), p]);
+  for (const path of [...toCopy].filter((p) => !there.has(p))) { const same = left.get(path.toLowerCase()) ?? []; if (same.length === 1) toCopy.add(same[0]!); else missing.push({ path, detail: 'The file is not in the working copy.' }); }
 
   const broken: CheckItem[] = []; // a file to copy that cannot be read
   const faulty: CheckItem[] = []; // a file to copy that Studio reads, but with a fault a strict reader refuses
@@ -33,8 +37,6 @@ export async function checkWorkingCopy(o: { repoRoot: string; workDir: string; f
     if (fault && toCopy.has(path)) faulty.push({ path, detail: fault });
     if (fault || !r.ok) notes.push({ path, detail: [fault, r.ok ? '' : said].filter(Boolean).join(' ') });
   }
-  const there = new Set(listed);
-  const missing = [...toCopy].filter((p) => !there.has(p)).map((path) => ({ path, detail: 'The file is not in the working copy.' }));
 
   const copyTypes = types.filter((t) => t.doc.ok && toCopy.has(t.path));
   // "could not check" is never "OK" (review R-4)
@@ -53,7 +55,7 @@ export async function checkWorkingCopy(o: { repoRoot: string; workDir: string; f
   const limitsFiles = o.files.filter((f) => f.again !== 'same' && !f.asAtStart && /^cfglimitsdefinition(user)?\.xml$/i.test(posix.basename(f.path)))
     .map((f) => ({ path: f.path, detail: f.change === 'delete' ? 'This file was deleted.' : 'This file was changed. Studio never changes it.' }));
 
-  const unplaced = await linesWithoutFile(ws, o.repoRoot, listed, o.files);
+  const unplaced = await linesWithoutFile(ws, o.repoRoot, listed, o.files, o.loot);
   return [
     check('outside', 'fix', o.outside.map((path) => ({ path, detail: 'Changed outside Studio and not saved in History.' }))),
     // a fault that is only a note must not leave this line saying that every file opens cleanly (Codex X-8)

@@ -9,7 +9,8 @@ import { toStored, type FileChangeData, type PreviewField } from '../api/proposa
 import { checkNewFile, checkResult, EMPTY_SHA256 } from '../batch/batch';
 import type { ProposedEntry } from '../batch/ledger';
 import { carriedItems } from './items';
-import { READ_FIELD, writtenByStudio } from './unplaced';
+import { READ_FIELD } from './placed';
+import { writtenByStudio } from './unplaced';
 import { clashesOf, entriesBy, newlyShared, openCore, isMarked, readLoot, type LootRead } from './read';
 
 const n = (v: number) => v.toLocaleString('en-GB');
@@ -35,9 +36,6 @@ function unseen(r: LootRead): string[] {
   return [...half, ...(lost.length ? [`${nameOf(r.core.path!)} names ${lost.length === 1 ? 'a loot file that is' : 'loot files that are'} not in your working copy: ${some(lost.map(line))}. Studio does not know which items stand there.`] : []),
     ...(other.length ? [`${nameOf(r.core.path!)} names ${some(other.map(line))} as ${other.length === 1 ? 'a loot file' : 'loot files'}. Studio knows a loot file by its name, such as types.xml or my_types.xml, so it does not look into ${other.length === 1 ? 'this one' : 'these'} and does not know which items stand there.`] : [])];
 }
-/** Export knows nothing of these lines yet (docs/records/milestone-2/loot-files.md). */
-const NOT_YET = 'Export cannot put the files in that folder yet. Until it can, it makes no export folder while cfgeconomycore.xml has these lines, so your server never gets a line without its file.';
-
 /** The change to cfgeconomycore.xml. Two proposals that add the same file, the same new folder, or two files with an item in common cannot be saved together: each says so with an entry of the same name. */
 function lines(r: LootRead, add: readonly LootLine[], shared: readonly ProposedEntry[]): { file: FileChangeData; entries: ProposedEntry[] } {
   const core = openCore(r); const plan = planLines(core.buf, add); if (plan.error) throw unprocessable('invalid', `${core.path}: ${plan.error}`);
@@ -84,7 +82,7 @@ const load: ProposalMaker = async (ws, request, from) => {
       notes: [
         ...(both.length ? [`${some(both)} ${both.length === 1 ? 'is' : 'are'} in the map's own loot file too. By the guide of the game's makers a file that a line names goes before the map's own, so its entry is the one that counts. That has not been tried on a server.`] : []),
         ...(twice.length ? [`Items that stand twice in their file, so that it is not known which of the two entries the game uses: ${twice.map((f) => `${called(r, f.path)}: ${some(f.twice)}`).join('; ')}.`] : []),
-        ...(away.length ? [`On your server ${away.length === 1 ? 'the file has' : 'each file has'} to lie in the mission folder, mpmissions\\${nameOf(r.mission)}, where the list says. In your working copy ${away.length === 1 ? 'it stays with its mod' : 'they stay with their mods'}, and ${away.length === 1 ? 'that is the one' : 'those are the ones'} you change.`, NOT_YET] : []),
+        ...(away.length ? [`On your server ${away.length === 1 ? 'the file has' : 'each file has'} to lie in the mission folder, mpmissions\\${nameOf(r.mission)}, where the list says. Export puts ${away.length === 1 ? 'it' : 'them'} there. In your working copy ${away.length === 1 ? 'it stays with its mod' : 'they stay with their mods'}, and ${away.length === 1 ? 'that is the one' : 'those are the ones'} you change.`] : []),
       ],
       list: {
         title: 'Loot files the game reads', change: `${what} with ${items(total)}${maybe.length ? '' : ', not read until now'}`, suggested: true, added: 0,

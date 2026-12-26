@@ -4,7 +4,8 @@ import { checkTypesNames, lootFiles, OWN_PLACE, parseEconomyCore, sharedItems, t
 import { unprocessable } from '../api/errors';
 import type { TypesReads } from '../api/proposals';
 import { classify, type Workspace } from '../api/workspace';
-import { modOfFile, namesOf, type Names } from '../sorting/read';
+import { namesOf, type Names } from '../sorting/read';
+import { spelled, whereItLies } from './placed';
 
 export interface LootRead {
   mission: string; names: Names; limits: LimitsDoc;
@@ -14,22 +15,16 @@ export interface LootRead {
 }
 const low = (s: string) => s.toLowerCase();
 
-/** A path below a folder, with the spelling of the folders that are there already: Windows does not see capitals, and Git must not get one folder under two names. */
-function spelled(all: readonly string[], base: string, rel: string): string {
-  let at = base; for (const part of rel.split('/')) { const next = `${at}/${part}`; const seen = all.find((f) => low(f) === low(next) || low(f).startsWith(`${low(next)}/`)); at = seen ? seen.slice(0, next.length) : next; } return at;
-}
-
 export async function readLoot(ws: Workspace, from: Pick<TypesReads, 'types'> = { types: (p) => ws.types(p) }): Promise<LootRead> {
   const names = await namesOf(ws); const mission = posix.dirname(names.path); const all = await ws.list(); const limits = (await ws.limitsFor(names.path))!.doc;
   const inside = (p: string) => (p.startsWith(`${mission}/`) ? p.slice(mission.length + 1) : null);
   const docs: LootRead['docs'] = new Map(); const files: LootFileIn[] = [];
   for (const path of all.filter((p) => classify(p) === 'types')) {
-    const mod = modOfFile(path, mission); const inMission = inside(path); const parts = path.split('/'); const at = parts.findIndex((p) => low(p) === 'mods');
     let read: { buf: Uint8Array; doc: TypesDoc } | null = null; let message: string | undefined;
     try { read = await from.types(path); docs.set(path, read); if (!read.doc.ok) message = read.doc.issues[0]?.message; } catch (e) { message = (e as Error).message; }
     const strange = new Map<string, number>(); if (read?.doc.ok) for (const w of checkTypesNames(read.doc, limits)) if (w.kind !== 'extra-category' && w.name) strange.set(w.name, (strange.get(w.name) ?? 0) + 1);
     files.push({
-      path, mod, inMission, inside: inMission === null && at >= 0 && parts.length > at + 2 ? parts.slice(at + 2, -1) : [], base: inMission !== null && low(inMission) === 'db/types.xml',
+      ...whereItLies(path, mission),
       entries: read?.doc.ok ? read.doc.entries : null, ...(message === undefined ? {} : { message }), strange: [...strange].map(([name, items]) => ({ name, items })),
     });
   }

@@ -4,7 +4,8 @@ import { Shell } from '../shell/Shell';
 import { errorText } from '../shell/unsent';
 import { onTold, useInFront } from '../shell/otherWindows';
 import { formatWhen } from '../history/model';
-import { CHANGE, checkSummary, checkText, LEVEL, listTitle, LOOK_FIRST, lookFirst, madeText, toPutRight, WAITING, whatChanged } from './model';
+import { LOOT_FOLDER } from '@studio/core/src/loot/files';
+import { CHANGE, checkSummary, checkText, LEVEL, listTitle, LOOK_FIRST, lookFirst, lootPlaces, madeText, toPutRight, WAITING, whatChanged } from './model';
 
 const Pill = ({ tone, children }: { tone: string; children: React.ReactNode }) => <span className={`pill ${tone}`}>{children}</span>;
 const files = (n: number) => `${n.toLocaleString('en-GB')} file${n === 1 ? '' : 's'}`;
@@ -84,7 +85,7 @@ export function ExportScreen({ api }: { api: StudioApi }) {
   // the running one is answered, so while one runs, of whatever kind, the answer on the screen can be older than the files. He may go on; nothing old is called right.
   const settled = busy === null;
   const summary = state ? checkSummary(state.checks) : null;
-  const look1st = toPutRight(state?.checks ?? []);
+  const look1st = toPutRight(state?.checks ?? []); const places = lootPlaces(state?.files ?? []);
   const onServer = (f: ExportState['files'][number]) => (!settled ? WAITING : look1st(f) ? LOOK_FIRST : CHANGE[f.change]);
   const open = !usable || showChecks || !!state?.blocked;
   const toCopy = state?.files.filter((f) => f.change !== 'delete').length ?? 0;
@@ -179,7 +180,7 @@ export function ExportScreen({ api }: { api: StudioApi }) {
                                 <li>Stop the server.</li>
                                 {usable.deletes.length ? <li>Delete on the server: {usable.deletes.map((d, i) => <span key={d}>{i ? ', ' : ''}<span className="mono">{d}</span></span>)}</li> : null}
                                 {/* after the deletes: on Windows a new name that differs only in capitals is the same file */}
-                                {usable.files ? <li>Copy each file to the same place you took it from.</li> : null}
+                                {usable.files ? <li>Copy each file to the same place you took it from.{places.length ? <> Only the files in a folder <span className="mono">{LOOT_FOLDER}</span> are different: they go into {places.map((p, i) => <span key={p}>{i ? ' and ' : ''}<span className="mono">{p}</span></span>)}, as the list above shows. Make any folder your server does not have.</> : null}</li> : null}
                                 <li>Start the server.</li>
                               </ol>
                             </>

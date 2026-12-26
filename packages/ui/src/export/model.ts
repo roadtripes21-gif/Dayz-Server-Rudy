@@ -1,4 +1,5 @@
 // Pure logic for the Export and Validate screen (X1): the words for each check and each changed file.
+import { LOOT_FOLDER } from '@studio/core/src/loot/files';
 import type { ExportCheck, ExportFile } from '../api';
 import type { Tone } from '../history/model';
 
@@ -47,9 +48,17 @@ export function whatChanged(f: ExportFile): string {
   if (f.again === 'same') return 'no change now: listed because an earlier export folder held it';
   if (f.again === 'unsure') return 'no change Studio knows of: listed because you have not said that all of its export folder was copied';
   if (!f.batches || !f.undone) return 'Studio cannot tell which change this came from';
-  if (f.batches.length) return f.change === 'new' ? `made in ${ids(f.batches)}` : f.change === 'delete' ? `deleted in ${ids(f.batches)}` : `${s(f.items ?? 0, 'item')} (${ids(f.batches)})`;
+  if (f.batches.length) return f.change === 'new' ? `made in ${ids(f.batches)}` : f.change === 'delete' ? `deleted in ${ids(f.batches)}` : `${f.items === null ? 'the whole file' : s(f.items, 'item')} (${ids(f.batches)})`;
   if (f.undone.length) return `put back by a restore (${ids(f.undone)} undone)`;
   return 'not changed by Studio (saved in Git by hand)';
+}
+
+/**
+ * "The same place you took it from" is wrong for the loot files in the folder mod_loot: he took them from their mods, or Studio made them, and the game reads them in the mission folder. The step
+ * then names that folder: with the files somewhere else the server would have the lines and not the loot. Only read while the list is what the export folder holds.
+ */
+export function lootPlaces(files: ExportFile[]): string[] {
+  return [...new Set(files.flatMap((f) => { const parts = f.name.split('/'); const at = parts.findIndex((p) => p.toLowerCase() === LOOT_FOLDER); return f.change === 'delete' || at < 1 || parts[0]!.toLowerCase() === 'mods' ? [] : [parts.slice(0, at + 1).join('/')]; }))];
 }
 
 export const SINCE: Record<string, string> = { copied: 'since you last copied', start: 'since Studio was set up', first: "since Studio's first change", none: '' };

@@ -26,6 +26,9 @@ export function safePlace(mod: string, inside: readonly string[], file: string):
   return { folder: `${LOOT_FOLDER}/${safe([mod, ...inside].join('_'), 'mod', MOST.folder)}`, file: `${safe(file.replace(/\.xml$/i, ''), 'types', MOST.file)}.xml` };
 }
 
+/** The place on the server for a loot file that lies with its mod. */
+export const placeOfMod = (f: Pick<LootFileIn, 'path' | 'mod' | 'inside'>): Place => safePlace(f.mod ?? 'mod', f.inside, f.path.slice(f.path.lastIndexOf('/') + 1));
+
 export interface LootFileIn {
   path: string; mod: string | null; /** Its path from the mission folder, when it lies in there. */ inMission: string | null; /** The folders between the mod's own folder and the file. */ inside: string[];
   /** The map's own loot file, which the game reads without a line. */ base: boolean;
@@ -54,7 +57,7 @@ export function lootFiles(core: Pick<EconomyCore, 'lines'> | null, files: readon
   const places = new Map<string, Place | string>(); const taken = new Map<string, string[]>();
   for (const f of files) {
     if (f.base) continue;
-    if (f.inMission === null) { const p = safePlace(f.mod ?? 'mod', f.inside, nameOf(f.path)); places.set(f.path, p); taken.set(keyOf(p), [...(taken.get(keyOf(p)) ?? []), f.path]); continue; }
+    if (f.inMission === null) { const p = placeOfMod(f); places.set(f.path, p); taken.set(keyOf(p), [...(taken.get(keyOf(p)) ?? []), f.path]); continue; }
     const at = f.inMission.lastIndexOf('/'); const p = { folder: f.inMission.slice(0, Math.max(at, 0)), file: f.inMission.slice(at + 1) };
     places.set(f.path, at < 0 ? 'It lies loose in the mission folder. A line names a folder, so put it in a folder of its own there.' : /^[A-Za-z0-9_.\-/]+$/.test(f.inMission) ? p : 'Its name or folder has a space or another sign that is not a letter, a figure, _, - or a dot. Rename it.');
   }

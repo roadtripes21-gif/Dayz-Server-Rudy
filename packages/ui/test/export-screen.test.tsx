@@ -94,6 +94,13 @@ describe('Export and Validate: the list', () => {
 });
 
 describe('Export and Validate: the folder and the copy', () => {
+  it('says where the files in mod_loot go, whoever made them, and leaves the step as it was for every other list', async () => {
+    const at = 'mpmissions/demo.island/mod_loot', old = 'Copy each file to the same place you took it from.'; const more = (...places: string[]) => `${old} Only the files in a folder mod_loot are different: they go into ${places.join(' and ')}, as the list above shows. Make any folder your server does not have.`;
+    const loot = file(`${at}/Demo_Gear/g_types.xml`, { source: 'server-copy/mods/Demo Gear/g_types.xml', items: null }), unread = file('mods/Demo Cars/types.xml'), own = file(`${at}/Added_by_Studio/added_types.xml`, { items: 1 }), second = file('mpmissions/two.map/Mod_Loot/Demo_Gear/g_types.xml', { change: 'new' });
+    const step = async (...files: ExportState['files']) => { cleanup(); show({ getExport: async () => state({ files, latest: folder({ deletes: [] }) }) }); await screen.findByTestId('made'); return screen.getAllByRole('listitem').map((l) => l.textContent).slice(-2)[0]; };
+    expect(await step(unread, loot)).toBe(more(at)); expect(await step(own)).toBe(more(at)); expect(await step(loot, own, second)).toBe(more(at, 'mpmissions/two.map/Mod_Loot'));
+    expect(await step(unread)).toBe(old); expect(await step(file('mods/Odd/mod_loot/types.xml'), { ...loot, change: 'delete' })).toBe(old);
+  });
   it('makes the folder, then always shows the stop-the-server reminder and the steps: delete first, then copy (on Windows a new name that differs only in capitals is the same file)', async () => {
     show({ getExport: async () => state(), makeExport: async () => state({ latest: folder() }) });
     fireEvent.click(await screen.findByRole('button', { name: 'Make the export folder' }));
@@ -243,6 +250,7 @@ describe('the words', () => {
   });
   it('says where a change came from, also when it is not Studio or not known', () => {
     expect(whatChanged(file('a', { items: 1 }))).toBe('1 item (B-0007)');
+    expect(whatChanged(file('a', { items: null }))).toBe('the whole file (B-0007)'); expect(whatChanged(file('a', { change: 'new', items: null }))).toBe('made in B-0007'); // a mod's loot file that a line sent along
     expect(whatChanged(file('a', { batches: ['B-0001', 'B-0002', 'B-0003', 'B-0004'] }))).toBe('824 items (B-0001 to B-0004, 4 changes)');
     expect(whatChanged(file('a', { batches: [], undone: ['B-0002'] }))).toBe('put back by a restore (B-0002 undone)');
     expect(whatChanged(file('a', { batches: [] }))).toBe('not changed by Studio (saved in Git by hand)');

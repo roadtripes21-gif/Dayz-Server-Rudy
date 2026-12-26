@@ -46,6 +46,20 @@ describe('Studio stopped dead', () => {
   });
 });
 
+describe('Studio stopped dead while it makes an export folder', () => {
+  it("the mod's file is still on the list afterwards, no half folder is called right, and the next one holds it in its place", { timeout: 600_000 }, async () => {
+    const s = await studio(); await s.save(load(GEAR)); const place = `${M}/mod_loot/Demo_Gear/gear_types.xml`; const { token } = (await s.get('/api/export')).body; const shots = await stoppedAt(s as unknown as Rig, async () => { expect((await s.post('/api/export', { token })).status).toBe(201); });
+    const seen: Record<string, number> = {}; const left = [...shots]; expect(left.length).toBeGreaterThan(4);
+    await Promise.all([0, 1, 2].map(async () => { for (let shot = left.shift(); shot; shot = left.shift()) {
+      const t = await startOn(shot.dir); const where = `stopped ${shot.name}`; try {
+        const now = (await t.get('/api/export')).body; expect(now.files?.map((f: any) => [f.path, f.source]), where).toEqual([[CORE, undefined], [place, GEAR]]); const how = now.latest ? now.latest.state : 'no folder'; seen[how] = (seen[how] ?? 0) + 1; expect(['no folder', 'gone', 'complete'], where).toContain(how);
+        const made = await t.post('/api/export', { token: now.token, ...(now.latest ? { notCopied: now.latest.id } : {}) }); expect(made.status, `${where}: ${JSON.stringify(made.body)}`).toBe(201); expect(t.read(`studio/export/${made.body.latest.id}/${place.replace('server-copy/', '')}`), where).toBe(t.read(GEAR));
+      } finally { await t.stop(); }
+    } }));
+    expect(Object.keys(seen).sort()).toEqual(['complete', 'gone', 'no folder']);
+  });
+});
+
 describe('something else gets in the way during a save', () => {
   const start = async () => { const s = await studio(); const p = await s.ask(add(like([RED]))); await s.post(`/api/proposals/${p.id}/approve`, { revision: p.revision }); const save = async () => { try { return await s.post('/api/batches', { proposalIds: [p.id] }); } finally { step.at = null; } }; return { s, save }; };
   it('cfgeconomycore.xml is changed after the new file was written: his version stays, and the new file goes away again', async () => {

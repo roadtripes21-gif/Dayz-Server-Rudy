@@ -51,8 +51,6 @@ export interface Clash { file: LootFile; items: string[] }
 export const twinsOf = (d: LootData, f: LootFile): Clash[] => f.clashes.flatMap((c) => { const file = d.files.find((x) => x.path === c.path); return file ? [{ file, items: c.items }] : []; });
 /** The first file this one can never be read beside, when that one is read, ticked or waiting. */
 export const blockedBy = (d: LootData, f: LootFile, ticked: readonly LootFile[], waits: ReadonlyMap<string, string>): Clash | null => twinsOf(d, f).find(({ file }) => file.status === 'loaded' || waits.has(file.path) || ticked.includes(file)) ?? null;
-/** The game reads a mod's file, or would after a tick, that Export cannot put in its place yet. */
-export const awaitExport = (d: LootData): boolean => d.holdsExport || d.files.some((f) => !f.inPlace && (f.status === 'ready' || f.status === 'look'));
 
 // ---- items without an entry
 export interface Family extends NewFamily { id: string; /** The mod, or the game. */ group: string; game: boolean }

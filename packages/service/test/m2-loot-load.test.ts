@@ -9,19 +9,19 @@ describe('GET /api/loot', () => {
   it("says of each loot file whether the game reads it, and where it goes on the server when it does not", async () => {
     const l = await (await studio()).loot(); expect(l.core).toEqual({ path: CORE, problem: null, odd: [] }); expect(l.lines).toEqual([]); expect(l.shared).toEqual([]);
     expect(of(l, OWN)).toMatchObject({ status: 'base', items: 3 }); expect(of(l, GEAR)).toMatchObject({ mod: 'Demo Gear', status: 'ready', items: 2, place: { folder: 'mod_loot/Demo_Gear', file: 'gear_types.xml' }, server: 'mpmissions\\demo.island\\mod_loot\\Demo_Gear\\gear_types.xml', inMap: ['Log'], stopped: false });
-    expect(of(l, ODD)).toMatchObject({ status: 'look', strange: [{ name: 'tier1', items: 1 }] }); expect(of(l, CARS)).toMatchObject({ status: 'ready', inMap: [], clashes: [], stopped: false }); expect(of(l, OWN)).toMatchObject({ inMap: [], clashes: [] }); expect(l.holdsExport).toBe(false);
+    expect(of(l, ODD)).toMatchObject({ status: 'look', strange: [{ name: 'tier1', items: 1 }] }); expect(of(l, CARS)).toMatchObject({ status: 'ready', inMap: [], clashes: [], stopped: false }); expect(of(l, OWN)).toMatchObject({ inMap: [], clashes: [] });
   });
   it('follows a hand-written line, and names one whose file is not there', async () => {
     const l = await (await studio({ [CORE]: core(...ce('gear_ce', 'gear_types.xml'), ...ce('old', 'gone_types.xml')) })).loot(); expect(l.lines.map((x: any) => [x.path, x.how])).toEqual([[GEAR, 'by name'], [null, 'missing']]); expect(of(l, GEAR).status).toBe('loaded'); expect(l.shared).toEqual([{ name: 'Log', paths: [OWN, GEAR], counts: GEAR, sure: true }]);
-    expect(of(l, GEAR).inMap).toEqual(['Log']); expect(l.holdsExport).toBe(false); // Export does not stop for a line of the owner's own
+    expect(of(l, GEAR).inMap).toEqual(['Log']);
   });
   it('says which two files have the same item, whether the game reads none, one or both of them, or nobody can tell', async () => {
     const s = await studio(); const both = async () => { const l = await s.loot(); return [GEAR, TWIN, CARS].map((p) => of(l, p).clashes); }; const same = [[{ path: TWIN, items: ['dg_crowbar'] }], [{ path: GEAR, items: ['dg_crowbar'] }], []];
     expect(await both()).toEqual(same); await s.save(load(GEAR)); expect(await both()).toEqual(same); s.write(CORE, s.text(CORE).replace('</economycore>', `${ce('his', 'types.xml').join('\n')}\n${ce('mod_loot/Twin', 'types.xml').join('\n')}\n</economycore>`)); expect(of(await s.loot(), TWIN).status).toBe('loaded'); expect(await both()).toEqual(same); s.write(CORE, '<economycore>'); expect(of(await s.loot(), TWIN).status).toBe('unknown'); expect(await both()).toEqual(same);
   });
-  it('knows which file he had Studio stop reading, until it is read again, and whether a line holds Export up', async () => {
-    const s = await studio(); const now = async () => { const l = await s.loot(); return [of(l, CARS).stopped, of(l, GEAR).stopped, l.holdsExport]; }; expect(await now()).toEqual([false, false, false]); await s.save(load(CARS)); expect(await now()).toEqual([false, false, true]); await s.save(drop(['mod_loot/Demo_Cars', 'types.xml'])); expect(await now()).toEqual([true, false, false]);
-    await s.save(load(CARS)); expect(await now()).toEqual([false, false, true]);
+  it('knows which file he had Studio stop reading, until it is read again', async () => {
+    const s = await studio(); const now = async () => { const l = await s.loot(); return [of(l, CARS).stopped, of(l, GEAR).stopped]; }; expect(await now()).toEqual([false, false]); await s.save(load(CARS)); expect(await now()).toEqual([false, false]); await s.save(drop(['mod_loot/Demo_Cars', 'types.xml'])); expect(await now()).toEqual([true, false]);
+    await s.save(load(CARS)); expect(await now()).toEqual([false, false]);
   });
   it('and which lines it takes out when he asks: its own and those for its folder, never those of others', async () => {
     const at = `${M}/extra_ce/x_types.xml`; const s = await studio({ [at]: types(type('X_One')), [CORE]: core(...ce('his_ce', 'his_types.xml'), ...ce('mod_loot/Old', 'old_types.xml'), ...ce('../out', 'o_types.xml')) }); const stop = async () => (await s.loot()).lines.map((l: any) => [`${l.folder}/${l.file}`, l.canStop]);
@@ -37,7 +37,7 @@ describe('loot-load', () => {
   it('adds the lines and not one byte more, says where the files go, and Restore takes the lines out again', async () => {
     const s = await studio(); const p = await s.ask(load(GEAR, CARS)); expect(p.summary).toBe('Loot files: the game reads 2 more');
     expect(p.preview.list).toMatchObject({ title: 'Loot files the game reads', change: '2 loot files with 3 items, not read until now', rows: [{ item: 'Demo Gear', note: 'gear_types.xml, 2 items', before: 'not read', after: 'read from mod_loot/Demo_Gear/gear_types.xml' }, { item: 'Demo Cars', note: 'types.xml, 1 item', before: 'not read', after: 'read from mod_loot/Demo_Cars/types.xml' }] });
-    expect(p.preview.notes.join('\n')).toContain("Log is in the map's own loot file too. By the guide of the game's makers a file that a line names goes before the map's own"); expect(p.preview.notes.join('\n')).toContain('each file has to lie in the mission folder, mpmissions\\demo.island, where the list says'); expect(p.preview.notes.join('\n')).toContain('Export cannot put the files in that folder yet'); expect(p.preview.warnings).toEqual([]);
+    expect(p.preview.notes.join('\n')).toContain("Log is in the map's own loot file too. By the guide of the game's makers a file that a line names goes before the map's own"); expect(p.preview.notes.join('\n')).toContain('each file has to lie in the mission folder, mpmissions\\demo.island, where the list says. Export puts them there. In your working copy they stay with their mods, and those are the ones you change.'); expect(p.preview.warnings).toEqual([]);
     const batch = await s.approve(p); expect(s.text(CORE)).toBe(core(...ce('mod_loot/Demo_Gear', 'gear_types.xml'), ...ce('mod_loot/Demo_Cars', 'types.xml'))); expect(s.repo.git('diff', '--name-only', `studio/${batch}-before`, `studio/${batch}-after`, '--', 'server-copy').trim()).toBe(CORE);
     const l = await s.loot(); expect([of(l, GEAR).status, of(l, CARS).status]).toEqual(['loaded', 'loaded']); expect(l.lines.map((x: any) => x.how)).toEqual(['planned', 'planned']); expect((await s.refused(load(GEAR))).message).toContain('already');
     await s.restore(batch); expect(s.text(CORE)).toBe(FILES[CORE]); expect(of(await s.loot(), GEAR).status).toBe('ready');

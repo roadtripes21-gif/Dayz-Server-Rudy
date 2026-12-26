@@ -8,7 +8,7 @@ import { SORT_HREF } from '../sorting/SortScreen';
 import { Alerts, Mono } from '../sorting/parts';
 import '../sorting/sorting.css';
 import { httpLootApi, type LootApi, type LootData, type LootFile, type LootLine } from './api';
-import { awaitExport, blockedBy, callIt, couldBe, count, fileName, isOwn, items, lineWaits, list, nameOf, readRows, suggested, tickedFiles, twinsOf, unreadFiles, waitingFiles, type Clash, type Row } from './model';
+import { blockedBy, callIt, couldBe, count, fileName, isOwn, items, lineWaits, list, nameOf, readRows, suggested, tickedFiles, twinsOf, unreadFiles, waitingFiles, type Clash, type Row } from './model';
 import { Card, Foot, Lit, Tile, Waits } from './parts';
 import { useLoot } from './useLoot';
 import './loot.css';
@@ -40,7 +40,6 @@ export function FilesScreen({ api, loot = httpLootApi }: { api: StudioApi; loot?
           {data ? <>
             <Tiles data={data} ticked={ticked} />
             {data.core.problem ? <div className="srt-note warn" role="note"><span><b>Studio cannot tell what the game reads.</b> {data.core.problem}</span></div> : null}
-            {awaitExport(data) ? <div className="srt-note warn" role="note"><span><b>Export waits.</b> Studio cannot copy the mods' loot files to their place on your server yet. While the game is told to read one of them, no export folder is made, so your server never gets a line without its file.</span></div> : null}
             <div className="card grow table-card">
               <table className="srt-table lot-table">
                 <colgroup><col style={{ width: 56 }} /><col style={{ width: 310 }} /><col style={{ width: 90 }} /><col style={{ width: 740 }} /><col /></colgroup>

@@ -2,7 +2,7 @@
 // entry to Studio's own loot file, and back. Screenshots go to $STUDIO_SHOTS. Run `npx vite build` in packages/ui first.
 import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
 import { createRequire } from 'node:module';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,6 +32,11 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))('The loot files, in Chrom
     await menu('Proposals'); await approve(); expect(s.text(CORE)).toBe(core(...CARS, ...GEAR)); await tab(/^Loot files/); const read = page.getByTestId('read'); await read.getByRole('button', { name: 'Demo Gear' }).waitFor(); expect(await read.getByTestId('file').count()).toBe(3); await fits(); await shot('2-read');
     await row('file', 'Demo Cars').getByRole('button', { name: 'Stop reading it' }).click(); await row('file', 'Demo Cars').getByText('In Proposals').waitFor(); await menu('Proposals'); await approve(); expect(s.text(CORE)).toBe(core(...GEAR));
     await menu('History and backups'); await page.getByTestId('batch-B-0001').click(); await page.getByText('Before B-0001').waitFor(); await page.getByRole('button', { name: /^Review restore/ }).click(); const ask = page.getByRole('dialog'); await ask.waitFor(); await ask.getByRole('button', { name: 'Restore now' }).click(); await page.getByTestId('restore-result').waitFor({ timeout: 60000 }); expect(s.text(CORE)).toBe(FILES[CORE]);
+  });
+  it("Export copies a mod's loot file to the place its line names, and the steps say so", async () => {
+    const s = await start(); await tab(/^Loot files/); await row('file', 'Demo Cars').waitFor(); await send(); await menu('Proposals'); await approve(); await menu('Export and Validate'); const list = page.getByRole('table', { name: 'Changed files' }); const at = 'mpmissions/demo.island/mod_loot/Demo_Cars/types.xml';
+    await list.getByText(at).waitFor(); expect(await list.locator('tbody tr').allInnerTexts()).toEqual([expect.stringMatching(/cfgeconomycore\.xml\s+Replace/), expect.stringMatching(/Demo_Cars\/types\.xml\s+New file\s+made in B-0001/)]); await page.getByRole('button', { name: 'Make the export folder' }).click(); await page.getByText(/^Made and checked: 2 files/).waitFor({ timeout: 60000 });
+    expect(await list.locator('tbody tr').nth(1).innerText()).toMatch(/Replace\s+the whole file \(B-0001\)/); expect(await page.getByText(/^Copy each file to the same place/).innerText()).toContain('Only the files in a folder mod_loot are different: they go into mpmissions/demo.island/mod_loot, as the list above shows.'); expect(readFileSync(s.full(`studio/export/E-0001/${at}`), 'utf8')).toBe(FILES['server-copy/mods/Demo Cars/types.xml']); await fits(); await shot('7-export');
   });
   it('an item without an entry gets one like an item of the map, with nothing in stock, in a file of its own', async () => {
     const s = await start(); await tab(/^Items without an entry/); await row('family', 'TW_Crowbar').waitFor(); expect(await page.getByRole('checkbox', { checked: true }).count()).toBe(0); await fits(); await shot('3-items'); await box('family', 'TW_Crowbar').check();
