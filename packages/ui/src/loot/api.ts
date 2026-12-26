@@ -1,0 +1,25 @@
+// What the loot part of the service answers (packages/service/src/loot/routes.ts) and how the two screens ask for it. api.ts in the folder above holds what all screens share.
+import { call } from '../api';
+
+export interface Place { folder: string; file: string }
+/** `ready`: one line and the game reads it. `look`: the same, but there is something to look at first. */
+export type LootStatus = 'base' | 'loaded' | 'ready' | 'look' | 'unreadable' | 'no place' | 'unknown';
+export interface LootFile {
+  path: string; mod: string | null; status: LootStatus; items: number; /** Where a line says it lies, inside the mission folder. */ place: Place | null; /** Lines that may mean this file already. */ maybe: Place[];
+  /** It lies in that place in the working copy as well. */ inPlace: boolean; /** Which line names it, from 0. */ line: number | null; why: string | null;
+  /** Categories, tiers and places the map does not define. */ strange: { name: string; items: number }[]; twice: string[]; /** Its items that the map's own file has too. */ inMap: string[]; /** Other files with some of the same items, read or not: Studio adds no line for both. */ clashes: { path: string; items: string[] }[];
+  /** He had Studio take its line out before. */ stopped: boolean;
+}
+export interface LootLine extends Place { type: string; path: string | null; /** `unclear`: the files it can mean. */ could: string[]; how: 'here' | 'planned' | 'by name' | 'unclear' | 'outside' | 'missing'; again: boolean; /** Studio takes it out when he asks. */ canStop: boolean }
+export interface LootData { core: { path: string | null; problem: string | null }; lines: LootLine[]; own: { path: string; there: boolean }; /** The game is told to read a mod's file that Export cannot put in its place yet. */ holdsExport: boolean; files: LootFile[] }
+
+export type Sure = 'high' | 'medium' | 'low' | 'unknown';
+/** Items that get the same entry, and the item of the map it would be written like. */
+export interface NewFamily { name: string; names: string[]; like: string | null; sure: Sure; category: string | null; tiers: string[] | null }
+export interface MapItem { name: string; category: string | null; tiers: string[]; usages: string[]; /** In seconds. */ lifetime: number | null; nominal: number | null; /** Marked in the map's file as crafted, or as loot of events only. */ marked: boolean }
+export interface ItemsData {
+  facts: { ok: boolean; message?: string }; unread: { path: string; message: string }[]; /** Why no entry can be written at all. */ problem: string | null; /** Studio's own loot file, inside the mission folder. */ own: string; /** It is there and a line names it. */ ownRead: boolean; holdsExport: boolean;
+  tiers: string[]; /** The tiers that are places on the map. */ zones: string[]; map: MapItem[]; from: { from: string; game: boolean; mod: string | null; items: number; families: NewFamily[] }[];
+}
+export interface LootApi { files(): Promise<LootData>; items(): Promise<ItemsData> }
+export const httpLootApi: LootApi = { files: () => call('GET', '/api/loot'), items: () => call('GET', '/api/loot/items') };

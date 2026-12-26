@@ -101,6 +101,10 @@ describe('lootFiles: what the game reads', () => {
     expect(why(`${long}one`, `${long}two`)).toEqual([0, 1].map(() => expect.stringMatching(/Rename one of them\. Only the first 60 signs of a mod's folder and the first 40 of a file's name count\.$/)));
   });
   it('a line of Studio\'s own that two mods could be meant by is unclear, not missing', () => { const s = look(ce('mod_loot/A_b', ['types.xml']), [base, mod('A b', ['A1']), mod('A_b', ['B1'])]); expect(s.lines[0]!.how).toBe('unclear'); expect(s.files.slice(1).map((f) => f.status)).toEqual(['no place', 'no place']); });
+  it('and it can mean only those two, whatever sign their names hold, not a third mod with a file of the same name', () => {
+    for (const file of ['types.xml', 'my-types.xml']) { const place = { folder: 'mod_loot/A_b', file: file.replace('-', '_') }; const at = (m: string) => mod(m, [`${m}1`], { path: `c/mods/${m}/${file}` }); const s = look(ce(place.folder, [place.file]), [base, at('A b'), at('A_b'), at('Third')]);
+      expect(s.lines[0]).toMatchObject({ how: 'unclear', could: [at('A b').path, at('A_b').path] }); expect(s.files.map((f) => [f.status, f.maybe])).toEqual([['base', []], ['no place', [place]], ['no place', [place]], ['ready', []]]); }
+  });
   it('says of no file that the game does not read it when cfgeconomycore.xml cannot be read', () => { expect(lootFiles(null, [base, mod('A', ['A1'])], []).files.map((f) => f.status)).toEqual(['base', 'unknown']); });
   it("a line for the map's own file does not make it an extra one, and a dot or space at the end of a file's name makes no difference, at the end of a folder's it does", () => {
     const s = look([...ce('db', ['types.xml']), ...ce('mod_loot/A', ['types.xml. '])], [base, mod('A', ['A1'])]); expect(s.files.map((f) => [f.status, f.line])).toEqual([['base', null], ['loaded', 1]]);
