@@ -145,6 +145,7 @@ function Filters({ data, filter, onFilter, more, onMore }: { data: SortingData; 
         <label style={{ display: 'flex', alignItems: 'center', flex: 'none' }}><span className="lab">How sure</span>
           <select className="srt-sel" value={filter.sure} onChange={(e) => onFilter({ ...filter, sure: e.target.value as SureFilter })}>
             <option value="any">Any</option>{SURE_WORDS.map((s) => <option key={s.key} value={s.key}>{s.word}</option>)}<option value="approved">Approved</option>
+            {data.families.some((f) => f.how === 'ai') ? <option value="ai">Suggested by Claude ({count(data.families.filter((f) => f.how === 'ai').length)})</option> : null}
             {data.fromFacts ? <option value="facts">Changed by the item facts ({count(data.fromFacts.length)})</option> : null}
           </select>
         </label>
@@ -171,7 +172,7 @@ const Row = memo(function Row({ f, choice, ticked, can, on, waits, data, locked,
 
 /** Where the suggestion comes from, in a few words. */
 export function Based({ f }: { f: Family }) {
-  const under = (text: string) => <div className="srt-f">{text}</div>;
+  const under = (text: ReactNode) => <div className="srt-f">{text}</div>;
   const doubt = f.note === 'other ammunition' ? under('It takes other ammunition') : f.note === 'goes somewhere else' ? under('It goes in another place') : null;
   switch (f.how) {
     case 'yours': return <>You approved this{secondThought(f) ? under('Studio would say something else now') : null}</>;
@@ -183,6 +184,7 @@ export function Based({ f }: { f: Family }) {
     case 'older': return <>Older tier numbers{under(`From ${f.note}`)}</>;
     case 'ammo': return <>Your table{under(`For ${ammoName(f.note ?? '')}`)}</>;
     case 'group': return <>Your own tiers{under('For what nothing else fits')}</>;
+    case 'ai': return <>Claude, {f.ai?.claude}{under(f.based ? <>Most like <Mono>{f.based}</Mono></> : 'Read why on the right')}</>;
     case 'rule': return <>Your own rule{under('It says nothing about tiers')}</>;
     default: return <>{f.note === 'no evidence yet' ? 'No evidence yet' : 'No vanilla item is close'}</>;
   }

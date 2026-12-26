@@ -1,25 +1,34 @@
 // Studio's own file for the AI: the locked key, the owner's limit and switches, and what every request cost. It is ai.sqlite in a folder of the owner's Windows account, outside the data
 // folder and the program folder, so that the key is never near the Git history, an export or a copy of the server files, and a new data folder does not start the counting again.
+// Since version 2 it also holds what was sent about each item and what came back (GR-102: the owner can see it afterwards), and which items he wants a second opinion on.
 // The file is opened for each question and closed again. It is made when something is first kept in it; before that everything has its starting value and there is no file.
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { ApiError } from '../api/errors';
-import { millionths, type JobId } from './cost';
+import { JOBS, millionths, type JobId } from './cost';
 
 export const AI_FILE = 'ai.sqlite';
 /** The owner's limit to begin with, in pence: GBP 20 a month (D-007, D-021). */
 export const FIRST_LIMIT = 2_000;
-const VERSION = 1;
+const VERSION = 2;
 const DDL = `
   CREATE TABLE settings (name TEXT PRIMARY KEY, value TEXT NOT NULL);
   CREATE TABLE runs (id INTEGER PRIMARY KEY, month TEXT NOT NULL, started_at TEXT NOT NULL, job TEXT NOT NULL, items INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0,
     expected INTEGER NOT NULL, state TEXT NOT NULL, message TEXT, ended TEXT);
   CREATE TABLE requests (id INTEGER PRIMARY KEY, run INTEGER NOT NULL REFERENCES runs (id), month TEXT NOT NULL, most INTEGER NOT NULL, cost INTEGER);
   CREATE INDEX requests_month ON requests (month);`;
+/** What version 2 added. `about`: what was asked, as the part of Studio that asked names it; it names the state it was in too, so that an answer never outlives what it was about. */
+const ANSWERS = `
+  CREATE TABLE answers (id INTEGER PRIMARY KEY, run INTEGER NOT NULL, about TEXT NOT NULL, label TEXT NOT NULL, sent TEXT NOT NULL, got TEXT, state TEXT NOT NULL, said TEXT NOT NULL, at TEXT NOT NULL);
+  CREATE TABLE wanted (about TEXT PRIMARY KEY, at TEXT NOT NULL);`;
 
 export interface KeptKey { locked: string; end: string; state: 'works' | 'refused' | 'unchecked' }
 export interface RunRow { id: number; startedAt: string; job: JobId; items: number; done: number; /** pence */ expected: number; /** millionths */ cost: number; state: 'running' | 'done' | 'stopped'; message: string | null }
+/** `kept`: it can be used; `unsure`: that too, but it is flagged; `refused`: it names something the map does not have, or cannot be read; `missing`: Claude left this item out. */
+export type AnswerState = 'kept' | 'unsure' | 'refused' | 'missing';
+export interface NewAnswer { about: string; /** Whose it is, for a list. */ label: string; sent: string; /** The answer's own words; null when it is missing. */ got: string | null; state: AnswerState; /** What the part of Studio made of it, in its own form. */ said: string }
+export interface AnswerRow extends NewAnswer { id: number; run: number; job: JobId; at: string }
 
 export class AiStore {
   private constructor(private db: DatabaseSync) {}
@@ -36,10 +45,13 @@ export class AiStore {
       // SQLite makes an empty file before anything is in it. When the first thing could not be kept (a full disk), that is what is left: still nothing, so the next try begins again
       const there = !!file && !!statSync(file, { throwIfNoEntry: false })?.size;
       db = new DatabaseSync(what === 'read' && !there ? ':memory:' : file!);
-      db.exec('PRAGMA busy_timeout = 5000; PRAGMA secure_delete = ON; PRAGMA synchronous = FULL'); // secure_delete: a key that is removed is overwritten, not only forgotten
+      // Studio does nothing else while it waits. So a look, which every screen takes, waits a second for another program that holds the file, and only a change waits longer
+      db.exec(`PRAGMA busy_timeout = ${what === 'read' ? 1_000 : 5_000}; PRAGMA secure_delete = ON; PRAGMA synchronous = FULL`); // secure_delete: a key that is removed is overwritten, not only forgotten
       db.exec(what === 'write' ? 'BEGIN IMMEDIATE' : 'BEGIN'); // a look does not wait for another one
       const version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
-      if (version === 0 && !db.prepare('SELECT 1 FROM sqlite_master').get()) { db.exec(DDL); db.exec(`PRAGMA user_version = ${VERSION}`); } else if (version !== VERSION) throw new Error(`version ${version}`);
+      if (version === 0 && !db.prepare('SELECT 1 FROM sqlite_master').get()) { db.exec(DDL + ANSWERS); db.exec(`PRAGMA user_version = ${VERSION}`); }
+      // a file of version 1 has no answers yet. A look leaves it as it is; the first change adds the tables, in the same go as the change itself
+      else if (version === 1) { if (what === 'read') db.exec(ANSWERS.replaceAll('CREATE TABLE', 'CREATE TEMP TABLE')); else { db.exec(ANSWERS); db.exec(`PRAGMA user_version = ${VERSION}`); } } else if (version !== VERSION) throw new Error(`version ${version}`);
       const answer = fn(new AiStore(db));
       db.exec('COMMIT');
       return answer;
@@ -62,8 +74,9 @@ export class AiStore {
   /** Pence. */
   limit(): number { const v = Number(this.get('limit') ?? FIRST_LIMIT); if (!Number.isSafeInteger(v) || v < 0) throw new Error('the limit is not a number'); return v; }
   setLimit(pence: number): void { this.set('limit', String(pence)); }
-  isOn(job: JobId): boolean { return this.get(`off ${job}`) === undefined; }
-  setOn(job: JobId, on: boolean): void { this.set(`off ${job}`, on ? null : 'yes'); }
+  /** On, unless the owner switched it off. One that starts switched off is on only when he switched it on. */
+  isOn(job: JobId): boolean { return JOBS[job].startsOff ? this.get(`on ${job}`) !== undefined : this.get(`off ${job}`) === undefined; }
+  setOn(job: JobId, on: boolean): void { if (JOBS[job].startsOff) this.set(`on ${job}`, on ? 'yes' : null); else this.set(`off ${job}`, on ? null : 'yes'); }
   /** The month the owner put this work off in: it comes back in the next one. */
   putOff(work: string): string | undefined { return this.get(`put off ${work}`); }
   setPutOff(work: string, month: string | null): void { this.set(`put off ${work}`, month); }
@@ -86,6 +99,24 @@ export class AiStore {
   runs(month: string, live: number | null): RunRow[] {
     return (this.db.prepare(`SELECT id, started_at AS startedAt, job, items, done, expected, state, message, (SELECT COALESCE(SUM(COALESCE(cost, most)), 0) FROM requests WHERE run = runs.id AND requests.month = ?) AS cost
       FROM runs WHERE month = ? OR ended = ? OR id = ? OR id IN (SELECT run FROM requests WHERE month = ?) ORDER BY id DESC`).all(month, month, month, live, month) as unknown as RunRow[]).map((r) => ({ ...r }));
+  }
+
+  // ---- what came back
+  keep(run: number, at: string, rows: readonly NewAnswer[]): void {
+    const add = this.db.prepare('INSERT INTO answers (run, about, label, sent, got, state, said, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+    for (const r of rows) add.run(run, r.about, r.label, r.sent, r.got, r.state, r.said, at);
+  }
+  /** Every answer, the oldest first; with `month`, those of the runs that began in it. */
+  answers(month?: string): AnswerRow[] {
+    return (this.db.prepare(`SELECT a.id, a.run, runs.job, a.about, a.label, a.sent, a.got, a.state, a.said, a.at FROM answers a JOIN runs ON runs.id = a.run ${month === undefined ? '' : 'WHERE runs.month = ?'} ORDER BY a.id`)
+      .all(...(month === undefined ? [] : [month])) as unknown as AnswerRow[]).map((r) => ({ ...r }));
+  }
+  /** Changes when there is another answer. */
+  lastAnswer(): number { return (this.db.prepare('SELECT COALESCE(MAX(id), 0) AS n FROM answers').get() as { n: number }).n; }
+  /** What the owner wants a second opinion on. */
+  wanted(): string[] { return (this.db.prepare('SELECT about FROM wanted ORDER BY at, about').all() as { about: string }[]).map((r) => r.about); }
+  want(about: string, at: string | null): void {
+    if (at === null) this.db.prepare('DELETE FROM wanted WHERE about = ?').run(about); else this.db.prepare('INSERT INTO wanted (about, at) VALUES (?, ?) ON CONFLICT (about) DO NOTHING').run(about, at);
   }
 }
 

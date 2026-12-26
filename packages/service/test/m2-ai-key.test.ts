@@ -4,6 +4,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { anthropic } from '../src/ai/anthropic';
+import { NotCharged, type AiRequest } from '../src/ai/runs';
 import { keyGuard } from '../src/ai/key-guard';
 import { TYPES } from './api-helpers';
 import { aiRig, KEY, work } from './m2-ai-rig';
@@ -75,5 +76,38 @@ describe('Anthropic\'s own library', () => {
     vi.doMock('@anthropic-ai/sdk', () => { throw new Error('Cannot find package'); }); undo.push(() => { vi.doUnmock('@anthropic-ai/sdk'); vi.resetModules(); }); vi.resetModules();
     const calls = net(() => answer(200, {})); await expect((await import('../src/ai/anthropic')).anthropic.check(KEY)).rejects.toThrow(/run "npm install"/); expect(calls).toEqual([]);
   });
-  it('cannot be asked anything that costs money yet', () => { expect(anthropic.ask).toBeUndefined(); });
+
+  // ---- one question of a run. The answers are made up; nothing goes to the network
+  const Q: AiRequest = { model: 'claude-sonnet-5-6', instructions: 'Say what it is.', content: '{ "item": "Demo" }', effort: 'medium', mostOutput: 8000, mostSearches: 0 };
+  /** An answer in pieces, as Anthropic sends it. */
+  const pieces = (blocks: Record<string, unknown>[], stop: string, usage: object) => {
+    const events: object[] = [{ type: 'message_start', message: { id: 'msg_1', type: 'message', role: 'assistant', model: Q.model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 1 } } }];
+    blocks.forEach((b, index) => { const { text, ...rest } = b; events.push({ type: 'content_block_start', index, content_block: text === undefined ? rest : { ...rest, text: '' } }); if (text !== undefined) for (const part of String(text).match(/[^]{1,7}/g) ?? []) events.push({ type: 'content_block_delta', index, delta: { type: 'text_delta', text: part } }); events.push({ type: 'content_block_stop', index }); });
+    events.push({ type: 'message_delta', delta: { stop_reason: stop, stop_sequence: null }, usage }, { type: 'message_stop' });
+    return new Response(events.map((e) => `event: ${(e as { type: string }).type}\ndata: ${JSON.stringify(e)}\n\n`).join(''), { status: 200, headers: { 'content-type': 'text/event-stream' } });
+  };
+  it('is asked one question: exactly what was shown, no more than was counted, and the answer comes back whole', async () => {
+    const calls = net(() => pieces([{ type: 'thinking', thinking: '', signature: 'x' }, { type: 'text', text: '{"item": "Demo", ' }, { type: 'text', text: '"why": "a test"}' }], 'end_turn', { input_tokens: 1200, output_tokens: 340 }));
+    const a = await anthropic.ask!(Q, KEY); expect(a).toMatchObject({ text: '{"item": "Demo", "why": "a test"}', found: [], whole: true }); expect(a.usage).toMatchObject({ input_tokens: 1200, output_tokens: 340 });
+    expect(calls).toHaveLength(1); const { url, init } = calls[0]!; expect(url).toBe('https://api.anthropic.com/v1/messages'); expect(String(init.body)).not.toContain(KEY);
+    expect(JSON.parse(String(init.body))).toEqual({ model: Q.model, max_tokens: 8000, system: Q.instructions, messages: [{ role: 'user', content: Q.content }], output_config: { effort: 'medium' }, stream: true });
+  });
+  it('searches the web only when the job may, no more often than was counted, and says which pages were really found', async () => {
+    const page = { type: 'web_search_result', url: 'https://example.invalid/a', title: 'A page', encrypted_content: 'x', page_age: null };
+    const calls = net(() => pieces([{ type: 'server_tool_use', id: 's1', name: 'web_search', input: {} }, { type: 'web_search_tool_result', tool_use_id: 's1', content: [page] }, { type: 'web_search_tool_result', tool_use_id: 's2', content: { type: 'web_search_tool_result_error', error_code: 'max_uses_exceeded' } }, { type: 'text', text: '{}' }], 'end_turn', { input_tokens: 9000, output_tokens: 500, server_tool_use: { web_search_requests: 1 } }));
+    const a = await anthropic.ask!({ ...Q, mostSearches: 3 }, KEY); expect(a.found).toEqual([{ url: page.url, title: 'A page' }]); expect(a.usage.server_tool_use).toMatchObject({ web_search_requests: 1 });
+    expect(JSON.parse(String(calls[0]!.init.body)).tools).toEqual([{ type: 'web_search_20250305', name: 'web_search', max_uses: 3 }]);
+  });
+  it('an answer that was cut off is not called whole; one Claude refuses to give is empty and counted', async () => {
+    net(() => pieces([{ type: 'text', text: '{"item": "De' }], 'max_tokens', { output_tokens: 8000 })); expect(await anthropic.ask!(Q, KEY)).toMatchObject({ whole: false, usage: { output_tokens: 8000 } });
+    net(() => pieces([], 'refusal', { output_tokens: 3 })); expect(await anthropic.ask!(Q, KEY)).toMatchObject({ text: '', whole: true, usage: { output_tokens: 3 } });
+  });
+  it('is never asked twice, and only a question that was turned away counts as free', async () => {
+    const error = (status: number, type: string, message = 'x') => () => answer(status, { type: 'error', error: { type, message: `${message} ${KEY}` } });
+    for (const [status, type, why, message] of [[401, 'authentication_error', 'key'], [403, 'permission_error', 'key'], [402, 'billing_error', 'credit'], [400, 'invalid_request_error', 'credit', 'Your credit balance is too low'], [429, 'rate_limit_error', 'busy'], [529, 'overloaded_error', 'busy'], [400, 'invalid_request_error', 'other'], [404, 'not_found_error', 'other'], [413, 'request_too_large', 'other']] as const) {
+      const calls = net(error(status, type, message)); const e = await anthropic.ask!(Q, KEY).catch((x: unknown) => x); expect(e, `${status}`).toBeInstanceOf(NotCharged); expect((e as NotCharged).why, `${status}`).toBe(why); expect(calls).toHaveLength(1);
+    }
+    const cut = () => new Response(`event: message_start\ndata: ${JSON.stringify({ type: 'message_start', message: { id: 'm', type: 'message', role: 'assistant', model: Q.model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } } })}\n\nevent: error\ndata: ${JSON.stringify({ type: 'error', error: { type: 'overloaded_error', message: KEY } })}\n\n`, { status: 200, headers: { 'content-type': 'text/event-stream' } });
+    for (const fn of [error(500, 'api_error'), () => { throw new TypeError('fetch failed'); }, cut]) { const calls = net(fn); const e = await anthropic.ask!(Q, KEY).catch((x: unknown) => x); expect(e).toBeInstanceOf(Error); expect(e).not.toBeInstanceOf(NotCharged); expect(String(e)).not.toContain(KEY); expect(calls).toHaveLength(1); }
+  });
 });

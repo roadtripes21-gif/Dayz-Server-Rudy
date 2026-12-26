@@ -5,8 +5,8 @@ import type { StudioApi } from '../api';
 import { Shell } from '../shell/Shell';
 import { errorText, useLeaveProtection } from '../shell/unsent';
 import { ModalDialog } from '../shell/ModalDialog';
-import { aiApi, type AiReady, type AiSent, type AiState } from './api';
-import { amount, BILLING_PAGE, day, itemsText, KEYS_PAGE, likelyText, pounds, readLimit } from './model';
+import { aiApi, type AiAnswerRow, type AiReady, type AiSent, type AiState } from './api';
+import { amount, BILLING_PAGE, day, flaggedText, itemsText, KEYS_PAGE, likelyText, pounds, readLimit } from './model';
 import './ai.css';
 
 /** Asks the service to change something. False when it did not: what was typed then stays, and the message is shown beside `where`. */
@@ -23,7 +23,7 @@ export function AiScreen({ api }: { api: StudioApi }) {
   const [busy, setBusy] = useState(false);
   const [key, setKey] = useState<string | null>(null); // null: the box is not open
   const [limit, setLimit] = useState<string | null>(null);
-  const [looking, setLooking] = useState<{ id: string; n: number } | null>(null);
+  const [looking, setLooking] = useState<{ id: string; n: number } | null>(null); const [flagged, setFlagged] = useState(false);
   const live = useRef(true); const last = useRef(0); const acting = useRef(false);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
 
@@ -81,19 +81,19 @@ export function AiScreen({ api }: { api: StudioApi }) {
                 <JobsCard s={s} busy={busy} act={act} error={errorAt('jobs')} />
               </div>
               <div className="ai-col">
-                <ReadyCard s={s} busy={busy} act={act} error={errorAt('ready')} stop={() => void stop()} see={(id) => setLooking({ id, n: 0 })} />
-                <DoneCard s={s} />
+                <ReadyCard s={s} busy={busy} act={act} error={errorAt('ready')} stop={() => void stop()} see={(id) => { setLooking({ id, n: 0 }); setFlagged(false); }} />
+                <DoneCard s={s} onShow={() => setFlagged(true)} />
               </div>
             </div>
           ) : null}
         </section>
-        <aside className="adv ai-adv" aria-label="Exactly what is sent">
+        {flagged && s ? <Flagged key={JSON.stringify(s.answers)} onClose={() => setFlagged(false)} /> : <aside className="adv ai-adv" aria-label="Exactly what is sent">
           <div className="adv-title">Exactly what is sent</div>
           {looked ? <Sent key={`${looked.id} ${looked.seen}`} r={looked} n={looking?.id === looked.id ? looking.n : 0} go={(n) => setLooking({ id: looked.id, n })} /> : <div className="sub">When a run is ready, you see here exactly what it sends, before you start it.</div>}
           <div className="card"><div className="lab">Never sent</div><div className="what">Your key as text, folder names, server name or address, passwords, trader positions, or anything about you.</div></div>
           <div className="card"><div className="lab">What comes back</div><div className="what">A suggestion, how sure it is, and its sources. It waits on Sorting or Suggestions until you approve it.</div></div>
           <div className="card"><div className="lab">When the limit is reached</div><div className="what">Studio stops and tells you. Only you can raise the limit.</div></div>
-        </aside>
+        </aside>}
       </div>
       {leaveDialog}
     </Shell>
@@ -160,6 +160,7 @@ function MonthCard({ s, busy, act, error, typed, setTyped }: CardProps & { typed
 }
 
 function JobsCard({ s, busy, act, error }: CardProps) {
+  const [asking, setAsking] = useState<string | null>(null); const turn = (id: string, on: boolean) => { if (on && id === 'web') setAsking(id); else void act('jobs', () => aiApi.setJob(id, on)); };
   return (
     <div className="card" data-testid="ai-jobs">
       <h2>Which Claude does what</h2>
@@ -168,12 +169,17 @@ function JobsCard({ s, busy, act, error }: CardProps) {
         <tbody>{s.jobs.map((j) => (
           <tr key={j.id}>
             <td><b>{j.title}</b><div className="ai-small">{j.about}</div></td><td>{j.claude}</td><td>{likelyText(j)}</td>
-            <td className="ai-right"><button type="button" role="switch" aria-checked={j.on} aria-label={`Use it: ${j.title}`} className={`ai-switch${j.on ? ' on' : ''}`} disabled={busy || !s.canKeep} onClick={() => void act('jobs', () => aiApi.setJob(j.id, !j.on))} /></td>
+            <td className="ai-right"><button type="button" role="switch" aria-checked={j.on} aria-label={`Use it: ${j.title}`} className={`ai-switch${j.on ? ' on' : ''}`} disabled={busy || !s.canKeep} onClick={() => turn(j.id, !j.on)} /></td>
           </tr>))}
         </tbody>
       </table>
       <Problem text={error} />
       <div className="ai-small">Worked out with Anthropic's prices of {new Date(s.pricesOf).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}.</div>
+      {asking ? (
+        <ModalDialog title="Let Claude search the web?" confirmLabel="Switch it on" onCancel={() => setAsking(null)} onConfirm={() => { const id = asking; setAsking(null); void act('jobs', () => aiApi.setJob(id, true, true)); }}>
+          Anthropic sets no limit to how much one search can bring in. Studio puts three times the usual amount aside for each. If one brings in still more, that one request can take you past your limit for this month. Studio then stops the run. Everything else keeps to your limit, and each run still waits for your click.
+        </ModalDialog>
+      ) : null}
     </div>
   );
 }
@@ -228,7 +234,8 @@ function ReadyRun({ r, s, busy, act, see }: { r: AiReady; s: AiState; busy: bool
   );
 }
 
-function DoneCard({ s }: { s: AiState }) {
+function DoneCard({ s, onShow }: { s: AiState; onShow: () => void }) {
+  const flags = flaggedText(s.answers);
   return (
     <div className="card" data-testid="ai-done">
       <h2>What it did this month</h2>
@@ -242,7 +249,36 @@ function DoneCard({ s }: { s: AiState }) {
           </table>
         </div>
       ) : <div className="ai-small">Nothing yet, so nothing was spent.</div>}
+      {flags ? <div className="ai-line ai-flags"><span className="ai-small">{flags}</span><button type="button" className="link" onClick={onShow}>Show them</button></div> : null}
     </div>
+  );
+}
+
+const STATE = { unsure: ['warn', 'Unsure'], refused: ['bad', 'Refused'], missing: ['mute', 'No answer'] } as const;
+/** So many at first: a long list takes a while to draw. */
+const FEW = 50;
+function Flagged({ onClose }: { onClose: () => void }) {
+  const [rows, setRows] = useState<AiAnswerRow[] | null>(null); const [error, setError] = useState<string | null>(null); const [again, setAgain] = useState(0); const [all, setAll] = useState(false);
+  useEffect(() => {
+    let live = true; setError(null);
+    aiApi.answers().then((r) => { if (live) setRows(r); }).catch((e) => { if (live) setError(errorText(e)); });
+    return () => { live = false; };
+  }, [again]);
+  return (
+    <aside className="adv ai-adv" aria-label="Unsure and refused answers">
+      <div className="ai-head"><div className="adv-title">Unsure and refused answers</div><button type="button" className="link" onClick={onClose}>Close</button></div>
+      <div className="sub">Unsure ones wait on Sorting, marked Low. Refused ones are not used anywhere.</div>
+      {error ? <div role="alert" className="alert inline">{error} <button type="button" className="link" onClick={() => setAgain(again + 1)}>Try again</button></div> : null}
+      {rows?.slice(0, all ? undefined : FEW).map((r) => (
+        <div key={r.id} className="card" data-testid="ai-answer">
+          <div className="ai-head"><b className="mono ai-name">{r.label}</b><span className={`pill ${STATE[r.state][0]}`}>{STATE[r.state][1]}</span></div>
+          {r.but ? <div className="ai-small">{r.but}</div> : null}
+          {r.state === 'unsure' ? <div className="ai-small">{[r.category, ...r.tiers].filter(Boolean).join(', ')}. {r.why}</div> : null}
+          <div className="ai-small">{r.claude}, {day(r.at)}</div>
+          <details className="ai-more"><summary>What was sent, and what came back</summary><div className="mono ai-code">{r.sent}{'\n\n'}{r.got ?? 'nothing about this one'}</div></details>
+        </div>))}
+      {rows && !all && rows.length > FEW ? <button type="button" className="btn small" onClick={() => setAll(true)}>Show all {rows.length}</button> : null}
+    </aside>
   );
 }
 

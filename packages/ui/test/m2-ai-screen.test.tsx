@@ -6,14 +6,14 @@ import { render, screen, within, fireEvent, cleanup, waitFor } from '@testing-li
 import './wait';
 import { AiScreen } from '../src/ai/AiScreen';
 import type { AiReady, AiState } from '../src/ai/api';
-import { amount, itemsText, likelyText, readLimit } from '../src/ai/model';
+import { amount, flaggedText, itemsText, likelyText, readLimit } from '../src/ai/model';
 import { setLeaveGuard } from '../src/shell/leaveGuard';
 import { fakeApi } from './fixtures';
 
 const run = (over: Partial<AiReady> = {}): AiReady => ({ id: 'a', job: 'web', title: 'Search the web for 100 families', claude: 'Sonnet 5.6', count: 100, unit: { one: 'family', many: 'families' }, cost: 1000, blocked: null, fits: null, waiting: false, seen: 'seen-1', ...over });
 const base = (over: Partial<AiState> = {}): AiState => ({
   canKeep: true, key: { end: 'x7Qa', state: 'works' }, month: { until: '31 January', next: 'February' }, limit: 2000, spent: 1040, left: 960, pricesOf: '2026-12-25',
-  jobs: [{ id: 'sort', title: 'Sort leftover items', about: 'a first guess, in bulk', claude: 'Haiku 5.5', likely: { items: 1000, pence: 10 }, on: true }], ready: [], missing: false, running: null, runs: [], ...over,
+  jobs: [{ id: 'sort', title: 'Sort leftover items', about: 'a first guess, in bulk', claude: 'Haiku 5.5', likely: { items: 1000, pence: 10 }, on: true }], ready: [], missing: false, running: null, runs: [], answers: { unsure: 0, missing: 0, refused: 0, tier: 0, category: 0 }, ...over,
 });
 type Answer = { status?: number; body: unknown } | Promise<{ status?: number; body: unknown }>;
 let asked: { method: string; path: string; body: any }[]; let answers: Record<string, () => Answer>;
@@ -36,6 +36,10 @@ describe('words and numbers', () => {
     expect([{ items: 1, pence: 13 }, { items: 1000, pence: 10 }, { items: 500, pence: 378 }, { items: 100, pence: 958 }].map((likely) => likelyText({ likely }))).toEqual(['about 13p each', 'about 10p for 1,000', 'about £4 for 500', 'about £10 for 100']);
     expect(itemsText({ done: 3, items: 3 } as never)).toBe('3'); expect(itemsText({ done: 1200, items: 3000 } as never)).toBe('1,200 of 3,000');
   });
+  it('says how many answers are unsure or were refused, and why those were', () => {
+    const f = (o: object) => flaggedText({ unsure: 0, missing: 0, refused: 0, tier: 0, category: 0, ...o }); expect(f({})).toBeNull(); expect(f({ unsure: 9, refused: 2, tier: 2 })).toBe('9 unsure answers were flagged. 2 were refused: they named a tier the map does not have.');
+    expect(f({ unsure: 1 })).toBe('1 unsure answer was flagged.'); expect(f({ refused: 1, category: 1 })).toBe('1 was refused: it named a category or subcategory the map does not have.'); expect(f({ refused: 3, tier: 1, missing: 2 })).toBe('3 were refused: they named something the map does not have, or could not be read. For 2 no answer came.');
+  });
   it('a limit is read as typed, or not at all', () => {
     expect(['20', '£20', ' 20.5 ', '20.05', '1', '1000'].map(readLimit)).toEqual([2000, 2000, 2050, 2005, 100, 100_000]);
     expect(['', '0', '0.99', '1000.01', '9999', '20,50', '1e3', '-5', '20.555', 'twenty'].map(readLimit)).toEqual(Array(10).fill(null));
@@ -48,6 +52,19 @@ describe('the screen', () => {
     await show(); expect(text('run-a')).toContain('Will not start: it is 40p more than the £9.60 you have left.'); expect(card('run-a').queryByRole('button', { name: 'Start' })).toBeNull(); expect(card('run-a').getByRole('button', { name: 'Wait for February' })).toBeTruthy();
     fireEvent.click(card('run-a').getByRole('button', { name: 'Do 80 families, £8.00' }));
     await waitFor(() => expect(asked.find((a) => a.path === '/api/ai/start')?.body).toEqual({ id: 'a', seen: 'seen-1', count: 80, cost: 800 }));
+  });
+  it('the web search is only switched on after a question that says what it can do to the limit', async () => {
+    const jobs = (on: boolean) => [{ id: 'web' as const, title: 'Search the web for a family', about: 'the dear one', claude: 'Sonnet 5.6', likely: { items: 100, pence: 958 }, on }]; answers['/api/ai'] = () => ({ body: base({ jobs: jobs(false) }) }); answers['/api/ai/job'] = () => ({ body: base({ jobs: jobs(true) }) }); await show();
+    const sw = () => screen.getByRole('switch', { name: /Search the web/ }); fireEvent.click(sw()); const ask = await screen.findByRole('dialog', { name: 'Let Claude search the web?' }); expect(ask.textContent).toMatch(/limit/); fireEvent.click(within(ask).getByRole('button', { name: 'Cancel' })); expect(screen.queryByRole('dialog')).toBeNull(); expect(asked.some((a) => a.method === 'POST')).toBe(false);
+    fireEvent.click(sw()); fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Switch it on' })); await waitFor(() => expect(sw().getAttribute('aria-checked')).toBe('true')); expect(asked.find((a) => a.path === '/api/ai/job')!.body).toEqual({ id: 'web', on: true, understood: true });
+    fireEvent.click(sw()); await waitFor(() => expect(asked.filter((a) => a.path === '/api/ai/job')).toHaveLength(2)); expect(asked.at(-1)!.body).toMatchObject({ id: 'web', on: false }); // off again without a question
+  });
+  it('the unsure and refused answers can be looked at, each with why, what was sent and what came back', async () => {
+    const row = (o: object) => ({ id: 1, label: 'DG_Zorb, Demo Gear', claude: 'Haiku 5.5', job: 'x', at: '2027-01-19T10:00:00.000Z', state: 'refused', used: false, category: null, subcategory: null, tiers: [], like: null, sure: null, why: null, sources: [], but: 'It named Tier13, and the map has no place with that name.', sent: '{ "item": "DG_Zorb" }', got: '{"tiers":["Tier13"]}', ...o });
+    answers['/api/ai'] = () => ({ body: base({ answers: { unsure: 1, missing: 0, refused: 1, tier: 1, category: 0 } }) }); answers['/api/ai/answers'] = () => ({ status: 500, body: { error: { code: 'x', message: 'It could not be read.' } } }); await show(); fireEvent.click(card('done').getByRole('button', { name: 'Show them' }));
+    const side = () => screen.getByRole('complementary', { name: 'Unsure and refused answers' }); await within(side()).findByRole('alert'); answers['/api/ai/answers'] = () => ({ body: { answers: [row({}), row({ id: 2, state: 'unsure', label: 'DG_Quib, Demo Gear', category: 'tools', tiers: ['Tier1'], why: 'It is a saw.', but: null, sure: 'low' })] } }); fireEvent.click(within(side()).getByRole('button', { name: 'Try again' }));
+    const cards = (await within(side()).findAllByTestId('ai-answer')).map((c) => c.textContent); expect(cards[0]).toContain('DG_Zorb, Demo GearRefusedIt named Tier13, and the map has no place with that name.Haiku 5.5, 19 Jan'); expect(cards[0]).toContain('{"tiers":["Tier13"]}'); expect(cards[1]).toContain('Unsuretools, Tier1. It is a saw.');
+    fireEvent.click(within(side()).getByRole('button', { name: 'Close' })); expect(screen.getByRole('complementary', { name: 'Exactly what is sent' })).toBeTruthy();
   });
   it('a run that could cost more than is left says how much has to be left, and has no Start', async () => {
     answers['/api/ai'] = () => ({ body: base({ left: 30, ready: [run({ count: 1, cost: 13, blocked: { why: 'room', needed: 42 } })] }) }); await show();

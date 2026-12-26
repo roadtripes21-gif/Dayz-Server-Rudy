@@ -42,7 +42,10 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))('AI settings, in Chromium
   it('like the approved picture: a run that fits, one that does not, what is sent, and what was done', async () => {
     r.spend(5, '2027-01-14T10:00:00.000Z'); r.spend(209, '2027-01-17T10:00:00.000Z');
     r.works = [work({ id: 'harder-1', job: 'harder', title: 'Look harder at 31 difficult items', count: 31 }), work({ id: 'web-1', job: 'web', title: 'Search the web for 210 families', count: 210 })];
-    await open(); await page.getByTestId('ai-sent').waitFor(); await shot('3-as-the-picture');
+    // the web search starts switched off, and asks before it is switched on
+    await open(); await card('run-web-1').getByText('"Search the web for a family" is switched off').waitFor(); const web = page.getByRole('switch', { name: /Search the web/ }); expect(await web.getAttribute('aria-checked')).toBe('false'); await web.click(); const ask = page.getByRole('dialog', { name: 'Let Claude search the web?' }); await ask.waitFor(); await shot('3b-web-question');
+    await button('Cancel', ask).click(); expect(await web.getAttribute('aria-checked')).toBe('false'); await web.click(); await button('Switch it on', ask).click(); await card('run-web-1').getByText(/Will not start: it is/).waitFor(); expect(await web.getAttribute('aria-checked')).toBe('true');
+    await page.getByTestId('ai-sent').waitFor(); await shot('3-as-the-picture');
     expect(await card('month').textContent()).toMatch(/This month: £2\.14 of £20\.00.*£17\.86 left until 31 January/); await page.getByText('£2.14 of £20.00', { exact: true }).waitFor(); // in the menu
     expect(await card('run-harder-1').textContent()).toMatch(/Sonnet 5\.6\. After it, about £17\.6\d is left/); expect(await card('run-web-1').textContent()).toMatch(/Will not start: it is £1\.\d\d more than the £17\.86 you have left/);
     expect(await button('Start', card('run-web-1')).count()).toBe(0); expect(await fits()).toEqual([2560, 1440, ...Array(9).fill('ok')]);

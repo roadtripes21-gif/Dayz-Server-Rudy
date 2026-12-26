@@ -14,17 +14,22 @@ export interface AiState {
   key: { end: string; state: 'works' | 'refused' | 'unchecked' } | null;
   month: { until: string; next: string }; limit: number; spent: number; left: number; pricesOf: string;
   jobs: AiJob[]; ready: AiReady[]; /** A part of Studio could not say what it has for the AI. */ missing: boolean; running: AiRun | null; runs: AiRun[];
+  /** Of the runs of this month. `tier` and `category`: refused because they named one the map does not have. */ answers: { unsure: number; missing: number; refused: number; tier: number; category: number };
 }
 export interface AiSent { id: string; n: number; of: number; unit: { one: string; many: string }; instructions: string; text: string }
 
+/** An answer that is unsure, was refused, or did not come. */
+export interface AiAnswerRow { id: number; label: string; claude: string; job: string; at: string; state: 'unsure' | 'refused' | 'missing'; category: string | null; tiers: string[]; why: string | null; but: string | null; sent: string; got: string | null }
+
 export const aiApi = {
+  answers: async () => (await call<{ answers: AiAnswerRow[] }>('GET', '/api/ai/answers')).answers,
   state: () => call<AiState>('GET', '/api/ai'),
   sent: (id: string, n: number) => call<AiSent>('GET', `/api/ai/sent?id=${encodeURIComponent(id)}&n=${n}`),
   saveKey: (key: string) => call<AiState>('POST', '/api/ai/key', { key }),
   checkKey: () => call<AiState>('POST', '/api/ai/key/check', {}),
   removeKey: () => call<AiState>('POST', '/api/ai/key/remove', {}),
   setLimit: (pence: number) => call<AiState>('POST', '/api/ai/limit', { pence }),
-  setJob: (id: string, on: boolean) => call<AiState>('POST', '/api/ai/job', { id, on }),
+  /** `understood`: he read what it can do to his limit, for the one that starts switched off. */ setJob: (id: string, on: boolean, understood = false) => call<AiState>('POST', '/api/ai/job', { id, on, ...(understood ? { understood } : {}) }),
   wait: (id: string, wait: boolean) => call<AiState>('POST', '/api/ai/wait', { id, wait }),
   start: (r: AiReady, part: { count: number; cost: number }) => call<AiState>('POST', '/api/ai/start', { id: r.id, seen: r.seen, count: part.count, cost: part.cost }),
   stop: () => call<AiState>('POST', '/api/ai/stop', {}),

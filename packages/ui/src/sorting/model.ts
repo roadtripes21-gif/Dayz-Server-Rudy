@@ -46,12 +46,12 @@ export const secondThought = (f: Family) => (f.instead && (f.instead.sure === 'h
 /** One proposal for each loot file with ticked families. `ids`: the families it is about. */
 export function requestsOf(data: SortingData, d: Draft): { ids: string[]; request: Record<string, unknown> }[] {
   const by = new Map<string, Family[]>(); for (const f of data.families) if (d.ticked.has(f.id)) by.set(f.path, [...(by.get(f.path) ?? []), f]);
-  return [...by].map(([file, families]) => ({ ids: families.map((f) => f.id), request: { kind: 'sorting-items', file, rows: families.map((f) => ({ names: namesOf(f), ...choiceOf(f, d), own: !!d.picks[f.id] })) } }));
+  return [...by].map(([file, families]) => ({ ids: families.map((f) => f.id), request: { kind: 'sorting-items', file, rows: families.map((f) => ({ names: namesOf(f), ...choiceOf(f, d), own: !!d.picks[f.id], ...(f.how === 'ai' && !d.picks[f.id] ? { ai: true } : {}) })) } }));
 }
 /** After sending, or when the screen is read again: what was sent, and what is not there any more, goes. */
 export function drop(d: Draft, gone: (id: string) => boolean): Draft { return { ticked: new Set([...d.ticked].filter((id) => !gone(id))), picks: Object.fromEntries(Object.entries(d.picks).filter(([id]) => !gone(id))) }; }
 
-export type SureFilter = 'any' | Sure | 'approved' | 'facts';
+export type SureFilter = 'any' | Sure | 'approved' | 'facts' | 'ai';
 export interface Filter { mod: string | null; sure: SureFilter; search: string }
 export interface ModRows { mod: string; families: Family[]; entries: number; spawning: number; /** The families that pass the filter, the ones to look at first on top. */ shown: Family[] }
 const ORDER: Record<Sure, number> = { high: 0, medium: 1, low: 2, unknown: 3 };
@@ -61,7 +61,7 @@ export function modsOf(data: SortingData, filter: Filter): ModRows[] {
   for (const f of data.families) {
     const mod = f.mod ?? ''; const m = by.get(mod) ?? { mod, families: [], entries: 0, spawning: 0, shown: [] }; by.set(mod, m);
     m.families.push(f); m.entries += sizeOf(f); m.spawning += sum(f.now.filter((r) => r.spawns));
-    const sure = filter.sure === 'any' || (filter.sure === 'approved' ? f.approved === 'all' : filter.sure === 'facts' ? namesOf(f).some((n) => facts.has(`${f.path}\0${n}`)) : f.approved !== 'all' && f.sure === filter.sure);
+    const sure = filter.sure === 'any' || (filter.sure === 'approved' ? f.approved === 'all' : filter.sure === 'ai' ? f.how === 'ai' : filter.sure === 'facts' ? namesOf(f).some((n) => facts.has(`${f.path}\0${n}`)) : f.approved !== 'all' && f.sure === filter.sure);
     if (sure && (!wanted || f.name.toLowerCase().includes(wanted) || namesOf(f).some((n) => n.toLowerCase().includes(wanted)))) m.shown.push(f);
   }
   const rank = (f: Family) => (f.approved === 'all' ? 4 : ORDER[f.sure]) + (effect(f, f).inFile ? 0 : 10);

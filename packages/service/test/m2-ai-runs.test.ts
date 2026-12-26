@@ -1,13 +1,14 @@
 // Milestone 2, goal 6, lines 2 and 3: a run shows its cost and exactly what is sent, starts only as it was shown, and never goes over the limit. All answers are made up (line 7).
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { JOBS, mostCost, neededFor, pence } from '../src/ai/cost';
 import { itemText, NotCharged } from '../src/ai/runs';
 import { AiStore } from '../src/ai/store';
 import { aiRig, family, KEY, madeUpKey, work, type AiRig } from './m2-ai-rig';
 
+vi.setConfig({ testTimeout: 240000, hookTimeout: 240000 }); // each of these makes a Git repository, and Windows locks the key anew for each
 const undo: (() => void | Promise<void>)[] = [];
 afterEach(async () => { while (undo.length) await undo.pop()!(); });
-const rig = async (o: Parameters<typeof aiRig>[0] = {}): Promise<AiRig> => { const r = await aiRig(o); undo.push(() => r.close()); await r.post('/api/ai/key', { key: KEY }); r.provider.keys = []; return r; };
+const rig = async (o: Parameters<typeof aiRig>[0] = {}): Promise<AiRig> => { const r = await aiRig(o); undo.push(() => r.close()); await r.post('/api/ai/key', { key: KEY }); await r.post('/api/ai/job', { id: 'web', on: true, understood: true }); r.provider.keys = []; return r; };
 const state = async (r: AiRig) => (await r.get('/api/ai')).body;
 const web = (count: number) => work({ id: 'web-1', job: 'web', title: `Search the web for ${count} families`, count });
 /** Holds the answer to request `at` back until `go` is called; `arrived` is when it was asked. */
@@ -24,7 +25,11 @@ describe('before a run', () => {
     expect((await r.start()).status).toBe(200); await r.run.idle();
     // the same letters, all of them, and nothing else
     expect(r.provider.asked.map((q) => q.content).join('\n')).toBe(shown.join('\n'));
-    for (const q of r.provider.asked) { expect(q.instructions).toBe(instructions); expect(Object.keys(q).sort()).toEqual(['content', 'instructions', 'model', 'mostOutput', 'mostSearches']); }
+    for (const q of r.provider.asked) { expect(q.instructions).toBe(instructions); expect(Object.keys(q).sort()).toEqual(['content', 'effort', 'instructions', 'model', 'mostOutput', 'mostSearches']); }
+  });
+  it('closing Studio stops it: the request that is going on is the last one', async () => {
+    const r = await rig({ works: [work({ count: 45 })] }); let answer!: () => void; const wait = new Promise<void>((ok) => { answer = ok; }); r.provider.before = () => wait; await r.start(); const run = r.run; const again = r.restart(); await vi.waitFor(() => expect(run.stopping()).toBe(true)); answer(); await run.idle(); await again; expect(r.provider.asked).toHaveLength(1);
+    expect((await state(r)).runs[0]).toMatchObject({ state: 'stopped', done: 40, message: 'Studio was closed, so it stopped.' });
   });
   it('one that was changed after it was looked at is not started', async () => {
     const r = await rig({ works: [work()] }); const seen = (await state(r)).ready[0];
@@ -41,7 +46,7 @@ describe('before a run', () => {
     expect((await state(r)).ready[0].blocked).toEqual({ why: 'unsafe', what: 'the name of a folder on this PC' });
     expect(await r.start()).toMatchObject({ status: 409, body: { error: { code: 'ai-blocked' } } }); expect(r.provider.asked).toEqual([]);
   });
-  it('while no one can answer yet, a run cannot start: that is how Studio is now', async () => {
+  it('without anyone who can answer, a run cannot start', async () => {
     const r = await rig({ works: [work()] }); delete r.provider.ask;
     expect(await r.start()).toMatchObject({ status: 409, body: { error: { code: 'ai-not-built' } } });
   });
