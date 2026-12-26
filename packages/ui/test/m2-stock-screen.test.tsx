@@ -83,9 +83,9 @@ describe('what he does himself', () => {
 });
 
 describe('totals and warnings', () => {
-  it('each category shows its total before and after, with how much of it is vanilla; one that is not among the first four is named under them', async () => {
+  it('each category shows its total before and after, with how much of it is vanilla; one that is not among the first four is named in the bar at the bottom', async () => {
     const odd = family('DG_Lamp', { items: [item('DG_Lamp', 0, 0, { category: 'odd' })], match: match('GameLamp', 20) }); await open({ data: { families: [...stockData().families, odd] }, on: ['Demo Guns'] });
-    expect(tiles()[0]).toBe('Weapons on the map6,379 → 6,3878 more. 4,910 of it is vanilla'); expect(text(screen.getByTestId('rest'))).toBe('Also on the map: odd 10 → 15 (50% more).'); expect(screen.getAllByTestId('family')[0]!.compareDocumentPosition(screen.getByTestId('rest'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING); /* under the table: it comes and goes, and would push the rows away from under his mouse */ type('DG_Carbine', '700'); expect(tiles()[0]).toBe('Weapons on the map6,379 → 7,08511% more. 4,910 of it is vanilla');
+    expect(tiles()[0]).toBe('Weapons on the map6,379 → 6,3878 more. 4,910 of it is vanilla'); expect(text(screen.getByTestId('rest'))).toBe('Also on the map: odd 10 → 15 (50% more).'); expect(screen.getByTestId('rest').closest('.ecofoot')).not.toBeNull(); /* it comes and goes: above the table it would push the rows away from under his mouse */ type('DG_Carbine', '700'); expect(tiles()[0]).toBe('Weapons on the map6,379 → 7,08511% more. 4,910 of it is vanilla');
   });
   it('warns when a category grows by more than half', async () => {
     await open({ data: { totals: [{ category: 'weapons', now: 14, own: 10 }] }, on: ['Demo Guns'] }); expect(tiles()[0]).toContain('14 → 22'); expect(panel()).toContain('Weapons: more than half as much againWhat is ticked takes this category from 14 to 22 on the map. That is 57% more.'); expect(panel()).not.toContain('why Demo Guns');
@@ -218,6 +218,9 @@ describe("the map's own items", () => {
     it('one he ticked stays while Studio still looks for its closest item; when there is none, it goes with the next search', async () => {
       let answer = (_: null) => {}; await start({ like: () => new Promise((r) => { answer = r; }) }); fireEvent.click(tick('GameAxe')); expect(cells('GameAxe')[3]).toBe('Looking…'); search('shot'); expect(names()).toEqual(['GameShotgun', 'GameAxe']); answer(null); await waitFor(() => expect(cells('GameAxe')[3]).toBe('nothing closekeeps the 10 it has')); expect(names()).toEqual(['GameShotgun', 'GameAxe']);
       search('drum'); expect([names(), head()]).toEqual([['GameDrum'], 'Vanilla 1 family']); // it cannot be ticked, so there is nothing of his to keep in sight
+    });
+    it('one that could not be compared is no longer his after the next search; an amount he typed for it is', async () => {
+      await start({ like: async () => { throw new Error('No answer.'); } }); fireEvent.click(tick('GameAxe')); await screen.findByRole('alert'); type('GameCap', '7'); fireEvent.click(screen.getByRole('button', { name: 'GameCap' })); await waitFor(() => expect(cells('GameCap')[3]).toBe('not looked for yet')); expect(tick('GameCap').checked).toBe(true); search('shot'); expect(names()).toEqual(['GameShotgun', 'GameCap']);
     });
     it('of many found only the first 40 stand there, and what he works on under them', async () => {
       await start({ families: [vanilla('Other', 10), ...Array.from({ length: 45 }, (_, k) => vanilla(`Game_${String(k).padStart(2, '0')}`, 10))] }); search('other'); type('Other', '7'); search('game'); expect([names().length, names().at(-1), head()]).toEqual([41, 'Other', 'Vanilla 45 familiesShow all 45Still here: 1 you ticked, typed or sent']);

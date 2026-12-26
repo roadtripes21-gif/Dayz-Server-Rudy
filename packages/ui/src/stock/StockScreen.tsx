@@ -50,7 +50,7 @@ export function StockScreen({ api, stock = httpStockApi }: { api: StudioApi; sto
   /** A vanilla item is looked at when he wants it: Studio then compares it with all the others. */
   const look = useCallback(async (f: StockFamily) => {
     if (f.mod !== null) return; setAsking((a) => new Set(a).add(f.id));
-    try { const match = await stock.like(f.items.map((i) => i.name)); setDraft((d) => ({ ...d, likes: { ...d.likes, [f.id]: match } })); } catch (e) { setError(errorText(e)); }
+    try { const match = await stock.like(f.items.map((i) => i.name)); setDraft((d) => ({ ...d, likes: { ...d.likes, [f.id]: match } })); } catch (e) { setError(errorText(e)); setDraft((d) => (d.typed[f.id] === undefined ? { ...d, ticks: without(d.ticks, new Set([f.id])) } : d)); }
     finally { setAsking((a) => { const n = new Set(a); n.delete(f.id); return n; }); }
   }, [stock]);
   const likes = useRef(draft.likes); likes.current = draft.likes; const onFocus = useCallback((f: StockFamily) => { setFocus(f.id); if (f.mod === null && likes.current[f.id] === undefined) void look(f); }, [look]);
@@ -125,12 +125,14 @@ export function StockScreen({ api, stock = httpStockApi }: { api: StudioApi; sto
                 ) : <div className="empty sub">{lines.length ? 'Choose "Engine" for a mod on the left, and Studio suggests an amount for each of its items. Until then they keep the amounts they have now.' : 'There are no mod loot files in the working copy yet, so there is nothing to suggest.'}</div>}
               </div>
             </div>
-            <Rest tiles={tiles} />
             <div className="card foot ecofoot">
               {sent ? <div className="stk-sent"><SentBanner made={sent.made} />{sent.instead.length ? <span className="sub">{sent.instead.join(', ')} {sent.instead.length === 1 ? 'is' : 'are'} rejected: the new proposal holds {sent.instead.length === 1 ? 'its' : 'their'} items too.</span> : null}</div> : null}
-              {sent && !ticked.length ? null : <span className="selected-line" data-testid="ticked-line">
-                {wrong.length ? <span className="badtext">{wrong[0]!.f.name} needs a whole number from 0 to 999.</span> : ticked.length ? <><b>{familiesText(ticked.length)} ticked, {items(tickedItems)}.</b> What you approve becomes each item's 100% in Economy.</> : 'Tick what you agree with. What you approve becomes each item\'s 100% in Economy.'}
-              </span>}
+              <div className="stk-said">
+                {sent && !ticked.length ? null : <div className="selected-line" data-testid="ticked-line">
+                  {wrong.length ? <span className="badtext">{wrong[0]!.f.name} needs a whole number from 0 to 999.</span> : ticked.length ? <><b>{familiesText(ticked.length)} ticked, {items(tickedItems)}.</b> What you approve becomes each item's 100% in Economy.</> : 'Tick what you agree with. What you approve becomes each item\'s 100% in Economy.'}
+                </div>}
+                <Rest tiles={tiles} />
+              </div>
               <span style={{ display: 'flex', gap: 14, flex: 'none' }}>
                 <button type="button" className="btn" disabled={locked || !ticked.length} onClick={untick}>Untick all</button>
                 <button type="button" className="btn pri" disabled={locked || !ticked.length || !!wrong.length} onClick={send}>{busy ? 'Sending…' : 'Send to Proposals'}</button>
@@ -157,7 +159,7 @@ function Tiles({ tiles, families, ticked }: { tiles: readonly Tile[]; families: 
     </div>
   );
 }
-/** Under the table and not above it: this line comes and goes while he ticks, and would push the rows away from under his mouse. */
+/** In the bar at the bottom, which is high enough for it: this line comes and goes while he ticks, and anywhere else it would push the rows away from under his mouse. */
 function Rest({ tiles }: { tiles: readonly Tile[] }) {
   const rest = tiles.slice(MAIN).filter((t) => t.next !== t.now);
   return rest.length ? <div className="stk-rest" data-testid="rest">Also on the map: {rest.map((t, k) => <span key={t.category ?? ''} className={t.much ? 'warntext' : undefined}>{k ? '; ' : ''}{nameOf(t.category).toLowerCase()} {amounts(t)} ({changeOf(t)})</span>)}.</div> : null;

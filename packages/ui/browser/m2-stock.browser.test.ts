@@ -48,6 +48,10 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))('Goal 4: loot on the map,
     await page.getByRole('button', { name: /Full stock each/ }).click(); expect(await box('DG_Plate_Vest').inputValue()).toBe('15'); await page.getByRole('button', { name: /Share the stock/ }).click(); expect(await box('DG_Plate_Vest').inputValue()).toBe('1');
     expect([await box('DG_Hunting_Rifle').inputValue(), (await row('DG_Hunting_Rifle').getByRole('cell').allInnerTexts()).slice(5, 7)]).toEqual(['8', ['5', '8']]); expect(await row('DG_Zorb').innerText()).toMatch(/nothing close[^]*keeps the 3 it has/); same({});
   });
+  it('the line about a category without a box at the top comes and goes without moving anything', async () => {
+    await page.getByLabel('Numbers for Demo Cars').selectOption('engine'); const where = async () => [(await row('DC_Truck').boundingBox())!.y, await page.locator('.table-card').boundingBox()]; const rest = page.getByTestId('rest'); await box('DC_Truck').click(); const before = await where(); await box('DC_Truck').fill('5'); await rest.getByText('no category 0 → 5').waitFor(); expect(await where()).toEqual(before);
+    await box('DC_Truck').fill('0'); await rest.waitFor({ state: 'detached' }); expect(await where()).toEqual(before); await page.getByLabel('Numbers for Demo Cars').selectOption('keep');
+  });
   it('what he ticks and types waits in Proposals; approving writes only nominal and min of those items', async () => {
     for (const n of ['DG_Plate_Vest', 'DG_Hunting_Rifle', 'DG_Crowbar_Long']) await page.getByRole('checkbox', { name: `Tick ${n}`, exact: true }).check(); await box('DG_Zorb').fill('6'); expect(await tile(0)).toMatch(/68 → 76/); expect(await tile(1)).toMatch(/100 → 116/);
     const warning = page.getByRole('complementary').last().getByText(/more than half as much again/i); expect(await warning.count()).toBe(0); await page.getByRole('switch').uncheck(); expect(await tile(1)).toMatch(/100 → 340/); await warning.waitFor(); await fits(); await shot('3-warning'); await page.getByRole('switch').check();

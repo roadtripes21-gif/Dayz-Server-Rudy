@@ -6,7 +6,8 @@
 .stk-switch input:checked{background:var(--acc-solid)}
 .stk-switch input:checked::after{left:auto;right:3px;background:#fff}
 .stk-switch input:focus-visible,.stk-sel:focus-visible,.stk-inp:focus-visible,.stk-search:focus-visible,.stk-name:focus-visible,.stk-two button:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
-.stk-rest{font-size:19px;color:var(--soft);flex:none}
+.stk-said{min-width:0}
+.stk-rest{font-size:18px;line-height:1.25;color:var(--mute)}
 .stk-note{padding:10px 18px;border-radius:10px;background:var(--info-soft);border:1px solid rgba(143,180,234,.35);color:var(--info);font-size:19px;line-height:1.4;flex:none}
 .stk-note.warn{background:var(--warn-soft);border-color:var(--warn-line);color:var(--warn)}
 .stk-f{color:var(--mute);font-size:18px;overflow-wrap:break-word}
