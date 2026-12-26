@@ -31,19 +31,19 @@ What the owner agreed on 25 December is in `../milestone-2.md`: answer 12, the "
 **None of their numbers are in this repository.** The tests on real files read their list from the private test files while they run.
 
 ## On the screens, but in no approved picture
-Compared part by part with `3b-price-suggestions` and `2b-traders-expanded`. On 26 December 2026, 12:03 UTC, the owner said yes to merging with these extras. The question named A, B, C and F and showed the pictures of the page, of Traders, and of A to D and the notes in K. The others were not pictured in that question. The owner got their pictures right after the merge, and can have any of it changed.
+Compared part by part with `3b-price-suggestions` and `2b-traders-expanded`. On 26 December 2026, 12:03 UTC, the owner said yes to merging with these extras. The question named A, B, C and F, and showed four pictures. The last column says which parts could be seen in them. The owner got pictures of the others right after the merge, and can have any of it changed.
 
-| | Part | Pictured in the question |
+| | Part | To be seen in the question's pictures |
 |---|---|---|
 | A | "7 new items are left out: for them Studio's price is a guess. Put them in too" | Yes |
 | B | "Kept, but not sent: your price for ... Forget it" (P-17) | Yes |
 | C | "undo" beside a price he typed | Yes |
 | D | What "Use one for every category" opens: Studio's own, brazzblood, Leave them, Cancel | Yes |
 | E | After sending: how many proposals were made, with the button "Open Proposals" | No |
-| F | On Traders, a card "Suggested prices" with a link to Suggestions | Named |
+| F | On Traders, a card "Suggested prices" with a link to Suggestions | No, but the question named it |
 | G | The column Items counts new items too | Yes |
 | H | "low confidence" under Studio's own price | Yes |
-| I | "In Proposals", or "after P-7", in place of the box, and "N in Proposals" under the category | No |
+| I | "In Proposals", or "after" with the number of another proposal, in place of the box, and "N in Proposals" under the category | No |
 | J | "Why?" follows the item he clicks, and has a line for the gap | Yes |
 | K | Yellow notes when a file cannot be read; a last line with how many mod items are not here; "not edited by Studio" for an entry it cannot change | The notes only |
 | L | On Traders both prices under each other; for a trader's single items under the price box | The first only |
