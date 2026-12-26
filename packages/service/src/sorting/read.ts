@@ -11,6 +11,7 @@ import { decisions, sortingState, type Decision, type PastChange } from './state
 
 export interface Names { path: string; categories: ReadonlySet<string>; tiers: ReadonlySet<string> }
 export interface SortingNow {
+  /** What the sorting was worked out from, for a part that asks something more of the same facts. Never changed. */ input: SortInput;
   sorting: Sorting; list: SortList; changes: PastChange[]; names: Names; files: SortFile[]; decided: Map<string, Decision>;
   /** Loot files that could not be read, with the reason. */ unread: { path: string; message: string }[];
   sources: { facts: SourceState; list: SourceState }; /** What another server publishes, when it is there. */ published: ItemList | null;
@@ -33,10 +34,22 @@ export async function namesOf(ws: Workspace): Promise<Names> {
   return { path: files[0]!, categories: found.doc.categories, tiers: found.doc.values };
 }
 
+const shared = new WeakMap<Workspace, SortingReader>();
+/**
+ * The one reader of a working copy. Working all of it out takes a second or more, so the parts that rest on the sorting (stock, prices) share its answer.
+ * The routes give it the files with the facts when Studio starts; a proposal is made without those at hand, and asks with the working copy alone.
+ */
+export function sharedReader(ws: Workspace, files?: LookupFiles): SortingReader {
+  const there = shared.get(ws); if (there) return there;
+  if (!files) throw new Error('The sorting part of Studio has not started, so it is not known where the item facts are.');
+  const reader = new SortingReader(ws, files); shared.set(ws, reader); return reader;
+}
+
 const stamp = (path: string | undefined): string => { try { const s = path ? statSync(path) : null; return s ? `${s.size} ${s.mtimeMs}` : 'none'; } catch { return 'none'; } };
 
 export class SortingReader {
   private last: { key: string; now: SortingNow } | null = null;
+  /** Being worked out just now: who asks the same meanwhile gets that answer. */ private busy: { key: string; now: Promise<SortingNow> } | null = null;
   constructor(private ws: Workspace, private files: LookupFiles) {}
 
   async now(): Promise<SortingNow> {
@@ -45,7 +58,13 @@ export class SortingReader {
     const head = (await gitText(ws.repoRoot, ['rev-parse', 'HEAD'])).trim(); // the owner's decisions are in Git
     const key = sha256Hex(Buffer.from(JSON.stringify([head, names.path, sha256Hex(await ws.read(names.path)), stamp(files.factsPath), stamp(files.itemListPath), wanted.map((f, i) => [f, sha256Hex(bufs[i]!)])])));
     if (this.last?.key === key && !this.readableNow(this.last.now)) return this.last.now;
+    if (this.busy?.key === key) return this.busy.now;
+    const busy = { key, now: this.workOut(names, wanted, bufs) }; this.busy = busy;
+    try { const now = await busy.now; this.last = { key, now }; return now; } finally { if (this.busy === busy) this.busy = null; }
+  }
 
+  private async workOut(names: Names, wanted: readonly string[], bufs: readonly Uint8Array[]): Promise<SortingNow> {
+    const { ws, files } = this;
     const mission = posix.dirname(names.path); const loot: SortFile[] = []; const unread: SortingNow['unread'] = []; const market = new Map<string, string>();
     wanted.forEach((path, i) => {
       if (classify(path) === 'types') {
@@ -60,12 +79,10 @@ export class SortingReader {
     const published = readItemList(files.itemListPath); const facts = readAllFacts(files);
     const input: SortInput = { files: loot, categories: names.categories, tiers: names.tiers, list, published: published.list, factsOf: (n) => facts.by.get(n.toLowerCase()) ?? [], market, chosen: decided };
     const sorting = sortItems(input);
-    const now: SortingNow = {
-      sorting, list, changes: state.changes, names, files: loot, decided, unread, sources: { facts: facts.state, list: published.state }, published: published.list,
+    return {
+      input, sorting, list, changes: state.changes, names, files: loot, decided, unread, sources: { facts: facts.state, list: published.state }, published: published.list,
       fromFacts: facts.by.size ? compareSorting(sortItems({ ...input, factsOf: () => [] }), sorting) : null,
     };
-    this.last = { key, now };
-    return now;
   }
 
   /** A source that is there but could not be read last time (on Windows a file cannot be read while it is copied or looked through by the virus scanner) can be read now, though nothing about the file changed. */

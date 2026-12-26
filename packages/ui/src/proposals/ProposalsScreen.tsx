@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiFailure, type BatchResult, type Proposal, type StudioApi } from '../api';
 import { Shell } from '../shell/Shell';
 import { FixPanel, fixIdOf, plainOf } from '../shell/FixThisForMe';
-import { bytesLines, basisLabel, changedText, changeText, countsByFilter, drop, EMPTY_DESK, filterRows, groupItems, groupNotes, kindLabel, listArrived, openProposals, remade, rowState, ruleText, saved, savedNumbers, sortedItems, titleOf, typedWords, typeIn, unsavedNumbers, type Box, type Desk, type Filter } from './model';
+import { bytesLines, basisLabel, changedText, changeText, countsByFilter, drop, EMPTY_DESK, filterRows, groupItems, groupNotes, kindLabel, listArrived, listOf, openProposals, remade, rowState, ruleText, saved, savedNumbers, sortedItems, titleOf, typedWords, typeIn, unsavedNumbers, type Box, type Desk, type Filter } from './model';
 import { fieldLabel } from '../history/model';
 import { sortingOf } from '../sorting/api';
 import { Name } from '../sorting/parts';
@@ -171,7 +171,7 @@ function Advisor({ p, desk, onType, onForget, confirmed, onConfirm, onReject, on
   const mi = p.preview.minInfo;
   const [formError, setFormError] = useState<string | null>(null);
   const item = titleOf(p);
-  const group = p.preview.group; const sorting = sortingOf(p); const sorted = sorting ? sortedItems(p) : [];
+  const group = p.preview.group; const sorting = sortingOf(p); const sorted = sorting ? sortedItems(p) : []; const list = listOf(p);
   const paths = [...new Set(p.preview.fields.map((f) => f.path))];
   const mine = unsavedNumbers(p, desk.typed[p.id]);
   const { nominal: nom, min } = { ...savedNumbers(p), ...mine };
@@ -283,9 +283,22 @@ function Advisor({ p, desk, onType, onForget, confirmed, onConfirm, onReject, on
         </div>
       ) : null}
 
+      {list?.rows.length ? (
+        <div className="card tight dark" data-testid="listed-items">
+          <div className="lab">Items it changes</div>
+          {list.added ? <div className="pnote">{list.added.toLocaleString('en-GB')} of them {list.added === 1 ? 'is' : 'are'} new.</div> : null}
+          <div className="group-list sorted-list">
+            <table>
+              <thead><tr><th>Item</th><th>{list.columns?.before ?? 'Before'}</th><th>{list.columns?.after ?? 'After'}</th></tr></thead>
+              <tbody>{list.rows.map((r, k) => <tr key={k}><td><span className="mono"><Name of={r.item} /></span>{r.note ? <div className="item-note">{r.note}</div> : null}</td><td>{r.before ?? 'new'}</td><td>{r.after}</td></tr>)}</tbody>
+            </table>
+          </div>
+        </div>
+      ) : null}
+
       <div>
         <div className="lab">Why</div>
-        <div className="pnote">{sorting ? (sorting.suggested ? 'You ticked these on the Sorting screen, as Studio suggested them. What each suggestion rests on is there under "Why?". No AI was used.' : 'You chose this on the Sorting screen. No AI was used.') : group ? 'You set this percentage. Each nominal is worked out from its stock amount and rounded up, and each min keeps its ratio to the nominal. Studio remembers the percentage. There is no AI in this version, so there are no AI sources.' : basisLabel(p) === 'Arithmetic'
+        <div className="pnote">{list ? list.made : sorting ? (sorting.suggested ? 'You ticked these on the Sorting screen, as Studio suggested them. What each suggestion rests on is there under "Why?". No AI was used.' : 'You chose this on the Sorting screen. No AI was used.') : group ? 'You set this percentage. Each nominal is worked out from its stock amount and rounded up, and each min keeps its ratio to the nominal. Studio remembers the percentage. There is no AI in this version, so there are no AI sources.' : basisLabel(p) === 'Arithmetic'
           ? 'The nominal was set by hand and the min was worked out by arithmetic from your rules. There is no AI in this version, so there are no AI sources.'
           : 'Made by hand. There is no AI in this version, so there are no AI sources.'}</div>
       </div>
@@ -300,7 +313,7 @@ function Advisor({ p, desk, onType, onForget, confirmed, onConfirm, onReject, on
         <div className="lab">Exact file change</div>
         <div className="mono exact">
           {paths.map((path) => <div key={path}>{path}</div>)}
-          {sorting ? <div className="exfield" style={{ wordBreak: 'normal' }}>{sorted.length ? 'Only the category and tier lines of the items in the list above. Nothing else in the file changes.' : 'Nothing in a server file changes. Studio only remembers what you chose.'}</div> : group && !p.preview.fields.length ? <div className="exfield">Nothing in the file changes. Studio only remembers the percentage and the choices above.</div> : group ? <div className="exfield">Only the {p.preview.fields.length.toLocaleString('en-GB')} numbers in the list above. Nothing else in the file changes.</div> : p.preview.fields.map((f, i) => (
+          {list ? <div className="exfield" style={{ wordBreak: 'normal' }}>{list.writes}</div> : sorting ? <div className="exfield" style={{ wordBreak: 'normal' }}>{sorted.length ? 'Only the category and tier lines of the items in the list above. Nothing else in the file changes.' : 'Nothing in a server file changes. Studio only remembers what you chose.'}</div> : group && !p.preview.fields.length ? <div className="exfield">Nothing in the file changes. Studio only remembers the percentage and the choices above.</div> : group ? <div className="exfield">Only the {p.preview.fields.length.toLocaleString('en-GB')} numbers in the list above. Nothing else in the file changes.</div> : p.preview.fields.map((f, i) => (
             <div key={i} className="exfield">field: {f.field} ({fieldLabel(f.field)})<br />old: {f.before === null ? '(none)' : String(f.before)}<br />new: {String(f.after)}</div>
           ))}
           {bytesLines(p).map((b, i) => <div key={i} className="exbytes">{b.range}: {b.around}</div>)}
