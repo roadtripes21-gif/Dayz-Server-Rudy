@@ -8,10 +8,11 @@
 | S-05 Traders | `docs/design/traders-blend-v2/`. Add a zone, place or delete a trader: `docs/reports/screenshots/block3-t5/` and `block4/`. The column "Suggested" (on `milestone-2`, pull request 39): `docs/records/milestone-2/goal-5.md` |
 | S-03 Proposals | `docs/design/v0.9-draft/proposals-mockup.png`, with `docs/reports/screenshots/block5/`, `stock-percent/` and `stock-percent-codex/` for what came after |
 | S-06 History | v0.8 below, in the v0.9 look, with `docs/reports/screenshots/stock-percent/8-history.png` and `stock-percent-codex/5-history-percentage.png` |
-| Export and Validate | `docs/reports/screenshots/block5/` |
+| Export and Validate | `docs/reports/screenshots/block5/`; the "Fix" line about loot files: `3-export-waits`, `4-a-line-of-your-own` (the loot files, below) |
 | S-02 Mods | `docs/reports/screenshots/block6/` |
 | First start | `docs/reports/screenshots/block4/` |
 | Sorting (built on `milestone-2`, pull requests 31 and 35) | `1-sorting`; the list of categories: `2a-categories-merge`, `2b-categories-add` (milestone 2, below). How the screens differ from them: the tiers in the table, at the owner's request, in `docs/records/milestone-2/goal-2.md`; the rest in the description of pull request 31, under "Differences from the approved pictures" |
+| Sorting: Loot files, and Items without an entry (built on `milestone-2`) | `1-loot-files`, `2-items-without-an-entry` (the loot files, below). How the screens differ from them: `docs/records/milestone-2/loot-files.md` |
 | Suggestions (built on `milestone-2`: loot on the map in pull requests 40 and 46, trader prices in 26 and 39) | `3a-stock-suggestions` (loot on the map), `3b-price-suggestions` (trader prices) (milestone 2, below). How the screens differ from them: for loot on the map, `docs/records/milestone-2/goal-4.md` (G4-12, G4-13), the description of pull request 40, under "Against the approved picture", and that of pull request 46; for trader prices, `goal-5.md` |
 | AI settings (built on `milestone-2`, pull request 29) | `4-ai-settings` (milestone 2, below). How the screen differs from it: `docs/records/milestone-2/goal-6.md` |
 | S-01, S-02b, S-07 to S-11 | v0.8 below. Not built yet; they will take the v0.9 look (D-030) |
@@ -19,6 +20,8 @@
 The rows further down say in words where a built screen differs from its first picture, and when the owner approved it.
 
 **The milestone 2 pictures** were approved by the owner on 25 December 2026, 12:51 UTC, and the last open question about them at 13:12 UTC (`docs/records/milestone-2.md`, section 3). They show data that may not be public, so they are not in this repository: they are in the project's shared files, `mockups/milestone-2/`.
+
+**The pictures of the loot files** (four) were approved by the owner on 26 December 2026, 12:03 UTC ("3. Yes"). For the same reason they are only in the project's shared files, `milestone-2/loot-files/`.
 
 ## The first pictures (v0.8, 8 Dec 2026)
 

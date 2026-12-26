@@ -5,7 +5,7 @@ import type { Workspace } from '../api/workspace';
 import { readFacts } from '../lookup/facts-file';
 import { knownItem, type LookupFiles, type SourceState } from '../lookup/items';
 
-export interface CarriedItem { name: string; /** The folder of the mod that made it (for a workshop mod its number), or of the game. */ from: string; /** The mod's own file it is in. */ addon: string }
+export interface CarriedItem { name: string; /** The folder of the mod that made it (for a workshop mod its number), or of the game. */ from: string }
 export interface Carried { state: SourceState; /** By name in small letters. */ items: ReadonlyMap<string, CarriedItem> }
 
 const places = new WeakMap<Workspace, LookupFiles>();
@@ -21,7 +21,7 @@ export function carriedItems(ws: Workspace): Carried {
   try { const s = statSync(files.factsPath!); stamp = `${files.factsPath}\0${s.size}\0${s.mtimeMs}`; } catch { return { state: { ok: false, message: 'There is no item facts file yet, so Studio does not know which items the mods have.' }, items: none }; }
   if (last?.key === stamp) return last.carried;
   try {
-    const items = new Map(readFacts(files.factsPath!).filter(carried).map((f) => { const first = f.definedIn[0]; const file = first?.sourceFile ?? f.sourceFile; return [f.classname.toLowerCase(), { name: f.classname, from: first?.mod ?? f.mod, addon: file.split('!')[0]!.split('/').pop()!.replace(/\.pbo$/i, '') }] as const; }));
+    const items = new Map(readFacts(files.factsPath!).filter(carried).map((f) => { return [f.classname.toLowerCase(), { name: f.classname, from: f.definedIn[0]?.mod ?? f.mod }] as const; }));
     last = { key: stamp, carried: { state: { ok: true }, items } }; return last.carried;
   } catch { const said = knownItem(files, '').sources.mods; return { state: said.ok ? { ok: false, message: 'The item facts file could not be read.' } : said, items: none }; }
 }

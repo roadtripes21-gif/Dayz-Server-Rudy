@@ -1,52 +1,67 @@
-// What the Loot files screen shows. Read only: every change is a proposal (kinds.ts).
-import { sharedItems, sortItems, type TypesEntry } from '@studio/core';
-import { bad, notFound } from '../api/errors';
+// What the two loot screens show. Read only: every change is a proposal (kinds.ts).
+import { lineKey, LOOT_FOLDER, OWN_PLACE, sharedItems, sortItems, type Place, type TypesEntry } from '@studio/core';
 import type { FeatureTools } from '../api/features';
 import { OWN_MOD, sharedReader } from '../sorting/read';
 import { carriedItems, keepPlaces } from './items';
 import { onServer } from './kinds';
-import { entriesBy, inOrder, newlyShared, readLoot } from './read';
+import { clashesOf, entriesBy, inOrder, isMarked, readLoot, type LootRead } from './read';
+import { recordOfLines } from './unplaced';
 
 /** The least sure first. */
 const ORDER = ['unknown', 'low', 'medium', 'high'] as const;
 const bare = (name: string): TypesEntry => ({ name, start: 0, end: 0, category: null, blankCategory: false, extraCategories: [], tiers: [], usages: [], userTiers: [], userUsages: [] });
+/** How long the game keeps an item, in seconds, from the text of its entry: nothing else in Studio needs it. */
+const lifetime = (buf: Uint8Array, e: TypesEntry): number | null => { const m = /<lifetime>\s*(\d+)\s*<\/lifetime>/.exec(new TextDecoder().decode(buf.subarray(e.start, e.end))); return m ? Number(m[1]) : null; };
+
+/** `canStop`: the lines Studio takes out when he asks: its own, and those for its folder. Not the line of its own loot file while that is there. With damaged records only its folder is certain. */
+async function known(r: LootRead, repoRoot: string): Promise<{ canStop: boolean[]; tookOut: (l: Place) => boolean }> {
+  const { wrote, tookOut } = await recordOfLines(repoRoot).catch(() => ({ wrote: () => false, tookOut: () => false })); const own = lineKey(OWN_PLACE.folder, OWN_PLACE.file);
+  return { tookOut, canStop: r.now.lines.map((l) => { const key = lineKey(l.folder, l.file); return key !== null && !(key === own && r.own.there) && (key.startsWith(`${LOOT_FOLDER}/`) || wrote(l)); }) };
+}
+/** The game is told to read a file for a mod that does not lie in its place, so no export folder is made (unplaced.ts). A new entry makes Studio's own file again, so its line does not count. */
+const holdsExport = (r: LootRead, canStop: readonly boolean[]): boolean => r.now.lines.some((l, i) => canStop[i]! && l.how !== 'here' && lineKey(l.folder, l.file) !== lineKey(OWN_PLACE.folder, OWN_PLACE.file));
 
 export function routes({ route, ws, files, exclusive }: FeatureTools): void {
   keepPlaces(ws, files);
   route('GET', '/api/loot', async () => {
-    const r = await exclusive(() => readLoot(ws)); const waits = new Set(['ready', 'look']);
+    const { r, k } = await exclusive(async () => { const r = await readLoot(ws); return { r, k: await known(r, ws.repoRoot) }; }); const clashes = clashesOf(r);
+    const map = new Set((r.docs.get(r.base ?? '')?.doc.entries ?? []).map((e) => e.name.toLowerCase())); const entries = new Map(r.files.map((f) => [f.path, f.base ? [] : [...new Map((f.entries ?? []).map((e) => [e.name.toLowerCase(), e.name])).values()]]));
     return { body: {
-      mission: r.mission, core: { path: r.core.path, problem: r.core.problem, odd: r.core.doc?.odd ?? [] }, lines: r.now.lines, own: r.own,
-      files: r.now.files.map((f) => ({ ...f, server: f.place ? onServer(r.mission, f.place) : null, /** Items that stand in a file the game reads already. */ shares: waits.has(f.status) ? newlyShared(r, [f.path]) : [] })),
+      mission: r.mission, core: { path: r.core.path, problem: r.core.problem, odd: r.core.doc?.odd ?? [] }, lines: r.now.lines.map((l, i) => ({ ...l, canStop: k.canStop[i]! })), own: r.own, holdsExport: holdsExport(r, k.canStop),
+      files: r.now.files.map((f) => ({ ...f, server: f.place ? onServer(r.mission, f.place) : null, /** Its items that the map's own file has too. */ inMap: entries.get(f.path)!.filter((n) => map.has(n.toLowerCase())),
+        /** Other files, not the map's, with some of the same items: Studio adds no line for both. */ clashes: clashes.get(f.path) ?? [], /** He had Studio take its line out before. */ stopped: f.line === null && f.place !== null && k.tookOut(f.place) })),
       shared: sharedItems(inOrder(r)),
     } };
   });
-  /** The items a player can carry that have no entry in any loot file, by the mod or game folder they come from. */
+  const reader = sharedReader(ws, files);
+  /**
+   * The items a player can carry that have no entry in any loot file, by the mod or game folder they come from, in families that get the same entry; and the items of the map such an entry can be written
+   * like. What each is like is worked out as if it stood in a loot file with nothing filled in.
+   */
   route('GET', '/api/loot/items', async () => {
-    const r = await exclusive(() => readLoot(ws)); const known = carriedItems(ws); const has = entriesBy(r); const by = new Map<string, { name: string; addon: string }[]>(); const mods = new Map<string, Map<string, number>>();
+    const { r, now, k } = await exclusive(async () => { const r = await readLoot(ws); return { r, now: await reader.now(), k: await known(r, ws.repoRoot) }; }); const carried = carriedItems(ws); const has = entriesBy(r); const by = new Map<string, string[]>(); const mods = new Map<string, Map<string, number>>();
     const modOf = new Map(r.files.map((f) => [f.path, f.mod]));
-    for (const [k, i] of known.items) {
-      const at = has.get(k);
-      if (at === undefined) { const l = by.get(i.from); if (l) l.push({ name: i.name, addon: i.addon }); else by.set(i.from, [{ name: i.name, addon: i.addon }]); continue; }
+    for (const [key, i] of carried.items) {
+      const at = has.get(key); if (at === undefined) { const l = by.get(i.from); if (l) l.push(i.name); else by.set(i.from, [i.name]); continue; }
       const mod = modOf.get(at) ?? ''; const c = mods.get(i.from) ?? mods.set(i.from, new Map()).get(i.from)!; c.set(mod, (c.get(mod) ?? 0) + 1);
     }
-    // a workshop mod is a number in the facts file. Its folder in the working copy is the one whose loot file has most of its items; for the game's own items that is the map's file, so no mod
-    const named = (from: string) => [...(mods.get(from) ?? [])].sort((a, b) => b[1] - a[1])[0]?.[0] || null;
-    return { body: { facts: known.state, unread: r.files.filter((f) => !f.entries).map((f) => ({ path: f.path, message: f.message ?? 'It could not be read.' })), categories: [...r.names.categories], tiers: [...r.names.tiers],
-      from: [...by].map(([from, list]) => ({ from, mod: named(from), items: list.sort((a, b) => a.name.localeCompare(b.name, 'en')) })).sort((a, b) => b.items.length - a.items.length || a.from.localeCompare(b.from)) } };
-  });
-  const reader = sharedReader(ws, files);
-  /** What each of these items is like, as if they stood in a loot file with nothing filled in: the closest item of the map, and the category and tiers the sorting gives them. */
-  route('POST', '/api/loot/like', async ({ body }) => {
-    const names: unknown = body?.names; if (!Array.isArray(names) || !names.length || !names.every((x): x is string => typeof x === 'string' && x !== '')) throw bad('Say which items.');
-    const known = carriedItems(ws); const strange = names.find((x) => known.items.get(x.toLowerCase())?.name !== x); if (strange !== undefined) throw notFound(`"${strange}" is not an item of the game or of your mods that a player can carry.`);
-    const { r, now } = await exclusive(async () => ({ r: await readLoot(ws), now: await reader.now() })); const map = new Map((r.docs.get(r.base ?? '')?.doc.entries ?? []).filter((e) => !e.locked).map((e) => [e.name, e]));
-    const s = sortItems({ ...now.input, files: [...now.input.files.filter((f) => f.mod === null), { path: r.own.path, mod: OWN_MOD, entries: [...new Set(names)].map(bare) }] });
-    return { body: { rows: s.families.map((f) => {
+    // a workshop mod is a number in the facts file, and a mod in the server's own folder begins with @. What is neither is a folder of the game, and so is the one most items of the map's file come from
+    const home = [...mods].map(([from, c]) => ({ from, n: c.get('') ?? 0 })).sort((a, b) => b.n - a.n)[0]; const isGame = (from: string) => !/^(@|\d+$)/.test(from) || (!!home?.n && home.from === from);
+    // its folder in the working copy is the one whose loot file has most of its items
+    const named = (from: string) => [...(mods.get(from) ?? [])].filter(([mod]) => mod !== '' && mod !== OWN_MOD).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+    const base = r.docs.get(r.base ?? ''); const map = new Map((base?.doc.entries ?? []).filter((e) => !e.locked).map((e) => [e.name, e]));
+    const s = sortItems({ ...now.input, files: [...now.input.files.filter((f) => f.mod === null), ...[...by].map(([from, names]) => ({ path: `${r.own.path}/${from}`, mod: OWN_MOD, entries: names.map(bare) }))] });
+    const families = (from: string) => s.families.filter((f) => f.path === `${r.own.path}/${from}`).map((f) => {
       // its parent item, or the closest one when that is close at all: how sure is what is said of that item, never of the category alone
       const m = s.why(f.id)?.match; const parent = f.how === 'parent' && f.based !== null && map.has(f.based) ? f.based : null; const like = parent ?? (m && m.sure !== 'unknown' && map.has(m.to) ? m.to : null); const e = like === null ? undefined : map.get(like)!;
       const sure = like === null ? 'unknown' : ORDER.find((x) => x === f.kindSure || x === (parent === null ? m!.sure : f.tiersSure))!;
       return { name: f.name, names: f.items.map((i) => i.name), like, sure: sure === 'unknown' && like !== null ? 'low' : sure, category: f.category ?? e?.category ?? null, tiers: f.tiers ?? (e?.tiers.length ? e.tiers : null) };
-    }) } };
+    });
+    return { body: {
+      facts: carried.state, unread: r.files.filter((f) => !f.entries).map((f) => ({ path: f.path, message: f.message ?? 'It could not be read.' })), problem: r.core.problem ?? (!r.base ? `The mission folder ${r.mission} has no db/types.xml, so there is no entry to write a new one like.` : base?.doc.ok ? null : `${r.base} cannot be read, so there is no entry to write a new one like.`),
+      own: r.own.path.slice(r.mission.length + 1), ownRead: r.now.files.some((f) => f.path === r.own.path && f.line !== null), holdsExport: holdsExport(r, k.canStop), categories: [...r.names.categories], tiers: [...r.names.tiers], zones: s.zones,
+      map: [...map.values()].map((e) => ({ name: e.name, category: e.category, tiers: e.tiers, usages: e.usages, lifetime: lifetime(base!.buf, e), nominal: e.nominal?.value ?? null, marked: isMarked(base!.buf, e) })).sort((a, b) => a.name.localeCompare(b.name, 'en')),
+      from: [...by].map(([from, names]) => ({ from, game: isGame(from), mod: isGame(from) ? null : named(from), items: names.length, families: families(from) })).sort((a, b) => b.items - a.items || a.from.localeCompare(b.from)),
+    } };
   });
 }
