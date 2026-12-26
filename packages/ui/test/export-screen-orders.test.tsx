@@ -33,12 +33,12 @@ const did = new Map<string, number>(); const count = (what: string) => did.set(w
 
 async function play(steps: Step[]): Promise<void> {
   // the truth; `at` goes up by one with everything that happens to it, and every answer says at which moment it was made
-  let at = 0; let content = 0; let outside = false; let folder: Folder | null = null; let folders = 0; const answers = new Map<number, ExportState>();
+  let at = 0; let content = 0; let outside = false; let onServer: number | null = null; let folder: Folder | null = null; let folders = 0; const answers = new Map<number, ExportState>();
   let known = 0; // everything up to here was told to this window, or can have happened while he was in another program
   const now = (): ExportState => {
     const made = folder; const s: ExportState = {
-      since: { kind: 'first' }, token: `${content} ${outside} ${made?.id}`, blocked: outside,
-      files: [{ path: `server-copy/at-${at}.xml`, name: `at-${at}.xml`, change: 'replace', batches: ['B-0007'], undone: [], items: 1 }, { path: `server-copy/${ZONE}`, name: ZONE, change: 'delete', batches: ['B-0008'], undone: [], items: 1 }],
+      since: { kind: 'copied', id: 'E-0', at: '2020-03-04T10:00:00', after: `B-${at}` }, token: `${content} ${outside} ${made?.id}`, blocked: outside,
+      files: onServer === content ? [] : [{ path: `server-copy/at-${at}.xml`, name: `at-${at}.xml`, change: 'replace', batches: ['B-0007'], undone: [], items: 1 }, { path: `server-copy/${ZONE}`, name: ZONE, change: 'delete', batches: ['B-0008'], undone: [], items: 1 }],
       checks: [{ id: 'outside', level: outside ? 'fix' : 'ok', items: outside ? [{ path: `server-copy/${ZONE}`, detail: 'x' }] : [] }],
       latest: made ? { id: `E-${made.id}`, folder: `X:\\${made.id}`, at: '2020-03-04T10:00:00', state: 'complete', problems: [], current: made.content === content, files: 1, deletes: [ZONE] } : null,
     };
@@ -50,7 +50,7 @@ async function play(steps: Step[]): Promise<void> {
   const view = render(<App api={fakeApi({
     getExport: () => ask('check', now),
     makeExport: (token, _all, notCopied) => ask('make', () => { if (token !== now().token || outside || (folder && notCopied !== `E-${folder.id}`)) throw new Error('refused'); folder = { id: ++folders, content }; at++; count('made'); return now(); }),
-    markCopied: (id) => ask('mark', () => { if (!folder || id !== `E-${folder.id}`) throw new Error('refused'); folder = null; at++; count('marked'); return now(); }),
+    markCopied: (id) => ask('mark', () => { if (!folder || id !== `E-${folder.id}`) throw new Error('refused'); onServer = folder.content; folder = null; at++; count('marked'); return now(); }),
   })} />);
   const told = () => act(() => { known = at; for (const c of Channel.open) c.onmessage?.({ data: { path: '/api/batches', from: 'another window' } }); });
   const work = () => { const r = queue.find((q) => !q.answer && !q.fault); if (r) try { r.answer = r.work(); } catch (e) { r.fault = (e as Error).message; } };
@@ -59,13 +59,17 @@ async function play(steps: Step[]): Promise<void> {
 
   const holds = () => {
     const where = story.join(' | '); const body = document.body.textContent ?? '';
-    const shown = /at-(\d+)\.xml/.exec(screen.queryByRole('table', { name: 'Changed files' })?.textContent ?? ''); const pills = [...document.querySelectorAll('td .pill')].map((p) => p.textContent);
+    const shown = /\(after B-(\d+)\)/.exec(body); const pills = [...document.querySelectorAll('td .pill')].map((p) => p.textContent);
     const steps = ['Stop the server first', 'Stop the server.', 'Delete on the server', COPY].some((t) => body.includes(t)); const right = /identical to your working copy\./.test(body); const rightThen = body.includes('identical to your working copy at that moment');
-    const tells = steps || right || rightThen || pills.some((p) => ['Replace', 'New file', 'Delete'].includes(p!));
+    // F-350: the all-clear of an empty list, and what the checks and the headings sum up
+    const heads = [...document.querySelectorAll('.exp h2')].map((h) => h.textContent ?? ''); const empty = /No server file ha[sd] changed/.test(body) || heads.some((h) => h.includes('Nothing to copy'));
+    const sums = /\d to fix|Files match History|Nothing was changed outside/.test(body) || heads.some((h) => /\d files?\b/.test(h)) || [...document.querySelectorAll('.exp-check .pill')].some((p) => p.textContent === 'OK');
+    const tells = empty || sums || steps || right || rightThen || pills.some((p) => ['Replace', 'New file', 'Delete'].includes(p!));
     if (!shown) { expect(tells, where).toBe(false); return; }
     const a = answers.get(Number(shown[1]))!;
     if (tells) expect(Number(shown[1]), `${where}: it tells him what is right or what to do, from an answer that is older than the last word that something changed`).toBeGreaterThanOrEqual(known);
     if (steps || right || rightThen) { expect([a.latest?.current, a.blocked], `${where}: steps of a folder that is not right`).toEqual([true, false]); count('told what to do'); }
+    if (empty) { expect(a.files, `${where}: it says that nothing changed`).toEqual([]); count('told that nothing changed'); }
     if (a.blocked) expect(pills, where).not.toContain('Delete'); // the file that has to be put right first is the one on the list to delete
   };
 
@@ -73,7 +77,7 @@ async function play(steps: Step[]): Promise<void> {
   for (const s of steps) {
     if (s.do === 'save') { if (content !== s.content) { content = s.content; at++; } story.push(`saved ${content}${s.told ? ', told' : ''}`); if (s.told) told(); }
     else if (s.do === 'by hand') { if (outside !== s.there) { outside = s.there; at++; } story.push(`${s.there ? 'a file put' : 'no file'} outside Studio`); }
-    else if (s.do === 'other window copied') { if (folder) { folder = null; at++; told(); story.push('another window marked the folder'); } }
+    else if (s.do === 'other window copied') { if (folder) { onServer = (folder as Folder).content; folder = null; at++; told(); story.push('another window marked the folder'); } }
     else if (s.do === 'told') { story.push('told'); told(); }
     else if (s.do === 'away') { story.push('away'); act(() => { window.dispatchEvent(new Event('blur')); }); }
     else if (s.do === 'back') { story.push('away and back'); act(() => { window.dispatchEvent(new Event('blur')); }); known = at; act(() => { window.dispatchEvent(new Event('focus')); }); }
@@ -90,6 +94,7 @@ async function play(steps: Step[]): Promise<void> {
   expect(queue, story.join(' | ')).toEqual([]); expect(screen.queryByTestId('checking-again'), story.join(' | ')).toBeNull(); expect(document.body.textContent).not.toContain('Checking…');
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Check again' })); }); work(); await arrive(queue[0]!, false); known = at; holds();
   expect(document.body.textContent!.includes(COPY), story.join(' | ')).toBe(!!folder && (folder as Folder).content === content && !outside);
+  expect(/No server file ha[sd] changed since you last copied\./.test(document.body.textContent!), story.join(' | ')).toBe(onServer === content);
   view.unmount();
 }
 
@@ -97,5 +102,5 @@ const mark: Step[] = [{ do: 'work' }, { do: 'arrive', which: 0, lost: false }, {
 it('in any order of saves, checks, answers and his own clicks, nothing old is called right and nothing old tells him to copy or delete', { timeout: 120_000 }, async () => {
   await fc.assert(fc.asyncProperty(fc.array(step, { minLength: 10, maxLength: 30 }), async (steps) => { try { await play([...mark, ...steps]); } finally { cleanup(); Channel.open = []; } }), params(60));
   // the orders really met what they are for
-  for (const what of ['made', 'marked', 'told what to do', 'marked during a check']) expect(did.get(what) ?? 0, what).toBeGreaterThan(0);
+  for (const what of ['made', 'marked', 'told what to do', 'told that nothing changed', 'marked during a check']) expect(did.get(what) ?? 0, what).toBeGreaterThan(0);
 });
