@@ -35,7 +35,7 @@ export interface Preview {
 }
 export interface ProposalList {
   /** What it is about, and what it changes, each in one line. */ title: string; change: string;
-  /** Every row is as Studio suggested it. */ suggested: boolean; /** How many of the items are new in their file. */ added: number;
+  /** At least one row is a suggestion of Studio's; false: the owner chose every one himself. */ suggested: boolean; /** How many of the items are new in their file. */ added: number;
   /** Under "Why": where the owner chose this, and what the numbers rest on. */ made: string; /** Under "Exact file change": what in the files changes, and that nothing else does. */ writes: string;
   /** What the two columns are called when that is not Before and After. */ columns?: { before: string; after: string };
   /** In words, as they are shown. `before` is null for an item that is new. */ rows: { item: string; note?: string; before: string | null; after: string }[];
