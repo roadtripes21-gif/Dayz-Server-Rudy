@@ -13,7 +13,7 @@ One line per item: `- [ ] <what in plain words> (<source>, <date>)`. The Session
 - [ ] Keep `D:\DayZ-Server-Claude` until you start milestone 2 on your PC, then ask Claude to put the item facts file in its program folder (from the `studio` folder of the one to the `studio` folder of the other; Goal 1, 25 Dec 2026)
 - [ ] Delete the temporary branch `claude/project-thread-rap4bt` on GitHub, under Branches (left from the Windows tests of 24 Dec; no pull request uses it; GitHub refuses the deletion to Claude; approved by Ed, 25 Dec 2026, 04:59 UTC)
 - [ ] Do not use Export for the real server yet: the next Codex run has to agree with the fixes first (F-263, F-297, F-298, F-335, F-338 and F-339, found by the Codex runs of 23, 24 and 25 Dec 2026; fixed since; ticked when Codex agrees)
-- [ ] Say whether four longer messages on the screens are fine: they came with pull request 32 and were not in its pictures (DV-128 in the design register, 26 Dec 2026)
+- [ ] Say whether some new messages are fine: about lock files, a damaged backup record and an Export list that could not be made (they came with pull request 32 and were not in its pictures; the parts marked PROPOSED in DV-125 to DV-128 of the design register; 26 Dec 2026)
 - [ ] Decide on accepting milestone 1, after the next Codex run and the look on your PC (GR-008; section 1 of `compliance-register-m1.md`; from block 6, 22 Dec 2026)
 
 ## Done or superseded
