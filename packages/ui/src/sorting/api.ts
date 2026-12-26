@@ -10,7 +10,7 @@ export interface NowRow { category: string | null; tiers: string[]; aside: Aside
 export interface Choice { category: string | null; group: string | null; tiers: string[] | null }
 export interface Family extends Choice {
   id: string; path: string; mod: string | null; name: string; differ: 'colours' | 'designs' | 'all' | null; now: NowRow[];
-  kindSure: Sure; tiersSure: Sure; sure: Sure; how: 'parent' | 'match' | 'spelling' | 'undefined' | 'rule' | 'group' | 'yours' | 'none'; based: string | null; note: string | null;
+  kindSure: Sure; tiersSure: Sure; sure: Sure; how: 'parent' | 'match' | 'spelling' | 'undefined' | 'rule' | 'group' | 'older' | 'yours' | 'none'; based: string | null; note: string | null;
   approved: 'all' | 'some' | 'none'; /** What Studio would say without the approval, when that is something else. */ instead: (Choice & { /** How sure it is of what differs. */ sure: Sure }) | null;
 }
 export interface OwnFamily { path: string; name: string; differ: 'colours' | 'designs' | null; category: string | null; group: string | null; items: string[] }
@@ -22,7 +22,7 @@ export interface ListChange { id: string; at: string; batch: string; said: strin
 export interface SortingData {
   counts: { items: number; files: number; spawning: number; noTier: number; misspelt: number; own: number };
   /** The tiers that are places on the map, and every one the map defines, in its own order. */ zones: string[]; tiers: string[]; categories: string[]; families: Family[]; own: OwnFamily[]; groups: Group[]; lost: LostFile[];
-  unread: { path: string; message: string }[]; sources: Record<'facts' | 'list', { ok: boolean; message?: string }>;
+  unread: { path: string; message: string }[]; sources: Record<'facts' | 'list', { ok: boolean; message?: string }> & { /** The tier numbers of an older version of the map; missing while there is no such file and no mod seems to need one. */ older?: { ok: boolean; message?: string } };
   /** The items about which the item facts file changed something; null while there is none. */ fromFacts: { path: string; name: string }[] | null;
   changes: ListChange[];
 }
@@ -32,6 +32,7 @@ export interface Why {
   parent: { name: string | null; used: boolean; note: string };
   match: { to: string; toShown: string | null; tiers: string[]; mine: string[]; theirs: string[]; likeness: { compared: { measure: string; mine: number; theirs: number }[]; sameRounds: boolean | null } | null; sure: Sure; used: boolean } | null;
   rule: { word: string; group: string } | null;
+  /** Its mod uses the tier numbers of an older version of the map: each of them, and what that place is called today. */ older?: { map: string; tiers: { was: string; now: string[] }[] } | null;
 }
 export type Zones = TierZones | (Extract<TierZones, { ok: true }> & { metres: { east: number; north: number } });
 export type Places = { ok: false; message: string } | { ok: true; places: number; points: [number, number][] };
