@@ -56,5 +56,13 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))('Goal 2: Sorting in Chrom
     await page.getByRole('link', { name: 'History and backups' }).click(); await page.getByTestId('batch-B-0001').click(); await page.getByText('Before B-0001').waitFor(); await fits(); await shot('5-history'); await page.getByRole('button', { name: /^Review restore/ }).click(); const ask = page.getByRole('dialog'); await ask.waitFor(); await shot('6-restore'); await ask.getByRole('button', { name: 'Restore now' }).click();
     await page.getByTestId('restore-result').waitFor({ timeout: 60000 }); expect([GEAR, RED].map(text)).toEqual([files[GEAR], files[RED]]); await page.getByRole('link', { name: 'Sorting' }).click(); await row('DG_Vest').waitFor(); expect(await page.getByRole('checkbox', { name: 'Tick DG_Vest' }).isEnabled()).toBe(true); expect(await page.getByText('Approved', { exact: true }).count()).toBe(1); // the word in the filter
   });
+  it('long names and many tiers can be read whole in Proposals, without scrolling sideways', async () => {
+    const LONG = 'server-copy/mods/Long Names/types.xml', name = 'DG_Vest_PlateCarrierPouches_WoodlandCamouflage_Black'; repo.write(LONG, types(type(name, { c: 'weapons', v: ['Tier1'] }))); repo.git('add', '-A'); repo.git('commit', '-q', '-m', 'one more mod');
+    await page.goto('about:blank'); await page.goto(`http://127.0.0.1:${svc.port}/#/sorting`); const on = (t: string) => row(name).getByRole('button', { name: t, exact: true }); await on('Tier1').waitFor();
+    for (const t of ['Tier1', 'Tier2', 'Tier3']) if (await on(t).getAttribute('aria-pressed') !== 'true') await on(t).click(); await page.getByRole('button', { name: 'Send to Proposals' }).click(); await page.getByTestId('sent-banner').waitFor();
+    await page.getByRole('link', { name: 'Proposals', exact: true }).first().click(); const list = page.getByTestId('sorted-items'); await list.waitFor(); await shot('7-long-names'); expect(await list.innerText()).toMatch(/weapons → clothes[^]*Tier1 → Tier1 Tier2 Tier3/); await fits();
+    // the box is as wide as what is in it, and a name goes on a second line only after an underscore
+    expect(await list.locator('.group-list').evaluate((box: Element) => { const cell = box.querySelector('td')!; const parts = [...cell.childNodes].filter((n) => n.nodeType === 3 && n.textContent); return { hidden: box.scrollWidth - box.clientWidth, parts: parts.length, broken: parts.filter((n) => { const r = document.createRange(); r.selectNodeContents(n); return r.getClientRects().length > 1; }).length }; })).toEqual({ hidden: 0, parts: 5, broken: 0 });
+  });
   it('nothing went wrong on any page', () => expect(problems).toEqual([]));
 });
