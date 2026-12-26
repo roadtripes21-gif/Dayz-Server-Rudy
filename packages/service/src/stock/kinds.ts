@@ -5,6 +5,7 @@ import { AMOUNT_MAX, planStock, planTypesChanges, sha256Hex, type Counts } from 
 import type { ProposalMaker } from '../api/features';
 import { bad, notFound, unprocessable } from '../api/errors';
 import { toStored } from '../api/proposals';
+import { subcategories } from '../api/subcategories';
 import type { EconomyNote } from '../batch/ledger';
 import { modOfFile, namesOf } from '../sorting/read';
 import { percentIn, stockItems } from './items';
@@ -28,12 +29,12 @@ const suggested: ProposalMaker = async (ws, request, from) => {
   const rows = request.rows.map(rowOf); const rowFor = new Map<string, AmountRow>();
   for (const r of rows) for (const name of r.names) { if (rowFor.has(name)) throw bad(`"${name}" is listed twice.`); rowFor.set(name, r); }
   const { buf, doc } = await from.types(path); if (!doc.ok) throw unprocessable('read-only-file', `${path} is read-only: ${doc.issues.map((i) => i.message).join(' ')}`);
-  const known = await from.remembered(path, doc); const there = stockItems(doc, known); const percentOf = percentIn(known);
+  const known = await from.remembered(path, doc); const there = stockItems(doc, known, known.parts.size ? await subcategories(ws, path, from) : null); const percentOf = percentIn(known);
   const unknown = [...rowFor.keys()].find((name) => !there.has(name)); if (unknown !== undefined) throw notFound(`"${unknown}" is not in ${path}.`);
   const plan = planStock([...there.values()], new Map([...rowFor].map(([name, r]) => [name, r.amount])), percentOf);
   const left = [
     ...(plan.hand.length ? [`Set by you before, so left alone: ${some(plan.hand)}.`] : []), ...(plan.locked.length ? [`Locked, so left alone: ${some(plan.locked)}.`] : []),
-    ...(plan.over.length ? [`Left alone because the percentage of their category would take them above ${AMOUNT_MAX}: ${some(plan.over.map((o) => `${o.name} (${n(o.wouldBe)})`))}.`] : []),
+    ...(plan.over.length ? [`Left alone because the percentage of their category${plan.over.some((o) => there.get(o.name)!.part) ? ' or subcategory' : ''} would take them above ${AMOUNT_MAX}: ${some(plan.over.map((o) => `${o.name} (${n(o.wouldBe)})`))}.`] : []),
   ];
   if (!plan.ends.length) throw unprocessable('no-change', ['That would not change anything.', ...left].join(' '));
   const moved = plan.ends.filter((e) => e.next.nominal !== e.now.nominal || e.next.min !== e.now.min);
@@ -41,9 +42,11 @@ const suggested: ProposalMaker = async (ws, request, from) => {
   if (edits.errors.length || edits.items.some((i) => i.status !== 'planned' && i.status !== 'unchanged')) throw new Error('A stock amount must only change items Studio can edit.');
   const planned = edits.items.filter((i) => i.status === 'planned');
   // the percentage is named although it stays: these numbers were worked out with it, so this and a proposal for another percentage cannot both be saved
-  const economy = [...new Set(plan.ends.map((e) => e.category))].map((category): EconomyNote => {
-    const mine = plan.ends.filter((e) => e.category === category); const percent = percentOf(category); const typed = mine.filter((e) => e.stock.nominal !== e.was.nominal || e.stock.min !== e.was.min);
-    return { path, proposal: '', category, percent, was: percent, follow: mine.map((e) => ({ name: e.name, ...e.next, ...(e.own ? { was: e.own } : {}) })), ...(typed.length ? { stock: typed.map((e) => ({ name: e.name, ...e.stock, was: e.was })) } : {}) };
+  // and it is that of the subcategory where those have their own: one for the whole category would take the place of them all
+  const unit = (e: { name: string; category: string | null }) => JSON.stringify([e.category, there.get(e.name)!.part?.id]);
+  const economy = [...new Set(plan.ends.map(unit))].map((of): EconomyNote => {
+    const mine = plan.ends.filter((e) => unit(e) === of); const { category, percent } = mine[0]!; const part = there.get(mine[0]!.name)!.part; const typed = mine.filter((e) => e.stock.nominal !== e.was.nominal || e.stock.min !== e.was.min);
+    return { path, proposal: '', category, ...(part ? { group: { id: part.id, said: part.said } } : {}), percent, was: percent, follow: mine.map((e) => ({ name: e.name, ...e.next, ...(e.own ? { was: e.own } : {}) })), ...(typed.length ? { stock: typed.map((e) => ({ name: e.name, ...e.stock, was: e.was })) } : {}) };
   });
   const own = plan.ends.filter((e) => rowFor.get(e.name)!.typed).length; const total = (of: 'now' | 'next') => n(moved.reduce((sum, e) => sum + e[of].nominal, 0));
   const title = `Stock: ${modOfFile(path, posix.dirname((await namesOf(ws)).path)) ?? 'vanilla items'}`;
@@ -59,7 +62,7 @@ const suggested: ProposalMaker = async (ws, request, from) => {
         made: `You ticked these on the Suggestions screen${own === plan.ends.length ? ' and typed the amounts yourself' : own ? `, and typed ${n(own)} of the amounts yourself` : ''}. ${own === plan.ends.length ? 'Each amount' : 'Studio takes an amount from the vanilla item each one is like. Each amount'} becomes the item's 100% in Economy, so the percentages count from there. No AI was used.`,
         writes: moved.length ? 'Only the nominal and min of the items in the list above. Nothing else in the file changes.' : 'Nothing in the file changes. Studio only remembers the new amounts.',
         rows: plan.ends.map((e) => {
-          const r = rowFor.get(e.name)!; const note = [r.typed ? 'typed by you' : '', r.like ? `like ${r.like}` : '', e.percent === 100 ? '' : `its 100% is ${n(e.stock.nominal)}, and ${e.category ?? 'items without a category'} ${e.category ? 'is' : 'are'} at ${e.percent}%`, e.own ? 'its number was changed outside Studio' : ''].filter(Boolean).join('; ');
+          const r = rowFor.get(e.name)!; const note = [r.typed ? 'typed by you' : '', r.like ? `like ${r.like}` : '', e.percent === 100 ? '' : `its 100% is ${n(e.stock.nominal)}, and ${e.category ? `${[e.category, there.get(e.name)!.part?.said].filter(Boolean).join(', ')} is` : 'items without a category are'} at ${e.percent}%`, e.own ? 'its number was changed outside Studio' : ''].filter(Boolean).join('; ');
           return { item: e.name, ...(note ? { note } : {}), before: both(e.now), after: both(e.next) };
         }),
       },

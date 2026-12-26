@@ -2,6 +2,7 @@
 import { amountFor, sortItems, startPercent, stockMatch, type StockItem, type StockMatch } from '@studio/core';
 import { bad, notFound } from '../api/errors';
 import type { FeatureTools } from '../api/features';
+import { groupsIn } from '../api/subcategories';
 import { economyHistory, remembered, type Remembered } from '../batch/economy';
 import { sharedReader, type SortingNow } from '../sorting/read';
 import { stockItems } from './items';
@@ -21,7 +22,7 @@ export function routes({ route, ws, files, exclusive }: FeatureTools): void {
   const reader = sharedReader(ws, files);
   const read = () => exclusive(async () => {
     const now = await reader.now(); const history = await economyHistory(ws.repoRoot); const loot: LootFile[] = [];
-    for (const f of now.files) { const { doc } = await ws.types(f.path); const known = await remembered(ws.repoRoot, history, f.path, doc); loot.push({ path: f.path, mod: f.mod, items: stockItems(doc, known), known }); }
+    for (const f of now.files) { const { doc } = await ws.types(f.path); const known = await remembered(ws.repoRoot, history, f.path, doc); loot.push({ path: f.path, mod: f.mod, items: stockItems(doc, known, known.parts.size ? { list: now.list, of: groupsIn(f.path, now.sorting, now.list) } : null), known }); }
     // a vanilla item's 100%, not the number its category's percentage makes of it now: else a percentage would count twice
     const stock = new Map(loot.filter((f) => f.mod === null).flatMap((f) => [...f.items.values()].map((i) => [i.name, i.stock?.nominal ?? i.nominal ?? 0] as const)));
     return { now, loot, stockOf: (name: string) => stock.get(name) };
