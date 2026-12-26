@@ -69,7 +69,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')) || !have)('Block 5: percen
   it('a proposal changed in another window is not approved: it is shown as it is now, unticked, and nothing is written (Codex X-5)', async () => {
     const was = Buffer.from(repo.read(TYPES));
     const p = await call('POST', '/api/proposals', { kind: 'types-percent', file: TYPES, category: 'tools', percent: 110 });
-    await page.goto(url('economy')); await page.goto(url('proposals')); await page.getByText('tools: 110%').first().waitFor();
+    await page.goto(url('economy')); await page.getByRole('heading', { name: 'Economy: how much spawns' }).waitFor(); await page.goto(url('proposals')); await page.getByText('tools: 110%').first().waitFor();
     await call('PATCH', `/api/proposals/${p.id}`, { percent: 300, revision: p.revision });
     await page.getByRole('button', { name: /^Approve 1/ }).click();
     await page.getByRole('alert').waitFor();
