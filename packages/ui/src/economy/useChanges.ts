@@ -54,7 +54,7 @@ export function useChanges(api: StudioApi, { file, fileRef, data, open, openGrou
     const now = categoryStates(mine, { edits, percents: all === undefined ? percents : Object.fromEntries(mine.map((p) => [p.key, all])), released }, { open, openGroups: units.openGroups }, units.was, partsMemo.current);
     return all === undefined ? now : now.map((s) => ({ ...s, ...(typed === undefined ? { set: false } : { drop: [key] }) })); // one number was typed for all of them
   }, [parts, percents, edits, released, open, units, states]);
-  const sum = unsentOf(states, dirty, (r) => stateOf(r).cat); const unsent = wholes.some((s) => s.draft) ? { ...sum, count: sum.count + 1 } : sum;
+  const sum = unsentOf(states, dirty, edits, (r) => stateOf(r).cat); const unsent = wholes.some((s) => s.draft) ? { ...sum, count: sum.count + 1 } : sum;
   const plannedOf = useCallback((r: EcoRow) => stateByRow.get(r.id)?.plan?.items.get(r.name), [stateByRow]);
   const plannedRef = useRef(plannedOf);
   plannedRef.current = plannedOf;

@@ -29,8 +29,8 @@ export interface CategoryState {
   unread: boolean;
   /** What "Bring along" types, and what "Drop my number" takes away: for the category itself, or for some of its subcategories. */
   bring: { key: string; percent: number }[]; drop: string[];
-  /** A stock amount typed for one of its items is not a whole number. */
-  badStock: boolean;
+  /** The items whose typed stock amount is not a whole number. */
+  badStock: string[];
   /** Its percentage was set just now, or one of its items put back to stock. */
   active: boolean;
   /** Items the percentage would take above the limit, with the number they would get. */
@@ -67,10 +67,10 @@ export function categoryStates(categories: Category[], { edits, percents, releas
     /** Its percentage was set just now, or one of its items put back to stock or given another stock amount. Only then does an item typed back to today's number hold something off. */
     const active = percents[cat.key] !== undefined || touched.length > 0;
     const typedRows = cat.rows.filter((r) => r.editable && !waits(r) && ((active && edits[r.name]?.keep) || editState(r, edits[r.name])));
-    const badStock = touched.some((r) => released[r.name]!.stock !== null && parseWhole(released[r.name]!.stock!) === null);
+    const badStock = touched.filter((r) => released[r.name]!.stock !== null && parseWhole(released[r.name]!.stock!) === null).map((r) => r.name);
     let plan: CategoryPlan | null = null; let behind = 0; let ready = false; let held = 0; let tooHigh: CategoryState['tooHigh'] = new Map();
     const keep = typedRows.filter((r) => !editState(r, edits[r.name])).map((r) => r.name);
-    if (percent !== null && !badStock) {
+    if (percent !== null && !badStock.length) {
       const except = [...typedRows.map((r) => r.name), ...waiting];
       const stock = Object.fromEntries(touched.flatMap((r) => (released[r.name]!.stock === null ? [] : [[r.name, parseWhole(released[r.name]!.stock!)!]])));
       const sig = JSON.stringify([percent, except, follow, stock]); const hit = memo.get(cat.key);
@@ -100,24 +100,25 @@ export function wholeOf(cat: Category, parts: readonly CategoryState[]): Categor
     plan: { errors: [], changed: list('changed'), unchanged: list('unchanged'), zeros: list('zeros'), locked: list('locked'), excepted: list('excepted'), own: list('own'), follow: list('follow'), stock: list('stock'), overLimit: list('overLimit'), totals: { before: cat.total, after: sum((s) => s.after) } },
   } : null;
   return {
-    cat, text: text ?? '', was: one((s) => s.was), mixed: text === null ? parts.map((s) => ({ name: s.cat.label, text: s.text })) : null, units: parts, unread: false, bring: parts.flatMap((s) => s.bring), drop: waits.flatMap((s) => s.drop), plan, behind: sum((s) => s.behind), badStock: parts.some((s) => s.badStock), active: parts.some((s) => s.active),
+    cat, text: text ?? '', was: one((s) => s.was), mixed: text === null ? parts.map((s) => ({ name: s.cat.label, text: s.text })) : null, units: parts, unread: false, bring: parts.flatMap((s) => s.bring), drop: waits.flatMap((s) => s.drop), plan, behind: sum((s) => s.behind), badStock: parts.flatMap((s) => s.badStock), active: parts.some((s) => s.active),
     tooHigh: new Map(parts.flatMap((s) => [...s.tooHigh])), keep: parts.flatMap((s) => s.keep), own: sum((s) => s.own), outside: sum((s) => s.outside), after: sum((s) => s.after), typed: sum((s) => s.typed), waiting: sum((s) => s.waiting),
     proposals: ids.length ? ids : undefined, set: false, held: sum((s) => s.held), heldText: waits.length ? waits.map((s) => `${s.cat.label}: ${s.heldText}`).join(' ') : null, heldNumber: waits.some((s) => s.heldNumber),
   };
 }
 
 /** What waits to be sent, added up. `dirty`: the items with a number of their own that is not today's. */
-export function unsentOf(states: CategoryState[], dirty: EcoRow[], unitOf: (r: EcoRow) => Category) {
+export function unsentOf(states: CategoryState[], dirty: EcoRow[], edits: Typed['edits'], unitOf: (r: EcoRow) => Category) {
   const ready = states.filter((s) => s.plan);
   const planned = ready.reduce((sum, s) => sum + s.plan!.plan.changed.length, 0);
-  /** Where a percentage or a stock amount is not a number Studio can use: then nothing is sent. */
-  const badIn = states.filter((s) => !s.proposals && !s.unread && (parsePercent(s.text) === null || s.badStock));
+  const badPercents = states.filter((s) => !s.proposals && !s.unread && (parsePercent(s.text) === null || s.badStock.length));
+  /** Each percentage, stock amount and item number that Studio cannot use: then nothing is sent. */
+  const bad: { cat: Category; item?: string }[] = [...badPercents.flatMap((s) => (s.badStock.length ? s.badStock.map((item) => ({ cat: s.cat, item })) : [{ cat: s.cat }])), ...dirty.filter((r) => { const { valid, e } = editState(r, edits[r.name])!; return !valid || e.failed; }).map((r) => ({ cat: unitOf(r), item: r.name }))];
   /** Percentages to remember that change no number now. */
   const quiet = ready.filter((s) => !s.plan!.plan.changed.length).length;
   const heldIn = states.filter((s) => s.held);
   const held = heldIn.reduce((sum, s) => sum + s.held, 0);
   const readyIn = [...ready.map((s) => s.cat), ...dirty.map(unitOf)];
-  return { dirty, ready, planned, badPercents: badIn.length, badIn: badIn.map((s) => s.cat), quiet, quietIn: ready.filter((s) => !s.plan!.plan.changed.length).map((s) => s.cat), heldIn, held, count: dirty.length + planned + badIn.length + quiet + held, readyIn };
+  return { dirty, ready, planned, bad, quiet, quietIn: ready.filter((s) => !s.plan!.plan.changed.length).map((s) => s.cat), heldIn, held, count: dirty.length + planned + badPercents.length + quiet + held, readyIn };
 }
 /** "3 subcategories", "1 category", "3 subcategories and 1 category". `none`: what to say when there are none. */
 export function placesText(all: readonly Category[], none = '0 categories'): string {

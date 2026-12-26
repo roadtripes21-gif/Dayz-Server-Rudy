@@ -10,19 +10,20 @@ Started 26 December 2026. The goal, its "Done means" list and who changes which 
 - **G3-5. Moving items, adding a subcategory and changing its words leave the amounts alone.** Economy then says how many items are not at their percentage yet, with "Bring along", as Simple does for items that came later.
 - **G3-6. What stays as it is**: an item the owner set himself, one that was changed outside Studio, a locked one, and one that would go above 999. The proposal names them.
 - **G3-7. A subcategory that is gone keeps its percentage in the records.** It counts for nothing, and is back when the merge or the removal is undone. History says which batch ended it.
-- **G3-8. What cannot be approved together** (`under` in `service/src/api/service.ts`): a percentage for a subcategory with one for its whole category, or with a change to the list that takes items out of that subcategory or puts items in it; and any percentage in a file with a change to the list that gives items of that file other amounts. Removing a subcategory puts its items in "Not sorted yet", so it counts for that one too. Undoing a change goes together with no percentage of a subcategory. Percentages of two subcategories do go together.
+- **G3-8. What cannot be approved together** (`under` in `service/src/api/service.ts`): a percentage for a subcategory with one for its whole category, or with a change to the list that takes items out of that subcategory or puts items in it; and any percentage in a file with a change to the list that gives items of that file other amounts. Removing a subcategory or undoing a change goes together with no percentage of a subcategory: the items can land in any other one. Percentages of two subcategories do go together.
 - **G3-9. A change can be looked at before it is made.** `POST /api/proposals/check` works a proposal out and stores nothing. The merge box shows its numbers with it.
 - **G3-10. The three new reads wait their turn** (`exclusive`), so they see nothing half saved. The list of proposals does not, as before.
 - **G3-16. Intermediate shows what Send makes.** While the subcategories of a category share one percentage, one proposal is made for the whole category. So when one of its items is put back to stock, or gets another stock amount, items of the other subcategories that were not at the percentage yet go along, and Intermediate shows them.
 - **G3-11. A percentage is for one loot file**, as it was. A subcategory with items in several files can have several, and the Categories tab then says "at 100% and 120% in Economy".
 
 ## Different from the approved picture
-Small details (GR-010, D-050): a long name goes on a second line; a proposal that waits is named under its row; the counts are those of the real sorting, where the picture used a quick count; the map's own loot file has no carbines, so there is no row for them; "Show the numbers" opens a table in the merge box; a typed number that is not sent yet has an "Undo" in Simple; the bar at the bottom says which number holds Send back, because in Intermediate it can be out of sight. "Put all back to stock" and "Drop my number" are there as in Simple.
+Small details (GR-010, D-050): a long name goes on a second line; a proposal that waits is named under its row; the counts are those of the real sorting, where the picture used a quick count; the map's own loot file has no carbines, so there is no row for them; "Show the numbers" opens a table in the merge box; a typed number that is not sent yet has an "Undo" in Simple; the bar at the bottom says which number holds Send back, also one typed for an item, because it can be out of sight. "Put all back to stock" and "Drop my number" are there as in Simple.
 
 For the owner's yes, before this merges:
 1. The warning window in Simple. He said yes to a warning, and has not seen this one.
 2. Removing a subcategory and undoing a change to the list go through Proposals too when amounts change (G3-4).
 3. Moving items, adding a subcategory and changing its words leave the amounts alone, with "Bring along" under the subcategory (G3-5).
+4. Three things Intermediate has that are not in the picture: "Undo" beside a typed number, and "Put all back to stock" and "Drop my number" as in Simple; and the line that says why Send is off.
 
 ## Notes for later
 | # | For | What |
@@ -35,7 +36,10 @@ For the owner's yes, before this merges:
 | G3-18 | Later | When a loot file gets another name, its percentages go along, and what the owner chose for its items on the Sorting screen does not. G2-10 is one case of it |
 | G3-19 | Later | A subcategory can be called "Not sorted yet". There are then two rows with that name |
 | G3-20 | Later | "Remove" on the Categories tab does not say beforehand that amounts can change. The proposal does |
+| G3-21 | Later | A number that is being typed over "Mixed" goes out of the box when a proposal for that category turns up at that moment (seen only when the list of proposals was held back on purpose). Nothing is set by it |
+| G3-22 | Later | A number above 300 over "Mixed" goes away when the owner leaves the box. While he types, the box is red and says why. Other boxes keep a wrong number |
 
 ## Reviews
 - **First review (a fresh Claude, version bf8a47b).** Every "Done means" line met, no blocker. Four things to fix, all real and fixed, each with a test: the warning came at the first key, so 110 became 1; Intermediate said "No change" for an item that Send changed; removing a subcategory or undoing a change could be approved together with a percentage of the subcategory its items go to or leave; Send could be off without a reason on the screen. Two right lines had no test and have one now.
 - **Windows check of the same version.** Fixed: the history is read once for each request and not once for each loot file; the merge box asks only about the subcategory the owner stops at; three waits in the tests were too short for a slow machine. The rest is G3-14, G3-17 and G3-18.
+- **Second review (another fresh Claude, version 7db2a37).** The four are fixed: 761 random orders on the screens, where every row agreed with what Send makes, and 12 at the service. Three smaller faults, two of them made by the fixes; all fixed, each with a test: Back asked two questions at once with a number in the "Mixed" box; the question came when the mouse was let go above the slider after selecting text; Send could still be off without a reason for a number typed for one item. Also closed: a percentage together with removing a subcategory the owner had made with words of his own. The rest is G3-21 and G3-22.

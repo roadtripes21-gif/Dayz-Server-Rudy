@@ -139,6 +139,14 @@ describe('what Intermediate shows is what Send makes', () => {
     fireEvent.click(screen.getByRole('button', { name: /^food/ })); type(pct('food'), '50'); await settle(); expect(button().disabled).toBe(true); expect(screen.getByTestId('bad-line').textContent).toContain('weapons, SMGs has'); type(pct('food'), 'x'); expect(screen.getByTestId('bad-line').textContent).toBe('Send is off: weapons, SMGs; food have a number that Studio cannot use.');
     type(pct('food'), '50'); fireEvent.click(screen.getByRole('button', { name: /^weapons/ })); type(pct('SMGs'), '120'); await settle(); expect(screen.queryByTestId('bad-line')).toBeNull(); expect(button().disabled).toBe(false);
   });
+  it('the same for a number typed for one item, for its stock amount, and for a min that could not be worked out: the bar names the item', async () => {
+    let answer: () => void = () => {}; let fails = false; const previewMin: StudioApi['previewMin'] = (_f, name, nominal) => (fails ? Promise.reject(new Error('no answer')) : new Promise((ok) => { answer = () => ok({ name, nominalBefore: 8, minBefore: 6, nominalAfter: nominal, minComputed: Math.ceil(nominal / 2), rule: 'ratio' }); }));
+    await intermediate(data(), { previewMin }); const button = () => screen.getByRole('button', { name: /^Send/ }) as HTMLButtonElement; const line = () => screen.queryByTestId('bad-line')?.textContent ?? null; const away = () => fireEvent.click(screen.getByRole('button', { name: /^food/ })), back = async () => { fireEvent.click(screen.getByRole('button', { name: /^weapons/ })); await screen.findByLabelText('New nominal for AKM'); };
+    type(screen.getByLabelText('New nominal for AKM'), '5000'); await settle(); away(); type(pct('food'), '50'); await settle(); expect(button().disabled).toBe(true); expect(line()).toBe('Send is off: AKM (weapons) has a number that Studio cannot use.');
+    await back(); type(screen.getByLabelText('New nominal for AKM'), '10'); expect(line()).toBeNull(); expect(button().disabled).toBe(true); await act(async () => answer()); expect(button().disabled).toBe(false); // while the min is worked out, a moment, nothing is said
+    fails = true; type(screen.getByLabelText('New nominal for AKM'), '11'); await settle(); expect(button().disabled).toBe(true); expect(line()).toContain('AKM (weapons) has');
+    type(screen.getByLabelText('New nominal for AKM'), '8'); type(pct('SMGs'), '120'); fireEvent.click(within(screen.getByTestId('part-SMGs')).getByRole('button', { name: 'SMGs' })); type(await screen.findByLabelText('Stock for MP5'), 'x'); await settle(); away(); expect(line()).toBe('Send is off: MP5 (weapons, SMGs) has a number that Studio cannot use.'); expect(button().disabled).toBe(true);
+  });
 });
 describe('typePercent', () => {
   it('one for the whole category takes the typed ones of its subcategories away, so that Undo goes back to what is remembered', () => {
@@ -179,6 +187,8 @@ describe('Economy Simple, when subcategories have different percentages', () => 
   it('the slider asks when he lets go of it, with the number it stands at', async () => {
     await simple(); const slider = screen.getByLabelText('Slider for weapons') as HTMLInputElement;
     for (const t of ['101', '118', '130']) { type(slider, t); expect(screen.queryByRole('dialog')).toBeNull(); }
+    act(() => pct('weapons').focus()); fireEvent.pointerUp(slider); expect(screen.queryByRole('dialog')).toBeNull(); expect(pct('weapons').value).toBe('130'); // he selected the text in the box and let go of the mouse above the slider
+    act(() => slider.focus()); fireEvent.click(within(screen.getByRole('dialog', { name: 'Set all of weapons to 130%?' })).getByRole('button', { name: 'Keep them as they are' })); act(() => slider.focus()); type(slider, '130'); expect(screen.queryByRole('dialog')).toBeNull();
     fireEvent.pointerUp(slider); fireEvent.click(within(screen.getByRole('dialog', { name: 'Set all of weapons to 130%?' })).getByRole('button', { name: 'Set all to 130%' })); expect(pct('weapons').value).toBe('130');
   });
   it('a number that is no percentage is said while he types it, and nothing is asked or kept; going to another window asks nothing either', async () => {
@@ -188,8 +198,9 @@ describe('Economy Simple, when subcategories have different percentages', () => 
     act(() => pct('weapons').focus()); type(pct('weapons'), '11'); fireEvent.blur(pct('weapons')); expect(document.activeElement).toBe(pct('weapons')); expect(screen.queryByRole('dialog')).toBeNull(); expect(pct('weapons').value).toBe('11');
   });
   it('a number he is still typing there is unsent work: another file is asked about first', async () => {
-    await simple(data(MIXED), { listTypesFiles: async () => [FILE, 'server-copy/mods/Other/types.xml'].map((path) => ({ path, kind: 'types', ok: true, issues: [] })) }); type(pct('weapons'), '11');
-    type(screen.getByLabelText('Types file'), 'server-copy/mods/Other/types.xml'); expect(screen.getByRole('dialog', { name: 'Switch file and lose your edits?' }).textContent).toContain('1 unsent change');
+    await simple(data(MIXED), { listTypesFiles: async () => [FILE, 'server-copy/mods/Other/types.xml'].map((path) => ({ path, kind: 'types', ok: true, issues: [] })) }); act(() => pct('weapons').focus()); type(pct('weapons'), '11');
+    type(screen.getByLabelText('Types file'), 'server-copy/mods/Other/types.xml'); const dialog = screen.getByRole('dialog'); expect(dialog.textContent).toContain('Switch file and lose your edits?'); expect(dialog.textContent).toContain('1 unsent change'); // that one question only, though the box lost the keyboard to it
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' })); expect(screen.queryByRole('dialog')).toBeNull(); expect(pct('weapons').value).toBe('11'); expect(document.activeElement).toBe(pct('weapons'));
   });
   it('Undo there puts the different percentages back', async () => {
     await simple(); type(pct('weapons'), '110'); fireEvent.blur(pct('weapons')); fireEvent.click(screen.getByRole('button', { name: 'Set all to 110%' }));

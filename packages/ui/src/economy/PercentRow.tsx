@@ -2,6 +2,7 @@
 import type { FocusEvent, KeyboardEvent } from 'react';
 import { COUNT_MAX } from './model';
 import { Pill } from './ItemRow';
+import { modalIsOpen } from '../shell/ModalDialog';
 import { categoryLine, mixedText, parsePercent, PERCENT_MAX, PERCENT_TEXT } from './percent';
 import type { CategoryState } from './states';
 import type { Changes } from './useChanges';
@@ -13,17 +14,18 @@ export interface RowActions extends Pick<Changes, 'onBring' | 'onDropPercent'> {
 const isOff = (s: CategoryState, busy: boolean) => busy || s.unread || (!!s.proposals && !s.set);
 /** What stands in the box is no percentage. An empty one says "Mixed", and that is right. */
 const isBad = (s: CategoryState) => (!s.mixed || (!!s.draft && s.text !== '')) && parsePercent(s.text) === null;
-/** The question about one percentage for all comes when the whole number is there: on Enter, or on leaving. Going to another window is not leaving: the box keeps the keyboard then. */
+/** The question about one percentage for all comes when the whole number is there: on Enter, or on leaving. Going to another window is not leaving: the box keeps the keyboard then. Nor is a question of the screen itself, about leaving it say: the box gets the keyboard back after it. */
 const whenDone = (s: CategoryState, a: RowActions) => (s.draft ? {
-  onBlur: (e: FocusEvent<HTMLInputElement>) => { if (document.activeElement !== e.currentTarget) a.onDone?.(s, true); },
+  onBlur: (e: FocusEvent<HTMLInputElement>) => { if (document.activeElement !== e.currentTarget && !modalIsOpen()) a.onDone?.(s, true); },
   onKeyDown: (e: KeyboardEvent<HTMLInputElement>) => { if (e.key === 'Enter') { e.preventDefault(); a.onDone?.(s, false); } }, // or the same key press would answer the question too
 } : {});
 
+/** The slider asks when he lets go of it. It has the keyboard then; it has not when he only selected the text in the box beside it and let go of the mouse here. */
 export function PercentSlide({ s, a }: { s: CategoryState; a: RowActions }) {
   const { cat } = s;
   return (
     <span className={`pct-slide${s.mixed ? ' mixed' : ''}`}><input type="range" min={0} max={PERCENT_MAX} step={1} aria-label={`Slider for ${cat.label}`} aria-valuetext={s.mixed ? 'Mixed' : undefined} disabled={isOff(s, a.busy)} value={parsePercent(s.text) ?? s.was ?? 100}
-      onChange={(e) => { a.onSelect(cat.key); a.onType(s, e.target.value); }} {...whenDone(s, a)} onPointerUp={s.draft ? () => a.onDone?.(s, true) : undefined} /></span>
+      onChange={(e) => { a.onSelect(cat.key); a.onType(s, e.target.value); }} {...whenDone(s, a)} onPointerUp={s.draft ? (e) => { if (document.activeElement === e.currentTarget) a.onDone?.(s, true); } : undefined} /></span>
   );
 }
 export function PercentBox({ s, a }: { s: CategoryState; a: RowActions }) {

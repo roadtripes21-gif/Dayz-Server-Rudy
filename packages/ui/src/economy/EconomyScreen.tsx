@@ -16,7 +16,6 @@ import { Shell } from '../shell/Shell';
 import { SEND_RUNNING, useLeaveProtection, useSender } from '../shell/unsent';
 import { AdvancedView } from './AdvancedView';
 import { IntermediateView } from './IntermediateView';
-import { editState } from './ItemRow';
 import { sendJobs } from './jobs';
 import { buildRows, isVanillaFile } from './model';
 import { loadMode, saveMode, type EconomyMode } from './percent';
@@ -53,7 +52,7 @@ export function EconomyScreen({ api }: { api: StudioApi }) {
 
   // Leaving with unsent edits or a running send asks first (steps 7c and 7d; shared with S-05 in shell/unsent).
   const leaveDialog = useLeaveProtection({ unsent: unsent.count, busy, otherDialogOpen: !!pendingFile });
-  const canSend = !busy && !looking && unsent.dirty.length + unsent.planned + unsent.quiet > 0 && !unsent.badPercents && unsent.dirty.every((r) => { const s = editState(r, edits[r.name])!; return s.valid && !s.e.pending && !s.e.failed; });
+  const canSend = !busy && !looking && unsent.dirty.length + unsent.planned + unsent.quiet > 0 && !unsent.bad.length && !unsent.dirty.some((r) => edits[r.name]!.pending);
   async function send() {
     if (!canSend || !file) return;
     const sendFile = file; // the file the send was started for: every proposal is made for it, whatever happens to the screen meanwhile
