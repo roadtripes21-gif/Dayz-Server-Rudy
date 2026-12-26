@@ -11,7 +11,7 @@ const LINE = core(...ce('mod_loot/Added_by_Studio', 'added_types.xml'));
 describe('GET /api/loot/items', () => {
   const rows = (body: any) => body.from.flatMap((f: any) => f.families); const of = (body: any, name: string) => rows(body).find((x: any) => x.names.includes(name));
   it('lists what a player can carry and no loot file has, by where it comes from, with the item of the map each family is like', async () => {
-    const { status, body } = await (await studio()).get('/api/loot/items'); expect(status).toBe(200); expect(body).toMatchObject({ facts: { ok: true }, unread: [], problem: null, own: 'mod_loot/Added_by_Studio/added_types.xml', ownRead: false, holdsExport: false, categories: ['weapons', 'clothes', 'tools'], tiers: ['Tier1', 'Tier2'], zones: ['Tier1', 'Tier2'] });
+    const { status, body } = await (await studio()).get('/api/loot/items'); expect(status).toBe(200); expect(body).toMatchObject({ facts: { ok: true }, unread: [], problem: null, own: 'mod_loot/Added_by_Studio/added_types.xml', ownRead: false, categories: ['weapons', 'clothes', 'tools'], tiers: ['Tier1', 'Tier2'], zones: ['Tier1', 'Tier2'] });
     expect(body.from.map((f: any) => [f.from, f.game, f.mod, f.items, f.families.length])).toEqual([['@Tools', false, 'Twin', 3, 2]]);
     expect(of(body, RED)).toMatchObject({ names: expect.arrayContaining([RED, BLUE]), like: 'Crowbar', category: 'tools', tiers: ['Tier1'], sure: 'low' }); expect(of(body, SAW)).toMatchObject({ names: [SAW], like: 'Hacksaw', category: 'tools', tiers: ['Tier2'] });
     expect(body.map).toEqual([{ name: 'Crowbar', category: 'tools', tiers: ['Tier1'], usages: ['Town'], lifetime: 3600, nominal: 10, marked: false }, { name: 'Hacksaw', category: 'tools', tiers: ['Tier2'], usages: ['Town'], lifetime: 3600, nominal: 8, marked: false }, { name: 'Log', category: 'tools', tiers: ['Tier1'], usages: ['Town'], lifetime: 3600, nominal: 3, marked: false }]);
@@ -43,10 +43,8 @@ describe('loot-add', () => {
   it('the file without its line counts as not read: again only one proposal can bring the line', async () => {
     const s = await studio(); await s.save(add(like([RED]))); s.write(CORE, core()); s.commit(); expect((await s.get('/api/loot/items')).body.ownRead).toBe(false); const a = await s.ask(add(like([BLUE]))), b = await s.ask(add(like([SAW], 'Hacksaw'))); expect(b.conflictsWith).toEqual([a.id]);
   });
-  it('says of its own file that Export can copy it, unless a line for a mod holds Export up, and Export says the same', async () => {
-    const at = `${M}/extra_ce/x_types.xml`; const s = await studio({ [at]: types(type('X_One')) }); const now = async () => { const held = (await s.get('/api/loot/items')).body.holdsExport; expect((await s.loot()).holdsExport).toBe(held); expect((await s.get('/api/export')).body.checks.some((c: any) => c.id === 'loot-lines' && c.level === 'fix')).toBe(held); return held; };
-    await s.save(add(like([RED]))); expect(await now()).toBe(false); await s.save(load(at)); expect(await now()).toBe(false); await s.save(load(CARS)); expect(await now()).toBe(true); renameSync(s.full(CARS), s.full(CARS.replace('types.xml', 'cars_types.xml'))); s.commit(); expect(await now()).toBe(true); await s.save(drop(['mod_loot/Demo_Cars', 'types.xml'])); expect(await now()).toBe(false);
-    rmSync(s.full(MADE)); s.commit(); expect((await s.get('/api/loot/items')).body).toMatchObject({ holdsExport: false, ownRead: false }); // the next entry makes the file again
+  it('says whether its own file is there and read', async () => {
+    const s = await studio(); const read = async () => (await s.get('/api/loot/items')).body.ownRead; expect(await read()).toBe(false); await s.save(add(like([RED]))); expect(await read()).toBe(true); rmSync(s.full(MADE)); s.commit(); expect(await read()).toBe(false); // the next entry makes the file again
   });
   it('later items go into the same file, at its end, and cfgeconomycore.xml stays as it is', async () => {
     const s = await studio(); await s.save(add(like([RED]))); const p = await s.ask(add(like([SAW], 'Hacksaw'))); expect(p.preview.list.writes).toBe(`New entries at the end of ${MADE}. Nothing else changes.`); await s.approve(p); expect(s.text(MADE)).toBe(types(type(RED), type(SAW, 0, 0, 'tools', 'Tier2'))); expect(s.text(CORE)).toBe(LINE);
@@ -95,16 +93,16 @@ describe('loot-add', () => {
   });
 });
 
-describe('Export, until it can put these files in their place', () => {
-  it('makes no folder while cfgeconomycore.xml names a file of a mod, says why, and does again after a restore; the own loot file goes with it', async () => {
+describe('Export, before a line can get to the server without its file', () => {
+  it('makes no folder while cfgeconomycore.xml names a file that is gone, says why, and does again after a restore; the own loot file goes with it', async () => {
     const s = await studio(); await s.save(add(like([RED]))); const first = (await s.get('/api/export')).body; expect(first.blocked).toBe(false); expect(first.files.map((f: any) => f.name)).toEqual(['mpmissions/demo.island/cfgeconomycore.xml', 'mpmissions/demo.island/mod_loot/Added_by_Studio/added_types.xml']);
-    const batch = await s.save(load(GEAR)); const state = (await s.get('/api/export')).body; expect(state.blocked).toBe(true); expect(state.checks.find((c: any) => c.id === 'loot-lines')).toEqual({ id: 'loot-lines', level: 'fix', items: [{ path: CORE, detail: 'It makes the game read mod_loot/Demo_Gear/gear_types.xml, and Export cannot put that file there yet.' }] });
+    const batch = await s.save(load(GEAR)); expect((await s.get('/api/export')).body.blocked).toBe(false); rmSync(s.full(GEAR)); s.commit(); const state = (await s.get('/api/export')).body; expect(state.blocked).toBe(true); expect(state.checks.find((c: any) => c.id === 'loot-lines')).toEqual({ id: 'loot-lines', level: 'fix', items: [{ path: CORE, detail: 'It makes the game read mod_loot/Demo_Gear/gear_types.xml, and that file is gone from your working copy.' }] });
     const made = await s.post('/api/export', { token: state.token }); expect(made.status).toBe(409); expect(made.body.error.code).toBe('export-blocked'); await s.restore(batch); expect((await s.get('/api/export')).body.blocked).toBe(false);
   });
   const found = async (s: Awaited<ReturnType<typeof studio>>) => { const { body } = await s.get('/api/export'); expect(body.blocked).toBe(true); expect((await s.post('/api/export', { token: body.token })).status).toBe(409); return body.checks.find((c: any) => c.id === 'loot-lines').items as { path: string; detail: string; also?: string[] }[]; };
   const stops = async (s: Awaited<ReturnType<typeof studio>>) => (await found(s)).map((i) => i.detail);
   it('also after a line with the other kind of line ending was added by hand, and when the file is damaged', async () => {
-    const s = await studio(); await s.save(load(GEAR)); const saved = s.text(CORE); s.write(CORE, saved.replace('<classes>\n', '<classes>\r\n')); s.commit(); expect(await stops(s)).toEqual([expect.stringMatching(/^It makes the game read mod_loot\/Demo_Gear\/gear_types\.xml, and Export cannot put that file there yet\. Studio cannot take the line out while the file mixes two kinds of line ending: save it with one kind first/)]);
+    const s = await studio(); await s.save(load(GEAR)); const saved = s.text(CORE); rmSync(s.full(GEAR)); s.write(CORE, saved.replace('<classes>\n', '<classes>\r\n')); s.commit(); expect(await stops(s)).toEqual([expect.stringMatching(/^It makes the game read mod_loot\/Demo_Gear\/gear_types\.xml, and that file is gone from your working copy\. Studio cannot take the line out while the file mixes two kinds of line ending: save it with one kind first/)]);
     expect((await s.refused(drop(['mod_loot/Demo_Gear', 'gear_types.xml']))).code).toBe('no-economy-core'); s.write(CORE, core(...ce('\\mod_loot\\Demo_Gear', 'gear_types.xml'))); s.commit(); expect(await stops(s)).toEqual([expect.stringContaining('that is not a place inside the mission folder. Take that line out by hand.')]);
     s.write(CORE, saved.replace('</classes>', '')); s.commit(); expect(await stops(s)).toEqual([expect.stringMatching(/so it is not known whether the files it names are there\. Put cfgeconomycore\.xml right by hand, or go back in History to before it was damaged\.$/)]);
     const t = await studio(); await t.save({ kind: 'types', file: CARS, name: 'DC_Wheel', nominal: 5 }); t.write(CORE, core().replace('\t<classes>\n', '\t<classes>\r\n')); t.commit(); expect((await t.get('/api/export')).body.blocked).toBe(false);
@@ -140,7 +138,7 @@ describe('Export, until it can put these files in their place', () => {
   it("but not for the example a mod brings, for a line that was on the server before, or for one of the owner's own", async () => {
     const example = 'server-copy/mods/Xm/cfgeconomycore.xml', x = 'server-copy/mods/Xm/X_CE/X_types.xml'; const s = await studio({ [`${M}/his_notes.txt`]: 'x', [example]: core(...ce('X_CE', 'X_types.xml'), ...ce('mod_loot/X', 'x.xml')), [x]: types(type('X_One')), ['server-copy/mods/Ym/mpmissions/demo.island/cfgeconomycore.xml']: core(...ce('mod_loot/Y', 'y.xml')), [CORE]: core(...ce('his_ce', 'his_types.xml')) });
     await s.save({ kind: 'types', file: CARS, name: 'DC_Wheel', nominal: 5 }); rmSync(s.full(x)); rmSync(s.full(`${M}/his_notes.txt`)); s.write('server-copy/mods/Xm/X_CE/X2_types.xml', types(type('X_One'))); s.write(example, s.text(example).replace('</economycore>', '<!-- new --></economycore>')); s.write('server-copy/mods/Ym/mpmissions/demo.island/cfgeconomycore.xml', core(...ce('mod_loot/Y2', 'y.xml'))); s.commit(); const { body } = await s.get('/api/export'); expect(body.checks.some((c: any) => c.id === 'loot-lines')).toBe(false);
-    await s.save(load(CARS)); expect((await stops(s)).map((d) => /read (\S+),/.exec(d)![1])).toEqual(['mod_loot/Demo_Cars/types.xml']);
+    await s.save(load(CARS)); expect((await s.get('/api/export')).body.blocked).toBe(false); rmSync(s.full(CARS)); s.commit(); expect((await stops(s)).map((d) => /read (\S+),/.exec(d)![1])).toEqual(['mod_loot/Demo_Cars/types.xml']);
   });
 });
 

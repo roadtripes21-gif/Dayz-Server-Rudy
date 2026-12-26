@@ -8,7 +8,7 @@
 | S-05 Traders | `docs/design/traders-blend-v2/`. Add a zone, place or delete a trader: `docs/reports/screenshots/block3-t5/` and `block4/`. The column "Suggested" (on `milestone-2`, pull request 39): `docs/records/milestone-2/goal-5.md` |
 | S-03 Proposals | `docs/design/v0.9-draft/proposals-mockup.png`, with `docs/reports/screenshots/block5/`, `stock-percent/` and `stock-percent-codex/` for what came after |
 | S-06 History | v0.8 below, in the v0.9 look, with `docs/reports/screenshots/stock-percent/8-history.png` and `stock-percent-codex/5-history-percentage.png` |
-| Export and Validate | `docs/reports/screenshots/block5/`; the "Fix" line about loot files: `3-export-waits`, `4-a-line-of-your-own` (the loot files, below) |
+| Export and Validate | `docs/reports/screenshots/block5/`; the "Fix" line about loot files: `3-export-waits`, `4-a-line-of-your-own` (the loot files, below). New words about the mods' loot files (the copy step, "the whole file"), shown to the owner afterwards and not approved: `docs/records/milestone-2/loot-files.md`, the Export part |
 | S-02 Mods | `docs/reports/screenshots/block6/` |
 | First start | `docs/reports/screenshots/block4/` |
 | Sorting (built on `milestone-2`, pull requests 31 and 35) | `1-sorting`; the list of categories: `2a-categories-merge`, `2b-categories-add` (milestone 2, below). How the screens differ from them: the tiers in the table, at the owner's request, in `docs/records/milestone-2/goal-2.md`; the rest in the description of pull request 31, under "Differences from the approved pictures". The owner approved extras on 26 December 2026; which ones, and which parts he is only shown afterwards, is in the same `goal-2.md` |

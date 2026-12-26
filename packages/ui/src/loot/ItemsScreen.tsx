@@ -73,7 +73,7 @@ export function ItemsScreen({ api, loot = httpLootApi }: { api: StudioApi; loot?
           <div className="adv-title">Why?</div>
           {focused ? <About key={focused.id} f={focused} draft={draft} map={map} data={data} waits={familyWaits(waits, focused)} locked={locked} box={box} onPick={onPick} /> : null}
           <Card lab="Most are probably left out on purpose" warn>Mod makers usually give no loot entry to test items, building pieces and things that only come with something else. So nothing is ticked for you. Tick only what you want to find.</Card>
-          <Card lab="Where the entry goes">Into a loot file of Studio's own, <span className="lot-path"><Mono>{data.own}</Mono>,</span> with its line in cfgeconomycore.xml. The files of the map and the mods stay as they are. {data.holdsExport ? 'Export can copy this file, but it waits: the game is told to read the loot file of a mod too (see Loot files).' : 'Export can copy this file.'}</Card>
+          <Card lab="Where the entry goes">Into a loot file of Studio's own, <span className="lot-path"><Mono>{data.own}</Mono>,</span> with its line in cfgeconomycore.xml. The files of the map and the mods stay as they are. Export can copy this file.</Card>
           <Card lab="Nothing is on the map yet">Every new entry starts at 0. In Suggestions they are under the mod “Added by Studio”, in Economy under this file.</Card>
         </aside> : null}
       </div>

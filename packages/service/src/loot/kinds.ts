@@ -9,7 +9,8 @@ import { toStored, type FileChangeData, type PreviewField } from '../api/proposa
 import { checkNewFile, checkResult, EMPTY_SHA256 } from '../batch/batch';
 import type { ProposedEntry } from '../batch/ledger';
 import { carriedItems } from './items';
-import { READ_FIELD, writtenByStudio } from './unplaced';
+import { FOLDER_FIELD, READ_FIELD, SHARED_FIELD } from './placed';
+import { writtenByStudio } from './unplaced';
 import { clashesOf, entriesBy, newlyShared, openCore, isMarked, readLoot, type LootRead } from './read';
 
 const n = (v: number) => v.toLocaleString('en-GB');
@@ -35,14 +36,11 @@ function unseen(r: LootRead): string[] {
   return [...half, ...(lost.length ? [`${nameOf(r.core.path!)} names ${lost.length === 1 ? 'a loot file that is' : 'loot files that are'} not in your working copy: ${some(lost.map(line))}. Studio does not know which items stand there.`] : []),
     ...(other.length ? [`${nameOf(r.core.path!)} names ${some(other.map(line))} as ${other.length === 1 ? 'a loot file' : 'loot files'}. Studio knows a loot file by its name, such as types.xml or my_types.xml, so it does not look into ${other.length === 1 ? 'this one' : 'these'} and does not know which items stand there.`] : [])];
 }
-/** Export knows nothing of these lines yet (docs/records/milestone-2/loot-files.md). */
-const NOT_YET = 'Export cannot put the files in that folder yet. Until it can, it makes no export folder while cfgeconomycore.xml has these lines, so your server never gets a line without its file.';
-
 /** The change to cfgeconomycore.xml. Two proposals that add the same file, the same new folder, or two files with an item in common cannot be saved together: each says so with an entry of the same name. */
 function lines(r: LootRead, add: readonly LootLine[], shared: readonly ProposedEntry[]): { file: FileChangeData; entries: ProposedEntry[] } {
   const core = openCore(r); const plan = planLines(core.buf, add); if (plan.error) throw unprocessable('invalid', `${core.path}: ${plan.error}`);
   accepts(core.path, core.buf, applyEdits(core.buf, plan.edits)); const has = new Set(core.doc.lines.map((l) => lineKey(l.folder, 'x')));
-  const entries = [...add.map((l) => asEntry(line(l), READ_FIELD, 'no', 'yes')), ...[...new Set(add.map((l) => l.folder))].map((f) => (has.has(lineKey(f, 'x')) ? asEntry(f, 'folder', 'named', 'named, with more files') : asEntry(f, 'folder', '', 'named'))), ...shared];
+  const entries = [...add.map((l) => asEntry(line(l), READ_FIELD, 'no', 'yes')), ...[...new Set(add.map((l) => l.folder))].map((f) => (has.has(lineKey(f, 'x')) ? asEntry(f, FOLDER_FIELD, 'named', 'named, with more files') : asEntry(f, FOLDER_FIELD, '', 'named'))), ...shared];
   return { file: { path: core.path, baseSha256: sha256Hex(core.buf), edits: toStored(plan.edits), entries }, entries };
 }
 
@@ -66,7 +64,7 @@ const load: ProposalMaker = async (ws, request, from) => {
   // an item that stands in a file the game does not read as well: only one of the two can get a line, so two proposals for them must not be saved together
   const others = new Map<string, { name: string; paths: string[] }>(); for (const f of r.files) if (!f.base) for (const e of f.entries ?? []) { const k = e.name.toLowerCase(); const l = others.get(k) ?? others.set(k, { name: e.name, paths: [] }).get(k)!; if (!l.paths.includes(f.path)) l.paths.push(f.path); }
   const base = new Set((r.files.find((f) => f.base)?.entries ?? []).map((e) => e.name.toLowerCase()));
-  const only = [...others].flatMap(([k, o]) => { const path = o.paths.find((p) => wanted.includes(p)); return path && (base.has(k) || o.paths.length > 1) ? [asEntry(o.name, 'file that counts', base.has(k) ? nameOf(r.base!) : 'none', nameOf(path))] : []; });
+  const only = [...others].flatMap(([k, o]) => { const path = o.paths.find((p) => wanted.includes(p)); return path && (base.has(k) || o.paths.length > 1) ? [asEntry(o.name, SHARED_FIELD, base.has(k) ? nameOf(r.base!) : 'none', nameOf(path))] : []; });
   const maybe = files.filter((f) => f.maybe.length), sick = r.now.files.filter((f) => f.status === 'loaded' && f.why !== null);
   // the same item in a file that the game may read already: only a line of which it is not clear which file it means tells of it
   const twins = clashesOf(r); const perhaps = files.flatMap((f) => (twins.get(f.path) ?? []).flatMap((c) => { const q = of.get(c.path)!; return q.maybe.length && !wanted.includes(q.path) ? [`${some(c.items)} ${c.items.length === 1 ? 'is' : 'are'} in ${called(r, q.path)} too, and the game may read that one already: ${nameOf(r.core.path!)} names ${q.maybe.map((m) => line({ ...m, type: '' })).join(' and ')}, and Studio cannot tell whose file that is. If it is that one, the game would read both, and it is not known for certain which of the two it goes by.`] : []; }));
@@ -84,7 +82,7 @@ const load: ProposalMaker = async (ws, request, from) => {
       notes: [
         ...(both.length ? [`${some(both)} ${both.length === 1 ? 'is' : 'are'} in the map's own loot file too. By the guide of the game's makers a file that a line names goes before the map's own, so its entry is the one that counts. That has not been tried on a server.`] : []),
         ...(twice.length ? [`Items that stand twice in their file, so that it is not known which of the two entries the game uses: ${twice.map((f) => `${called(r, f.path)}: ${some(f.twice)}`).join('; ')}.`] : []),
-        ...(away.length ? [`On your server ${away.length === 1 ? 'the file has' : 'each file has'} to lie in the mission folder, mpmissions\\${nameOf(r.mission)}, where the list says. In your working copy ${away.length === 1 ? 'it stays with its mod' : 'they stay with their mods'}, and ${away.length === 1 ? 'that is the one' : 'those are the ones'} you change.`, NOT_YET] : []),
+        ...(away.length ? [`On your server ${away.length === 1 ? 'the file has' : 'each file has'} to lie in the mission folder, mpmissions\\${nameOf(r.mission)}, where the list says. Export puts ${away.length === 1 ? 'it' : 'them'} there. In your working copy ${away.length === 1 ? 'it stays with its mod' : 'they stay with their mods'}, and ${away.length === 1 ? 'that is the one' : 'those are the ones'} you change.`] : []),
       ],
       list: {
         title: 'Loot files the game reads', change: `${what} with ${items(total)}${maybe.length ? '' : ', not read until now'}`, suggested: true, added: 0,
@@ -166,7 +164,7 @@ const drop: ProposalMaker = async (ws, request, from) => {
   const plan = planDrop(core.buf, gone); if (plan.error) throw unprocessable('invalid', `${core.path}: ${plan.error}`); const after = applyEdits(core.buf, plan.edits); accepts(core.path, core.buf, after);
   const left = new Set(parseEconomyCore(after).lines.map((l) => lineKey(l.folder, 'x')));
   const foreign = gone.filter((l) => !mine(l));
-  const entries = [...gone.map((l) => asEntry(line(l), READ_FIELD, 'yes', 'no')), ...[...new Set(gone.map((l) => l.folder))].map((f) => asEntry(f, 'folder', 'named', left.has(lineKey(f, 'x')) ? 'named, with fewer files' : ''))];
+  const entries = [...gone.map((l) => asEntry(line(l), READ_FIELD, 'yes', 'no')), ...[...new Set(gone.map((l) => l.folder))].map((f) => asEntry(f, FOLDER_FIELD, 'named', left.has(lineKey(f, 'x')) ? 'named, with fewer files' : ''))];
   const what = gone.length === 1 ? '1 loot file' : `${n(gone.length)} loot files`;
   return {
     files: [{ path: core.path, baseSha256: sha256Hex(core.buf), edits: toStored(plan.edits), entries }],

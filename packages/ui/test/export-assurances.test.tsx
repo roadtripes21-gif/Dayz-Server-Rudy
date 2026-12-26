@@ -7,7 +7,7 @@ import { render, screen, fireEvent, cleanup, act } from '@testing-library/react'
 import './wait';
 import { App } from '../src/App';
 import type { ExportState } from '../src/api';
-import { checkText, listTitle } from '../src/export/model';
+import { checkText, listTitle, notListed } from '../src/export/model';
 import { fakeApi } from './fixtures';
 
 class Channel { static open: Channel[] = []; onmessage: ((e: { data: unknown }) => void) | null = null; constructor() { Channel.open.push(this); } postMessage() {} close() { Channel.open = Channel.open.filter((c) => c !== this); } }
@@ -22,8 +22,11 @@ const checks = (o: Record<string, Check['level']> = {}): Check[] => [...IDS, ...
 const state = (o: Partial<ExportState> = {}): ExportState => ({ since: { kind: 'first' }, blocked: false, token: 'tok', latest: null, files: LIST, checks: checks(), ...o });
 const folder = (o: Partial<NonNullable<ExportState['latest']>> = {}) => ({ id: 'E-0001', folder: 'X:\\Demo\\studio\\export\\E-0001', at: '2020-03-04T10:00:00', state: 'complete' as const, problems: [], current: true, files: 3, deletes: ['zones/Demo_Old.json'], ...o });
 const COPIED = { kind: 'copied' as const, id: 'E-0000', at: '2020-03-04T10:00:00', after: 'B-0007' };
+const LOOT = 'mpmissions/demo.island/mod_loot'; const loot = [file('mpmissions/demo.island/cfgeconomycore.xml'), file(`${LOOT}/Demo_Gear/types.xml`, { source: 'server-copy/mods/Demo Gear/types.xml', items: null }), file(`${LOOT}/Demo_Cars/types.xml`, { source: 'server-copy/mods/Demo Cars/types.xml', items: null, change: 'new' }), file(`${LOOT}/Demo_Old/types.xml`, { items: null, change: 'delete' })];
 const STATES: Record<string, ExportState> = {
+  "a folder with the mods' loot files": state({ files: loot, latest: folder({ files: 3, deletes: [`${LOOT}/Demo_Old/types.xml`] }) }), 'a line without its loot file': state({ files: loot, blocked: true, latest: folder({ current: false }), checks: checks({ 'loot-lines': 'fix' }) }),
   'everything copied': state({ files: [], since: COPIED }), 'nothing changed yet': state({ files: [], since: { kind: 'none' } }), 'nothing changed since the start': state({ files: [], since: { kind: 'start' } }),
+  'everything copied, and a file changed outside Studio': state({ files: [], since: COPIED, blocked: true, checks: checks({ outside: 'fix', 'limits-untouched': 'look' }) }), 'nothing changed yet, but for a file outside Studio': state({ files: [], since: { kind: 'none' }, blocked: true, checks: checks({ outside: 'fix' }) }),
   'a list and no folder': state(), 'a list since he last copied': state({ since: COPIED, files: LIST.slice(0, 2) }), 'one file, put back by a restore': state({ since: COPIED, files: [file('zones/Demo_Old.json', { change: 'delete', batches: [], undone: ['B-0008'] })] }),
   'a folder that is right': state({ latest: folder() }), 'a folder with only a deletion': state({ latest: folder({ files: 0 }) }), 'a folder of one file': state({ latest: folder({ files: 1, deletes: [] }) }), 'an older folder': state({ latest: folder({ current: false }) }),
   'a folder that is gone': state({ latest: folder({ state: 'gone', current: false }) }), 'everything copied, and a folder that was changed': state({ files: [], since: COPIED, latest: folder({ state: 'changed', current: false, problems: ['a.xml is missing'] }) }),
@@ -37,13 +40,13 @@ const said = (list: string[], what: RegExp) => list.filter((l) => what.test(l));
 const MAY_STAY: (string | RegExp)[] = [
   /^Checks your working copy, then puts /, /^[123]$/, 'Check', 'File', 'On the server', 'What changed', 'Make the folder to copy', 'The export folder',
   'Checking…', 'Checking which files changed…', 'Checking again whether a server file has changed…', 'Checking again whether this folder is still right…', 'Writing down that E-0001 was copied…', 'Making the folder…',
-  'Files and History.', 'Changed files.', 'Nominal and min.', 'Names in the changed files.', 'Tier and category list.', 'Item names.', 'Market items.', 'Other files.',
+  'Files and History.', 'Changed files.', 'Nominal and min.', 'Names in the changed files.', 'Files on the list.', 'Nominal and min in the files on the list.', 'Names in the files on the list.', 'Tier and category list.', 'Item names.', 'Market items.', 'Other files.',
   'Check again', 'Show checks', 'Hide checks', 'Show', 'Hide', 'Make a new folder', 'Make the export folder', "I've copied them", 'List everything since the start', 'List only what changed since you last copied', 'Yes, all of it', 'No, or only part of it', 'Go back',
-  /^(db|zones)\/\w+\.(xml|json)$/, /^\d+ items? \(B-\d+\)$/, /^(made|deleted) in B-\d+$/, /^listed because /, /^put back by a restore \(/, 'Look first', /see the "Fix" line above$/,
+  /^(db|zones)\/\w+\.(xml|json)$/, /^mpmissions\/demo\.island\/[\w/]+\.xml$/, /^the whole file \(B-\d+\)$/, /^its line was taken out \(B-\d+\)$/, /^\d+ items? \(B-\d+\)$/, /^(made|deleted) in B-\d+$/, /^listed because /, /^put back by a restore \(/, 'Look first', /see the "Fix" line above$/,
   /^last copied .*\(after B-0007\)$/, /^Changes you saved in Git by hand before /, 'Put the "Fix" lines above right first.', /^The last folder, E-0001, (is no longer on the disk|no longer holds what Studio put in it)/, /^If (you have not copied its files|you had already copied)/,
   /^(I had already |The server was stopped, and I )/, /^Did you copy E-0001 to your server\?$/, /^It was made .* Choose Yes only if /, 'Fix', 'Look', ': a detail', 'server-copy/zones/x.json',
 ];
-const mayStay = (l: string, s: ExportState) => MAY_STAY.some((m) => (typeof m === 'string' ? m === l : m.test(l))) || s.checks.filter((c) => c.level !== 'ok').some((c) => checkText(c, 3).some((t) => t.trim() === l));
+const mayStay = (l: string, s: ExportState) => MAY_STAY.some((m) => (typeof m === 'string' ? m === l : m.test(l))) || s.checks.filter((c) => c.level !== 'ok').some((c) => checkText(c, 3, notListed(s.checks)).some((t) => t.trim() === l));
 
 function open(first: ExportState) {
   const asked: { answer: (s: ExportState) => Promise<void> }[] = []; const ask = () => new Promise<ExportState>((ok) => { asked.push({ answer: (s) => act(async () => { ok(s); }) }); });
@@ -83,16 +86,24 @@ describe('while Studio looks again, nothing of the older answer is called right'
 
 /** While he is in another program he is copying: the steps and what to do with each file stay, under a heading that says when it was true. "OK" stands beside a line with that time. */
 const COPYING: (string | RegExp)[] = [
-  'OK', 'Replace', 'New file', 'Delete', 'Copy them across', 'Delete on the server', 'Stop the server first.', /^A running server can overwrite these files/, 'Stop the server.', 'Copy each file to the same place you took it from.', 'Delete on the server:', 'Start the server.',
-  'X:\\Demo\\studio\\export\\E-0001', 'nothing marked as copied yet', /^No server file had changed/, /^(The list above is not what this folder holds|Something in your working copy has to be put right first)/, // these two say what is wrong
+  'OK', 'Replace', 'New file', 'Delete', 'Copy them across', 'Delete on the server', 'Stop the server first.', /^A running server can overwrite these files/, 'Stop the server.', 'Copy each file to the same place you took it from.', 'Copy each file to the same place you took it from. Only the files in a folder are different: they go into , as the list above shows. Make any folder your server does not have.', 'mod_loot', LOOT, 'Delete on the server:', 'Start the server.',
+  'X:\\Demo\\studio\\export\\E-0001', 'nothing marked as copied yet', /^No server file had changed/, /^(The list above is not what this folder holds|Something in your working copy has to be put right first|A file in the "Fix" line above was changed outside Studio)/, // these three say what is wrong
 ];
+describe('a file changed outside Studio', () => {
+  it('is in no list, so no line speaks of "the changed files" or says that nothing changed', async () => {
+    for (const [name, s] of Object.entries(STATES)) { const { first } = open(s); await first(); if (!lines().includes('Hide checks')) await press('Show checks'); 
+      const read = (when: string) => { const all = lines().join(' | '); if (notListed(s.checks)) { expect(all, `${name}, ${when}`).toContain('Names in the files on the list.'); expect(all, `${name}, ${when}`).not.toMatch(/in the changed files|Changed files can be read|\| Changed files\.|at 14:03\. \| Nominal and min\.|There are none to copy\.|nothing changed yet|No server file ha[sd] changed|files? changed since|Nothing to copy( \||$)/); } else expect(all, `${name}, ${when}`).not.toMatch(/files on the list/i); };
+      read('fresh'); act(() => { window.dispatchEvent(new Event('blur')); }); expect(lines().join(' | '), name).toMatch(/OK when Studio checked/); read('away'); act(() => { window.dispatchEvent(new Event('focus')); }); read('checking again'); cleanup();
+    }
+  });
+});
 describe('while he is in another program, what was right is said with its time', () => {
   it.each(Object.keys(STATES))('%s', async (name) => {
     const s = STATES[name]!; const { first } = open(s); await first(); await press('Show checks'); const now = lines(); act(() => { window.dispatchEvent(new Event('blur')); }); const away = lines();
     expect(away.filter((l) => !mayStay(l, s) && !/checked at 14:03|^Checked at 14:03: |^OK when Studio checked, at 14:03\.$/.test(l) && !COPYING.some((m) => (typeof m === 'string' ? m === l : m.test(l)))), 'these lines call something right without a time').toEqual([]);
     expect(said(away, /^OK when Studio checked/)).toHaveLength(said(away, /^OK$/).length);
     expect(said(away, /to fix, \d+ to look at/)).toEqual([expect.stringMatching(/ \(checked at 14:03\)$/)]);
-    expect(away).toContain(`${listTitle(s.files, s.since.kind, false)} (checked at 14:03)`);
+    expect(away).toContain(`${listTitle(s.files, s.since.kind, false, undefined, notListed(s.checks))} (checked at 14:03)`);
     for (const l of said(away, /server file ha[sd]/)) expect(l).toMatch(/^No server file had changed.* Studio checks again when you come back to this window\.$/);
     for (const l of said(away, /each identical|, identical|only files to delete/)) expect(l).toMatch(/^Checked at 14:03: /);
     expect(away).not.toContain('nothing changed yet');

@@ -11,6 +11,7 @@ import { BatchError } from '../batch/errors';
 import { assertFullWorkingCopy, git, gitCatBlobs, gitText } from '../batch/git';
 import { checkManagedPath } from '../batch/paths';
 import { gitBlobOid } from '../batch/verify';
+import { NOTHING_PLACED, onlyMarks, placedLoot, sentThere, usedWhereItLies } from '../loot/placed';
 import { checkWorkingCopy, type Check, type CheckItem } from './checks';
 
 export interface ExportFile extends ChangedFile { /** The path without the working copy's own folder: where it goes on the server, and in the export folder. */ name: string }
@@ -172,12 +173,15 @@ async function lookOver(o: Where & { all?: boolean }): Promise<Looked> {
   await healForExport(o.repoRoot);
   await assertFullWorkingCopy(o.repoRoot, [o.workDir]); // a file Git does not look at could differ from everything said here (Codex X-13)
   const { newest, used } = await readMarks(o.repoRoot);
-  const changed = await changedFilesSince({ repoRoot: o.repoRoot, managedRoots: [o.workDir], onServer: onServerNow(newest), every: o.all });
-  const checks = await checkWorkingCopy({ ...o, files: changed.files, outside: changed.outside });
-  const other = await otherBytes(o.repoRoot, changed.files.filter((f) => !changed.outside.includes(f.path)));
+  let loot = NOTHING_PLACED; // the mods' loot files go to the place their lines name (docs/records/milestone-2/loot-files.md)
+  const changed = await changedFilesSince({ repoRoot: o.repoRoot, managedRoots: [o.workDir], onServer: onServerNow(newest), every: o.all, elsewhere: { of: async (files, had) => (loot = await placedLoot(o.repoRoot, o.workDir, files, had)).from, stays: (p) => usedWhereItLies(p, o.workDir), by: sentThere, marks: onlyMarks } });
+  const checks = await checkWorkingCopy({ ...o, files: changed.files, outside: changed.outside, loot });
+  const other = await otherBytes(o.repoRoot, changed.files.filter((f) => !changed.outside.includes(f.source ?? f.path)));
   if (other.length) checks.splice(1, 0, { id: 'other-bytes', level: 'fix', items: other });
-  const there = await notGone(o.repoRoot, changed.files.filter((f) => !changed.outside.includes(f.path)));
+  const there = await notGone(o.repoRoot, changed.files.filter((f) => !changed.outside.includes(f.path)), [...loot.from.values()]);
   if (there.length) checks.splice(checks[0]?.level === 'ok' ? 0 : 1, checks[0]?.level === 'ok' ? 1 : 0, { id: 'not-gone', level: 'fix', items: there }); // in place of "Nothing was changed outside Studio", which cannot be said then
+  // a "Fix" line names a file as it lies in the working copy: on the list that file stands under its place on the server
+  for (const c of checks) if (c.level === 'fix') for (const i of c.items) { const there = changed.files.filter((f) => f.source?.toLowerCase() === i.path.toLowerCase()).map((f) => f.path); if (there.length) i.also = [...(i.also ?? []), ...there]; }
   const files = changed.files.map((f) => ({ ...f, name: nameOf(f.path, o.workDir) }));
   const last = o.all ? null : newest?.last ?? null;
   const made = waiting(newest);
@@ -198,7 +202,7 @@ async function lookOver(o: Where & { all?: boolean }): Promise<Looked> {
  */
 async function otherBytes(repoRoot: string, files: ChangedFile[]): Promise<CheckItem[]> {
   const out: CheckItem[] = [];
-  for (const { path, oid } of files) {
+  for (const { path: place, source: path = place, oid } of files) {
     if (oid === null) continue;
     try { if (gitBlobOid(await readPatiently(join(repoRoot, path))) !== oid) out.push({ path, detail: 'The copy of this file in Git is not the same as the file itself. Usually a setting in a file named .gitattributes makes Git change the line endings.' }); }
     catch (e) { out.push({ path, detail: `Not compared: Studio could not read this file just now (${(e as NodeJS.ErrnoException).code ?? (e as Error).message}).` }); }
@@ -210,10 +214,11 @@ async function otherBytes(repoRoot: string, files: ChangedFile[]): Promise<Check
  * "Delete it on the server" is said only about a file that is proven gone from the working copy. Git can have lost sight of a file that is still there: one it was told to
  * ignore looks deleted in its history, and nothing else shows it (Codex X-2 of 24 Dec). Every folder on the way is read for the exact name, because Windows opens a file under
  * any capitals: a file that only got other capitals, and is on the list under its new name, is not a deletion of that file (the screen has the owner delete first, then copy).
+ * `elsewhere`: files Git has that go to another place on the server, so that the list does not name them where they lie.
  */
-async function notGone(repoRoot: string, files: ChangedFile[]): Promise<CheckItem[]> {
+async function notGone(repoRoot: string, files: ChangedFile[], elsewhere: readonly string[] = []): Promise<CheckItem[]> {
   const out: CheckItem[] = [];
-  const copied = files.filter((f) => f.oid !== null).map((f) => f.path); const exact = new Set(copied);
+  const exact = new Set([...files.filter((f) => f.oid !== null && !f.source).map((f) => f.path), ...elsewhere]); const copied = [...exact];
   const folders = new Map<string, Promise<string[] | null>>();
   const namesIn = (dir: string) => { let n = folders.get(dir); if (!n) folders.set(dir, n = patiently(() => readdir(join(repoRoot, dir))).catch((e: NodeJS.ErrnoException) => { if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return null; throw e; })); return n; };
   /** Every path on the disk that is `path`, or is it but for the capitals. */

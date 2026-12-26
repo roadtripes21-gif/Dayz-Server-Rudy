@@ -1,4 +1,5 @@
 // Pure logic for the Export and Validate screen (X1): the words for each check and each changed file.
+import { LOOT_FOLDER } from '@studio/core/src/loot/files';
 import type { ExportCheck, ExportFile } from '../api';
 import type { Tone } from '../history/model';
 
@@ -7,16 +8,19 @@ const s = (v: number, one: string, more = `${one}s`) => `${n(v)} ${v === 1 ? one
 
 export const LEVEL: Record<ExportCheck['level'], { label: string; tone: Tone }> = { ok: { label: 'OK', tone: 'ok' }, look: { label: 'Look', tone: 'warn' }, fix: { label: 'Fix', tone: 'bad' } };
 
-/** The bold start and the rest of a check's line. `toCopy` = how many files there are to copy (not to delete). */
-export function checkText(c: ExportCheck, toCopy: number): [string, string] {
-  const k = c.items.length; const ok = c.level === 'ok';
+/**
+ * The bold start and the rest of a check's line. `toCopy` = how many files there are to copy (not to delete).
+ * `more`: a file was changed outside Studio (`notListed`). Three lines look at the files on the list only, so then they say that.
+ */
+export function checkText(c: ExportCheck, toCopy: number, more = false): [string, string] {
+  const k = c.items.length; const ok = c.level === 'ok'; const these = more ? 'files on the list' : 'changed files';
   switch (c.id) {
     case 'outside': return ok ? ['Files match History.', 'Nothing was changed outside Studio.'] : [`${s(k, 'file was', 'files were')} changed outside Studio.`, k === 1 ? 'Put it back, delete it if it is a leftover copy, or save it in Git yourself. Then check again.' : 'Put them back, delete any leftover copies, or save them in Git yourself. Then check again.'];
     case 'not-gone': return [`${s(k, 'file')} to delete may still be there.`, 'Studio does not ask you to delete a file on the server while it may still be in your working copy. Close any program that has it open and check again. If this line stays, ask for help.'];
     case 'other-bytes': return c.items.every((i) => i.detail.startsWith('Not compared')) ? [`${s(k, 'changed file')} could not be compared with Git.`, 'Another program may have it open. Wait a moment, then check again.'] : [`${s(k, 'changed file is', 'changed files are')} not the same in Git.`, 'The export folder is made from Git, so its copy would not be identical to your working copy. Ask for help to put this right.'];
-    case 'changed-readable': return ok ? ['Changed files can be read.', toCopy === 0 ? 'There are none to copy.' : toCopy === 1 ? 'It opens cleanly.' : `All ${n(toCopy)} open cleanly.`] : c.level === 'look' ? changedToLookAt(k, c.unchecked ?? 0) : [`${s(k, 'changed file')} cannot be read.`, 'Do not copy these: put them right, or restore an earlier state in History.'];
-    case 'min-above-nominal': return ok ? ['Nominal and min.', 'No min above its nominal in the changed files.'] : [`${s(k, 'item')} to look at`, 'in the changed files: the min is above the nominal, or it could not be checked.'];
-    case 'names': return ok ? ['Names in the changed files.', 'Every category, usage and tier is one the server defines.'] : [`${s(k, 'name')} to look at`, 'in the changed files: the server does not define them, or they could not be checked.'];
+    case 'changed-readable': return ok ? [`${more ? 'Files on the list' : 'Changed files'} can be read.`, toCopy === 0 ? `There are none to copy${more ? ' yet' : ''}.` : toCopy === 1 ? 'It opens cleanly.' : `All ${n(toCopy)} open cleanly.`] : c.level === 'look' ? changedToLookAt(k, c.unchecked ?? 0) : [`${s(k, 'changed file')} cannot be read.`, 'Do not copy these: put them right, or restore an earlier state in History.'];
+    case 'min-above-nominal': return ok ? ['Nominal and min.', `No min above its nominal in the ${these}.`] : [`${s(k, 'item')} to look at`, `in the ${these}: the min is above the nominal, or it could not be checked.`];
+    case 'names': return ok ? [`Names in the ${these}.`, 'Every category, usage and tier is one the server defines.'] : [`${s(k, 'name')} to look at`, `in the ${these}: the server does not define them, or they could not be checked.`];
     case 'limits-untouched': return ok ? ['Tier and category list.', 'cfglimitsdefinition.xml is untouched.'] : ['The tier and category list was changed.', 'Studio never changes it. Its order matters to the game.'];
     case 'duplicates': return ok ? ['Item names.', 'None appears twice in a types file.'] : c.items.some((i) => /not checked/.test(i.detail)) ? [`Item names: ${n(k)} to look at,`, 'listed twice in a types file, or in a file that could not be checked.'] : [`${s(k, 'item name appears', 'item names appear')} twice`, 'in a types file. Studio leaves them alone.'];
     case 'market-no-types': return ok ? ['Market items.', 'Every one is in a types file.'] : [`${s(k, 'Market item')} to look at:`, 'not in any types file, so never spawned (or it could not be checked).'];
@@ -55,21 +59,34 @@ export function whatChanged(f: ExportFile, trust: Trust = 'now'): string {
   if (f.again === 'same') return `${trust === 'now' ? 'no change now: ' : ''}listed because an earlier export folder held it`;
   if (f.again === 'unsure') return `${trust === 'now' ? 'no change Studio knows of: ' : ''}listed because you have not said that all of its export folder was copied`;
   if (!f.batches || !f.undone) return 'Studio cannot tell which change this came from';
+  // a mod's loot file that a line sent along: Studio did not make it, and it does not delete it where it lies with its mod
+  if (f.batches.length && f.items === null) return `${f.change === 'delete' ? 'its line was taken out' : 'the whole file'} (${ids(f.batches)})`;
   if (f.batches.length) return f.change === 'new' ? `made in ${ids(f.batches)}` : f.change === 'delete' ? `deleted in ${ids(f.batches)}` : `${s(f.items ?? 0, 'item')} (${ids(f.batches)})`;
   if (f.undone.length) return `put back by a restore (${ids(f.undone)} undone)`;
   return 'not changed by Studio (saved in Git by hand)';
 }
 
+/**
+ * "The same place you took it from" is wrong for the loot files in the folder mod_loot: he took them from their mods, or Studio made them, and the game reads them in the mission folder. The step
+ * then names that folder: with the files somewhere else the server would have the lines and not the loot. Only read while the list is what the export folder holds.
+ */
+export function lootPlaces(files: ExportFile[]): string[] {
+  return [...new Set(files.flatMap((f) => { const parts = f.name.split('/'); const at = parts.findIndex((p) => p.toLowerCase() === LOOT_FOLDER); return f.change === 'delete' || at < 1 || parts[0]!.toLowerCase() === 'mods' ? [] : [parts.slice(0, at + 1).join('/')]; }))];
+}
+
 export const SINCE: Record<string, string> = { copied: 'since you last copied', start: 'since Studio was set up', first: "since Studio's first change", none: '' };
 
+/** Files changed outside Studio are in no list until they are saved in Git, so neither the heading nor an empty list may say that nothing else changed. */
+export const notListed = (checks: ExportCheck[]): boolean => checks.some((c) => c.id === 'outside' && c.level === 'fix');
 /**
- * The heading of the list. A file that a restore put back, or that is here only because an earlier folder held it, did not change since then: then it says what there is to do, and files to
+ * The heading of the list. A file that a restore put back, or that is here only because an earlier folder held it, or a mod's loot file that a line sent along, did not change since then: then it says what there is to do, and files to
  * delete are not called files to copy (F-351). `first`: a file that has to be put right before anything is done with it.
  */
-export function listTitle(files: ExportFile[], since: string, all: boolean, first: (f: ExportFile) => boolean = () => false): string {
-  if (!files.length) return 'Nothing to copy';
+export function listTitle(files: ExportFile[], since: string, all: boolean, first: (f: ExportFile) => boolean = () => false, more = false): string {
+  if (!files.length) return more ? 'Nothing to copy yet' : 'Nothing to copy';
+  if (more) return `${s(files.length, 'file')} on the list`;
   if (all) return `${s(files.length, 'file')}: everything since the start`;
-  if (!files.some((f) => f.again || (f.undone?.length && !f.batches?.length))) return `${s(files.length, 'file')} changed ${SINCE[since]}`;
+  if (!files.some((f) => f.again || (f.undone?.length && !f.batches?.length) || (f.batches?.length && f.items === null))) return `${s(files.length, 'file')} changed ${SINCE[since]}`;
   if (files.some(first)) return `${s(files.length, 'file')} on the list`;
   const gone = files.filter((f) => f.change === 'delete').length; const copy = files.length - gone;
   if (!copy) return `${s(gone, 'file')} to delete`;
@@ -78,8 +95,9 @@ export function listTitle(files: ExportFile[], since: string, all: boolean, firs
 /** That heading, or any other line that sums up the last answer, as far as it can be said now. */
 export const asFarAsKnown = (text: string, trust: Trust, seen: Date, checking = 'Checking…'): string => (trust === 'checking' ? checking : trust === 'away' ? `${text} (checked at ${clock(seen)})` : text);
 /** What stands in the place of an empty list. */
-export function emptyText(since: string, trust: Trust): string {
+export function emptyText(since: string, trust: Trust, more = false): string {
   if (trust === 'checking') return 'Checking again whether a server file has changed…';
+  if (more) return 'A file in the "Fix" line above was changed outside Studio, so it is not on this list yet. Put that line right first.';
   const copied = since === 'copied' ? ' since you last copied' : '';
   if (trust === 'away') return `No server file had changed${copied}. ${AGAIN}`;
   return `No server file has changed${copied}.${copied ? '' : ' Approved changes show here.'}`;
@@ -89,10 +107,12 @@ const CHECKED: Record<string, string> = {
   outside: 'Files and History.', 'not-gone': 'Files to delete.', 'other-bytes': 'Changed files and Git.', 'changed-readable': 'Changed files.', 'min-above-nominal': 'Nominal and min.', names: 'Names in the changed files.',
   'limits-untouched': 'Tier and category list.', duplicates: 'Item names.', 'market-no-types': 'Market items.', 'other-unreadable': 'Other files.',
 };
+/** The three that look at the files on the list only, while a file was changed outside Studio (`notListed`). */
+const CHECKED_LIST: Record<string, string> = { 'changed-readable': 'Files on the list.', 'min-above-nominal': 'Nominal and min in the files on the list.', names: 'Names in the files on the list.' };
 /** The line of a check, as far as it can be said now. One that was not right stays: he may be reading it, and it calls nothing right. */
-export function checkSaid(c: ExportCheck, toCopy: number, trust: Trust, seen: Date): [string, string] {
-  if (c.level !== 'ok' || trust === 'now') return checkText(c, toCopy);
-  return [CHECKED[c.id] ?? c.id, trust === 'away' ? `OK when Studio checked, at ${clock(seen)}.` : ''];
+export function checkSaid(c: ExportCheck, toCopy: number, trust: Trust, seen: Date, more = false): [string, string] {
+  if (c.level !== 'ok' || trust === 'now') return checkText(c, toCopy, more);
+  return [(more ? CHECKED_LIST[c.id] : undefined) ?? CHECKED[c.id] ?? c.id, trust === 'away' ? `OK when Studio checked, at ${clock(seen)}.` : ''];
 }
 
 /** "0 to fix, 3 to look at". */
