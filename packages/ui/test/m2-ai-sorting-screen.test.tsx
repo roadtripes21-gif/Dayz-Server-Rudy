@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import './wait';
 import { SortScreen } from '../src/sorting/SortScreen';
 import type { AiWhy, ClaudeAnswer, SortingApi } from '../src/sorting/api';
-import { requestsOf, withClaude, type Draft } from '../src/sorting/model';
+import { choose, requestsOf, withClaude, type Draft } from '../src/sorting/model';
 import { setLeaveGuard } from '../src/shell/leaveGuard';
 import { fakeQueue, fakeSorting, row, sortingData, whyOf } from './m2-sorting-fixtures';
 
@@ -41,8 +41,10 @@ describe('what Claude suggested', () => {
     fireEvent.click(within(c).getByRole('button', { name: 'Never mind' })); await waitFor(() => expect(ask()).toBeTruthy()); expect(wants).toEqual([true, false]);
   });
   it('is sent as Claude\'s when it is ticked as it is, and as his own that began with Claude once he changed it', () => {
-    const d = withClaude(data()); const id = d.families.find((f) => f.name === 'DG_Odd')!.id; const rows = (picks: Draft['picks']) => requestsOf(d, { ticked: new Set([id]), picks }).flatMap((r) => (r.request as unknown as { rows: { own: boolean; ai?: true }[] }).rows);
-    expect(rows({})).toEqual([expect.objectContaining({ own: false, ai: true })]); const mine = rows({ [id]: { category: 'weapons', group: null, tiers: ['Tier1'], was: false } })[0]!; expect(mine).toMatchObject({ own: true, ai: true });
+    const d = withClaude(data()); const id = d.families.find((f) => f.name === 'DG_Odd')!.id; const c = { category: 'weapons', group: null, tiers: ['Tier1'] }; const rows = (picks: Draft['picks'], from = d) => requestsOf(from, { ticked: new Set([id]), picks }).flatMap((r) => (r.request as unknown as { rows: { own: boolean; ai?: true }[] }).rows);
+    expect(rows({})).toEqual([expect.objectContaining({ own: false, ai: true })]); const over = (from: typeof d) => rows(choose({ ticked: new Set(), picks: {} }, from.families.find((f) => f.id === id)!, c).picks)[0]!; expect(over(d)).toMatchObject({ own: true, ai: true });
+    // chosen before Claude had answered: that did not begin with Claude, also when the answer is on the table by the time he sends it
+    const early = over(data()); expect(early.own).toBe(true); expect(early).not.toHaveProperty('ai');
   });
   it('what the table leaves out of an answer is said, with the reason', async () => {
     const left = 'Studio left it in weapons, because Claude is not sure. So the table shows nothing of this answer.'; await open(ai({ row: null, left, answers: [answer({ state: 'unsure', sure: 'low', category: 'clothes', subcategory: 'Vests', tiers: ['Tier3'] })] }), sortingData());

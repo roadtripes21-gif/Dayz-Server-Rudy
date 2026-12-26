@@ -42,7 +42,7 @@ export function SortScreen({ api, sorting = httpSortingApi }: { api: StudioApi; 
   const leaveDialog = useLeaveProtection({ unsent: unsent + undecided, busy, what: `${unsent ? `You ticked or changed ${count(unsent)} famil${unsent === 1 ? 'y' : 'ies'} and did not send ${unsent === 1 ? 'it' : 'them'} to Proposals. ` : ''}${undecided ? 'You changed ticks in "Put them back" and did not send that to Proposals. ' : ''}Leave and lose that? None of it has been written or proposed.` });
 
   const onTick = useCallback((f: Family, on: boolean) => { setDraft((d) => tick(d, [f], on)); setFocus(f.id); setOff(0); }, []); const onFocus = useCallback((f: Family) => { setFocus(f.id); setLost(null); }, []);
-  const onTiers = useCallback((f: Family, tiers: string[]) => { setDraft((d) => choose(d, f, { ...choiceOf(f, d), tiers })); onFocus(f); }, [onFocus]);
+  const onTiers = useCallback((f: Family, tiers: string[]) => { setDraft((d) => choose(d, f, { ...choiceOf(f, d), tiers })); setOff(0); onFocus(f); }, [onFocus]);
   const free = (f: Family) => inProposals(f) === null; const high = visible.filter((f) => f.sure === 'high' && free(f) && canTick(f, draft));
   const hooks = { start: () => { setError(null); setSent(null); setOff(0); }, error: setError, refresh: load, done: (made: Proposal[]) => { if (made.length) setSent(made); } };
   const send = () => data && !locked && run(requestsOf(data, draft).map(({ ids, request }) => ({ request, onSent: () => setDraft((d) => drop(d, (id) => ids.includes(id))) })), hooks);
@@ -85,12 +85,12 @@ export function SortScreen({ api, sorting = httpSortingApi }: { api: StudioApi; 
               {sent ? <SentBanner made={sent} /> : null}
               {sent && !totals.families ? null : (
                 <span className="selected-line" data-testid="ticked-line">
-                  {totals.families ? <><b>{count(totals.families)} famil{totals.families === 1 ? 'y' : 'ies'} ticked, {items(totals.items)}:</b> {count(totals.inFile)} in your files, {count(totals.inStudio)} only in Studio. Nothing is written until you approve. <button type="button" className="link" disabled={busy} onClick={() => setDraft((d) => tick(d, data.families, false))}>Untick all</button></>
+                  {totals.families ? <><b>{count(totals.families)} famil{totals.families === 1 ? 'y' : 'ies'} ticked, {items(totals.items)}:</b> {count(totals.inFile)} in your files, {count(totals.inStudio)} only in Studio. Nothing is written until you approve. <button type="button" className="link" disabled={busy} onClick={() => { setDraft((d) => tick(d, data.families, false)); setOff(0); }}>Untick all</button></>
                     : 'Tick what you agree with. Nothing is written until you approve it in Proposals.'}
                 </span>
               )}
               <span style={{ display: 'flex', gap: 14, flex: 'none' }}>
-                <button type="button" className="btn" disabled={locked || !high.length} title={high.length ? undefined : 'Nothing that is shown is High and still to be ticked'} onClick={() => setDraft((d) => tick(d, high, true))}>Tick every High</button>
+                <button type="button" className="btn" disabled={locked || !high.length} title={high.length ? undefined : 'Nothing that is shown is High and still to be ticked'} onClick={() => { setDraft((d) => tick(d, high, true)); setOff(0); }}>Tick every High</button>
                 <button type="button" className="btn pri" disabled={locked || !totals.families} onClick={() => void send()}>{busy ? 'Sending…' : 'Send to Proposals'}</button>
               </span>
             </div>
@@ -98,7 +98,7 @@ export function SortScreen({ api, sorting = httpSortingApi }: { api: StudioApi; 
         </div>
         {data ? <aside className="adv srt-panel" aria-label={lostFile ? 'Put them back' : 'Why?'}>
           {lostFile ? <LostPanel key={lostFile.path} file={lostFile} data={data} locked={locked} waiting={waiting} flipped={flips[lostFile.path]?.keys ?? NONE} onFlip={(key) => flip(lostFile.path, key)} onBack={(rows) => void putBack(lostFile, rows)} onClose={() => setLost(null)} />
-            : focused ? <WhyPanel key={focused.id} f={focused} choice={choiceOf(focused, draft)} own={!!draft.picks[focused.id]} waits={inProposals(focused)} data={data} sorting={sorting} locked={locked} onLoad={load} onChoose={(c) => setDraft((d) => choose(d, focused, c))} />
+            : focused ? <WhyPanel key={focused.id} f={focused} choice={choiceOf(focused, draft)} own={!!draft.picks[focused.id]} waits={inProposals(focused)} data={data} sorting={sorting} locked={locked} onLoad={load} onChoose={(c) => { setDraft((d) => choose(d, focused, c)); setOff(0); }} />
             : <div className="adv-title">Why?</div>}
         </aside> : null}
       </div>

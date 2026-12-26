@@ -13,12 +13,12 @@ const sameChoice = (a: Choice, b: Choice): boolean => a.category === b.category 
 export const withClaude = (data: SortingData): SortingData => ({ ...data, families: data.families.map((f) => { const c = data.claude?.[f.id]; if (!c) return f; const { id, claude, like, ...says } = c; return { ...f, ...says, how: 'ai', based: like, note: null, ai: { id, claude } }; }) });
 
 /** What the owner did on the screen and has not sent yet. */
-export interface Draft { ticked: ReadonlySet<string>; /** By family: what he chose himself, and whether it would be ticked without that choice. */ picks: Readonly<Record<string, Choice & { was: boolean }>> }
+export interface Draft { ticked: ReadonlySet<string>; /** By family: what he chose himself, whether it would be ticked without that choice, and whether he chose it over a suggestion of Claude's. */ picks: Readonly<Record<string, Choice & { was: boolean; ai?: boolean }>> }
 export const EMPTY: Draft = { ticked: new Set(), picks: {} };
 export function choiceOf(f: Family, d: Draft): Choice { const { category, group, tiers } = d.picks[f.id] ?? f; return { category, group, tiers }; }
 /** The owner chooses for a family: that ticks it, so that it is never forgotten. The same as Studio said is no choice of his own, and the tick is then as he left it himself. */
 export function choose(d: Draft, f: Family, c: Choice): Draft {
-  const picks = { ...d.picks }; const was = picks[f.id]?.was ?? d.ticked.has(f.id); const back = sameChoice(c, f); if (back) delete picks[f.id]; else picks[f.id] = { ...c, was };
+  const picks = { ...d.picks }; const was = picks[f.id]?.was ?? d.ticked.has(f.id); const back = sameChoice(c, f); if (back) delete picks[f.id]; else picks[f.id] = { ...c, was, ...(f.how === 'ai' ? { ai: true } : {}) };
   const ticked = new Set(d.ticked); if (canTick(f, { ticked, picks }) && (!back || was)) ticked.add(f.id); else ticked.delete(f.id);
   return { ticked, picks };
 }
@@ -49,7 +49,7 @@ export const secondThought = (f: Family) => (f.instead && (f.instead.sure === 'h
 /** One proposal for each loot file with ticked families. `ids`: the families it is about. */
 export function requestsOf(data: SortingData, d: Draft): { ids: string[]; request: Record<string, unknown> }[] {
   const by = new Map<string, Family[]>(); for (const f of data.families) if (d.ticked.has(f.id)) by.set(f.path, [...(by.get(f.path) ?? []), f]);
-  return [...by].map(([file, families]) => ({ ids: families.map((f) => f.id), request: { kind: 'sorting-items', file, rows: families.map((f) => ({ names: namesOf(f), ...choiceOf(f, d), own: !!d.picks[f.id], ...(f.how === 'ai' ? { ai: true } : {}) })) } }));
+  return [...by].map(([file, families]) => ({ ids: families.map((f) => f.id), request: { kind: 'sorting-items', file, rows: families.map((f) => ({ names: namesOf(f), ...choiceOf(f, d), own: !!d.picks[f.id], ...((d.picks[f.id] ? d.picks[f.id]!.ai : f.how === 'ai') ? { ai: true } : {}) })) } }));
 }
 /** Ticks that stand for what was suggested, where that is something else now that the table was read again: he never saw what they would send. */
 export const staleTicks = (d: Draft, before: ReadonlyMap<string, Family> | null, now: ReadonlyMap<string, Family>): string[] => [...d.ticked].filter((id) => { const a = before?.get(id), b = now.get(id); return !d.picks[id] && !!a && !!b && !sameChoice(a, b); });

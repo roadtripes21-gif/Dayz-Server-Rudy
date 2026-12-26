@@ -32,6 +32,10 @@ describe('a proposal of the Sorting screen', () => {
     expect(table).toEqual([[], ['DG_Rifle', 'tools → weapons', 'tier1 → Tier1 Tier2'], ['DG_Rifle', 'stays', '(none) → Tier3']]);
     expect(all).toContain('Only the category and tier lines of the items in the list above. Nothing else in the file changes.'); expect(all).toContain('You ticked these on the Sorting screen, as Studio suggested them.');
   });
+  it('says how many Claude suggested, and how many of those he changed', async () => {
+    expect(await open(sorting({ byAi: 2, changedAi: 0 }))).toContain('Claude suggested 2 of the 2 families, with its sources there.'); expect(text(document.body)).not.toContain('You changed'); cleanup();
+    expect(await open(sorting({ byAi: 2, changedAi: 1 }))).toContain('with its sources there. You changed 1 of those.'); cleanup(); expect(await open(sorting({ suggested: false, rows: 1, byAi: 1, changedAi: 1 }))).toContain('You chose this on the Sorting screen. Claude suggested 1 of the 1 family, with its sources there. You changed what it said.');
+  });
   it('says so when it changes no file, and when the owner chose it himself', async () => {
     const all = await open(sorting({ suggested: false, inFile: 0 })); expect(screen.queryByTestId('sorted-items')).toBeNull(); expect(all).toContain('Nothing in a server file changes. Studio only remembers what you chose.'); expect(all).toContain('You chose this on the Sorting screen. No AI was used.');
   });
