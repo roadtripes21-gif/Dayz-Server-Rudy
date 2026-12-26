@@ -7,7 +7,7 @@ import { strictXmlFaults } from './xml-strict';
 import { linesWithoutFile } from '../loot/unplaced';
 
 export type CheckId = 'outside' | 'not-gone' | 'other-bytes' | 'changed-readable' | 'min-above-nominal' | 'names' | 'limits-untouched' | 'duplicates' | 'market-no-types' | 'other-unreadable' | 'loot-lines';
-export interface CheckItem { path: string; detail: string }
+export interface CheckItem { path: string; detail: string; /** Other files this is about: the list does not say what to do with them either. */ also?: string[] }
 export interface Check { id: CheckId; level: 'ok' | 'look' | 'fix'; items: CheckItem[]; /** How many of `items`, the last ones, are only of a kind Studio does not check. */ unchecked?: number }
 export interface WorkingCopyChange { path: string; change: 'replace' | 'new' | 'delete'; again?: 'same' | 'unsure'; asAtStart?: true }
 

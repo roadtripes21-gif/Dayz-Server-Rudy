@@ -95,6 +95,11 @@ describe('lootFiles: what the game reads', () => {
     const s = look([...ce('gone', ['gone_types.xml'], ['e.xml', 'events']), ...ce('up/../..', ['a.xml']), ...ce('some', ['types.xml'])], [base, mod('A', ['A1']), mod('B', ['B1'])]);
     expect(s.lines.map((l) => [l.path, l.how])).toEqual([[null, 'missing'], [null, 'missing'], [null, 'outside'], [null, 'unclear']]); expect(s.files.map((f) => [f.status, f.maybe])).toEqual([['base', []], ['look', [{ folder: 'some', file: 'types.xml' }]], ['look', [{ folder: 'some', file: 'types.xml' }]]]);
   });
+  it('two that get one place are told to take another name, and how much of a name counts when that is why', () => {
+    const why = (a: string, b: string) => look([], [base, mod(a, ['A1']), mod(b, ['B1'])]).files.slice(1).map((f) => f.why); const long = 'L'.repeat(60);
+    expect(why('A b', 'A_b')).toEqual([expect.stringMatching(/Rename one of them\.$/), expect.stringMatching(/Rename one of them\.$/)]);
+    expect(why(`${long}one`, `${long}two`)).toEqual([0, 1].map(() => expect.stringMatching(/Rename one of them\. Only the first 60 signs of a mod's folder and the first 40 of a file's name count\.$/)));
+  });
   it('a line of Studio\'s own that two mods could be meant by is unclear, not missing', () => { const s = look(ce('mod_loot/A_b', ['types.xml']), [base, mod('A b', ['A1']), mod('A_b', ['B1'])]); expect(s.lines[0]!.how).toBe('unclear'); expect(s.files.slice(1).map((f) => f.status)).toEqual(['no place', 'no place']); });
   it('says of no file that the game does not read it when cfgeconomycore.xml cannot be read', () => { expect(lootFiles(null, [base, mod('A', ['A1'])], []).files.map((f) => f.status)).toEqual(['base', 'unknown']); });
   it("a line for the map's own file does not make it an extra one, and a dot or space at the end of a file's name makes no difference, at the end of a folder's it does", () => {

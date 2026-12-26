@@ -15,13 +15,15 @@ export function lineKey(folder: string, file: string): string | null {
 }
 const keyOf = (p: Place): string => lineKey(p.folder, p.file)!;
 
+/** How much of a name counts: the whole path has to stay below the 259 signs Windows allows. */
+const MOST = { folder: 60, file: 40 };
 /** Every folder and file name seen in this file on a real server is of letters, figures and _ only, so that is what Studio gives them. */
 function safe(name: string, none: string, most: number): string {
-  const s = name.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, most) || none; // the whole path has to stay below the 259 signs Windows allows
+  const s = name.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, most) || none;
   return /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(s) ? `${s}_` : s; // names Windows keeps for itself
 }
 export function safePlace(mod: string, inside: readonly string[], file: string): Place {
-  return { folder: `${LOOT_FOLDER}/${safe([mod, ...inside].join('_'), 'mod', 60)}`, file: `${safe(file.replace(/\.xml$/i, ''), 'types', 40)}.xml` };
+  return { folder: `${LOOT_FOLDER}/${safe([mod, ...inside].join('_'), 'mod', MOST.folder)}`, file: `${safe(file.replace(/\.xml$/i, ''), 'types', MOST.file)}.xml` };
 }
 
 export interface LootFileIn {
@@ -48,6 +50,7 @@ export interface LootNow { lines: LootLineNow[]; files: LootFileNow[] }
 export function lootFiles(core: Pick<EconomyCore, 'lines'> | null, files: readonly LootFileIn[], all: readonly { path: string; inMission: string | null }[]): LootNow {
   const here = new Map(all.flatMap((f) => (f.inMission === null ? [] : [[f.inMission.toLowerCase(), f.path] as const])));
   const outside = all.filter((f) => f.inMission === null); const nameOf = (p: string) => p.slice(p.lastIndexOf('/') + 1);
+  const cut = (key: string) => { const [, folder = '', file = ''] = key.split('/'); return folder.length >= MOST.folder || file.length >= MOST.file + '.xml'.length; };
   const places = new Map<string, Place | string>(); const taken = new Map<string, string[]>();
   for (const f of files) {
     if (f.base) continue;
@@ -55,7 +58,7 @@ export function lootFiles(core: Pick<EconomyCore, 'lines'> | null, files: readon
     const at = f.inMission.lastIndexOf('/'); const p = { folder: f.inMission.slice(0, Math.max(at, 0)), file: f.inMission.slice(at + 1) };
     places.set(f.path, at < 0 ? 'It lies loose in the mission folder. A line names a folder, so put it in a folder of its own there.' : /^[A-Za-z0-9_.\-/]+$/.test(f.inMission) ? p : 'Its name or folder has a space or another sign that is not a letter, a figure, _, - or a dot. Rename it.');
   }
-  for (const [key, paths] of taken) if (paths.length > 1 || here.has(key)) for (const p of paths) places.set(p, `On the server it would get the same place as ${[...paths.filter((q) => q !== p), ...(here.has(key) ? [here.get(key)!] : [])].join(' and ')}. Rename one of them.`);
+  for (const [key, paths] of taken) if (paths.length > 1 || here.has(key)) for (const p of paths) places.set(p, `On the server it would get the same place as ${[...paths.filter((q) => q !== p), ...(here.has(key) ? [here.get(key)!] : [])].join(' and ')}. Rename one of them${cut(key) ? `. Only the first ${MOST.folder} signs of a mod's folder and the first ${MOST.file} of a file's name count` : ''}.`);
   const planned = new Map(files.flatMap((f) => { const p = places.get(f.path); return p && typeof p !== 'string' && f.inMission === null ? [[keyOf(p), f.path] as const] : []; }));
 
   const seen = new Set<string>();

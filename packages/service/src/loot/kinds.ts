@@ -148,10 +148,10 @@ const add: ProposalMaker = async (ws, request, from) => {
   };
 };
 
-/** Takes out lines Studio put there: for a mod he no longer wants the game to read, or one whose file has another name now. Other people's lines are left alone. */
+/** Takes out lines Studio put there: for a mod he no longer wants the game to read, or one whose file has another name now. The folder mod_loot is Studio's, so a line for it counts too, with a word of warning when Studio has no record of it. Other lines are left alone. */
 const drop: ProposalMaker = async (ws, request, from) => {
   if (!Array.isArray(request.lines) || !request.lines.length || !request.lines.every((l: any) => l && text(l.folder) && text(l.file))) throw bad('Say which lines.');
-  const r = await readLoot(ws, from); const core = openCore(r); const own = lineKey(OWN_PLACE.folder, OWN_PLACE.file); const mine = writtenByStudio(ws.repoRoot, core.path);
+  const r = await readLoot(ws, from); const core = openCore(r); const own = lineKey(OWN_PLACE.folder, OWN_PLACE.file); const mine = writtenByStudio(ws.repoRoot);
   const gone = (request.lines as { folder: string; file: string }[]).map((w) => {
     const key = lineKey(w.folder, w.file); const l = r.now.lines.find((x) => lineKey(x.folder, x.file) === key); if (!l || key === null) throw notFound(`${nameOf(core.path)} has no line for ${w.folder}/${w.file}.`);
     if (!key.startsWith(`${LOOT_FOLDER}/`) && !mine(l)) throw unprocessable('invalid', `The line for ${line(l)} is not one of Studio's, so Studio leaves it alone.`);
@@ -161,17 +161,19 @@ const drop: ProposalMaker = async (ws, request, from) => {
   if (new Set(gone.map((l) => l.key)).size !== gone.length) throw bad('A line is listed twice.');
   const plan = planDrop(core.buf, gone); if (plan.error) throw unprocessable('invalid', `${core.path}: ${plan.error}`); const after = applyEdits(core.buf, plan.edits); accepts(core.path, core.buf, after);
   const left = new Set(parseEconomyCore(after).lines.map((l) => lineKey(l.folder, 'x')));
+  const foreign = gone.filter((l) => !mine(l));
   const entries = [...gone.map((l) => asEntry(line(l), READ_FIELD, 'yes', 'no')), ...[...new Set(gone.map((l) => l.folder))].map((f) => asEntry(f, 'folder', 'named', left.has(lineKey(f, 'x')) ? 'named, with fewer files' : ''))];
   const what = gone.length === 1 ? '1 loot file' : `${n(gone.length)} loot files`;
   return {
     files: [{ path: core.path, baseSha256: sha256Hex(core.buf), edits: toStored(plan.edits), entries }],
     preview: {
-      fields: entries.map(asField(core.path)), bytes: [], warnings: [],
+      fields: entries.map(asField(core.path)), bytes: [],
+      warnings: foreign.map((l) => `Studio has no record of writing the line for ${line(l)}. If your server has that file, the game stops reading it.`),
       notes: gone.some((l) => l.path !== null) ? ['The files themselves stay as they are. While the game does not read them, what you change in them does nothing on your server.'] : [],
       list: {
         title: 'Loot files the game no longer reads', change: `${what} fewer`, suggested: false, added: 0, made: 'You chose this on the Loot files screen. No AI was used.',
         writes: `Only the lines of ${gone.length === 1 ? 'this file' : 'these files'} go out of ${nameOf(core.path)}. Nothing else in it changes.`, columns: { before: 'Now', after: 'After' },
-        rows: gone.map((l) => ({ item: r.now.files.find((f) => f.path === l.path)?.mod ?? line(l), note: l.file, before: l.path === null ? 'named, but the file is gone' : `read from ${line(l)}`, after: 'not read' })),
+        rows: gone.map((l) => ({ item: r.now.files.find((f) => f.path === l.path)?.mod ?? line(l), note: l.file, before: l.path === null ? 'named, but the file is not in your working copy' : `read from ${line(l)}`, after: 'not read' })),
       },
     },
     requiresConfirmation: false, summary: `Loot files: the game no longer reads ${gone.length === 1 ? (gone[0]!.path ? called(r, gone[0]!.path) : line(gone[0]!)) : n(gone.length)}`,

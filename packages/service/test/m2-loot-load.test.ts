@@ -83,7 +83,7 @@ describe('loot-drop', () => {
   });
   it('gets rid of a line whose file has another name after a mod update, and of the stop it puts on Export', async () => {
     const s = await studio(); await s.save(load(CARS)); rmSync(s.full(CARS)); s.write('server-copy/mods/Demo Cars/cars_types.xml', types(type('DC_Wheel'))); s.commit(); expect((await s.get('/api/export')).body.checks.at(-1)).toMatchObject({ id: 'loot-lines', level: 'fix' });
-    const p = await s.ask(drop(['mod_loot/Demo_Cars', 'types.xml'])); expect(p.preview.list.rows[0]).toMatchObject({ item: 'mod_loot/Demo_Cars/types.xml', before: 'named, but the file is gone' }); await s.approve(p); expect(s.text(CORE)).toBe(FILES[CORE]); expect((await s.get('/api/export')).body.checks.some((c: any) => c.id === 'loot-lines')).toBe(false);
+    const p = await s.ask(drop(['mod_loot/Demo_Cars', 'types.xml'])); expect(p.preview.list.rows[0]).toMatchObject({ item: 'mod_loot/Demo_Cars/types.xml', before: 'named, but the file is not in your working copy' }); expect(p.preview.warnings).toEqual([]); await s.approve(p); expect(s.text(CORE)).toBe(FILES[CORE]); expect((await s.get('/api/export')).body.checks.some((c: any) => c.id === 'loot-lines')).toBe(false);
   });
   it("leaves alone a line somebody else wrote, the one of Studio's own file while that is there, and one that is not in the file", async () => {
     const s = await studio({ [CORE]: core(...ce('gear_ce', 'gear_types.xml'), ...ce('mod_loot/Added_by_Studio', 'added_types.xml')), [`${M}/mod_loot/Added_by_Studio/added_types.xml`]: types(type('Mine')) });
