@@ -91,7 +91,7 @@ export function ProposalsScreen({ api }: { api: StudioApi }) {
             ))}
           </div>
           <div className="card table-card grow">
-            {all && !open.length ? <div className="empty sub">No open proposals. Proposals appear here when they are made from the Sorting, Economy and Traders screens.</div> : null}
+            {all && !open.length ? <div className="empty sub">No open proposals. Proposals appear here when they are made from the Sorting, Suggestions, Economy and Traders screens.</div> : null}
             {open.length ? (
               <table aria-label="Open proposals">
                 <thead><tr><th style={{ width: 80 }}><span className="sr">Select</span></th><th>Item</th><th>Type</th><th>Change</th><th>Basis</th><th>Status</th></tr></thead>

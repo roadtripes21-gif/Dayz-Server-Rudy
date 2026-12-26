@@ -37,7 +37,7 @@ describe('navigation between the built screens', () => {
     render(<App api={fakeProposalApi()} />);
     await screen.findByTestId('proposal-P-0001');
     const nav = screen.getByRole('navigation');
-    expect(within(nav).getAllByRole('link').map((a) => [a.textContent?.replace(/\d+$/, '').trim(), a.getAttribute('href')])).toEqual([['Mods', '#/mods'], ['Sorting', '#/sorting'], ['Suggestions', '#/suggestions/prices'], ['Proposals', '#/proposals'], ['Economy', '#/economy'], ['Traders', '#/traders'], ['History and backups', '#/history'], ['Export and Validate', '#/export'], ['AI settings', '#/ai']]);
+    expect(within(nav).getAllByRole('link').map((a) => [a.textContent?.replace(/\d+$/, '').trim(), a.getAttribute('href')])).toEqual([['Mods', '#/mods'], ['Sorting', '#/sorting'], ['Suggestions', '#/suggestions'], ['Proposals', '#/proposals'], ['Economy', '#/economy'], ['Traders', '#/traders'], ['History and backups', '#/history'], ['Export and Validate', '#/export'], ['AI settings', '#/ai']]);
     expect(within(nav).getByText('Proposals').closest('li')!.getAttribute('aria-current')).toBe('page');
     fireEvent.click(within(nav).getByRole('link', { name: /History and backups/ }));
     await waitFor(() => expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('History and backups'));

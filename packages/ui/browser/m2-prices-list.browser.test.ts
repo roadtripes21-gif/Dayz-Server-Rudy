@@ -24,6 +24,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))("Goal 5: BRAZZ & BLOOD's 
   let browser: any; let repo: TestRepo; let svc: RunningService; let page: any; let site: Server; let up = true; let slow = 0; const problems: string[] = [];
   const fits = () => page.evaluate(() => ({ w: document.documentElement.scrollWidth, h: document.documentElement.scrollHeight }));
   const file = () => join(repo.root, 'studio', 'item-list.json');
+  /** The menu opens "Loot on the map"; the button beside it opens this page. */ const toPrices = async () => { await page.getByRole('link', { name: 'Suggestions' }).click(); await page.getByRole('button', { name: /^Trader prices/ }).click(); };
   beforeAll(async () => {
     mkdirSync(shots, { recursive: true });
     site = createServer((_q, r) => { setTimeout(() => { if (up) r.end(demo); else r.destroy(); }, slow); });
@@ -38,7 +39,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))("Goal 5: BRAZZ & BLOOD's 
 
   it('from the menu: no list yet, and one press of the button brings it with its date and credit', async () => {
     await page.goto(`http://127.0.0.1:${svc.port}/#/proposals`);
-    await page.getByRole('link', { name: 'Suggestions' }).click();
+    await toPrices();
     await page.getByTestId('no-list').waitFor(); expect(existsSync(file())).toBe(false);
     expect(await fits()).toEqual({ w: 2560, h: 1440 }); await page.screenshot({ path: join(shots, 'm2-prices-1-no-list.png') });
     await page.getByRole('button', { name: 'Fetch the newest list' }).click();
@@ -48,10 +49,10 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))("Goal 5: BRAZZ & BLOOD's 
     expect(await fits()).toEqual({ w: 2560, h: 1440 }); await page.screenshot({ path: join(shots, 'm2-prices-2-fetched.png') });
   });
   it('going to another screen while it is fetched, and back, again and again: it still says how it ended', async () => {
-    slow = 4000; await page.getByRole('button', { name: 'Fetch the newest list' }).click();
+    slow = 8000; await page.getByRole('button', { name: 'Fetch the newest list' }).click();
     for (let i = 0; i < 6; i++) { // more often than the browser has connections to Studio
       await page.getByRole('link', { name: 'Mods' }).click(); await page.getByRole('heading', { level: 1, name: 'Mods' }).waitFor();
-      await page.getByRole('link', { name: 'Suggestions' }).click(); await page.getByRole('button', { name: 'Fetching…' }).waitFor();
+      await toPrices(); await page.getByRole('button', { name: 'Fetching…' }).waitFor();
     }
     await page.getByText('Their list has not changed').waitFor(); slow = 0;
   });
