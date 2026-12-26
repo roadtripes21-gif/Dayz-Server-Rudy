@@ -1,6 +1,6 @@
 // The proposals of the Sorting screen: what the owner ticked there, and changes to his list of subcategories. They write nothing; approving and saving go the way of every proposal.
 // A subcategory is Studio's own. It is kept in the record of the batch (SortingNote) and never written into a file of the server.
-import { changeFor, itemsNow, listNow, nameProblem, planNames, ruleWords, sameTiers, sha256Hex, zonesOf, type ItemNow, type Group, type ListChange, type SortList } from '@studio/core';
+import { ammoText, changeFor, inForce, itemsNow, listNow, nameProblem, planNames, ruleWords, sameTiers, sha256Hex, zonesOf, type AmmoLine, type ItemNow, type Group, type ListChange, type SortList } from '@studio/core';
 import type { ProposalMaker } from '../api/features';
 import { bad, notFound, unprocessable } from '../api/errors';
 import { toStored, type FileChangeData, type PreviewField, type SortedRow, type TypesReads } from '../api/proposals';
@@ -119,7 +119,8 @@ const sortListOf: ProposalMaker = async (ws, req, from) => {
     }
   }
   const moved = inFile + aside; const what = change ? saidOf(change, now, list) : `${items(moved)} moved to ${group ? group.name : '"Not sorted yet"'}`;
-  return { files, preview: { fields, bytes: [], notes: [...(change && moved ? [`${items(moved)} go into it.`] : []), 'Subcategories are kept in Studio. Their names are never written into a server file.'], warnings: [], sorting: { title: 'Subcategories', change: `${what}${change && moved ? `, with ${items(moved)}` : ''}`, rows: 0, inFile, inStudio: aside, suggested: false }, ...(sorted.length ? { sorted } : {}) }, requiresConfirmation: false, summary: `Subcategories: ${what}` };
+  const table = change?.do === 'ammo' || (change?.do === 'undo' && now.changes.some((c) => c.id === change.change && c.do === 'ammo')); const title = table ? 'Tiers by ammunition' : 'Subcategories';
+  return { files, preview: { fields, bytes: [], notes: [...(change && moved ? [`${items(moved)} go into it.`] : []), ...(table ? [...tableNotes(now.list.ammo, list.ammo), 'The table is kept in Studio. It changes no server file: the new tiers show in Sort items, for you to tick and approve.'] : ['Subcategories are kept in Studio. Their names are never written into a server file.'])], warnings: [], sorting: { title, change: `${what}${change && moved ? `, with ${items(moved)}` : ''}`, rows: 0, inFile, inStudio: aside, suggested: false }, ...(sorted.length ? { sorted } : {}) }, requiresConfirmation: false, summary: `${title}: ${what}` };
 };
 
 const moveText = (m: Move) => `${items(m.items)} ${m.items === 1 ? 'goes' : 'go'} from ${m.from}% to ${m.to}% of ${m.items === 1 ? 'its' : 'their'} stock.`;
@@ -144,9 +145,28 @@ function newChange(now: Now, v: any): NewChange | null {
     }
     case 'merge': { const g = group(v.group), into = group(v.into); if (g === into) throw bad('Choose another subcategory to merge into.'); if (g.category !== into.category) throw unprocessable('invalid', `${g.name} and ${into.name} are not in the same category.`); return { do: 'merge', group: g.id, into: into.id }; }
     case 'remove': return { do: 'remove', group: group(v.group).id };
+    case 'ammo': {
+      if (!Array.isArray(v.lines) || !v.lines.length || !v.lines.every((l: any) => l && text(l.ammo) && texts(l.guns) && texts(l.rest))) throw bad('Each line of the table needs its ammunition and its tiers.');
+      const strange = v.lines.flatMap((l: AmmoLine) => [...l.guns, ...l.rest]).find((t: string) => !now.zones.has(t)); if (strange !== undefined) throw unprocessable('invalid', `The map has no tier "${strange}", so it cannot be used.`);
+      const known = new Set<string>(); const order = (l: string[]) => [...now.names.tiers].filter((t) => l.includes(t)); const was = new Map(list.ammo.map((l) => [l.ammo, l])); const lines: Extract<ListChange, { do: 'ammo' }>['lines'] = [];
+      for (const l of v.lines as (AmmoLine & { draft?: unknown })[]) {
+        const ammo = l.ammo.toLowerCase(); if (known.has(ammo)) throw bad(`"${l.ammo}" is listed twice.`); known.add(ammo); const { guns, rest } = was.get(ammo) ?? {};
+        // only what is new: a line that was saved in the meantime, in another window, stays as it is, and a line of the draft he did not touch takes no place of a saved one
+        const wanted = { guns: order(l.guns), rest: order(l.rest) }; if (guns && rest && (l.draft === true || (sameTiers(guns, wanted.guns) && sameTiers(rest, wanted.rest)))) continue;
+        lines.push({ ammo, name: text(l.name) && l.name.length <= 80 ? l.name : ammo, ...wanted, was: guns && rest ? { guns, rest } : null });
+      }
+      if (!lines.length) throw unprocessable('no-change', 'That is your table already.'); return { do: 'ammo', lines };
+    }
     case 'undo': if (!text(v.change) || !list.counts.has(v.change)) throw unprocessable('invalid', 'That change does not count any more, so there is nothing to undo.'); return { do: 'undo', change: v.change };
     default: throw bad('Unknown change to the list of subcategories.');
   }
+}
+/** So many lines are named in the title of a change; of more only the number. The proposal and History have each of them. */
+const NAMED = 3; const listing = (names: readonly string[]): string => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]!);
+/** What changes in the owner's table of tiers by ammunition, line by line. */
+function tableNotes(before: readonly AmmoLine[], after: readonly AmmoLine[]): string[] {
+  const was = new Map(before.map((l) => [l.ammo, l])), is = new Map(after.map((l) => [l.ammo, l]));
+  return [...new Map([...was, ...is])].flatMap(([ammo, l]) => { const a = was.get(ammo), b = is.get(ammo); if (a && b && sameTiers(a.guns, b.guns) && sameTiers(a.rest, b.rest)) return []; return [`${l.name}: ${b ? ammoText(b) : 'no line of yours any more'}${a ? ` (before: ${ammoText(a)})` : ''}.`]; });
 }
 /** A change in words, for Proposals and History. */
 export function saidOf(c: NewChange | ListChange, now: { list: SortList; changes: readonly ListChange[] }, after: SortList = now.list): string {
@@ -158,6 +178,7 @@ export function saidOf(c: NewChange | ListChange, now: { list: SortList; changes
     case 'tiers': return c.tiers.length ? `${name(c.group)}: ${c.tiers.join(', ')} when nothing else fits` : `${name(c.group)} has no tiers of its own any more`;
     case 'merge': return `${name(c.group)} merged into ${name(c.into)}`;
     case 'remove': return `${name(c.group)} removed`;
+    case 'ammo': { const at = 'id' in c ? now.changes.findIndex((x) => x.id === c.id) : -1; const earlier = at < 0 ? now.changes : now.changes.slice(0, at); const n = `${c.lines.length} line${c.lines.length === 1 ? '' : 's'}`; const on = inForce(earlier); return earlier.some((x) => x.do === 'ammo' && on.has(x.id)) ? `your table of tiers by ammunition: ${c.lines.length <= NAMED ? listing(c.lines.map((l) => l.name)) : n} changed` : `your table of tiers by ammunition, ${n}`; }
     case 'undo': { const what = now.changes.find((x) => x.id === c.change); return what ? `undone: ${saidOf(what, now, after)}` : 'a change undone'; }
   }
 }

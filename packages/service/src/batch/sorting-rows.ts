@@ -1,6 +1,6 @@
 // What the Sorting screen made Studio remember, as rows for History, and whether each still counts. It is Studio's own and in no file of the server, so nothing but the later records can tell:
 // a change to the list of subcategories can be undone, and a subcategory an item was put in can be merged away or removed.
-import { undoneBy, type ListChange } from '@studio/core';
+import { ammoText, undoneBy, type ListChange } from '@studio/core';
 import type { BatchRecord, LedgerEntry } from './ledger';
 
 export interface SortingRow { entry: LedgerEntry; /** The later batch it gave way to; null: it counts. */ by: string | null }
@@ -8,8 +8,8 @@ export interface SortingRow { entry: LedgerEntry; /** The later batch it gave wa
 export function listChanges(b: BatchRecord): { change: ListChange; said: string }[] {
   let n = 0; return (b.sorting ?? []).flatMap((note) => (note.list ?? []).map(({ said, ...c }) => ({ change: { ...c, id: `${b.batch}/${n++}` } as ListChange, said })));
 }
-type OfGroup = Exclude<ListChange, { do: 'undo' }>;
-const isOfGroup = (c: ListChange): c is OfGroup => c.do !== 'undo';
+type OfGroup = Exclude<ListChange, { do: 'undo' } | { do: 'ammo' }>;
+const isOfGroup = (c: ListChange): c is OfGroup => c.do !== 'undo' && c.do !== 'ammo';
 const ends = (c: ListChange) => c.do === 'merge' || c.do === 'remove';
 
 /** For each change to the list the batch it gave way to; and by subcategory whose "add" was undone, so that it never was one, the batch that did that. */
@@ -18,12 +18,14 @@ function listEnds(changes: readonly { change: ListChange; batch: string }[]) {
   const never = new Map(changes.flatMap(({ change: c }) => { const by = c.do === 'add' ? undoer(c) : null; return c.do === 'add' && by ? [[c.group, by] as const] : []; }));
   const real = changes.flatMap(({ change: c, batch }) => (isOfGroup(c) && !undoes.has(c.id) ? [{ c, batch }] : [])); const by = new Map<string, string | null>();
   for (const { change: c } of changes) by.set(c.id, undoer(c));
+  // a line of the table of tiers by ammunition is over once it was saved again; what was undone is over as a whole (`by`)
+  const again = new Map<string, string>(); const next = new Map<string, string>(); for (const { change: c, batch } of [...changes].reverse()) if (c.do === 'ammo' && !undoes.has(c.id)) for (const l of c.lines) { const newer = next.get(l.ammo); if (newer) again.set(`${c.id}\0${l.ammo}`, newer); next.set(l.ammo, batch); }
   real.forEach(({ c }, k) => {
     // it is about a subcategory that never was; or there is a newer one of its kind, or that subcategory is gone since
     const gone = never.get(c.group) ?? (c.do === 'merge' ? never.get(c.into) : undefined); const newer = ends(c) ? undefined : real.slice(k + 1).find((r) => r.c.group === c.group && (r.c.do === c.do || ends(r.c)));
     by.set(c.id, gone ?? newer?.batch ?? null);
   });
-  return { by, never };
+  return { by, again, never };
 }
 
 /** The subcategories that are not there any more: merged away, removed, or with their "add" undone. Each with the batch that did it. */
@@ -34,7 +36,9 @@ export function endedGroups(batches: readonly BatchRecord[], undone: ReadonlySet
 
 /** By batch, in the order of its record. `undone`: the batches that were rolled back; they replace nothing. */
 export function sortingRows(batches: readonly BatchRecord[], undone: ReadonlySet<string>): Map<string, SortingRow[]> {
-  const { by: listBy, never } = listEnds(batches.filter((b) => !undone.has(b.batch)).flatMap((b) => listChanges(b).map(({ change }) => ({ change, batch: b.batch }))));
+  const { by: listBy, again, never } = listEnds(batches.filter((b) => !undone.has(b.batch)).flatMap((b) => listChanges(b).map(({ change }) => ({ change, batch: b.batch }))));
+  // an undo of a change to the table is about the table too
+  const tables = new Set<string>(); for (const b of batches) for (const { change: c } of listChanges(b)) if (c.do === 'ammo' || (c.do === 'undo' && tables.has(c.change))) tables.add(c.id);
   const out = new Map<string, SortingRow[]>(); /** For each field of each item the row that counts now. */ const open = new Map<string, { row: SortingRow; field: string; category: string | null; group: string | null }>();
   for (const b of batches) {
     const rows: SortingRow[] = []; out.set(b.batch, rows); const on = !undone.has(b.batch); const changes = listChanges(b);
@@ -42,7 +46,9 @@ export function sortingRows(batches: readonly BatchRecord[], undone: ReadonlySet
     const close = (key: string) => { const o = open.get(key); if (o) { o.row.by = b.batch; open.delete(key); } };
     for (const note of b.sorting ?? []) {
       for (const c of note.list ?? []) {
-        const { change } = changes.shift()!; const by = on ? listBy.get(change.id)! : null; put(note.path, note.proposal, c.said, 'subcategoryList', '', c.said, by);
+        const { change } = changes.shift()!; const by = on ? listBy.get(change.id)! : null;
+        if (change.do === 'ammo') { for (const l of change.lines) put(note.path, note.proposal, l.name, 'ammoTable', l.was ? ammoText(l.was) : '', ammoText(l), on ? by ?? again.get(`${change.id}\0${l.ammo}`) ?? null : null); continue; }
+        put(note.path, note.proposal, c.said, tables.has(change.id) ? 'ammoTable' : 'subcategoryList', '', c.said, by);
         if (on && !by && isOfGroup(change) && ends(change)) for (const [key, o] of open) if (o.field === 'subcategory' && o.group === change.group) close(key);
       }
       for (const i of note.items ?? []) for (const name of i.names) {
