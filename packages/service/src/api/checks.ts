@@ -53,7 +53,7 @@ export async function checkWorkingCopy(o: { repoRoot: string; workDir: string; f
   const limitsFiles = o.files.filter((f) => f.again !== 'same' && !f.asAtStart && /^cfglimitsdefinition(user)?\.xml$/i.test(posix.basename(f.path)))
     .map((f) => ({ path: f.path, detail: f.change === 'delete' ? 'This file was deleted.' : 'This file was changed. Studio never changes it.' }));
 
-  const unplaced = await linesWithoutFile(ws, listed, toCopy);
+  const unplaced = await linesWithoutFile(ws, listed, o.files);
   return [
     check('outside', 'fix', o.outside.map((path) => ({ path, detail: 'Changed outside Studio and not saved in History.' }))),
     // a fault that is only a note must not leave this line saying that every file opens cleanly (Codex X-8)

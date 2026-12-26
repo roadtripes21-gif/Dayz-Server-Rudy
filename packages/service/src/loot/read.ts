@@ -39,7 +39,7 @@ export async function readLoot(ws: Workspace, from: Pick<TypesReads, 'types'> = 
   const own = spelled(all, mission, `${OWN_PLACE.folder}/${OWN_PLACE.file}`);
   return {
     mission, names, limits, core: { path, buf, doc, problem }, files, docs, base: files.find((f) => f.base)?.path ?? null, own: { path: own, there: all.includes(own) },
-    now: lootFiles(doc?.ok ? doc : { lines: [] }, files, all.map((p) => ({ path: p, inMission: inside(p) }))),
+    now: lootFiles(doc?.ok ? doc : null, files, all.map((p) => ({ path: p, inMission: inside(p) }))),
   };
 }
 

@@ -39,7 +39,7 @@ export function planEntries(into: Uint8Array | null, own: Uint8Array, add: reado
   if (!edit) return no('The file has no room for an entry: its root element is empty.');
   // the categories and tiers go through the same writer as the ones of the Sorting screen, which refuses a name the map does not define
   const first = applyEdits(into ?? EMPTY, [edit]); const names = planNames(first, add.map((a) => ({ name: a.name, ...(a.category === undefined ? {} : { category: a.category }), ...(a.tiers === undefined ? {} : { tiers: a.tiers }) })), defined);
-  if (names.errors.length) return no(names.errors[0]!);
+  if (names.errors.length) { const of = add.find((a) => names.errors[0] === `"${a.name}" has an unusual layout, so it is not edited.`); return no(of ? `"${of.like}" has an unusual layout in the map's own loot file, so nothing with a category or tiers of its own can be written like it. Choose another item.` : names.errors[0]!); }
   const size = first.length - (into?.length ?? 0); const mine = applyEdits(first, names.edits); const text = mine.subarray(edit.start, edit.start + size + mine.length - first.length);
   const done = parseTypes(mine); const count = (now?.entries.length ?? 0) + add.length; const fresh = done.entries.filter((e) => asked.has(e.name.toLowerCase()));
   for (const e of fresh) {

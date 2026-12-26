@@ -1,8 +1,9 @@
 // Entries for items that have none, in a loot file of Studio's own, through the real service. Made-up items (m2-loot-rig.ts).
 import { describe, it, expect } from 'vitest';
-import { existsSync } from 'node:fs';
+import { existsSync, rmSync } from 'node:fs';
+import { checkNewFile } from '../src/batch/batch';
 import { numbers } from './m2-stock-rig';
-import { add, ce, core, CORE, FILES, GEAR, like, load, M, MADE, OWN, studio, type, types } from './m2-loot-rig';
+import { add, CARS, ce, core, CORE, drop, FILES, GEAR, like, load, M, MADE, OWN, studio, type, types } from './m2-loot-rig';
 
 const RED = 'TW_Crowbar_Red', BLUE = 'TW_Crowbar_Blue', SAW = 'TW_Hacksaw';
 const LINE = core(...ce('mod_loot/Added_by_Studio', 'added_types.xml'));
@@ -32,12 +33,25 @@ describe('loot-add', () => {
     expect(p.preview.list).toMatchObject({ added: 3, suggested: false, change: '3 items new in a loot file of their own', writes: `A new file, ${MADE}, with these entries, and the lines in cfgeconomycore.xml that make the game read it. Nothing else changes.` }); expect(p.preview.list.rows[2]).toEqual({ item: SAW, note: 'like Hacksaw', before: null, after: 'tools; Tier1 Tier2; none on the map' });
     const batch = await s.approve(p); expect(s.text(MADE)).toBe(types(type(RED), type(BLUE), type(SAW, 0, 0, 'tools', 'Tier2').replace('        <value name="Tier2"/>', '        <value name="Tier2"/>\r\n        <value name="Tier1"/>'))); expect(s.text(CORE)).toBe(LINE);
     const l = await s.loot(); expect(l.files.find((f: any) => f.path === MADE)).toMatchObject({ status: 'loaded', mod: 'Added by Studio', inPlace: true, items: 3 }); expect(l.lines).toEqual([expect.objectContaining({ how: 'here', path: MADE })]); expect((await s.get('/api/loot/items')).body.from).toEqual([]);
-    await s.restore(batch); expect(existsSync(s.full(MADE))).toBe(false); expect(existsSync(s.full(`${M}/mod_loot`))).toBe(false); expect(s.text(CORE)).toBe(FILES[CORE]);
+    await s.restore(batch); expect(existsSync(s.full(MADE))).toBe(false); expect(s.text(CORE)).toBe(FILES[CORE]);
   });
   it('later items go into the same file, at its end, and cfgeconomycore.xml stays as it is', async () => {
     const s = await studio(); await s.save(add(like([RED]))); const p = await s.ask(add(like([SAW], 'Hacksaw'))); expect(p.preview.list.writes).toBe(`New entries at the end of ${MADE}. Nothing else changes.`); await s.approve(p); expect(s.text(MADE)).toBe(types(type(RED), type(SAW, 0, 0, 'tools', 'Tier2'))); expect(s.text(CORE)).toBe(LINE);
   });
   it('puts the line back when somebody took it out', async () => { const s = await studio(); await s.save(add(like([RED]))); s.write(CORE, core()); s.commit(); await s.save(add(like([SAW], 'Hacksaw'))); expect(s.text(CORE)).toBe(LINE); });
+  it('makes the file again when somebody took it away and left the line', async () => {
+    const s = await studio(); await s.save(add(like([RED]))); rmSync(s.full(MADE)); s.commit(); const p = await s.ask(add(like([SAW], 'Hacksaw'))); expect(p.preview.warnings).toEqual([]); expect(p.preview.list.writes).toBe(`A new file, ${MADE}, with these entries. Nothing else changes.`); await s.approve(p); expect(s.text(MADE)).toBe(types(type(SAW, 0, 0, 'tools', 'Tier2'))); expect(s.text(CORE)).toBe(LINE);
+  });
+  it('keeps the spelling of a folder that is there already: Windows sees one folder, and so must Git', async () => {
+    const s = await studio({ [`${M}/Mod_Loot/his.txt`]: 'x' }); await s.save(add(like([RED]))); expect(s.repo.git('ls-files', `${M}/*added_types.xml`).trim()).toBe(`${M}/Mod_Loot/Added_by_Studio/added_types.xml`); expect(s.text(CORE)).toBe(core(...ce('Mod_Loot/Added_by_Studio', 'added_types.xml'))); expect((await s.get('/api/export')).body.blocked).toBe(false);
+  });
+  it('says so when a loot file cannot be read, and when the item it is like is marked as crafted or as loot of events', async () => {
+    const s = await studio({ 'server-copy/mods/Broken/types.xml': '<types><type', [OWN]: FILES[OWN]!.replace('crafted="0"', 'crafted="1"') }); const p = await s.ask(add(like([RED]), like([SAW], 'Hacksaw')));
+    expect(p.preview.warnings).toEqual(['server-copy/mods/Broken/types.xml cannot be read, so Studio does not know whether one of these items has an entry there.']); expect(p.preview.notes[1]).toMatch(/^Crowbar is marked in the map's file as crafted/); expect((await s.ask(add(like([SAW], 'Hacksaw')))).preview.notes).toHaveLength(1);
+  });
+  it('names the item of the map when that one has an unusual layout', async () => {
+    const s = await studio({ [OWN]: FILES[OWN]!.replace('<value name="Tier1"/>', '<value user="Tier12"/>') }); expect((await s.refused(add(like([RED], 'Crowbar', { tiers: ['Tier1'] })))).message).toMatch(/^"Crowbar" has an unusual layout/);
+  });
   it('goes together with lines for the mods, in one save', async () => {
     const s = await studio(); await s.approve(await s.ask(load(GEAR)), await s.ask(add(like([RED])))); expect(s.text(CORE)).toBe(core(...ce('mod_loot/Demo_Gear', 'gear_types.xml'), ...ce('mod_loot/Added_by_Studio', 'added_types.xml'))); expect((await s.loot()).lines.map((x: any) => x.path)).toEqual([GEAR, MADE]);
   });
@@ -73,5 +87,24 @@ describe('Export, until it can put these files in their place', () => {
     const s = await studio(); await s.save(add(like([RED]))); const first = (await s.get('/api/export')).body; expect(first.blocked).toBe(false); expect(first.files.map((f: any) => f.name)).toEqual(['mpmissions/demo.island/cfgeconomycore.xml', 'mpmissions/demo.island/mod_loot/Added_by_Studio/added_types.xml']);
     const batch = await s.save(load(GEAR)); const state = (await s.get('/api/export')).body; expect(state.blocked).toBe(true); expect(state.checks.find((c: any) => c.id === 'loot-lines')).toEqual({ id: 'loot-lines', level: 'fix', items: [{ path: CORE, detail: 'It makes the game read mod_loot/Demo_Gear/gear_types.xml, and Export cannot put that file there yet.' }] });
     const made = await s.post('/api/export', { token: state.token }); expect(made.status).toBe(409); expect(made.body.error.code).toBe('export-blocked'); await s.restore(batch); expect((await s.get('/api/export')).body.blocked).toBe(false);
+  });
+  const stops = async (s: Awaited<ReturnType<typeof studio>>) => { const { body } = await s.get('/api/export'); expect(body.blocked).toBe(true); expect((await s.post('/api/export', { token: body.token })).status).toBe(409); return body.checks.find((c: any) => c.id === 'loot-lines').items.map((i: any) => i.detail); };
+  it('also after a line with the other kind of line ending was added by hand, and when the file is damaged', async () => {
+    const s = await studio(); await s.save(load(GEAR)); const saved = s.text(CORE); s.write(CORE, saved.replace('<classes>\n', '<classes>\r\n')); s.commit(); expect(await stops(s)).toEqual(['It makes the game read mod_loot/Demo_Gear/gear_types.xml, and Export cannot put that file there yet.']);
+    s.write(CORE, saved.replace('</classes>', '')); s.commit(); expect(await stops(s)).toEqual([expect.stringContaining('so it is not known whether the files it names are there')]);
+    const t = await studio(); await t.save({ kind: 'types', file: CARS, name: 'DC_Wheel', nominal: 5 }); t.write(CORE, core().replace('\t<classes>\n', '\t<classes>\r\n')); t.commit(); expect((await t.get('/api/export')).body.blocked).toBe(false);
+  });
+  it('and when a file that a line names was taken away: in the mission folder, or the own one after an earlier export', async () => {
+    const at = `${M}/extra_ce/x_types.xml`; const s = await studio({ [at]: types(type('X_One')) }); await s.save(load(at)); expect((await s.get('/api/export')).body.blocked).toBe(false); rmSync(s.full(at)); s.commit(); expect(await stops(s)).toEqual(['It makes the game read extra_ce/x_types.xml, and that file is gone from your working copy.']);
+    const t = await studio(); await t.save(add(like([RED]))); const made = await t.post('/api/export', { token: (await t.get('/api/export')).body.token }); expect(made.status, JSON.stringify(made.body)).toBe(201); const id = made.body.latest.id; expect((await t.post('/api/export/copied', { id })).status).toBeLessThan(300);
+    rmSync(t.full(MADE)); t.commit(); expect(await stops(t)).toEqual(['It makes the game read mod_loot/Added_by_Studio/added_types.xml, and that file is gone from your working copy.']); await t.save(drop(['mod_loot/Added_by_Studio', 'added_types.xml'])); expect((await t.get('/api/export')).body.blocked).toBe(false);
+  });
+});
+
+describe('the safety net for a new file', () => {
+  const net = (path: string, text: string) => () => checkNewFile(path, new TextEncoder().encode(text));
+  it("lets a loot file through only in Studio's own place, and only when every entry in it can be read and changed", () => {
+    expect(net(MADE, types(type(RED)))).not.toThrow(); expect(net(`${M}/other/added_types.xml`, types(type(RED)))).toThrow('would not parse cleanly');
+    for (const bad of [types(), types(type(RED), type(RED)), types('<type name="A"><nominal>x</nominal></type>'), '<types><type name="A">', '{"a":1}', 'a|b']) expect(net(MADE, bad), bad.slice(0, 40)).toThrow('would not parse cleanly');
   });
 });

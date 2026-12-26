@@ -1,6 +1,6 @@
 // The lines in cfgeconomycore.xml that make the game read a loot file: reading them, saying what each one means, and adding one without touching another byte. Made-up files.
 import { describe, it, expect } from 'vitest';
-import { applyEdits, lootFiles, parseEconomyCore, parseTypes, planLines, safePlace, sharedItems, sha256Hex, verifyEdits, type LootFileIn, type LootLine } from '../src/index';
+import { applyEdits, lootFiles, parseEconomyCore, parseTypes, planDrop, planLines, safePlace, sharedItems, sha256Hex, verifyEdits, type LootFileIn, type LootLine } from '../src/index';
 
 const enc = new TextEncoder(), dec = new TextDecoder();
 const core = (inner: string[], eol = '\n', end = '') => ['<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>', '<economycore>', '\t<classes>', '\t\t<rootclass name="DefaultWeapon" /> <!-- weapons -->', '\t\t<rootclass name="SurvivorBase" act="character" />', '\t</classes>', '\t<defaults>', '\t\t<default name="dyn_radius" value="30" />', '\t</defaults>', ...inner, `</economycore>${end}`].join(eol);
@@ -53,7 +53,22 @@ describe('planLines', () => {
   });
 });
 
+describe('planDrop', () => {
+  const drop = (xml: string, ...lines: { folder: string; file: string }[]) => { const buf = enc.encode(xml); const plan = planDrop(buf, lines); expect(plan.error).toBeUndefined(); const out = applyEdits(buf, plan.edits); expect(verifyEdits(buf, out, plan.edits)).toBeNull(); return dec.decode(out); };
+  it.each(['\n', '\r\n'])('is the exact opposite of adding a line (%j)', (eol) => { const was = core([...ce('gear_ce', ['g.xml']), '\t<!-- his -->'], eol); expect(drop(add(was, X, { ...X, file: 'more.xml' }, { ...X, folder: 'mod_loot/Y' }).text, X, { ...X, file: 'more.xml' }, { ...X, folder: 'MOD_LOOT\\y' })).toBe(was); });
+  it('leaves the other files of the folder, and a remark, where they are', () => {
+    expect(drop(core(ce('mod_loot/X', ['x_types.xml'], ['x_events.xml', 'events'])), X)).toBe(core(ce('mod_loot/X', ['x_events.xml', 'events'])));
+    expect(drop(core(['\t<ce folder="mod_loot/X">', '\t\t<!-- his -->', '\t\t<file name="x_types.xml" type="types" /> <!-- why -->', '\t</ce>']), X)).toBe(core(['\t<ce folder="mod_loot/X">', '\t\t<!-- his -->', '\t\t <!-- why -->', '\t</ce>']));
+  });
+  it('takes out a line that is there twice, one written with an end tag, and a file on one line', () => {
+    expect(drop(core([...ce('mod_loot/X', ['x_types.xml']), ...ce('Mod_Loot/x', ['X_types.xml'])]), X)).toBe(core([]));
+    expect(drop('<economycore><classes/><ce folder="mod_loot/X"><file name="x_types.xml" type="types"></file></ce><ce folder="a"><file name="b.xml" type="types"/></ce></economycore>', X)).toBe('<economycore><classes/><ce folder="a"><file name="b.xml" type="types"/></ce></economycore>');
+  });
+  it('refuses a line that is not there, and a file it cannot read', () => { expect(planDrop(enc.encode(core([])), [X])).toMatchObject({ edits: [], error: expect.stringContaining('is not in the file') }); expect(planDrop(enc.encode('<economycore>'), [X])).toMatchObject({ edits: [], error: expect.any(String) }); expect(planDrop(enc.encode(core([])), []).error).toBeTruthy(); });
+});
+
 describe('safePlace', () => {
+  it('stays clear of the names Windows keeps for itself, and of very long ones', () => { expect(safePlace('@CON', [], 'nul.xml')).toEqual({ folder: 'mod_loot/CON_', file: 'nul_.xml' }); expect(safePlace('x'.repeat(300), [], `${'y'.repeat(300)}.xml`)).toEqual({ folder: `mod_loot/${'x'.repeat(80)}`, file: `${'y'.repeat(80)}.xml` }); });
   it('makes a folder and a file name of letters, figures and _ only', () => {
     expect(safePlace('SNAFU Weapons', [], 'SNAFU_types.xml')).toEqual({ folder: 'mod_loot/SNAFU_Weapons', file: 'SNAFU_types.xml' });
     expect(safePlace('DayZ-Expansion-Bundle', ['a b', 'c'], 'types (1).xml')).toEqual({ folder: 'mod_loot/DayZ_Expansion_Bundle_a_b_c', file: 'types_1.xml' });
@@ -78,7 +93,12 @@ describe('lootFiles: what the game reads', () => {
   });
   it('says so when a line names a file that is nowhere, or that could be more than one', () => {
     const s = look([...ce('gone', ['gone_types.xml'], ['e.xml', 'events']), ...ce('up/../..', ['a.xml']), ...ce('some', ['types.xml'])], [base, mod('A', ['A1']), mod('B', ['B1'])]);
-    expect(s.lines.map((l) => [l.path, l.how])).toEqual([[null, 'missing'], [null, 'missing'], [null, 'outside'], [null, 'unclear']]); expect(s.files.map((f) => f.status)).toEqual(['base', 'ready', 'ready']);
+    expect(s.lines.map((l) => [l.path, l.how])).toEqual([[null, 'missing'], [null, 'missing'], [null, 'outside'], [null, 'unclear']]); expect(s.files.map((f) => [f.status, f.maybe])).toEqual([['base', []], ['look', [{ folder: 'some', file: 'types.xml' }]], ['look', [{ folder: 'some', file: 'types.xml' }]]]);
+  });
+  it('a line of Studio\'s own that two mods could be meant by is unclear, not missing', () => { const s = look(ce('mod_loot/A_b', ['types.xml']), [base, mod('A b', ['A1']), mod('A_b', ['B1'])]); expect(s.lines[0]!.how).toBe('unclear'); expect(s.files.slice(1).map((f) => f.status)).toEqual(['no place', 'no place']); });
+  it('says of no file that the game does not read it when cfgeconomycore.xml cannot be read', () => { expect(lootFiles(null, [base, mod('A', ['A1'])], []).files.map((f) => f.status)).toEqual(['base', 'unknown']); });
+  it("a line for the map's own file does not make it an extra one, and a dot or space at the end of a name makes no difference", () => {
+    const s = look([...ce('db', ['types.xml']), ...ce('mod_loot/A ', ['types.xml.'])], [base, mod('A', ['A1'])]); expect(s.files.map((f) => [f.status, f.line])).toEqual([['base', null], ['loaded', 1]]);
   });
   it("does not take another mod's file of the same name for the one a line of Studio's own is about", () => { expect(look(ce('mod_loot/A', ['types.xml']), [base, mod('B', ['B1'])]).lines[0]).toMatchObject({ how: 'missing', path: null }); });
   it('marks a file that two lines name', () => {

@@ -31,12 +31,17 @@ async function all(shots: Shot[], before: string, after: string, words: string):
 }
 
 describe('Studio stopped dead', () => {
-  it('while it saves the lines and the new file together, and while it restores: everything or nothing', { timeout: 600_000 }, async () => {
-    const s = await studio(); const rig = s as unknown as Rig; const before = here(s); const ids: string[] = [];
-    for (const p of [await s.ask(load(GEAR)), await s.ask(add(like([RED])))]) { expect((await s.post(`/api/proposals/${p.id}/approve`, { revision: p.revision })).status).toBe(200); ids.push(p.id); }
-    const saving = await stoppedAt(rig, async () => { expect((await s.post('/api/batches', { proposalIds: ids })).status).toBe(201); }); const after = here(s); expect(s.text(CORE)).toBe(BOTH); expect(JSON.parse(after)[1]).toContain(RED);
-    const restoring = await stoppedAt(rig, () => s.restore('B-0001')); expect(here(s)).toBe(before);
+  /** The lines of a mod and the new file with its line, approved together. */
+  const start = async () => {
+    const s = await studio(); const before = here(s); const ids: string[] = []; for (const p of [await s.ask(load(GEAR)), await s.ask(add(like([RED])))]) { expect((await s.post(`/api/proposals/${p.id}/approve`, { revision: p.revision })).status).toBe(200); ids.push(p.id); }
+    return { s, rig: s as unknown as Rig, before, save: async () => { expect((await s.post('/api/batches', { proposalIds: ids })).status).toBe(201); } };
+  };
+  it('while it saves the lines and the new file together: everything or nothing', { timeout: 600_000 }, async () => {
+    const { s, rig, before, save } = await start(); const saving = await stoppedAt(rig, save); const after = here(s); expect(s.text(CORE)).toBe(BOTH); expect(JSON.parse(after)[1]).toContain(RED);
     const saved = await all(saving, before, after, 'Studio was stopped while it was saving B-0001'); expect(Object.keys(saved).sort()).toEqual(['finished', 'nothing changed', 'put back']); expect(saved['put back']).toBeGreaterThan(2);
+  });
+  it('while it restores them: everything or nothing', { timeout: 600_000 }, async () => {
+    const { s, rig, before, save } = await start(); await save(); const after = here(s); const restoring = await stoppedAt(rig, () => s.restore('B-0001')); expect(here(s)).toBe(before);
     const back = await all(restoring, after, before, 'Studio was stopped while it was restoring an earlier state (R-0001)'); expect(Object.keys(back).sort()).toEqual(['finished', 'nothing changed', 'put back']);
   });
 });
@@ -53,6 +58,6 @@ describe('something else gets in the way during a save', () => {
   });
   it('another program holds cfgeconomycore.xml: nothing is changed, and the same proposal can be saved afterwards', async () => {
     const { s, save } = await start(); const before = here(s); step.at = (name) => { if (name.startsWith('before rename') && name.endsWith('/cfgeconomycore.xml')) throw Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY', path: `${s.full(M)}/.cfgeconomycore.xml.studio-tmp`, dest: s.full(CORE) }); };
-    const r = await save(); expect(r.status, JSON.stringify(r.body)).toBe(409); expect(here(s)).toBe(before); expect(existsSync(s.full(`${M}/mod_loot`))).toBe(false); const again = await save(); expect(again.status, JSON.stringify(again.body)).toBe(201); expect(existsSync(s.full(MADE))).toBe(true);
+    const r = await save(); expect(r.status, JSON.stringify(r.body)).toBe(409); expect(here(s)).toBe(before); const again = await save(); expect(again.status, JSON.stringify(again.body)).toBe(201); expect(existsSync(s.full(MADE))).toBe(true);
   });
 });

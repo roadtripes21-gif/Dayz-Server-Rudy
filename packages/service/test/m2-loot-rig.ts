@@ -46,6 +46,7 @@ export async function studio(files: Record<string, string | null> = {}, o: { fac
   const full = (p: string) => join(repo.root, p); const text = (p: string) => readFileSync(full(p), 'utf8');
   return { repo, db, get, post, ask, refused, approve, save, restore, text, full, loot: async () => { const r = await get('/api/loot'); expect(r.status, JSON.stringify(r.body)).toBe(200); return r.body; }, status: async (id: string) => (await get(`/api/proposals/${id}`)).body.status, write: (p: string, t: string) => { mkdirSync(dirname(full(p)), { recursive: true }); writeFileSync(full(p), t); }, commit: () => { repo.git('add', '-A'); repo.git('commit', '-q', '-m', 'by hand'); } };
 }
+export const drop = (...lines: [string, string][]) => ({ kind: 'loot-drop', lines: lines.map(([folder, file]) => ({ folder, file })) });
 export const load = (...files: string[]) => ({ kind: 'loot-load', files });
 export const add = (...rows: object[]) => ({ kind: 'loot-add', rows });
 export const like = (names: string[], item = 'Crowbar', o: object = {}) => ({ names, like: item, ...o });

@@ -8,15 +8,18 @@ export interface Place { /** Inside the mission folder. */ folder: string; file:
 /** Studio's own loot file, for items that have no entry in any other. It lies in the mission folder of the working copy too. */
 export const OWN_PLACE: Place = { folder: `${LOOT_FOLDER}/Added_by_Studio`, file: 'added_types.xml' };
 
-/** The same for two ways to write one file (Windows: capitals and the slash make no difference). Null when it leaves the mission folder. */
+/** The same for two ways to write one file (Windows: capitals, the slash, and a dot or space at the end of a name make no difference). Null when it leaves the mission folder. */
 export function lineKey(folder: string, file: string): string | null {
   const parts = `${folder}/${file}`.replaceAll('\\', '/').split('/').filter((p) => p !== '' && p !== '.');
-  return parts.includes('..') || /^([\\/]|[A-Za-z]:)/.test(folder) ? null : parts.join('/').toLowerCase();
+  return parts.some((p) => /^\.\.[ .]*$/.test(p)) || /^([\\/]|[A-Za-z]:)/.test(folder) ? null : parts.map((p) => p.replace(/[ .]+$/, '')).join('/').toLowerCase();
 }
 const keyOf = (p: Place): string => lineKey(p.folder, p.file)!;
 
 /** Every folder and file name seen in this file on a real server is of letters, figures and _ only, so that is what Studio gives them. */
-const safe = (name: string, none: string): string => name.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || none;
+function safe(name: string, none: string): string {
+  const s = name.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 80) || none;
+  return /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(s) ? `${s}_` : s; // names Windows keeps for itself
+}
 export function safePlace(mod: string, inside: readonly string[], file: string): Place {
   return { folder: `${LOOT_FOLDER}/${safe([mod, ...inside].join('_'), 'mod')}`, file: `${safe(file.replace(/\.xml$/i, ''), 'types')}.xml` };
 }
@@ -27,9 +30,10 @@ export interface LootFileIn {
   /** Null: it could not be read, and `message` says why. */ entries: readonly Pick<TypesEntry, 'name'>[] | null; message?: string;
   /** Categories and tiers in it that the map does not define. */ strange: { name: string; items: number }[];
 }
-export type LootStatus = /** The map's own file. */ 'base' | 'loaded' | /** One line and the game reads it. */ 'ready' | /** The same, but it names a category or tier the map does not define. */ 'look' | 'unreadable' | /** There is no place Studio can name for it. */ 'no place';
+export type LootStatus = /** The map's own file. */ 'base' | 'loaded' | /** One line and the game reads it. */ 'ready' | /** The same, but there is something to look at first: `strange` or `maybe`. */ 'look' | 'unreadable' | /** There is no place Studio can name for it. */ 'no place' | /** cfgeconomycore.xml cannot be read, so nobody knows. */ 'unknown';
 export interface LootFileNow {
   path: string; mod: string | null; status: LootStatus; items: number; /** Where a line says it lies on the server. Null: the game reads it without a line, or there is no such place. */ place: Place | null;
+  /** Lines that name a file of this name, where it is not clear whose file is meant: the game may read this one already. */ maybe: Place[];
   /** It lies in that place in the working copy as well. */ inPlace: boolean; /** Which line names it, from 0. */ line: number | null; why: string | null; strange: { name: string; items: number }[]; /** Items that stand in it more than once. */ twice: string[];
 }
 export interface LootLineNow extends LootLine {
@@ -40,8 +44,8 @@ export interface LootLineNow extends LootLine {
 }
 export interface LootNow { lines: LootLineNow[]; files: LootFileNow[] }
 
-/** `all`: every file of the working copy, for lines that name something else than a loot file. */
-export function lootFiles(core: Pick<EconomyCore, 'lines'>, files: readonly LootFileIn[], all: readonly { path: string; inMission: string | null }[]): LootNow {
+/** `core`: null when cfgeconomycore.xml cannot be read. `all`: every file of the working copy, for lines that name something else than a loot file. */
+export function lootFiles(core: Pick<EconomyCore, 'lines'> | null, files: readonly LootFileIn[], all: readonly { path: string; inMission: string | null }[]): LootNow {
   const here = new Map(all.flatMap((f) => (f.inMission === null ? [] : [[f.inMission.toLowerCase(), f.path] as const])));
   const outside = all.filter((f) => f.inMission === null); const nameOf = (p: string) => p.slice(p.lastIndexOf('/') + 1);
   const places = new Map<string, Place | string>(); const taken = new Map<string, string[]>();
@@ -55,11 +59,11 @@ export function lootFiles(core: Pick<EconomyCore, 'lines'>, files: readonly Loot
   const planned = new Map(files.flatMap((f) => { const p = places.get(f.path); return p && typeof p !== 'string' && f.inMission === null ? [[keyOf(p), f.path] as const] : []; }));
 
   const seen = new Set<string>();
-  const lines = core.lines.map((l): LootLineNow => {
+  const lines = (core?.lines ?? []).map((l): LootLineNow => {
     const key = lineKey(l.folder, l.file); const found = ((): Pick<LootLineNow, 'path' | 'how'> => {
       if (key === null) return { path: null, how: 'outside' };
       if (here.has(key)) return { path: here.get(key)!, how: 'here' }; if (planned.has(key)) return { path: planned.get(key)!, how: 'planned' };
-      const named = key.startsWith(`${LOOT_FOLDER}/`) ? [] : outside.filter((f) => nameOf(f.path).toLowerCase() === nameOf(key)); // a line of Studio's own says which mod it is about, so another mod's file of that name is not it
+      if ((taken.get(key)?.length ?? 0) > 1) return { path: null, how: 'unclear' }; const named = key.startsWith(`${LOOT_FOLDER}/`) ? [] : outside.filter((f) => nameOf(f.path).toLowerCase() === nameOf(key)); // a line of Studio's own says which mod it is about, so another mod's file of that name is not it
       return named.length === 1 ? { path: named[0]!.path, how: 'by name' } : { path: null, how: named.length ? 'unclear' : 'missing' };
     })();
     const again = [key, found.path].some((k) => k !== null && seen.has(k)); for (const k of [key, found.path]) if (k !== null) seen.add(k);
@@ -68,11 +72,12 @@ export function lootFiles(core: Pick<EconomyCore, 'lines'>, files: readonly Loot
   return {
     lines,
     files: files.map((f): LootFileNow => {
-      const line = lines.findIndex((l) => l.path === f.path && l.type.toLowerCase() === 'types'); const place = places.get(f.path); const names = new Set<string>(); const twice = new Set<string>();
+      const isTypes = (l: LootLineNow) => l.type.toLowerCase() === 'types'; const line = f.base ? -1 : lines.findIndex((l) => l.path === f.path && isTypes(l));
+      const maybe = f.base || line >= 0 || f.inMission !== null ? [] : lines.filter((l) => l.how === 'unclear' && isTypes(l) && nameOf(lineKey(l.folder, l.file)!) === nameOf(f.path).toLowerCase()).map((l) => ({ folder: l.folder, file: l.file })); const place = places.get(f.path); const names = new Set<string>(); const twice = new Set<string>();
       for (const e of f.entries ?? []) { const n = e.name.toLowerCase(); if (names.has(n)) twice.add(e.name); names.add(n); }
-      const status: LootStatus = f.base ? 'base' : line >= 0 ? 'loaded' : !f.entries ? 'unreadable' : typeof place !== 'object' ? 'no place' : f.strange.length ? 'look' : 'ready';
+      const status: LootStatus = f.base ? 'base' : !core ? 'unknown' : line >= 0 ? 'loaded' : !f.entries ? 'unreadable' : typeof place !== 'object' ? 'no place' : f.strange.length || maybe.length ? 'look' : 'ready';
       return {
-        path: f.path, mod: f.mod, status, items: names.size, place: line >= 0 ? { folder: lines[line]!.folder, file: lines[line]!.file } : typeof place === 'object' ? place : null, inPlace: f.inMission !== null,
+        path: f.path, mod: f.mod, status, items: names.size, place: line >= 0 ? { folder: lines[line]!.folder, file: lines[line]!.file } : typeof place === 'object' ? place : null, maybe, inPlace: f.inMission !== null,
         line: line < 0 ? null : line, why: !f.entries ? f.message ?? 'It could not be read.' : status === 'no place' ? place as string : null, strange: f.strange, twice: [...twice],
       };
     }),
