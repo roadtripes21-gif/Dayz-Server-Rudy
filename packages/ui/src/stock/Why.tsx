@@ -29,7 +29,8 @@ function Family({ row, data, choices, asking, looked }: { row: Row; data: StockD
   const says = asking ? 'Studio is comparing it with all the other vanilla items.' : row.waits ? <>This is in <a className="link" href="#/proposals">Proposals</a> now ({row.waits}). Approve or reject it there first.</>
     : f.differ === 'all' ? 'These items only have the same mistake in their tiers in common. Correct that on the Sorting screen, and Studio can look at each of them here.'
     : row.state === 'hand' ? 'You typed its amount in Economy, so it does not move.'
-    : !match ? !looked ? 'Click its name, and Studio looks for the closest of the other vanilla items.' : `No ${f.mod === null ? 'other ' : ''}vanilla item is close enough to go by, so it stays as it is. You can type an amount yourself.`
+    : f.items.every((i) => i.locked) ? 'Studio cannot edit this in its file, so it stays as it is.'
+    : !match ? !looked ? 'Click its name, and Studio looks for the closest of the other vanilla items.' : `No ${f.mod === null ? 'other ' : ''}vanilla item is close enough to go by${row.typed ? '. The amount is the one you typed.' : ', so it stays as it is. You can type an amount yourself.'}`
     : match.by === 'middle' && match.near.length === 1 ? <>The closest vanilla item has no stock. Of the next closest only <Mono><Name of={match.to} /></Mono> has one.</>
     : match.by === 'middle' ? <>The closest that have a stock are {match.near.map((x, k) => <span key={x.name}>{k ? (k === match.near.length - 1 ? ' and ' : ', ') : ''}<Mono><Name of={x.name} /></Mono> ({count(x.stock)})</span>)}. None is really close, so Studio takes {match.near.length === 2 ? 'the higher of the two amounts' : 'the middle one of their amounts'}.</> : null;
   return (
