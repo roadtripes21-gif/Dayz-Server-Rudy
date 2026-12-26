@@ -472,15 +472,32 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
   }
 
   // ---- proposals
+  /**
+   * The open proposals a new one takes the place of (F-356). Each is named with the revision the screen showed, and must still wait just like that: an older screen
+   * must never take back what the owner approved, or bring back what he rejected, after it was read. Otherwise the new one is not made either.
+   */
+  async function toReplace(replaces: unknown, rd: Reads): Promise<string[]> {
+    if (replaces === undefined) return [];
+    const all = Array.isArray(replaces) ? (replaces as ({ id?: unknown; revision?: unknown } | null)[]) : [null];
+    if (all.some((r) => typeof r?.id !== 'string' || typeof r.revision !== 'string' || !r.revision) || new Set(all.map((r) => r!.id)).size !== all.length) throw bad('Each proposal to take the place of needs its number and the revision it was shown with, once.');
+    const since: Record<string, string> = { approved: 'has been approved in the meantime', applied: 'has been saved in the meantime', rejected: 'has been rejected in the meantime', stale: 'is out of date now', unconfirmed: 'may have been saved' };
+    for (const r of all) {
+      const p = need(r!.id as string); const was = await currentStatus(p, rd); const why = since[was] ?? (r!.revision === (await viewOne(p.id, rd)).revision ? null : 'has been changed in the meantime');
+      if (why) throw conflict('replaced-changed', `${p.id} ${why}, so the new proposal that was to take its place was not made. Look at what is there now, then send again.`);
+    }
+    return all.map((r) => r!.id as string);
+  }
   route('POST', '/api/proposals', async ({ body }) => {
     if (!body || typeof body !== 'object') throw bad('A proposal request is needed.');
+    const { replaces, ...request } = body as Record<string, unknown> & { kind: string }; // not part of the proposal: "Make it again" would name them once more
     return exclusive(async () => {
       const rd = reads();
-      const built = await make(body, rd.from);
+      const old = await toReplace(replaces, rd);
+      const built = await make(request, rd.from);
       await assertTraderFileFree(built, undefined, rd);
       const id = store.nextId();
       named(built, id);
-      store.insert({ id, kind: body.kind, status: 'pending', request: body, payload: built, requiresConfirmation: built.requiresConfirmation }, now());
+      store.insert({ id, kind: request.kind, status: 'pending', request, payload: built, requiresConfirmation: built.requiresConfirmation }, now(), old);
       return { status: 201, body: await viewOne(id, rd) };
     });
   });

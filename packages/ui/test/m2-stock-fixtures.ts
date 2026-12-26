@@ -39,13 +39,14 @@ export const stockProposal = (id: string, request: Record<string, unknown>, o: P
   id, kind: String(request.kind), status: 'pending', revision: 'r1', requiresConfirmation: false, confirmed: false, batch: null, conflictsWith: [], createdAt: '2026-12-26T02:00:00', updatedAt: '2026-12-26T02:00:00', summary: 'Stock', request,
   preview: { fields: [], bytes: [], notes: [], warnings: [] } as Proposal['preview'], ...o,
 });
-/** The proposals part. As in the service, a new one that is about the same file as an open one conflicts with it. */
-export function fakeQueue(o: { waiting?: Proposal[]; fail?: (n: number) => string | null; keep?: boolean } = {}): ProposalApi & { sent: any[]; log: string[] } {
+/** The proposals part. As in the service, a new one that is about the same file as an open one conflicts with it, and one that takes the place of others does so whole or not at all. */
+export function fakeQueue(o: { waiting?: Proposal[]; fail?: (n: number) => string | null } = {}): ProposalApi & { sent: any[]; log: string[] } {
   const api = fakeProposalApi(o.waiting ?? []) as ProposalApi & { sent: any[]; log: string[] }; api.sent = []; api.log = []; let n = api.list.length;
-  api.createProposal = async (request) => {
-    const no = o.fail?.(api.sent.length + 1); if (no) throw new Error(no); const p = stockProposal(`P-${String(++n).padStart(4, '0')}`, request, { conflictsWith: api.list.filter((x) => x.status === 'pending' && x.request.file === request.file).map((x) => x.id) });
-    api.sent.push(request); api.log.push(`made ${p.id}`); api.list.push(p); return structuredClone(p);
+  api.createProposal = async (sent) => {
+    const no = o.fail?.(api.sent.length + 1); if (no) throw new Error(no); const { replaces = [], ...request } = sent as { replaces?: { id: string; revision: string }[] } & Record<string, unknown>; const old = replaces.map((r) => api.list.find((x) => x.id === r.id)!);
+    old.forEach((x, k) => { if (x.status !== 'pending' || x.revision !== replaces[k]!.revision) throw new Error(`${x.id} has been ${x.status === 'pending' ? 'changed' : x.status} in the meantime.`); }); for (const x of old) x.status = 'rejected'; const p = stockProposal(`P-${String(++n).padStart(4, '0')}`, request, { conflictsWith: api.list.filter((x) => x.status === 'pending' && x.request.file === request.file).map((x) => x.id) });
+    api.sent.push(request); api.log.push(`made ${p.id}`, ...old.map((x) => `rejected ${x.id}`)); api.list.push(p); return structuredClone(p);
   };
-  api.rejectProposal = async (id) => { if (o.keep) throw new Error('It is being saved.'); api.log.push(`rejected ${id}`); const p = api.list.find((x) => x.id === id)!; p.status = 'rejected'; return structuredClone(p); };
+  api.rejectProposal = async (id) => { throw new Error(`This screen rejects nothing by itself: ${id}.`); };
   return api;
 }
