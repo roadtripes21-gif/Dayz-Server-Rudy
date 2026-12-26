@@ -43,6 +43,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))('locks, reassuring lines 
     const go = hold(); await back(); await heading(/Checking which files changed…/); await nothingCertain(); expect(Math.abs((await make.boundingBox()).y - at), 'the button stays where he is about to press').toBeLessThan(1);
     for (const pill of await page.locator('.exp-check > .pill').all()) expect(await pill.evaluate((e: HTMLElement) => e.scrollWidth <= e.clientWidth), 'the word fits in its pill').toBe(true);
     await shot('26dec-1-checking-the-list.png'); go(); await heading(/1 file changed/);
+    await away(); await page.getByText(/OK when Studio checked, at \d\d:\d\d\./).first().waitFor(); expect(await text()).not.toContain('Nothing was changed outside'); expect(Math.abs((await make.boundingBox()).y - at)).toBeLessThan(1); await back(); await page.getByText('Nothing was changed outside Studio.').waitFor();
   });
   it('X-5: all is copied; a change is approved elsewhere, and while Studio checks again the old "No server file has changed" is gone', async () => {
     await makeFolder(); await copied(); await shot('26dec-2-nothing-to-copy.png');
@@ -52,7 +53,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))('locks, reassuring lines 
   });
   it('X-8: an exported new zone is undone: the list says "1 file to delete", and so does the folder', async () => {
     const zone = await save(s, { kind: 'zone-new', name: 'Far Away', position: [2000, 0, 2000], radius: 50 }); expect(zone.status, JSON.stringify(zone.body)).toBe(201); await back(); await heading(/1 file changed/); await makeFolder(); await copied();
-    expect((await rollBack(s.post, `studio/${zone.body.batch}-before`)).status).toBe(201); await back(); await heading(/1 file to delete/); await shot('26dec-5-one-file-to-delete.png');
+    expect((await rollBack(s.post, `studio/${zone.body.batch}-before`)).status).toBe(201); await back(); await heading(/1 file to delete/); await heading(/Make the export folder/); await shot('26dec-5-one-file-to-delete.png');
     await page.getByRole('button', { name: 'Make the export folder' }).click(); await page.getByRole('heading', { name: /Delete on the server/ }).waitFor(); expect(await text()).toContain('1 file to delete'); await shot('26dec-6-folder-with-only-a-deletion.png');
     const go = hold(); await back(); await heading(/The export folder/); await nothingCertain(); await shot('26dec-7-checking-a-folder.png'); go(); await page.getByRole('heading', { name: /Delete on the server/ }).waitFor();
   });

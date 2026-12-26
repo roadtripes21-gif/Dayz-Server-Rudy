@@ -74,8 +74,10 @@ describe('a lock file that was there before the save or restore is never Studio\
   it('one that comes during the save, but says that it is older than the save, is not claimed either', async () => {
     rig = await makeRig(); const root = rig.repo.root; const n = await aNote(root); theirs(root, 'index', 60); expect(await locksOf(root, n, Infinity)).toEqual([]); expect(await locksOf(root, await closeLocks(root, n), Infinity)).toEqual([]);
   });
-  it('a name under which something else is, such as a folder, counts as taken', async () => {
-    rig = await makeRig(); const root = rig.repo.root; const folder = join(root, '.git', 'packed-refs.lock'); mkdirSync(folder); const n = await aNote(root); await later();
+  it('a name that cannot be looked at just then, or under which something else is, such as a folder, counts as taken', async () => {
+    rig = await makeRig(); const root = rig.repo.root; theirs(root, 'HEAD'); step.look = (p) => { if (p.endsWith('/HEAD.lock')) throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' }); }; const held = await aNote(root); step.look = null; await later();
+    theirs(root, 'HEAD'); expect(await locksOf(root, held, Infinity)).toEqual([]); rmSync(join(root, '.git', 'HEAD.lock'));
+    const folder = join(root, '.git', 'packed-refs.lock'); mkdirSync(folder); const n = await aNote(root); await later();
     rmSync(folder, { recursive: true }); theirs(root, 'packed-refs'); expect(await locksOf(root, n, Infinity)).toEqual([]); expect(await locksOf(root, await closeLocks(root, n), Infinity)).toEqual([]);
   });
 });
@@ -89,6 +91,13 @@ describe('a lock file that comes after Studio\'s own Git has stopped is not Stud
   it('after an Export that could not finish that save, because another program held a lock file', async () => {
     const s = await startOn(await stoppedAtTheEnd()); const first = theirs(s.root, 'index'); expect((await s.get('/api/export')).status).toBe(500); await later(); const second = theirs(s.root, 'HEAD'); await later(); await s.stop();
     const t = await startOn(dirname(s.root)); expect(await pressAll(t)).toEqual([]); expect([existsSync(first), existsSync(second)]).toEqual([true, true]);
+  });
+  it.each(['at the end of a save', 'in a save that failed'] as const)('Git died alone %s, and later another program leaves one too: the button takes only Studio\'s own away', async (when) => {
+    rig = await makeRig(); expect((await save(rig, nominal(20))).status).toBe(201); const id = await ready(rig, nominal(40)); const end = when === 'at the end of a save'; let due = false; let mine = '';
+    step.at = (n) => { if (n === 'after git tag studio/B-0002-after') due = true; if (!mine && (end ? due && n === 'before git update-index --add' : n === 'before git update-ref -m')) mine = own(rig!.repo.root, end ? 'index' : 'HEAD'); };
+    expect((await rig.post('/api/batches', { proposalIds: [id] })).status).toBe(end ? 201 : 500); step.at = null; expect(mine).not.toBe(''); await later();
+    const file = theirs(rig.repo.root, 'refs/studio/staging-done'); await later(); await rig.restart(); expect(await offered(rig)).toHaveLength(1);
+    expect(await pressAll(rig)).toEqual([`.git/${end ? 'index' : 'HEAD'}.lock`]); expect([existsSync(mine), existsSync(file)]).toEqual([false, true]);
   });
   it('Studio\'s own lock file is waiting for the button, and another one comes: after one more start only Studio\'s own is listed', async () => {
     const dir = await stoppedAtTheEnd(); const mine = own(join(dir, 'data'), 'index'); const s = await startOn(dir); expect(await offered(s)).toHaveLength(1); await later(); const file = theirs(s.root, 'HEAD'); await later(); await s.stop();

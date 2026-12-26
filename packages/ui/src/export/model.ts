@@ -48,10 +48,10 @@ export const lookFirst = (f: ExportFile): string => (f.change === 'delete' ? 'ma
 export const toPutRight = (checks: ExportCheck[]): ((f: ExportFile) => boolean) => { const paths = new Set(checks.filter((c) => c.level === 'fix').flatMap((c) => c.items.map((i) => i.path.toLowerCase()))); return (f) => paths.has(f.path.toLowerCase()); };
 export const CHANGE: Record<ExportFile['change'], { label: string; tone: Tone }> = { replace: { label: 'Replace', tone: 'info' }, new: { label: 'New file', tone: 'ok' }, delete: { label: 'Delete', tone: 'bad' } };
 const ids = (list: string[]) => (list.length <= 3 ? list.join(', ') : `${list[0]} to ${list[list.length - 1]}, ${list.length} changes`);
-/** `checking`: a request runs, so it is not said that there is no change. */
-export function whatChanged(f: ExportFile, checking = false): string {
-  if (f.again === 'same') return `${checking ? '' : 'no change now: '}listed because an earlier export folder held it`;
-  if (f.again === 'unsure') return `${checking ? '' : 'no change Studio knows of: '}listed because you have not said that all of its export folder was copied`;
+/** Only while the answer is certainly the last word (`now`) is it said that there is no change. */
+export function whatChanged(f: ExportFile, trust: Trust = 'now'): string {
+  if (f.again === 'same') return `${trust === 'now' ? 'no change now: ' : ''}listed because an earlier export folder held it`;
+  if (f.again === 'unsure') return `${trust === 'now' ? 'no change Studio knows of: ' : ''}listed because you have not said that all of its export folder was copied`;
   if (!f.batches || !f.undone) return 'Studio cannot tell which change this came from';
   if (f.batches.length) return f.change === 'new' ? `made in ${ids(f.batches)}` : f.change === 'delete' ? `deleted in ${ids(f.batches)}` : `${s(f.items ?? 0, 'item')} (${ids(f.batches)})`;
   if (f.undone.length) return `put back by a restore (${ids(f.undone)} undone)`;
@@ -82,12 +82,16 @@ export function emptyText(since: string, trust: Trust): string {
   if (trust === 'away') return `No server file had changed${copied}. ${AGAIN}`;
   return `No server file has changed${copied}.${copied ? '' : ' Approved changes show here.'}`;
 }
-/** What a check looks at, without what came out of it: for a check that was OK, while it is made again. */
+/** What a check looks at, without what came out of it. */
 const CHECKED: Record<string, string> = {
   outside: 'Files and History.', 'not-gone': 'Files to delete.', 'other-bytes': 'Changed files and Git.', 'changed-readable': 'Changed files.', 'min-above-nominal': 'Nominal and min.', names: 'Names in the changed files.',
   'limits-untouched': 'Tier and category list.', duplicates: 'Item names.', 'market-no-types': 'Market items.', 'other-unreadable': 'Other files.',
 };
-export const checkedAgain = (c: ExportCheck): string => CHECKED[c.id] ?? '';
+/** The line of a check, as far as it can be said now. One that was not right stays: he may be reading it, and it calls nothing right. */
+export function checkSaid(c: ExportCheck, toCopy: number, trust: Trust, seen: Date): [string, string] {
+  if (c.level !== 'ok' || trust === 'now') return checkText(c, toCopy);
+  return [CHECKED[c.id] ?? c.id, trust === 'away' ? `OK when Studio checked, at ${clock(seen)}.` : ''];
+}
 
 /** "0 to fix, 3 to look at". */
 export function checkSummary(checks: ExportCheck[]): { text: string; tone: Tone } {

@@ -40,7 +40,7 @@ const MAY_STAY: (string | RegExp)[] = [
   'Files and History.', 'Changed files.', 'Nominal and min.', 'Names in the changed files.', 'Tier and category list.', 'Item names.', 'Market items.', 'Other files.',
   'Check again', 'Show checks', 'Hide checks', 'Show', 'Hide', 'Make a new folder', 'Make the export folder', "I've copied them", 'List everything since the start', 'List only what changed since you last copied', 'Yes, all of it', 'No, or only part of it', 'Go back',
   /^(db|zones)\/\w+\.(xml|json)$/, /^\d+ items? \(B-\d+\)$/, /^(made|deleted) in B-\d+$/, /^listed because /, /^put back by a restore \(/, 'Look first', /see the "Fix" line above$/,
-  /^last copied .*\(after B-0007\)$/, 'nothing marked as copied yet', /^Changes you saved in Git by hand before /, 'Put the "Fix" lines above right first.', /^The last folder, E-0001, (is no longer on the disk|no longer holds what Studio put in it)/, /^If (you have not copied its files|you had already copied)/,
+  /^last copied .*\(after B-0007\)$/, /^Changes you saved in Git by hand before /, 'Put the "Fix" lines above right first.', /^The last folder, E-0001, (is no longer on the disk|no longer holds what Studio put in it)/, /^If (you have not copied its files|you had already copied)/,
   /^(I had already |The server was stopped, and I )/, /^Did you copy E-0001 to your server\?$/, /^It was made .* Choose Yes only if /, 'Fix', 'Look', ': a detail', 'server-copy/zones/x.json',
 ];
 const mayStay = (l: string, s: ExportState) => MAY_STAY.some((m) => (typeof m === 'string' ? m === l : m.test(l))) || s.checks.filter((c) => c.level !== 'ok').some((c) => checkText(c, 3).some((t) => t.trim() === l));
@@ -81,9 +81,16 @@ describe('while Studio looks again, nothing of the older answer is called right'
   });
 });
 
+/** While he is in another program he is copying: the steps and what to do with each file stay, under a heading that says when it was true. "OK" stands beside a line with that time. */
+const COPYING: (string | RegExp)[] = [
+  'OK', 'Replace', 'New file', 'Delete', 'Copy them across', 'Delete on the server', 'Stop the server first.', /^A running server can overwrite these files/, 'Stop the server.', 'Copy each file to the same place you took it from.', 'Delete on the server:', 'Start the server.',
+  'X:\\Demo\\studio\\export\\E-0001', 'nothing marked as copied yet', /^No server file had changed/, /^(The list above is not what this folder holds|Something in your working copy has to be put right first)/, // these two say what is wrong
+];
 describe('while he is in another program, what was right is said with its time', () => {
   it.each(Object.keys(STATES))('%s', async (name) => {
-    const s = STATES[name]!; const { first } = open(s); await first(); const now = lines(); act(() => { window.dispatchEvent(new Event('blur')); }); const away = lines();
+    const s = STATES[name]!; const { first } = open(s); await first(); await press('Show checks'); const now = lines(); act(() => { window.dispatchEvent(new Event('blur')); }); const away = lines();
+    expect(away.filter((l) => !mayStay(l, s) && !/checked at 14:03|^Checked at 14:03: |^OK when Studio checked, at 14:03\.$/.test(l) && !COPYING.some((m) => (typeof m === 'string' ? m === l : m.test(l)))), 'these lines call something right without a time').toEqual([]);
+    expect(said(away, /^OK when Studio checked/)).toHaveLength(said(away, /^OK$/).length);
     expect(said(away, /to fix, \d+ to look at/)).toEqual([expect.stringMatching(/ \(checked at 14:03\)$/)]);
     expect(away).toContain(`${listTitle(s.files, s.since.kind, false)} (checked at 14:03)`);
     for (const l of said(away, /server file ha[sd]/)) expect(l).toMatch(/^No server file had changed.* Studio checks again when you come back to this window\.$/);
@@ -104,6 +111,9 @@ describe('the heading of the list (Codex X-8 of 26 Dec)', () => {
   it('nor "to delete" while that file has to be put right first', async () => {
     const { first } = open(state({ since: COPIED, blocked: true, files: [back('zones/Demo_Old.json', 'delete')], checks: [{ id: 'not-gone', level: 'fix', items: [{ path: 'server-copy/zones/demo_old.json', detail: 'x' }] }] })); await first();
     expect(lines()).toContain('1 file on the list'); expect(lines().join('\n')).not.toContain('to delete\n');
+  });
+  it('nor is the step after a list with only files to delete called "Make the folder to copy"', async () => {
+    const { first } = open(STATES['one file, put back by a restore']!); await first(); expect(lines()).not.toContain('Make the folder to copy'); expect(said(lines(), /^Make the export folder$/)).toHaveLength(2); // the heading and the button
   });
   it('a folder with only files to delete is not headed "Copy them across"', async () => {
     const { first } = open(STATES['a folder with only a deletion']!); await first(); expect(lines()).toContain('Delete on the server'); expect(lines()).not.toContain('Copy them across');

@@ -77,6 +77,7 @@ describe('stopped dead after a save or restore was complete, and Git left a lock
     const c = await complete('save'); const dir = c.before(); const file = lockIn(join(dir, 'data'), 'index'); const s = await startOn(dir);
     const [f] = await offered(s); const pv = await s.post('/api/fixes/preview', { uid: f!.uid }); const { atime, mtime } = statSync(file); rmSync(file); writeFileSync(file, 'of another program'); utimesSync(file, atime, mtime);
     const r = await s.post('/api/fixes', { uid: f!.uid, token: pv.body.token }); expect(r.status, JSON.stringify(r.body)).toBe(409); expect(r.body.error.code).toBe('fix-stale'); expect(existsSync(file)).toBe(true);
+    expect(r.body.error.message).toContain('so Studio did nothing. A lock file of Git is in the way'); expect(r.body.error.message).toContain(file); // nothing is listed any more, so he is told which file it is and what to do
   });
   it('without a lock file nothing is offered: the next save finishes it by itself', async () => {
     const c = await complete('save'); const s = await startOn(c.before()); expect(await offered(s)).toEqual([]);

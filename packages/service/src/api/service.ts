@@ -19,7 +19,7 @@ import { readLedger, recordToCheckBy, computeStatuses, LEDGER_DIR } from '../bat
 import { batchSummary } from '../batch/summary';
 import { economyHistory, remembered } from '../batch/economy';
 import { BatchError } from '../batch/errors';
-import { previewFix, fixFromSnapshot, staleFix } from '../batch/fix';
+import { previewFix, fixFromSnapshot } from '../batch/fix';
 import { FIX_TAIL, NO_FIX_TAIL, type FailureRecord } from '../batch/failure';
 import { asPutBack, asSaved, closeLocks, failedText, lockReplaced, locksInTheWay, locksOf, stoppedState, stoppedText, watchLocks, type Complete, type KeepNote, type StoppedState } from '../batch/stopped';
 import { git, gitText } from '../batch/git';
@@ -687,7 +687,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     const state = await judged(rec);
     if (state === 'staging') return asSaved(rec);
     // the lock file he was shown is gone, and another one is there under its name: not Studio's, so it stays
-    if (pressed && nothingToDo(state) && (await lockReplaced(opts.repoRoot, rec).catch(() => true))) throw staleFix(rec);
+    if (pressed && nothingToDo(state) && (await lockReplaced(opts.repoRoot, rec).catch(() => true))) throw await wayOut(new BatchError('fix-stale', `Something changed since you looked at the fix for ${rec.kind} ${rec.id}, so Studio did nothing.`), ['fix-stale']);
     if (nothingToDo(state)) throw new BatchError('nothing-to-fix', `Studio has looked again, and nothing of ${rec.id} is left to put back, so it changed nothing. History shows what is saved.`);
     return rec;
   };

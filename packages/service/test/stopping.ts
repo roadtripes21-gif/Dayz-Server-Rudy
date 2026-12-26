@@ -15,7 +15,7 @@ import { ownerFetch } from './seen';
 import { step } from './step-mocks';
 
 const places: string[] = []; const started: RunningService[] = [];
-export async function cleanUp(): Promise<void> { step.at = null; step.read = null; step.git = null; for (const s of started.splice(0)) await s.close(); for (const d of places.splice(0)) await rm(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
+export async function cleanUp(): Promise<void> { step.at = null; step.read = null; step.look = null; step.git = null; for (const s of started.splice(0)) await s.close(); for (const d of places.splice(0)) await rm(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
 
 export interface Studio { root: string; url: string; get(p: string): Promise<Api>; post(p: string, b?: unknown): Promise<Api>; read(rel: string): string; git(...a: string[]): string; stop(): Promise<void> }
 type Asks = Pick<Studio, 'get' | 'post'>;
