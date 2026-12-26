@@ -13,8 +13,15 @@ export function kindLabel(kind: string): Kind {
   return 'Pricing';
 }
 
+/** A proposal about many items (service: api/proposals.ts, ProposalList): its own words for the title, the change and the reason, and one row for each item. */
+export interface ProposalList {
+  title: string; change: string; suggested: boolean; added: number; made: string; writes: string; columns?: { before: string; after: string };
+  rows: { item: string; note?: string; /** Null: the item is new in its file. */ before: string | null; after: string }[];
+}
+export const listOf = (p: Proposal): ProposalList | undefined => (p.preview as { list?: ProposalList }).list;
+
 /** M1 has no AI, so there is no confidence. The column says what the proposal rests on. */
-export const basisLabel = (p: Proposal): 'Arithmetic' | 'Manual' | 'Suggested' => (sortingOf(p)?.suggested ? 'Suggested' : p.kind === 'types-percent' || (p.kind === 'types' && p.request.nominal !== undefined) ? 'Arithmetic' : 'Manual');
+export const basisLabel = (p: Proposal): 'Arithmetic' | 'Manual' | 'Suggested' => ((listOf(p) ?? sortingOf(p))?.suggested ? 'Suggested' : p.kind === 'types-percent' || (p.kind === 'types' && p.request.nominal !== undefined) ? 'Arithmetic' : 'Manual');
 
 export interface RowState { label: string; tone: Tone; selectable: boolean; attention: boolean; needsConfirm: boolean }
 export function rowState(p: Proposal): RowState {
@@ -29,7 +36,7 @@ export function rowState(p: Proposal): RowState {
 /** What the proposal is about: the item, or for a category percentage the category (E1). */
 export function titleOf(p: Proposal): string {
   const g = p.preview.group;
-  return sortingOf(p)?.title ?? (g ? `${g.category ?? 'No category'}: ${g.percent}%` : p.preview.fields[0]?.item ?? p.id);
+  return listOf(p)?.title ?? sortingOf(p)?.title ?? (g ? `${g.category ?? 'No category'}: ${g.percent}%` : p.preview.fields[0]?.item ?? p.id);
 }
 
 const n = (v: number) => v.toLocaleString('en-GB');
@@ -72,7 +79,7 @@ export function groupNotes(g: NonNullable<Proposal['preview']['group']>): string
 }
 
 export function changeText(p: Proposal): string {
-  const s = sortingOf(p); if (s) return s.change;
+  const s = listOf(p) ?? sortingOf(p); if (s) return s.change;
   const g = p.preview.group;
   if (g && !g.items) return `No number changes now, only what Studio remembers${g.was === undefined ? '' : `: ${g.was}% → ${g.percent}%`}`;
   if (g) return `${g.was !== undefined && g.was !== g.percent ? `${g.was}% → ${g.percent}% of stock, ` : ''}${n(g.items)} item${g.items === 1 ? '' : 's'}, nominal total ${n(g.before)} → ${n(g.after)}`;
