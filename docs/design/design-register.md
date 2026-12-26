@@ -11,7 +11,7 @@
 | Export and Validate | `docs/reports/screenshots/block5/` |
 | S-02 Mods | `docs/reports/screenshots/block6/` |
 | First start | `docs/reports/screenshots/block4/` |
-| Sorting (built on `milestone-2`, pull requests 31 and 35) | `1-sorting`, with the tiers clicked on in the table as small coloured numbers (owner, 25 Dec 2026, 23:50 UTC); the list of categories: `2a-categories-merge`, `2b-categories-add` (milestone 2, below) |
+| Sorting (built on `milestone-2`, pull requests 31 and 35) | `1-sorting`; the list of categories: `2a-categories-merge`, `2b-categories-add` (milestone 2, below) |
 | Suggestions, not built yet | `3a-stock-suggestions` (loot on the map), `3b-price-suggestions` (trader prices) (milestone 2, below) |
 | AI settings (built on `milestone-2`, pull request 29) | `4-ai-settings` (milestone 2, below) |
 | S-01, S-02b, S-07 to S-11 | v0.8 below. Not built yet; they will take the v0.9 look (D-030) |
