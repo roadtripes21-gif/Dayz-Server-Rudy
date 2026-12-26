@@ -25,21 +25,21 @@ export interface Remembered { items: Map<string, RememberedItem>; percents: Map<
 
 export interface EconomyHistory { head: string; base: string; batches: BatchRecord[]; rollbacks: RollbackRecord[] }
 const TASK = 'work out the stock amounts';
-const damaged = (id: string) => new BatchError('history-unavailable', `Studio cannot ${TASK}: its own record of ${id} in ${LEDGER_DIR} ${STRANGE}. ${PUT_BACK}`);
+const damaged = (id: string, task: string) => new BatchError('history-unavailable', `Studio cannot ${task}: its own record of ${id} in ${LEDGER_DIR} ${STRANGE}. ${PUT_BACK}`);
 
 /** Studio's records and where they begin: the first save of the data folder, else the moment before Studio's first batch, else now. */
-export async function economyHistory(repoRoot: string): Promise<EconomyHistory> {
+export async function economyHistory(repoRoot: string, task = TASK): Promise<EconomyHistory> {
   const head = (await gitText(repoRoot, ['rev-parse', '--verify', 'HEAD^{commit}'])).trim();
-  const { ledger } = await wholeRecords(repoRoot, head, TASK);
+  const { ledger } = await wholeRecords(repoRoot, head, task);
   if (ledger.unavailable) throw new BatchError('history-unavailable', ledger.unavailable);
   const undone = undoneBatches(ledger);
   const batches = ledger.batches.filter((b) => !undone.has(b.batch));
-  for (const b of batches) if (!meant(b)) throw damaged(b.batch);
+  for (const b of batches) if (!meant(b)) throw damaged(b.batch, task);
   const at = `${repoRoot}\0${head}`; let begin = starts.get(at);
   if (begin === undefined) begin = keepIn(starts, at, await startingPoint(repoRoot, head), 20);
   const point = begin ?? ledger.batches[0]?.tags.before ?? head;
   const found = await git(repoRoot, ['rev-parse', '--verify', '--quiet', '--end-of-options', `${point}^{commit}`], { allowFail: true });
-  if (found.code !== 0) throw new BatchError('history-unavailable', `Studio cannot ${TASK}: the saved point ${point} could not be found in Git history.`);
+  if (found.code !== 0) throw new BatchError('history-unavailable', `Studio cannot ${task}: the saved point ${point} could not be found in Git history.`);
   return { head, base: found.stdout.toString('utf8').trim(), batches, rollbacks: ledger.rollbacks };
 }
 

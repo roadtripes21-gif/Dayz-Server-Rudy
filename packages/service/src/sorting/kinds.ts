@@ -52,7 +52,8 @@ async function forFile(now: Now, path: string, rows: readonly WantedRow[], list:
       const change = changeFor(item, row); const d = now.decided.get(`${path}\0${name}`);
       if (!change && d && d.category === row.category && d.group === row.group && (row.tiers === null || (d.tiers !== null && sameTiers(d.tiers, row.tiers)))) { same += item.copies; continue; }
       wanted.set(name, { row, item, change });
-      const note: SortedItems = { names: [], category: row.category, group: row.group, tiers: row.tiers, was: { category: item.category, tiers: item.tiers }, ...(change ? { wrote: true as const } : {}), said: group?.name ?? '', before: d ? nameOf(now.list, d.group) : '' };
+      const held = !change && d ? { category: d.category ?? item.category, tiers: d.tiers ?? item.tiers } : null; const stood = !held || (held.category === item.category && sameTiers(held.tiers, item.tiers));
+      const note: SortedItems = { names: [], category: row.category, group: row.group, tiers: row.tiers, was: { category: item.category, tiers: item.tiers }, ...(stood ? {} : { held }), ...(change ? { wrote: true as const } : {}), said: group?.name ?? '', before: d ? nameOf(now.list, d.group) : '' };
       const key = JSON.stringify(note); const into = kept.get(key) ?? note; into.names.push(name); kept.set(key, into);
     }
   }

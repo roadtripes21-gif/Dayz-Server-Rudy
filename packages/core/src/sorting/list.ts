@@ -40,12 +40,13 @@ export function isListChange(v: any): boolean {
   }
 }
 
-/** Which changes still count. An undo can be undone too, so they are looked at from the last one back. */
-export function inForce(changes: readonly ListChange[]): Set<string> {
-  const undone = new Set<string>(); const counts = new Set<string>();
-  for (const c of [...changes].reverse()) { if (undone.has(c.id)) continue; if (c.do === 'undo') undone.add(c.change); else counts.add(c.id); }
-  return counts;
+/** What was undone, each with the undo that did it. An undo can be undone too, so they are looked at from the last one back. */
+export function undoneBy(changes: readonly ListChange[]): Map<string, string> {
+  const by = new Map<string, string>(); for (const c of [...changes].reverse()) if (c.do === 'undo' && !by.has(c.id)) by.set(c.change, c.id);
+  return by;
 }
+/** Which changes still count. */
+export function inForce(changes: readonly ListChange[]): Set<string> { const undone = undoneBy(changes); return new Set(changes.filter((c) => c.do !== 'undo' && !undone.has(c.id)).map((c) => c.id)); }
 
 /** `categories`: the ones the map's limits file defines. A group of any other category is not there (D-016). */
 export function listNow(changes: readonly ListChange[], categories: ReadonlySet<string>): SortList {

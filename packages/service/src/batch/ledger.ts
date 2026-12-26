@@ -4,6 +4,7 @@ import { readdirSync, readFileSync, existsSync, mkdirSync, writeFileSync, rename
 import { join, dirname, resolve } from 'node:path';
 import { gitTextSync, gitCodeSync } from './git';
 import { BatchError } from './errors';
+import { sortingRows } from './sorting-rows';
 import { gitBlobOid } from './verify';
 import { isListChange, type ListChange } from '@studio/core';
 
@@ -40,6 +41,8 @@ export interface SortedItems {
   tiers: string[] | null;
   /** What their entries in the file said until then. */
   was: { category: string | null; tiers: string[] };
+  /** What he had approved for them before, where that is not what their entries say: they were sorted in Studio only. */
+  held?: { category: string | null; tiers: string[] };
   /** The change went into the file. Absent: these items are sorted in Studio only. */
   wrote?: true;
   /** The names of the subcategory and of the one before, as they were called then, for History. */
@@ -104,13 +107,14 @@ function builtLikeARecord(v: any, id: string): boolean {
   if (!thing(v) || !text(v.createdAt) || !thing(v.tags) || !text(v.tags.before) || !text(v.tags.after)) return false;
   if (id.startsWith('R-')) return v.id === id && text(v.target) && text(v.targetCommit) && list(v.undone, text);
   const counts = (c: any) => thing(c) && typeof c.nominal === 'number' && typeof c.min === 'number';
+  const said = (w: any) => thing(w) && orNull(w.category) && list(w.tiers, text);
   const items = (x: unknown, more: (i: any) => boolean = () => true) => x === undefined || list(x, (i) => counts(i) && text(i.name) && more(i));
   return v.batch === id && text(v.summary) && list(v.files, (f) => thing(f) && text(f.path))
     && list(v.entries, (e) => thing(e) && [e.path, e.item, e.field, e.oldValue, e.newValue].every(text))
     && (v.economy === undefined || list(v.economy, (n) => thing(n) && text(n.path) && (n.category === undefined || n.category === null || text(n.category))
       && (n.percent === undefined || typeof n.percent === 'number') && items(n.follow) && items(n.keep) && items(n.stock, (s) => counts(s.was))))
     && (v.sorting === undefined || list(v.sorting, (n) => thing(n) && text(n.path) && (n.list === undefined || list(n.list, (c) => isListChange(c) && text(c.said)))
-      && (n.items === undefined || list(n.items, (i) => thing(i) && list(i.names, text) && orNull(i.category) && orNull(i.group) && (i.tiers === null || list(i.tiers, text)) && thing(i.was) && orNull(i.was.category) && list(i.was.tiers, text) && text(i.said) && text(i.before)))));
+      && (n.items === undefined || list(n.items, (i) => thing(i) && list(i.names, text) && orNull(i.category) && orNull(i.group) && (i.tiers === null || list(i.tiers, text)) && said(i.was) && (i.held === undefined || said(i.held)) && text(i.said) && text(i.before)))));
 }
 
 export const STRANGE = 'holds something Studio never writes';
@@ -389,10 +393,7 @@ export const undoneBatches = (l: Ledger): Set<string> => {
   return new Set(l.rollbacks.flatMap((r) => r.undone));
 };
 
-/** GR-097 (Codex X-5 of 23 Dec): what a batch made Studio remember, as rows like its file changes: what it was, what it became, and by which proposal. */
-function rememberedRows(b: BatchRecord): LedgerEntry[] {
-  return [...economyRows(b), ...sortingRows(b)];
-}
+/** GR-097 (Codex X-5 of 23 Dec): what a batch made Studio remember for Economy, as rows like its file changes: what it was, what it became, and by which proposal. For Sorting: sorting-rows.ts. */
 function economyRows(b: BatchRecord): LedgerEntry[] {
   return (b.economy ?? []).flatMap((n) => {
     const row = (item: string, field: string, oldValue: string | number, newValue: string | number): LedgerEntry[] =>
@@ -406,26 +407,11 @@ function economyRows(b: BatchRecord): LedgerEntry[] {
     ];
   });
 }
-function sortingRows(b: BatchRecord): LedgerEntry[] {
-  return (b.sorting ?? []).flatMap((n) => {
-    const row = (item: string, field: string, oldValue: string, newValue: string): LedgerEntry => ({ batch: b.batch, path: n.path, item, field, oldValue, newValue, proposal: n.proposal, source: 'manual' });
-    return [
-      ...(n.list ?? []).map((c) => row(c.said, 'subcategoryList', '', c.said)),
-      ...(n.items ?? []).flatMap((i) => {
-        const changed: [string, string, string][] = [['subcategory', i.before, i.said]];
-        // the file has its own rows for what was written into it; these say what is so in Studio only
-        if (!i.wrote) { if (i.category !== null) changed.push(['categoryInStudio', i.was.category ?? '', i.category]); if (i.tiers !== null) changed.push(['tiersInStudio', i.was.tiers.join(' '), i.tiers.join(' ')]); }
-        return i.names.flatMap((name) => changed.filter(([, was, is]) => was !== is).map(([field, was, is]) => row(name, field, was, is)));
-      }),
-    ];
-  });
-}
 export interface StatusRow { entry: LedgerEntry; status: string }
 /** Every change of every batch with its status now: what it made Studio remember first, then the numbers in the files. */
 export function computeStatuses(l: Ledger): StatusRow[] {
-  const all = new Map(l.batches.map((b) => [b, [...rememberedRows(b), ...b.entries]]));
-  if (l.unavailable) return [...all.values()].flatMap((rows) => rows.map((entry) => ({ entry, status: 'unavailable' })));
-  const undone = undoneBatches(l);
+  const all = new Map(l.batches.map((b) => [b, [...economyRows(b), ...b.entries]])); const undone = l.unavailable ? new Set<string>() : undoneBatches(l); const sorting = sortingRows(l.batches, undone);
+  if (l.unavailable) return l.batches.flatMap((b) => [...sorting.get(b.batch)!.map((r) => r.entry), ...all.get(b)!].map((entry) => ({ entry, status: 'unavailable' })));
   const rows: StatusRow[] = [];
   const key = (e: LedgerEntry) => `${e.path}\0${e.item}\0${e.field}`;
   // F-173: for each value (path, item, field) the batches that are in effect and set it, in ledger order; found once, not by searching every batch for every entry
@@ -437,6 +423,7 @@ export function computeStatuses(l: Ledger): StatusRow[] {
     for (const k of new Set([...all.get(b)!, ...typed].map(key))) { const list = setBy.get(k); if (list) list.push(b.batch); else setBy.set(k, [b.batch]); }
   }
   for (const b of l.batches) {
+    for (const { entry, by } of sorting.get(b.batch)!) rows.push({ entry, status: undone.has(b.batch) ? 'rolled back' : by ? `replaced by ${by}` : 'in effect' });
     for (const e of all.get(b)!) {
       if (undone.has(b.batch)) { rows.push({ entry: e, status: 'rolled back' }); continue; }
       // the first batch in ledger order that comes after this one, is in effect and sets the same value

@@ -105,6 +105,13 @@ describe('sorting-items', () => {
     s.update(MOD, mod({ idle: 3 })); const [lost] = (await s.get('/api/sorting')).body.lost;
     expect(lost).toMatchObject({ path: MOD, back: [], both: [], ready: [{ names: ['DG_Boots'], category: 'clothes', tiers: ['Tier1'], now: { category: 'tools', tiers: ['Tier2'] } }] });
   });
+  it('sorted a second time while it has no stock, History goes on from the first time, and once it is in the file it is in Studio only no more', async () => {
+    const s = await studio(); const boots = (tiers: string[]) => s.save({ kind: 'sorting-items', file: MOD, rows: [{ names: ['DG_Boots'], category: 'clothes', group: 'footwear', tiers }] }); await boots(['Tier1']); await boots(['Tier3']);
+    const rows = async () => (await s.get('/api/history')).body.entries.filter((e: any) => e.item === 'DG_Boots' && e.field.startsWith('tiers')).map((e: any) => [e.batch, e.field, e.oldValue, e.newValue, e.status]);
+    expect(await rows()).toEqual([['B-0001', 'tiersInStudio', 'Tier2', 'Tier1', 'replaced by B-0002'], ['B-0002', 'tiersInStudio', 'Tier1', 'Tier3', 'in effect']]); await boots(['Tier2']); // what the file says
+    expect((await rows()).slice(1)).toEqual([['B-0002', 'tiersInStudio', 'Tier1', 'Tier3', 'replaced by B-0003'], ['B-0003', 'tiersInStudio', 'Tier3', 'Tier2', 'in effect']]);
+    s.update(MOD, mod({ idle: 3 })); await boots(['Tier3']); expect((await rows()).slice(2)).toEqual([['B-0003', 'tiersInStudio', 'Tier3', 'Tier2', 'replaced by B-0004'], ['B-0004', 'tiers', 'Tier2', 'Tier3', 'in effect']]);
+  });
   it('offers approved choices again after a mod update, apart from those the mod maker changed too', async () => {
     const s = await studio(); await s.save({ kind: 'sorting-items', file: MOD, rows: [VESTS] });
     s.update(MOD, mod()); const lost = (await s.get('/api/sorting')).body.lost[0]; expect(lost.back).toHaveLength(1); expect(lost.back[0]).toMatchObject({ ...VESTS, now: { category: 'weapons', tiers: ['Tier1'] } }); expect(lost.both).toEqual([]);
@@ -129,6 +136,12 @@ describe('sorting-items', () => {
 });
 
 describe('sorting-list', () => {
+  it('undoing "subcategory added" takes that away and nothing else he approved for the items in it', async () => {
+    const s = await studio(); await s.save({ kind: 'sorting-list', change: { do: 'add', category: 'clothes', name: 'Plates' } }); await s.save({ kind: 'sorting-items', file: MOD, rows: [{ ...VESTS, group: 'own-1' }] });
+    const id = (await s.get('/api/sorting')).body.changes[0].id; await s.save({ kind: 'sorting-list', change: { do: 'undo', change: id } });
+    expect(await s.family('DG_Vest')).toMatchObject({ approved: 'all', category: 'clothes', group: null, tiers: ['Tier2', 'Tier3'] }); s.update(MOD, mod()); // the mod comes in again as it was
+    expect((await s.get('/api/sorting')).body.lost[0].back[0]).toMatchObject({ names: VESTS.names, category: 'clothes', group: null, tiers: ['Tier2', 'Tier3'] });
+  });
   it('adds a subcategory with items and a rule, writes nothing into the files, and can be undone', async () => {
     const s = await studio(); const before = [s.text(MOD), s.text(LIMITS)]; await s.save({ kind: 'sorting-items', file: MOD, rows: [VESTS] }); const sorted = s.text(MOD);
     const words = await s.post('/api/sorting/words', { names: VESTS.names }); expect(words.body.words).toEqual([]); // "DG" stands for the whole mod, "Vest" is in other names too

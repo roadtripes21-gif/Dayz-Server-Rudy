@@ -1,6 +1,7 @@
 // What the owner decided on the Sorting screen, worked out from the batches in effect (batch/ledger.ts, SortingNote). Nothing is stored on its own, so a restore brings the older state back too.
 import type { ListChange, SortList } from '@studio/core';
 import { economyHistory } from '../batch/economy';
+import { listChanges } from '../batch/sorting-rows';
 
 /** One approval of an item: what the owner chose, and what its entry in the file said until then. */
 export interface Pick { category: string | null; group: string | null; tiers: string[] | null; was: { category: string | null; tiers: string[] }; /** The change went into the file. */ wrote: boolean }
@@ -14,12 +15,10 @@ export interface SortingState {
 export interface Decision { category: string | null; group: string | null; tiers: string[] | null; before: Pick['was'][]; wrote: boolean }
 
 export async function sortingState(repoRoot: string): Promise<SortingState> {
-  const { batches } = await economyHistory(repoRoot); const changes: PastChange[] = []; const picks: SortingState['picks'] = new Map();
+  const { batches } = await economyHistory(repoRoot, 'work out what you approved on the Sorting screen'); const changes: PastChange[] = []; const picks: SortingState['picks'] = new Map();
   for (const b of batches) {
-    let n = 0;
+    for (const c of listChanges(b)) changes.push({ ...c, at: b.createdAt, batch: b.batch });
     for (const note of b.sorting ?? []) {
-      // a change is known by its batch and its place in it: that never changes, and no other change has it
-      for (const { said, ...c } of note.list ?? []) changes.push({ change: { ...c, id: `${b.batch}/${n++}` } as ListChange, said, at: b.createdAt, batch: b.batch });
       for (const { names, wrote, category, group, tiers, was } of note.items ?? []) for (const name of names) {
         const key = `${note.path}\0${name}`; const list = picks.get(key) ?? []; list.push({ category, group, tiers, was, wrote: wrote === true }); picks.set(key, list);
       }
@@ -32,10 +31,10 @@ export async function sortingState(repoRoot: string): Promise<SortingState> {
 export function decisions(state: SortingState, list: SortList): Map<string, Decision> {
   const out = new Map<string, Decision>();
   for (const [key, all] of state.picks) {
-    // a subcategory whose "add" was undone never was: then the choice before it counts again
-    const real = all.filter((p) => p.group === null || list.knows(p.group)); if (!real.length) continue;
-    const last = real[real.length - 1]!; const tiers = [...real].reverse().find((p) => p.tiers !== null);
-    out.set(key, { category: last.category, group: last.group, tiers: tiers?.tiers ?? null, before: real.map((p) => p.was), wrote: real.some((p) => p.wrote) });
+    const last = all[all.length - 1]!; const late = [...all].reverse(); const tiers = late.find((p) => p.tiers !== null);
+    // a subcategory whose "add" was undone never was: then the one before it counts again, as long as it is of the category the item is in now. The rest of what he chose stays
+    const sorted = late.find((p) => p.group === null || list.knows(p.group)); const group = sorted?.category === last.category ? sorted.group : null;
+    out.set(key, { category: last.category, group, tiers: tiers?.tiers ?? null, before: all.map((p) => p.was), wrote: all.some((p) => p.wrote) });
   }
   return out;
 }
