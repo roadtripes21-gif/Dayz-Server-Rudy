@@ -7,7 +7,7 @@ import { basename, dirname, join } from 'node:path';
 import { applyEdits, type ByteEdit } from '@studio/core';
 import { git } from './git';
 import { gitBlobOid } from './verify';
-import { MISSING, OTHER, currentBranch, fileIdentity, oidOfIdentity, tagTarget, want, workingOid } from './fixstate';
+import { MISSING, OTHER, currentBranch, tagTarget, want, workingOid } from './fixstate';
 import { PENDING_REF, DONE_REF, pendingStaging } from './commit';
 import { ledgerPathOf, type FailedFile, type FailureRecord } from './failure';
 
@@ -104,9 +104,7 @@ export async function locksOf(repoRoot: string, rec: FailureRecord, since: numbe
   const there = new Set(w.there); const from = Date.parse(w.from);
   const mine = (await locksAmong(repoRoot, lockNames(rec.branch, rec.tags).filter((n) => !there.has(n)))).filter((l) => l.at >= from && l.at < since);
   if (!w.own) return mine.map((l) => l.rel);
-  const own = new Set(w.own); const out: string[] = [];
-  for (const l of mine) if (own.has(await lockId(repoRoot, l))) out.push(l.rel);
-  return out;
+  const own = new Set(w.own); return mine.filter((l) => own.has(lockId(l))).map((l) => l.rel);
 }
 /** Studio's Git is about to work once more for a run whose note was kept: what is there now and was not that run's is somebody else's from here on. */
 export async function watchLocks(repoRoot: string, rec: FailureRecord): Promise<FailureRecord> {
@@ -118,7 +116,7 @@ export async function watchLocks(repoRoot: string, rec: FailureRecord): Promise<
 export async function closeLocks(repoRoot: string, rec: FailureRecord): Promise<FailureRecord> {
   if (!rec.running || !rec.locks || rec.locks.own) return rec;
   const own: string[] = [];
-  try { const mine = new Set(await locksOf(repoRoot, rec, Infinity)); for (const l of await locksAmong(repoRoot, [...mine])) own.push(await lockId(repoRoot, l)); } catch { own.length = 0; }
+  try { const mine = new Set(await locksOf(repoRoot, rec, Infinity)); for (const l of await locksAmong(repoRoot, [...mine])) own.push(lockId(l)); } catch { own.length = 0; }
   return { ...rec, locks: { ...rec.locks, own } };
 }
 /** Is there another file now under the name of a lock file that was this run's own? */
@@ -132,14 +130,14 @@ export async function locksInTheWay(repoRoot: string): Promise<string[]> {
   return (await locksAmong(repoRoot, [...lockNames(await currentBranch(repoRoot)), ...tags])).map((l) => l.rel);
 }
 const lockNames = (branch: string, tags?: FailureRecord['tags']): string[] => ['index', 'HEAD', 'packed-refs', ...(branch ? [branch] : []), PENDING_REF, DONE_REF, ...(tags ? [`refs/tags/${tags.before}`, `refs/tags/${tags.after}`] : [])].map((n) => `.git/${n}.lock`);
-interface Lock { rel: string; at: number }
+interface Lock { rel: string; at: number; size: number }
 const NOT_THERE = ['ENOENT', 'ENOTDIR'];
 async function locksAmong(repoRoot: string, list: string[]): Promise<Lock[]> {
   if (!(await lstat(join(repoRoot, '.git')).then((s) => s.isDirectory(), () => false))) return [];
   const out: Lock[] = [];
   for (const rel of list) {
     const st = await lstat(join(repoRoot, rel)).catch((e: NodeJS.ErrnoException) => { if (NOT_THERE.includes(e.code ?? '')) return null; throw e; });
-    if (st?.isFile()) out.push({ rel, at: st.mtimeMs });
+    if (st?.isFile()) out.push({ rel, at: st.mtimeMs, size: st.size });
   }
   return out;
 }
@@ -149,8 +147,11 @@ async function taken(repoRoot: string, list: string[]): Promise<string[]> {
   for (const rel of list) if (await lstat(join(repoRoot, rel)).then(() => true, (e: NodeJS.ErrnoException) => !NOT_THERE.includes(e.code ?? ''))) out.push(rel);
   return out;
 }
-/** Tells one lock file from a later one under the same name. In whole milliseconds: a copy of the data folder keeps no finer time. */
-const lockId = async (repoRoot: string, l: Lock): Promise<string> => { const id = await fileIdentity(repoRoot, l.rel); return `${l.rel}|${oidOfIdentity(id)}|${id.split('|')[2] ?? ''}|${Math.round(l.at)}`; };
+/**
+ * Tells one lock file from a later one under the same name: that one is newer. In whole milliseconds, because a copy of the data folder keeps no finer time. Its content is not read: antivirus
+ * can hold it for a moment, and then Studio's own would not be known again.
+ */
+const lockId = (l: Lock): string => `${l.rel}|${l.size}|${Math.round(l.at)}`;
 
 /** What a note that was left behind means now. */
 export type StoppedState = 'over' | 'unfinished' | 'staging' | 'ending' | 'locked' | 'later';

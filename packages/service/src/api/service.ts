@@ -89,7 +89,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     const complete: Complete = () => { last.complete = true; if (!last.note) return; last.note = asSaved(last.note); try { store.saveFailure(last.note); } catch { /* Git says the same (stoppedState), and below it is tried once more */ } };
     try { const r = await run(keep, complete); last.done = !(r as { stagingNote?: string }).stagingNote || undefined; return r; }
     catch (e) {
-      const n = last.note && (last.note = await closeLocks(opts.repoRoot, last.note));
+      const n = last.note;
       // F-328: a run that is complete is saved, whatever could not be checked after it. One that failed before it touched anything left nothing
       if (!n || last.complete || (e instanceof BatchError && e.untouched)) throw e;
       const left = e instanceof BatchError && (e.recovery || (e.code === 'restore-failed' && !e.noFix)); // not everything could be put back
@@ -110,13 +110,13 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     } finally {
       // the note stays while something of the run is left that is not a file of his: a staging area that is not up to date, or a lock file (F-334)
       if (over && last.note) {
-        const n = last.note = await closeLocks(opts.repoRoot, last.note);
+        const n = last.note;
         const state = last.done ? null : await stoppedState(opts.repoRoot, n, since).catch(() => null);
         const rest = last.done ? (await locksOf(opts.repoRoot, n, Infinity).catch(() => [''])).length : state !== 'over';
         if (!rest) drop(); else try { store.saveFailure(last.complete ? n : state === 'later' ? asPutBack(n) : { ...n, plain: failedText(n.kind, n.id) }); } catch { /* the note stays */ }
       }
       going = null;
-      await eachNote(closeLocks);
+      await eachNote(closeLocks); // Studio's own Git has stopped: from here on nothing more is its own
     }
   }
   /**
@@ -142,14 +142,13 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     for (const r of notes) { const own = await locksOf(opts.repoRoot, r, Infinity).catch(() => []); for (const f of own) locks.add(f); if (own.length) from.push(r.locks!.from); }
     return { earlier: notes.map((r) => r.uid), locks, from };
   }
-  /** F-349: writes down what is seen now of Git's lock files, in every note that is kept. A note that cannot be written keeps what it said: then Studio claims too little, and names the rest. */
+  /** F-349: writes down what is seen now of Git's lock files, in every note that is kept. A note that cannot be written keeps what it said (F-359, point 3). */
   async function eachNote(look: typeof watchLocks): Promise<void> {
-    try {
-      for (const r of store.listFailures()) {
-        if (r.uid === going) continue;
-        const { locks } = await look(opts.repoRoot, r); if (locks === r.locks) continue;
-        const now = store.getFailure(r.uid); if (now) store.saveFailure({ ...now, locks }); // only this: a screen may have judged the note meanwhile
-      }
+    let notes: FailureRecord[] = []; try { notes = store.listFailures(); } catch { /* see above */ }
+    for (const r of notes) try {
+      if (r.uid === going) continue;
+      const { locks } = await look(opts.repoRoot, r); if (locks === r.locks) continue;
+      const now = store.getFailure(r.uid); if (now) store.saveFailure({ ...now, locks }); // only this: a screen may have judged the note meanwhile
     } catch { /* see above */ }
   }
   /** F-349: around everything outside a save or restore in which Studio's own Git may finish or put right what an earlier run left. A lock file that comes meanwhile is Studio's own; one that comes at any other time is not. */

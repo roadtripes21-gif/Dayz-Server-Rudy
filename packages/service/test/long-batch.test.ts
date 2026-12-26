@@ -159,13 +159,13 @@ describe('a failed apply (F-131)', () => {
   afterEach(async () => { logged.mockRestore(); await rig.cleanup(); });
 
   const lock = (rel: string) => { const p = join(rig.repo.root, rel); mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, ''); return () => rmSync(p); };
-  // F-334: beside the plain words, the lock file that is in the way is named, with the way out
+  // F-345: beside the plain words, the lock file that is in the way is named, with the way out. It was there before the save, so it is not Studio's, and no button is promised for it (F-349)
   const failsClean = async (rel: string, detail: RegExp) => {
     const was = state(rig);
     const mend = lock(rel);
     const r = await rig.post('/api/batches', { proposalIds: [id] });
     mend();
-    expect(r.body.error).toEqual({ code: 'apply-failed', message: `${PLAIN} Git left a lock file behind, or another program is using Git (${rel}). If this keeps happening, stop Studio and start it again: it then offers "Fix this for me" for it.` });
+    expect(r.body.error).toEqual({ code: 'apply-failed', message: `${PLAIN} A lock file of Git is in the way (${join(rig.repo.root, rel)}): another program that uses Git is busy, or it stopped and left that behind. Close every program that uses Git (GitHub Desktop, an editor) and try again. If it is still there then, close Studio, delete only that lock file, and start Studio again. Studio does not do that itself, because it cannot tell whose it is.` });
     expect(r.status).toBe(500);
     expect(state(rig)).toEqual(was);
     expect((await rig.get(`/api/proposals/${id}`)).body.status).toBe('approved');

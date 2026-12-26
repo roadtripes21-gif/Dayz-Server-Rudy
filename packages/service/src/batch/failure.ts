@@ -27,7 +27,7 @@ export interface LockWatch {
   there: string[];
   /** When Studio began: a lock file that says it is older than this is not claimed either. */
   from: string;
-  /** Written once Studio's Git is no longer at work for this run: exactly the lock files that had come in the meantime (name, content, size and time). Nothing that comes later is claimed. */
+  /** Written once Studio's Git is no longer at work for this run: exactly the lock files that had come in the meantime (name, size and time). Nothing that comes later is claimed. */
   own?: string[];
 }
 export interface FailureRecord {
