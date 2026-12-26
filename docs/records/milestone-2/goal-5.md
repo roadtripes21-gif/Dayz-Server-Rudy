@@ -3,7 +3,7 @@
 Started 25 December 2026. The goal, its "Done means" list and who changes which files: `../milestone-2.md`.
 
 - **First piece: BRAZZ & BLOOD's list itself** (lines 1 and 8). Merged on 25 December (pull request 26).
-- **Second piece: both prices side by side, and writing the chosen one** (lines 2 to 7). Merged on 26 December (pull request 39).
+- **Second piece: both prices side by side, and writing the chosen one** (lines 2 to 7). Built in the night to 26 December and merged that day (pull request 39).
 
 ## The two prices: decided while building
 What the owner agreed on 25 December is in `../milestone-2.md`: answer 12, the "Done means" list, and answers 3 and 5 about the screens. The rest was chosen while building. The owner can change any of it.
@@ -31,7 +31,7 @@ What the owner agreed on 25 December is in `../milestone-2.md`: answer 12, the "
 **None of their numbers are in this repository.** The tests on real files read their list from the private test files while they run.
 
 ## On the screens, but in no approved picture
-Compared part by part with `3b-price-suggestions` and `2b-traders-expanded`. On 26 December 2026, 12:03 UTC, the owner said yes to merging with these extras. The question named A, B, C and F and showed the pictures of the page, of Traders, and of A to D and the notes in K. The others were not pictured in that question: the owner gets their pictures after the merge, and can have any of it changed.
+Compared part by part with `3b-price-suggestions` and `2b-traders-expanded`. On 26 December 2026, 12:03 UTC, the owner said yes to merging with these extras. The question named A, B, C and F and showed the pictures of the page, of Traders, and of A to D and the notes in K. The others were not pictured in that question. The owner got their pictures right after the merge, and can have any of it changed.
 
 | | Part | Pictured in the question |
 |---|---|---|

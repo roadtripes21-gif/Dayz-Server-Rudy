@@ -4,7 +4,7 @@
 
 | Screen | Newest approved picture |
 |---|---|
-| S-04 Economy | `docs/reports/screenshots/stock-percent/` and `stock-percent-codex/` (Simple, Advanced; DV-096 to DV-111). Filters: `docs/design/v0.9-draft/`. Intermediate, not built yet: `5-economy-intermediate` below, which takes the place of `docs/design/traders-blend-v2/1-economy-intermediate.png` |
+| S-04 Economy | `docs/reports/screenshots/stock-percent/` and `stock-percent-codex/` (Simple, Advanced; DV-096 to DV-111). Filters: `docs/design/v0.9-draft/`. Intermediate (built on `milestone-2`, pull request 41): `5-economy-intermediate` below, which takes the place of `docs/design/traders-blend-v2/1-economy-intermediate.png`. How the screen differs from it: `docs/records/milestone-2/goal-3.md` |
 | S-05 Traders | `docs/design/traders-blend-v2/`. Add a zone, place or delete a trader: `docs/reports/screenshots/block3-t5/` and `block4/` |
 | S-03 Proposals | `docs/design/v0.9-draft/proposals-mockup.png`, with `docs/reports/screenshots/block5/`, `stock-percent/` and `stock-percent-codex/` for what came after |
 | S-06 History | v0.8 below, in the v0.9 look, with `docs/reports/screenshots/stock-percent/8-history.png` and `stock-percent-codex/5-history-percentage.png` |
