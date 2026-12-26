@@ -47,7 +47,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))('What Claude suggests for
   });
   it('ticked and approved, it goes into the loot file like every other suggestion, and Proposals says that Claude suggested it', async () => {
     const add = 'Tier2'; await row('DG_Quib').getByRole('button', { name: add, exact: true }).click(); await page.getByRole('checkbox', { name: 'Tick DG_Zorb' }).check(); await button('Send to Proposals').click(); await page.getByTestId('sent-banner').waitFor(); expect(loot()).toBe(gear());
-    await page.getByRole('link', { name: 'Proposals', exact: true }).first().click(); await page.getByTestId('sorted-items').waitFor(); await page.getByText(/Claude suggested 1 of the 2/).waitFor(); await fits(); await shot('9-proposals'); await page.getByRole('button', { name: /^Approve \d+ selected$/ }).click(); await page.getByTestId('batch-banner').waitFor({ timeout: 60000 });
+    await page.getByRole('link', { name: 'Proposals', exact: true }).first().click(); await page.getByTestId('sorted-items').waitFor(); await page.getByText(/Claude suggested 2 of the 2 families, with its sources there\. You changed 1 of those\./).waitFor(); await fits(); await shot('9-proposals'); await page.getByRole('button', { name: /^Approve \d+ selected$/ }).click(); await page.getByTestId('batch-banner').waitFor({ timeout: 60000 });
     expect(loot()).not.toBe(gear()); expect(loot()).toMatch(/DG_Quib[^]*?<category name="tools"\/>[^]*?Tier1/); await go('Sorting'); await button('DG_Zorb', row('DG_Zorb')).click(); await said().getByText('You approved this family. This is what Claude said about it before.').waitFor(); await fits(); await shot('10-approved'); expect(problems).toEqual([]);
   });
 });
