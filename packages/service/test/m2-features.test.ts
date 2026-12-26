@@ -61,6 +61,14 @@ describe('a feature hands over its addresses and its kinds of proposal', () => {
     expect(Buffer.from(s.repo.read(TYPES)).toString('utf8')).toBe(typesXml().replace('<cost>100', '<cost>80'));
     expect((await s.get('/api/history')).body.entries).toMatchObject([{ item: 'Zero', field: 'cost', oldValue: '100', newValue: '80', proposal: 'P-0001' }]);
   });
+  it('what it does in its turn holds the next save back until it is done', async () => {
+    let begun = () => {}, go = () => {}; const started = new Promise<void>((r) => { begun = r; }), gate = new Promise<void>((r) => { go = r; });
+    const slow: Feature = { name: 'slow', routes: ({ route, exclusive }) => route('GET', '/api/slow', async () => ({ body: await exclusive(async () => { begun(); await gate; return { done: true }; }) })) };
+    const s = await studio([demo, slow]); await s.post('/api/proposals', { kind: 'demo-cost', cost: 90 }); await s.post('/api/proposals/P-0001/approve');
+    const turn = s.get('/api/slow'); await started; let saved = false; const save = s.post('/api/batches', { proposalIds: ['P-0001'] }).then((r) => { saved = true; return r; });
+    await new Promise((r) => setTimeout(r, 1500)); expect(saved).toBe(false); expect(Buffer.from(s.repo.read(TYPES)).toString('utf8')).toBe(typesXml());
+    go(); expect((await turn).body).toEqual({ done: true }); expect((await save).status).toBe(201); expect(Buffer.from(s.repo.read(TYPES)).toString('utf8')).toContain('<cost>90');
+  });
   it('it is out of date as soon as making it again would say something else, although its own file is the same', async () => {
     const s = await studio([demo]);
     await s.post('/api/proposals', { kind: 'demo-cost', cost: 90 });

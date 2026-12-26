@@ -1,9 +1,12 @@
 // Goal 2 of milestone 2 through the real service: suggestions are read, ticked rows become proposals, approving writes only category and tier lines, and a restore undoes all of it.
-import { describe, it, expect, afterEach } from 'vitest';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startService } from '../src/index';
+import { FactsReader } from '../src/facts/store';
+import { runFacts } from '../src/facts/run';
+import { buildPbo } from '../../core/test/mod-fixtures';
 import type { Api } from './api-helpers';
 import { makeRepo } from './helpers';
 import { ownerFetch } from './seen';
@@ -20,10 +23,10 @@ const own = types(type('Place', { v: ['Tier1', 'Tier2', 'Tier3'] }), type('Vest_
 const mod = (o: { vestTiers?: string[]; vestCategory?: string; idle?: number } = {}) => types(
   type('DG_Vest_Black', { c: o.vestCategory ?? 'weapons', v: o.vestTiers ?? ['Tier1'] }), type('DG_Vest_Tan', { c: o.vestCategory ?? 'weapons', v: o.vestTiers ?? ['Tier1'] }), type('DG_Boots', { n: o.idle ?? 0, c: 'tools', v: ['Tier2'] }), type('DG_Hat', { n: 0, v: ['Special'] }), type('DG_Zorb', { c: 'tools', v: ['Tier1'] }));
 
-async function studio(files: Record<string, string | Uint8Array> = {}) {
+async function studio(files: Record<string, string | Uint8Array> = {}, more: { factsPath?: string; itemListPath?: string } = {}) {
   const repo = makeRepo({ attributes: true, files: { [LIMITS]: limits, [OWN]: own, [MOD]: mod(), [RED]: types(type('RP_Badge', { c: 'tools', v: ['tier1'] }), type('RP_Zig', { c: 'tools', v: ['tier1'] })), ...files } }); undo.push(() => repo.removeWhenFree());
   const db = mkdtempSync(join(tmpdir(), 'm2-sorting-')); undo.push(() => rmSync(db, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
-  const s = await startService({ repoRoot: repo.root, workDir: 'server-copy', dbPath: join(db, 'pending.sqlite'), port: 0 }); undo.push(() => s.close());
+  const s = await startService({ repoRoot: repo.root, workDir: 'server-copy', dbPath: join(db, 'pending.sqlite'), port: 0, ...more }); undo.push(() => s.close());
   const call = async (method: string, p: string, body?: unknown): Promise<Api> => {
     const r = await ownerFetch(`http://127.0.0.1:${s.port}${p}`, { method, headers: body === undefined ? {} : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }); return { status: r.status, body: await r.json() };
   };
@@ -44,7 +47,9 @@ describe('the map beside "Why?"', () => {
   it("reads the map file from Studio's own folder when it is not in the working copy, with how large it is, and says so when it is in neither", async () => {
     const s = await studio({ 'studio/areaflags.map': map() }); const { body } = await s.get('/api/tier-zones');
     expect(body).toMatchObject({ ok: true, path: 'studio/areaflags.map', metres: { east: 2000, north: 2000 } }); expect(body.zones.map((z: any) => z.name)).toEqual(['Tier2']);
-    expect((await (await studio()).get('/api/tier-zones')).body).toEqual({ ok: false, message: expect.stringMatching(/no areaflags\.map/) });
+    const none = await studio(); const at = join(none.repo.root, 'studio', 'areaflags.map'); expect((await none.get('/api/tier-zones')).body).toEqual({ ok: false, message: `There is no areaflags.map yet, so Studio does not know where the tier zones are. Put a copy of your map's file here: ${at}` });
+    mkdirSync(at, { recursive: true }); expect((await none.get('/api/tier-zones')).body).toEqual({ ok: false, message: expect.stringContaining(`${at} is there but could not be read just now`) }); // Windows says the same of a file that is still being copied
+    rmSync(at, { recursive: true }); writeFileSync(at, map().subarray(0, 30)); expect((await none.get('/api/tier-zones')).body.ok).toBe(false); writeFileSync(at, map()); expect((await none.get('/api/tier-zones')).body.ok).toBe(true);
   });
   it('gives the places that hold loot, each spot once', async () => {
     const at = (x: number, z: number) => `<group name="Land_House" pos="${x}.4 12.5 ${z}.1" rpy="0 0 0" a="1"/>`;
@@ -69,6 +74,21 @@ describe('GET /api/sorting', () => {
   it('says so when the map has no limits file, and lists a loot file it cannot read', async () => {
     const none = await studio({ [LIMITS]: '<lists/>' }); const r = await none.get('/api/sorting'); expect(r.status).toBe(422); expect(r.body.error.message).toMatch(/categories and tiers/);
     const broken = await studio({ [RED]: '<types><type' }); const b = await broken.get('/api/sorting'); expect(b.body.unread.map((u: any) => u.path)).toEqual([RED]); expect(b.body.families.every((f: any) => f.path !== RED)).toBe(true);
+  });
+});
+
+describe('a source that cannot be read for a moment', () => {
+  it('is used as soon as it can be read, although nothing about the file changed', async () => {
+    // on Windows a file cannot be read while it is copied or looked through by the virus scanner: here it holds something else for a moment, with the same size and time
+    const dir = mkdtempSync(join(tmpdir(), 'm2-sorting-list-')); undo.push(() => rmSync(dir, { recursive: true, force: true })); const itemListPath = join(dir, 'list.json'), at = new Date(1e12); const good = JSON.stringify({ meta: { madeBy: 'Made up', date: '2026-12-18' }, mods: ['G'], cats: ['T'], fields: ['Rounds'], traders: [], menus: [], prices: { dg_zorb: [5, 5, -1, 1] }, items: [{ c: 0, m: 0, k: 'DG_Zorb', n: 'Zorb', s: {} }] });
+    const put = (text: string) => { writeFileSync(itemListPath, text); utimesSync(itemListPath, at, at); }; put('x'.repeat(good.length)); const s = await studio({}, { itemListPath }); const list = async () => (await s.get('/api/sorting')).body.sources.list;
+    expect(await list()).toMatchObject({ ok: false }); expect(await list()).toMatchObject({ ok: false }); put(good); expect(await list()).toMatchObject({ ok: true, madeBy: 'Made up' });
+  });
+  it('the same for the item facts file', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'm2-sorting-facts-')); undo.push(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })); mkdirSync(join(dir, 'mods/@Demo/addons'), { recursive: true });
+    writeFileSync(join(dir, 'mods/@Demo/addons/a.pbo'), buildPbo([{ name: 'config.cpp', data: 'class CfgPatches { class Demo { requiredAddons[] = {}; }; }; class CfgVehicles { class DG_Zorb { scope = 2; }; };' }])); runFacts({ repoRoot: dir, modsPaths: [join(dir, 'mods')] });
+    const all = vi.spyOn(FactsReader.prototype, 'all').mockImplementation(() => { throw new Error('busy'); }); undo.push(() => all.mockRestore()); const s = await studio({}, { factsPath: join(dir, 'studio/item-facts.sqlite') });
+    const facts = async () => (await s.get('/api/sorting')).body.sources.facts.ok; expect(await facts()).toBe(false); expect(await facts()).toBe(false); all.mockRestore(); expect(await facts()).toBe(true);
   });
 });
 
@@ -99,6 +119,26 @@ describe('sorting-items', () => {
     const s = await studio(); const { batch } = await s.save({ kind: 'sorting-items', file: MOD, rows: [{ names: ['DG_Hat'], category: 'clothes', group: 'hats', tiers: null }] });
     const { preview, done } = await restore(s, batch); expect(preview).toMatchObject({ nothingToDo: false, sorting: true, files: [] }); expect(done.status, JSON.stringify(done.body)).toBe(201); expect(await s.family('DG_Hat')).toMatchObject({ approved: 'none' });
   });
+  it('two proposals for one loot file, saved together, are both remembered, each under its own number', async () => {
+    const s = await studio(); const ids: string[] = []; for (const rows of [[{ ...VESTS, own: true }], [{ names: ['DG_Hat'], category: 'clothes', group: 'hats', tiers: null }]]) { const p = (await s.post('/api/proposals', { kind: 'sorting-items', file: MOD, rows })).body; expect((await s.post(`/api/proposals/${p.id}/approve`, { revision: p.revision })).status).toBe(200); ids.push(p.id); }
+    expect((await s.post('/api/batches', { proposalIds: ids })).status).toBe(201); expect(await s.family('DG_Vest')).toMatchObject({ approved: 'all', group: 'vests' }); expect(await s.family('DG_Hat')).toMatchObject({ approved: 'all', group: 'hats' });
+    const entries = (await s.get('/api/history')).body.entries; expect(entries.filter((e: any) => e.field === 'subcategory').map((e: any) => [e.item, e.newValue, e.proposal])).toEqual([['DG_Vest_Black', 'Vests', 'P-0001'], ['DG_Vest_Tan', 'Vests', 'P-0001'], ['DG_Hat', 'Hats', 'P-0002']]);
+  });
+  it('tells what the owner chose himself from what Studio suggested', async () => {
+    const s = await studio(); const own = await s.save({ kind: 'sorting-items', file: MOD, rows: [{ ...VESTS, own: true }] }); const said = await s.save({ kind: 'sorting-items', file: RED, rows: [{ names: ['RP_Badge', 'RP_Zig'], category: null, group: null, tiers: ['Tier1'] }] });
+    expect([own.proposal.preview.sorting.suggested, said.proposal.preview.sorting.suggested]).toEqual([false, true]); const source = (batch: string) => (JSON.parse(s.text(`studio/ledger/${batch}.json`)).entries as { source: string }[]).map((e) => e.source); expect(new Set(source(own.batch))).toEqual(new Set(['manual'])); expect(new Set(source(said.batch))).toEqual(new Set(['rule']));
+  });
+  it('is out of date when what History would say of it is no longer so, although the file is the same', async () => {
+    const s = await studio(); const hat = (group: string) => ({ kind: 'sorting-items', file: MOD, rows: [{ names: ['DG_Hat'], category: 'clothes', group, tiers: null }] }); await s.save(hat('hats')); const p = (await s.post('/api/proposals', hat('vests'))).body;
+    const now = async () => (await s.get(`/api/proposals/${p.id}`)).body.status; expect(await now()).toBe('pending'); await s.save({ kind: 'sorting-list', change: { do: 'rename', group: 'hats', name: 'Headgear' } }); expect(await now()).toBe('stale');
+  });
+  it('says which part of Studio cannot be worked out when a record holds something Studio never writes', async () => {
+    const s = await studio(); const { batch } = await s.save({ kind: 'sorting-items', file: MOD, rows: [VESTS] }); const at = join(s.repo.root, `studio/ledger/${batch}.json`); const good = readFileSync(at, 'utf8');
+    for (const [from, to] of [['"wrote":true', '"held":{"category":5,"tiers":[]}'], ['"was":{', '"was":7,"x":{'], ['"said":"Vests"', '"said":null'], ['"group":"vests"', '"group":{}']] as const) {
+      const text = JSON.stringify(JSON.parse(good)).replace(from, to); expect(text).not.toBe(JSON.stringify(JSON.parse(good))); writeFileSync(at, text); s.repo.git('commit', '-qam', 'damage'); // saved in Git, so only what it says is wrong
+      const r = await s.get('/api/sorting'); expect(r.status, to).toBe(503); expect(r.body.error.message).toMatch(new RegExp(`^Studio cannot work out what you approved on the Sorting screen: its own record of ${batch} `));
+    }
+  });
   it('leaves an item without stock alone in the file until it has some, then offers it', async () => {
     const s = await studio(); const before = s.text(MOD); await s.save({ kind: 'sorting-items', file: MOD, rows: [{ names: ['DG_Boots'], category: 'clothes', group: 'footwear', tiers: ['Tier1'] }] });
     expect(s.text(MOD)).toBe(before); expect((await s.get('/api/sorting')).body.lost).toEqual([]);
@@ -125,8 +165,9 @@ describe('sorting-items', () => {
   });
   it.each<[string, Record<string, unknown>, RegExp]>([
     ['a category the map does not have', { category: 'Clothes' }, /does not define the category/], ['a tier the map does not have', { tiers: ['Tier9'] }, /has no tier "Tier9"/], ['a tier that is no place on the map', { tiers: ['Special'] }, /has no tier "Special"/], ['no tier', { tiers: [] }, /at least one tier/],
-    ['a subcategory of another category', { group: 'hand-tools' }, /subcategory of tools/], ['a subcategory that is not there', { group: 'x' }, /not in your list/], ['an item that is not there', { names: ['Nobody'] }, /is not in/],
+    ['a subcategory of another category', { group: 'hand-tools' }, /subcategory of tools/], ['a subcategory that is not there', { group: 'x' }, /not in your list/], ['an item that is not there', { names: ['Nobody'] }, /is not in/], ['nothing chosen', { category: null, group: null, tiers: null }, /Nothing was chosen/],
   ])('refuses %s', async (_w, change, message) => { const s = await studio(); const r = await s.post('/api/proposals', { kind: 'sorting-items', file: MOD, rows: [{ ...VESTS, ...change }] }); expect(r.status).toBeGreaterThanOrEqual(400); expect(r.body.error.message).toMatch(message); });
+  it('refuses an item that is in two rows', async () => { const s = await studio(); const r = await s.post('/api/proposals', { kind: 'sorting-items', file: MOD, rows: [VESTS, { ...VESTS, names: ['DG_Vest_Tan'], tiers: ['Tier1'] }] }); expect(r.status).toBe(400); expect(r.body.error.message).toMatch(/"DG_Vest_Tan" is listed twice/); });
   it('is out of date once the file or the list has changed, and two proposals for one item cannot both be saved', async () => {
     const s = await studio(); const ask = () => s.post('/api/proposals', { kind: 'sorting-items', file: MOD, rows: [{ names: ['DG_Hat'], category: 'clothes', group: 'hats', tiers: null }] });
     const a = (await ask()).body, b = (await ask()).body; expect((await s.get('/api/proposals')).body.proposals.find((p: any) => p.id === b.id).conflictsWith).toEqual([a.id]);
@@ -136,6 +177,10 @@ describe('sorting-items', () => {
 });
 
 describe('sorting-list', () => {
+  it('two changes to the list wait for each other: only one of them can be saved', async () => {
+    const s = await studio(); const ask = async (change: object) => (await s.post('/api/proposals', { kind: 'sorting-list', change })).body; const a = await ask({ do: 'add', category: 'clothes', name: 'Plates' }), b = await ask({ do: 'rename', group: 'hats', name: 'Headgear' }); expect(b.conflictsWith).toEqual([a.id]);
+    for (const p of [a, b]) await s.post(`/api/proposals/${p.id}/approve`, { revision: p.revision }); expect((await s.post('/api/batches', { proposalIds: [a.id, b.id] })).status).toBe(409);
+  });
   it('undoing "subcategory added" takes that away and nothing else he approved for the items in it', async () => {
     const s = await studio(); await s.save({ kind: 'sorting-list', change: { do: 'add', category: 'clothes', name: 'Plates' } }); await s.save({ kind: 'sorting-items', file: MOD, rows: [{ ...VESTS, group: 'own-1' }] });
     const id = (await s.get('/api/sorting')).body.changes[0].id; await s.save({ kind: 'sorting-list', change: { do: 'undo', change: id } });

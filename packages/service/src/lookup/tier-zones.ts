@@ -27,13 +27,16 @@ export async function tierZones(ws: Workspace): Promise<TierZones> {
     limits = files.find((f) => posix.dirname(f) === posix.dirname(path!) && isLimits(f));
     if (!limits) return no(`There is no cfglimitsdefinition.xml beside ${path}, so the zones have no names.`);
   } else {
-    if (!existsSync(outside)) return no(`There is no areaflags.map, neither in the working copy nor in Studio's own folder (${STUDIO_MAP}), so Studio does not know where the tier zones are.`);
+    if (!existsSync(outside)) return no(`There is no areaflags.map yet, so Studio does not know where the tier zones are. Put a copy of your map's file here: ${outside}`);
     const all = files.filter(isLimits); path = STUDIO_MAP; limits = all[0];
     if (all.length !== 1) return no(all.length ? `The working copy has more than one cfglimitsdefinition.xml (${all.join(', ')}), so Studio does not know which map ${STUDIO_MAP} belongs to.` : `The working copy has no cfglimitsdefinition.xml, so the zones of ${STUDIO_MAP} have no names.`);
   }
   const names = zoneNames(await ws.read(limits!));
   if (!names.ok) return no(`${limits} could not be read: ${names.issues[0]?.message ?? 'unreadable'}`);
-  const map = parseTierMap(path === STUDIO_MAP ? new Uint8Array(await readFile(outside)) : await ws.read(path), names.names);
+  let bytes: Uint8Array; // it is large: while it is still being copied, Windows does not let it be read
+  try { bytes = path === STUDIO_MAP ? new Uint8Array(await readFile(outside)) : await ws.read(path); }
+  catch (e) { return no(`${path === STUDIO_MAP ? outside : path} is there but could not be read just now (${(e as Error).message}). Is it still being copied? Load this screen again in a moment.`); }
+  const map = parseTierMap(bytes, names.names);
   if (!map.ok) return no(map.issues[0]!.message);
   const km2 = (cells: number) => (cells * map.cellMetres * map.cellMetres) / 1e6;
   return { ok: true, path, zones: map.zones, unused: map.unused, noZoneKm2: km2(map.noZone), sharedKm2: km2(map.shared), grid: tierGrid(map, SQUARES), metres: { east: map.columns * map.cellMetres, north: map.rows * map.cellMetres } };

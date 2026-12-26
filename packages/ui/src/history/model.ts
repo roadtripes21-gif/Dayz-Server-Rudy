@@ -100,6 +100,6 @@ export function restoreSentence(p: RollbackPreview, selected: string): string {
   }
   // an Economy percentage is also remembered; a batch may hold nothing else
   if (p.economy) parts.push(`What Studio remembers for Economy (percentages, stock amounts and "set by you") goes back to how it was then.`);
-  if (restoresSorting(p)) parts.push('What you sorted in Studio (subcategories, and items that have no stock) goes back to how it was then.');
+  if (restoresSorting(p)) parts.push('What you sorted in Studio only (subcategories, and items whose entry in the file stays as it is) goes back to how it was then.');
   return parts.join(' ');
 }

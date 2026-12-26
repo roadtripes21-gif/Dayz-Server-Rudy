@@ -44,7 +44,7 @@ export class SortingReader {
     const wanted = all.filter((f) => ['types', 'market-category'].includes(classify(f))); const bufs = await Promise.all(wanted.map((f) => ws.read(f)));
     const head = (await gitText(ws.repoRoot, ['rev-parse', 'HEAD'])).trim(); // the owner's decisions are in Git
     const key = sha256Hex(Buffer.from(JSON.stringify([head, names.path, sha256Hex(await ws.read(names.path)), stamp(files.factsPath), stamp(files.itemListPath), wanted.map((f, i) => [f, sha256Hex(bufs[i]!)])])));
-    if (this.last?.key === key) return this.last.now;
+    if (this.last?.key === key && !this.readableNow(this.last.now)) return this.last.now;
 
     const mission = posix.dirname(names.path); const loot: SortFile[] = []; const unread: SortingNow['unread'] = []; const market = new Map<string, string>();
     wanted.forEach((path, i) => {
@@ -66,6 +66,12 @@ export class SortingReader {
     };
     this.last = { key, now };
     return now;
+  }
+
+  /** A source that is there but could not be read last time (on Windows a file cannot be read while it is copied or looked through by the virus scanner) can be read now, though nothing about the file changed. */
+  private readableNow({ sources }: SortingNow): boolean {
+    const { files } = this; const waits = (ok: boolean, path: string | undefined) => !ok && stamp(path) !== 'none';
+    return (waits(sources.facts.ok, files.factsPath) && readAllFacts(files).state.ok) || (waits(sources.list.ok, files.itemListPath) && readItemList(files.itemListPath).state.ok);
   }
 }
 
