@@ -188,7 +188,7 @@ function damagedRecords(repoRoot: string, at: string, behind: Set<string>, known
   const lost = [...due].filter((id) => !read.has(id) && !takenBack(id)).sort();
   if (lost.length) return `its own record of ${lost.join(', ')} is missing from ${LEDGER_DIR}`;
   const there = [...saved.keys()].filter((id) => read.has(id)).sort();
-  const isIt = (id: string, oid: string | undefined) => { const b = read.get(id)!; return gitBlobOid(b) === oid || gitBlobOid(Buffer.from(b.toString('latin1').replace(/\r\n/g, '\n'), 'latin1')) === oid; };
+  const isIt = (id: string, oid: string | undefined) => sameRecord(read.get(id)!, oid);
   const changed = there.filter((id) => !isIt(id, saved.get(id)));
   if (changed.length) return ownRecord(changed, 'is not as Studio saved it');
   // Codex X-6 of 24 Dec: a record that was altered and then saved in Git is the same as Git's newest copy. So each is also the one in the save it belongs to
@@ -201,6 +201,30 @@ function damagedRecords(repoRoot: string, at: string, behind: Set<string>, known
   if (altered.length) return ownRecord(altered, `${STRANGE}: it was changed after that save, and the change was saved in Git`);
   for (const id of asked) origins.set(originKey(repoRoot, id), first.get(id)!);
   return null;
+}
+
+/** Are these the bytes Git holds as `oid`? Only line endings may differ (a copy of the folder made by another Git program). */
+const sameRecord = (b: Buffer, oid: string | undefined): boolean => gitBlobOid(b) === oid || gitBlobOid(Buffer.from(b.toString('latin1').replace(/\r\n/g, '\n'), 'latin1')) === oid;
+
+/**
+ * F-336: the record of one batch, for the check of its backup. That check compares the snapshots with what the record says, so it proves something only when the record is the one Studio
+ * saved with that batch, byte for byte, and speaks of that batch's own two snapshots. The records of other batches do not matter here (F-306). Null: there is no record of it.
+ */
+export function recordToCheckBy(repoRoot: string, id: string): BatchRecord | null {
+  const own: { bytes?: Buffer; fault?: RecordFault | null } = {};
+  const record = readLedgerRecords(repoRoot, (x, bytes, fault) => { if (x === id) Object.assign(own, { bytes, fault }); }).batches.find((b) => b.batch === id);
+  const cannot = (fault: string) => new BatchError('history-unavailable', `Studio cannot check the backup of ${id}: ${ownRecord([id], fault)}. ${PUT_BACK}`);
+  if (own.fault) throw cannot(own.fault);
+  if (!own.bytes || !record) return null;
+  if (!sameRecord(own.bytes, origins.get(originKey(repoRoot, id)))) {
+    let saved: string | undefined;
+    try { saved = firstSaved(repoRoot, 'HEAD', [id], new Set([`studio/${id}-after`])).get(id); }
+    catch { throw new BatchError('git-failed', `Studio cannot check the backup of ${id} just now, because Git gave no answer. Nothing was changed. Try again.`); }
+    if (!saved) throw cannot('cannot be checked, because the save it belongs to could not be found in Git');
+    if (!sameRecord(own.bytes, saved)) throw cannot('is not as Studio saved it');
+  }
+  if (record.tags.before !== `studio/${id}-before` || record.tags.after !== `studio/${id}-after`) throw cannot(STRANGE);
+  return record;
 }
 
 /** The bytes of each record in the save it belongs to, as Git's object id. That save never changes, so a record this Studio wrote itself, or has looked up before, is not asked for again. */

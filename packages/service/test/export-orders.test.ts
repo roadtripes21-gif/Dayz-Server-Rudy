@@ -84,6 +84,8 @@ async function play(steps: Step[]): Promise<void> {
       expect(s.blocked, at).toBe(false);
       expect(s.latest?.id ?? null, at).toBe(folder?.id ?? null);
       if (folder) expect(s.latest, at).toMatchObject({ state: 'complete', files: folder.held.size, deletes: folder.deletes.map((p) => p.replace('server-copy/', '')) });
+      // F-335: the screen gives the steps of a folder only while it is `current`: then copying and deleting exactly what it holds makes every file on the list as it is in the working copy
+      if (folder) { const f = folder; expect(s.latest.current, `${at}: ${f.id} is right`).toBe(same(Buffer.from(sorted([...f.held.keys(), ...f.deletes]).join('\n')), Buffer.from(sorted(listed).join('\n'))) && [...f.held].every(([p, b]) => same(b, now.get(p))) && f.deletes.every((p) => !now.has(p))); count(s.latest.current ? 'a folder that is right' : 'a folder that is older than the list'); }
       return s;
     };
     /** The owner copies from the folder on the disk to the server by hand, and says "I've copied them" only when that is true. */
@@ -175,6 +177,6 @@ describe('Export in random orders, against a pretend server', () => {
     });
     if (process.env.PROPERTY_SEED || process.env.PROPERTY_RUNS) return;
     // with the fixed seed: the orders really did all of this
-    expect([...did.keys()]).toEqual(expect.arrayContaining(['made', 'copied whole', 'copied in part', 'not copied', 'called copied', 'answered no', 'a file to delete', 'restored', 'by hand', 'saved types', 'saved market-price', 'saved zone-delete']));
+    expect([...did.keys()]).toEqual(expect.arrayContaining(['made', 'copied whole', 'copied in part', 'not copied', 'called copied', 'answered no', 'a file to delete', 'a folder that is right', 'a folder that is older than the list', 'restored', 'by hand', 'saved types', 'saved market-price', 'saved zone-delete']));
   }, 180_000 * (params(ORDERS).numRuns! + 2));
 });

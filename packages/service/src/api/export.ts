@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { changedFilesSince, UNKNOWN, type ChangedFile, type OnServer, type Version } from '../batch/changes';
+import { healForExport } from '../batch/commit';
 import { BatchError } from '../batch/errors';
 import { assertFullWorkingCopy, git, gitCatBlobs, gitText } from '../batch/git';
 import { checkManagedPath } from '../batch/paths';
@@ -168,6 +169,7 @@ async function look(o: Where & { all?: boolean }): Promise<Looked> {
   }
 }
 async function lookOver(o: Where & { all?: boolean }): Promise<Looked> {
+  await healForExport(o.repoRoot);
   await assertFullWorkingCopy(o.repoRoot, [o.workDir]); // a file Git does not look at could differ from everything said here (Codex X-13)
   const { newest, used } = await readMarks(o.repoRoot);
   const changed = await changedFilesSince({ repoRoot: o.repoRoot, managedRoots: [o.workDir], onServer: onServerNow(newest), every: o.all });
@@ -286,7 +288,7 @@ async function lastChange(repoRoot: string, commit: string): Promise<string | nu
 }
 
 /** Makes the next export folder. `notCopied`: the folder still waiting, about which the owner answered "No, or only part of it". It appears under its own name only when every file in it was read back and is the same; a failed run removes what it made. */
-export async function makeExport(o: Where & { all?: boolean; token: string; notCopied?: string }): Promise<void> {
+export async function makeExport(o: Where & { all?: boolean; token: string; notCopied?: string }): Promise<string> {
   const { state, since, head, onServer, newest, used } = await look(o);
   if (state.token !== o.token) throw new BatchError('plan-changed', 'The files changed after this list was made, so no folder was made. Look at the new list, then make the folder.');
   if (!since || !state.files.length) throw new BatchError('nothing-to-export', 'There is nothing to copy: no server file has changed.');
@@ -311,6 +313,7 @@ export async function makeExport(o: Where & { all?: boolean; token: string; notC
     // first the mark, then the folder's own name: a crash in between leaves a folder Studio asks about, never one the owner can copy and Studio does not know of
     mark = await writeMark(o.repoRoot, head, { v: 1, id, kind: 'made', at: new Date().toISOString(), files: state.files.map((f) => [f.path, f.oid]), server: noted(onServer), last: newest?.last ?? null });
     await renamePatiently(part, done);
+    return id;
   } catch (e) {
     // a copy that could not be written is not a Git fault, though it surfaced while reading from Git
     const why = writeFault ?? e;
