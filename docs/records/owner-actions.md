@@ -16,6 +16,7 @@ One line per item: `- [ ] <what in plain words> (<source>, <date>)`. The Session
 - [ ] Decide on accepting milestone 1, after the next Codex run and the look on your PC (GR-008; section 1 of `compliance-register-m1.md`; from block 6, 22 Dec 2026)
 
 ## Done or superseded
+- [x] Typed yes to merge the new rule on small buttons (D-050; `decisions-2026-12-25.md`, 25 Dec 2026) — the owner, 26 Dec 2026, 00:03 UTC ("Yes you can merge")
 - [x] Let Claude copy the item facts file from your PC (for milestone 2; 25 Dec 2026) — done, 25 Dec 2026, 20:22 UTC; it is right (`milestone-2/goal-1.md`)
 - [x] Read the plan for milestone 2, answer its 14 questions, and say when it may start (GR-007; 25 Dec 2026) — authorised by Ed, 25 Dec 2026, 12:05 UTC ("Yes I authorise milestone 2 as set out in the plan with the changes above"; `decisions-2026-12-24.md`)
 - [x] Two small technical points from December: may both stay as they are? When a save fails and Windows is still holding a file, Studio does not try again by itself (F-200); a save that failed and was undone is left out of History (step FR1) (16 and 17 Dec 2026) — agreed by Ed, 25 Dec 2026, 09:11 UTC ("Yes to both 1 & 2")
