@@ -93,7 +93,7 @@ function nowOf(copies: readonly TypesEntry[], f: Pick<SortFile, 'path' | 'mod'>,
   const undefinedTiers = e.tiers.filter((t) => !defined.has(t)); const respelt: Record<string, string> = {}; for (const t of undefinedTiers) { const s = spelling.get(t.toLowerCase()); if (s) respelt[t] = s; }
   // copies of one entry can be changed when they say the same: then it does not matter which the game uses
   const twins = copies.length > 1 && copies.every((c) => c.category === e.category && sameTiers(c.tiers, e.tiers) && ((c.nominal?.value ?? 0) > 0) === ((e.nominal?.value ?? 0) > 0));
-  const odd = (e.locked !== undefined && !(e.locked === 'duplicate-name' && twins)) || copies.some((c) => c.extraCategories.length > 0 || c.userTiers.length > 0 || c.oddTiers || c.name.includes('&'));
+  const odd = (e.locked !== undefined && !(e.locked === 'duplicate-name' && twins)) || copies.some((c) => c.oddNames || c.name.includes('&'));
   const aside: Aside | null = odd || stock === null ? 'layout' : e.tiers.map((t) => respelt[t] ?? t).some((t) => defined.has(t) && !zones.has(t)) ? 'not a place' : stock === 0 ? 'no stock' : null;
   return { name: e.name, path: f.path, mod: f.mod, category: e.category, tiers: e.tiers, usages: e.usages, stock, copies: copies.length, aside, undefinedTiers, respelt };
 }
@@ -194,10 +194,11 @@ export function sortItems(input: SortInput): Sorting {
     // entries that only spell their tiers wrong are one row for the whole mod: there is nothing to look at one by one
     const misspelt = (n: string) => { const i = items.get(n)!; const wrong = Object.keys(i.respelt); return wrong.length > 0 && wrong.length === i.undefinedTiers.length; };
     const repaired = (i: ItemNow) => inOrder(i.tiers.map((t) => i.respelt[t] ?? t).filter((t) => defined.has(t)));
-    const rows: { name: string; members: string[]; differ: FamilySort['differ']; spelling?: string[] }[] = []; const bySpelling = new Map<string, (typeof rows)[number]>();
+    // one that has stock and a tier that is no place on the map is a row of its own: only the owner says where it goes, and the rest of its family keeps what Studio suggests
+    const rows: { name: string; members: string[]; differ: FamilySort['differ']; spelling?: string[]; special?: true }[] = []; const bySpelling = new Map<string, (typeof rows)[number]>();
     for (const x of found) {
-      const wrong = x.members.filter(misspelt); const rest = x.members.filter((n) => !misspelt(n));
-      if (rest.length) rows.push({ ...x, name: rest.length === 1 ? rest[0]! : x.name, members: rest, differ: rest.length === 1 ? null : x.differ });
+      const waits = (n: string) => waitsForTiers(items.get(n)!); const special = x.members.filter(waits); const wrong = x.members.filter((n) => !waits(n) && misspelt(n)); const rest = x.members.filter((n) => !waits(n) && !misspelt(n));
+      const add = (members: string[], of: { special?: true } = {}) => { if (members.length) rows.push({ ...x, ...of, name: members.length === 1 ? members[0]! : x.name, members, differ: members.length === 1 ? null : x.differ }); }; add(rest); add(special, { special: true });
       for (const n of wrong) {
         const to = repaired(items.get(n)!); const key = to.join(' '); let row = bySpelling.get(key);
         if (!row) { row = { name: n, members: [], differ: 'all', spelling: to }; bySpelling.set(key, row); rows.push(row); }
@@ -260,8 +261,7 @@ export function sortItems(input: SortInput): Sorting {
       const poor = (how === 'match' || how === 'parent') && note !== null; const his = (tiers !== null && !poor) || place === null ? [] : inOrder(list.groups.find((g) => g.id === place)!.tiers.filter((t) => zones.has(t)));
       if (his.length) { tiers = his; how = 'group'; tiersSure = weaker(kindSure, 'medium'); based = null; note = null; }
 
-      // it has stock, and a tier that is no place on the map: Studio says nothing about where it goes
-      const special = members.filter(waitsForTiers); if (special.length) { tiers = null; tiersSure = 'unknown'; how = 'special'; based = null; note = [...new Set(special.flatMap((m) => m.tiers.map((t) => m.respelt[t] ?? t).filter((t) => defined.has(t) && !zones.has(t))))].join(', '); }
+      if (row.special) { tiers = null; tiersSure = 'unknown'; how = 'special'; based = null; note = [...new Set(members.flatMap((m) => m.tiers.map((t) => m.respelt[t] ?? t).filter((t) => defined.has(t) && !zones.has(t))))].join(', '); }
 
       const said = { category, group: place, tiers }; let translated = how === 'older'; const picks = members.map((m) => { const p = input.chosen.get(itemKey(f.path, m.name)); return p && (p.category === null || categories.has(p.category)) ? p : undefined; }); // a category the map no longer has counts for nothing
       const given = picks.filter((p) => p !== undefined); const same = given.length > 0 && given.every((p) => p.category === given[0]!.category && list.now(p.group) === list.now(given[0]!.group) && (p.tiers === null ? given[0]!.tiers === null : given[0]!.tiers !== null && sameTiers(p.tiers, given[0]!.tiers)));

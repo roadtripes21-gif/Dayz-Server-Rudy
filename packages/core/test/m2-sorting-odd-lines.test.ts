@@ -22,6 +22,15 @@ describe.each([['\n'], ['\r\n']])('a tier line that holds more than its name, li
     const xml = file(['<value name="Tier1"/>', line], eol); expect(item(xml).aside).toBe('layout'); expect(changeFor(item(xml), { category: 'weapons', tiers: ['Tier1'], own: true })).toBeNull();
     expect(itemsNow(parseTypes(enc.encode(xml)).entries, { path: 'f', mod: 'M' }, tiers, tiers).get('B')!.aside).toBeNull();
   });
+  it.each<[string, string, string[]]>([
+    ['a tier line without a name', '<category name="tools"/>', ['<value name="Tier1"/>', '<value Name="Tier2"/>']], ['a tier line that says nothing', '<category name="tools"/>', ['<value/>']], ['a category without a name', '<category Name="tools"/>', ['<value name="Tier1"/>']], ['two categories, one of them blank', '<category name="tools"/><category name=""/>', ['<value name="Tier1"/>']],
+  ])('%s: the writer refuses the entry, and Studio knows that before', (_what, category, lines) => {
+    const xml = file(lines, eol, category); expect(planNames(enc.encode(xml), [{ name: 'A', category: 'weapons', tiers: ['Tier3'] }], defined).errors).toEqual(['"A" has an unusual layout, so it is not edited.']); expect(item(xml).aside).toBe('layout');
+  });
+  it('of two entries with one name it is enough that the second has such a line', () => {
+    const one = ['<type name="A">', '<nominal>3</nominal>', '<min>1</min>', '<value name="Tier1"/>', '</type>'], two = one.map((l) => (l.startsWith('<value') ? '<value name="Tier1" custom="keep"/>' : l)); const twice = (...all: string[][]) => ['<types>', ...all.flat(), '</types>', ''].join(eol);
+    expect([item(twice(one, two)).aside, item(twice(two, one)).aside, item(twice(one, one)).aside]).toEqual(['layout', 'layout', null]);
+  });
   it('is no reason to refuse when nothing about the tiers changes, and a category keeps everything around its name', () => {
     const odd = '<value name="Tier2" custom="keep"><!--keep--></value>'; const same = file([odd], eol); expect(planNames(enc.encode(same), [{ name: 'A', tiers: ['Tier2'] }], defined)).toEqual({ edits: [], items: [], errors: [] });
     const buf = enc.encode(file([odd], eol, '<category name="tools" custom="keep"><!--keep--></category>')); const plan = planNames(buf, [{ name: 'A', category: 'weapons' }], defined);

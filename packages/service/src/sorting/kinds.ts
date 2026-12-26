@@ -76,10 +76,10 @@ const sortItemsOf: ProposalMaker = async (ws, req, from) => {
   return { files: [r.file], preview: { fields: r.fields, bytes: [], notes: notesFor(r, rows, now.list), warnings: [], sorting: { title: `Sorting: ${mod}`, change: parts.join(', '), rows: rows.length, inFile: r.inFile, inStudio: r.aside, suggested: rows.every((x) => !x.own) }, sorted: r.sorted }, requiresConfirmation: false, summary: `Sorting ${mod}: ${parts.join(', ')}` };
 };
 function notesFor(r: { inFile: number; aside: number; same: number }, rows: readonly WantedRow[], list: SortList): string[] {
-  const groups = new Map<string, number>(); for (const row of rows) { const g = list.groups.find((x) => x.id === row.group); const name = g ? `${g.category}, ${g.name}` : 'not in a subcategory'; groups.set(name, (groups.get(name) ?? 0) + row.names.length); }
+  const groups = new Map<string, number>(); for (const row of rows) { if (row.category === null) continue; /* only its tiers were chosen */ const g = list.groups.find((x) => x.id === row.group); const name = g ? `${g.category}, ${g.name}` : 'not in a subcategory'; groups.set(name, (groups.get(name) ?? 0) + row.names.length); }
   return [
     ...(r.aside ? [`${items(r.aside)} ${r.aside === 1 ? 'is' : 'are'} sorted in Studio only: ${r.aside === 1 ? 'its' : 'their'} entry in the file stays as it is.`] : []),
-    `Subcategories, kept in Studio: ${[...groups].sort((a, b) => b[1] - a[1]).map(([n, k]) => `${n} (${k.toLocaleString('en-GB')})`).join('; ')}.`,
+    ...(groups.size ? [`Subcategories, kept in Studio: ${[...groups].sort((a, b) => b[1] - a[1]).map(([n, k]) => `${n} (${k.toLocaleString('en-GB')})`).join('; ')}.`] : []),
     ...(r.same ? [`${items(r.same)} already ${r.same === 1 ? 'was' : 'were'} as you chose.`] : []),
   ];
 }

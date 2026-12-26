@@ -89,6 +89,19 @@ describe('X-6: an item with a tier that is no place on the map', () => {
   });
 });
 
+describe('what he sorted while it had no stock, offered for the file once it has some', () => {
+  it.each([['merged into another', { do: 'merge', group: 'footwear', into: 'belts' }, 'belts', 'Belts and pouches'], ['removed', { do: 'remove', group: 'footwear' }, null, '']] as const)('goes to the subcategory that counts now, when his was %s in between', async (_what, change, group, name) => {
+    const s = await studio(); await s.save(await s.propose([row(['DG_Boots'], 'clothes', 'footwear', ['Tier1']), row(['DG_Cap'], 'clothes', 'hats', ['Tier3'])])); await s.save(await s.ok('POST', '/api/proposals', { kind: 'sorting-list', change })); s.stock('DG_Boots', 3); s.stock('DG_Cap', 3);
+    const [lost] = (await s.sorting()).lost; expect(lost.ready.map((r: any) => [r.names, r.group])).toEqual([[['DG_Boots'], group], [['DG_Cap'], 'hats']]); const p = await s.propose(lost.ready.map(({ names, category, group, tiers }: any) => row(names, category, group, tiers, true)));
+    expect(p.preview.sorted.map((r: any) => [r.names[0], r.group.after, r.tiers.after, r.only])).toEqual([['DG_Boots', name, ['Tier1'], null], ['DG_Cap', 'Hats', ['Tier3'], null]]); await s.save(p); expect((await s.sorting()).lost).toEqual([]);
+  });
+});
+
+it('a choice of tiers only says nothing of a subcategory in the notes either', async () => {
+  const s = await studio(); const notes = async (...rows: object[]) => (await s.propose(rows)).preview.notes.join(' '); expect(await notes(row(['DG_Vest'], null, null, ['Tier3']))).not.toMatch(/ubcategor/);
+  expect(await notes(row(['DG_Belt'], null, null, ['Tier3']), row(['DG_Boots'], 'clothes', null, null))).toContain('Subcategories, kept in Studio: not in a subcategory (1).');
+});
+
 it('X-9: a list of the same size and time is read again when it says something else', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'm2-codex-list-')); undo.push(() => rmSync(dir, GONE)); const path = join(dir, 'list.json'), at = new Date(1e12);
   const put = (n: string) => { writeFileSync(path, JSON.stringify({ meta: { madeBy: 'Made up', date: '2026-12-18' }, mods: ['G'], cats: ['T'], fields: ['Rounds'], traders: [], menus: [], prices: { dg_belt: [5, 5, -1, 1] }, items: [{ c: 0, m: 0, k: 'DG_Belt', n, s: {} }] })); utimesSync(path, at, at); };

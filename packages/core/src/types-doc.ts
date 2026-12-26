@@ -31,8 +31,8 @@ export interface TypesEntry {
   /** <value user="..."/> and <usage user="..."/>: references to groups in cfglimitsdefinitionuser.xml. */
   userTiers: string[];
   userUsages: string[];
-  /** A <value> holds more than its name or group (a comment, another field, an element), so its lines are never rewritten: that would lose it, or give it to another tier. */
-  oddTiers?: true;
+  /** Studio cannot give this entry another category or other tiers without losing something: a tier line holds more than its name or group (a comment, another field, an element), a tier or category line has no name, or there are several categories. The same as planNames refuses (sorting/write.ts). */
+  oddNames?: true;
 }
 export interface TypesDoc {
   ok: boolean;
@@ -103,7 +103,7 @@ export function parseTypes(buf: Uint8Array): TypesDoc {
     };
     if (!nameAttr || entry.name.includes('&')) entry.locked = 'odd-structure';
     const seen = new Map<string, number>();
-    const fields: Record<string, NumField | 'bad'> = {};
+    const fields: Record<string, NumField | 'bad'> = {}; let categories = 0;
     for (let k = i + 1; k < endIdx; k++) {
       const c = tokens[k]!;
       if (c.kind !== 'start') continue;
@@ -119,7 +119,7 @@ export function parseTypes(buf: Uint8Array): TypesDoc {
           else if (nm !== null) { if (entry.category === null) entry.category = nm; else entry.extraCategories.push(nm); }
         } else if (nm !== null) (c.name === 'usage' ? entry.usages : entry.tiers).push(nm);
         else if (user !== null) (c.name === 'usage' ? entry.userUsages : entry.userTiers).push(user);
-        if (c.name === 'value' && !saysOneThing(buf, tokens, k, cEnd)) entry.oddTiers = true;
+        if (c.name === 'category' ? nm === null || categories++ > 0 : c.name === 'value' && (nm === null || !saysOneThing(buf, tokens, k, cEnd))) entry.oddNames = true;
       }
       if ((c.name === 'nominal' || c.name === 'min') && !c.selfClosing) {
         seen.set(c.name, (seen.get(c.name) ?? 0) + 1);

@@ -28,9 +28,12 @@ export function tick(d: Draft, families: readonly Family[], on: boolean): Draft 
   for (const f of families) { const yes = on && canTick(f, d); if (yes) ticked.add(f.id); else ticked.delete(f.id); const own = picks[f.id]; if (own) picks[f.id] = { ...own, was: yes }; }
   return { ticked, picks };
 }
+const waitsForTiers = (r: NowRow): boolean => r.aside === 'not a place' && r.spawns;
+/** Only the owner says where it goes, and he has not yet: it has stock and a tier that is no place on the map. */
+export const asksForTiers = (f: Family): boolean => f.tiers === null && f.now.some(waitsForTiers);
 /** How many entries change in their file, and how many are only sorted in Studio. The same rule as the service's (core, changeFor). `own`: he chose it himself; an item with a tier that is no place on the map goes into its file only then, once it has stock. */
 export function effect(f: Family, c: Choice, own = false): { inFile: number; inStudio: number } {
-  const open = (r: NowRow) => r.aside === null || (r.aside === 'not a place' && r.spawns && own && !!c.tiers?.length);
+  const open = (r: NowRow) => r.aside === null || (waitsForTiers(r) && own && !!c.tiers?.length);
   const inFile = sum(f.now.filter((r) => open(r) && ((c.category !== null && c.category !== r.category) || (c.tiers !== null && !sameTiers(c.tiers, r.tiers))))); return { inFile, inStudio: sizeOf(f) - inFile };
 }
 export function tickedTotals(data: SortingData, d: Draft): { families: number; items: number; inFile: number; inStudio: number } {

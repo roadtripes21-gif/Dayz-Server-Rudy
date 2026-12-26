@@ -23,9 +23,12 @@ describe('an item with a tier that is no place on the map', () => {
     const f = sort([type('X_Vest', 4, 'clothes', ['Hidden'])])[0]!; expect(f).toMatchObject({ how: 'special', tiers: null, tiersSure: 'unknown', sure: 'unknown', note: 'Hidden', category: 'clothes', group: 'vests' });
     expect(sort([type('X_Vest', 0, 'clothes', ['Hidden'])])[0]).toMatchObject({ how: 'match', tiers: ['Tier2'] }); // without stock it is only sorted in Studio, as before
   });
-  it('one of a family is enough to ask, and what he approved before is what counts', () => {
-    const mod = [type('X_Vest_Black', 4, 'clothes', ['Hidden']), type('X_Vest_Green', 0, 'clothes', ['Hidden'])]; expect(sort(mod)[0]).toMatchObject({ how: 'special', tiers: null });
-    const chosen = new Map<string, Chosen>(mod.map((_, k) => [`mod\0X_Vest_${k ? 'Green' : 'Black'}`, { category: 'clothes', group: 'vests', tiers: ['Tier3'] }]));
-    expect(sort(mod, { chosen })[0]).toMatchObject({ how: 'yours', tiers: ['Tier3'], approved: 'all', instead: null });
+  it('is a row of its own, so that the other colours of its family keep their suggestion', () => {
+    const mod = [type('X_Vest_Black', 4, 'clothes', ['Hidden']), type('X_Vest_Green', 0, 'clothes', ['Hidden']), type('X_Vest_Red', 4, 'clothes', ['Tier1']), type('X_Vest_Blue', 4, 'clothes', ['Tier1'])]; const rows = sort(mod);
+    expect(rows.map((f) => [f.items.map((i) => i.name), f.how, f.tiers])).toEqual([[['X_Vest_Blue', 'X_Vest_Green', 'X_Vest_Red'].sort(), 'match', ['Tier2']], [['X_Vest_Black'], 'special', null]].map(([n, ...r]) => [expect.arrayContaining(n as string[]), ...r])); expect(new Set(rows.map((f) => f.id)).size).toBe(2);
+    expect(sort(mod.map((m) => m.replace('<nominal>4', '<nominal>0'))).map((f) => f.items.length)).toEqual([4]); // without stock nothing sets them apart
+  });
+  it('once he approved its tiers, those count', () => {
+    const chosen = new Map<string, Chosen>([['mod\0X_Vest', { category: 'clothes', group: 'vests', tiers: ['Tier3'] }]]); expect(sort([type('X_Vest', 4, 'clothes', ['Hidden'])], { chosen })[0]).toMatchObject({ how: 'yours', tiers: ['Tier3'], approved: 'all', instead: null });
   });
 });

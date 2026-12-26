@@ -24,7 +24,7 @@ function lost(now: SortingNow) {
     const same = (w: { category: string | null; tiers: string[] }) => w.category === i.category && sameTiers(w.tiers, i.tiers);
     const was = d.before[d.before.length - 1]!; const kind = !d.before.some(same) ? 'both' : d.wrote ? 'back' : 'ready';
     const file = files.get(i.path) ?? { path: i.path, mod: i.mod, back: [], ready: [], both: [] }; files.set(i.path, file);
-    const row: Row = { names: [i.name], category: d.category, group: d.group, tiers: d.tiers, now: { category: i.category, tiers: i.tiers }, was };
+    const row: Row = { names: [i.name], category: d.category, group: now.list.now(d.group), tiers: d.tiers, now: { category: i.category, tiers: i.tiers }, was };
     const twin = file[kind].find((r) => JSON.stringify({ ...r, names: [] }) === JSON.stringify({ ...row, names: [] })); if (twin) twin.names.push(i.name); else file[kind].push(row);
   }
   return [...files.values()];

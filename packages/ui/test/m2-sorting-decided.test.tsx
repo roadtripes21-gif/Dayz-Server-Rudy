@@ -8,7 +8,7 @@ import type { Proposal } from '../src/api';
 import type { SortedRow } from '../src/sorting/api';
 import { effect } from '../src/sorting/model';
 import { SortScreen } from '../src/sorting/SortScreen';
-import { fakeQueue, fakeSorting, family, GEAR, GUNS, row, sortingData } from './m2-sorting-fixtures';
+import { fakeQueue, fakeSorting, family, GEAR, GUNS, row, sortingData, whyOf } from './m2-sorting-fixtures';
 
 afterEach(cleanup);
 const text = (e: Element) => (e.textContent ?? '').replace(/\s+/g, ' ').trim();
@@ -43,6 +43,10 @@ describe('an item with a tier that is no place on the map', () => {
   it('counts for the file only when it has stock and the owner picked its tiers himself', () => {
     const c = { category: 'clothes', group: 'vests', tiers: ['Tier1'] }; const of = (o: object, choice = c, own = true) => effect(special(o), choice, own).inFile;
     expect([of({}), of({}, c, false), of({}, { ...c, tiers: null as never }), of({}, { ...c, tiers: [] }), of({ spawns: false }), of({ aside: 'layout' }), of({ aside: 'no stock', spawns: false })]).toEqual([1, 0, 0, 0, 0, 0, 0]);
+  });
+  it('says in "Why?" that Studio used neither its parent nor the closest item, and asks for the tiers until some are chosen, also when he approved the rest', async () => {
+    const why = async () => whyOf({ item: 'DV_Rare', parent: { name: 'GameVest', used: false, note: 'used this' } }); render(<SortScreen api={fakeQueue()} sorting={fakeSorting(sortingData({ families: [special({}), { ...special({}), id: 'x|DV_Other', name: 'DV_Other', how: 'yours', approved: 'all', note: null }] }), { why })} />);
+    await screen.findByText('What Studio tried'); const panel = text(screen.getByRole('complementary', { name: 'Why?' })); expect(panel).not.toContain('used this'); expect(panel).toContain('Unique is no place on the map, so Studio suggests no tiers. You say where it goes.'); expect(screen.getAllByText('pick them')).toHaveLength(2);
   });
   it('asks for its tiers on the screen, and says it goes into the file once they are picked', async () => {
     render(<SortScreen api={fakeQueue()} sorting={fakeSorting(sortingData({ families: [special()] }))} />); const tr = await screen.findByTestId('family');
