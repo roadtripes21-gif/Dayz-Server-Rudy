@@ -375,7 +375,22 @@ tr.going .name,tr.going td:first-child .mono{text-decoration:line-through;opacit
 .pct-slide::before{content:"";position:absolute;left:33.9%;top:0;bottom:0;margin:auto;width:2px;height:20px;background:var(--dim)} /* the 100% mark: a third of the way, moved by the width of the slider's handle */
 .pct-slide input{width:100%;margin:0;accent-color:var(--acc);position:relative}
 .pct-slide input:disabled{opacity:.4}
+.pct-slide.mixed input{opacity:.35}
 .pct-box{white-space:nowrap}
+.pct-box .num::placeholder{color:var(--warn);opacity:1;font-size:18px}
+/* Intermediate (milestone 2, picture 5): the subcategories of one category in two columns, and a line under a row only when there is something to say. */
+.part-chips{gap:8px}
+.part-chips .chp{padding:8px 13px;border-radius:10px;font-size:18.5px;white-space:nowrap}
+.part-chips .chp .cnt{margin-left:5px;font-size:16px}
+.part-rows{display:grid;grid-template-columns:1fr 1fr;gap:0 20px;max-height:470px;overflow:auto}
+.part-row{display:grid;grid-template-columns:168px 88px 1fr 112px 158px;align-items:center;gap:0 14px;padding:0 14px;min-height:42px;border-top:1px solid var(--line);font-size:20px}
+.part-row.on{background:rgba(70,194,143,.06);box-shadow:inset 4px 0 0 var(--acc)}
+.part-row .sub{font-size:18px}
+.part-row .pct-name{padding:0}
+.part-row .pct-name.warntext{color:var(--warn)}
+.part-row .pct-box .num{padding:3px 11px}
+.part-row .num.ed,.tiered .num.ed{border-color:var(--acc)}
+.part-note{grid-column:1/-1;font-size:18px;line-height:1.4;color:var(--mute);padding-bottom:7px}
 .pct-total{font-variant-numeric:tabular-nums;white-space:nowrap}
 .simple-items td{padding:8px 16px}
 .simple-items .link{margin-left:10px;font-size:18px}
@@ -388,6 +403,14 @@ tr.going .name,tr.going td:first-child .mono{text-decoration:line-through;opacit
 .item-note{font-size:16.5px;line-height:1.35;color:var(--mute)}
 .simple-items th{position:sticky;top:0;z-index:1}
 .simple-items .num{padding:5px 12px;font-size:21px;max-width:96px}
+/* with the tiers beside them the items stand closer together, and only a long name, the tiers and a remark go on to a second line */
+.tiered td{padding:4px 12px;height:44px;white-space:nowrap}
+.tiered th{padding:10px 12px;white-space:nowrap}
+.tiered td:first-child,.tiered td .itemnote{white-space:normal}
+.tiered td:first-child{overflow-wrap:anywhere;min-width:190px}
+.tiered .srt-tiers{width:max-content;max-width:396px}
+.tiered td:last-child{white-space:normal;min-width:280px}
+.tiered .num{padding:2px 11px;max-width:74px}
 /* X1 (mock-ups 12 and 13): Export and Validate */
 .exp{overflow:auto}
 .exp-card{flex:none;padding:22px 28px;max-width:1720px}

@@ -36,9 +36,9 @@ An exact amount cannot be expected: Deer Isle's own file gives things that are t
 ## Notes for later goals
 | # | For | What |
 |---|---|---|
-| G4-N1 | Goal 3 | The Economy screen marks what waits in Proposals only for its own two kinds (`ui/src/economy/useTypesFile.ts`). An item in an open `stock-suggested` proposal is not marked there. The two conflict, so they are never saved together |
-| G4-N2 | Goal 3 | Once a subcategory can have a percentage of its own, `planStock` has to be given that one (`at`, in `service/src/stock/kinds.ts` and `ui/src/stock/model.ts`), and so does the note that makes the two conflict |
+| G4-N1 | Done, in goal 3 | Economy marks an item whose nominal or min any open proposal changes, a `stock-suggested` one too |
+| G4-N2 | Done, in goal 3 | An amount counts with the percentage of the item's own subcategory, where that has one, and so does the note Economy keeps (G3-23) |
 | G4-N3 | A goal of its own | As in G2-2: a change to a mod's loot file does nothing in the game until `cfgeconomycore.xml` lists that file. The totals and "on the map" on the screen, in the words of the approved picture, are what the loot files say together. The screen does not say so: a card about it is ready, but was in no approved picture (G4-12) |
 | G4-N4 | Goal 6 | What has "nothing close" is for the AI later. Nothing is sent anywhere by this goal |
-| G4-N5 | Goal 5 | The list of proposals does not wait for a save that is going on. A price proposal that asks the shared reader at that moment can see a half-finished state for that one answer. It is not kept. Stock proposals do not ask the reader |
+| G4-N5 | Goal 5 | The list of proposals does not wait for a save that is going on. A price proposal that asks the shared reader at that moment can see a half-finished state for that one answer. It is not kept. Stock proposals ask it only where a subcategory has a percentage of its own (goal 3) |
 | G4-N6 | Later | `firstCounts` in `service/src/batch/economy.ts` remembers 20 loot files. With more than 20 (there are 15 now) every look at Suggestions would ask Git again for each file, which is slow on Windows |
