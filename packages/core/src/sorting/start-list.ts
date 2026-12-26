@@ -53,3 +53,6 @@ export const START_LIST: readonly StartGroup[] = [
   { id: 'grenades', category: 'explosives', name: 'Grenades', words: 'grenade, flashbang, smoke grenade', slots: 'grenade, explosive' },
   { id: 'mines', category: 'explosives', name: 'Mines and charges', words: 'mine, land mine, claymore, charge, explosives, plastic explosive, dynamite, ied, improvised explosive, detonator, trigger device' },
 ];
+
+/** Things that go with a gun. What fires is a gun itself, so it is never one of these, whatever words are in its name. */
+export const WITH_GUNS: ReadonlySet<string> = new Set(['magazines', 'ammunition', 'optics', 'attachments']);
