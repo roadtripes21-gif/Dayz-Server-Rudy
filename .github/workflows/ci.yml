@@ -32,7 +32,7 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      os: ${{ steps.pick.outputs.os }}
+      runs: ${{ steps.pick.outputs.runs }}
       owner_yes: ${{ steps.owner.outputs.needed }}
     steps:
       - id: pick
@@ -45,7 +45,8 @@ jobs:
           files=$(gh api "repos/$REPO/pulls/$PR/files" --paginate --jq '.[].filename')
           echo "$files"
           # Both systems every time: the ruleset requires both checks to report on every pull request.
-          echo 'os=["ubuntu-latest","windows-latest"]' >> "$GITHUB_OUTPUT"
+          # Windows in two parts, side by side (owner's yes, 26 Dec 2026: one run took 57 of its 60 minutes). The job "windows" below puts them together again.
+          echo 'runs=[{"name":"ubuntu-latest","os":"ubuntu-latest"},{"name":"Windows, part 1 of 2","os":"windows-latest","part":"1/2"},{"name":"Windows, part 2 of 2","os":"windows-latest","part":"2/2"}]' >> "$GITHUB_OUTPUT"
       # Step P2, automatic check 4: approved screenshots (docs/reports/screenshots/) must not change unless the pull request has the label "restyle" (add the label, then push again).
       # Reads the pull request's own file list from GitHub, so it needs no history. Every pull request, docs-only ones included, reaches this workflow.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -100,14 +101,16 @@ jobs:
       - run: echo "Merge this pull request only after the owner has typed yes. The files and the reasons are in the job 'Which systems to test', under 'Does it need the owner's yes'."
 
   test:
-    name: Type check and tests (${{ matrix.os }})
+    name: Type check and tests (${{ matrix.name }})
     needs: changes
     strategy:
       fail-fast: false # a failure on one system must not hide the result on the other
       matrix:
-        os: ${{ fromJSON(needs.changes.outputs.os) }}
+        include: ${{ fromJSON(needs.changes.outputs.runs) }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 65 # Windows needs 29 to over 40; scripts/github-tests.mjs stops the tests after 60, so that it can still say which file was busy
+    timeout-minutes: 65 # Windows needed 29 to 57 before it was split; scripts/github-tests.mjs stops the tests after 60, so that it can still say which file was busy
+    env:
+      STUDIO_TEST_PART: ${{ matrix.part }} # empty on Linux, which runs every test in one go
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -138,7 +141,24 @@ jobs:
           cp -R .fixtures/golden-inputs/. packages/core/test/golden/inputs/
           rm -rf .fixtures
       # Every test, as in `npx vitest run`. Step P2: the no-write check and the test-count baseline run inside it (packages/service/test/global-setup.ts) and fail it.
+      # With STUDIO_TEST_PART it runs one part, and counts the other part's tests to prove that none got lost between them.
       - run: node scripts/github-tests.mjs
+
+  # The check that the "Protect main" ruleset requires for Windows keeps exactly this name. Green only when every part, and the Linux run beside them, is green.
+  # always(): GitHub counts a SKIPPED required check as passed, so this one must also run, and be red, when a part failed, was stopped or never started.
+  windows:
+    name: Type check and tests (windows-latest)
+    needs: test
+    if: ${{ always() && github.event.pull_request.draft == false }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - env:
+          RESULT: ${{ needs.test.result }}
+        run: |
+          echo "The two Windows parts and the Linux run together: $RESULT. If this is not 'success', look at the 'Type check and tests' that is red."
+          [ "$RESULT" = success ]
 
   # Every screen, driven in real Chromium on throwaway copies of the server files (the same as `npm run clickthrough` on a PC).
   # The public log shows screen names, the titles and lines of failed checks, and the kind of error; no pictures are kept, because they show the owner's server files.

@@ -34,7 +34,9 @@ The browser tests need all of `server-copy/`. They also get all of `reference/`.
 ## The checks on a pull request
 | Check | Required? | What it says |
 |---|---|---|
-| Type check and tests (ubuntu-latest), (windows-latest) | Yes | Types, every test, the records check and the public-repo check |
+| Type check and tests (ubuntu-latest) | Yes | Types, every test, the records check and the public-repo check |
+| Type check and tests (Windows, part 1 of 2), (Windows, part 2 of 2) | Through the next one | The same on Windows, with the tests in two parts |
+| Type check and tests (windows-latest) | Yes | Green only when both Windows parts and the Linux run are green |
 | gitleaks (full history) | Yes | No secret in any commit |
 | Browser tests (Chromium) | Yes, since 24 Dec 2026 (D-044) | Every screen works in a real browser |
 | Browser tests (Chromium, Windows) | No, information only (D-047) | The same on Windows |
@@ -42,6 +44,14 @@ The browser tests need all of `server-copy/`. They also get all of `reference/`.
 | Owner's yes needed | No, a mark only (D-044) | Runs when the pull request touches a file in `scripts/checks/owner-yes.json`; skipped when it does not |
 
 The last one reads the list on main, not the one in the pull request, and always runs for a pull request that goes into another branch. It cannot see what a change does, so the rest of the merge rule (`build-block-rule.md`, section 4) still needs a look.
+
+## Windows in two parts (26 Dec 2026)
+The Windows tests ran on one machine and needed up to 57 of the 60 minutes allowed. Since 26 December (the owner's yes, 12:03 UTC) they run in two parts, side by side on two machines.
+
+- **What goes where.** The test runner divides the test files itself, by a fingerprint of their names (`--shard`). Nobody keeps a list, so a new test file is always in one of the two.
+- **No test is lost.** Each part runs its own files and also counts the tests of the other part, by loading them without running them. The two together must hold every test file on disk exactly once, and no fewer files and tests than `test-baseline.json`. If not, that part is red (`scripts/checks/test-parts.mjs`). A failed test, a skipped test that is not listed, `.only(` and a changed server file make a part red as before.
+- **The required check** "Type check and tests (windows-latest)" keeps its name, so nothing changes in GitHub's settings. It is now a small job that waits for the parts. It also runs, and is red, when a part was stopped or never started, because GitHub counts a skipped check as passed. It is red too when only the Linux run is red: look at the one that failed.
+- **To run one part yourself:** `npx vitest run --shard=1/2`.
 
 ## Rules
 - Never commit `server-copy/` or `reference/` here (`scripts/checks/no-third-party.mjs` fails CI if Git tracks a `server-copy/` or `reference/` folder at any depth, or a mod binary; they are not in `.gitignore` because the app commits inside `server-copy/` and tests depend on that; `npm run setup` hides both from Git on a PC and in a thread). Never add a mod file to a test as a fixture inside this repo.
