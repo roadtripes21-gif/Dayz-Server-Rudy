@@ -29,7 +29,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))("Goal 5: BRAZZ & BLOOD's 
     site = createServer((_q, r) => { setTimeout(() => { if (up) r.end(demo); else r.destroy(); }, slow); });
     await new Promise<void>((r) => { site.listen(0, '127.0.0.1', r); });
     browser = await chromium.launch();
-    repo = makeRepo({ attributes: true, files: { [TYPES]: typesXml() } });
+    repo = makeRepo({ attributes: true, files: { [TYPES]: typesXml(), [TYPES.replace('db/types.xml', 'cfglimitsdefinition.xml')]: '<lists><categories><category name="weapons"/></categories><usageflags/><valueflags><value name="Tier1"/></valueflags></lists>\n' } });
     svc = await startService({ repoRoot: repo.root, workDir: 'server-copy', port: 0, staticDir: dist, itemListPath: file(), itemListUrl: `http://127.0.0.1:${(site.address() as AddressInfo).port}/data.json`, now: () => new Date('2026-12-25T12:00:00') });
     page = await browser.newPage({ viewport: { width: 2560, height: 1440 }, deviceScaleFactor: 1 }); page.setDefaultTimeout(30000);
     page.on('pageerror', (e: Error) => problems.push(`pageerror: ${e.message}`));
