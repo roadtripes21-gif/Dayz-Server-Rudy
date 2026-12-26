@@ -112,7 +112,7 @@ export function changeOf({ now, next }: { now: number; next: number }): string {
   return pct >= 1 ? `${count(pct)}% ${word}` : `${count(by)} ${word}`;
 }
 
-export interface Request { ids: string[]; /** Open proposals for the same file that the new one takes the place of. */ instead: string[]; request: { kind: 'stock-suggested'; file: string; rows: SentRow[] } }
+export interface Request { ids: string[]; /** Open proposals for the same file that the new one takes the place of, as they are shown here: the service refuses it all when one of them is no longer like that. */ instead: { id: string; revision: string }[]; request: { kind: 'stock-suggested'; file: string; rows: SentRow[] } }
 /** Two open proposals for one file can hold the same item, when an older one could not be rejected: the newest says what counts. */
 function once(rows: readonly SentRow[]): SentRow[] {
   const last = new Map(rows.flatMap((r, k) => r.names.map((name) => [name, k] as const))); return rows.map((r, k) => ({ ...r, names: r.names.filter((name) => last.get(name) === k) })).filter((r) => r.names.length);
@@ -125,7 +125,7 @@ export function requestsOf(rows: readonly Row[], proposals: readonly Proposal[])
   const by = new Map<string, Request>();
   for (const r of rows) {
     if (!r.ticked || r.amount === null || !r.plan?.ends.length) continue; const file = r.f.path; let q = by.get(file);
-    if (!q) { const old = proposals.filter((p) => p.kind === 'stock-suggested' && p.status === 'pending' && p.request.file === file); by.set(file, (q = { ids: [], instead: old.map((p) => p.id), request: { kind: 'stock-suggested', file, rows: once(old.flatMap(rowsIn)) } })); }
+    if (!q) { const old = proposals.filter((p) => p.kind === 'stock-suggested' && p.status === 'pending' && p.request.file === file); by.set(file, (q = { ids: [], instead: old.map((p) => ({ id: p.id, revision: p.revision })), request: { kind: 'stock-suggested', file, rows: once(old.flatMap(rowsIn)) } })); }
     q.ids.push(r.f.id); q.request.rows.push({ names: r.plan.ends.map((e) => e.name), amount: r.amount, like: r.match?.to ?? null, typed: r.typed });
   }
   return [...by.values()];
