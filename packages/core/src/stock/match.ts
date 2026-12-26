@@ -4,7 +4,7 @@ import type { Sureness } from '../sorting';
 export interface Near { name: string; stock: number }
 export interface StockMatch {
   /** The item whose amount is used, and that amount: its 100%, whatever percentage its category is at. */ to: string; stock: number;
-  /** `middle`: none of them is really close, so the middle one of their amounts was taken. */ by: 'closest' | 'middle';
+  /** `middle`: none of them is really close, or the closest has no amount, so the middle one of their amounts was taken. */ by: 'closest' | 'middle';
   /** The closest items that have an amount, closest first. `to` is one of them. */ near: Near[];
   /** How sure Studio is of the amount, not of the tiers. */ sure: Exclude<Sureness, 'unknown'>;
 }
@@ -25,5 +25,5 @@ export function stockMatch(match: { to: string; sure: Sureness; next: { names: r
   const middle = [...near].sort((a, b) => a.stock - b.stock)[Math.floor(near.length / 2)]!.stock; // of an even number the higher one of the two
   const used = close ? near[0]! : near.find((n) => n.stock === middle)!;
   const agree = near.filter((n) => same(n.stock, used.stock)).length; const all = near.length > 2 && agree === near.length; const most = near.length < 3 || agree * 4 >= near.length * 3;
-  return { to: used.name, stock: used.stock, by: close || near.length === 1 ? 'closest' : 'middle', near, sure: close ? (all ? 'high' : most ? 'medium' : 'low') : all ? 'medium' : 'low' };
+  return { to: used.name, stock: used.stock, by: close || (near.length === 1 && used.name === match.to) ? 'closest' : 'middle', near, sure: close ? (all ? 'high' : most ? 'medium' : 'low') : all ? 'medium' : 'low' };
 }

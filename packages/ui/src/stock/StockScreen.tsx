@@ -56,10 +56,10 @@ export function StockScreen({ api, stock = httpStockApi }: { api: StudioApi; sto
   const onType = useCallback((f: StockFamily, text: string, suggested: string) => {
     setFocus(f.id); setDraft((d) => (text === suggested ? { ...d, typed: without(d.typed, new Set([f.id])), ticks: without(d.ticks, new Set([f.id])) } : { ...d, typed: { ...d.typed, [f.id]: text }, ticks: { ...d.ticks, [f.id]: true } }));
   }, []);
-  /** For one family. Where another amount stands there, his own or one he approved, he asks for this one instead: so the family is ticked with it. */
+  /** For one family. Where another amount stands there, his own or one he approved, he asks for this one instead: the family is ticked with it, unless it has that amount already. */
   const onShare = ({ f, state }: Row, share: boolean) => {
-    choose({ shares: { ...without(choices.shares, new Set([f.id])), ...(share === sharesAtFirst(f, choices) ? {} : { [f.id]: share }) } });
-    if (state === 'yours' || state === 'approved') setDraft((d) => ({ ...d, typed: without(d.typed, new Set([f.id])), ticks: { ...d.ticks, [f.id]: true } }));
+    const it = new Set([f.id]); const next = { ...choices, shares: { ...without(choices.shares, it), ...(share === sharesAtFirst(f, choices) ? {} : { [f.id]: share }) } }; choose({ shares: next.shares }); if (state !== 'yours' && state !== 'approved') return;
+    const instead = { ...draft, typed: without(draft.typed, it), ticks: { ...draft.ticks, [f.id]: true } }; setDraft(rowOf(data!, f, next, instead, waiting).ticked ? instead : { ...instead, ticks: without(draft.ticks, it) });
   };
   const openOwn = async () => {
     if (own.open) return setOwn({ ...own, open: false }); setOwn({ ...own, open: true }); if (box.current) box.current.scrollTop = 0; if (own.families) return;
@@ -76,7 +76,7 @@ export function StockScreen({ api, stock = httpStockApi }: { api: StudioApi; sto
       done: (made) => { if (made.length) setSent({ made: made.map((p) => ({ ...p, conflictsWith: p.conflictsWith.filter((id) => !late.has(id)) })), instead: [...late] }); },
     });
   };
-  const untick = () => setDraft((d) => ({ ...d, ticks: { ...d.ticks, ...Object.fromEntries(ticked.map((r) => [r.f.id, false])) } })); // what he typed stays in its box
+  const untick = () => setDraft((d) => ({ ...d, ticks: { ...Object.fromEntries(Object.entries(d.ticks).filter(([, yes]) => !yes)), ...Object.fromEntries(ticked.map((r) => [r.f.id, false])) } })); // what he typed stays in its box
 
   const wanted = own.search.trim().toLowerCase(); const ownRows = (byMod.get(VANILLA) ?? []).filter((r) => r.ticked || r.waits || !wanted || r.f.items.some((i) => i.name.toLowerCase().includes(wanted)) || r.f.name.toLowerCase().includes(wanted)).sort((a, b) => Number(b.ticked) - Number(a.ticked));
   const table = (mod: string, list: Row[], few: number, about: string, extra?: React.ReactNode) => {
@@ -185,7 +185,8 @@ function PercentBox({ value, of, disabled, onChange }: { value: number; of: stri
 const FamilyRow = memo(function FamilyRow({ r, on, asking, wanted, looked, data, locked, onTick, onFocus, onType }: { r: Row; on: boolean; asking: boolean; /** He ticked it, and Studio is still looking. */ wanted: boolean; looked: boolean; data: StockData; locked: boolean; onTick: (f: StockFamily, on: boolean) => void; onFocus: (f: StockFamily) => void; onType: (f: StockFamily, text: string, suggested: string) => void }) {
   const { f, match, each } = r; const map = onMap(r); const under = f.items.length > 1 ? f.differ === 'colours' || f.differ === 'designs' ? `${count(f.items.length)} ${f.differ}` : items(f.items.length) : null; const mine = f.items.filter((i) => i.own === 'hand').length; const shut = f.items.filter((i) => i.locked).length;
   const now = span(f.items.map((i) => i.nominal ?? 0));
-  const stands = r.state === 'approved' ? f.items.find((i) => !i.own && i.stock && i.nominal !== i.stock.nominal) : undefined; const end = r.plan?.ends.find((e) => e.next.nominal !== e.stock.nominal);
+  // of one that keeps its amount too: 5 in the box can be 6 in the file
+  const moves = new Set([...(r.plan?.ends ?? []), ...(r.plan?.over ?? [])].map((e) => e.name)); const stands = r.state === 'waits' ? undefined : f.items.find((i) => !i.own && !i.locked && i.stock && i.nominal !== i.stock.nominal && !moves.has(i.name)); const end = r.plan?.ends.find((e) => e.next.nominal !== e.stock.nominal);
   const first = end ? { is: end.next.nominal, category: end.category, percent: end.percent } : stands ? { is: stands.nominal ?? 0, category: stands.category, percent: data.percents.find((p) => p.path === f.path && p.category === stands.category)?.percent ?? 100 } : null;
   const how = r.typed || r.state === 'approved' || r.state === 'waits' || r.state === 'hand' ? (each && String(each.each) !== r.text ? `Studio says ${count(each.each)}` : null) : !each ? null : each.among > 1 ? `${amount(each.of)} shared by ${count(each.among)}` : Number.isInteger(each.of) ? null : `${amount(each.of)} rounded up`;
   return (
@@ -193,7 +194,7 @@ const FamilyRow = memo(function FamilyRow({ r, on, asking, wanted, looked, data,
       <td><input type="checkbox" className="chk" aria-label={`Tick ${f.name}`} checked={r.ticked || (asking && wanted)} disabled={locked || asking || !!r.waits || (!r.can && !r.ticked && looked)} onChange={(e) => onTick(f, e.target.checked)} /></td>
       <td><button type="button" className="mono stk-name" aria-current={on ? 'true' : undefined} onClick={() => onFocus(f)}><Name of={f.name} /></button>{under || shut ? <div className="stk-f">{[under, mine && mine < f.items.length ? `${count(mine)} set by you` : null, shut ? `${shut === f.items.length ? '' : `${count(shut)} `}cannot be edited` : null].filter(Boolean).join(', ')}</div> : null}</td>
       <td className="stk-n">{now}</td>
-      <td>{asking ? <span className="sub">Looking…</span> : match ? <><Mono><Name of={match.to} /></Mono><div className="stk-f">stock {count(match.stock)}{match.by === 'middle' ? `, ${match.near.length === 2 ? 'the higher of 2' : `middle of ${count(match.near.length)}`}` : ''}</div></> : f.differ === 'all' ? <>not alike<div className="stk-f">correct their tiers on Sorting first</div></> : !looked ? <span className="stk-f">not looked for yet</span> : <><Mono>nothing close</Mono><div className="stk-f">{now === '0' ? 'stays at 0' : `keeps the ${now} it has`}</div></>}</td>
+      <td>{asking ? <span className="sub">Looking…</span> : match ? <><Mono><Name of={match.to} /></Mono><div className="stk-f">stock {count(match.stock)}{match.by === 'middle' ? `, ${match.near.length === 1 ? 'not the closest' : match.near.length === 2 ? 'the higher of 2' : `middle of ${count(match.near.length)}`}` : ''}</div></> : f.differ === 'all' ? <>not alike<div className="stk-f">correct their tiers on Sorting first</div></> : !looked ? <span className="stk-f">not looked for yet</span> : <><Mono>nothing close</Mono><div className="stk-f">{now === '0' ? 'stays at 0' : `keeps the ${now} it has`}</div></>}</td>
       <td><input className={`stk-inp${r.ticked ? ' ed' : ''}`} inputMode="numeric" aria-label={`Amount for each ${f.name}`} aria-invalid={r.typed && r.amount === null} disabled={locked || !!r.waits || r.state === 'hand' || f.differ === 'all'} value={r.text} placeholder={r.text ? undefined : 'differs'} onFocus={() => onFocus(f)} onChange={(e) => onType(f, e.target.value, r.suggested)} /> {how ? <span className="stk-f stk-one">{how}</span> : null}
         {first ? <div className="stk-f">written as {count(first.is)}: {first.category ?? 'no category'} is at {first.percent}%</div> : null}{r.plan?.over.length ? <div className="stk-f warntext">{items(r.plan.over.length)} would go above 999, so {r.plan.over.length === 1 ? 'it stays' : 'they stay'}</div> : null}</td>
       <td className="stk-n">{map.min}</td><td className="stk-n"><b>{count(map.next)}</b></td>

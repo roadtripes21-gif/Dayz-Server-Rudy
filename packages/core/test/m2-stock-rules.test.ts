@@ -33,7 +33,7 @@ describe('the vanilla item that counts', () => {
     expect(of('B', 'low', 'A', 'C')).toMatchObject({ to: 'A', sure: 'medium' }); // all three about the same: which of them is closest hardly matters
   });
   it('passes over one without stock, and says nothing when nothing is close or has stock', () => {
-    expect(of('E', 'high', 'A', 'B', 'C')).toMatchObject({ to: 'A', stock: 10, by: 'middle', sure: 'medium' }); expect(of('E', 'high', 'A')).toMatchObject({ to: 'A', sure: 'low' });
+    expect(of('E', 'high', 'A', 'B', 'C')).toMatchObject({ to: 'A', stock: 10, by: 'middle', sure: 'medium' }); expect(of('E', 'high', 'A')).toMatchObject({ to: 'A', by: 'middle', near: [{ name: 'A', stock: 10 }], sure: 'low' }); // the closest has no stock, so nothing may call A that
     expect([of('E', 'high'), of('nowhere', 'medium'), of('A', 'unknown', 'B', 'C'), stockMatch(null, () => 5)]).toEqual([null, null, null, null]);
   });
 });

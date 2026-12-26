@@ -74,8 +74,11 @@ function makeRow(data: StockData, f: StockFamily, c: Choices, d: Draft, match: S
 }
 
 /** What the family is together on the map, with its amount or as it is. */
-export function onMap(r: Row): { now: number; next: number; min: string } {
-  const ends = new Map(r.plan?.ends.map((e) => [e.name, e.next])); const now = r.f.items.reduce((n, i) => n + (i.nominal ?? 0), 0);
+export const onMap = (r: Row): { now: number; next: number; min: string } => together(r, r.plan);
+/** The same if each had this amount. */
+export const onMapWith = (data: StockData, r: Row, amount: number): number => together(r, planOf(r.f, amount, data.percents)).next;
+function together(r: Row, plan: StockPlan | null): { now: number; next: number; min: string } {
+  const ends = new Map(plan?.ends.map((e) => [e.name, e.next])); const now = r.f.items.reduce((n, i) => n + (i.nominal ?? 0), 0);
   const mins = r.f.items.map((i) => ends.get(i.name)?.min ?? i.min ?? 0);
   return { now, next: r.f.items.reduce((n, i) => n + (ends.get(i.name)?.nominal ?? i.nominal ?? 0), 0), min: span(mins) };
 }
