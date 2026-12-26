@@ -1,0 +1,60 @@
+// Milestone 2, Goal 2 in real Chromium at 2560 x 1440 against the real service, on SYNTHETIC files: from a tick to the loot file and back with a restore, and the owner's own list of subcategories.
+// Screenshots go to $STUDIO_SHOTS. Run `npx vite build` in packages/ui first.
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { createRequire } from 'node:module';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { makeRepo, type TestRepo } from '../../service/test/helpers';
+import { startService, type RunningService } from '../../service/src/index';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const dist = fileURLToPath(new URL('../dist', import.meta.url));
+const shots = process.env.STUDIO_SHOTS ?? join(tmpdir(), 'studio-shots');
+const M = 'server-copy/mpmissions/demo.island', GEAR = 'server-copy/mods/Demo Gear/types.xml', RED = 'server-copy/mods/Red Pack/types.xml'; const EOL = '\r\n';
+const type = (name: string, o: { n?: number; c?: string; v?: string[] } = {}) => [`    <type name="${name}">`, `        <nominal>${o.n ?? 5}</nominal>`, '        <min>2</min>', '        <flags count_in_map="1"/>', ...(o.c ? [`        <category name="${o.c}"/>`] : []), '        <usage name="Town"/>', ...(o.v ?? []).map((v) => `        <value name="${v}"/>`), '    </type>'].join(EOL);
+const types = (...t: string[]) => ['<?xml version="1.0" encoding="UTF-8"?>', '<types>', ...t, '</types>', ''].join(EOL);
+const limits = ['<lists>', '<categories>', ...['weapons', 'clothes', 'tools'].map((c) => `<category name="${c}"/>`), '</categories>', '<usageflags><usage name="Town"/></usageflags>', '<valueflags>', ...['Tier1', 'Tier2', 'Tier3', 'Special'].map((v) => `<value name="${v}"/>`), '</valueflags>', '</lists>', ''].join(EOL);
+const files: Record<string, string> = {
+  [`${M}/cfglimitsdefinition.xml`]: limits,
+  [`${M}/db/types.xml`]: types(type('Place', { v: ['Tier1', 'Tier2', 'Tier3'] }), type('Vest_Green', { c: 'clothes', v: ['Tier3'] }), type('Vest_Black', { c: 'clothes', v: ['Tier3'] }), type('Hammer', { c: 'tools', v: ['Tier1'] })),
+  [GEAR]: types(type('DG_Vest_Black', { c: 'weapons', v: ['Tier1'] }), type('DG_Vest_Tan', { c: 'weapons', v: ['Tier1'] }), type('DG_Boots', { n: 0, c: 'tools', v: ['Tier2'] }), type('DG_Zorb', { c: 'tools', v: ['Tier1'] })),
+  [RED]: types(type('RP_Badge', { c: 'tools', v: ['tier1'] }), type('RP_Zig', { c: 'tools', v: ['tier1'] })),
+};
+
+describe.skipIf(!existsSync(join(dist, 'index.html')))('Goal 2: Sorting in Chromium at 2560 x 1440', () => {
+  let browser: any; let repo: TestRepo; let svc: RunningService; let page: any; const problems: string[] = [];
+  const fits = async () => expect(await page.evaluate(() => ({ w: document.documentElement.scrollWidth, h: document.documentElement.scrollHeight }))).toEqual({ w: 2560, h: 1440 });
+  const text = (p: string) => readFileSync(join(repo.root, p), 'utf8'); const shot = (n: string) => page.screenshot({ path: join(shots, `m2-sorting-${n}.png`) });
+  const row = (name: string) => page.getByTestId('family').filter({ has: page.getByRole('button', { name, exact: true }) }); const panel = () => page.getByRole('complementary').last();
+  beforeAll(async () => {
+    mkdirSync(shots, { recursive: true }); browser = await chromium.launch(); repo = makeRepo({ attributes: true, files });
+    svc = await startService({ repoRoot: repo.root, workDir: 'server-copy', port: 0, staticDir: dist }); page = await browser.newPage({ viewport: { width: 2560, height: 1440 }, deviceScaleFactor: 1 }); page.setDefaultTimeout(30000);
+    page.on('pageerror', (e: Error) => problems.push(`pageerror: ${e.message}`)); page.on('console', (m: any) => { if (m.type() === 'error') problems.push(m.text()); });
+  });
+  afterAll(async () => { await page?.close(); await svc?.close(); await repo?.removeWhenFree(); await browser?.close(); });
+
+  it('from the menu: the families of the mods, each with what it is now and what Studio suggests', async () => {
+    await page.goto(`http://127.0.0.1:${svc.port}/#/proposals`); await page.getByRole('link', { name: 'Sorting' }).click(); await row('DG_Vest').waitFor();
+    expect(await row('DG_Vest').innerText()).toMatch(/2 colours[^]*weapons[^]*clothes › Vests[^]*Tier1[^]*Tier3/); expect(await page.getByRole('row').filter({ hasText: 'Spelling only' }).count()).toBeGreaterThan(0); await fits(); await shot('1-sort');
+  });
+  it('a tick, his own tiers, and both files wait in Proposals; nothing is written yet', async () => {
+    await page.getByRole('checkbox', { name: 'Tick DG_Vest' }).check(); await row('DG_Zorb').getByRole('button', { name: 'DG_Zorb' }).click(); await panel().getByRole('button', { name: 'Tier2', exact: true }).click(); await panel().getByRole('button', { name: 'Tier1', exact: true }).click(); await page.getByRole('button', { name: 'Tick every High' }).click();
+    await page.getByTestId('ticked-line').getByText(/ in your files, /).waitFor(); await shot('2-ticked'); await page.getByRole('button', { name: 'Send to Proposals' }).click(); await page.getByTestId('sent-banner').waitFor(); await page.getByText('In Proposals').first().waitFor(); await fits(); for (const f of [GEAR, RED]) expect(text(f)).toBe(files[f]);
+  });
+  it('approving writes only the category and tier lines of those items', async () => {
+    await page.getByRole('link', { name: 'Proposals', exact: true }).first().click(); await page.getByTestId('sorted-items').waitFor(); await fits(); await shot('3-proposals'); await page.getByRole('button', { name: /^Approve \d+ selected$/ }).click(); await expect.poll(() => text(GEAR), { timeout: 30000 }).not.toBe(files[GEAR]);
+    const vest = (name: string) => type(name, { c: 'clothes', v: ['Tier3'] }); expect(text(GEAR)).toBe(types(vest('DG_Vest_Black'), vest('DG_Vest_Tan'), type('DG_Boots', { n: 0, c: 'tools', v: ['Tier2'] }), type('DG_Zorb', { c: 'tools', v: ['Tier2'] }))); expect(text(RED)).toBe(files[RED]!.replaceAll('tier1', 'Tier1'));
+  });
+  it('the list of subcategories: a new name is saved at once and can be undone, with no server file touched', async () => {
+    const before = [GEAR, RED].map(text); await page.getByRole('link', { name: 'Sorting' }).click(); await page.getByRole('link', { name: /Categories/ }).or(page.getByRole('button', { name: /Categories/ })).first().click(); await page.getByRole('button', { name: 'Vests', exact: true }).click();
+    await panel().getByRole('textbox', { name: 'New name' }).fill('Plate carriers'); await panel().getByRole('button', { name: 'Save', exact: true }).click(); await page.getByText(/^Saved: Vests is now called Plate carriers/).waitFor(); await fits(); await shot('4-categories');
+    await panel().getByRole('button', { name: /^Undo: Vests is now called/ }).click(); await page.getByText(/^Saved: undone/).waitFor(); await page.getByRole('button', { name: 'Vests', exact: true }).waitFor(); expect([GEAR, RED].map(text)).toEqual(before);
+  });
+  it('a restore brings the files back exactly, and the choices are gone too', async () => {
+    await page.getByRole('link', { name: 'History and backups' }).click(); await page.getByTestId('batch-B-0001').click(); await page.getByText('Before B-0001').waitFor(); await fits(); await shot('5-history'); await page.getByRole('button', { name: /^Review restore/ }).click(); const ask = page.getByRole('dialog'); await ask.waitFor(); await shot('6-restore'); await ask.getByRole('button', { name: 'Restore now' }).click();
+    await expect.poll(() => [GEAR, RED].map(text), { timeout: 30000 }).toEqual([files[GEAR], files[RED]]); await page.getByRole('link', { name: 'Sorting' }).click(); await row('DG_Vest').waitFor(); expect(await page.getByRole('checkbox', { name: 'Tick DG_Vest' }).isEnabled()).toBe(true); expect(await page.getByText('Approved', { exact: true }).count()).toBe(1); // the word in the filter
+  });
+  it('nothing went wrong on any page', () => expect(problems).toEqual([]));
+});

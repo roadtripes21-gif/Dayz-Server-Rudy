@@ -5,6 +5,7 @@ import { join, dirname, resolve } from 'node:path';
 import { gitTextSync, gitCodeSync } from './git';
 import { BatchError } from './errors';
 import { gitBlobOid } from './verify';
+import { isListChange, type ListChange } from '@studio/core';
 
 export const LEDGER_DIR = 'studio/ledger';
 export const PUT_BACK = 'Ask for help to put it back from Git, then check again. Nothing was changed.';
@@ -30,6 +31,25 @@ export interface EconomyNote {
   /** Stock amounts the owner typed, and the ones they replace. */
   stock?: (NamedCounts & { was: { nominal: number; min: number } })[];
 }
+/** Items of one loot file that got the same answer on the Sorting screen. */
+export interface SortedItems {
+  names: string[]; category: string | null;
+  /** The subcategory: Studio's own, never in a server file. */
+  group: string | null;
+  /** Null: left as they are. */
+  tiers: string[] | null;
+  /** What their entries in the file said until then. */
+  was: { category: string | null; tiers: string[] };
+  /** The change went into the file. Absent: these items are sorted in Studio only. */
+  wrote?: true;
+  /** The names of the subcategory and of the one before, as they were called then, for History. */
+  said: string; before: string;
+}
+type WithoutId<T> = T extends unknown ? Omit<T, 'id'> : never;
+/** One change to the owner's list of subcategories, and the same in words. */
+export type SavedListChange = WithoutId<ListChange> & { said: string };
+/** What the owner approved on the Sorting screen for one loot file, or for the list of subcategories (then `path` is the map's limits file, which names the categories they belong to). Like the notes for Economy, what counts now is worked out from the batches in effect (sorting/state.ts). */
+export interface SortingNote { path: string; /** The proposal it comes from (GR-097). */ proposal: string; items?: SortedItems[]; list?: SavedListChange[] }
 export interface BatchRecord {
   batch: string; createdAt: string; summary: string;
   /** `created` (T5): the batch made this file (it is not in the "before" snapshot; sha256Before is then the empty file's).
@@ -38,6 +58,8 @@ export interface BatchRecord {
   entries: LedgerEntry[];
   /** What the owner decided about the Economy percentages with this batch; absent when nothing (and in records from before this was kept). */
   economy?: EconomyNote[];
+  /** What he approved on the Sorting screen; absent when nothing. */
+  sorting?: SortingNote[];
   tags: { before: string; after: string };
 }
 export interface RollbackRecord {
@@ -78,6 +100,7 @@ function builtLikeARecord(v: any, id: string): boolean {
   const text = (x: unknown) => typeof x === 'string';
   const thing = (x: any) => !!x && typeof x === 'object';
   const list = (x: unknown, each: (i: any) => boolean) => Array.isArray(x) && x.every(each);
+  const orNull = (x: unknown) => x === null || text(x);
   if (!thing(v) || !text(v.createdAt) || !thing(v.tags) || !text(v.tags.before) || !text(v.tags.after)) return false;
   if (id.startsWith('R-')) return v.id === id && text(v.target) && text(v.targetCommit) && list(v.undone, text);
   const counts = (c: any) => thing(c) && typeof c.nominal === 'number' && typeof c.min === 'number';
@@ -85,7 +108,9 @@ function builtLikeARecord(v: any, id: string): boolean {
   return v.batch === id && text(v.summary) && list(v.files, (f) => thing(f) && text(f.path))
     && list(v.entries, (e) => thing(e) && [e.path, e.item, e.field, e.oldValue, e.newValue].every(text))
     && (v.economy === undefined || list(v.economy, (n) => thing(n) && text(n.path) && (n.category === undefined || n.category === null || text(n.category))
-      && (n.percent === undefined || typeof n.percent === 'number') && items(n.follow) && items(n.keep) && items(n.stock, (s) => counts(s.was))));
+      && (n.percent === undefined || typeof n.percent === 'number') && items(n.follow) && items(n.keep) && items(n.stock, (s) => counts(s.was))))
+    && (v.sorting === undefined || list(v.sorting, (n) => thing(n) && text(n.path) && (n.list === undefined || list(n.list, (c) => isListChange(c) && text(c.said)))
+      && (n.items === undefined || list(n.items, (i) => thing(i) && list(i.names, text) && orNull(i.category) && orNull(i.group) && (i.tiers === null || list(i.tiers, text)) && thing(i.was) && orNull(i.was.category) && list(i.was.tiers, text) && text(i.said) && text(i.before)))));
 }
 
 export const STRANGE = 'holds something Studio never writes';
@@ -364,8 +389,11 @@ export const undoneBatches = (l: Ledger): Set<string> => {
   return new Set(l.rollbacks.flatMap((r) => r.undone));
 };
 
-/** GR-097 (Codex X-5 of 23 Dec): what a batch made Studio remember for Economy, as rows like its file changes: what it was, what it became, and by which proposal. */
+/** GR-097 (Codex X-5 of 23 Dec): what a batch made Studio remember, as rows like its file changes: what it was, what it became, and by which proposal. */
 function rememberedRows(b: BatchRecord): LedgerEntry[] {
+  return [...economyRows(b), ...sortingRows(b)];
+}
+function economyRows(b: BatchRecord): LedgerEntry[] {
   return (b.economy ?? []).flatMap((n) => {
     const row = (item: string, field: string, oldValue: string | number, newValue: string | number): LedgerEntry[] =>
       oldValue === newValue ? [] : [{ batch: b.batch, path: n.path, item, field, oldValue: String(oldValue), newValue: String(newValue), proposal: n.proposal, source: 'manual' }];
@@ -375,6 +403,20 @@ function rememberedRows(b: BatchRecord): LedgerEntry[] {
       ...(n.stock ?? []).flatMap((s) => [...row(s.name, 'stockNominal', s.was.nominal, s.nominal), ...row(s.name, 'stockMin', s.was.min, s.min)]),
       ...(n.follow ?? []).flatMap((f) => (f.was ? row(f.name, 'setBy', by[f.was], by.percent) : [])),
       ...(n.keep ?? []).flatMap((k) => (k.was ? row(k.name, 'setBy', by[k.was], by.hand) : [])),
+    ];
+  });
+}
+function sortingRows(b: BatchRecord): LedgerEntry[] {
+  return (b.sorting ?? []).flatMap((n) => {
+    const row = (item: string, field: string, oldValue: string, newValue: string): LedgerEntry => ({ batch: b.batch, path: n.path, item, field, oldValue, newValue, proposal: n.proposal, source: 'manual' });
+    return [
+      ...(n.list ?? []).map((c) => row(c.said, 'subcategoryList', '', c.said)),
+      ...(n.items ?? []).flatMap((i) => {
+        const changed: [string, string, string][] = [['subcategory', i.before, i.said]];
+        // the file has its own rows for what was written into it; these say what is so in Studio only
+        if (!i.wrote) { if (i.category !== null) changed.push(['categoryInStudio', i.was.category ?? '', i.category]); if (i.tiers !== null) changed.push(['tiersInStudio', i.was.tiers.join(' '), i.tiers.join(' ')]); }
+        return i.names.flatMap((name) => changed.filter(([, was, is]) => was !== is).map(([field, was, is]) => row(name, field, was, is)));
+      }),
     ];
   });
 }

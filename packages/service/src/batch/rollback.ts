@@ -32,12 +32,14 @@ export interface RollbackPreview {
   undone: { batch: string; summary: string; entryCount: number }[];
   /** What Studio remembers for the Economy percentages changes too. */
   economy?: true;
+  /** What he approved on the Sorting screen changes too. */
+  sorting?: true;
   files: { path: string; change: 'added' | 'modified' | 'deleted' }[];
   /** FR2 (X-5): identifies exactly this plan (where HEAD is, the chosen point, the batches undone and the files). The rollback must be started with it and is refused when the plan has changed since. */
   token: string;
 }
 
-interface RollbackPlan { /** FR4 (X-37): HEAD, read once; everything the plan works out (ancestry, what is in effect, the file list) is answered for this commit */ head: string; roots: string[]; commit: string; ledger: Ledger; undone: string[]; differs: boolean; /** What Studio remembers for the Economy percentages is not the same there. */ economy: boolean }
+interface RollbackPlan { /** FR4 (X-37): HEAD, read once; everything the plan works out (ancestry, what is in effect, the file list) is answered for this commit */ head: string; roots: string[]; commit: string; ledger: Ledger; undone: string[]; differs: boolean; /** What Studio remembers for the Economy percentages is not the same there. */ economy: boolean; /** Nor what he approved on the Sorting screen. */ sorting: boolean }
 
 /** F-208: refused before any Git call. */
 export const TARGET_MAX = 500;
@@ -70,7 +72,8 @@ async function plan(o: { repoRoot: string; managedRoots: string[]; target: strin
   const economy = other.some((b) => b.economy?.some((n) => n.percent !== undefined))
     // so can the mark "set by you", with a number set by hand and set back (Codex X-10 of 23 Dec); beside other changes it goes without saying
     || (!undone.length && !differs && other.some((b) => b.economy?.length || b.entries.some((e) => e.source === 'manual' && (e.field === 'nominal' || e.field === 'min'))));
-  return { head, roots, commit, ledger, undone, differs, economy };
+  const sorting = other.some((b) => b.sorting?.length); // it can be in Studio only, and then no file shows it
+  return { head, roots, commit, ledger, undone, differs, economy, sorting };
 }
 
 /** The files a rollback to the plan's point would change, as the preview lists them. */
@@ -105,7 +108,7 @@ export async function previewRollback(o: { repoRoot: string; managedRoots: strin
   const files = await planFiles(o.repoRoot, p);
   const byId = new Map(p.ledger.batches.map((b) => [b.batch, b]));
   return {
-    target: o.target, blocked, nothingToDo: !p.undone.length && !p.differs && !p.economy, ...(p.economy ? { economy: true as const } : {}),
+    target: o.target, blocked, nothingToDo: !p.undone.length && !p.differs && !p.economy && !p.sorting, ...(p.economy ? { economy: true as const } : {}), ...(p.sorting ? { sorting: true as const } : {}),
     undone: p.undone.map((id) => ({ batch: id, summary: byId.get(id)!.summary, entryCount: byId.get(id)!.entries.length })),
     files, token: planToken(p.head, p, files),
   };
@@ -139,16 +142,16 @@ async function notOnDisk(repoRoot: string, paths: string[]): Promise<string[]> {
  * (any tag or commit in this branch's history). Later batches are undone; history and ledger are kept.
  */
 export async function rollbackTo(o: RollbackOptions): Promise<RollbackResult> {
-  const { head: preHead, roots, commit, ledger, undone, differs, economy } = await plan(o);
+  const { head: preHead, roots, commit, ledger, undone, differs, economy, sorting } = await plan(o);
   await healOrRefuse(o.repoRoot); // FR6, FR7: finish the recorded, unfinished update of the owner's staging area first; when it cannot be, nothing is restored on top of it
   await assertNothingStaged(o.repoRoot);
   await assertManagedClean(o.repoRoot, roots);
   await assertFullWorkingCopy(o.repoRoot, roots); // F-223
-  if (!undone.length && !differs && !economy) throw new BatchError('nothing-to-roll-back', 'The working copy is already at that point.');
+  if (!undone.length && !differs && !economy && !sorting) throw new BatchError('nothing-to-roll-back', 'The working copy is already at that point.');
   // FR3 (X-26), FR4 (X-37): HEAD was read once, inside the plan; the plan, the token, the "before" snapshot and everything after use this one reading
   if (o.token !== undefined) {
     // FR2 (X-5): the plan is worked out again now, from the same reading as the write below, and compared with the one the owner confirmed
-    const pl = { head: preHead, roots, commit, ledger, undone, differs, economy };
+    const pl = { head: preHead, roots, commit, ledger, undone, differs, economy, sorting };
     const now = planToken(preHead, pl, await planFiles(o.repoRoot, pl));
     if (now !== o.token) throw new BatchError('plan-changed', `The history changed after you looked at this restore, so Studio did not restore anything. Another batch or restore may have been saved in between, so what it would undo is no longer what you saw. Open the restore again to see the new list, then confirm it if it is right.`);
   }

@@ -1,0 +1,79 @@
+// Reads everything the sorting engine needs from the working copy and from the two sources of facts, runs it, and keeps the answer until one of them changes. Read only.
+import { statSync } from 'node:fs';
+import { posix } from 'node:path';
+import { compareSorting, listNow, parseMarketCategory, parseTypes, sha256Hex, sortItems, type ItemFact, type ItemList, type SortFile, type SortInput, type SortList, type Sorting } from '@studio/core';
+import { classify, type Workspace } from '../api/workspace';
+import { unprocessable } from '../api/errors';
+import { gitText } from '../batch/git';
+import { readFacts } from '../lookup/facts-file';
+import { knownItem, readItemList, type LookupFiles, type SourceState } from '../lookup/items';
+import { decisions, sortingState, type Decision, type PastChange } from './state';
+
+export interface Names { path: string; categories: ReadonlySet<string>; tiers: ReadonlySet<string> }
+export interface SortingNow {
+  sorting: Sorting; list: SortList; changes: PastChange[]; names: Names; files: SortFile[]; decided: Map<string, Decision>;
+  /** Loot files that could not be read, with the reason. */ unread: { path: string; message: string }[];
+  sources: { facts: SourceState; list: SourceState }; /** What another server publishes, when it is there. */ published: ItemList | null;
+  /** What the item facts changed, against the same sorting without them; null while there are none. */ fromFacts: ReturnType<typeof compareSorting> | null;
+}
+
+/** The mod a loot file belongs to: its folder under mods/, or the name of the file. Null for the files of the map itself, which lie in the folder of its limits file. */
+export function modOfFile(path: string, mission: string): string | null {
+  if (path.startsWith(`${mission}/`)) return null;
+  const parts = path.split('/'); const at = parts.findIndex((p) => p.toLowerCase() === 'mods');
+  return at >= 0 && parts.length > at + 2 ? parts[at + 1]! : posix.basename(path).replace(/\.xml$/i, '');
+}
+
+/** The names the map defines. Without them nothing can be suggested: Studio never makes one up. */
+export async function namesOf(ws: Workspace): Promise<Names> {
+  const files = (await ws.list()).filter((f) => posix.basename(f).toLowerCase() === 'cfglimitsdefinition.xml');
+  if (files.length !== 1) throw unprocessable('no-limits', files.length ? `The working copy has more than one cfglimitsdefinition.xml (${files.join(', ')}), so Studio does not know which map to sort for.` : 'The working copy has no cfglimitsdefinition.xml, so Studio does not know which categories and tiers the map has.');
+  const found = await ws.limitsFor(files[0]!);
+  if (!found?.doc.categories.size || !found.doc.values.size) throw unprocessable('no-limits', `${files[0]} could not be read, so Studio does not know which categories and tiers the map has: ${found?.doc.issues[0]?.message ?? 'it names none'}`);
+  return { path: files[0]!, categories: found.doc.categories, tiers: found.doc.values };
+}
+
+const stamp = (path: string | undefined): string => { try { const s = path ? statSync(path) : null; return s ? `${s.size} ${s.mtimeMs}` : 'none'; } catch { return 'none'; } };
+
+export class SortingReader {
+  private last: { key: string; now: SortingNow } | null = null;
+  constructor(private ws: Workspace, private files: LookupFiles) {}
+
+  async now(): Promise<SortingNow> {
+    const { ws, files } = this; const all = await ws.list(); const names = await namesOf(ws);
+    const wanted = all.filter((f) => ['types', 'market-category'].includes(classify(f))); const bufs = await Promise.all(wanted.map((f) => ws.read(f)));
+    const head = (await gitText(ws.repoRoot, ['rev-parse', 'HEAD'])).trim(); // the owner's decisions are in Git
+    const key = sha256Hex(Buffer.from(JSON.stringify([head, names.path, sha256Hex(await ws.read(names.path)), stamp(files.factsPath), stamp(files.itemListPath), wanted.map((f, i) => [f, sha256Hex(bufs[i]!)])])));
+    if (this.last?.key === key) return this.last.now;
+
+    const mission = posix.dirname(names.path); const loot: SortFile[] = []; const unread: SortingNow['unread'] = []; const market = new Map<string, string>();
+    wanted.forEach((path, i) => {
+      if (classify(path) === 'types') {
+        const doc = parseTypes(bufs[i]!);
+        if (doc.ok) loot.push({ path, mod: modOfFile(path, mission), entries: doc.entries }); else unread.push({ path, message: doc.issues[0]?.message ?? 'It could not be read.' });
+        return;
+      }
+      const name = posix.basename(path).replace(/\.json$/i, '');
+      for (const it of parseMarketCategory(bufs[i]!).items) for (const n of [it.className, ...it.variants]) if (!market.has(n.toLowerCase())) market.set(n.toLowerCase(), name);
+    });
+    const state = await sortingState(ws.repoRoot); const list = listNow(state.changes.map((c) => c.change), names.categories); const decided = decisions(state, list);
+    const published = readItemList(files.itemListPath); const facts = readAllFacts(files);
+    const input: SortInput = { files: loot, categories: names.categories, tiers: names.tiers, list, published: published.list, factsOf: (n) => facts.by.get(n.toLowerCase()) ?? [], market, chosen: decided };
+    const sorting = sortItems(input);
+    const now: SortingNow = {
+      sorting, list, changes: state.changes, names, files: loot, decided, unread, sources: { facts: facts.state, list: published.state }, published: published.list,
+      fromFacts: facts.by.size ? compareSorting(sortItems({ ...input, factsOf: () => [] }), sorting) : null,
+    };
+    this.last = { key, now };
+    return now;
+  }
+}
+
+function readAllFacts(files: LookupFiles): { state: SourceState; by: Map<string, ItemFact[]> } {
+  const by = new Map<string, ItemFact[]>(); if (stamp(files.factsPath) === 'none') return { state: { ok: false, message: "There is no item facts file yet, so nothing is known from the mods' own files." }, by };
+  try { for (const f of readFacts(files.factsPath!)) { const k = f.classname.toLowerCase(); const l = by.get(k); if (l) l.push(f); else by.set(k, [f]); } return { state: { ok: true }, by }; }
+  catch {
+    // what is wrong with it, and what to do, in the words the rest of Studio uses for it
+    const said = knownItem(files, '').sources.mods; return { state: said.ok ? { ok: false, message: 'The item facts file could not be read.' } : said, by: new Map() };
+  }
+}

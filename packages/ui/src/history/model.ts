@@ -1,10 +1,12 @@
 // Pure logic for the History screen: plain-language labels and the shapes the screen draws.
 import type { HistoryData, RollbackPreview, RollbackRecord, BatchRecord } from '../api';
+import { restoresSorting } from '../sorting/api';
 
 const FIELDS: Record<string, string> = {
   nominal: 'Nominal', min: 'Min', MinPriceThreshold: 'Min price', MaxPriceThreshold: 'Max price',
   SellPricePercent: 'Sell percentage', BuyPricePercent: 'Buy percentage', Radius: 'Radius',
   percentOfStock: 'Percentage of stock', stockNominal: 'Stock nominal', stockMin: 'Stock min', setBy: 'Number set by', // what a batch made Studio remember for Economy
+  category: 'Category', tiers: 'Tiers', subcategory: 'Subcategory', categoryInStudio: 'Category, in Studio only', tiersInStudio: 'Tiers, in Studio only', subcategoryList: 'Your list', // the Sorting screen
 };
 export function fieldLabel(field: string): string {
   const pos = /^Position\[(\d)\]$/.exec(field);
@@ -61,19 +63,21 @@ export function filesText(b: BatchRecord): string {
   return n ? `${n} ${n === 1 ? 'file' : 'files'} changed` : 'No file changed';
 }
 
+/** A value that was not there before is said to be so, never left out. */
+const shown = (v: string): string => (v === '' ? '(none)' : formatValue(v));
 export interface Row { path: string; item: string; field: string; fieldLabel: string; before: string; after: string; status: { label: string; tone: Tone } }
 export function batchRows(h: HistoryData, batch: string): Row[] {
   return h.entries.filter((e) => e.batch === batch).map((e) => ({
     path: e.path, item: e.item, field: e.field, fieldLabel: fieldLabel(e.field),
-    before: formatValue(e.oldValue), after: formatValue(e.newValue), status: statusView(e.status),
+    before: shown(e.oldValue), after: shown(e.newValue), status: statusView(e.status),
   }));
 }
 
 export function fieldHistory(h: HistoryData, path: string, item: string, field: string) {
   const es = h.entries.filter((e) => e.path === path && e.item === item && e.field === field).sort((a, b) => (a.batch < b.batch ? -1 : 1));
   return {
-    start: es.length ? formatValue(es[0]!.oldValue) : '',
-    steps: es.map((e) => ({ batch: e.batch, value: formatValue(e.newValue), status: statusView(e.status) })),
+    start: es.length ? shown(es[0]!.oldValue) : '',
+    steps: es.map((e) => ({ batch: e.batch, value: shown(e.newValue), status: statusView(e.status) })),
   };
 }
 
@@ -96,5 +100,6 @@ export function restoreSentence(p: RollbackPreview, selected: string): string {
   }
   // an Economy percentage is also remembered; a batch may hold nothing else
   if (p.economy) parts.push(`What Studio remembers for Economy (percentages, stock amounts and "set by you") goes back to how it was then.`);
+  if (restoresSorting(p)) parts.push('What you sorted in Studio (subcategories, and items that have no stock) goes back to how it was then.');
   return parts.join(' ');
 }

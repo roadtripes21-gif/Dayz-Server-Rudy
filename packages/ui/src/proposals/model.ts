@@ -1,6 +1,7 @@
 // Pure logic for the Proposals screen (S-03): plain-language labels, row state and filters.
 import type { Proposal } from '../api';
 import { fieldLabel, formatValue, type Tone } from '../history/model';
+import { sortingOf } from '../sorting/api';
 
 export const OPEN: Proposal['status'][] = ['pending', 'approved', 'stale', 'unconfirmed'];
 export const openProposals = (all: Proposal[]) => all.filter((p) => OPEN.includes(p.status));
@@ -13,7 +14,7 @@ export function kindLabel(kind: string): Kind {
 }
 
 /** M1 has no AI, so there is no confidence. The column says what the proposal rests on. */
-export const basisLabel = (p: Proposal): 'Arithmetic' | 'Manual' => (p.kind === 'types-percent' || (p.kind === 'types' && p.request.nominal !== undefined) ? 'Arithmetic' : 'Manual');
+export const basisLabel = (p: Proposal): 'Arithmetic' | 'Manual' | 'Suggested' => (sortingOf(p)?.suggested ? 'Suggested' : p.kind === 'types-percent' || (p.kind === 'types' && p.request.nominal !== undefined) ? 'Arithmetic' : 'Manual');
 
 export interface RowState { label: string; tone: Tone; selectable: boolean; attention: boolean; needsConfirm: boolean }
 export function rowState(p: Proposal): RowState {
@@ -28,7 +29,7 @@ export function rowState(p: Proposal): RowState {
 /** What the proposal is about: the item, or for a category percentage the category (E1). */
 export function titleOf(p: Proposal): string {
   const g = p.preview.group;
-  return g ? `${g.category ?? 'No category'}: ${g.percent}%` : p.preview.fields[0]?.item ?? p.id;
+  return sortingOf(p)?.title ?? (g ? `${g.category ?? 'No category'}: ${g.percent}%` : p.preview.fields[0]?.item ?? p.id);
 }
 
 const n = (v: number) => v.toLocaleString('en-GB');
@@ -39,6 +40,16 @@ export function groupItems(p: Proposal): GroupItem[] {
   for (const f of p.preview.fields) {
     const row = by.get(f.item) ?? by.set(f.item, { item: f.item, nominal: null, min: null }).get(f.item)!;
     if (f.field === 'nominal' || f.field === 'min') row[f.field] = `${f.before} → ${f.after}`;
+  }
+  return [...by.values()];
+}
+/** A sorting proposal's items that change in their file, one row each. What stays is `null`. */
+export interface SortedItem { item: string; category: string | null; tiers: string | null }
+export function sortedItems(p: Proposal): SortedItem[] {
+  const by = new Map<string, SortedItem>();
+  for (const f of p.preview.fields) {
+    const key = `${f.path} ${f.item}`; const row = by.get(key) ?? by.set(key, { item: f.item, category: null, tiers: null }).get(key)!;
+    if (f.field === 'category' || f.field === 'tiers') row[f.field] = `${f.before || '(none)'} → ${f.after}`;
   }
   return [...by.values()];
 }
@@ -61,6 +72,7 @@ export function groupNotes(g: NonNullable<Proposal['preview']['group']>): string
 }
 
 export function changeText(p: Proposal): string {
+  const s = sortingOf(p); if (s) return s.change;
   const g = p.preview.group;
   if (g && !g.items) return `No number changes now, only what Studio remembers${g.was === undefined ? '' : `: ${g.was}% → ${g.percent}%`}`;
   if (g) return `${g.was !== undefined && g.was !== g.percent ? `${g.was}% → ${g.percent}% of stock, ` : ''}${n(g.items)} item${g.items === 1 ? '' : 's'}, nominal total ${n(g.before)} → ${n(g.after)}`;

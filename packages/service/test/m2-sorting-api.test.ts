@@ -1,0 +1,162 @@
+// Goal 2 of milestone 2 through the real service: suggestions are read, ticked rows become proposals, approving writes only category and tier lines, and a restore undoes all of it.
+import { describe, it, expect, afterEach } from 'vitest';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { startService } from '../src/index';
+import type { Api } from './api-helpers';
+import { makeRepo } from './helpers';
+import { ownerFetch } from './seen';
+
+const undo: (() => void | Promise<void>)[] = [];
+afterEach(async () => { while (undo.length) await undo.pop()!(); });
+
+const M = 'server-copy/mpmissions/demo.island'; const LIMITS = `${M}/cfglimitsdefinition.xml`, OWN = `${M}/db/types.xml`, MOD = 'server-copy/mods/Demo Gear/demo_types.xml', RED = 'server-copy/mods/Red Pack/types.xml';
+const EOL = '\r\n';
+const type = (name: string, o: { n?: number; c?: string; v?: string[] } = {}) => [`    <type name="${name}">`, `        <nominal>${o.n ?? 5}</nominal>`, '        <min>2</min>', '        <flags count_in_map="1"/>', ...(o.c ? [`        <category name="${o.c}"/>`] : []), '        <usage name="Town"/>', ...(o.v ?? []).map((v) => `        <value name="${v}"/>`), '    </type>'].join(EOL);
+const types = (...t: string[]) => ['<?xml version="1.0" encoding="UTF-8"?>', '<types>', ...t, '</types>', ''].join(EOL);
+const limits = ['<lists>', '<categories>', ...['weapons', 'clothes', 'tools', 'containers'].map((c) => `<category name="${c}"/>`), '</categories>', '<usageflags><usage name="Town"/></usageflags>', '<valueflags>', ...['Tier1', 'Tier2', 'Tier3', 'Special'].map((v) => `<value name="${v}"/>`), '</valueflags>', '</lists>', ''].join(EOL);
+const own = types(type('Place', { v: ['Tier1', 'Tier2', 'Tier3'] }), type('Vest_Green', { c: 'clothes', v: ['Tier3'] }), type('Vest_Black', { c: 'clothes', v: ['Tier3'] }), type('Hammer', { c: 'tools', v: ['Tier1'] }));
+const mod = (o: { vestTiers?: string[]; vestCategory?: string; idle?: number } = {}) => types(
+  type('DG_Vest_Black', { c: o.vestCategory ?? 'weapons', v: o.vestTiers ?? ['Tier1'] }), type('DG_Vest_Tan', { c: o.vestCategory ?? 'weapons', v: o.vestTiers ?? ['Tier1'] }), type('DG_Boots', { n: o.idle ?? 0, c: 'tools', v: ['Tier2'] }), type('DG_Hat', { n: 0, v: ['Special'] }), type('DG_Zorb', { c: 'tools', v: ['Tier1'] }));
+
+async function studio(files: Record<string, string | Uint8Array> = {}) {
+  const repo = makeRepo({ attributes: true, files: { [LIMITS]: limits, [OWN]: own, [MOD]: mod(), [RED]: types(type('RP_Badge', { c: 'tools', v: ['tier1'] }), type('RP_Zig', { c: 'tools', v: ['tier1'] })), ...files } }); undo.push(() => repo.removeWhenFree());
+  const db = mkdtempSync(join(tmpdir(), 'm2-sorting-')); undo.push(() => rmSync(db, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
+  const s = await startService({ repoRoot: repo.root, workDir: 'server-copy', dbPath: join(db, 'pending.sqlite'), port: 0 }); undo.push(() => s.close());
+  const call = async (method: string, p: string, body?: unknown): Promise<Api> => {
+    const r = await ownerFetch(`http://127.0.0.1:${s.port}${p}`, { method, headers: body === undefined ? {} : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }); return { status: r.status, body: await r.json() };
+  };
+  const post = (p: string, b: unknown = {}) => call('POST', p, b); const get = (p: string) => call('GET', p);
+  const text = (p: string) => readFileSync(join(repo.root, p), 'utf8');
+  const save = async (request: unknown) => {
+    const p = await post('/api/proposals', request); expect(p.status, JSON.stringify(p.body)).toBe(201); const a = await post(`/api/proposals/${p.body.id}/approve`, { revision: p.body.revision }); expect(a.status, JSON.stringify(a.body)).toBe(200);
+    const b = await post('/api/batches', { proposalIds: [p.body.id] }); expect(b.status, JSON.stringify(b.body)).toBe(201); return { proposal: p.body, batch: b.body.batch as string };
+  };
+  /** A mod update, or an edit by hand: the owner's own save in Git. */
+  const update = (path: string, content: string) => { writeFileSync(join(repo.root, path), content); repo.git('add', '-A'); repo.git('commit', '-q', '-m', 'mod update'); };
+  const family = async (name: string) => (await get('/api/sorting')).body.families.find((f: any) => f.name === name);
+  return { repo, get, post, text, save, update, family };
+}
+/** A made-up map of 4 by 4 cells of 500 m, all of it Tier2, in Studio's own folder. */
+const map = (): Uint8Array => { const n = 4, b = Buffer.alloc(24 + n * n * 4); [n, n, n * 500, n * 500, 16, 0].forEach((v, i) => b.writeUInt32LE(v, i * 4)); for (let i = 0; i < n * n; i++) b.writeUInt16LE(2, 24 + n * n * 2 + i * 2); return b; };
+describe('the map beside "Why?"', () => {
+  it("reads the map file from Studio's own folder when it is not in the working copy, with how large it is, and says so when it is in neither", async () => {
+    const s = await studio({ 'studio/areaflags.map': map() }); const { body } = await s.get('/api/tier-zones');
+    expect(body).toMatchObject({ ok: true, path: 'studio/areaflags.map', metres: { east: 2000, north: 2000 } }); expect(body.zones.map((z: any) => z.name)).toEqual(['Tier2']);
+    expect((await (await studio()).get('/api/tier-zones')).body).toEqual({ ok: false, message: expect.stringMatching(/no areaflags\.map/) });
+  });
+  it('gives the places that hold loot, each spot once', async () => {
+    const at = (x: number, z: number) => `<group name="Land_House" pos="${x}.4 12.5 ${z}.1" rpy="0 0 0" a="1"/>`;
+    const s = await studio({ [`${M}/mapgrouppos.xml`]: `<map>${at(160, 320)}${at(161, 321)}${at(800, 16)}</map>` }); expect((await s.get('/api/sorting/places')).body).toEqual({ ok: true, path: `${M}/mapgrouppos.xml`, places: 3, points: [[160, 320], [800, 16]] });
+    expect((await (await studio()).get('/api/sorting/places')).body).toMatchObject({ ok: false });
+  });
+});
+
+const VESTS = { names: ['DG_Vest_Black', 'DG_Vest_Tan'], category: 'clothes', group: 'vests', tiers: ['Tier2', 'Tier3'] };
+
+describe('GET /api/sorting', () => {
+  it('counts the items, shows families with what their file says, and names the sources it has', async () => {
+    const s = await studio(); const { status, body } = await s.get('/api/sorting'); expect(status).toBe(200);
+    expect(body.counts).toEqual({ items: 7, files: 2, spawning: 5, noTier: 2, misspelt: 2, own: 4 }); expect(body.zones).toEqual(['Tier1', 'Tier2', 'Tier3']);
+    const vest = body.families.find((f: any) => f.name === 'DG_Vest'); expect(vest).toMatchObject({ mod: 'Demo Gear', category: 'clothes', group: 'vests', differ: 'colours', approved: 'none' });
+    expect(vest.now).toEqual([{ category: 'weapons', tiers: ['Tier1'], aside: null, spawns: true, entries: 2, names: ['DG_Vest_Black', 'DG_Vest_Tan'] }]);
+    expect(body.families.find((f: any) => f.name === 'DG_Hat').now[0].aside).toBe('not a place'); expect(body.families.find((f: any) => f.name === 'DG_Boots').now[0].aside).toBe('no stock');
+    expect(body.sources.facts.ok).toBe(false); expect(body.fromFacts).toBeNull(); expect(body.lost).toEqual([]);
+    const why = await s.get(`/api/sorting/why?family=${encodeURIComponent(vest.id)}`); expect(why.body).toMatchObject({ parent: { used: false }, clues: [{ from: 'name', group: 'vests', saw: 'vest' }] });
+    expect((await s.get('/api/sorting/why?family=x')).status).toBe(404);
+  });
+  it('says so when the map has no limits file, and lists a loot file it cannot read', async () => {
+    const none = await studio({ [LIMITS]: '<lists/>' }); const r = await none.get('/api/sorting'); expect(r.status).toBe(422); expect(r.body.error.message).toMatch(/categories and tiers/);
+    const broken = await studio({ [RED]: '<types><type' }); const b = await broken.get('/api/sorting'); expect(b.body.unread.map((u: any) => u.path)).toEqual([RED]); expect(b.body.families.every((f: any) => f.path !== RED)).toBe(true);
+  });
+});
+
+describe('sorting-items', () => {
+  it('writes the category and tiers of the items it is about and not one byte more, and Restore brings the file back exactly', async () => {
+    const s = await studio(); const before = s.text(MOD); const { proposal, batch } = await s.save({ kind: 'sorting-items', file: MOD, rows: [VESTS, { names: ['DG_Hat'], category: 'clothes', group: 'hats', tiers: null }] });
+    expect(proposal.summary).toBe('Sorting Demo Gear: 2 items in the file, 1 item in Studio only'); expect(proposal.preview.sorting).toEqual({ title: 'Sorting: Demo Gear', change: '2 items in the file, 1 item in Studio only', suggested: true, rows: 2, inFile: 2, inStudio: 1 });
+    expect(proposal.preview.fields).toContainEqual({ path: MOD, item: 'DG_Vest_Tan', field: 'tiers', before: 'Tier1', after: 'Tier2 Tier3' });
+    const lines = (v: string) => `<category name="weapons"/>${EOL}        <usage name="Town"/>${EOL}        <value name="${v}"/>`;
+    expect(s.text(MOD)).toBe(before.replaceAll(lines('Tier1'), `<category name="clothes"/>${EOL}        <usage name="Town"/>${EOL}        <value name="Tier2"/>${EOL}        <value name="Tier3"/>`));
+    expect(await s.family('DG_Vest')).toMatchObject({ approved: 'all', how: 'yours', group: 'vests', tiers: ['Tier2', 'Tier3'] }); expect(await s.family('DG_Hat')).toMatchObject({ approved: 'all', group: 'hats' });
+    const rows = (await s.get('/api/history')).body.entries.filter((e: any) => e.batch === batch && e.item !== 'DG_Vest_Black').map((e: any) => [e.item, e.field, e.oldValue, e.newValue, e.proposal]);
+    expect(rows).toEqual([['DG_Vest_Tan', 'subcategory', '', 'Vests', 'P-0001'], ['DG_Hat', 'subcategory', '', 'Hats', 'P-0001'], ['DG_Hat', 'categoryInStudio', '', 'clothes', 'P-0001'], ['DG_Vest_Tan', 'category', 'weapons', 'clothes', 'P-0001'], ['DG_Vest_Tan', 'tiers', 'Tier1', 'Tier2 Tier3', 'P-0001']]);
+
+    const { preview, done } = await restore(s, batch); expect(preview).toMatchObject({ nothingToDo: false, sorting: true, files: [{ path: MOD, change: 'modified' }] }); expect(done.status, JSON.stringify(done.body)).toBe(201);
+    expect(s.text(MOD)).toBe(before); expect(await s.family('DG_Vest')).toMatchObject({ approved: 'none' }); expect(await s.family('DG_Hat')).toMatchObject({ approved: 'none' });
+  });
+  it('waits for a save or restore that is going on: it never shows a half, and never says that History cannot be read', async () => {
+    const s = await studio(); const p = await s.post('/api/proposals', { kind: 'sorting-items', file: MOD, rows: [VESTS] }); await s.post(`/api/proposals/${p.body.id}/approve`, { revision: p.body.revision });
+    const during = async (run: Promise<Api>) => { let over = false; const end = run.finally(() => { over = true; }); const seen: Api[] = []; while (!over) seen.push(...await Promise.all([s.get('/api/sorting'), s.get('/api/sorting/why?family=' + encodeURIComponent(id)), s.post('/api/sorting/words', { names: VESTS.names })])); return { done: await end, seen }; };
+    const id = (await s.family('DG_Vest')).id; const saved = await during(s.post('/api/batches', { proposalIds: [p.body.id] })); expect(saved.done.status).toBe(201);
+    const back = await during(restore(s, saved.done.body.batch).then((r) => r.done)); expect(back.done.status, JSON.stringify(back.done.body)).toBe(201);
+    const all = [...saved.seen, ...back.seen]; expect(all.length).toBeGreaterThan(3); expect([...new Set(all.map((a) => (a.status === 200 ? 200 : JSON.stringify(a.body))))]).toEqual([200]);
+    // approved goes together with what the file says
+    const vests = all.filter((a) => a.body.families).map((a) => a.body.families.find((f: any) => f.name === 'DG_Vest')).map((f: any) => `${f.approved} ${f.now.map((r: any) => r.category).join()}`); expect(vests.every((v) => v === 'none weapons' || v === 'all clothes'), vests.join('; ')).toBe(true);
+  });
+  it('a restore that changes no file is still a restore: what is sorted in Studio only goes back too', async () => {
+    const s = await studio(); const { batch } = await s.save({ kind: 'sorting-items', file: MOD, rows: [{ names: ['DG_Hat'], category: 'clothes', group: 'hats', tiers: null }] });
+    const { preview, done } = await restore(s, batch); expect(preview).toMatchObject({ nothingToDo: false, sorting: true, files: [] }); expect(done.status, JSON.stringify(done.body)).toBe(201); expect(await s.family('DG_Hat')).toMatchObject({ approved: 'none' });
+  });
+  it('leaves an item without stock alone in the file until it has some, then offers it', async () => {
+    const s = await studio(); const before = s.text(MOD); await s.save({ kind: 'sorting-items', file: MOD, rows: [{ names: ['DG_Boots'], category: 'clothes', group: 'footwear', tiers: ['Tier1'] }] });
+    expect(s.text(MOD)).toBe(before); expect((await s.get('/api/sorting')).body.lost).toEqual([]);
+    s.update(MOD, mod({ idle: 3 })); const [lost] = (await s.get('/api/sorting')).body.lost;
+    expect(lost).toMatchObject({ path: MOD, back: [], both: [], ready: [{ names: ['DG_Boots'], category: 'clothes', tiers: ['Tier1'], now: { category: 'tools', tiers: ['Tier2'] } }] });
+  });
+  it('offers approved choices again after a mod update, apart from those the mod maker changed too', async () => {
+    const s = await studio(); await s.save({ kind: 'sorting-items', file: MOD, rows: [VESTS] });
+    s.update(MOD, mod()); const lost = (await s.get('/api/sorting')).body.lost[0]; expect(lost.back).toHaveLength(1); expect(lost.back[0]).toMatchObject({ ...VESTS, now: { category: 'weapons', tiers: ['Tier1'] } }); expect(lost.both).toEqual([]);
+    s.update(MOD, mod({ vestTiers: ['Tier3'], vestCategory: 'tools' })); const other = (await s.get('/api/sorting')).body.lost[0]; expect(other.back).toEqual([]);
+    expect(other.both[0]).toMatchObject({ ...VESTS, now: { category: 'tools', tiers: ['Tier3'] }, was: { category: 'weapons', tiers: ['Tier1'] } });
+    await s.save({ kind: 'sorting-items', file: MOD, rows: [VESTS] }); expect((await s.get('/api/sorting')).body.lost).toEqual([]);
+  });
+  it('corrects the spelling of a whole mod in one change', async () => {
+    const s = await studio(); const row = (await s.get('/api/sorting')).body.families.find((f: any) => f.path === RED); expect(row).toMatchObject({ how: 'spelling', tiers: ['Tier1'] }); const before = s.text(RED);
+    await s.save({ kind: 'sorting-items', file: RED, rows: [{ names: row.now.flatMap((n: any) => n.names), category: row.category, group: row.group, tiers: row.tiers }] }); expect(s.text(RED)).toBe(before.replaceAll('tier1', 'Tier1'));
+  });
+  it.each<[string, Record<string, unknown>, RegExp]>([
+    ['a category the map does not have', { category: 'Clothes' }, /does not define the category/], ['a tier the map does not have', { tiers: ['Tier9'] }, /has no tier "Tier9"/], ['a tier that is no place on the map', { tiers: ['Special'] }, /has no tier "Special"/], ['no tier', { tiers: [] }, /at least one tier/],
+    ['a subcategory of another category', { group: 'hand-tools' }, /subcategory of tools/], ['a subcategory that is not there', { group: 'x' }, /not in your list/], ['an item that is not there', { names: ['Nobody'] }, /is not in/],
+  ])('refuses %s', async (_w, change, message) => { const s = await studio(); const r = await s.post('/api/proposals', { kind: 'sorting-items', file: MOD, rows: [{ ...VESTS, ...change }] }); expect(r.status).toBeGreaterThanOrEqual(400); expect(r.body.error.message).toMatch(message); });
+  it('is out of date once the file or the list has changed, and two proposals for one item cannot both be saved', async () => {
+    const s = await studio(); const ask = () => s.post('/api/proposals', { kind: 'sorting-items', file: MOD, rows: [{ names: ['DG_Hat'], category: 'clothes', group: 'hats', tiers: null }] });
+    const a = (await ask()).body, b = (await ask()).body; expect((await s.get('/api/proposals')).body.proposals.find((p: any) => p.id === b.id).conflictsWith).toEqual([a.id]);
+    await s.post(`/api/proposals/${b.id}/reject`); await s.save({ kind: 'sorting-list', change: { do: 'remove', group: 'hats' } });
+    expect((await s.get('/api/proposals')).body.proposals.find((p: any) => p.id === a.id).status).toBe('stale'); expect((await s.post(`/api/proposals/${a.id}/approve`, { revision: a.revision })).status).toBe(409);
+  });
+});
+
+describe('sorting-list', () => {
+  it('adds a subcategory with items and a rule, writes nothing into the files, and can be undone', async () => {
+    const s = await studio(); const before = [s.text(MOD), s.text(LIMITS)]; await s.save({ kind: 'sorting-items', file: MOD, rows: [VESTS] }); const sorted = s.text(MOD);
+    const words = await s.post('/api/sorting/words', { names: VESTS.names }); expect(words.body.words).toEqual([]); // "DG" stands for the whole mod, "Vest" is in other names too
+    expect((await s.post('/api/sorting/words', { names: ['DG_Zorb'] })).body.words).toEqual(['Zorb']);
+    const { proposal } = await s.save({ kind: 'sorting-list', change: { do: 'add', category: 'clothes', name: ' Chest rigs ', rule: ['DG_Vest'] }, items: [{ file: MOD, names: VESTS.names }] });
+    expect(proposal.summary).toBe('Subcategories: Chest rigs added to clothes'); expect(proposal.preview.fields).toEqual([]); expect([s.text(MOD), s.text(LIMITS)]).toEqual([sorted, before[1]]);
+    expect(await s.family('DG_Vest')).toMatchObject({ group: 'own-1', tiers: ['Tier2', 'Tier3'], approved: 'all' });
+    const now = (await s.get('/api/sorting')).body; expect(now.groups.find((g: any) => g.id === 'own-1')).toMatchObject({ name: 'Chest rigs', rule: ['DG_Vest'], own: true }); expect(now.changes).toEqual([expect.objectContaining({ said: 'Chest rigs added to clothes', counts: true })]);
+    await s.save({ kind: 'sorting-list', change: { do: 'undo', change: now.changes[0].id } });
+    expect(await s.family('DG_Vest')).toMatchObject({ group: 'vests', tiers: ['Tier2', 'Tier3'], approved: 'all' }); expect((await s.get('/api/sorting')).body.changes.map((c: any) => c.said)).toEqual(['Chest rigs added to clothes', 'undone: Chest rigs added to clothes']);
+  });
+  it('keeps the line "When nothing else fits, use these tiers", which changes no file by itself', async () => {
+    const s = await studio(); const before = s.text(MOD); const set = (tiers: unknown, group = 'footwear') => s.post('/api/proposals', { kind: 'sorting-list', change: { do: 'tiers', group, tiers } }); expect(await s.family('DG_Boots')).toMatchObject({ group: 'footwear', tiers: null });
+    for (const [tiers, says] of [[['Tier99'], /no tier "Tier99"/], [[], /its tiers already/], ['Tier1', /must be a list/]] as [unknown, RegExp][]) expect((await set(tiers)).body.error.message).toMatch(says); expect((await set(['Tier1'], 'gone')).body.error.message).toMatch(/not in your list/);
+    const { proposal } = await s.save({ kind: 'sorting-list', change: { do: 'tiers', group: 'footwear', tiers: ['Tier3', 'Tier1'] } }); expect(proposal.preview.sorting).toMatchObject({ change: 'Footwear: Tier1, Tier3 when nothing else fits', inFile: 0 }); expect(proposal.preview.fields).toEqual([]); expect(s.text(MOD)).toBe(before);
+    expect(await s.family('DG_Boots')).toMatchObject({ group: 'footwear', tiers: ['Tier1', 'Tier3'], how: 'group', approved: 'none' }); const now = (await s.get('/api/sorting')).body; expect(now.groups.find((g: any) => g.id === 'footwear').tiers).toEqual(['Tier1', 'Tier3']);
+    await s.save({ kind: 'sorting-list', change: { do: 'undo', change: now.changes[0].id } }); expect(await s.family('DG_Boots')).toMatchObject({ tiers: null }); expect((await s.get('/api/sorting')).body.changes.at(-1).said).toBe('undone: Footwear: Tier1, Tier3 when nothing else fits');
+  });
+  it('renames, merges, moves and removes', async () => {
+    const s = await studio(); await s.save({ kind: 'sorting-list', change: { do: 'rename', group: 'vests', name: 'Plate carriers' } }); expect((await s.get('/api/sorting')).body.groups.find((g: any) => g.id === 'vests').name).toBe('Plate carriers');
+    await s.save({ kind: 'sorting-list', change: { do: 'merge', group: 'vests', into: 'jackets' } }); expect(await s.family('DG_Vest')).toMatchObject({ group: 'jackets' });
+    await s.save({ kind: 'sorting-list', to: 'hats', items: [{ file: OWN, names: ['Vest_Green'] }] }); expect((await s.get('/api/sorting')).body.own.find((o: any) => o.items.includes('Vest_Green')).group).toBe('hats');
+    await s.save({ kind: 'sorting-list', change: { do: 'remove', group: 'jackets' } }); expect(await s.family('DG_Vest')).toMatchObject({ category: 'clothes', group: null });
+    expect((await s.post('/api/proposals', { kind: 'sorting-list', change: { do: 'merge', group: 'hats', into: 'hand-tools' } })).body.error.message).toMatch(/same category/);
+    expect((await s.post('/api/proposals', { kind: 'sorting-list', change: { do: 'add', category: 'clothes', name: 'HATS' } })).body.error.message).toMatch(/already/);
+  });
+});
+
+async function restore(s: Awaited<ReturnType<typeof studio>>, batch: string): Promise<{ preview: any; done: Api }> {
+  const target = `studio/${batch}-before`; const preview = (await s.post('/api/rollbacks/preview', { target })).body; return { preview, done: await s.post('/api/rollbacks', { target, token: preview.token }) };
+}

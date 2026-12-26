@@ -4,7 +4,7 @@ import { applyEdits, verifyEdits, profileBytes, detectFormat, tokenizeXml, parse
 import { BatchError } from './errors';
 import { git, gitText, assertRepo, assertNothingStaged, assertManagedClean, assertFullWorkingCopy, assertCaseMatches } from './git';
 import { checkManagedPath, checkRoots } from './paths';
-import { readLedgerRecords, nextId, writeLedgerFile, canonicalJson, type BatchRecord, type EconomyNote, type ProposedEntry } from './ledger';
+import { readLedgerRecords, nextId, writeLedgerFile, canonicalJson, type BatchRecord, type EconomyNote, type SortingNote, type ProposedEntry } from './ledger';
 import { verifySnapshotRestores, gitBlobOid } from './verify';
 import { withRecovery, ledgerPathOf } from './failure';
 import { checking, finishCleanup, nothingChanged, ownCommitIsNewest, headIsWhereRunLeftIt, withUntracked, withKept, withRetryAdvice, withEmptyFolders } from './recovery';
@@ -21,7 +21,7 @@ import { cutText, COMMIT_SUMMARY_MAX } from './summary';
  */
 export interface ProposedFileChange { path: string; baseSha256: string; edits: ByteEdit[]; entries: ProposedEntry[]; create?: boolean; remove?: boolean;
   /** Recorded with the batch. Such a change may have no edits: then the file stays as it is and only the note is saved. */
-  economy?: EconomyNote[] }
+  economy?: EconomyNote[]; sorting?: SortingNote[] }
 export interface ApplyBatchOptions {
   repoRoot: string; managedRoots: string[]; changes: ProposedFileChange[]; summary: string; now?: () => Date;
   /** Where the note of this run is kept until it is over (stopped.ts). */
@@ -225,6 +225,7 @@ export async function applyBatch(o: ApplyBatchOptions): Promise<ApplyBatchResult
     files: planned.map((p) => ({ path: p.c.path, ...(p.c.create ? { created: true as const } : {}), ...(p.c.remove ? { deleted: true as const } : {}), sha256Before: sha256Hex(p.before), sha256After: sha256Hex(p.after) })),
     entries: planned.flatMap((p) => p.c.entries.map((e) => ({ batch: id, path: p.c.path, ...e }))),
     ...(planned.some((p) => p.c.economy?.length) ? { economy: planned.flatMap((p) => p.c.economy ?? []) } : {}),
+    ...(planned.some((p) => p.c.sorting?.length) ? { sorting: planned.flatMap((p) => p.c.sorting ?? []) } : {}),
     tags,
   };
   const recordText = canonicalJson(record); // the exact bytes writeLedgerFile writes
