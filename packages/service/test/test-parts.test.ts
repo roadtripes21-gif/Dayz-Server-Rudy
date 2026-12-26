@@ -1,0 +1,103 @@
+// The Windows tests on GitHub run in two parts (owner's yes, 26 Dec 2026). Together they must be exactly the tests of one run, so every way of losing one is tried here:
+// first the comparison by itself (scripts/checks/test-parts.mjs), then the real scripts in a small scratch project, then the workflow file.
+import { describe, it, expect, afterEach } from 'vitest';
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { judgeParts, readPart } from '../../../scripts/checks/test-parts.mjs';
+
+const root = fileURLToPath(new URL('../../../', import.meta.url));
+
+describe('comparing the parts', () => {
+  const baseline = { testFiles: 3, tests: 6, allowedSkips: [{ file: 'c', name: 'x', reason: 'r' }] };
+  const own = () => [{ file: 'a', passed: 2, tests: 2 }, { file: 'b', passed: 1, tests: 1 }];
+  const other = () => ({ files: [{ file: 'c', tests: 3, skipped: 1, broke: false }], unhandled: 0 });
+  it('two parts that hold every file once, and enough tests, are fine', () => {
+    expect(judgeParts(baseline, own(), [other()], ['a', 'b', 'c'])).toEqual({ ok: true, files: 3, tests: 6, notes: [], problems: [] });
+  });
+  it('more tests than the baseline gives the same note as a run of everything', () => {
+    expect(judgeParts({ ...baseline, tests: 5 }, own(), [other()], ['a', 'b', 'c'])).toMatchObject({ ok: true, notes: [expect.stringMatching(/^There are more tests than the baseline \(6 tests in 3 files, baseline 5 in 3\)/)] });
+  });
+  it.each<[string, RegExp, () => ReturnType<typeof judgeParts>]>([
+    ['a file in no part', /1 test file\(s\) in none of the parts: d/, () => judgeParts(baseline, own(), [other()], ['a', 'b', 'c', 'd'])],
+    ['a file in both parts', /1 test file\(s\) in more than one part: a/, () => judgeParts(baseline, own(), [{ ...other(), files: [...other().files, { file: 'a', tests: 2, skipped: 0, broke: false }] }], ['a', 'b', 'c'])],
+    ['a file that is not on disk', /1 test file\(s\) in a part but not on disk: b/, () => judgeParts(baseline, own(), [other()], ['a', 'c'])],
+    ['a test less than the baseline', /Only 6 tests were registered; the baseline has 7/, () => judgeParts({ ...baseline, tests: 7 }, own(), [other()], ['a', 'b', 'c'])],
+    ['a file less than the baseline', /Only 3 test files ran; the baseline has 4/, () => judgeParts({ ...baseline, testFiles: 4 }, own(), [other()], ['a', 'b', 'c'])],
+    ['too many skipped in the other part', /Only 4 tests passed; at least 5 must/, () => judgeParts(baseline, own(), [{ ...other(), files: [{ file: 'c', tests: 3, skipped: 2, broke: false }] }], ['a', 'b', 'c'])],
+    ['too many skipped in this part', /Only 4 tests passed; at least 5 must/, () => judgeParts(baseline, [{ file: 'a', passed: 1, tests: 2 }, own()[1]!], [other()], ['a', 'b', 'c'])],
+    ['the other part could not be counted', /could not be counted/, () => judgeParts(baseline, own(), [undefined], ['a', 'b'])],
+    ['the other part is empty', /could not be counted/, () => judgeParts(baseline, own(), [{ files: [], unhandled: 0 }], ['a', 'b'])],
+    ['a file of the other part does not load', /could not be counted/, () => judgeParts(baseline, own(), [{ files: [{ ...other().files[0]!, broke: true }], unhandled: 0 }], ['a', 'b', 'c'])],
+    ['an error while counting', /could not be counted/, () => judgeParts(baseline, own(), [{ ...other(), unhandled: 1 }], ['a', 'b', 'c'])],
+  ])('%s is red', (_what, says, judge) => { const r = judge(); expect(r.ok).toBe(false); expect(r.problems.join('\n')).toMatch(says); });
+  it('a part is named like 1/2; without one everything runs, and a wrong one is refused', () => {
+    expect(readPart('1/2')).toEqual({ index: 1, count: 2, others: ['2/2'] }); expect(readPart('2/3')?.others).toEqual(['1/3', '3/3']); expect([readPart(''), readPart(undefined)]).toEqual([undefined, undefined]);
+    for (const wrong of ['3/2', '0/2', '1/1', '1', '1/2/3', ' 1/2', 'x']) expect(() => readPart(wrong), wrong).toThrow(/STUDIO_TEST_PART/);
+  });
+});
+
+describe('the real scripts in a scratch project with four test files', () => {
+  const dirs: string[] = [];
+  afterEach(async () => { for (const d of dirs.splice(0)) { try { rmSync(join(d, 'node_modules'), { force: true }); } catch { /* a junction is unlinked first so the repo's node_modules can never be walked */ } await rm(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } });
+  const file = (n: number) => `import { it } from 'vitest';\nit('one', () => {});\nit.each(['x', 'y'].slice(0, ${n}))('made while it runs: %s', () => {});\n`; // 1 + n tests
+  function scratch(over: Record<string, string> = {}, baseline: object = { testFiles: 4, tests: 10, allowedSkips: [] }) {
+    const dir = mkdtempSync(join(tmpdir(), 'testparts-')); dirs.push(dir);
+    const put = (rel: string, text: string) => { mkdirSync(dirname(join(dir, rel)), { recursive: true }); writeFileSync(join(dir, rel), text); };
+    for (const f of ['vitest.config.ts', 'packages/service/test/global-setup.ts', 'packages/service/test/run-guards.ts', 'packages/service/test/gitcfg.ts', 'scripts/github-tests.mjs', 'scripts/count-tests.mjs', 'scripts/test-faults.mjs', 'scripts/clickthrough-result.mjs',
+      ...readdirSync(join(root, 'scripts', 'checks')).filter((n) => n.endsWith('.mjs')).map((n) => `scripts/checks/${n}`)]) { mkdirSync(dirname(join(dir, f)), { recursive: true }); copyFileSync(join(root, f), join(dir, f)); }
+    put('package.json', '{"type":"module"}'); put('server-copy/mpmissions/types.xml', '<types/>'); put('docs/records/test-baseline.json', JSON.stringify(baseline));
+    for (const [name, text] of Object.entries({ a: file(1), b: file(1), c: file(2), d: file(2), ...over })) put(`packages/service/test/${name}.test.ts`, text);
+    symlinkSync(join(root, 'node_modules'), join(dir, 'node_modules'), 'junction');
+    return dir;
+  }
+  function run(dir: string, part: string) {
+    const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(VITEST|NODE_OPTIONS|GITHUB_|STUDIO_)/i.test(k))), CI: 'true', GITHUB_ACTIONS: 'true', STUDIO_TEST_PART: part };
+    const r = spawnSync(process.execPath, [join(dir, 'scripts/github-tests.mjs')], { cwd: dir, encoding: 'utf8', env, timeout: 100000 }); return { code: r.status, out: `${r.stdout}\n${r.stderr}` };
+  }
+  const passed = (out: string) => Number(/PASSED: (\d+) passed/.exec(out)?.[1]);
+  /** Which of the files are in part 1 depends on their names only. */
+  const partOf = (dir: string, name: string) => { const out = join(dir, 'count.json'); expect(spawnSync(process.execPath, [join(dir, 'scripts/count-tests.mjs'), '1/2', out], { cwd: dir, encoding: 'utf8', timeout: 100000 }).status).toBe(0); return JSON.parse(readFileSync(out, 'utf8')).files.some((f: { file: string }) => f.file.endsWith(`/${name}.test.ts`)) ? '1/2' : '2/2'; };
+  const otherPart = (part: string) => (part === '1/2' ? '2/2' : '1/2');
+
+  it('both parts are green, run each test once between them, and each says that nothing is missing', () => {
+    const dir = scratch(); const one = run(dir, '1/2'), two = run(dir, '2/2');
+    for (const [r, n] of [[one, 1], [two, 2]] as const) { expect(r.code, r.out).toBe(0); expect(r.out).toContain(`ALL TESTS OF PART ${n} OF 2 PASSED`); expect(r.out).toMatch(/in 2 files\./); expect(r.out).toContain('Together the 2 parts hold 10 tests in 4 files'); }
+    expect(passed(one.out) + passed(two.out)).toBe(10);
+  }, 240000);
+  it('a lost test makes both parts red, whichever part it was in; a skipped one, also a listed one, counts as there', () => {
+    const lost = scratch({ d: file(1) }); for (const part of ['1/2', '2/2']) { const r = run(lost, part); expect(r.code, r.out).not.toBe(0); expect(r.out).toMatch(/NOT PASSED[\s\S]*Only 9 tests were registered; the baseline has 10/); }
+    const skip = `import { it } from 'vitest';\nit('one', () => {});\nit('two', () => {});\nit.skip('three', () => {});\n`;
+    const listed = scratch({ d: skip }, { testFiles: 4, tests: 10, allowedSkips: [{ file: 'packages/service/test/d.test.ts', name: 'three', reason: 'here' }] }); for (const part of ['1/2', '2/2']) { const r = run(listed, part); expect(r.code, r.out).toBe(0); }
+    const notListed = scratch({ d: skip }, { testFiles: 4, tests: 9, allowedSkips: [] }); const r = run(notListed, partOf(notListed, 'd')); expect(r.code, r.out).not.toBe(0); expect(r.out).toMatch(/A skipped or todo test in packages\/service\/test\/d\.test\.ts is not listed/);
+  }, 480000);
+  it('a failed test makes its own part red; a file that does not load makes both red; so does .only(', () => {
+    const fails = scratch({ d: `import { it, expect } from 'vitest';\nit('one', () => { expect(1).toBe(2); });\nit('two', () => {});\nit('three', () => {});\n` }); const at = partOf(fails, 'd');
+    const red = run(fails, at); expect(red.code, red.out).not.toBe(0); expect(red.out).toMatch(/line 2: one \[AssertionError/); const green = run(fails, otherPart(at)); expect(green.code, green.out).toBe(0);
+    const broken = scratch({ d: `import './nothing-here';\n` }); for (const part of ['1/2', '2/2']) expect(run(broken, part).code).not.toBe(0);
+    const only = scratch({ d: `import { it } from 'vitest';\nit${'.only'}('one', () => {});\nit('two', () => {});\nit('three', () => {});\n` }); for (const part of ['1/2', '2/2']) { const r = run(only, part); expect(r.code, r.out).not.toBe(0); expect(r.out).toMatch(/\.only\( found in packages\/service\/test\/d\.test\.ts/); }
+  }, 600000);
+  it('a changed server file is still seen, and a part that does not exist runs nothing', () => {
+    const wrote = scratch({ d: `import { it } from 'vitest';\nimport { writeFileSync } from 'node:fs';\nit('one', () => { writeFileSync('server-copy/mpmissions/types.xml', 'x'); });\nit('two', () => {});\nit('three', () => {});\n` });
+    const r = run(wrote, partOf(wrote, 'd')); expect(r.code, r.out).not.toBe(0); expect(r.out).toMatch(/server-copy\/ changed during the test run/);
+    const wrong = run(wrote, '3/2'); expect(wrong.code).not.toBe(0); expect(wrong.out).not.toMatch(/PASSED/);
+  }, 240000);
+});
+
+describe('the workflow', () => {
+  const jobs = readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8').replace(/\r\n/g, '\n').split(/\n(?=  [\w-]+:\n)/);
+  const runs = JSON.parse(/echo 'runs=(\[.*\])'/.exec(jobs.join('\n'))![1]!) as { name: string; os: string; part?: string }[];
+  it('Linux runs everything; Windows runs every part, each once', () => {
+    expect(runs.filter((r) => r.os === 'ubuntu-latest')).toEqual([{ name: 'ubuntu-latest', os: 'ubuntu-latest' }]);
+    const parts = runs.filter((r) => r.os === 'windows-latest').map((r) => r.part); expect(parts).toEqual(['1/2', '2/2']); expect(runs).toHaveLength(3);
+    const test = jobs.find((j) => j.startsWith('  test:\n'))!; expect(test).toContain('include: ${{ fromJSON(needs.changes.outputs.runs) }}'); expect(test).toMatch(/\n    env:\n      STUDIO_TEST_PART: \$\{\{ matrix\.part \}\}/); expect(test).toContain('fail-fast: false');
+  });
+  it('the check that GitHub requires for Windows keeps its name, always runs, and is green only when every part is', () => {
+    const w = jobs.filter((j) => j.includes('name: Type check and tests (windows-latest)\n')); expect(w).toHaveLength(1);
+    expect(w[0]).toContain('needs: test\n'); expect(w[0]).toContain('\n    if: always()\n'); /* also on a draft: a skipped check counts as passed */ expect(w[0]).toContain('RESULT: ${{ needs.test.result }}'); expect(w[0]!.split('\n').filter((l) => l.trim() && !/^\s*#/.test(l)).join('\n')).toMatch(/\n          \[ "\$RESULT" = success \]$/);
+    expect(runs.map((r) => r.name)).not.toContain('windows-latest'); // a part with that name would take the place of the check
+  });
+});
