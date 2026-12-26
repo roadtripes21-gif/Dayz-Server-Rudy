@@ -1,0 +1,60 @@
+/* Suggestions: loot on the map (approved picture 3a of milestone 2). What all screens share is in ../styles.css; everything here begins with stk-. */
+.stk-intro{flex:1;font-size:19.5px;line-height:1.45;color:var(--soft)}
+.stk-switch{display:flex;align-items:center;gap:14px;font-size:20.5px;color:var(--soft2);padding-top:12px;flex:none;cursor:pointer}
+.stk-switch input{appearance:none;width:52px;height:28px;margin:0;border-radius:14px;background:var(--line2);position:relative;flex:none;cursor:pointer}
+.stk-switch input::after{content:"";position:absolute;width:22px;height:22px;border-radius:50%;background:var(--mute);top:3px;left:3px}
+.stk-switch input:checked{background:var(--acc-solid)}
+.stk-switch input:checked::after{left:auto;right:3px;background:#fff}
+.stk-switch input:focus-visible,.stk-sel:focus-visible,.stk-inp:focus-visible,.stk-search:focus-visible,.stk-name:focus-visible,.stk-two button:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.stk-rest{font-size:19px;color:var(--soft);flex:none}
+.stk-note{padding:10px 18px;border-radius:10px;background:var(--info-soft);border:1px solid rgba(143,180,234,.35);color:var(--info);font-size:19px;line-height:1.4;flex:none}
+.stk-note.warn{background:var(--warn-soft);border-color:var(--warn-line);color:var(--warn)}
+.stk-f{color:var(--mute);font-size:18px;overflow-wrap:break-word}
+.stk-one{white-space:nowrap}
+
+.stk-cols{flex:1;min-height:0;display:flex;gap:18px}
+.stk-cols>.table-card{min-width:0}
+.card.stk-mods{width:440px;flex:none;padding:18px 0 0;overflow:hidden;display:flex;flex-direction:column}
+.stk-mods .lab{padding:0 20px 8px}
+.stk-list{flex:1;min-height:0;overflow:auto}
+.stk-mod{display:flex;align-items:center;gap:10px;padding:9px 16px 9px 20px;border-top:1px solid var(--line);font-size:19.5px;min-height:55px}
+.stk-mod .stk-f{display:block;font-size:17px}
+.stk-mod .stk-cut{flex:1;min-width:0;overflow-wrap:anywhere}
+.stk-mod.on{background:rgba(70,194,143,.06);box-shadow:inset 4px 0 0 var(--acc)}
+.stk-mod.off{color:var(--mute)}
+.stk-own .link{font-size:18px;flex:none}
+.stk-sel{field-sizing:content;font:inherit;font-size:17.5px;padding:6px 10px;border-radius:8px;border:1px solid var(--line2);background:#0a0d0f;color:var(--text);flex:none}
+
+.stk-table{table-layout:fixed}
+.stk-table th{position:sticky;top:0;z-index:1}
+.stk-table td{padding:7px 12px;overflow-wrap:anywhere}
+.stk-table .mono{font-size:18.5px}
+.stk-table .stk-sect td{background:var(--raise);padding:9px 16px;font-size:20px;border-bottom:1px solid var(--line2)}
+.stk-sect td>div{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.stk-sect .link{font-size:18px}
+.stk-give{margin-left:auto;font-size:19px;color:var(--mute);white-space:nowrap}
+.stk-sect .stk-inp{width:70px;padding:4px 10px;font-size:19px;margin:0 6px;border-color:var(--acc)}
+.stk-search{font:inherit;font-size:18px;padding:5px 12px;border-radius:8px;border:1px solid var(--line2);background:#0a0d0f;color:var(--text);width:260px}
+.stk-inp{font:inherit;font-size:20px;width:62px;text-align:right;padding:6px 10px;border-radius:8px;border:1px solid var(--line2);background:#0a0d0f;color:var(--text);font-variant-numeric:tabular-nums}
+.stk-inp.ed{border-color:var(--acc)}
+.stk-inp[aria-invalid="true"]{border-color:var(--bad)}
+.stk-inp:disabled{opacity:.5}
+.stk-table .stk-n{font-variant-numeric:tabular-nums;padding-right:4px;white-space:nowrap}
+.stk-inp::placeholder{font-size:14px;color:var(--mute)}
+.stk-name{display:block;background:none;border:0;padding:0;text-align:left;cursor:pointer;color:#dfe6e9;width:100%}
+.stk-table .stk-name{font-size:20px}
+.stk-table tr.on td{background:rgba(70,194,143,.09)}
+.stk-table tr.on td:first-child{box-shadow:inset 4px 0 0 var(--acc)}
+.stk-sent{display:flex;flex-direction:column;gap:6px;flex:1}
+
+.stk-panel>.card{padding:18px 20px;flex:none}
+.stk-panel .what{font-size:19px;line-height:1.45}
+.stk-panel .lab{margin-bottom:6px}
+.stk-facts{width:100%}
+.stk-facts td{padding:6px 8px;font-size:18px;overflow-wrap:anywhere}
+.stk-facts td:first-child{padding-left:0;color:var(--mute)}
+.stk-two{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px}
+.stk-two button{font:inherit;text-align:left;color:inherit;background:transparent;border:1px solid var(--line2);border-radius:10px;padding:12px 14px;cursor:pointer}
+.stk-two button:disabled{cursor:default;opacity:.6}
+.stk-two b{font-size:23px;display:block}
+.stk-two .on{border-color:var(--acc-line);background:var(--acc-soft)}

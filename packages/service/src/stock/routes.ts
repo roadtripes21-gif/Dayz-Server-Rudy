@@ -44,12 +44,12 @@ export function routes({ route, ws, files, exclusive }: FeatureTools): void {
       // what the mod would add at 100% to what the map had by itself, from the amounts both came in with: so it stays the same after an approval
       const adds = new Map<string, number>();
       for (const f of families) if (f.mod === mod && f.match) for (const i of f.items) if (i.category !== null && i.first) adds.set(i.category, (adds.get(i.category) ?? 0) + amountFor(f.match.stock, 100, f.items.length).each - i.first.nominal);
-      return { mod, start: startPercent([...adds].map(([category, n]) => ({ category, adds: n, own: totals.get(category)?.first ?? 0 }))) };
+      return { mod, items: now.files.reduce((n, f) => n + (f.mod === mod ? f.entries.length : 0), 0), start: startPercent([...adds].map(([category, n]) => ({ category, adds: n, own: totals.get(category)?.first ?? 0 }))) };
     });
     return { body: {
       categories: [...now.names.categories], totals: [...totals].map(([category, t]) => ({ category, now: t.now, own: t.own })), mods, families,
       percents: loot.flatMap((f) => [...f.known.percents].filter(([, p]) => p !== 100).map(([category, percent]) => ({ path: f.path, category, percent }))),
-      own: loot.filter((f) => f.mod === null).reduce((n, f) => n + f.items.size, 0), unread: now.unread, sources: now.sources, doubts: loot.flatMap(doubt),
+      own: now.files.reduce((n, f) => n + (f.mod === null ? f.entries.length : 0), 0), unread: now.unread, sources: now.sources, doubts: loot.flatMap(doubt),
     } };
   });
 
