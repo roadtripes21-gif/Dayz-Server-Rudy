@@ -17,7 +17,10 @@ const copied = async (s: S, id: string) => { const r = await s.post('/api/export
 const exported = async (s: S) => { const f = await make(s); await copied(s, f.id); return f; };
 const stock = (file: string, name: string, nominal: number) => ({ kind: 'types', file, name, nominal });
 /** A file that got another place, by hand: written there and deleted here, because Windows can refuse to rename a folder while a program looks into it. */
-const move = (s: S, from: string, to: string) => { const text = s.text(from); rmSync(s.full(from), { recursive: true, maxRetries: 10, retryDelay: 100 }); if (!readdirSync(join(s.full(from), '..')).length) rmSync(join(s.full(from), '..'), { recursive: true, maxRetries: 10, retryDelay: 100 }); s.write(to, text); };
+const take = (s: S, path: string) => { const text = s.text(path), gone = { recursive: true, maxRetries: 10, retryDelay: 100 }; rmSync(s.full(path), gone); if (!readdirSync(join(s.full(path), '..')).length) rmSync(join(s.full(path), '..'), gone); return text; };
+const move = (s: S, from: string, to: string) => { const text = take(s, from); s.write(to, text); };
+/** The same file under other capitals, in Git too: Git on Windows only learns the new ones when it has seen the file go. */
+const respell = (s: S, from: string, to: string) => { const text = take(s, from); s.commit(); s.write(to, text); s.commit(); };
 const fixes = async (s: S) => { const now = await state(s); expect(now.blocked).toBe(true); expect((await s.post('/api/export', { token: now.token })).status).toBe(409); return now.checks.filter((c: any) => c.level === 'fix'); };
 
 describe("a mod's loot file goes to the place its line names", () => {
@@ -60,12 +63,16 @@ describe("a mod's loot file goes to the place its line names", () => {
     const s = await studio(); await s.save(load(CARS)); await exported(s); await s.save(drop(['mod_loot/Demo_Cars', 'types.xml'])); s.write(CARS, s.text(CARS).replace('</types>', `${type('DC_New')}</types>`)); s.commit(); await s.save(load(CARS)); expect((await state(s)).files.find((f: any) => f.name === CARS_AT)).toMatchObject({ change: 'replace', batches: ['B-0002', 'B-0003'], items: null });
   });
   it('a mod folder that comes back with other capitals is the same file at the same place: nothing to delete there and nothing to copy', async () => {
-    const s = await studio(); await s.save(load(GEAR)); await exported(s); const text = s.text(GEAR), small = GEAR.replace('Demo Gear', 'demo gear'); rmSync(s.full(GEAR), { recursive: true, maxRetries: 10, retryDelay: 100 }); rmSync(join(s.full(GEAR), '..'), { recursive: true, maxRetries: 10, retryDelay: 100 }); s.commit(); s.write(small, text); s.commit();
+    const s = await studio(); await s.save(load(GEAR)); await exported(s); const small = GEAR.replace('Demo Gear', 'demo gear'); respell(s, GEAR, small);
     const now = await state(s); expect(now.blocked).toBe(false); expect(now.files.map((f: any) => [f.name, f.change]).filter(([p]: string[]) => p!.startsWith(AT))).toEqual([]);
     await s.save(stock(small, 'DG_Crowbar', 7)); expect((await list(s)).filter(([p]: string[]) => p!.startsWith(AT))).toEqual([[GEAR_AT, 'replace']]); expect((await exported(s)).read(GEAR_AT)).toBe(s.text(small));
   });
+  it('a mod folder that got other capitals in one go: Git on Windows keeps the old ones, and Export still sees the same file', async () => {
+    const s = await studio(); await s.save(load(GEAR)); await exported(s); const small = GEAR.replace('Demo Gear', 'demo gear'); const commit = () => { s.repo.git('add', '-A'); s.repo.git('commit', '-q', '--allow-empty', '-m', 'by hand'); }; const there = async () => { const now = await state(s); expect(now.checks.filter((c: any) => c.level === 'fix')).toEqual([]); return now.files.filter((f: any) => f.name.startsWith(AT)).map((f: any) => [f.name, f.change]); };
+    move(s, GEAR, small); commit(); expect(await there()).toEqual([]); s.write(small, s.text(small).replace('<nominal>', '<nominal>1')); commit(); expect(await there()).toEqual([[GEAR_AT, 'replace']]); expect((await exported(s)).read(GEAR_AT)).toBe(s.text(small));
+  });
   it('a place the server does not have any more gets the capitals of the new line', async () => {
-    const s = await studio(); await s.save(load(GEAR)); await exported(s); await s.save(drop(['mod_loot/Demo_Gear', 'gear_types.xml'])); await exported(s); const small = GEAR.replace('Demo Gear', 'demo gear'); move(s, GEAR, small); s.commit(); await s.save(load(small));
+    const s = await studio(); await s.save(load(GEAR)); await exported(s); await s.save(drop(['mod_loot/Demo_Gear', 'gear_types.xml'])); await exported(s); const small = GEAR.replace('Demo Gear', 'demo gear'); respell(s, GEAR, small); await s.save(load(small));
     expect((await list(s)).filter(([p]: string[]) => p!.startsWith(AT))).toEqual([[CORE_AT, 'replace'], [GEAR_AT.replace('Demo_Gear', 'demo_gear'), 'new']]);
   });
   it('a loot file of another map is used where it lies too, so it is listed at both places', async () => {
