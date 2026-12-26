@@ -11,6 +11,10 @@ One line per item: `- [ ] <what in plain words> (<source>, <date>)`. The Session
   - Make an export folder and compare it with the working copy. Copy it to an empty test folder, never to a real server, press "I've copied them", restore a change, and see that file come back on the list.
   - Ask Claude Code on the PC to run `git clean -n`, then `npm run facts-check`. It must refuse both. Both are harmless if it does not: the first only lists files, the second does not exist.
 - [ ] Keep `D:\DayZ-Server-Claude` until you start milestone 2 on your PC, then ask Claude to put the item facts file in its program folder (from the `studio` folder of the one to the `studio` folder of the other; Goal 1, 25 Dec 2026)
+- [ ] The first time you run milestone 2 on your PC, do three small things once (new parts since milestone 1; Goals 2 and 6, 26 Dec 2026)
+  - In its program folder run `npm install` once, then `npm start`: the AI settings need a new library.
+  - After the first-start page has saved your starting point, and not before, open Sorting. It names the exact place where a copy of your map's `areaflags.map` goes, for the little map beside "Why?".
+  - On AI settings save your real key, restart Studio and press Check. It is free, and the first real contact with Anthropic.
 - [ ] Delete the temporary branch `claude/project-thread-rap4bt` on GitHub, under Branches (left from the Windows tests of 24 Dec; no pull request uses it; GitHub refuses the deletion to Claude; approved by Ed, 25 Dec 2026, 04:59 UTC)
 - [ ] Do not use Export for the real server yet: the next Codex run has to agree with the fixes first (F-263, F-297, F-298, F-335, F-338 and F-339, found by the Codex runs of 23, 24 and 25 Dec 2026; fixed since; ticked when Codex agrees)
 - [ ] Decide on accepting milestone 1, after the next Codex run and the look on your PC (GR-008; section 1 of `compliance-register-m1.md`; from block 6, 22 Dec 2026)

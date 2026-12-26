@@ -49,9 +49,9 @@ describe('what the Sorting screen shows', () => {
     expect(lit('DG_Carbine')).toEqual(['Tier2', 'Tier3']); const colour = (t: string) => tierOf('DG_Carbine', t).style.getPropertyValue('--c'); expect(colour('Tier2')).toBeTruthy(); expect(colour('Tier3')).toBeTruthy(); expect(colour('Tier2')).not.toBe(colour('Tier3')); expect(tierOf('DG_Carbine', 'Tier1').className).toContain('off');
     expect(within(panel()).queryByRole('button', { name: 'Tier2' })).toBeNull();
   });
-  it('says it in words where Studio suggests no tiers, with those lit that it has now', async () => {
+  it('says it in words where Studio suggests no tiers, with those lit that it has now, and nothing where it has none', async () => {
     const d = sortingData(); d.families.push(family('DG_None', { tiers: null, how: 'none', now: [row(['DG_None'], { tiers: [] })] }), family('DG_Gone', { tiers: null, how: 'undefined', note: 'Tier13', now: [row(['DG_Gone'], { tiers: ['Tier13'] })] })); await open(d); press(/^Demo Guns/);
-    expect([lit('DG_Odd'), said('DG_Odd')]).toEqual([['Tier1'], 'left as they are']); expect(said('DG_None')).toBe('none'); expect(said('DG_Gone')).toBe('pick them'); expect(within(line('DG_Gone')).queryAllByRole('button', { pressed: true })).toEqual([]); expect(said('DG_Carbine')).toBe('');
+    expect([lit('DG_Odd'), said('DG_Odd')]).toEqual([['Tier1'], 'left as they are']); expect(said('DG_None')).toBe(''); expect(said('DG_Gone')).toBe('pick them'); expect(within(line('DG_Gone')).queryAllByRole('button', { pressed: true })).toEqual([]); expect(said('DG_Carbine')).toBe('');
   });
   it('a row says what it is now, what would change and what that rests on', async () => {
     await open(); const cells = (n: string) => within(line(n)).getAllByRole('cell').slice(1).map(text);
