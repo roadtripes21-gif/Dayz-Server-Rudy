@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiFailure, type BatchResult, type Proposal, type StudioApi } from '../api';
 import { Shell } from '../shell/Shell';
 import { FixPanel, fixIdOf, plainOf } from '../shell/FixThisForMe';
-import { bytesLines, basisLabel, changedText, changeText, countsByFilter, drop, EMPTY_DESK, filterRows, groupItems, groupNotes, kindLabel, listArrived, listOf, openProposals, remade, rowState, ruleText, saved, savedNumbers, sortedItems, titleOf, typedWords, typeIn, unsavedNumbers, type Box, type Desk, type Filter } from './model';
+import { bytesLines, basisLabel, changedText, changeText, countsByFilter, decidedItems, drop, EMPTY_DESK, filterRows, groupItems, groupNotes, kindLabel, listArrived, listOf, openProposals, remade, rowState, ruleText, saved, savedNumbers, sortedItems, titleOf, typedWords, typeIn, unsavedNumbers, type Box, type Decided, type Desk, type Filter } from './model';
 import { fieldLabel } from '../history/model';
 import { sortingOf } from '../sorting/api';
 import { Name } from '../sorting/parts';
@@ -162,6 +162,23 @@ export function ProposalsScreen({ api }: { api: StudioApi }) {
   );
 }
 
+/** What the owner decides for each item, all of it: he approves nothing he cannot read here. */
+function DecidedCard({ id, title, about, rows }: { id: string; title: string; about?: string; rows: readonly Decided[] }) {
+  const files = new Set(rows.map((r) => r.path)).size > 1; const under = (text: string) => <div className="item-note">{text}</div>;
+  return (
+    <div className="card tight dark" data-testid={id}>
+      <div className="lab">{title}</div>
+      {about ? <div className="pnote">{about}</div> : null}
+      <div className="group-list sorted-list">
+        <table>
+          <thead><tr><th>Item</th><th>Category</th><th>Tiers</th></tr></thead>
+          <tbody>{rows.map((r, k) => <tr key={k}><td className="mono"><Name of={r.item} />{r.why ? under(r.why) : null}{files ? under(r.path) : null}</td><td>{r.category}{r.group === null ? null : under(`Subcategory: ${r.group}`)}</td><td>{r.tiers}</td></tr>)}</tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 const CLOSED: Partial<Record<Proposal['status'], string>> = { approved: 'Approved proposals cannot be edited.', stale: 'It is out of date, so it cannot be edited.' };
 
 function Advisor({ p, desk, onType, onForget, confirmed, onConfirm, onReject, onRemake, onChange }: {
@@ -171,7 +188,7 @@ function Advisor({ p, desk, onType, onForget, confirmed, onConfirm, onReject, on
   const mi = p.preview.minInfo;
   const [formError, setFormError] = useState<string | null>(null);
   const item = titleOf(p);
-  const group = p.preview.group; const sorting = sortingOf(p); const sorted = sorting ? sortedItems(p) : []; const list = listOf(p);
+  const group = p.preview.group; const sorting = sortingOf(p); const decided = decidedItems(p); const sorted = sorting && !decided ? sortedItems(p) : []; const list = listOf(p);
   const paths = [...new Set(p.preview.fields.map((f) => f.path))];
   const mine = unsavedNumbers(p, desk.typed[p.id]);
   const { nominal: nom, min } = { ...savedNumbers(p), ...mine };
@@ -271,6 +288,8 @@ function Advisor({ p, desk, onType, onForget, confirmed, onConfirm, onReject, on
         </div>
       ) : null}
 
+      {decided?.inFile.length ? <DecidedCard id="sorted-items" title="Items it changes in the file" rows={decided.inFile} /> : null}
+      {decided?.inStudio.length ? <DecidedCard id="sorted-in-studio" title="Items sorted in Studio only" about="Their entry in the file stays as it is. Studio remembers what you decide here." rows={decided.inStudio} /> : null}
       {sorted.length ? (
         <div className="card tight dark" data-testid="sorted-items">
           <div className="lab">Items it changes in the file</div>
@@ -313,7 +332,7 @@ function Advisor({ p, desk, onType, onForget, confirmed, onConfirm, onReject, on
         <div className="lab">Exact file change</div>
         <div className="mono exact">
           {paths.map((path) => <div key={path}>{path}</div>)}
-          {list ? <div className="exfield" style={{ wordBreak: 'normal', overflowWrap: 'anywhere' }}>{list.writes}</div> : sorting ? <div className="exfield" style={{ wordBreak: 'normal' }}>{sorted.length ? 'Only the category and tier lines of the items in the list above. Nothing else in the file changes.' : 'Nothing in a server file changes. Studio only remembers what you chose.'}</div> : group && !p.preview.fields.length ? <div className="exfield">Nothing in the file changes. Studio only remembers the percentage and the choices above.</div> : group ? <div className="exfield">Only the {p.preview.fields.length.toLocaleString('en-GB')} numbers in the list above. Nothing else in the file changes.</div> : p.preview.fields.map((f, i) => (
+          {list ? <div className="exfield" style={{ wordBreak: 'normal', overflowWrap: 'anywhere' }}>{list.writes}</div> : sorting ? <div className="exfield" style={{ wordBreak: 'normal' }}>{decided?.inFile.length && decided.inStudio.length ? 'Only the category and tier lines of the items under "Items it changes in the file". Nothing else in the file changes.' : sorted.length || decided?.inFile.length ? 'Only the category and tier lines of the items in the list above. Nothing else in the file changes.' : 'Nothing in a server file changes. Studio only remembers what you chose.'}</div> : group && !p.preview.fields.length ? <div className="exfield">Nothing in the file changes. Studio only remembers the percentage and the choices above.</div> : group ? <div className="exfield">Only the {p.preview.fields.length.toLocaleString('en-GB')} numbers in the list above. Nothing else in the file changes.</div> : p.preview.fields.map((f, i) => (
             <div key={i} className="exfield">field: {f.field} ({fieldLabel(f.field)})<br />old: {f.before === null ? '(none)' : String(f.before)}<br />new: {String(f.after)}</div>
           ))}
           {bytesLines(p).map((b, i) => <div key={i} className="exbytes">{b.range}: {b.around}</div>)}

@@ -107,7 +107,7 @@ Checked in the owner's files:
 
 - **MBM Ford F350:** 129 of 136 entries have an empty category and all have nominal 0. They are deliberate non-loot parts and show as "No category (not loot)".
 - **vehiclesparts and lantia:** Deer Isle's loot points carry 10 categories (tools, clothes, containers, weapons, explosives, food, books, industrialfood, lootdispatch, KMUCKeycard) and neither of these. Items in them cannot be placed by category, so Studio warns and does not count them as spawning.
-- **Expansion Tier13 (62 entries):** 57 also carry valid Deer Isle tiers, so dropping Tier13 loses nothing. 5 have Tier13 only and cannot spawn naturally.
+- **Expansion Tier13 (62 entries):** 57 also name other tiers, but all of these numbers are of an older Deer Isle, so they are translated to today's (26 Dec 2026). 5 have Tier13 only and cannot spawn naturally.
 
 ## 6. Prices
 

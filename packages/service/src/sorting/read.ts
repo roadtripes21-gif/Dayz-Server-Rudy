@@ -1,5 +1,5 @@
 // Reads everything the sorting engine needs from the working copy and from the two sources of facts, runs it, and keeps the answer until one of them changes. Read only.
-import { readFileSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { compareSorting, listNow, OWN_PLACE, parseMarketCategory, parseOlderTiers, parseTypes, sha256Hex, sortItems, zonesOf, type ItemFact, type ItemList, type OlderTiers, type SortFile, type SortInput, type SortList, type Sorting } from '@studio/core';
 import { classify, type Workspace } from '../api/workspace';
@@ -7,6 +7,7 @@ import { unprocessable } from '../api/errors';
 import { gitText } from '../batch/git';
 import { readFacts } from '../lookup/facts-file';
 import { knownItem, readItemList, type LookupFiles, type SourceState } from '../lookup/items';
+import { contentStamp, fileStamp, isThere } from '../lookup/stamp';
 import { decisions, sortingState, type Decision, type PastChange } from './state';
 
 export interface Names { path: string; categories: ReadonlySet<string>; tiers: ReadonlySet<string> }
@@ -50,8 +51,6 @@ export function sharedReader(ws: Workspace, files?: LookupFiles): SortingReader 
 /** What an older version of the map called its tiers, for the items whose mod still uses those (core, older.ts). It lies in Studio's own folder, from the data folder, and is only read. */
 export const OLDER_TIERS = 'studio/older-tiers.json';
 
-const stamp = (path: string | undefined): string => { try { const s = path ? statSync(path) : null; return s ? `${s.size} ${s.mtimeMs}` : 'none'; } catch { return 'none'; } };
-
 export class SortingReader {
   private last: { key: string; now: SortingNow } | null = null;
   /** Being worked out just now: who asks the same meanwhile gets that answer. */ private busy: { key: string; now: Promise<SortingNow> } | null = null;
@@ -62,7 +61,7 @@ export class SortingReader {
     const { ws, files } = this; const all = await ws.list(); const names = await namesOf(ws);
     const wanted = all.filter((f) => ['types', 'market-category'].includes(classify(f))); const bufs = await Promise.all(wanted.map((f) => ws.read(f)));
     const head = (await gitText(ws.repoRoot, ['rev-parse', 'HEAD'])).trim(); // the owner's decisions are in Git
-    const key = sha256Hex(Buffer.from(JSON.stringify([head, names.path, sha256Hex(await ws.read(names.path)), stamp(files.factsPath), stamp(files.itemListPath), stamp(this.olderPath), wanted.map((f, i) => [f, sha256Hex(bufs[i]!)])])));
+    const key = sha256Hex(Buffer.from(JSON.stringify([head, names.path, sha256Hex(await ws.read(names.path)), fileStamp(files.factsPath), contentStamp(files.itemListPath), contentStamp(this.olderPath), wanted.map((f, i) => [f, sha256Hex(bufs[i]!)])])));
     if (this.last?.key === key && !this.readableNow(this.last.now)) return this.last.now;
     if (this.busy?.key === key) return this.busy.now;
     const busy = { key, now: this.workOut(names, wanted, bufs) }; this.busy = busy;
@@ -93,14 +92,14 @@ export class SortingReader {
 
   /** A source that is there but could not be read last time (on Windows a file cannot be read while it is copied or looked through by the virus scanner) can be read now, though nothing about the file changed. */
   private readableNow({ sources, sorting }: SortingNow): boolean {
-    const { files, olderPath } = this; const { older } = sources; const waits = (ok: boolean, path: string | undefined) => !ok && stamp(path) !== 'none';
+    const { files, olderPath } = this; const { older } = sources; const waits = (ok: boolean, path: string | undefined) => !ok && isThere(path);
     return (waits(sources.facts.ok, files.factsPath) && readAllFacts(files).state.ok) || (waits(sources.list.ok, files.itemListPath) && readItemList(files.itemListPath).state.ok)
       || (older?.ok === false && waits(older.ok, olderPath) && !sameState(readOlder(olderPath, new Set(sorting.zones)).state, older)); // or there is another reason now why it cannot be used
   }
 }
 
 function readAllFacts(files: LookupFiles): { state: SourceState; by: Map<string, ItemFact[]> } {
-  const by = new Map<string, ItemFact[]>(); if (stamp(files.factsPath) === 'none') return { state: { ok: false, message: "There is no item facts file yet, so nothing is known from the mods' own files." }, by };
+  const by = new Map<string, ItemFact[]>(); if (!isThere(files.factsPath)) return { state: { ok: false, message: "There is no item facts file yet, so nothing is known from the mods' own files." }, by };
   try { for (const f of readFacts(files.factsPath!)) { const k = f.classname.toLowerCase(); const l = by.get(k); if (l) l.push(f); else by.set(k, [f]); } return { state: { ok: true }, by }; }
   catch {
     // what is wrong with it, and what to do, in the words the rest of Studio uses for it
@@ -112,7 +111,7 @@ const sameState = (a: SourceState | null, b: SourceState): boolean => a !== null
 /** `state` is null while there is no such file. */
 /* While no place is known, the map's own loot file could not be read, and that is said already. */
 function readOlder(path: string, zones: ReadonlySet<string>): { state: SourceState | null; older: OlderTiers | null } {
-  if (stamp(path) === 'none') return { state: null, older: null };
+  if (!isThere(path)) return { state: null, older: null };
   const no = (why: string) => ({ state: { ok: false as const, message: `The file with older tier numbers (${path}) could not be used: ${why} Until then Studio does not suggest today's tiers for the mods that need it.` }, older: null });
   try {
     const r = parseOlderTiers(readFileSync(path)); if (!r.ok) return no(r.message);

@@ -5,6 +5,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { parseItemList, type ItemList } from '@studio/core';
 import type { LookupFiles } from '../lookup/items';
+import { fileStamp } from '../lookup/stamp';
 
 /** The one outside address Studio asks (owner, 25 Dec 2026, answer 6 of the plan). */
 export const ITEM_LIST_URL = 'https://brazzblood.github.io/brazz-items/data.json';
@@ -43,7 +44,7 @@ export function makeListKeeper(files: LookupFiles, now: () => string, { patience
   function kept(): KeptList | null {
     if (!path || !existsSync(path)) return null;
     try {
-      const st = statSync(path); const stamp = `${st.ino} ${st.size} ${st.mtimeMs}`;
+      const st = statSync(path); const stamp = fileStamp(path);
       if (seen?.stamp !== stamp) {
         const l = parseItemList(readFileSync(path));
         seen = { stamp, kept: l.ok ? { ok: true, madeBy: l.madeBy, date: l.date, days: null, fetchedAt: st.mtime.toISOString(), items: l.items.length, priced: priced(l) } : { ok: false, message: l.issues[0]!.message } };

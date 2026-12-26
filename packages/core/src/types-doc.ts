@@ -31,6 +31,8 @@ export interface TypesEntry {
   /** <value user="..."/> and <usage user="..."/>: references to groups in cfglimitsdefinitionuser.xml. */
   userTiers: string[];
   userUsages: string[];
+  /** Studio gives this entry no other category or tiers, because something could be lost: a tier line holds more than its name or group (a comment, another field, an element), a tier or category line has no name, or there are several categories. planNames (sorting/write.ts) refuses to write other tiers for all of these too. */
+  oddNames?: true;
 }
 export interface TypesDoc {
   ok: boolean;
@@ -50,6 +52,11 @@ function pairTokens(tokens: XmlToken[]): Map<number, number> {
     } else if (t.kind === 'end') pairs.set(stack.pop()!, i);
   });
   return pairs;
+}
+
+/** The element from token `from` to token `to` says one thing, in its one attribute, and holds nothing but white space. */
+export function saysOneThing(buf: Uint8Array, tokens: readonly XmlToken[], from: number, to: number): boolean {
+  return tokens[from]!.attrs?.length === 1 && tokens.slice(from + 1, to).every((t) => t.kind === 'text' && new TextDecoder('utf-8').decode(buf.subarray(t.start, t.end)).trim() === '');
 }
 
 /**
@@ -96,7 +103,7 @@ export function parseTypes(buf: Uint8Array): TypesDoc {
     };
     if (!nameAttr || entry.name.includes('&')) entry.locked = 'odd-structure';
     const seen = new Map<string, number>();
-    const fields: Record<string, NumField | 'bad'> = {};
+    const fields: Record<string, NumField | 'bad'> = {}; let categories = 0;
     for (let k = i + 1; k < endIdx; k++) {
       const c = tokens[k]!;
       if (c.kind !== 'start') continue;
@@ -112,6 +119,7 @@ export function parseTypes(buf: Uint8Array): TypesDoc {
           else if (nm !== null) { if (entry.category === null) entry.category = nm; else entry.extraCategories.push(nm); }
         } else if (nm !== null) (c.name === 'usage' ? entry.usages : entry.tiers).push(nm);
         else if (user !== null) (c.name === 'usage' ? entry.userUsages : entry.userTiers).push(user);
+        if (c.name === 'category' ? nm === null || categories++ > 0 : c.name === 'value' && (nm === null || !saysOneThing(buf, tokens, k, cEnd))) entry.oddNames = true;
       }
       if ((c.name === 'nominal' || c.name === 'min') && !c.selfClosing) {
         seen.set(c.name, (seen.get(c.name) ?? 0) + 1);

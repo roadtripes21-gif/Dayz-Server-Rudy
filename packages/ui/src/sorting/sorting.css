@@ -79,3 +79,5 @@ button.srt-t:focus-visible,.srt-sel:focus-visible,.srt-inp:focus-visible,.srt-ro
 /* two classes, so that it goes before the rules of .group-list in styles.css, whatever comes last in the built file */
 .group-list.sorted-list td+td{white-space:normal}
 .group-list.sorted-list td:first-child{max-width:250px;overflow-wrap:break-word}
+.group-list.sorted-list td.mono{min-width:175px}
+.group-list.sorted-list td.mono .item-note{font-family:'Inter','Segoe UI',system-ui,sans-serif;margin-top:3px}

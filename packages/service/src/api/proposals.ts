@@ -1,7 +1,7 @@
 // Builds proposals from requests using the core planners. Nothing here writes to the working copy.
 import {
   proposeNominal, planTypesChanges, planCategoryPercent, planFixedPrice, planItemSellPercent, planGlobalSellPercent,
-  PERCENT_MAX, planZoneEdits, planTraderPosition, isExchangeCategory, sha256Hex, planTraderOffers, offerLine, MODE_WORDS, type TraderChange, type OfferPlan, type MarketIndex, type ByteEdit, type TypesDoc, type TypesEntry, type TypesChange, type FixedPricePlan,
+  PERCENT_MAX, planZoneEdits, planTraderPosition, isExchangeCategory, sha256Hex, planTraderOffers, offerLine, MODE_WORDS, type Aside, type TraderChange, type OfferPlan, type MarketIndex, type ByteEdit, type TypesDoc, type TypesEntry, type TypesChange, type FixedPricePlan,
 } from '@studio/core';
 import type { EconomyNote, ProposedEntry, SortingNote } from '../batch/ledger';
 import { economyHistory, partsOf, percentOf, remembered, type Remembered } from '../batch/economy';
@@ -31,10 +31,17 @@ export interface Preview {
     own: string[]; outside: string[]; follow: string[]; keep: string[]; stock: { name: string; from: number; to: number }[] };
   /** Proposals of the Sorting screen only: how many families were ticked (0: a change to the list of subcategories), and how many items change in the file and in Studio only. */
   sorting?: { title: string; change: string; rows: number; inFile: number; inStudio: number; suggested: boolean };
+  /** With it: what the owner decides for each item, also where no file changes. Everything he approves is in here (Codex X-3 of 26 December 2026). */
+  sorted?: SortedRow[];
   /** A change to the list of subcategories that gives items another percentage of their stock: from which to which, for how many, and what stays as it is and why. */
   amounts?: { moves: { from: number; to: number; items: number }[]; stays: string[] };
   /** A proposal about many items, for any part of Studio that makes one (stock and price suggestions). Then this is what the Proposals screen shows, and `fields` only says which files change. */
   list?: ProposalList;
+}
+/** Items of one loot file for which the owner decides the same, and for which the same counted until now. `after` null: he leaves it as it is. A subcategory is given by its name, '' for none. */
+export interface SortedRow {
+  path: string; names: string[]; category: { before: string | null; after: string | null }; group: { before: string; after: string }; tiers: { before: string[]; after: string[] | null };
+  /** Why nothing changes in the file, and it is kept in Studio only ('the same': the file says it already). Null: it goes into the file. */ only: Aside | 'the same' | null;
 }
 export interface ProposalList {
   /** What it is about, and what it changes, each in one line. */ title: string; change: string;
