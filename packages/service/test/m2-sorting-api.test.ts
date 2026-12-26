@@ -51,7 +51,7 @@ describe('the map beside "Why?"', () => {
     expect(body).toMatchObject({ ok: true, path: 'studio/areaflags.map', metres: { east: 2000, north: 2000 } }); expect(body.zones.map((z: any) => z.name)).toEqual(['Tier2']);
     const none = await studio(); const at = join(none.repo.root, 'studio', 'areaflags.map'); expect((await none.get('/api/tier-zones')).body).toEqual({ ok: false, message: `There is no areaflags.map yet, so Studio does not know where the tier zones are. Put a copy of your map's file here: ${at}` });
     mkdirSync(at, { recursive: true }); expect((await none.get('/api/tier-zones')).body).toEqual({ ok: false, message: expect.stringContaining(`${at} is there but could not be read just now`) }); // Windows says the same of a file that is still being copied
-    rmSync(at, { recursive: true }); writeFileSync(at, map().subarray(0, 30)); expect((await none.get('/api/tier-zones')).body.ok).toBe(false); writeFileSync(at, map()); expect((await none.get('/api/tier-zones')).body.ok).toBe(true);
+    rmSync(at, { recursive: true }); writeFileSync(at, map().subarray(0, 30)); expect((await none.get('/api/tier-zones')).body.ok).toBe(false); const half = Buffer.from(map()); half.fill(0, 24); writeFileSync(at, half); expect((await none.get('/api/tier-zones')).body).toEqual({ ok: false, message: expect.stringContaining('has no tier zones in it') }); writeFileSync(at, map()); expect((await none.get('/api/tier-zones')).body.ok).toBe(true);
   });
   it('gives the places that hold loot, each spot once', async () => {
     const at = (x: number, z: number) => `<group name="Land_House" pos="${x}.4 12.5 ${z}.1" rpy="0 0 0" a="1"/>`;
@@ -136,9 +136,9 @@ describe('sorting-items', () => {
   });
   it('says which part of Studio cannot be worked out when a record holds something Studio never writes', async () => {
     const s = await studio(); const { batch } = await s.save({ kind: 'sorting-items', file: MOD, rows: [VESTS] }); const at = join(s.repo.root, `studio/ledger/${batch}.json`); const good = readFileSync(at, 'utf8');
-    for (const [from, to] of [['"wrote":true', '"held":{"category":5,"tiers":[]}'], ['"was":{', '"was":7,"x":{'], ['"said":"Vests"', '"said":null'], ['"group":"vests"', '"group":{}']] as const) {
+    for (const [from, to] of [['"wrote":true', '"held":{"category":5,"tiers":[]}'], ['"was":{', '"was":7,"x":{'], ['"said":"Vests"', '"said":null'], ['"group":"vests"', '"group":{}'], ['"items":[', '"items":[null,'], ['"names":[', '"names":{},"y":[']] as const) {
       const text = JSON.stringify(JSON.parse(good)).replace(from, to); expect(text).not.toBe(JSON.stringify(JSON.parse(good))); writeFileSync(at, text); s.repo.git('commit', '-qam', 'damage'); // saved in Git, so only what it says is wrong
-      const r = await s.get('/api/sorting'); expect(r.status, to).toBe(503); expect(r.body.error.message).toMatch(new RegExp(`^Studio cannot work out what you approved on the Sorting screen: its own record of ${batch} `));
+      const r = await s.get('/api/sorting'); expect(r.status, to).toBe(503); expect(r.body.error.message).toMatch(new RegExp(`^Studio cannot work out what you approved on the Sorting screen: its own record of ${batch} in studio/ledger holds something Studio never writes\\.`)); expect((await s.get('/api/history')).status, to).toBe(200);
     }
   });
   it('leaves an item without stock alone in the file until it has some, then offers it', async () => {
@@ -179,6 +179,12 @@ describe('sorting-items', () => {
 });
 
 describe('sorting-list', () => {
+  it('an approval that says nothing of a category leaves the category and subcategory he chose before', async () => {
+    const s = await studio(); const row = (o: object) => ({ kind: 'sorting-items', file: RED, rows: [{ names: ['RP_Badge', 'RP_Zig'], category: null, group: null, tiers: ['Tier1'], ...o }] }); await s.save(row({ category: 'tools', group: 'hand-tools', tiers: null })); await s.save(row({}));
+    const all = (await s.get('/api/sorting')).body.families.filter((f: any) => f.path === RED); expect(all.map((f: any) => [f.approved, f.category, f.group, f.tiers])).toEqual(all.map(() => ['all', 'tools', 'hand-tools', ['Tier1']]));
+    const said = (await s.get('/api/history')).body.entries.filter((e: any) => e.item === 'RP_Zig' && e.field === 'subcategory').map((e: any) => [e.batch, e.newValue, e.status]); expect(said).toEqual([['B-0001', 'Hand tools', 'in effect']]);
+    expect((await s.post('/api/proposals', row({}))).body.error.message).toBe('That would not change anything.');
+  });
   it('two changes to the list wait for each other: only one of them can be saved', async () => {
     const s = await studio(); const ask = async (change: object) => (await s.post('/api/proposals', { kind: 'sorting-list', change })).body; const a = await ask({ do: 'add', category: 'clothes', name: 'Plates' }), b = await ask({ do: 'rename', group: 'hats', name: 'Headgear' }); expect(b.conflictsWith).toEqual([a.id]);
     for (const p of [a, b]) await s.post(`/api/proposals/${p.id}/approve`, { revision: p.revision }); expect((await s.post('/api/batches', { proposalIds: [a.id, b.id] })).status).toBe(409);

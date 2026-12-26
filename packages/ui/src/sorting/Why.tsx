@@ -32,7 +32,7 @@ export function WhyPanel({ f, choice, own, waits, data, sorting, locked, onChoos
       <div className="srt-f" style={{ marginTop: 10 }}>
         {waits ? <>This is in <a className="link" href="#/proposals">Proposals</a> now ({waits}). Approve or reject it there first.</> : own ? <>This is your own choice. <button type="button" className="link" disabled={off} onClick={() => onChoose({ category: f.category, group: f.group, tiers: f.tiers })}>{f.approved === 'all' ? 'Back to what you approved' : 'Back to what Studio said'}</button></> : 'You can change both here, and the tiers in the table.'}
       </div>
-      {instead ? <div className="srt-f" style={{ marginTop: 10 }}>You approved this before. Studio would now say {[[instead.category, groupName(data.groups, instead.group)].filter(Boolean).join(' › '), (instead.tiers ?? []).join(', ')].filter(Boolean).join(', ')}. <button type="button" className="link" disabled={off} onClick={() => onChoose({ category: instead.category, group: instead.group, tiers: instead.tiers })}>Use that</button></div> : null}
+      {instead ? <div className="srt-f" style={{ marginTop: 10 }}>You approved this before. Studio would now say {[[instead.category, groupName(data.groups, instead.group)].filter(Boolean).join(' › '), (instead.tiers ?? []).join(', ')].filter(Boolean).join(', ')}. <button type="button" className="link" disabled={off} onClick={() => onChoose({ ...(instead.category === null ? { category: f.category, group: f.group } : { category: instead.category, group: instead.group }), tiers: instead.tiers })}>Use that</button></div> : null}
     </div>
     {error ? <div className="alert flat" role="alert">{error}</div> : null}
     {why ? <><Closest why={why} /><Tried f={f} why={why} data={data} /></> : null}

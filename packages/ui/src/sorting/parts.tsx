@@ -20,7 +20,7 @@ export function TierButtons({ on, names, disabled, of, onChange }: { on: readonl
       {of ? null : <span className="sub" style={{ marginRight: 6 }}>Tiers</span>}
       {names.zones.map((t) => {
         const chosen = on.includes(t);
-        return <button key={t} type="button" aria-pressed={chosen} aria-label={t} title={t} disabled={disabled} className={`srt-t${chosen ? '' : ' off'}`} style={chosen ? look(t, names).style : undefined} onClick={() => onChange(names.zones.filter((z) => (z === t ? !chosen : on.includes(z))))}>{tierLabel(t)}</button>;
+        return <button key={t} type="button" aria-pressed={chosen} aria-label={t} title={of ? t : undefined} disabled={disabled} className={`srt-t${chosen ? '' : ' off'}`} style={chosen ? look(t, names).style : undefined} onClick={() => onChange(names.zones.filter((z) => (z === t ? !chosen : on.includes(z))))}>{tierLabel(t)}</button>;
       })}
     </div>
   );

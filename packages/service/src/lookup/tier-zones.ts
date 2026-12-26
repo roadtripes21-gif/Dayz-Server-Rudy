@@ -38,6 +38,8 @@ export async function tierZones(ws: Workspace): Promise<TierZones> {
   catch (e) { return no(`${path === STUDIO_MAP ? outside : path} is there but could not be read just now (${(e as Error).message}). Is it still being copied? Load this screen again in a moment.`); }
   const map = parseTierMap(bytes, names.names);
   if (!map.ok) return no(map.issues[0]!.message);
+  // a copy that is going on can have its full size already, with nothing in it yet
+  if (!map.zones.length) return no(`${path === STUDIO_MAP ? outside : path} has no tier zones in it. Is it still being copied? Load this screen again when that is done.`);
   const km2 = (cells: number) => (cells * map.cellMetres * map.cellMetres) / 1e6;
   return { ok: true, path, zones: map.zones, unused: map.unused, noZoneKm2: km2(map.noZone), sharedKm2: km2(map.shared), grid: tierGrid(map, SQUARES), metres: { east: map.columns * map.cellMetres, north: map.rows * map.cellMetres } };
 }

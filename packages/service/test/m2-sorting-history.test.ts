@@ -43,6 +43,13 @@ describe('History: what was approved for an item', () => {
     for (const last of [change({ do: 'merge', group: 'hats', into: 'masks', said: 'm' }), change({ do: 'remove', group: 'hats', said: 'r' })]) expect(rows(history([batch(1, items({ group: 'hats', said: 'Hats' })), batch(2, last)]), 'subcategory')).toEqual(['B-0001 Hat subcategory:  > Hats = replaced by B-0002']);
     expect(rows(history([batch(1, items({ group: 'hats', said: 'Hats' })), batch(2, change({ do: 'merge', group: 'hats', into: 'masks', said: 'm' })), batch(3, undoOf('B-0002/0'))]), 'subcategory')).toEqual(['B-0001 Hat subcategory:  > Hats = in effect']);
   });
+  it('a later choice for the item settles which subcategory it is in, also when that has the same name as before', () => {
+    // merged away, chosen again where it was put, and then the merge is undone: the item stays where it was put
+    const end = (last: Partial<SortedItems>, c: SavedListChange) => rows(history([batch(1, items({ group: 'hats', said: 'Hats' })), batch(2, change(c)), batch(3, items({ tiers: ['Tier3'], ...last })), batch(4, undoOf('B-0002/0'))]), 'subcategory');
+    expect(end({ group: 'masks', said: 'Masks', before: 'Masks' }, { do: 'merge', group: 'hats', into: 'masks', said: 'm' })).toEqual(['B-0001 Hat subcategory:  > Hats = replaced by B-0003']); expect(end({}, { do: 'remove', group: 'hats', said: 'r' })).toEqual(['B-0001 Hat subcategory:  > Hats = replaced by B-0003']);
+    expect(end({ group: 'hats', said: 'Hats', before: 'Hats' }, { do: 'rename', group: 'hats', name: 'x', was: 'Hats', said: 'n' })).toEqual(['B-0001 Hat subcategory:  > Hats = in effect']);
+    expect(rows(history([batch(1, items({ group: 'hats', said: 'Hats' })), batch(2, items({ category: null, tiers: ['Tier3'], said: 'Hats', before: 'Hats' }))]), 'subcategory')).toEqual(['B-0001 Hat subcategory:  > Hats = in effect']); // that one says nothing of it
+  });
   it('when an added subcategory is undone, the one before counts again', () => {
     const later = (o: Partial<SortedItems>) => rows(history([batch(1, items({ group: 'hats', said: 'Hats' })), batch(2, add('own-1', 'Caps'), items({ group: 'own-1', said: 'Caps', before: 'Hats', ...o })), batch(3, undoOf('B-0002/0'))]), 'subcategory').map((r) => r.split(' = ')[1]);
     expect(later({})).toEqual(['in effect', 'replaced by B-0003']); expect(later({ category: 'weapons' })).toEqual(['replaced by B-0002', 'replaced by B-0003']); // it is in another category now, so Hats is not its subcategory

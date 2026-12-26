@@ -42,7 +42,9 @@ export function sortingRows(batches: readonly BatchRecord[], undone: ReadonlySet
       for (const i of note.items ?? []) for (const name of i.names) {
         const old = i.held ?? i.was; const unmade = i.group !== null ? never.get(i.group) : undefined; const at = (field: string) => `${note.path}\0${name}\0${field}`;
         const say = (field: string, was: string, is: string) => { const row = put(note.path, note.proposal, name, field, was, is, null); if (on) { close(at(field)); open.set(at(field), { row, field, category: i.category, group: i.group }); } };
-        if (i.before !== i.said) {
+        // it has the name it had, so there is nothing to tell. But a row that says another one, which was merged away or removed in between, is over: also when that is undone later
+        if (i.before === i.said) { const o = open.get(at('subcategory')); if (on && i.category !== null && o && o.group !== i.group) close(at('subcategory')); }
+        else {
           if (!on || !unmade) say('subcategory', i.before, i.said);
           // one that never was takes no place: the one before counts again, as long as it is of the category the item is in now
           else { put(note.path, note.proposal, name, 'subcategory', i.before, i.said, unmade); const o = open.get(at('subcategory')); if (o && o.category !== i.category) close(at('subcategory')); }

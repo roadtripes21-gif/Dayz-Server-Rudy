@@ -132,6 +132,7 @@ describe('Why?', () => {
   it('tells what Studio would say now about something approved before, but not when that is a guess', async () => {
     await open(); const look = () => fireEvent.click(within(line('DV_Hat')).getByRole('button', { name: 'DV_Hat' })); look(); expect(text(panel())).toContain('You approved this before. Studio would now say clothes › Hats and masks, Tier1.'); press('Use that');
     expect(lit('DV_Hat')).toEqual(['Tier1']); expect(within(line('DV_Hat')).getAllByRole('cell').slice(5).map(text)).toEqual(['Your own choice', 'yours']); expect(box('DV_Hat').checked).toBe(true); cleanup();
+    const half = sortingData(); Object.assign(half.families.find((f) => f.name === 'DV_Hat')!.instead!, { category: null, group: null }); await open(half); const place = () => text(within(line('DV_Hat')).getAllByRole('cell')[2]!); const was = place(); look(); press('Use that'); expect(place()).toBe(was); expect(lit('DV_Hat')).toEqual(['Tier1']); cleanup(); // it says nothing of the category, so that stays
     const d = sortingData(); d.families.find((f) => f.name === 'DV_Hat')!.instead!.sure = 'low'; await open(d); look(); expect(text(panel())).not.toContain('Studio would now say'); expect(text(line('DV_Hat'))).not.toContain('something else');
   });
 });
