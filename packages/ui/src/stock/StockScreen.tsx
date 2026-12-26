@@ -94,7 +94,7 @@ export function StockScreen({ api, stock = httpStockApi }: { api: StudioApi; sto
           <div className="eco-head">
             <ScreenButtons menu="Suggestions" href={STOCK_HREF} />
             <div className="stk-intro">How many of each item the game keeps on the map for you to find. This is not what traders hold.</div>
-            <label className="stk-switch"><span>Colour versions share one item's stock</span><input type="checkbox" role="switch" checked={choices.share} disabled={busy} onChange={(e) => choose({ share: e.target.checked })} /></label>
+            <label className="stk-switch"><span>Colour versions share one item's stock</span><input type="checkbox" role="switch" checked={choices.share} disabled={busy} onChange={(e) => choose({ share: e.target.checked, shares: {} })} /></label>
           </div>
           {data ? <>
             <Tiles tiles={tiles} families={ticked.length} ticked={tickedItems} />
@@ -125,7 +125,7 @@ export function StockScreen({ api, stock = httpStockApi }: { api: StudioApi; sto
             </div>
           </> : failed ? null : <div className="empty sub">Comparing the items of your mods with the vanilla ones…</div>}
         </div>
-        {data ? <aside className="adv stk-panel" aria-label="Why?"><StockWhy row={focused} data={data} choices={choices} tiles={tiles} lines={on} asking={!!focused && asking.has(focused.f.id)} locked={locked} onShare={(id, share) => choose({ shares: { ...choices.shares, [id]: share } })} /></aside> : null}
+        {data ? <aside className="adv stk-panel" aria-label="Why?"><StockWhy row={focused} data={data} choices={choices} tiles={tiles} lines={on} asking={!!focused && asking.has(focused.f.id)} locked={locked} onShare={(id, share) => choose({ shares: { ...without(choices.shares, new Set([id])), ...(share === choices.share ? {} : { [id]: share }) } })} /></aside> : null}
       </div>
       {leaveDialog}
       {busy ? <span className="sr" role="status">{SEND_RUNNING}</span> : null}

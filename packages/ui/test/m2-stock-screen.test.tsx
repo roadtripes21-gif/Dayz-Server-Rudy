@@ -57,7 +57,8 @@ describe('percentages and colours', () => {
     await open({ on: ['Demo Gear', 'Demo Guns'] }); fireEvent.click(screen.getByRole('button', { name: 'DV_Vest' })); expect(box('DV_Vest').value).toBe('1'); expect(cells('DV_Vest').slice(4)).toEqual(['15 shared by 16', '1', '16', 'Medium']);
     expect(panel()).toContain('Closest vanilla itemGameVestIts stock15Colours1615 shared by 160.94, rounded up to 1 each'); expect(panel()).toContain('The closest are GamePlate (3) and GameVest (15). None is really close, so Studio takes the higher of the two amounts.');
     const full = screen.getByRole('button', { name: /Full stock each/ }); expect(text(full)).toBe('Full stock each240 on the map15 of each colour'); fireEvent.click(full); expect(box('DV_Vest').value).toBe('15'); expect(box('DG_Rail').value).toBe('2'); // the others still share
-    fireEvent.click(screen.getByRole('button', { name: /Share the stock/ })); expect(box('DV_Vest').value).toBe('1'); fireEvent.click(full); fireEvent.click(screen.getByRole('switch')); expect(box('DG_Rail').value).toBe('5'); expect(box('DV_Vest').value).toBe('15');
+    fireEvent.click(screen.getByRole('button', { name: /Share the stock/ })); expect(box('DV_Vest').value).toBe('1'); fireEvent.click(full); fireEvent.click(screen.getByRole('switch')); expect([box('DG_Rail').value, box('DV_Vest').value]).toEqual(['5', '15']);
+    fireEvent.click(screen.getByRole('switch')); expect([box('DG_Rail').value, box('DV_Vest').value]).toEqual(['2', '1']); // the switch is for everything, also for what he chose by itself
   });
 });
 
