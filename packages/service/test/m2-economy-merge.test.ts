@@ -53,7 +53,7 @@ describe('a change to the list of subcategories that changes amounts', () => {
   });
   it('does not go together with an open percentage of one of the two, also when no amount changes yet', async () => {
     const s = await studio(); const q = await s.propose(150, CARBINES), other = await s.propose(150, null); const p = await s.list(MERGE); expect(p.body.preview.fields).toEqual([]); expect(p.body.conflictsWith).toEqual([q.body.id]); expect(await s.clashes(other.body.id)).toEqual([]);
-    await s.post(`/api/proposals/${p.body.id}/reject`); expect((await s.list({ do: 'remove', group: CARBINES })).body.conflictsWith).toEqual([q.body.id, other.body.id]); // its items would go to the ones not sorted yet
+    await s.post(`/api/proposals/${p.body.id}/reject`); const rifles = await s.propose(150, RIFLES); expect((await s.list({ do: 'remove', group: CARBINES })).body.conflictsWith).toEqual([q.body.id, other.body.id, rifles.body.id]); // its items go to the ones not sorted yet, or back to where the owner's own words had taken them from
   });
   it('undoing a change does not go together with an open percentage of any subcategory: its items would leave one and come into another', async () => {
     const s = await studio(); const merged = await s.save(await s.approve(await s.list(MERGE))); const q = await s.propose(150, RIFLES); const whole = await s.propose(150, undefined); await s.post(`/api/proposals/${whole.body.id}/reject`);
