@@ -23,6 +23,9 @@ const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('butto
 const names = () => screen.getAllByTestId('family').map((r) => within(r).getAllByRole('button')[0]!.textContent);
 const foot = () => text(screen.queryByTestId('ticked-line')); const panel = () => screen.getByRole('complementary', { name: /^(Why\?|Put them back)$/ });
 const alerts = () => screen.queryAllByRole('alert').map(text);
+/** The tiers of a row: one number for each tier of the map, to click on. */
+const tierOf = (name: string, tier: string) => within(line(name)).getByRole<HTMLButtonElement>('button', { name: tier }); const click = (name: string, tier: string) => fireEvent.click(tierOf(name, tier));
+const lit = (name: string) => within(line(name)).getAllByRole('button', { pressed: true }).map((b) => b.getAttribute('aria-label')); const said = (name: string) => text(within(line(name)).getAllByRole('cell')[4]!).replace(/^\d*/, '');
 
 describe('what the Sorting screen shows', () => {
   it('counts the items, and names what is not there yet', async () => {
@@ -37,15 +40,25 @@ describe('what the Sorting screen shows', () => {
     const at = (o: object) => { const d = sortingData(); d.families = d.families.map((f) => (f.name === 'DG_Carbine' ? { ...f, sure: 'low', ...o } : f)); return d; }; const cell = () => text(within(line('DG_Carbine')).getAllByRole('cell')[5]!);
     for (const [o, says] of [[{ note: 'other ammunition' }, 'Closest to GameRifleIt takes other ammunition'], [{ note: 'goes somewhere else' }, 'Closest to GameRifleIt goes in another place'], [{ how: 'parent', note: 'goes somewhere else' }, 'Made from GameRifleIt goes in another place'], [{ how: 'parent', note: null }, 'Made from GameRifle']] as const) { await open(at(o)); expect(cell()).toBe(says); cleanup(); }
   });
-  it('the numbers alone stand in where an item has more than two tiers now, with the whole name behind each', async () => {
-    const d = sortingData(); d.families = d.families.map((f) => (f.name === 'DG_Carbine' ? { ...f, now: [{ ...f.now[0]!, tiers: ['Tier1', 'Tier2', 'Tier13'] }] } : f)); await open(d); const now = within(line('DG_Carbine')).getAllByRole('cell')[3]!; expect(text(now)).toBe('1213'); expect([...now.querySelectorAll('[title]')].map((e) => e.getAttribute('title'))).toEqual(['Tier1', 'Tier2', 'The map has no Tier13']);
+  it('shows the tiers it has now as numbers, and one the map does not have as it is written', async () => {
+    const d = sortingData(); d.families = d.families.map((f) => (f.name === 'DG_Carbine' ? { ...f, now: [{ ...f.now[0]!, tiers: ['Tier1', 'Tier2', 'Tier13'] }] } : f)); await open(d); const now = (n: string) => within(line(n)).getAllByRole('cell')[3]!; expect(text(now('DG_Carbine'))).toBe('12Tier13');
+    expect([...now('DG_Carbine').querySelectorAll('[title]')].map((e) => e.getAttribute('title'))).toEqual(['Tier1', 'Tier2', 'The map has no Tier13']); expect(text(now('DG_Spelt'))).toBe('tier1');
+  });
+  it('shows every tier of the map in each row as a number in its own colour, and lights the ones that are suggested', async () => {
+    await open(); const all = within(within(line('DG_Carbine')).getByRole('group', { name: 'Tiers of DG_Carbine' })).getAllByRole('button'); expect(all.map(text)).toEqual(['1', '2', '3']); expect(all.map((b) => b.title)).toEqual(['Tier1', 'Tier2', 'Tier3']);
+    expect(lit('DG_Carbine')).toEqual(['Tier2', 'Tier3']); const colour = (t: string) => tierOf('DG_Carbine', t).style.getPropertyValue('--c'); expect(colour('Tier2')).toBeTruthy(); expect(colour('Tier3')).toBeTruthy(); expect(colour('Tier2')).not.toBe(colour('Tier3')); expect(tierOf('DG_Carbine', 'Tier1').className).toContain('off');
+    expect(within(panel()).queryByRole('button', { name: 'Tier2' })).toBeNull();
+  });
+  it('says it in words where Studio suggests no tiers, with those lit that it has now', async () => {
+    const d = sortingData(); d.families.push(family('DG_None', { tiers: null, how: 'none', now: [row(['DG_None'], { tiers: [] })] }), family('DG_Gone', { tiers: null, how: 'undefined', note: 'Tier13', now: [row(['DG_Gone'], { tiers: ['Tier13'] })] })); await open(d); press(/^Demo Guns/);
+    expect([lit('DG_Odd'), said('DG_Odd')]).toEqual([['Tier1'], 'left as they are']); expect(said('DG_None')).toBe('none'); expect(said('DG_Gone')).toBe('pick them'); expect(within(line('DG_Gone')).queryAllByRole('button', { pressed: true })).toEqual([]); expect(said('DG_Carbine')).toBe('');
   });
   it('a row says what it is now, what would change and what that rests on', async () => {
     await open(); const cells = (n: string) => within(line(n)).getAllByRole('cell').slice(1).map(text);
-    expect(cells('DG_Carbine')).toEqual(['DG_Carbine', 'weapons › Rifles', 'Tier1', 'Tier2Tier3', 'Closest to GameRifle', 'Medium']);
-    expect(cells('DV_Vest')).toEqual(['DV_Vest4 colours', 'weapons (1) clothes › Vests', 'Unique', 'left as they are', 'No vanilla item is close', 'Medium']);
-    expect(cells('DG_Odd')).toEqual(['DG_Odd', 'weapons › ?', 'Tier1', 'left as they are', 'No vanilla item is close', 'Unknown']);
-    expect(cells('DG_Spelt').slice(2)).toEqual(['tier1', 'Tier1', 'Spelling onlyThe map calls it Tier1', 'High']); expect(cells('DV_Hat').slice(4)).toEqual(['You approved thisStudio would say something else now', 'Approved']);
+    expect(cells('DG_Carbine')).toEqual(['DG_Carbine', 'weapons › Rifles', '1', '123', 'Closest to GameRifle', 'Medium']);
+    expect(cells('DV_Vest')).toEqual(['DV_Vest4 colours', 'weapons (1) clothes › Vests', 'Unique', '123left as they are', 'No vanilla item is close', 'Medium']);
+    expect(cells('DG_Odd')).toEqual(['DG_Odd', 'weapons › ?', '1', '123left as they are', 'No vanilla item is close', 'Unknown']);
+    expect(lit('DG_Spelt')).toEqual(['Tier1']); expect(cells('DG_Spelt').slice(2)).toEqual(['tier1', '123', 'Spelling onlyThe map calls it Tier1', 'High']); expect(cells('DV_Hat').slice(4)).toEqual(['You approved thisStudio would say something else now', 'Approved']);
     expect(cells('DV_Rig')[4]).toBe('Your own ruleIt says nothing about tiers'); expect(cells('DG_Marksman')[4]).toBe('Made from GameSniper');
   });
   it('gives the largest mods a button of their own, four at most and fewer when their names are long, and never none', () => {
@@ -114,7 +127,7 @@ describe('Why?', () => {
   });
   it('tells what Studio would say now about something approved before, but not when that is a guess', async () => {
     await open(); const look = () => fireEvent.click(within(line('DV_Hat')).getByRole('button', { name: 'DV_Hat' })); look(); expect(text(panel())).toContain('You approved this before. Studio would now say clothes › Hats and masks, Tier1.'); press('Use that');
-    expect(within(line('DV_Hat')).getAllByRole('cell').slice(4).map(text)).toEqual(['Tier1', 'Your own choice', 'yours']); expect(box('DV_Hat').checked).toBe(true); cleanup();
+    expect(lit('DV_Hat')).toEqual(['Tier1']); expect(within(line('DV_Hat')).getAllByRole('cell').slice(5).map(text)).toEqual(['Your own choice', 'yours']); expect(box('DV_Hat').checked).toBe(true); cleanup();
     const d = sortingData(); d.families.find((f) => f.name === 'DV_Hat')!.instead!.sure = 'low'; await open(d); look(); expect(text(panel())).not.toContain('Studio would now say'); expect(text(line('DV_Hat'))).not.toContain('something else');
   });
 });
@@ -132,19 +145,30 @@ describe('ticking and choosing', () => {
   it('the owner chooses another category, subcategory and tiers; that ticks it, and can be taken back', async () => {
     const { queue } = await open(); fireEvent.click(within(line('DG_Odd')).getByRole('button', { name: 'DG_Odd' })); const pick = (name: string, value: string) => fireEvent.change(within(panel()).getByRole('combobox', { name }), { target: { value } });
     pick('Category', 'clothes'); expect(within(panel()).getAllByRole('option').map(text)).toContain('Chest rigs'); expect(within(panel()).getAllByRole('option').map(text)).not.toContain('Rifles'); pick('Subcategory', 'hats');
-    fireEvent.click(within(panel()).getByRole('button', { name: 'Tier3' })); expect(within(panel()).getByRole('button', { name: 'Tier3' }).getAttribute('aria-pressed')).toBe('true');
+    click('DG_Odd', 'Tier3');
     // the tiers it has now stay chosen: the first click starts from what the file says
-    expect(within(line('DG_Odd')).getAllByRole('cell').slice(2).map(text)).toEqual(['weapons clothes › Hats and masks', 'Tier1', 'Tier1Tier3', 'Your own choice', 'yours']); expect(box('DG_Odd').checked).toBe(true);
+    expect(within(line('DG_Odd')).getAllByRole('cell').slice(2).map(text)).toEqual(['weapons clothes › Hats and masks', '1', '123', 'Your own choice', 'yours']); expect(lit('DG_Odd')).toEqual(['Tier1', 'Tier3']); expect(box('DG_Odd').checked).toBe(true);
     press('Send to Proposals'); await waitFor(() => expect(queue.sent).toEqual([{ kind: 'sorting-items', file: GUNS, rows: [{ names: ['DG_Odd'], category: 'clothes', group: 'hats', tiers: ['Tier1', 'Tier3'], own: true }] }]));
   });
   it('"Back to what Studio said" takes the choice back, and choosing the same as Studio is no choice of his own', async () => {
-    await open(); fireEvent.click(within(line('DG_Carbine')).getByRole('button', { name: 'DG_Carbine' })); const tier = (t: string) => fireEvent.click(within(panel()).getByRole('button', { name: t })); tier('Tier2'); expect(text(line('DG_Carbine'))).toContain('Your own choice'); press('Back to what Studio said'); expect(text(line('DG_Carbine'))).toContain('Closest to');
+    await open(); fireEvent.click(within(line('DG_Carbine')).getByRole('button', { name: 'DG_Carbine' })); const tier = (t: string) => click('DG_Carbine', t); tier('Tier2'); expect(text(line('DG_Carbine'))).toContain('Your own choice'); press('Back to what Studio said'); expect(text(line('DG_Carbine'))).toContain('Closest to');
     tier('Tier2'); tier('Tier2'); expect(text(line('DG_Carbine'))).toContain('Closest to'); tier('Tier2'); tier('Tier3'); expect(text(line('DG_Carbine'))).toContain('pick at least one'); expect(box('DG_Carbine').checked).toBe(false);
+  });
+  it('a click on a number is for that row alone: it ticks the row and brings up its reasons', async () => {
+    const { queue } = await open(); const others = names().filter((n) => n !== 'DG_Carbine').map((n) => [n, text(line(n!))]); expect(text(panel())).not.toContain('DG_Carbine'); click('DG_Carbine', 'Tier1'); expect(lit('DG_Carbine')).toEqual(['Tier1', 'Tier2', 'Tier3']); expect(box('DG_Carbine').checked).toBe(true); expect(text(panel())).toContain('DG_Carbine');
+    expect(names().filter((n) => n !== 'DG_Carbine').map((n) => [n, text(line(n!))])).toEqual(others); click('DG_Carbine', 'Tier2'); expect(lit('DG_Carbine')).toEqual(['Tier1', 'Tier3']); press('Send to Proposals');
+    await waitFor(() => expect(queue.sent).toEqual([{ kind: 'sorting-items', file: GUNS, rows: [{ names: ['DG_Carbine'], category: 'weapons', group: 'rifles', tiers: ['Tier1', 'Tier3'], own: true }] }]));
+  });
+  it('a click on a number keeps the subcategory he chose for that row before', async () => {
+    await open(); click('DG_Carbine', 'Tier1'); fireEvent.change(within(panel()).getByRole('combobox', { name: 'Subcategory' }), { target: { value: '' } }); click('DV_Vest', 'Tier2'); click('DG_Carbine', 'Tier3'); expect(text(within(line('DG_Carbine')).getAllByRole('cell')[2]!)).toContain('?'); expect(lit('DG_Carbine')).toEqual(['Tier1', 'Tier2']); expect(lit('DV_Vest')).toEqual(['Tier2']);
+  });
+  it('a click on a number leaves "Put them back" and goes to that row', async () => {
+    await open(sortingData({ lost: [{ path: GUNS, mod: 'Demo Guns', back: [{ names: ['DG_A'], category: 'weapons', group: null, tiers: null, now: { category: null, tiers: [] }, was: { category: null, tiers: [] } }], both: [], ready: [] }] })); press('Put them back'); expect(text(panel())).toContain('Put them back'); click('DG_Carbine', 'Tier1'); expect(text(panel())).toContain('Why?'); expect(text(panel())).not.toContain('Put them back');
   });
 });
 
 describe('a choice of his own is not lost by accident', () => {
-  const look = (n: string) => fireEvent.click(within(line(n)).getByRole('button', { name: n })); const tier = (t: string) => fireEvent.click(within(panel()).getByRole('button', { name: t }));
+  const look = (n: string) => { here = n; fireEvent.click(within(line(n)).getByRole('button', { name: n })); }; let here = ''; const tier = (t: string) => click(here, t);
   it('"Untick all" only unticks', async () => {
     await open(); look('DG_Carbine'); tier('Tier1'); fireEvent.click(box('DV_Vest')); press('Untick all'); expect([box('DG_Carbine').checked, box('DV_Vest').checked]).toEqual([false, false]); expect(text(line('DG_Carbine'))).toContain('Your own choice'); expect(wouldLose()).toBe(true);
   });
@@ -163,14 +187,14 @@ describe('a choice of his own is not lost by accident', () => {
 describe('sending to Proposals', () => {
   it('nothing can be changed while it sends', async () => {
     const queue = fakeQueue(); let go = () => {}; const real = queue.createProposal; queue.createProposal = async (r) => { await new Promise<void>((done) => { go = done; }); return real(r); };
-    await open(undefined, queue); fireEvent.click(box('DG_Carbine')); press('Send to Proposals'); await screen.findByRole('button', { name: 'Sending…' }); expect(box('DG_Marksman').disabled).toBe(true); expect(within(panel()).getByRole<HTMLSelectElement>('combobox', { name: 'Category' }).disabled).toBe(true); go(); await waitFor(() => expect(box('DG_Marksman').disabled).toBe(false)); expect(queue.sent).toHaveLength(1);
+    await open(undefined, queue); fireEvent.click(box('DG_Carbine')); press('Send to Proposals'); await screen.findByRole('button', { name: 'Sending…' }); expect(box('DG_Marksman').disabled).toBe(true); expect(tierOf('DG_Marksman', 'Tier1').disabled).toBe(true); expect(within(panel()).getByRole<HTMLSelectElement>('combobox', { name: 'Category' }).disabled).toBe(true); go(); await waitFor(() => expect(box('DG_Marksman').disabled).toBe(false)); expect(queue.sent).toHaveLength(1);
   });
   it('what went to Proposals from another window meanwhile is not sent a second time', async () => {
     const { queue } = await open(); fireEvent.click(box('DG_Carbine')); fireEvent.click(box('DV_Vest')); queue.createProposal = async () => { queue.list.push(sortingProposal('P-0007', { kind: 'sorting-items', file: GUNS, rows: [{ names: ['DG_Carbine'] }] })); throw new Error('Not now.'); }; press('Send to Proposals');
     await waitFor(() => expect(text(line('DG_Carbine'))).toContain('In Proposals')); await waitFor(() => expect(box('DG_Carbine').checked).toBe(false)); expect(box('DV_Vest').checked).toBe(true); expect(foot()).toMatch(/^1 family ticked/);
   });
   it('a choice that is in Proposals now is no unsent work any more', async () => {
-    await open(); fireEvent.click(within(line('DG_Odd')).getByRole('button', { name: 'DG_Odd' })); fireEvent.click(within(panel()).getByRole('button', { name: 'Tier3' })); press('Send to Proposals'); await waitFor(() => expect(text(line('DG_Odd'))).toContain('In Proposals')); expect(text(line('DG_Odd'))).not.toContain('Your own choice'); expect(wouldLose()).toBe(false);
+    await open(); fireEvent.click(within(line('DG_Odd')).getByRole('button', { name: 'DG_Odd' })); click('DG_Odd', 'Tier3'); press('Send to Proposals'); await waitFor(() => expect(text(line('DG_Odd'))).toContain('In Proposals')); expect(text(line('DG_Odd'))).not.toContain('Your own choice'); expect(wouldLose()).toBe(false);
   });
   it.each(['pending', 'approved', 'stale', 'unconfirmed'] as const)('an item in a proposal that is %s waits', async (status) => {
     await open(undefined, fakeQueue({ waiting: [sortingProposal('P-0001', { kind: 'sorting-items', file: GUNS, rows: [{ names: ['DG_Marksman'] }] }, 1, { status })] })); expect(box('DG_Marksman').disabled).toBe(true); press('Tick every High'); expect(foot()).toMatch(/^1 family ticked/);
@@ -198,7 +222,7 @@ describe('sending to Proposals', () => {
   });
   it('a family of which one item waits already, also from the Categories tab, cannot be ticked or changed', async () => {
     await open(undefined, fakeQueue({ waiting: [sortingProposal('P-0001', { kind: 'sorting-list', items: [{ file: GEAR, names: ['DV_Vest_Red'] }], to: 'hats' }), sortingProposal('P-0002', { kind: 'sorting-items', file: GUNS, rows: [{ names: ['DG_Carbine'] }] }, 1, { status: 'rejected' })] }));
-    expect(box('DV_Vest').disabled).toBe(true); expect(box('DG_Carbine').disabled).toBe(false); fireEvent.click(within(line('DV_Vest')).getByRole('button', { name: 'DV_Vest' })); expect(text(panel())).toContain('This is in Proposals now (P-0001)'); expect(within(panel()).getByRole<HTMLSelectElement>('combobox', { name: 'Category' }).disabled).toBe(true);
+    expect(box('DV_Vest').disabled).toBe(true); expect(tierOf('DV_Vest', 'Tier1').disabled).toBe(true); expect(box('DG_Carbine').disabled).toBe(false); expect(tierOf('DG_Carbine', 'Tier1').disabled).toBe(false); fireEvent.click(within(line('DV_Vest')).getByRole('button', { name: 'DV_Vest' })); expect(text(panel())).toContain('This is in Proposals now (P-0001)'); expect(within(panel()).getByRole<HTMLSelectElement>('combobox', { name: 'Category' }).disabled).toBe(true);
   });
   it('asks before ticks that are not sent are lost', async () => { await open(); expect(wouldLose()).toBe(false); fireEvent.click(box('DG_Carbine')); expect(wouldLose()).toBe(true); press('Untick all'); expect(wouldLose()).toBe(false); });
 });

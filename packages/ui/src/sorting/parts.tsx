@@ -8,20 +8,19 @@ export type Names = Pick<SortingData, 'zones' | 'tiers'>;
 /** The colour of a tier is that of its zone on the map: by its place in the map's list of tiers. */
 const look = (name: string, { zones, tiers }: Names) => (zones.includes(name) ? { style: { '--c': tierColour(tiers.indexOf(name)) } as React.CSSProperties, extra: '' } : { style: undefined, extra: tiers.includes(name) ? ' plain' : ' bad' });
 
-/** `tight`: the numbers alone where more than two do not fit beside each other. */
-export function Tiers({ of, names, tight = false }: { of: readonly string[]; names: Names; tight?: boolean }) {
-  const short = tight && of.length > 2;
-  return <span className={`srt-tiers${short ? ' srt-tight' : ''}`}>{of.map((t) => { const l = look(t, names); return <span key={t} className={`srt-t${l.extra}`} style={l.style} title={l.extra === ' bad' ? `The map has no ${t}` : short ? t : undefined}>{short ? tierLabel(t) : t}</span>; })}</span>;
+/** `short`: the numbers alone, but one the map does not have as it is written: there the spelling is what is wrong. */
+export function Tiers({ of, names, short = false }: { of: readonly string[]; names: Names; short?: boolean }) {
+  return <span className={`srt-tiers${short ? ' srt-tight' : ''}`}>{of.map((t) => { const l = look(t, names); const bad = l.extra === ' bad'; return <span key={t} className={`srt-t${l.extra}`} style={l.style} title={bad ? `The map has no ${t}` : short ? t : undefined}>{short && !bad ? tierLabel(t) : t}</span>; })}</span>;
 }
 
-/** One button for each tier of the map. */
-export function TierButtons({ on, names, disabled, onChange }: { on: readonly string[]; names: Names; disabled: boolean; onChange: (tiers: string[]) => void }) {
+/** One button for each tier of the map: its number, lit in its own colour when it is chosen. `of`: whose tiers they are, where many rows have them. */
+export function TierButtons({ on, names, disabled, of, onChange }: { on: readonly string[]; names: Names; disabled: boolean; of?: string; onChange: (tiers: string[]) => void }) {
   return (
-    <div className="srt-tiers" role="group" aria-label="Tiers" style={{ alignItems: 'center' }}>
-      <span className="sub" style={{ marginRight: 6 }}>Tiers</span>
+    <div className="srt-tiers" role="group" aria-label={of ? `Tiers of ${of}` : 'Tiers'} style={{ alignItems: 'center' }}>
+      {of ? null : <span className="sub" style={{ marginRight: 6 }}>Tiers</span>}
       {names.zones.map((t) => {
         const chosen = on.includes(t);
-        return <button key={t} type="button" aria-pressed={chosen} aria-label={t} disabled={disabled} className={`srt-t${chosen ? '' : ' off'}`} style={chosen ? look(t, names).style : undefined} onClick={() => onChange(names.zones.filter((z) => (z === t ? !chosen : on.includes(z))))}>{tierLabel(t)}</button>;
+        return <button key={t} type="button" aria-pressed={chosen} aria-label={t} title={t} disabled={disabled} className={`srt-t${chosen ? '' : ' off'}`} style={chosen ? look(t, names).style : undefined} onClick={() => onChange(names.zones.filter((z) => (z === t ? !chosen : on.includes(z))))}>{tierLabel(t)}</button>;
       })}
     </div>
   );
