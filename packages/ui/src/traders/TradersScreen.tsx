@@ -2,6 +2,8 @@
 // Manual and arithmetic only: no AI in M1. The screen never writes a file: every edit becomes a proposal, sent from the
 // bottom bar, and trader, zone and Market files are only read. Deviations and owner questions: the block 2 report.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { httpPrices, waitingPrices, type PricesApi } from '../prices/api';
+import { useSuggested } from '../prices/Suggested';
 import type { MarketData, MarketItemRow, NewPlaces, Proposal, StudioApi, TraderFile, TradersMapData, TraderZoneRow } from '../api';
 import { Shell } from '../shell/Shell';
 import { errorText, SentBanner, useLeaveProtection, useSender, type SendJob } from '../shell/unsent';
@@ -34,6 +36,7 @@ const zoneTexts = (z: TraderZoneRow) => [...(z.position ?? []), z.radius].map((n
 function openKeys(p: Proposal): string[] {
   const r = p.request;
   if (p.kind === 'market-price') return [priceKey(String(r.className))];
+  if (p.kind === 'prices-chosen') return [...waitingPrices([p]).keys()].map(priceKey); // chosen on Suggestions
   if (p.kind === 'market-global-sell') return [SELL];
   if (p.kind === 'zone') return [zoneKey(String(r.file))];
   if (p.kind === 'trader-position') return [posKey(String(r.file), Number(r.index))];
@@ -53,7 +56,7 @@ function openKeys(p: Proposal): string[] {
 const Pill = ({ tone, children }: { tone: string; children: React.ReactNode }) => <span className={`pill ${tone}`}>{children}</span>;
 const InProposals = ({ ids }: { ids: string[] | undefined }) => (ids ? <div className="itemnote"><Pill tone="info">In Proposals: {ids.join(', ')}</Pill></div> : null);
 
-export function TradersScreen({ api }: { api: StudioApi }) {
+export function TradersScreen({ api, prices = httpPrices }: { api: StudioApi; prices?: PricesApi }) {
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<View>({ kind: 'trader' });
@@ -61,6 +64,7 @@ export function TradersScreen({ api }: { api: StudioApi }) {
   /** X-3: the zone the chosen trader was picked under (a trader file can stand in several zones); null = not in a zone. */
   const [traderZonePath, setTraderZonePath] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [itemsSeen, setItemsSeen] = useState(false); if (!itemsSeen && expanded.size) setItemsSeen(true); const suggested = useSuggested(prices, itemsSeen);
   const [showAll, setShowAll] = useState<Set<string>>(new Set());
   const [percent, setPercent] = useState('100');
   /** The "new prices are in the boxes" note; shown only while the edits are exactly what the action left (X-10). */
@@ -593,7 +597,7 @@ export function TradersScreen({ api }: { api: StudioApi }) {
         onRetry={() => askCheck(trader.path, plan, edits)}
         expanded={expanded} toggle={(k) => setExpanded((cur) => { const next = new Set(cur); if (!next.delete(k)) next.add(k); return next; })}
         showAll={showAll} onShowAll={(k) => setShowAll((cur) => new Set(cur).add(k))}
-        notesAbove={marketNotes()} foot={percentTool} preview={preview}
+        notesAbove={marketNotes()} foot={percentTool} preview={preview} suggested={suggested}
         addButton={<button type="button" className="btn pri" disabled={busy} onClick={() => { setAdded(null); setAdding({ start: trader.path }); }}>+ Add items</button>} />
     );
   };
@@ -770,7 +774,8 @@ export function TradersScreen({ api }: { api: StudioApi }) {
           <div className="card tight"><div className="lab">Prices</div><div className="what">A price set here is fixed: Min and Max become the same number. A variant with no price of its own follows its base item; the count shows how many follow.</div></div>
           <div className="card tight"><div className="lab">Adding places</div><div className="what">+ Add zone makes a new zone file in the trader zones folder, in the same layout as the zone files there. + trader adds a line to traders.map. Nothing on the live server changes; you copy files across yourself.</div></div>
           <div className="card tight"><div className="lab">Removing places</div><div className="what">Delete zone deletes the zone file; you choose each time whether the traders standing in it stay in traders.map. Remove takes one placed trader (one traders.map line) out; its trader file stays. When the last line goes, traders.map is deleted. Rollback in History brings any of them back.</div></div>
-          <div className="card tight"><div className="lab">Not in this version</div><div className="what">Stock levels and price suggestions, and changing a zone's buy and sell percentages.</div></div>
+          <div className="card tight"><div className="lab">Suggested prices</div><div className="what">{suggested.failed ? <><span className="warntext">They could not be worked out: {suggested.failed}</span> Prices can still be typed here.</> : <>Studio's own price and brazzblood's, side by side; yellow when one is more than three times the other. Choose between them for a whole category on <a className="link" href="#/suggestions/prices">Suggestions</a>, or type a price here.</>}</div></div>
+          <div className="card tight"><div className="lab">Not in this version</div><div className="what">Stock levels, and changing a zone's buy and sell percentages.</div></div>
         </aside>}
       </div>
       {data && adding ? (
