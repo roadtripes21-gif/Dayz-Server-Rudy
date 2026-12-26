@@ -29,7 +29,7 @@ export function PricesScreen({ api, list = httpList, prices = httpPrices }: { ap
   const send = () => {
     if (locked || wrong) return; let at = 0; // one that is refused stops the rest, so he has to know which it was
     const refused = (why: string) => { const j = jobs[at]; const rest = jobs.length - at - 1; setError(j ? `${j.name} was not sent: ${why}${rest ? ` The ${rest === 1 ? 'one' : money(rest)} after it ${rest === 1 ? 'was' : 'were'} not sent either. Leave ${j.name} as it is to send the rest.` : ''}` : why); };
-    void run(jobs.map((j) => ({ request: j.request, onSent: () => { at++; setDraft((d) => sentOff(d, j.path, j.kept)); } })), { start: () => { setError(null); setSent(null); setEvery(false); }, error: refused, refresh: load, done: (made) => { if (made.length) setSent(made); } });
+    void run(jobs.map((j) => ({ request: j.request, onSent: () => { at++; setDraft((d) => sentOff(d, j.path, j.done)); } })), { start: () => { setError(null); setSent(null); setEvery(false); }, error: refused, refresh: load, done: (made) => { if (made.length) setSent(made); } });
   };
   const forAll = (p: 'own' | 'theirs' | null) => { if (data) setDraft((d) => pickAll(d, data.categories, p)); setEvery(false); };
   const items = jobs.reduce((n, j) => n + j.items, 0), fresh = jobs.reduce((n, j) => n + j.fresh, 0);
@@ -54,7 +54,7 @@ export function PricesScreen({ api, list = httpList, prices = httpPrices }: { ap
           {kept && !kept.ok ? <div className="prc-note warn" data-testid="bad-list">The list on this PC cannot be read. {kept.message} Press "Fetch the newest list" to get it again.</div> : null}
           {data ? <>
             {data.unread.map((u) => <div key={u.path} className="prc-note warn" role="note">{u.path} could not be read, so its items are not here. New items are not here either, because they could be in it: {u.message}</div>)}
-            {data.unreadLoot.map((u) => <div key={u.path} className="prc-note warn" role="note">{u.path} could not be read, so its new items are not here: {u.message}</div>)}
+            {data.unreadLoot.map((u) => <div key={u.path} className="prc-note warn" role="note">{u.path} could not be read, so new items can be missing here: {u.message}</div>)}
             {data.sources.facts.ok ? null : <div className="prc-note" role="note">{data.sources.facts.message} Until then Studio can compare fewer mod items with what you sell.</div>}
             <Tiles data={data} draft={draft} chosen={chosen} />
             <PriceTable data={data} draft={draft} onDraft={setDraft} waiting={waiting} locked={locked} focus={focus} onFocus={setFocus} />

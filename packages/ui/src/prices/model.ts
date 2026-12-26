@@ -31,7 +31,7 @@ export function useOf(c: PriceCategory, r: PriceRow, d: Draft): Use | null {
 }
 /** It is that price already. */
 export const unchanged = (r: PriceRow, u: Use): boolean => r.now !== null && r.now.low === u.price && r.now.top === u.price;
-export const wrongText = (c: PriceCategory, r: PriceRow, d: Draft): boolean => { const t = d.typed[keyOf(c, r)]; return t !== undefined && t.trim() !== '' && typedPrice(t) === null; };
+export const wrongText = (c: PriceCategory, r: PriceRow, d: Draft): boolean => { const t = d.typed[keyOf(c, r)]; return !r.locked && t !== undefined && t.trim() !== '' && typedPrice(t) === null; };
 
 export type Waiting = ReadonlyMap<string, string>;
 export const waitsIn = (w: Waiting | null, r: PriceRow): string | null => { if (w) for (const n of [r.name, ...r.colours]) { const id = w.get(n.toLowerCase()); if (id) return id; } return null; };
@@ -42,12 +42,12 @@ export function heldBy(w: Waiting | null, c: PriceCategory, r: PriceRow): { id: 
   for (const x of c.rows) { const other = isNew(x) ? waitsIn(w, x) : null; if (other) return { id: other, own: false }; } return null;
 }
 
-export interface Job { path: string; name: string; request: Record<string, unknown>; items: number; fresh: number; /** What he typed for items that wait for another proposal: kept until that is decided. */ kept: string[] }
+export interface Job { path: string; name: string; request: Record<string, unknown>; items: number; fresh: number; /** The items this decides, sent or left out: what he typed for them is dropped then. Not those that wait for another proposal, and not those that a file hides that cannot be read now. */ done: string[] }
 /** One proposal for each category in which something would change. */
 export function jobsOf(all: readonly PriceCategory[], d: Draft, waiting: Waiting | null): Job[] {
   return all.flatMap((c) => {
     if (!isChosen(c, d)) return []; const rows = c.rows.flatMap((r) => { const u = heldBy(waiting, c, r) ? null : useOf(c, r, d); return u && !unchanged(r, u) ? [{ name: r.name, price: u.price, from: u.from, ...(u.from === 'own' && r.own!.guess ? { guess: true } : {}), ...(r.now ? {} : { colours: r.colours }) }] : []; });
-    return rows.length ? [{ path: c.path, name: c.name, request: { kind: 'prices-chosen', file: c.path, rows }, items: rows.length, fresh: rows.filter((r) => 'colours' in r).length, kept: c.rows.filter((r) => heldBy(waiting, c, r)?.own === false).map((r) => keyOf(c, r)) }] : [];
+    return rows.length ? [{ path: c.path, name: c.name, request: { kind: 'prices-chosen', file: c.path, rows }, items: rows.length, fresh: rows.filter((r) => 'colours' in r).length, done: c.rows.filter((r) => !heldBy(waiting, c, r)).map((r) => keyOf(c, r)) }] : [];
   });
 }
 const typedIn = (c: PriceCategory, d: Draft): boolean => c.rows.some((r) => d.typed[keyOf(c, r)] !== undefined);
@@ -57,15 +57,17 @@ export const wrongTexts = (all: readonly PriceCategory[], d: Draft, waiting: Wai
 export const unsentIn = (d: Draft): number => new Set([...Object.keys(d.picks), ...Object.keys(d.typed).map((k) => k.split('\0')[0]!)]).size;
 
 const without = <T,>(o: Readonly<Record<string, T>>, drop: (key: string) => boolean): Record<string, T> => Object.fromEntries(Object.entries(o).filter(([k]) => !drop(k)));
-export const pick = (d: Draft, path: string, p: Pick | null): Draft => ({ ...d, picks: { ...without(d.picks, (k) => k === path), ...(p ? { [path]: p } : {}) }, extra: p ? d.extra : new Set([...d.extra].filter((x) => x !== path)) });
+/** An emptied box says "leave this one out" of the price chosen for its category: without one it says nothing. */
+const filled = (d: Draft, path?: string): Draft['typed'] => without(d.typed, (k) => !d.typed[k]!.trim() && (path === undefined || k.startsWith(`${path}\0`)));
+export const pick = (d: Draft, path: string, p: Pick | null): Draft => ({ typed: p ? d.typed : filled(d, path), picks: { ...without(d.picks, (k) => k === path), ...(p ? { [path]: p } : {}) }, extra: p ? d.extra : new Set([...d.extra].filter((x) => x !== path)) });
 /** One price for every category that has it. What he typed himself always stays. */
-export const pickAll = (d: Draft, all: readonly PriceCategory[], p: Pick | null): Draft => ({ ...d, picks: p ? Object.fromEntries(all.filter((c) => c.rows.some((r) => (p === 'own' ? r.own : r.theirs) !== null)).map((c) => [c.path, p])) : {}, extra: p ? d.extra : new Set() });
+export const pickAll = (d: Draft, all: readonly PriceCategory[], p: Pick | null): Draft => ({ typed: p ? d.typed : filled(d), picks: p ? Object.fromEntries(all.filter((c) => c.rows.some((r) => (p === 'own' ? r.own : r.theirs) !== null)).map((c) => [c.path, p])) : {}, extra: p ? d.extra : new Set() });
 export const type = (d: Draft, key: string, text: string | null): Draft => ({ ...d, typed: { ...without(d.typed, (k) => k === key), ...(text === null ? {} : { [key]: text }) } });
-/** Its proposal is made: nothing of this category is unsent any more. */
-export const sentOff = (d: Draft, path: string, kept: readonly string[] = []): Draft => ({ picks: without(d.picks, (k) => k === path), typed: without(d.typed, (k) => k.startsWith(`${path}\0`) && !kept.includes(k)), extra: new Set([...d.extra].filter((x) => x !== path)) });
-/** After reading again: what is not there any more is no unsent work. Only when everything could be read: a file that is half saved now can be back the next time. */
+/** Its proposal is made: of this category only what it does not decide is unsent still. */
+export const sentOff = (d: Draft, path: string, done: readonly string[]): Draft => ({ picks: without(d.picks, (k) => k === path), typed: without(d.typed, (k) => done.includes(k)), extra: new Set([...d.extra].filter((x) => x !== path)) });
+/** After reading again: what is not there any more, or is locked now, is no unsent work. Only when everything could be read: a file that is half saved now can be back the next time. */
 export function keepThere(d: Draft, all: readonly PriceCategory[]): Draft {
-  const paths = new Set(all.map((c) => c.path)), keys = new Set(all.flatMap((c) => c.rows.map((r) => keyOf(c, r)))); const gone = Object.keys(d.picks).some((k) => !paths.has(k)) || Object.keys(d.typed).some((k) => !keys.has(k));
+  const paths = new Set(all.map((c) => c.path)), keys = new Set(all.flatMap((c) => c.rows.filter((r) => !r.locked).map((r) => keyOf(c, r)))); const gone = Object.keys(d.picks).some((k) => !paths.has(k)) || Object.keys(d.typed).some((k) => !keys.has(k));
   return gone ? { picks: without(d.picks, (k) => !paths.has(k)), typed: without(d.typed, (k) => !keys.has(k)), extra: d.extra } : d;
 }
 

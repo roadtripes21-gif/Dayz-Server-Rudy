@@ -9,7 +9,7 @@ const plain = (v: number) => v.toLocaleString('en-GB', { maximumFractionDigits: 
 export function WhyPanel({ row: r, category: c, data }: { row: PriceRow | null; category: PriceCategory | null; data: PricesData | null }) {
   return <>
     <div className="adv-title">Why?</div>
-    {r && c ? <Facts r={r} /> : data ? <div className="card tight what">Open a category and click an item to see where its prices come from.</div> : null}
+    {r && c ? <Facts r={r} all={!data?.unreadLoot.length} /> : data ? <div className="card tight what">Open a category and click an item to see where its prices come from.</div> : null}
     <Card title="Where each price comes from">
       <p><b>Studio's own</b> starts from your Expansion Market prices. Mod items are priced from the closest item you sell, by their stats. It never looks at brazzblood's.</p>
       <p><b>brazzblood</b> is their buy price as it is. Where they give a range, the lower one. What their traders pay when you sell, and where they stand, is never used.</p>
@@ -21,11 +21,11 @@ export function WhyPanel({ row: r, category: c, data }: { row: PriceRow | null; 
 }
 const Item = ({ of }: { of: string }) => <span className="mono">{of}</span>;
 
-function Facts({ r }: { r: PriceRow }) {
+function Facts({ r, all }: { r: PriceRow; /** Every loot file could be read. */ all: boolean }) {
   const gap = gapOf(r); const o = r.own; const gun = o?.by.some((b) => b.measure === 'rate'); const line = (name: string, value: ReactNode, strong = false) => <tr key={name}><td>{strong ? <b>{name}</b> : name}</td><td>{strong ? <b>{value}</b> : value}</td></tr>;
   return (
     <div className="card tight" data-testid="why">
-      <div className="mono prc-title">{r.name}</div><div className="sub">{r.mod ?? (r.listed ? 'Vanilla' : 'In no loot file')}</div>
+      <div className="mono prc-title">{r.name}</div><div className="sub">{r.mod ?? (r.listed ? 'Vanilla' : all ? 'In no loot file' : 'In no loot file that could be read')}</div>
       <table className="prc-facts"><tbody>
         {r.now ? line('Your price now', nowText(r)) : null}
         {o?.from ? <>{line(gun ? 'Closest gun you sell' : 'Closest item you sell', o.from.name)}{line('Your price for it', `${money(o.from.top)}, your top price`)}{o.by.map((b) => line(MEASURES[b.measure], b.mine === b.theirs ? `the same, ${plain(b.mine)}` : `${plain(b.mine)}, the ${o.from!.name} ${plain(b.theirs)}`))}</> : null}

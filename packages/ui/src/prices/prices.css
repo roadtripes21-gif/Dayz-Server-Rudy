@@ -56,7 +56,7 @@
 .items-table .prc-sug .prc-f,.items-table .prc-sug .warntext span{font-size:16px;white-space:nowrap}
 .items-table td.prc-sug,.items-table td.mono,.items-table td .mono{overflow-wrap:normal}
 .items-table td:first-child .mono{overflow-wrap:anywhere}
-table.items-table td.modcell{white-space:normal;overflow-wrap:normal}
+table.items-table td.modcell{white-space:normal;overflow-wrap:anywhere;min-width:124px}
 table.items-table .pill{white-space:normal}
 .items-table:has(td.prc-sug) td,.items-table:has(td.prc-sug) th{padding-left:8px;padding-right:8px}
 .items-table:has(td.prc-sug) td:first-child{min-width:288px}

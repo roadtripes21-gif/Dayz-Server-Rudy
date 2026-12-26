@@ -40,7 +40,18 @@ describe('which price is used', () => {
   it('one for every category leaves those alone that have none; leaving them keeps what he typed', () => {
     const d = pickAll(pick(EMPTY, bands.path, 'own'), all, 'theirs'); expect(Object.keys(d.picks)).toEqual([guns.path, food.path]);
     expect(Object.keys(pickAll(d, all, 'own').picks)).toHaveLength(3); const typed = type(d, keyOf(guns, guns.rows[0]!), '5'); expect(pickAll(typed, all, null)).toEqual({ ...typed, picks: {} });
-    expect(pick(typed, guns.path, null)).toEqual({ ...typed, picks: { [food.path]: 'theirs' } }); expect(sent(pick(typed, guns.path, null))[0]).toEqual(['Demo_Guns.json', ['Demo_Rifle 5 typed']]); expect(sentOff(typed, guns.path)).toEqual({ ...EMPTY, picks: { [food.path]: 'theirs' } }); expect(sentOff(d, food.path).picks).toEqual({ [guns.path]: 'theirs' });
+    expect(pick(typed, guns.path, null)).toEqual({ ...typed, picks: { [food.path]: 'theirs' } }); expect(sent(pick(typed, guns.path, null))[0]).toEqual(['Demo_Guns.json', ['Demo_Rifle 5 typed']]); expect(sentOff(typed, guns.path, [keyOf(guns, guns.rows[0]!)])).toEqual({ ...EMPTY, picks: { [food.path]: 'theirs' } }); expect(sentOff(d, food.path, []).picks).toEqual({ [guns.path]: 'theirs' });
+  });
+  it('a sent category forgets what he typed for the items it decides; not for one in another proposal, and not for one that is hidden now', () => {
+    const key = (n: string) => keyOf(guns, row(n)); const d = ['Demo_Rifle', 'Demo_Carbine', 'DG_Rifle'].reduce((x, n) => type(x, key(n), '77'), pick(EMPTY, guns.path, 'own')); const shown = [{ ...guns, rows: guns.rows.filter((r) => r.name !== 'DG_Rifle') }];
+    const [job] = jobsOf(shown, d, new Map([['demo_carbine', 'P-9']])); expect(job!.done).toContain(key('Demo_Rifle')); expect(sentOff(d, guns.path, job!.done)).toEqual({ ...EMPTY, typed: { [key('Demo_Carbine')]: '77', [key('DG_Rifle')]: '77' } });
+  });
+  it('an emptied box is forgotten when its category goes back to Leave, alone or with all; a price he typed is not', () => {
+    const a = keyOf(guns, row('Demo_Rifle')), b = keyOf(guns, row('Demo_Carbine')); const d = type(type(pick(EMPTY, guns.path, 'theirs'), a, ''), b, '5'); expect(pick(d, guns.path, 'own').typed).toEqual({ [a]: '', [b]: '5' });
+    expect(pick(d, guns.path, null)).toEqual({ ...EMPTY, typed: { [b]: '5' } }); expect(pickAll(d, all, null)).toEqual({ ...EMPTY, typed: { [b]: '5' } }); expect(pick(d, food.path, null).typed).toEqual(d.typed);
+  });
+  it('a price for an item that is locked now stops nothing, and is forgotten', () => {
+    const d = type(EMPTY, keyOf(guns, row('Demo_Rifle')), '12.5'); const now = [{ ...guns, rows: guns.rows.map((r) => (r.name === 'Demo_Rifle' ? { ...r, locked: true } : r)) }]; expect(wrongTexts([guns], d, null)).toBe(1); expect(wrongTexts(now, d, null)).toBe(0); expect(keepThere(d, now).typed).toEqual({});
   });
   it('what is gone after reading again is no unsent work any more; otherwise nothing changes', () => {
     const d = type(pickAll(EMPTY, all, 'own'), keyOf(guns, guns.rows[0]!), '5'); expect(keepThere(d, all)).toBe(d);

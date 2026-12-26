@@ -99,8 +99,14 @@ describe('trader prices', () => {
     const leaving = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(leaving); expect(leaving.defaultPrevented).toBe(true); d.unread = []; await back(); await waitFor(() => expect(box('DG_Rifle').value).toBe('12,345')); expect(send().disabled).toBe(false);
   });
   it('a loot file that cannot be read is said too, and an item that no loot file has is not called vanilla', async () => {
-    const d = demoPrices(); d.unreadLoot = [{ path: 'mods/Demo Guns/types.xml', message: 'It breaks off.' }]; d.categories[1]!.rows[0]!.listed = false; await show(d); expect(screen.getByRole('note').textContent).toBe('mods/Demo Guns/types.xml could not be read, so its new items are not here: It breaks off.');
-    unfold('Demo_Food'); expect(within(why()).getByTestId('why').textContent).toContain('Demo_BeanIn no loot file');
+    const d = demoPrices(); d.unreadLoot = [{ path: 'mods/Demo Guns/types.xml', message: 'It breaks off.' }]; d.categories[1]!.rows[0]!.listed = false; await show(d); expect(screen.getByRole('note').textContent).toBe('mods/Demo Guns/types.xml could not be read, so new items can be missing here: It breaks off.');
+    unfold('Demo_Food'); expect(within(why()).getByTestId('why').textContent).toContain('Demo_BeanIn no loot file that could be read');
+    d.unreadLoot = []; fireEvent.blur(window); fireEvent.focus(window); await waitFor(() => expect(within(why()).getByTestId('why').textContent).toContain('Demo_BeanIn no loot fileYour price now'));
+  });
+  it('sending while a file cannot be read keeps what he typed for the items that are hidden meanwhile', async () => {
+    const d = demoPrices(); const { requests } = await show(d); unfold('Demo_Guns'); fireEvent.change(box('Demo_Rifle'), { target: { value: '777' } }); fireEvent.change(box('DG_Rifle'), { target: { value: '12345' } }); d.unread = [{ path: 'Market/Bad.json', message: 'It is no JSON.' }];
+    fireEvent.blur(window); fireEvent.focus(window); await waitFor(() => expect(screen.queryByTestId('item-DG_Rifle')).toBeNull()); fireEvent.click(send()); await screen.findByTestId('sent-banner'); expect(requests.map((r) => r.rows.map((x: any) => x.name))).toEqual([['Demo_Rifle']]);
+    d.unread = []; fireEvent.blur(window); fireEvent.focus(window); await waitFor(() => expect(box('DG_Rifle').value).toBe('12,345'));
   });
   it('a box that is emptied again in a category he left alone is no choice; in a chosen one that item is left out', async () => {
     await show(); unfold('Demo_Food'); fireEvent.change(box('Demo_Bean'), { target: { value: '5' } }); fireEvent.change(box('Demo_Bean'), { target: { value: '' } }); expect(screen.getByTestId('chosen-line').textContent).toMatch(/^Choose a price/);
