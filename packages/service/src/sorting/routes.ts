@@ -4,7 +4,7 @@ import { changeFor, markOf, pieces, sameTiers, wordsFor, type FamilySort, type I
 import type { FeatureTools } from '../api/features';
 import { bad, notFound } from '../api/errors';
 import { lootPlaces } from './places';
-import { SortingReader, type SortingNow } from './read';
+import { sharedReader, type SortingNow } from './read';
 
 /** Items of a family whose entries in the file say the same: what the screen needs to know of them, once. */
 interface NowRow { category: string | null; tiers: string[]; aside: ItemNow['aside']; /** It has stock, so it is in the game. */ spawns: boolean; entries: number; names: string[] }
@@ -31,7 +31,7 @@ function lost(now: SortingNow) {
 }
 
 export function routes({ route, ws, files, exclusive }: FeatureTools): void {
-  const reader = new SortingReader(ws, files); const read = () => exclusive(() => reader.now()); // takes its turn, so nothing half saved is seen
+  const reader = sharedReader(ws, files); const read = () => exclusive(() => reader.now()); // takes its turn, so nothing half saved is seen
   route('GET', '/api/sorting', async () => {
     const now = await read(); const { sorting, list } = now; const mods = sorting.families; const zone = new Set(sorting.zones);
     const entries = now.files.filter((f) => f.mod !== null).flatMap((f) => f.entries); const spawning = entries.filter((e) => (e.nominal?.value ?? 0) > 0);
