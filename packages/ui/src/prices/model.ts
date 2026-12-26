@@ -43,12 +43,14 @@ export function heldBy(w: Waiting | null, c: PriceCategory, r: PriceRow): { id: 
   for (const x of c.rows) { const other = isNew(x) ? waitsIn(w, x) : null; if (other) return { id: other, own: false }; } return null;
 }
 
-export interface Job { path: string; name: string; request: Record<string, unknown>; items: number; fresh: number; /** The items this decides, sent or left out: what he typed for them is dropped then. Not those that wait for another proposal, not those that are locked, and not those that are not here now. */ done: string[] }
+export interface Job { path: string; name: string; request: Record<string, unknown>; items: number; fresh: number; done: string[] }
+/** The items a send of this category decides, sent or left out: what he typed for them is dropped then. Not those that wait for another proposal, not those that are locked, and not those that are not here now. */
+export const decided = (c: PriceCategory, waiting: Waiting | null): string[] => c.rows.filter((r) => !r.locked && !heldBy(waiting, c, r)).map((r) => keyOf(c, r));
 /** One proposal for each category in which something would change. */
 export function jobsOf(all: readonly PriceCategory[], d: Draft, waiting: Waiting | null): Job[] {
   return all.flatMap((c) => {
     if (!isChosen(c, d)) return []; const rows = c.rows.flatMap((r) => { const u = heldBy(waiting, c, r) ? null : useOf(c, r, d); return u && !unchanged(r, u) ? [{ name: r.name, price: u.price, from: u.from, ...(u.from === 'own' && r.own!.guess ? { guess: true } : {}), ...(r.now ? {} : { colours: r.colours }) }] : []; });
-    return rows.length ? [{ path: c.path, name: c.name, request: { kind: 'prices-chosen', file: c.path, rows }, items: rows.length, fresh: rows.filter((r) => 'colours' in r).length, done: c.rows.filter((r) => !r.locked && !heldBy(waiting, c, r)).map((r) => keyOf(c, r)) }] : [];
+    return rows.length ? [{ path: c.path, name: c.name, request: { kind: 'prices-chosen', file: c.path, rows }, items: rows.length, fresh: rows.filter((r) => 'colours' in r).length, done: decided(c, waiting) }] : [];
   });
 }
 export const typedIn = (c: PriceCategory, d: Draft): boolean => c.rows.some((r) => d.typed[keyOf(c, r)] !== undefined);

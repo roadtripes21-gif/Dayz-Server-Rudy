@@ -12,7 +12,7 @@ import { Shell } from '../shell/Shell';
 import { errorText, SEND_RUNNING, SentBanner, useLeaveProtection, useSender } from '../shell/unsent';
 import { httpPrices, waitingPrices, type PricesApi, type PricesData } from './api';
 import { fetchedText, httpList, listAge, listTitle, THEIR_PAGE, type ListApi } from './list';
-import { EMPTY, away, awayText, forget, isChosen, isNew, jobsOf, money, pickAll, sentOff, times, typedIn, unsentIn, wrongTexts, type Draft, type Waiting } from './model';
+import { EMPTY, away, awayText, decided, forget, isChosen, isNew, jobsOf, money, pickAll, sentOff, times, typedIn, unsentIn, wrongTexts, type Draft, type Waiting } from './model';
 import { PriceTable, type Focus } from './PriceTable';
 import { useList } from './useList';
 import { WhyPanel } from './Why';
@@ -27,9 +27,11 @@ export function PricesScreen({ api, list = httpList, prices = httpPrices }: { ap
   const gone = data ? away(draft, data.categories) : null; const goneText = gone ? awayText(draft, gone) : '';
   const unsent = unsentIn(draft); const leaveDialog = useLeaveProtection({ unsent, busy, what: `You chose prices in ${unsent === 1 ? 'one category' : `${money(unsent)} categories`} and did not send them to Proposals. Leave and lose that? None of it has been written or proposed.` });
   const send = () => {
-    if (locked || wrong) return; let at = 0; // one that is refused stops the rest, so he has to know which it was
+    if (locked || wrong) return; const idle = data!.categories.filter((c) => isChosen(c, draft) && !jobs.some((j) => j.path === c.path)); let at = 0; // one that is refused stops the rest, so he has to know which it was
     const refused = (why: string) => { const j = jobs[at]; const rest = jobs.length - at - 1; setError(j ? `${j.name} was not sent: ${why}${rest ? ` The ${rest === 1 ? 'one' : money(rest)} after it ${rest === 1 ? 'was' : 'were'} not sent either. Leave ${j.name} as it is${data!.categories.some((c) => c.path === j.path && typedIn(c, draft)) ? ', and undo what you typed in it,' : ''} to send the rest.` : ''}` : why); };
-    void run(jobs.map((j) => ({ request: j.request, onSent: () => { at++; setDraft((d) => sentOff(d, j.path, j.done)); } })), { start: () => { setError(null); setSent(null); setEvery(false); }, error: refused, refresh: load, done: (made) => { if (made.length) setSent(made); } });
+    void run(jobs.map((j) => ({ request: j.request, onSent: () => { at++; setDraft((d) => sentOff(d, j.path, j.done)); } })), { start: () => { setError(null); setSent(null); setEvery(false); }, error: refused, refresh: load, done: (made) => {
+      if (made.length) setSent(made); if (made.length === jobs.length) setDraft((d) => idle.reduce((x, c) => sentOff(x, c.path, decided(c, waiting)), d)); // a category whose choice changed nothing is settled too
+    } });
   };
   const forAll = (p: 'own' | 'theirs' | null) => { if (data) setDraft((d) => pickAll(d, data.categories, p)); setEvery(false); };
   const items = jobs.reduce((n, j) => n + j.items, 0), fresh = jobs.reduce((n, j) => n + j.fresh, 0);

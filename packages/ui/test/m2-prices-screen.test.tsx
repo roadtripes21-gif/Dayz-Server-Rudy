@@ -7,7 +7,7 @@ import type { Proposal, StudioApi } from '../src/api';
 import { PricesScreen } from '../src/prices/PricesScreen';
 import type { ListApi } from '../src/prices/list';
 import type { PricesData } from '../src/prices/api';
-import { demoPrices, fakePrices } from './m2-prices-fixtures';
+import { demoPrices, fakePrices, priceRow } from './m2-prices-fixtures';
 import { fakeProposalApi, priceProposal } from './proposal-fixtures';
 
 beforeEach(() => { window.location.hash = '#/suggestions/prices'; });
@@ -74,6 +74,11 @@ describe('trader prices', () => {
   it('one for every category, and taking it back', async () => {
     await show(); fireEvent.click(screen.getByRole('button', { name: 'Use one for every category' })); const all = () => within(screen.getByRole('group', { name: 'Use one for every category' }));
     fireEvent.click(all().getByRole('button', { name: "Studio's own" })); expect(screen.getByTestId('tile-chosen').textContent).toContain('3 of 3'); fireEvent.click(screen.getByRole('button', { name: 'Use one for every category' })); fireEvent.click(all().getByRole('button', { name: 'Leave them' })); expect(screen.getByTestId('tile-chosen').textContent).toContain('0 of 3');
+  });
+  it('after a send nothing is unsent: a chosen category that costs that already is settled with the others, but not when one was refused', async () => {
+    const data = () => { const d = demoPrices(); d.categories[2]!.rows = [priceRow('Demo_Band', { now: { low: 200, top: 200, follow: 0 }, theirs: null })]; return d; }; const both = () => { choose('Demo_Food', "Studio's own"); choose('Demo_Bands', "Studio's own"); fireEvent.click(send()); };
+    await show(data()); both(); await screen.findByTestId('sent-banner'); await waitFor(() => expect(screen.getByTestId('tile-chosen').textContent).toContain('0 of 3')); const leaving = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(leaving); expect(leaving.defaultPrevented).toBe(false); cleanup();
+    await show(data(), { createProposal: async () => { throw new Error('No.'); } }); both(); await screen.findByRole('alert'); await waitFor(() => expect(send().disabled).toBe(false)); expect(screen.getByTestId('tile-chosen').textContent).toContain('2 of 3');
   });
   it('a proposal that is refused leaves its category chosen, with the reason', async () => {
     await show(demoPrices(), { createProposal: async () => { throw new Error('Demo_Food.json changed.'); } }); choose('Demo_Food', 'brazzblood'); fireEvent.click(send());
