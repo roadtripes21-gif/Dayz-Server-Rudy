@@ -19,6 +19,10 @@ It added that "Bring it back", on the same screen, "would still have been asked,
 
 **Claude's reading, not the owner's words:** the two lists can overlap, for example a "Try again" that saves, or a "Check" that sends something out, as the one on the AI settings screen does with the key. The owner is then asked, and also when it is not clear which list a button is on. Point 3 of D-050 says so. A screen counts as already approved once the owner has approved its picture, as with the AI settings screen.
 
+**23:55 UTC**, Claude showed the owner the new rule in plain words: the two lists; that a button on the second list is asked about "whatever it's called"; and "If it isn't clear, you're asked too." It also corrected the first answer: "a Check button like the one on AI settings would still be asked about, because it sends your key to Anthropic to test it." The question put was: "**Can this go into the main version once its checks are green?**"
+
+**26 December, 00:03 UTC**, the owner: "Yes you can merge"
+
 ## Formal amendment record (charter, "Mandatory application", section 8)
 
 ### AM-04: GR-010, Independent design changes
@@ -31,7 +35,7 @@ It added that "Bring it back", on the same screen, "would still have been asked,
 | Alternatives | Keep asking about every button, or stop asking about any button. The second would let through buttons that save, delete or spend money |
 | Impact | Fewer questions. A screen may have one of these buttons before the owner has seen it, and the picture afterwards shows it. No effect on requirements, data or security: anything that saves, deletes, restores, exports, spends money or sends something out still needs a yes |
 | Scope and duration | Permanent, until the owner changes it |
-| Owner decision | Approved (D-050), on the two lists above. The exact wording is Claude's, and the owner sees it when asked for the merge yes |
-| Approval evidence | The message of 25 Dec 2026, 23:50 UTC, above |
+| Owner decision | Approved (D-050), on the two lists above. The exact wording is Claude's; the owner was shown it in plain words before the merge |
+| Approval evidence | The messages of 25 Dec 2026, 23:50 UTC, and 26 Dec 2026, 00:03 UTC, above |
 | Effective date | The day the pull request that adds it is merged, on the owner's typed yes |
 | Charter version | 1.1 amendments (6) |
