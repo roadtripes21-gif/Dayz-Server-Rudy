@@ -17,7 +17,7 @@ export const stockData = (o: Partial<StockData> = {}): StockData => ({
   families: [
     family('DG_Carbine'),
     family('DG_Shotgun', { match: match('GameShotgun', 30, { sure: 'high', near: [{ name: 'GameShotgun', stock: 30 }, { name: 'GamePump', stock: 35 }, { name: 'GameDouble', stock: 20 }] }) }),
-    family('DG_Rail', { differ: 'colours', items: [item('DG_Rail_Tan', 1, 1), item('DG_Rail_Black', 1, 1), item('DG_Rail_Red', 1, 1)], match: match('GameRail', 20, { sure: 'low' }) }),
+    family('DG_Rail', { differ: 'colours', items: [item('DG_Rail_Tan', 1, 1), item('DG_Rail_Black', 1, 1), item('DG_Rail_Red', 1, 1)], match: match('GameRail', 20, { sure: 'low', by: 'middle', near: [{ name: 'GameBolt', stock: 5 }, { name: 'GameRail', stock: 20 }, { name: 'GameGrip', stock: 40 }] }) }),
     family('DG_Odd', { group: null, match: null }),
     family('DV_Vest', { ...gear, differ: 'colours', items: VEST, match: match('GameVest', 15, { by: 'middle', near: [{ name: 'GamePlate', stock: 3 }, { name: 'GameVest', stock: 15 }] }) }),
     family('DV_Patch', { ...gear, group: null, items: [item('DV_Patch', 0, 0, { category: 'clothes' })], match: null }),

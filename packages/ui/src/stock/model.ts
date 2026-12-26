@@ -65,10 +65,9 @@ function makeRow(data: StockData, f: StockFamily, c: Choices, d: Draft, match: S
   const each = match ? amountFor(match.stock, percentOf(data, c, modOf(f)), sharesOf(f, c) ? f.items.length : 1) : null; const waits = wait?.id ?? null; const typed = d.typed[f.id] !== undefined;
   const hand = f.items.every((i) => i.own === 'hand'); const approved = f.items.some((i) => i.stock && i.first && (i.stock.nominal !== i.first.nominal || i.stock.min !== i.first.min));
   // what waits, what he set himself and what he approved stands there as it is, not what Studio would say today. For what he approved that comes back when he ticks it again
-  const done = approved && !typed && d.ticks[f.id] !== true; const state: State = waits ? 'waits' : hand ? 'hand' : typed ? 'yours' : done ? 'approved' : each ? 'open' : 'none'; const stays = state === 'waits' || state === 'hand' || state === 'approved';
-  const amount = waits ? wait!.amount : typed ? amountIn(d.typed[f.id]!) : each?.each ?? null; const next = amount === null ? null : planOf(f, amount, data.percents);
+  const amount = waits ? wait!.amount : typed ? amountIn(d.typed[f.id]!) : each?.each ?? null; const next = amount === null ? null : planOf(f, amount, data.percents); const can = !waits && !!next?.ends.length;
+  const done = approved && !typed && !(d.ticks[f.id] === true && can); const state: State = waits ? 'waits' : hand ? 'hand' : typed ? 'yours' : done ? 'approved' : each ? 'open' : 'none'; const stays = state === 'waits' || state === 'hand' || state === 'approved';
   const text = waits && amount !== null ? String(amount) : stays ? standing(f) : typed ? d.typed[f.id]! : each ? String(each.each) : standing(f);
-  const can = !waits && !!next?.ends.length;
   // sure enough to tick beforehand: he only has to look. Not what he decided about before, nor what something outside Studio changed
   const sure = f.mod !== null && !approved && state === 'open' && (match!.sure === 'high' || match!.sure === 'medium') && !f.items.some((i) => i.own);
   return { f, match, each, text, suggested: each && !approved ? String(each.each) : standing(f), typed, amount, plan: state === 'hand' || state === 'approved' ? null : next, waits, state, can, ticked: !waits && !hand && (d.ticks[f.id] ?? sure) && (can || (typed && amount === null)) };

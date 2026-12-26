@@ -2,18 +2,18 @@
 import type { ReactNode } from 'react';
 import { START_SHARE, amountFor } from '@studio/core/src/stock';
 import { Mono, Name } from '../sorting/parts';
-import type { StockData, StockFamily } from './api';
+import type { StockData } from './api';
 import type { Choices } from './memory';
 import { changeOf, count, nameOf, percentOf, sharesOf, modOf, type ModLine, type Row, type Tile } from './model';
 
 const amount = (n: number) => n.toLocaleString('en-GB', { maximumFractionDigits: 2 });
 
-export function StockWhy({ row, data, choices, tiles, lines, asking, locked, onShare }: { row: Row | null; data: StockData; choices: Choices; tiles: readonly Tile[]; lines: readonly ModLine[]; asking: boolean; locked: boolean; onShare: (f: StockFamily, share: boolean) => void }) {
+export function StockWhy({ row, data, choices, tiles, lines, asking, locked, onShare }: { row: Row | null; data: StockData; choices: Choices; tiles: readonly Tile[]; lines: readonly ModLine[]; asking: boolean; locked: boolean; onShare: (row: Row, share: boolean) => void }) {
   const grown = tiles.filter((t) => t.much); const mod = row ? row.f.mod : lines[0]?.mod ?? null; const start = data.mods.find((m) => m.mod === mod)?.start; const low = start?.because && mod !== null && percentOf(data, choices, mod) === START_SHARE ? start.because : null;
   return <>
     <div className="adv-title">Why?</div>
     {row ? <Family row={row} data={data} choices={choices} asking={asking} /> : null}
-    {row && row.f.items.length > 1 && row.match ? <Colours row={row} data={data} choices={choices} locked={locked} onShare={onShare} /> : null}
+    {row && row.f.items.length > 1 && row.match && row.state !== 'waits' && row.state !== 'hand' ? <Colours row={row} data={data} choices={choices} locked={locked} onShare={onShare} /> : null}
     {grown.length ? grown.map((t) => <div key={t.category ?? ''} className="card warnbox" role="note"><div className="lab" style={{ color: 'var(--warn)' }}>{nameOf(t.category)}: more than half as much again</div>
       <div className="what">What is ticked takes this category from {count(t.now)} to {count(t.next)} on the map. That is {changeOf(t)}. Lower a percentage or untick something if that is too much.</div></div>)
       : low ? <div className="card warnbox" role="note"><div className="lab" style={{ color: 'var(--warn)' }}>{nameOf(low.category)}: why {mod} is at {START_SHARE}%</div>
@@ -31,7 +31,7 @@ function Family({ row, data, choices, asking }: { row: Row; data: StockData; cho
     : f.differ === 'all' ? 'These items only have the same mistake in their tiers in common. Correct that on the Sorting screen, and Studio can look at each of them here.'
     : row.state === 'hand' ? 'You typed its amount in Economy, so it does not move.'
     : !match ? f.mod === null ? 'Tick it, and Studio looks for the closest of the other vanilla items.' : 'No vanilla item is close enough to go by, so it stays as it is. You can type an amount yourself.'
-    : match.by === 'middle' ? <>The closest are {match.near.map((x, k) => <span key={x.name}>{k ? (k === match.near.length - 1 ? ' and ' : ', ') : ''}<Mono><Name of={x.name} /></Mono> ({count(x.stock)})</span>)}. None is really close, so Studio takes {match.near.length === 2 ? 'the higher of the two amounts' : 'the middle one of their amounts'}.</>
+    : match.by === 'middle' ? <>The closest that have a stock are {match.near.map((x, k) => <span key={x.name}>{k ? (k === match.near.length - 1 ? ' and ' : ', ') : ''}<Mono><Name of={x.name} /></Mono> ({count(x.stock)})</span>)}. None is really close, so Studio takes {match.near.length === 2 ? 'the higher of the two amounts' : 'the middle one of their amounts'}.</>
     : match.near.length > 1 ? <>Next closest: {match.near.slice(1).map((x, k) => <span key={x.name}>{k ? ', ' : ''}<Mono><Name of={x.name} /></Mono> ({count(x.stock)})</span>)}.</> : null;
   return (
     <div className="card" data-testid="why-family">
@@ -47,12 +47,13 @@ function Family({ row, data, choices, asking }: { row: Row; data: StockData; cho
   );
 }
 
-function Colours({ row, data, choices, locked, onShare }: { row: Row; data: StockData; choices: Choices; locked: boolean; onShare: (f: StockFamily, share: boolean) => void }) {
+function Colours({ row, data, choices, locked, onShare }: { row: Row; data: StockData; choices: Choices; locked: boolean; onShare: (row: Row, share: boolean) => void }) {
   const { f, match } = row; const n = f.items.length; const pct = percentOf(data, choices, modOf(f)); const shares = sharesOf(f, choices); const word = f.differ === 'designs' ? 'design' : f.differ === 'colours' ? 'colour' : 'item';
-  const pick = (share: boolean, title: string) => { const each = amountFor(match!.stock, pct, share ? n : 1).each; return <button type="button" className={shares === share ? 'on' : ''} aria-pressed={shares === share} disabled={locked || !!row.waits} onClick={() => onShare(f, share)}><span className="sub">{title}</span><b>{count(each * n)} on the map</b><span className="stk-f">{count(each)} of each {word}</span></button>; };
+  const other = row.state === 'yours' ? 'typed' : row.state === 'approved' ? 'approved' : null; const now = other ? null : shares; // the amount that stands there is neither of the two
+  const pick = (share: boolean, title: string) => { const each = amountFor(match!.stock, pct, share ? n : 1).each; return <button type="button" className={now === share ? 'on' : ''} aria-pressed={now === share} disabled={locked} onClick={() => onShare(row, share)}><span className="sub">{title}</span><b>{count(each * n)} on the map</b><span className="stk-f">{count(each)} of each {word}</span></button>; };
   return (
     <div className="card"><div className="lab">Its {word}s</div>
       <div className="stk-two">{pick(true, 'Share the stock')}{pick(false, 'Full stock each')}</div>
-      <div className="stk-f" style={{ marginTop: 12 }}>Click one to change only this family. {f.mod === null ? `The switch at the top is for the mods: the map has an amount for each ${word} of its own items.` : 'The switch at the top is for everything.'}</div></div>
+      <div className="stk-f" style={{ marginTop: 12 }}>{other ? `Click one to use it for this family instead of the amount you ${other}.` : 'Click one to change only this family.'} {f.mod === null ? `The switch at the top is for the mods: the map has an amount for each ${word} of its own items.` : 'The switch at the top is for everything.'}</div></div>
   );
 }
