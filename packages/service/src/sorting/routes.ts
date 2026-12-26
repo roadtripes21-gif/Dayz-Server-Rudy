@@ -15,12 +15,12 @@ const together = (items: readonly ItemNow[]): NowRow[] => {
 };
 const rowOf = ({ items, ...f }: FamilySort) => ({ ...f, now: together(items) });
 
-/** Approved choices a file does not have (any more): after a mod update, or because the item had no stock when they were approved. */
+/** Approved choices a file does not have (any more): after a mod update, or because the item had no stock when they were approved. What he approved, he chose himself. */
 function lost(now: SortingNow) {
   type Row = { names: string[]; category: string | null; group: string | null; tiers: string[] | null; now: { category: string | null; tiers: string[] }; was: { category: string | null; tiers: string[] } };
   const files = new Map<string, { path: string; mod: string | null; back: Row[]; ready: Row[]; both: Row[] }>();
   for (const f of now.sorting.families) for (const i of f.items) {
-    const d = now.decided.get(`${i.path}\0${i.name}`); if (!d || !changeFor(i, d)) continue;
+    const d = now.decided.get(`${i.path}\0${i.name}`); if (!d || !changeFor(i, { ...d, own: true })) continue;
     const same = (w: { category: string | null; tiers: string[] }) => w.category === i.category && sameTiers(w.tiers, i.tiers);
     const was = d.before[d.before.length - 1]!; const kind = !d.before.some(same) ? 'both' : d.wrote ? 'back' : 'ready';
     const file = files.get(i.path) ?? { path: i.path, mod: i.mod, back: [], ready: [], both: [] }; files.set(i.path, file);

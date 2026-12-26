@@ -10,7 +10,7 @@ export interface NowRow { category: string | null; tiers: string[]; aside: Aside
 export interface Choice { category: string | null; group: string | null; tiers: string[] | null }
 export interface Family extends Choice {
   id: string; path: string; mod: string | null; name: string; differ: 'colours' | 'designs' | 'all' | null; now: NowRow[];
-  kindSure: Sure; tiersSure: Sure; sure: Sure; how: 'parent' | 'match' | 'spelling' | 'undefined' | 'rule' | 'group' | 'older' | 'yours' | 'none'; based: string | null; note: string | null;
+  kindSure: Sure; tiersSure: Sure; sure: Sure; how: 'parent' | 'match' | 'spelling' | 'undefined' | 'rule' | 'group' | 'older' | 'special' | 'yours' | 'none'; based: string | null; note: string | null;
   approved: 'all' | 'some' | 'none'; /** What Studio would say without the approval, when that is something else. */ instead: (Choice & { /** How sure it is of what differs. */ sure: Sure }) | null;
 }
 export interface OwnFamily { path: string; name: string; differ: 'colours' | 'designs' | null; category: string | null; group: string | null; items: string[] }
@@ -48,6 +48,11 @@ export const httpSortingApi: SortingApi = {
 
 /** What a proposal of this part adds to its preview: the words the Proposals screen shows for it. */
 export interface SortingPreview { title: string; change: string; rows: number; inFile: number; inStudio: number; /** Every row is as Studio suggested it. */ suggested: boolean }
+/** What the owner decides for some items of one loot file, in the same words as the service (api/proposals.ts). `after` null: he leaves it as it is. `only`: why it is kept in Studio only; null: it goes into the file. */
+export interface SortedRow {
+  path: string; names: string[]; category: { before: string | null; after: string | null }; group: { before: string; after: string }; tiers: { before: string[]; after: string[] | null }; only: Aside | 'the same' | null;
+}
+export const sortedOf = (p: Proposal): SortedRow[] | undefined => (p.preview as { sorted?: SortedRow[] }).sorted;
 export const sortingOf = (p: Proposal): SortingPreview | undefined => (p.preview as { sorting?: SortingPreview }).sorting;
 /** What the owner sorted inside Studio changes with this restore too. */
 export const restoresSorting = (p: RollbackPreview): boolean => (p as { sorting?: true }).sorting === true;

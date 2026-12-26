@@ -35,7 +35,7 @@ export interface ItemNow {
   name: string; path: string; mod: string | null; category: string | null; tiers: string[]; usages: string[]; stock: number | null; copies: number; aside: Aside | null;
   /** Tiers it has that the map does not define, and the right spelling of those that differ by capitals only. */ undefinedTiers: string[]; respelt: Record<string, string>;
 }
-export type How = 'parent' | 'match' | 'spelling' | 'undefined' | 'rule' | /** The owner's own tiers for its subcategory. */ 'group' | /** Its mod uses the tier numbers of an older version of the map. */ 'older' | 'yours' | 'none';
+export type How = 'parent' | 'match' | 'spelling' | 'undefined' | 'rule' | /** The owner's own tiers for its subcategory. */ 'group' | /** Its mod uses the tier numbers of an older version of the map. */ 'older' | /** It has stock and a tier that is no place on the map: only the owner says where it goes. */ 'special' | 'yours' | 'none';
 export interface FamilySort {
   id: string; path: string; mod: string | null; name: string; differ: 'colours' | 'designs' | 'all' | null; items: ItemNow[];
   category: string | null; group: string | null; kindSure: Sureness;
@@ -69,9 +69,11 @@ const RANK: Record<Sureness, number> = { unknown: 0, low: 1, medium: 2, high: 3 
 const weaker = (a: Sureness, b: Sureness): Sureness => (RANK[a] <= RANK[b] ? a : b);
 export const sameTiers = (a: readonly string[], b: readonly string[]): boolean => { const A = new Set(a), B = new Set(b); return A.size === B.size && [...A].every((t) => B.has(t)); };
 
-/** What a family would change in the file for one item; null when nothing, also for an item that is sorted inside Studio only. */
-export function changeFor(i: ItemNow, want: { category: string | null; tiers: readonly string[] | null }): { category?: string; tiers?: string[] } | null {
-  if (i.aside) return null;
+/** An item with a tier that is no place on the map, which the owner gave stock. It is switched on once he picks its tiers himself as well. */
+const waitsForTiers = (i: ItemNow): boolean => i.aside === 'not a place' && (i.stock ?? 0) > 0;
+/** What a family would change in the file for one item; null when nothing, also for an item that is sorted inside Studio only. `own`: the owner chose it himself. */
+export function changeFor(i: ItemNow, want: { category: string | null; tiers: readonly string[] | null; own?: boolean }): { category?: string; tiers?: string[] } | null {
+  if (i.aside && !(want.own && want.tiers?.length && waitsForTiers(i))) return null;
   const category = want.category !== null && want.category !== i.category ? want.category : undefined;
   const tiers = want.tiers !== null && want.tiers.length && !sameTiers(want.tiers, i.tiers) ? [...want.tiers] : undefined;
   return category === undefined && tiers === undefined ? null : { ...(category === undefined ? {} : { category }), ...(tiers === undefined ? {} : { tiers }) };
@@ -91,7 +93,7 @@ function nowOf(copies: readonly TypesEntry[], f: Pick<SortFile, 'path' | 'mod'>,
   const undefinedTiers = e.tiers.filter((t) => !defined.has(t)); const respelt: Record<string, string> = {}; for (const t of undefinedTiers) { const s = spelling.get(t.toLowerCase()); if (s) respelt[t] = s; }
   // copies of one entry can be changed when they say the same: then it does not matter which the game uses
   const twins = copies.length > 1 && copies.every((c) => c.category === e.category && sameTiers(c.tiers, e.tiers) && ((c.nominal?.value ?? 0) > 0) === ((e.nominal?.value ?? 0) > 0));
-  const odd = (e.locked !== undefined && !(e.locked === 'duplicate-name' && twins)) || copies.some((c) => c.extraCategories.length > 0 || c.userTiers.length > 0 || c.name.includes('&'));
+  const odd = (e.locked !== undefined && !(e.locked === 'duplicate-name' && twins)) || copies.some((c) => c.extraCategories.length > 0 || c.userTiers.length > 0 || c.oddTiers || c.name.includes('&'));
   const aside: Aside | null = odd || stock === null ? 'layout' : e.tiers.map((t) => respelt[t] ?? t).some((t) => defined.has(t) && !zones.has(t)) ? 'not a place' : stock === 0 ? 'no stock' : null;
   return { name: e.name, path: f.path, mod: f.mod, category: e.category, tiers: e.tiers, usages: e.usages, stock, copies: copies.length, aside, undefinedTiers, respelt };
 }
@@ -258,6 +260,9 @@ export function sortItems(input: SortInput): Sorting {
       const poor = (how === 'match' || how === 'parent') && note !== null; const his = (tiers !== null && !poor) || place === null ? [] : inOrder(list.groups.find((g) => g.id === place)!.tiers.filter((t) => zones.has(t)));
       if (his.length) { tiers = his; how = 'group'; tiersSure = weaker(kindSure, 'medium'); based = null; note = null; }
 
+      // it has stock, and a tier that is no place on the map: Studio says nothing about where it goes
+      const special = members.filter(waitsForTiers); if (special.length) { tiers = null; tiersSure = 'unknown'; how = 'special'; based = null; note = [...new Set(special.flatMap((m) => m.tiers.map((t) => m.respelt[t] ?? t).filter((t) => defined.has(t) && !zones.has(t))))].join(', '); }
+
       const said = { category, group: place, tiers }; let translated = how === 'older'; const picks = members.map((m) => { const p = input.chosen.get(itemKey(f.path, m.name)); return p && (p.category === null || categories.has(p.category)) ? p : undefined; }); // a category the map no longer has counts for nothing
       const given = picks.filter((p) => p !== undefined); const same = given.length > 0 && given.every((p) => p.category === given[0]!.category && list.now(p.group) === list.now(given[0]!.group) && (p.tiers === null ? given[0]!.tiers === null : given[0]!.tiers !== null && sameTiers(p.tiers, given[0]!.tiers)));
       let instead: FamilySort['instead'] = null;
@@ -266,7 +271,7 @@ export function sortItems(input: SortInput): Sorting {
         const other = said.tiers !== null && (tiers === null || !sameTiers(said.tiers, tiers)); translated &&= other; if (said.category !== category || said.group !== place || other) instead = { ...said, sure: other ? tiersSure : kindSure };
       }
       const inFile = members.map((m) => changeFor(m, { category, tiers })); const touches = (k: 'category' | 'tiers') => inFile.some((c) => c?.[k] !== undefined);
-      const writable = members.some((m) => m.aside === null);
+      const writable = members.some((m) => m.aside === null || waitsForTiers(m));
       const sure: Sureness = !writable ? (tiers === null ? kindSure : weaker(kindSure, tiersSure)) : touches('category') && !touches('tiers') ? kindSure : tiers === null ? 'unknown' : touches('category') ? weaker(kindSure, tiersSure) : tiersSure;
       families.push({ id, path: f.path, mod: f.mod, name: row.name, differ: row.differ, items: members, category, group: place, kindSure, tiers, tiersSure, sure, how, based, note, approved: !given.length ? 'none' : given.length === members.length && same ? 'all' : 'some', instead });
       const lead = best?.n ?? agreeing[0]?.n ?? row.members[0]!; about.set(id, { lead, kind: kinds.find((x) => x.n === lead)!.k, mark, among, kin, translated }); // the reasons are those of the item it names

@@ -161,7 +161,7 @@ const Row = memo(function Row({ f, choice, ticked, can, on, waits, data, locked,
       <td>{old.map((o) => <span key={o.category}><span className="old">{o.category}{o.n === null ? '' : ` (${count(o.n)})`}</span> </span>)}<Place category={category} group={groupName(data.groups, c.group)} asks={data.groups.some((g) => g.category === category)} /></td>
       <td>{none ? <span className="srt-f">none</span> : now.slice(0, 2).map((x, k) => <div key={k}><Tiers of={x.row.tiers} names={data} short />{x.n === null ? null : <div className="srt-f">{count(x.n)} {f.differ === 'colours' || f.differ === 'designs' ? f.differ : 'items'}</div>}</div>)}{now.length > 2 ? <div className="srt-f">and more</div> : null}</td>
       <td><TierButtons on={tiersOf(f, c, data.zones)} names={data} of={f.name} disabled={locked || !!waits} onChange={(t) => onTiers(f, t)} />
-        {c.tiers === null ? (f.how === 'undefined' ? <span className="warntext">pick them</span> : none ? null : <span className="srt-f">left as they are</span>) : c.tiers.length ? null : <span className="warntext">pick at least one</span>}</td>
+        {c.tiers === null ? (f.how === 'undefined' || f.how === 'special' ? <span className="warntext">pick them</span> : none ? null : <span className="srt-f">left as they are</span>) : c.tiers.length ? null : <span className="warntext">pick at least one</span>}</td>
       <td>{choice ? 'Your own choice' : <Based f={f} />}</td>
       <td>{waits ? <span className="pill info" title={`It is in ${waits}. Approve or reject that first.`}>In Proposals</span> : f.approved === 'all' && !choice ? <span className="pill mute">Approved</span> : choice ? <span className="srt-f">yours</span> : <SurePill sure={f.sure} />}</td>
     </tr>
@@ -178,6 +178,7 @@ export function Based({ f }: { f: Family }) {
     case 'match': return <>Closest to <Mono>{f.based}</Mono>{doubt}</>;
     case 'spelling': return <>Spelling only{under(`The map calls it ${(f.tiers ?? []).join(', ')}`)}</>;
     case 'undefined': return <>The map has no {f.note}{f.tiers ? under('Its other tiers may be for another map too') : null}</>;
+    case 'special': return <>{f.note} is no place on the map{under('It has stock, so you say where it goes')}</>;
     case 'older': return <>Older tier numbers{under(`From ${f.note}`)}</>;
     case 'group': return <>Your own tiers{under('For what nothing else fits')}</>;
     case 'rule': return <>Your own rule{under('It says nothing about tiers')}</>;

@@ -2,6 +2,7 @@
 // any other name is refused, so an undefined category or tier can never be written. A subcategory is Studio's own and never gets here.
 import type { ByteEdit } from '../edit';
 import { utf8 } from '../edit';
+import { saysOneThing } from '../types-doc';
 import { tokenizeXml, type XmlToken } from '../xml';
 
 export interface NamesChange { name: string; category?: string; /** All the tiers it is to have, at least one. */ tiers?: readonly string[] }
@@ -10,7 +11,7 @@ export interface NamesPlan { edits: ByteEdit[]; items: NamesItem[]; errors: stri
 export interface DefinedNames { categories: ReadonlySet<string>; tiers: ReadonlySet<string> }
 
 /** An element straight inside an entry: its bytes, those of its `name`, and where the white space in front of it starts. */
-interface Part { tag: string; lead: number; start: number; end: number; name: { start: number; end: number; text: string } | null }
+interface Part { tag: string; lead: number; start: number; end: number; name: { start: number; end: number; text: string } | null; /** It holds nothing but its name. */ plain: boolean }
 interface Entry { name: string; parts: Part[]; /** Where a first part would go: straight after the entry's own start tag. */ open: number; whole: boolean }
 
 /** The order the game's own files keep: a new line goes after the last of these that the entry has. */
@@ -20,16 +21,16 @@ export const NO_TIERS = 'none';
 
 function read(buf: Uint8Array): { entries: Entry[] } | null {
   const x = tokenizeXml(buf); if (!x.ok) return null;
-  const dec = new TextDecoder('utf-8'); const out: Entry[] = []; const stack: { t: XmlToken; entry?: Entry; part?: Part }[] = [];
+  const dec = new TextDecoder('utf-8'); const out: Entry[] = []; const stack: { t: XmlToken; at: number; entry?: Entry; part?: Part }[] = [];
   const blank = (t: XmlToken | undefined) => t?.kind === 'text' && dec.decode(buf.subarray(t.start, t.end)).trim() === '';
   for (const [i, t] of x.tokens.entries()) {
-    if (t.kind === 'end') { const o = stack.pop()!; if (o.part) o.part.end = t.end; continue; }
+    if (t.kind === 'end') { const o = stack.pop()!; if (o.part) { o.part.end = t.end; o.part.plain = saysOneThing(buf, x.tokens, o.at, i); } continue; }
     if (t.kind !== 'start') continue;
     const attr = t.attrs?.find((a) => a.name === 'name'); const name = attr ? { start: attr.valueStart, end: attr.valueEnd, text: dec.decode(buf.subarray(attr.valueStart, attr.valueEnd)) } : null;
-    const open: (typeof stack)[number] = { t };
+    const open: (typeof stack)[number] = { t, at: i };
     if (stack.length === 1 && stack[0]!.t.name === 'types' && t.name === 'type') { open.entry = { name: name?.text ?? '', parts: [], open: t.end, whole: !t.selfClosing && name !== null }; out.push(open.entry); }
     const inside = stack.length === 2 ? stack[1]!.entry : undefined;
-    if (inside) { open.part = { tag: t.name!, lead: blank(x.tokens[i - 1]) ? x.tokens[i - 1]!.start : t.start, start: t.start, end: t.end, name }; inside.parts.push(open.part); }
+    if (inside) { open.part = { tag: t.name!, lead: blank(x.tokens[i - 1]) ? x.tokens[i - 1]!.start : t.start, start: t.start, end: t.end, name, plain: saysOneThing(buf, x.tokens, i, i) }; inside.parts.push(open.part); }
     if (!t.selfClosing) stack.push(open);
   }
   return { entries: out };
@@ -59,6 +60,8 @@ export function planNames(buf: Uint8Array, changes: readonly NamesChange[], defi
       }
       if (!wanted) continue;
       const has = values.map((v) => v.name!.text); if (has.length === wanted.length && wanted.every((t) => has.includes(t))) continue;
+      // a line that holds more than its name cannot go, take another name or be written again without losing or doubling what it holds (Codex X-1 of 26 December 2026)
+      if (values.some((v) => !v.plain)) { plan.errors.push(`"${c.name}" has an unusual layout, so it is not edited.`); break; }
       plan.items.push({ name: c.name, field: 'tiers', before: has.join(' ') || NO_TIERS, after: wanted.join(' '), copy });
       // the lines that stay are not touched; a line that goes gives its place to a tier that comes
       const kept = new Set<string>(); const spare = values.filter((v) => { const t = v.name!.text; if (!wanted.includes(t) || kept.has(t)) return true; kept.add(t); return false; });

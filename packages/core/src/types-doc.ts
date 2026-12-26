@@ -31,6 +31,8 @@ export interface TypesEntry {
   /** <value user="..."/> and <usage user="..."/>: references to groups in cfglimitsdefinitionuser.xml. */
   userTiers: string[];
   userUsages: string[];
+  /** A <value> holds more than its name or group (a comment, another field, an element), so its lines are never rewritten: that would lose it, or give it to another tier. */
+  oddTiers?: true;
 }
 export interface TypesDoc {
   ok: boolean;
@@ -50,6 +52,11 @@ function pairTokens(tokens: XmlToken[]): Map<number, number> {
     } else if (t.kind === 'end') pairs.set(stack.pop()!, i);
   });
   return pairs;
+}
+
+/** The element from token `from` to token `to` says one thing, in its one attribute, and holds nothing but white space. */
+export function saysOneThing(buf: Uint8Array, tokens: readonly XmlToken[], from: number, to: number): boolean {
+  return tokens[from]!.attrs?.length === 1 && tokens.slice(from + 1, to).every((t) => t.kind === 'text' && new TextDecoder('utf-8').decode(buf.subarray(t.start, t.end)).trim() === '');
 }
 
 /**
@@ -112,6 +119,7 @@ export function parseTypes(buf: Uint8Array): TypesDoc {
           else if (nm !== null) { if (entry.category === null) entry.category = nm; else entry.extraCategories.push(nm); }
         } else if (nm !== null) (c.name === 'usage' ? entry.usages : entry.tiers).push(nm);
         else if (user !== null) (c.name === 'usage' ? entry.userUsages : entry.userTiers).push(user);
+        if (c.name === 'value' && !saysOneThing(buf, tokens, k, cEnd)) entry.oddTiers = true;
       }
       if ((c.name === 'nominal' || c.name === 'min') && !c.selfClosing) {
         seen.set(c.name, (seen.get(c.name) ?? 0) + 1);
