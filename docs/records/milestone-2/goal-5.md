@@ -2,9 +2,35 @@
 
 Started 25 December 2026. The goal, its "Done means" list and who changes which files: `../milestone-2.md`.
 
-**First piece: BRAZZ & BLOOD's list itself** (lines 1 and 8). Studio's own prices, the two prices side by side and writing a price come after sorting is in.
+- **First piece: BRAZZ & BLOOD's list itself** (lines 1 and 8). Merged on 25 December (pull request 26).
+- **Second piece: both prices side by side, and writing the chosen one** (lines 2 to 7). Built in the night to 26 December, on top of sorting.
 
-## Decided while building
+## The two prices: decided while building
+What the owner agreed on 25 December is in `../milestone-2.md`: answer 12, the "Done means" list, and answers 3 and 5 about the screens. The rest was chosen while building. The owner can change any of it.
+
+| # | Decided | Why, and what it means |
+|---|---|---|
+| P-1 | **Studio's own price of an item in a Market file is its top price as it is in the file now** | Line 2. So once brazzblood's price is approved for an item, that is the owner's price, and it is what Studio starts from the next time, also for mod items near it |
+| P-2 | **A mod item starts from the closest item the owner sells**: the item it is made from if that is much the same, otherwise one of the same subcategory with the same ammunition and the nearest numbers | Which numbers count: damage times rounds a minute for guns. For anything else the first of these that both have, from the same source: rounds it holds, bullet protection, room inside, zoom, energy, water. The price goes up or down by as much, rounded up. With no such number the price is the same. "Why?" names the item and the numbers |
+| P-3 | **When the two are not much alike, the price is marked "low confidence"** and does not go along when its category is chosen. When they are too far apart, Studio gives no price | The number of items left out is shown with the reason, and one click takes them in |
+| P-4 | **An item with no stock in its loot file is left out in the same way** | It does not spawn, so nobody needs a price for it yet |
+| P-5 | **A new item goes in a Market file of its own**, named after the category with `_Mods` behind it, and no trader offers that file | A trader sells whole Market files. In the category's own file the item would be on sale the moment it is approved. The approved picture says "It is sold only once you add it to a trader", and this keeps that true. If a trader already offers the `_Mods` file, the panel and the proposal say that it is on sale at once |
+| P-6 | A new item is sold without a magazine or other parts, and copies the limits that are most common in its file | Studio does not know which parts belong to it. The proposal says so |
+| P-7 | Colours of one thing are one entry with one price. Where brazzblood asks different prices for the colours, they are separate rows | As Expansion's own files do it |
+| P-8 | **Only items of mods are offered as new items.** A vanilla item that no Market file has is not | The owner left those out of the market, and they are not what the page is for |
+| P-9 | Choosing brazzblood for a category gives an item they do not price Studio's own price | As in the approved picture. A new item they do not price stays out |
+| P-10 | One proposal for each category. An item that waits in Proposals can't be chosen again on this page, and Traders marks it "In Proposals" | Pricing it on Traders all the same makes two proposals that conflict, as with any two prices for one item. A category that is refused stops the ones after it, and the message names it |
+| P-15 | While new items of a category wait in Proposals, its other new items can't be chosen | Both proposals would change the same new file, so only one of the two could be approved |
+| P-14 | In Proposals "Why" says how many prices are brazzblood's, Studio's own or typed. In the list the ones that differ from most of them are marked, and every price with low confidence | The owner approves there, so it has to be seen there |
+| P-11 | "Low for its stats" is only pointed out: a gun with the same ammunition, damage and rate that costs at least twice as much | As in the approved picture |
+| P-12 | Money files (`IsExchange`) are not priced. An item that stands in two Market files is shown and locked | Studio cannot know which of the two the game uses |
+| P-13 | On Traders both prices only stand beside the item. They are worked out when the first category is opened | It takes about a second, and other questions to Studio wait for it |
+| P-16 | On Traders a mod's name and a range of prices may take two lines. For a trader's single items the suggested prices stand under the price box | With one more column the table did not fit. Nothing is cut off at its right-hand side now |
+| P-17 | A price he typed is never dropped without a word. When its item is not on the page after reading again, or is locked, the page names it and keeps it, with a button "Forget it" | A file that a virus scanner holds for a moment made it vanish |
+
+**None of their numbers are in this repository.** The tests on real files read their list from the private test files while they run.
+
+## The list: decided while building
 - **Their site is asked only when the owner presses "Fetch the newest list".** Never when Studio starts, and never by itself. One address, `https://brazzblood.github.io/brazz-items/data.json`. When it sends Studio on to another address, that is not followed: only this one was agreed.
 - **The list is kept exactly as it came**, as `studio/item-list.json` in the data folder. A fetched list is read whole first. One that cannot be read, that breaks off or that is far too large is not kept, and the one from before stays.
 - **The owner said yes to that one file** on 25 December 2026: "Yes studio can keep the list as well." The owner also asked to keep an eye on how much in this public repository is clearly tied to BRAZZ & BLOOD. This piece adds the credit and the address the fetch needs, and none of their items, prices or totals: its tests use made-up lists, or count in the private test file while they run.
@@ -18,7 +44,10 @@ Started 25 December 2026. The goal, its "Done means" list and who changes which 
 ## Notes for the later pieces and goals
 | # | For | What |
 |---|---|---|
-| G5-1 | Goal 5, next piece | The screen `ui/src/prices/PricesScreen.tsx` has the top of the picture `3b-price-suggestions`. The tiles and the panel on the right describe the list for now; the tiles, the table, the bar at the bottom and "Why?" of the picture take their place |
-| G5-2 | Goal 5, next piece | `GET /api/item` reads and checks the whole list again for each question, about 6 MB. That is fine for one look. A table of all items should read it once |
-| G5-3 | Goal 4 | "Suggestions" in the menu opens "Trader prices" until "Loot on the map" exists. Then it opens that one, because it stands first in `screens.ts` |
+| G5-1 to G5-3, G5-10 | | Done, the last two with goal 4 |
 | G5-4 | Goal 6 | `launch.ts` gives a started Studio the folder for the AI's own files (`aiFolder`, in the owner's Windows profile). `launchOptions` leaves it out, so that a test never reaches it |
+| G5-5 | Goal 7 | Two waiting proposals of different categories could both add the same new item, if the sorting of it changed between them. The page stops this by name, but the service does not. Approved together, the item would stand in two Market files, and Studio would show it as locked in both. Restore undoes it |
+| G5-8 | Later | For a new item that is a guess, or has only brazzblood's price, the category is a guess too, and "Why?" says so. Setting its subcategory on Sorting puts it right |
+| G5-9 | Later | Each open price proposal is made again from all loot, Market and Trader files when the list is shown. If a virus scanner holds one of them at that moment, the proposals show as out of date until the next look. Nothing is written or lost |
+| G5-6 | Goal 3, final check | On a copy of the owner's files, sending all categories at once takes about 6 seconds here, and approving them about 25. Git on Windows is slower |
+| G5-7 | Goal 6 | `GET /api/prices` gives both prices, with what they rest on, for a whole category. `left` counts the mod items that have no subcategory Studio knows, or no price on either side |
