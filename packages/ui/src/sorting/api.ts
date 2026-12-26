@@ -25,8 +25,8 @@ export interface AmmoRow {
   ammo: string; name: string; mods: { mod: string; guns: number; rest: number }[]; /** The tiers every one of these items has now; null: not all the same. */ today: string[] | null;
   /** How many of the map's own the draft follows. */ own: { guns: number; rest: number }; /** The map has none for it: the ammunition the draft follows instead; null: there is nothing to compare. */ near: string | null; draft: AmmoTiers; /** Null: not in the table yet. */ saved: AmmoTiers | null;
 }
-/** `unused`: the owner's lines for ammunition none of the items takes now. */
-export interface AmmoTable { rows: AmmoRow[]; unused: AmmoLine[] }
+/** `unused`: the names of the owner's lines for ammunition none of the items takes now. */
+export interface AmmoTable { rows: AmmoRow[]; unused: string[] }
 export interface ListChange { id: string; at: string; batch: string; said: string; /** Not undone. */ counts: boolean; /** It is an undo itself. */ undo: boolean }
 export interface SortingData {
   counts: { items: number; files: number; spawning: number; noTier: number; misspelt: number; own: number };

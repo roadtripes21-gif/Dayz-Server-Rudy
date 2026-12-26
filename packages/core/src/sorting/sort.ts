@@ -202,7 +202,11 @@ export function sortItems(input: SortInput): Sorting {
   ], list.ammo, inOrder(zones), input.factsOf, published);
 
   for (const { f, items, names, mark, mine, kind } of read) {
-    const found = familiesOf(names, (t) => !!fromWords(t, vocabulary), (a, b) => { const l = likeness(mine.get(a)!, mine.get(b)!); return !l || (l.distance < 0.02 && l.sameRounds !== false); });
+    const found = familiesOf(names, (t) => !!fromWords(t, vocabulary), (a, b) => { const l = likeness(mine.get(a)!, mine.get(b)!); return !l || (l.distance < 0.02 && l.sameRounds !== false); }).flatMap((x) => {
+      // what is for other ammunition is another thing, however alike the names are: "Ammo_338" and "Ammo_44"
+      const by = new Map<string | null, string[]>(); for (const n of x.members) { const at = ammunition.of({ name: n, kind: kind.get(n)!.group, traits: mine.get(n)!.traits }); by.set(at, [...(by.get(at) ?? []), n]); }
+      return [...by.keys()].filter((at) => at !== null).length < 2 ? [x] : [...by.values()].map((members) => (members.length === 1 ? { name: members[0]!, members, differ: null } : { ...x, members }));
+    });
 
     // entries that only spell their tiers wrong are one row for the whole mod: there is nothing to look at one by one
     const misspelt = (n: string) => { const i = items.get(n)!; const wrong = Object.keys(i.respelt); return wrong.length > 0 && wrong.length === i.undefinedTiers.length; };

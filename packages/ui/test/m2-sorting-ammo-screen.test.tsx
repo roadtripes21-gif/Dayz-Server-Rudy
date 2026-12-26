@@ -35,19 +35,23 @@ describe('the table of tiers by ammunition', () => {
     expect(foot()).toContain('You changed 1 line. Saving changes no server file.'); expect(panel()).toContain('You chose something else. The draft says Tier3 for the guns and Tier3 for the magazines and ammunition.'); expect(wouldLose()).toBe(true);
     fireEvent.click(button('Back to the draft')); expect(rows()[1]!.slice(2)).toEqual(['none on the map; nearest is 7×40 mm', '3', '3']); expect(wouldLose()).toBe(false); expect(queue.sent).toEqual([]);
   });
-  it('saves every line at once, those of a mod that is gone too, and says that no server file changed', async () => {
-    const unused = [{ ammo: 'ammo_gone', guns: ['Tier2'], rest: [] }]; const { queue, sorting } = await open(withTable({ unused })); expect(document.body.textContent).toContain('1 more line of yours is for ammunition that no mod item takes now. Studio keeps it.');
-    click('guns for 7×40 mm', 'Tier1'); const lines = [{ ammo: 'ammo_7x40', guns: ['Tier2'], rest: ['Tier2'] }, { ammo: 'ammo_shot', guns: ['Tier3'], rest: ['Tier3'] }, ...unused]; const [a, b] = lines; const saved = (l: typeof a) => ({ guns: l!.guns, rest: l!.rest });
+  it('saves every line of the draft at once, and says that no server file changed', async () => {
+    const unused = ['5x45mm', 'Gone']; const { queue, sorting } = await open(withTable({ unused })); expect(document.body.textContent).toContain('Also in your table, for ammunition that no mod item takes now: 5×45 mm, Gone. Studio keeps those lines.');
+    click('guns for 7×40 mm', 'Tier1'); const lines = [{ ammo: 'ammo_7x40', guns: ['Tier2'], rest: ['Tier2'] }, { ammo: 'ammo_shot', guns: ['Tier3'], rest: ['Tier3'] }]; const [a, b] = lines; const saved = (l: typeof a) => ({ guns: l!.guns, rest: l!.rest });
     sorting.data = withTable({ unused, rows: [{ ...LONG, saved: saved(a) }, { ...SHOT, saved: saved(b) }] }); fireEvent.click(button('Save the table')); await screen.findByText('Saved: a demo change. No server file was changed. You can undo it on the Categories tab.');
     expect(queue.sent).toEqual([{ kind: 'sorting-list', change: { do: 'ammo', lines } }]); expect(queue.calls.filter((c) => /approve|apply/.test(c))).toEqual(['approve P-0001', 'apply P-0001']);
     expect(rows().map((r) => r[2])).toEqual(['your own choice', 'none on the map; nearest is 7×40 mm']); expect(foot()).toBe('2 kinds of ammunition, 7 mod items. Your table is saved. Its tiers show in Sort items, for you to tick and approve.'); expect([button('Save the table').disabled, wouldLose()]).toEqual([true, false]);
   });
+  it('later sends only the line he changed: one that was saved in another window in the meantime is not his to put back', async () => {
+    const { queue } = await open(withTable({ rows: [{ ...LONG, saved: LONG.draft }, { ...SHOT, saved: SHOT.draft }] })); click('guns for Shot', 'Tier1'); fireEvent.click(button('Save the table')); await screen.findByText(/^Saved: /); expect(queue.sent[0]!.change).toEqual({ do: 'ammo', lines: [{ ammo: 'ammo_shot', guns: ['Tier1', 'Tier3'], rest: ['Tier3'] }] });
+  });
   it('says it when a new mod brought a line that is not in the saved table yet', async () => {
     await open(withTable({ rows: [{ ...LONG, saved: LONG.draft }, SHOT] })); expect(rows().map((r) => r[2])).toEqual(["follows the map's own 4 guns", 'not saved yet, none on the map; nearest is 7×40 mm']); expect(button('Save the table').disabled).toBe(false); expect(wouldLose()).toBe(false); expect(foot()).not.toContain('This is a draft');
   });
-  it('keeps what he clicked when saving fails or has to wait in Proposals', async () => {
+  it('keeps what he clicked when saving fails; once it waits in Proposals it is no unsaved work, and the table is locked until he decides there', async () => {
     const queue = fakeQueue({ inFile: 0, conflict: ['P-0007'], fail: (n) => (queue.sent.length === 0 && n === 1 && tries++ === 0 ? 'The map has no tier "Tier9".' : null) }); let tries = 0; await open(undefined, queue); click('guns for Shot', 'Tier1'); fireEvent.click(button('Save the table'));
-    expect(text(await screen.findByRole('alert'))).toBe('The map has no tier "Tier9".'); expect(rows()[1]![3]).toBe('13'); fireEvent.click(button('Save the table')); await screen.findByText(/^This waits in Proposals \(P-0001\)\. It cannot go together with P-0007/); expect(rows()[1]![3]).toBe('13'); expect(queue.calls.some((c) => /approve|apply/.test(c))).toBe(false); await waitFor(() => expect(wouldLose()).toBe(true));
+    expect(text(await screen.findByRole('alert'))).toBe('The map has no tier "Tier9".'); expect(rows()[1]![3]).toBe('13'); fireEvent.click(button('Save the table')); await screen.findByText(/^This waits in Proposals \(P-0001\)\. It cannot go together with P-0007/); expect(rows()[1]![3]).toBe('3'); expect(queue.calls.some((c) => /approve|apply/.test(c))).toBe(false); await waitFor(() => expect(wouldLose()).toBe(false));
+    expect(button('Save the table').disabled).toBe(true); cleanup(); await open(undefined, queue); expect(await screen.findByText('A change to this table waits in Proposals (P-0001). Approve or reject it there first. Below is the table that counts now.')).toBeTruthy(); expect(button('Save the table').disabled).toBe(true);
   });
   it('without guns in the mods there is nothing to save, and it says what is missing', async () => {
     await open(withTable({ rows: [] })); expect(document.body.textContent).toContain('None of your mods has guns or magazines in the working copy, so there is nothing to choose yet.'); expect(document.body.textContent).toContain('There is no item facts file yet. Until then Studio knows the ammunition of fewer items.'); expect(button('Save the table').disabled).toBe(true);
@@ -55,7 +59,7 @@ describe('the table of tiers by ammunition', () => {
   it('the words for the other cases', () => {
     expect(['5.56x45mm', '7.62x54mmR', '.308 WIN', 'Box 4x4'].map(ammoName)).toEqual(['5.56×45 mm', '7.62×54 mmR', '.308 WIN', 'Box 4x4']); const only = line('a', { own: { guns: 0, rest: 6 } }), none = line('a', { own: { guns: 0, rest: 0 }, draft: { guns: [], rest: [] } });
     expect([only, none].map(cameFrom)).toEqual(["follows the map's own 6 for it; none is a gun", 'nothing on the map to go by']); expect(whyDraft(none)).toBe('The map has nothing for this ammunition, and nothing to compare it with. So there is no draft.');
-    expect(aboutRow(line('a', { mods: [{ mod: 'M', guns: 1, rest: 0 }], today: [] }))).toBe('1 item of M: 1 gun. It is in no tier the map has today.'); expect(aboutRow(line('a', { today: [] }))).toMatch(/They are in no tier the map has today\.$/); expect(linesOf({ rows: [LONG], unused: [] }, { ammo_7x40: { guns: [], rest: [] } })).toEqual([{ ammo: 'ammo_7x40', guns: [], rest: [] }]);
+    expect(aboutRow(line('a', { mods: [{ mod: 'M', guns: 1, rest: 0 }], today: [] }))).toBe('1 item of M: 1 gun. It is in no tier the map has today.'); expect(aboutRow(line('a', { today: [] }))).toMatch(/They are in no tier the map has today\.$/); expect(linesOf({ rows: [{ ...LONG, saved: LONG.draft }, SHOT], unused: ['Gone'] }, { ammo_7x40: { guns: [], rest: [] } })).toEqual([{ ammo: 'ammo_7x40', guns: [], rest: [] }, { ammo: 'ammo_shot', ...SHOT.draft }]);
   });
 });
 

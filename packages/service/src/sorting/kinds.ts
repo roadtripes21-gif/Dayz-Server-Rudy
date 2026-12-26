@@ -1,6 +1,6 @@
 // The proposals of the Sorting screen: what the owner ticked there, and changes to his list of subcategories. They write nothing; approving and saving go the way of every proposal.
 // A subcategory is Studio's own. It is kept in the record of the batch (SortingNote) and never written into a file of the server.
-import { changeFor, itemsNow, listNow, nameProblem, planNames, ruleWords, sameTiers, sha256Hex, zonesOf, type AmmoLine, type ItemNow, type Group, type ListChange, type SortList } from '@studio/core';
+import { changeFor, inForce, itemsNow, listNow, nameProblem, planNames, ruleWords, sameTiers, sha256Hex, zonesOf, type AmmoLine, type ItemNow, type Group, type ListChange, type SortList } from '@studio/core';
 import type { ProposalMaker } from '../api/features';
 import { bad, notFound, unprocessable } from '../api/errors';
 import { toStored, type FileChangeData, type PreviewField, type SortedRow, type TypesReads } from '../api/proposals';
@@ -150,15 +150,13 @@ function newChange(now: Now, v: any): NewChange | null {
       const strange = v.lines.flatMap((l: AmmoLine) => [...l.guns, ...l.rest]).find((t: string) => !now.zones.has(t)); if (strange !== undefined) throw unprocessable('invalid', `The map has no tier "${strange}", so it cannot be used.`);
       const known = new Set<string>(); const order = (l: string[]) => [...now.names.tiers].filter((t) => l.includes(t)); const lines: AmmoLine[] = [];
       for (const l of v.lines as AmmoLine[]) { const ammo = l.ammo.toLowerCase(); if (known.has(ammo)) throw bad(`"${l.ammo}" is listed twice.`); known.add(ammo); lines.push({ ammo, guns: order(l.guns), rest: order(l.rest) }); }
-      if (!changedLines(list.ammo, lines)) throw unprocessable('no-change', 'That is your table already.'); return { do: 'ammo', lines };
+      // only what is new: so a line that was saved in the meantime, in another window, stays as it is
+      const say = (l: AmmoLine | undefined) => l && JSON.stringify([l.guns, l.rest]); const was = new Map(list.ammo.map((l) => [l.ammo, l])); const fresh = lines.filter((l) => say(l) !== say(was.get(l.ammo)));
+      if (!fresh.length) throw unprocessable('no-change', 'That is your table already.'); return { do: 'ammo', lines: fresh };
     }
     case 'undo': if (!text(v.change) || !list.counts.has(v.change)) throw unprocessable('invalid', 'That change does not count any more, so there is nothing to undo.'); return { do: 'undo', change: v.change };
     default: throw bad('Unknown change to the list of subcategories.');
   }
-}
-/** How many lines are not in both tables just so. */
-function changedLines(a: readonly AmmoLine[], b: readonly AmmoLine[]): number {
-  const say = (l: AmmoLine | undefined) => l && JSON.stringify([l.guns, l.rest]); const A = new Map(a.map((l) => [l.ammo, l])), B = new Map(b.map((l) => [l.ammo, l])); return [...new Set([...A.keys(), ...B.keys()])].filter((k) => say(A.get(k)) !== say(B.get(k))).length;
 }
 /** A change in words, for Proposals and History. */
 export function saidOf(c: NewChange | ListChange, now: { list: SortList; changes: readonly ListChange[] }, after: SortList = now.list): string {
@@ -170,7 +168,7 @@ export function saidOf(c: NewChange | ListChange, now: { list: SortList; changes
     case 'tiers': return c.tiers.length ? `${name(c.group)}: ${c.tiers.join(', ')} when nothing else fits` : `${name(c.group)} has no tiers of its own any more`;
     case 'merge': return `${name(c.group)} merged into ${name(c.into)}`;
     case 'remove': return `${name(c.group)} removed`;
-    case 'ammo': { const before = now.list.ammo; const n = changedLines(before, c.lines); return before.length ? `your table of tiers by ammunition: ${n} line${n === 1 ? '' : 's'} changed` : `your table of tiers by ammunition, ${c.lines.length} line${c.lines.length === 1 ? '' : 's'}`; }
+    case 'ammo': { const at = 'id' in c ? now.changes.findIndex((x) => x.id === c.id) : -1; const earlier = at < 0 ? now.changes : now.changes.slice(0, at); const n = `${c.lines.length} line${c.lines.length === 1 ? '' : 's'}`; const on = inForce(earlier); return earlier.some((x) => x.do === 'ammo' && on.has(x.id)) ? `your table of tiers by ammunition: ${n} changed` : `your table of tiers by ammunition, ${n}`; }
     case 'undo': { const what = now.changes.find((x) => x.id === c.change); return what ? `undone: ${saidOf(what, now, after)}` : 'a change undone'; }
   }
 }

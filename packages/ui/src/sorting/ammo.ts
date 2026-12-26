@@ -14,8 +14,8 @@ export const isChanged = (r: AmmoRow, picks: Picks): boolean => !same(lit(r, pic
 /** Saving would change something: a line he changed, or one that is only a draft. */
 export const isOpen = (r: AmmoRow, picks: Picks): boolean => r.saved === null || isChanged(r, picks);
 export const drafts = (t: AmmoTable): Picks => Object.fromEntries(t.rows.map((r) => [r.ammo, r.draft]));
-/** The whole table, as the service wants it. His lines for ammunition nothing takes now stay in it, for when the mod is back. */
-export const linesOf = (t: AmmoTable, picks: Picks): AmmoLine[] => [...t.rows.map((r) => ({ ammo: r.ammo, ...lit(r, picks) })), ...t.unused];
+/** What saving sends: the lines that are new or changed. The others stay as they are saved, also those for ammunition nothing takes now, for when the mod is back. */
+export const linesOf = (t: AmmoTable, picks: Picks): AmmoLine[] => t.rows.filter((r) => isOpen(r, picks)).map((r) => ({ ammo: r.ammo, ...lit(r, picks) }));
 
 export const partsOf = (r: AmmoRow) => ({ guns: r.mods.reduce((n, m) => n + m.guns, 0), rest: r.mods.reduce((n, m) => n + m.rest, 0) });
 export const sizeOfRow = (r: AmmoRow): number => { const { guns, rest } = partsOf(r); return guns + rest; };

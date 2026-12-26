@@ -13,15 +13,15 @@ export interface AmmoItem {
   /** The tiers its entry has now, as far as they are places on the map. */ tiers: readonly string[]; /** It has stock and an entry Studio changes. */ spawns: boolean; /** Its mod says itself where it goes, in older numbers, so it does not need the table. */ told: boolean;
 }
 export interface AmmoRow {
-  /** One of its rounds, the same one each time: that is how a line is known. */ ammo: string; name: string;
+  /** One of its rounds: that is how a line is known. Where the owner saved one, the round it is saved with. */ ammo: string; name: string;
   mods: ({ mod: string } & Record<AmmoPart, number>)[]; /** The tiers every one of these items has now; null: not all the same. */ today: string[] | null;
   /** How many of the map's own the draft follows. */ own: Record<AmmoPart, number>; /** The map has none for it: the ammunition the draft follows instead; null: there is nothing to compare. */ near: string | null;
   draft: Record<AmmoPart, string[]>; /** The owner's line; null: none yet. */ saved: Record<AmmoPart, string[]> | null;
 }
-/** `unused`: the owner's lines for ammunition none of the items is for now: a mod that is gone, for one. */
-export interface AmmoTable { rows: AmmoRow[]; unused: AmmoLine[] }
+/** `unused`: the names of the owner's lines for ammunition none of the items is for now: a mod that is gone, for one. */
+export interface AmmoTable { rows: AmmoRow[]; unused: string[] }
 export interface Ammunition {
-  table(): AmmoTable;
+  table(): AmmoTable; /** The ammunition an item is for; null: it is no gun, magazine or round, or it is not known. */ of(i: { name: string; kind: string | null; traits: Traits }): string | null;
   /** The owner's line for an item, where some tier is lit on it. */ lineFor(i: { name: string; kind: string | null; traits: Traits }): { ammo: string; name: string; part: AmmoPart; tiers: string[]; /** It is a gun by what it does, not only by what Studio thinks it is. */ sure: boolean } | null;
 }
 
@@ -40,7 +40,9 @@ export function ammunitionOf(items: readonly AmmoItem[], lines: readonly AmmoLin
   // a gun also names what loads several rounds at once, and rounds of mods that are not there
   const known = new Map<string, boolean>(); const real = (r: string) => { let k = known.get(r); if (k === undefined) { const f = facts(r); known.set(r, k = f ? isRound(f) : !!published?.find(r)); } return k; };
   const root = new Map<string, string>(); const find = (r: string): string => { const up = root.get(r); if (up === undefined || up === r) return r; const top = find(up); root.set(r, top); return top; };
-  const put = (rounds: readonly string[]) => { for (const r of rounds) { if (!root.has(r)) root.set(r, r); const a = find(rounds[0]!), b = find(r); if (a !== b) root.set(b, a); } };
+  // two lines the owner saved stay two, also when a new gun takes the rounds of both: else one of them would be gone without a word
+  const saved = new Map(lines.map((l) => [l.ammo, l]));
+  const put = (rounds: readonly string[]) => { for (const r of rounds) { if (!root.has(r)) root.set(r, r); const a = find(rounds[0]!), b = find(r); if (a === b || (saved.has(a) && saved.has(b))) continue; root.set(b, a); const l = saved.get(b); if (l) saved.set(a, l); } };
   const roundsOf = new Map<AmmoItem, string[]>(); for (const i of items) { const r = i.traits.rounds.filter(real); roundsOf.set(i, r); if (r.length && partOf(i) === 'guns') put(r); }
   // a round is ammunition itself, and a magazine that names only its bullet is for the round with that bullet
   const loose = items.filter((i) => i.kind === 'ammunition' && real(low(i.name))); for (const i of loose) put([low(i.name)]);
@@ -49,7 +51,6 @@ export function ammunitionOf(items: readonly AmmoItem[], lines: readonly AmmoLin
     const at = rounds.find((r) => root.has(r)) ?? (root.has(low(name)) ? low(name) : undefined) ?? traits.bullets.map((b) => byBullet.get(b)).find((r) => r !== undefined); return at === undefined ? null : find(at);
   };
 
-  const saved = new Map<string, AmmoLine>(); for (const l of lines) if (root.has(l.ammo) && !saved.has(find(l.ammo))) saved.set(find(l.ammo), l); // two lines whose ammunition turned out to be one: the first
   const order = (t: ReadonlySet<string>) => zones.filter((z) => t.has(z));
   const members = new Map<string, string[]>(); for (const r of root.keys()) { const at = find(r); members.set(at, [...(members.get(at) ?? []), r]); }
   for (const l of members.values()) l.sort((a, b) => a.length - b.length || (a < b ? -1 : 1));
@@ -58,7 +59,7 @@ export function ammunitionOf(items: readonly AmmoItem[], lines: readonly AmmoLin
     const part = saved.size ? partOf(i) : null; const at = part ? ammoOf(i.name, i.traits) : null; const l = at ? saved.get(at) : undefined; if (!part || !at || !l) return null;
     const tiers = order(new Set(l[part])); return tiers.length ? { ammo: at, name: nameOf(at), part, tiers, sure: i.traits.gun } : null;
   };
-  return { lineFor, table };
+  return { lineFor, table, of: (i) => (partOf(i) ? ammoOf(i.name, i.traits) : null) };
 
   function table(): AmmoTable {
     type Of = Record<AmmoPart, AmmoItem[]>; const own = new Map<string, Of>(), mods = new Map<string, Of>(); const none = (): Of => ({ guns: [], rest: [] });
@@ -81,10 +82,10 @@ export function ammunitionOf(items: readonly AmmoItem[], lines: readonly AmmoLin
     const rows: AmmoRow[] = [...mods].filter(([, of]) => of.guns.length > 0 || of.rest.some((i) => i.kind === 'magazines')).map(([at, of]) => { // rounds that nothing takes need no line: what they are for is not known
       const mineOf = (k: string) => { const l = saved.get(k); return l ? { guns: order(new Set(l.guns)), rest: order(new Set(l.rest)) } : null; }; const near = own.has(at) ? null : nearest(at); const all = [...of.guns, ...of.rest]; const same = all.every((i) => i.tiers.length === all[0]!.tiers.length && i.tiers.every((t) => all[0]!.tiers.includes(t)));
       const by = new Map<string, { mod: string } & Record<AmmoPart, number>>(); for (const part of ['guns', 'rest'] as const) for (const i of of[part]) { const m = by.get(i.mod!) ?? { mod: i.mod!, guns: 0, rest: 0 }; m[part]++; by.set(i.mod!, m); }
-      return { ammo: members.get(at)![0]!, name: nameOf(at), mods: [...by.values()].sort((a, b) => b.guns + b.rest - a.guns - a.rest), today: same ? [...all[0]!.tiers] : null, own: { guns: own.get(at)?.guns.length ?? 0, rest: own.get(at)?.rest.length ?? 0 },
+      return { ammo: saved.get(at)?.ammo ?? members.get(at)![0]!, name: nameOf(at), mods: [...by.values()].sort((a, b) => b.guns + b.rest - a.guns - a.rest), today: same ? [...all[0]!.tiers] : null, own: { guns: own.get(at)?.guns.length ?? 0, rest: own.get(at)?.rest.length ?? 0 },
         near: near && nameOf(near), draft: drafts.get(near ?? at) ?? { guns: [], rest: [] }, saved: mineOf(at) };
     }).sort((a, b) => sum(b) - sum(a) || (a.name < b.name ? -1 : 1));
-    const shown = new Set(rows.map((r) => find(r.ammo))); return { rows, unused: lines.filter((l) => !root.has(l.ammo) || !shown.has(find(l.ammo))).map((l) => ({ ammo: l.ammo, guns: order(new Set(l.guns)), rest: order(new Set(l.rest)) })) }; // a tier the map lost would stop him from saving
+    const shown = new Set(rows.map((r) => r.ammo)); return { rows, unused: lines.filter((l) => !shown.has(l.ammo)).map((l) => (root.has(l.ammo) ? nameOf(find(l.ammo)) : nameFor([l.ammo], published))) };
   }
 }
 const sum = (r: AmmoRow) => r.mods.reduce((n, m) => n + m.guns + m.rest, 0);

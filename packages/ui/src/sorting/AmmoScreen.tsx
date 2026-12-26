@@ -1,5 +1,5 @@
 // Sorting, third tab: the owner's own table of tiers by ammunition (approved picture tiers-by-ammunition). It is Studio's alone: saving it changes no server file. It says where the guns of mods go when no file of a mod proves it.
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Proposal, StudioApi } from '../api';
 import { ScreenButtons } from '../shell/ScreenButtons';
 import { Shell } from '../shell/Shell';
@@ -17,19 +17,21 @@ export const AMMO_HREF = '#/sorting/ammunition';
 const NO_TABLE: AmmoTable = { rows: [], unused: [] };
 
 export function AmmoScreen({ api, sorting = httpSortingApi }: { api: StudioApi; sorting?: SortingApi }) {
-  const { data, waiting, failed, load } = useSorting(api, sorting); const [error, setError] = useState<string | null>(null); const [busy, setBusy] = useState(false); const [done, setDone] = useState<string | null>(null); const [left, setLeft] = useState<Proposal | null>(null);
+  const { data, waiting, table: waits, failed, load } = useSorting(api, sorting); const [error, setError] = useState<string | null>(null); const [busy, setBusy] = useState(false); const [done, setDone] = useState<string | null>(null); const [left, setLeft] = useState<Proposal | null>(null);
   const [picks, setPicks] = useState<Picks>({}); const [focus, setFocus] = useState<string | null>(null);
-  const table = data?.ammo ?? NO_TABLE; const { rows } = table; const focused = rows.find((r) => r.ammo === focus) ?? rows[0] ?? null; const locked = busy || !waiting;
+  const table = data?.ammo ?? NO_TABLE; const { rows } = table; const focused = rows.find((r) => r.ammo === focus) ?? rows[0] ?? null; const locked = busy || !waiting || waits !== null;
   const changed = useMemo(() => rows.filter((r) => isChanged(r, picks)).length, [rows, picks]); const open = rows.some((r) => isOpen(r, picks)); const first = rows.every((r) => r.saved === null);
   const leaveDialog = useLeaveProtection({ unsent: changed, busy, what: `You changed ${count(changed)} line${changed === 1 ? '' : 's'} of the table and did not save ${changed === 1 ? 'it' : 'them'}. Leave and lose that?` });
 
   const aside = useRef<HTMLElement>(null); useKeyboardBack(busy, aside);
+  // what waits in Proposals is no unsaved work any more, also when saving it here stopped halfway: the screen then shows the table that counts
+  useEffect(() => { if (waits !== null) setPicks({}); }, [waits]);
   const pick = (r: AmmoRow, part: keyof AmmoTiers, tiers: string[]) => { setPicks((p) => ({ ...p, [r.ammo]: { ...lit(r, p), [part]: tiers } })); setFocus(r.ammo); setDone(null); };
   async function save(): Promise<void> {
     if (locked || !open) return; setBusy(true); setError(null); setDone(null); setLeft(null);
     const r = await saveList(api, { change: { do: 'ammo', lines: linesOf(table, picks) } }, load); setBusy(false); if (r.is === 'failed') { setError(r.error); return; }
-    if (r.is === 'waits') { setLeft(r.proposal); return; } // what he clicked is not in force, so it stays on the screen
-    setPicks({}); setDone(`Saved: ${sortingOf(r.proposal)?.change ?? r.proposal.summary}. No server file was changed. You can undo it on the Categories tab.`);
+    setPicks({}); if (r.is === 'waits') { setLeft(r.proposal); return; }
+    setDone(`Saved: ${sortingOf(r.proposal)?.change ?? r.proposal.summary}. No server file was changed. You can undo it on the Categories tab.`);
   }
 
   return (
@@ -42,6 +44,7 @@ export function AmmoScreen({ api, sorting = httpSortingApi }: { api: StudioApi; 
             <div className="eco-intro" style={{ fontSize: 20 }}>Choose where the guns of your mods spawn, one line for each ammunition. Click the numbers. Where Studio has no proof of its own, it goes by this table and no longer guesses.</div>
           </div>
           <SavedNotes busy={busy} done={done} left={left} />
+          {waits && !left ? <div className="srt-note warn" role="note"><span>A change to this table waits in Proposals ({waits}). Approve or reject it there first. Below is the table that counts now.</span><a className="link" href="#/proposals">Open Proposals</a></div> : null}
           {data ? <>
             <Unread files={data.unread} />
             {data.sources.facts.ok ? null : <div className="srt-note" role="note">{data.sources.facts.message} Until then Studio knows the ammunition of fewer items.</div>}
@@ -65,7 +68,7 @@ export function AmmoScreen({ api, sorting = httpSortingApi }: { api: StudioApi; 
                 </tbody>
               </table>
               {rows.length ? null : <div className="empty sub">None of your mods has guns or magazines in the working copy, so there is nothing to choose yet.</div>}
-              {table.unused.length ? <div className="srt-f srt-kept">{count(table.unused.length)} more line{table.unused.length === 1 ? '' : 's'} of yours {table.unused.length === 1 ? 'is' : 'are'} for ammunition that no mod item takes now. Studio keeps {table.unused.length === 1 ? 'it' : 'them'}.</div> : null}
+              {table.unused.length ? <div className="srt-f srt-kept">Also in your table, for ammunition that no mod item takes now: {table.unused.map(ammoName).join(', ')}. Studio keeps {table.unused.length === 1 ? 'that line' : 'those lines'}.</div> : null}
             </div>
             <div className="card foot ecofoot">
               <span className="selected-line" data-testid="ammo-line"><b>{count(rows.length)} kind{rows.length === 1 ? '' : 's'} of ammunition, {items(rows.reduce((n, r) => n + sizeOfRow(r), 0)).replace(/items?$/, (w) => `mod ${w}`)}.</b>{' '}

@@ -51,7 +51,7 @@ describe('a line the owner saved', () => {
   const lines = [LINE('ammo_7tracer', ['T1', 'T5'], ['T2'])];
   it('gives his tiers to the guns, and the others to the magazines, wherever Studio only guesses, and is never surer than Medium', () => {
     const s = sort({ lines }); expect(said(s, 'X_Rifle')).toEqual(['ammo', ['T1', 'T5'], 'medium', '7mm']); expect(said(s, 'Mag_X_Rifle').slice(0, 2)).toEqual(['ammo', ['T2']]); expect(['medium', 'low']).toContain(family(s, 'Mag_X_Rifle').tiersSure);
-    expect(s.why(family(s, 'X_Rifle').id)!.ammo).toEqual({ name: '7mm', part: 'guns' }); expect(s.why(family(s, 'Mag_X_Rifle').id)!.ammo).toEqual({ name: '7mm', part: 'rest' }); expect(s.ammo().rows.find((r) => r.ammo === 'ammo_7')!.saved).toEqual({ guns: ['T1', 'T5'], rest: ['T2'] });
+    expect(s.why(family(s, 'X_Rifle').id)!.ammo).toEqual({ name: '7mm', part: 'guns' }); expect(s.why(family(s, 'Mag_X_Rifle').id)!.ammo).toEqual({ name: '7mm', part: 'rest' }); expect(s.ammo().rows.find((r) => r.name === '7mm')!.saved).toEqual({ guns: ['T1', 'T5'], rest: ['T2'] });
   });
   it('says nothing about other ammunition, about something that is no gun, magazine or round, or where no number is lit', () => {
     const plain = sort(), s = sort({ lines }); for (const n of ['X_Cannon', 'X_Revolver', 'X_Odd']) expect(said(s, n)).toEqual(said(plain, n)); expect(s.why(family(s, 'X_Cannon').id)!.ammo).toBeNull(); const empty = sort({ lines: [LINE('ammo_7', [], ['T2'])] }); expect(said(empty, 'X_Rifle')).toEqual(said(plain, 'X_Rifle')); expect(said(empty, 'Mag_X_Rifle')[1]).toEqual(['T2']);
@@ -65,15 +65,26 @@ describe('a line the owner saved', () => {
   it('goes before his tiers for a subcategory, which are for what nothing else fits', () => {
     const group = family(sort(), 'X_Rifle').group!; const own: ListChange = { id: '0', do: 'tiers', group, tiers: ['T4'], was: [] }; expect(said(sort({ changes: [own, { id: '1', do: 'ammo', lines }] }), 'X_Rifle').slice(0, 2)).toEqual(['ammo', ['T1', 'T5']]);
   });
-  it('a tier the map has no more is left out; a line for ammunition nothing is for is kept aside, and two lines that became one count once', () => {
-    const { rows, unused } = sort({ lines: [LINE('gone_round', ['T1']), LINE('ammo_7', ['T1', 'Hidden', 'T9']), LINE('ammo_7tracer', ['T2'])] }).ammo(); expect(unused).toEqual([LINE('gone_round', ['T1'])]); expect(rows.find((r) => r.ammo === 'ammo_7')!.saved).toEqual({ guns: ['T1'], rest: [] });
+  it('a tier the map has no more is left out, and a line for ammunition nothing is for is named', () => {
+    const { rows, unused } = sort({ lines: [LINE('gone_round', ['T1']), LINE('ammo_9', ['T1']), LINE('ammo_7', ['T1', 'Hidden', 'T9'])] }).ammo(); expect(unused).toEqual(['gone_round', '9mm']); expect(rows.find((r) => r.ammo === 'ammo_7')!.saved).toEqual({ guns: ['T1'], rest: [] });
+  });
+  it('is known by the round it was saved with, also when its ammunition has a shorter name now', () => expect(sort({ lines }).ammo().rows.map((r) => [r.ammo, r.name, r.saved?.guns])).toEqual([['x_ammo_20', '20mm', undefined], ['ammo_7tracer', '7mm', ['T1', 'T5']], ['x_ammo_45', 'x_ammo_45', undefined]]));
+  it('stays a line of its own when a new gun takes the rounds of two of them, so neither is gone without a word', () => {
+    const both = [type('X_Both', ['T5']), ...MOD]; const facts = (n: string) => (n === 'X_Both' ? [gun(n, 'X_Ammo_20', 'X_Ammo_45')] : factsOf(n)); const names = (s: ReturnType<typeof sort>) => s.ammo().rows.map((r) => [r.ammo, r.mods[0]!.guns, r.saved?.guns]);
+    expect(names(sort({ mod: both, factsOf: facts }))).toEqual([['x_ammo_20', 3, undefined], ['ammo_7', 1, undefined]]); // nothing saved: one ammunition
+    const two = sort({ mod: both, factsOf: facts, lines: [LINE('x_ammo_20', ['T3'], ['T3']), LINE('x_ammo_45', ['T1'])] }); expect(names(two)).toEqual([['x_ammo_20', 2, ['T3']], ['ammo_7', 1, undefined], ['x_ammo_45', 1, ['T1']]]); expect(two.ammo().unused).toEqual([]);
+    expect(['X_Cannon', 'X_Revolver', 'X_Both'].map((n) => said(two, n)[1])).toEqual([['T3'], ['T1'], ['T3']]);
+  });
+  it('also goes for two rounds whose names differ in a number only: they are for other ammunition, so they are no family', () => {
+    const mod = [...MOD, type('X_Ammo_20', ['T5']), type('X_Ammo_45', ['T5'])]; expect(family(sort({ mod }), 'X_Ammo_20').items.map((i) => i.name)).toEqual(['X_Ammo_20']); expect(family(sort({ mod, factsOf: () => [], published: null }), 'X_Ammo_20').items).toHaveLength(2); // what they are for is not known then
+    const s = sort({ mod, lines: [LINE('x_ammo_20', [], ['T3']), LINE('x_ammo_45', [], ['T1'])] }); expect(['X_Ammo_20', 'X_Ammo_45'].map((n) => said(s, n).slice(0, 2))).toEqual([['ammo', ['T3']], ['ammo', ['T1']]]);
   });
 });
 
 describe('the table in the owner\'s list of changes', () => {
-  const A: ListChange = { id: '1', do: 'ammo', lines: [LINE('a', ['T1'])] }, B: ListChange = { id: '2', do: 'ammo', lines: [LINE('b', ['T2'])] };
-  it('is the one he saved last, and an undo brings the one before back', () => {
-    const now = (...c: ListChange[]) => listNow(c, categories).ammo.map((l) => l.ammo); expect(now()).toEqual([]); expect(now(A, B)).toEqual(['b']); expect(now(A, B, { id: '3', do: 'undo', change: '2' })).toEqual(['a']); expect(now(A, { id: '3', do: 'undo', change: '1' })).toEqual([]);
+  const A: ListChange = { id: '1', do: 'ammo', lines: [LINE('a', ['T1'])] }, B: ListChange = { id: '2', do: 'ammo', lines: [LINE('b', ['T2']), LINE('a', ['T3'])] };
+  it('has of each line what he saved last, and an undo brings the one before back', () => {
+    const now = (...c: ListChange[]) => listNow(c, categories).ammo.map((l) => l.ammo + l.guns.join('')); const undo = (change: string): ListChange => ({ id: '3', do: 'undo', change }); expect(now()).toEqual([]); expect(now(A, B)).toEqual(['aT3', 'bT2']); expect(now(A, B, undo('2'))).toEqual(['aT1']); expect(now(A, B, undo('1'))).toEqual(['bT2', 'aT3']); expect(now(A, undo('1'))).toEqual([]);
   });
   it('is only read when it is whole', () => { for (const lines of [undefined, 'x', [null], [{ ammo: '', guns: [], rest: [] }], [{ ammo: 'a', guns: ['T1'] }], [{ ammo: 'a', guns: [1], rest: [] }]]) expect(isListChange({ do: 'ammo', lines })).toBe(false); expect(isListChange(A)).toBe(true); });
 });

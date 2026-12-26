@@ -50,6 +50,6 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))('Sorting: tiers by ammuni
     await tab('Sort items').click(); const row = page.getByTestId('family').filter({ has: page.getByRole('button', { name: 'X_Shotgun', exact: true }) }); await row.waitFor(); expect(await row.innerText()).toContain('For 7×40 mm'); expect(await lit('X_Shotgun')).toBe('2'); await fits();
   });
   it('is undone on Categories, and then it is a draft again', async () => {
-    const before = text(); await tab('Categories').click(); await page.getByRole('button', { name: /^Undo: your table of tiers by ammunition/ }).click(); await page.getByText(/^Saved: undone/).waitFor({ timeout: 60000 }); await tab('Tiers by ammunition').click(); await page.getByText('This is a draft, not saved yet.').waitFor(); expect(await lit('guns for 7×40 mm')).toBe('23'); expect(text()).toEqual(before); expect(problems).toEqual([]);
+    const before = text(); await tab('Categories').click(); await page.getByRole('button', { name: /^Undo: your table of tiers by ammunition/ }).click(); await page.getByText('Saved: undone: your table of tiers by ammunition, 2 lines. No server file was changed.').waitFor({ timeout: 60000 }); await tab('Tiers by ammunition').click(); await page.getByText('This is a draft, not saved yet.').waitFor(); expect(await lit('guns for 7×40 mm')).toBe('23'); expect(text()).toEqual(before); expect(problems).toEqual([]);
   });
 }, 240000);
