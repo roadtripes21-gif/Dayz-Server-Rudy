@@ -24,7 +24,7 @@ export function parseOlderTiers(bytes: Uint8Array): OlderResult {
 
 const same = (a: Iterable<string>, b: Iterable<string>): boolean => { const A = new Set(a), B = new Set(b); return A.size === B.size && [...A].every((t) => B.has(t)); };
 /**
- * The tiers of today for an item the file names, or null. `said`: what its entry says now, and what it said before the owner approved something for it. One of these must be the old tiers, whole or
+ * The tiers of today for an item the file names, or null. `said`: what its entry says now, and what its mod said there before the owner's own tiers went in. One of these must be the old tiers, whole or
  * without those the map does not have (dropping such a tier translates nothing), or those of today already: then the answer stays the same, and nothing is translated twice. Anything else was changed
  * by somebody. All the places have to be there on the map.
  */

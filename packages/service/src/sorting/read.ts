@@ -1,7 +1,7 @@
 // Reads everything the sorting engine needs from the working copy and from the two sources of facts, runs it, and keeps the answer until one of them changes. Read only.
 import { readFileSync, statSync } from 'node:fs';
 import { join, posix } from 'node:path';
-import { compareSorting, listNow, parseMarketCategory, parseOlderTiers, parseTypes, sha256Hex, sortItems, type ItemFact, type ItemList, type OlderTiers, type SortFile, type SortInput, type SortList, type Sorting } from '@studio/core';
+import { compareSorting, listNow, parseMarketCategory, parseOlderTiers, parseTypes, sha256Hex, sortItems, type ItemFact, type ItemList, type OlderTiers, type SortFile, type SortInput, type SortList, type Sorting, zonesOf } from '@studio/core';
 import { classify, type Workspace } from '../api/workspace';
 import { unprocessable } from '../api/errors';
 import { gitText } from '../batch/git';
@@ -80,7 +80,7 @@ export class SortingReader {
       for (const it of parseMarketCategory(bufs[i]!).items) for (const n of [it.className, ...it.variants]) if (!market.has(n.toLowerCase())) market.set(n.toLowerCase(), name);
     });
     const state = await sortingState(ws.repoRoot); const list = listNow(state.changes.map((c) => c.change), names.categories); const decided = decisions(state, list);
-    const published = readItemList(files.itemListPath); const facts = readAllFacts(files); const older = readOlder(this.olderPath, names.tiers);
+    const published = readItemList(files.itemListPath); const facts = readAllFacts(files); const older = readOlder(this.olderPath, zonesOf(loot.flatMap((f) => (f.mod === null ? f.entries : [])), names.tiers));
     const input: SortInput = { files: loot, categories: names.categories, tiers: names.tiers, list, published: published.list, factsOf: (n) => facts.by.get(n.toLowerCase()) ?? [], market, chosen: decided, older: older.older };
     const sorting = sortItems(input); const olderState = older.state ?? missesOlder(sorting, this.olderPath);
     return {
@@ -90,10 +90,10 @@ export class SortingReader {
   }
 
   /** A source that is there but could not be read last time (on Windows a file cannot be read while it is copied or looked through by the virus scanner) can be read now, though nothing about the file changed. */
-  private readableNow({ sources, names }: SortingNow): boolean {
-    const { files } = this; const waits = (ok: boolean, path: string | undefined) => !ok && stamp(path) !== 'none';
+  private readableNow({ sources, sorting }: SortingNow): boolean {
+    const { files, olderPath } = this; const { older } = sources; const waits = (ok: boolean, path: string | undefined) => !ok && stamp(path) !== 'none';
     return (waits(sources.facts.ok, files.factsPath) && readAllFacts(files).state.ok) || (waits(sources.list.ok, files.itemListPath) && readItemList(files.itemListPath).state.ok)
-      || (sources.older?.ok === false && readOlder(this.olderPath, names.tiers).state?.ok === true);
+      || (older?.ok === false && waits(older.ok, olderPath) && !sameState(readOlder(olderPath, new Set(sorting.zones)).state, older)); // or there is another reason now why it cannot be used
   }
 }
 
@@ -106,13 +106,14 @@ function readAllFacts(files: LookupFiles): { state: SourceState; by: Map<string,
   }
 }
 
+const sameState = (a: SourceState | null, b: SourceState): boolean => a !== null && a.ok === b.ok && (a.ok || b.ok || a.message === b.message);
 /** `state` is null while there is no such file. */
-function readOlder(path: string, defined: ReadonlySet<string>): { state: SourceState | null; older: OlderTiers | null } {
+function readOlder(path: string, zones: ReadonlySet<string>): { state: SourceState | null; older: OlderTiers | null } {
   if (stamp(path) === 'none') return { state: null, older: null };
   const no = (why: string) => ({ state: { ok: false as const, message: `The file with older tier numbers (${path}) could not be used: ${why} Until then Studio does not suggest today's tiers for the mods that need it.` }, older: null });
   try {
     const r = parseOlderTiers(readFileSync(path)); if (!r.ok) return no(r.message);
-    for (const [old, now] of r.older.tiers) { const not = now.find((t) => !defined.has(t)); if (not !== undefined) return no(`it says that ${old} is ${not} today, and the map has no tier with that name.`); }
+    for (const [old, now] of r.older.tiers) { const not = now.find((t) => !zones.has(t)); if (not !== undefined) return no(`it says that ${old} is ${not} today, and the map has no place with that name.`); }
     return { state: { ok: true }, older: r.older };
   } catch { return no('it could not be read just now. Is it still being copied? Load this screen again in a moment.'); }
 }
@@ -121,5 +122,5 @@ function readOlder(path: string, defined: ReadonlySet<string>): { state: SourceS
 function missesOlder(sorting: Sorting, path: string): SourceState | null {
   const by = new Map<string, Set<string>>(); for (const f of sorting.families) for (const i of f.items) for (const t of i.undefinedTiers) if (i.respelt[t] === undefined) by.set(f.mod ?? f.path, (by.get(f.mod ?? f.path) ?? new Set()).add(t));
   if (!by.size) return null; const who = [...by].map(([mod, tiers]) => `${mod} (${[...tiers].join(', ')})`).join(', ');
-  return { ok: false, message: `Some loot files name tiers that the map does not have: ${who}. They may use the numbers of an older version of the map, so their other tiers may be wrong too. Studio can suggest today's numbers once the file that translates them is here: ${path}` };
+  return { ok: false, message: `Some loot files name tiers that the map does not have: ${who}. They may use the numbers of an older version of the map, so their other tiers may be wrong too. Studio can suggest today's numbers once the file that translates them is there, best before you approve their tiers: ${path}` };
 }

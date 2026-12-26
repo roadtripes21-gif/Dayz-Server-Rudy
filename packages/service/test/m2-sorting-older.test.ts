@@ -3,7 +3,9 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { listNow } from '@studio/core';
 import { startService } from '../src/index';
+import { decisions } from '../src/sorting/state';
 import type { Api } from './api-helpers';
 import { makeRepo } from './helpers';
 import { ownerFetch } from './seen';
@@ -25,8 +27,15 @@ async function studio() {
   const s = await startService({ repoRoot: repo.root, workDir: 'server-copy', dbPath: join(db, 'pending.sqlite'), port: 0 }); undo.push(() => s.close()); const at = join(repo.root, FILE); mkdirSync(join(repo.root, 'studio'), { recursive: true });
   const call = async (method: string, p: string, body?: unknown): Promise<Api> => { const r = await ownerFetch(`http://127.0.0.1:${s.port}${p}`, { method, headers: body === undefined ? {} : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }); return { status: r.status, body: await r.json() }; };
   const ok = async (...a: Parameters<typeof call>) => { const r = await call(...a); expect(r.status, JSON.stringify(r.body)).toBeLessThan(300); return r.body; }; const sorting = () => ok('GET', '/api/sorting');
-  return { repo, at, ok, sorting, text: () => readFileSync(join(repo.root, MOD), 'utf8'), family: async (name: string) => (await sorting()).families.find((f: any) => f.name === name) };
+  const approve = async (name: string, row: { category: string; group: string; tiers: string[] }) => { const p = await ok('POST', '/api/proposals', { kind: 'sorting-items', file: MOD, rows: [{ names: [name], ...row }] }); await ok('POST', `/api/proposals/${p.id}/approve`, { revision: p.revision }); await ok('POST', '/api/batches', { proposalIds: [p.id] }); };
+  return { repo, at, ok, sorting, approve, text: () => readFileSync(join(repo.root, MOD), 'utf8'), family: async (name: string) => (await sorting()).families.find((f: any) => f.name === name) };
 }
+
+it('what the mod gave an item last is what its entry said before an approval, unless an earlier approval had put that there', () => {
+  const given = (...all: [string[], string[] | null][]) => decisions({ changes: [], picks: new Map([['x', all.map(([was, tiers]) => ({ category: null, group: null, tiers, was: { category: null, tiers: was }, wrote: true }))]]) }, listNow([], new Set())).get('x')!.given; const OLD = ['Tier2', 'Tier8'], A = ['Tier1'], B = ['Tier3'], NEW = ['Tier1', 'Tier2'];
+  expect(given([OLD, A])).toEqual(OLD); expect(given([OLD, A], [A, B])).toEqual(OLD); expect(given([OLD, A], [A, null], [A, B])).toEqual(OLD); // he chose twice, and once only said what it is
+  expect(given([OLD, null], [OLD, A])).toEqual(OLD); expect(given([OLD, A], [NEW, B])).toEqual(NEW); expect(given([OLD, A], [NEW, B], [B, A])).toEqual(NEW); // an update of the mod came in between
+});
 
 describe('the file with older tier numbers', () => {
   it('that is not there is said while a mod names tiers the map does not have, with the mod, the tiers and where the file goes; and not when no mod does, or only the spelling is wrong', async () => {
@@ -46,13 +55,15 @@ describe('the file with older tier numbers', () => {
     rmSync(s.at, GONE); mkdirSync(s.at); expect((await s.sorting()).sources.older.message).toMatch(/could not be read just now/); // Windows says the same of a file that is still being copied
   });
   it('that calls a place by a name the map does not have is not used, and that is said with both names', async () => {
-    const s = await studio(); writeFileSync(s.at, older().replace('"Tier3"', '"tier3"')); const { ok, message } = (await s.sorting()).sources.older; expect(ok).toBe(false); for (const part of [s.at, 'Tier8 is tier3 today', 'no tier with that name']) expect(message).toContain(part); expect(await s.family('DG_Vest')).toMatchObject({ how: 'undefined' });
+    const s = await studio(); writeFileSync(s.at, older().replace('"Tier3"', '"tier3"')); const { ok, message } = (await s.sorting()).sources.older; expect(ok).toBe(false); for (const part of [s.at, 'Tier8 is tier3 today', 'no place with that name']) expect(message).toContain(part); expect(await s.family('DG_Vest')).toMatchObject({ how: 'undefined' });
     writeFileSync(s.at, older()); expect((await s.sorting()).sources.older).toEqual({ ok: true });
   });
   it('that comes after the owner approved what Studio said without it still leads to the tiers of today, as a second thought with its reason', async () => {
-    const s = await studio(); const { category, group, tiers } = await s.family('DG_Vest'); expect(tiers).toEqual(['Tier2']); const p = await s.ok('POST', '/api/proposals', { kind: 'sorting-items', file: MOD, rows: [{ names: ['DG_Vest'], category, group, tiers }] }); await s.ok('POST', `/api/proposals/${p.id}/approve`, { revision: p.revision }); await s.ok('POST', '/api/batches', { proposalIds: [p.id] });
-    expect(await s.family('DG_Vest')).toMatchObject({ how: 'yours', tiers: ['Tier2'], instead: null }); writeFileSync(s.at, older()); const f = await s.family('DG_Vest'); expect(f).toMatchObject({ how: 'yours', approved: 'all', tiers: ['Tier2'], instead: { tiers: ['Tier1', 'Tier3'], sure: 'medium' } });
+    const s = await studio(); const { category, group, tiers } = await s.family('DG_Vest'); expect(tiers).toEqual(['Tier2']); await s.approve('DG_Vest', { category, group, tiers });
+    expect(await s.family('DG_Vest')).toMatchObject({ how: 'yours', tiers: ['Tier2'], instead: null }); writeFileSync(s.at, older()); const f = await s.family('DG_Vest'); expect(f).toMatchObject({ how: 'yours', approved: 'all', tiers: ['Tier2'], instead: { tiers: ['Tier1', 'Tier3'], sure: 'medium' } }); const file = s.text();
     expect((await s.ok('GET', `/api/sorting/why?family=${encodeURIComponent(f.id)}`)).older).toEqual({ map: 'Demo Island of 2021', tiers: [{ was: 'Tier2', now: ['Tier1'] }, { was: 'Tier8', now: ['Tier3'] }] });
+    await s.approve('DG_Vest', { category, group, tiers: ['Tier3'] }); expect(await s.family('DG_Vest')).toMatchObject({ how: 'yours', tiers: ['Tier3'], instead: { tiers: ['Tier1', 'Tier3'], sure: 'medium' } }); // a second choice of his is not the word of the mod
+    writeFileSync(join(s.repo.root, MOD), file.replace('<value name="Tier2"/>', '<value name="Tier1"/>\n<value name="Tier2"/>')); const now = await s.family('DG_Vest'); expect(now).toMatchObject({ how: 'yours', tiers: ['Tier3'] }); expect(now.instead?.tiers ?? null).toBeNull(); // an update of the mod is
   });
   it('leads to a proposal like any other: approving writes the tiers of today and nothing else, once, and a restore brings the file back', async () => {
     const s = await studio(); writeFileSync(s.at, older()); const before = s.text(); const { category, group, tiers } = await s.family('DG_Vest');

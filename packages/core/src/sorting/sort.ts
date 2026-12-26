@@ -15,7 +15,7 @@ import { traitsOf } from './traits';
 
 export interface SortFile { path: string; /** The mod's name; null for the map's own loot file. */ mod: string | null; entries: readonly TypesEntry[] }
 /** What the owner approved for an item. `tiers` null: he left them as they were. */
-export interface Chosen { category: string | null; group: string | null; tiers: readonly string[] | null; /** What its entry said before each approval. */ before?: readonly { tiers: readonly string[] }[] }
+export interface Chosen { category: string | null; group: string | null; tiers: readonly string[] | null; /** The tiers its mod gave it last, before the owner's own went into the file. */ given?: readonly string[] }
 export interface SortInput {
   files: readonly SortFile[];
   /** The names the map's limits file defines, exactly as it spells them. */ categories: ReadonlySet<string>; tiers: ReadonlySet<string>;
@@ -177,7 +177,8 @@ export function sortItems(input: SortInput): Sorting {
   /** The owner's own words go before everything Studio works out, also before another category. They say something about a family when they fit each of its members. */
   const ruleOf = (names: readonly string[], mark: string) => { const first = ruleFor(list, names[0]!, mark); return first && names.every((n) => ruleFor(list, n, mark)?.group === first.group) ? first : null; };
 
-  const todayFor = (i: ItemNow) => (older ? todayOf(older, i.name, [i.tiers, ...(input.chosen.get(itemKey(i.path, i.name))?.before ?? []).map((b) => b.tiers)], defined, zones) : null);
+  /** While the file says what the owner approved, the mod's own word is what it said before; anything else in the file is the mod's word of today, also after an update. */
+  const todayFor = (i: ItemNow) => { const his = input.chosen.get(itemKey(i.path, i.name)); return older ? todayOf(older, i.name, his?.tiers && his.given && sameTiers(his.tiers, i.tiers) ? [i.tiers, his.given] : [i.tiers], defined, zones) : null; };
 
   const families: FamilySort[] = []; const about = new Map<string, { lead: string; kind: Kind; mark: string; among: readonly Candidate[] | null; kin: readonly Candidate[] | null; /** Its tiers, or the second thought about them, are older numbers in today's. */ translated: boolean }>();
   for (const f of mods) {
@@ -240,7 +241,7 @@ export function sortItems(input: SortInput): Sorting {
         how = 'undefined'; tiers = same ? left[0]! : null; tiersSure = same ? 'low' : 'unknown'; based = null; note = undefinedOnes.join(', ');
       }
       // its own file says where it belongs, only in older numbers: that goes before what Studio finds alike. Those that stay out of the file have a say only when all of them do
-      const inGame = members.filter((m) => m.aside === null); const today = (inGame.length ? inGame : members).map(todayFor);
+      const inGame = members.filter((m) => m.aside === null); const today = row.spelling ? [] : (inGame.length ? inGame : members).map(todayFor);
       if (today[0] && today.every((t) => t !== null && sameTiers(t, today[0]!))) { tiers = inOrder(today[0]); how = 'older'; tiersSure = 'medium'; based = null; note = older!.map; }
 
       const fileCategories = new Set(members.map((m) => m.category)); const one = fileCategories.size === 1 ? [...fileCategories][0]! : null;
