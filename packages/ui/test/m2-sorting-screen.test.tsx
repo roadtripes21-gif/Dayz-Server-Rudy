@@ -61,6 +61,10 @@ describe('what the Sorting screen shows', () => {
     expect(lit('DG_Spelt')).toEqual(['Tier1']); expect(cells('DG_Spelt').slice(2)).toEqual(['tier1', '123', 'Spelling onlyThe map calls it Tier1', 'High']); expect(cells('DV_Hat').slice(4)).toEqual(['You approved thisStudio would say something else now', 'Approved']);
     expect(cells('DV_Rig')[4]).toBe('Your own ruleIt says nothing about tiers'); expect(cells('DG_Marksman')[4]).toBe('Made from GameSniper');
   });
+  it('says of tiers that are left after one the map does not have, that they may be of another map too', async () => {
+    const d = sortingData(); Object.assign(d.families.find((f) => f.name === 'DG_Carbine')!, { how: 'undefined', tiersSure: 'low', sure: 'low', note: 'Tier13' }); Object.assign(d.families.find((f) => f.name === 'DG_Odd')!, { how: 'undefined', note: 'Tier13' }); await open(d);
+    const based = (n: string) => text(within(line(n)).getAllByRole('cell')[5]!); expect(based('DG_Carbine')).toBe('The map has no Tier13Its other tiers may be for another map too'); expect(based('DG_Odd')).toBe('The map has no Tier13');
+  });
   it('gives the largest mods a button of their own, four at most and fewer when their names are long, and never none', () => {
     const mods = (...names: string[]) => chipsOf(modsOf(sortingData({ families: names.map((n, k) => family(`A${k}`, { mod: n, path: `mods/${k}/types.xml`, now: [row(Array.from({ length: 20 - k }, (_, i) => `A${k}_${i}`))] })) }), { mod: null, sure: 'any', search: '' })); const own = (...n: string[]) => mods(...n).first.map((m) => m.mod);
     expect(own('A', 'B', 'C', 'D', 'E', 'F')).toEqual(['A', 'B', 'C', 'D']); expect(own('A', 'B', 'C', 'D', 'E')).toHaveLength(5); expect(own('One long name of a mod', 'Two long name of a mod', 'Three long name of a mod', 'D', 'E', 'F')).toEqual(['One long name of a mod', 'Two long name of a mod']); expect(own('x'.repeat(90), 'B', 'C')).toEqual(['x'.repeat(90)]);

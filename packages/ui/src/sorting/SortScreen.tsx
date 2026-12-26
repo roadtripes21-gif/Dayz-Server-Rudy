@@ -176,7 +176,7 @@ export function Based({ f }: { f: Family }) {
     case 'parent': return <>Made from <Mono>{f.based}</Mono>{doubt}</>;
     case 'match': return <>Closest to <Mono>{f.based}</Mono>{doubt}</>;
     case 'spelling': return <>Spelling only{under(`The map calls it ${(f.tiers ?? []).join(', ')}`)}</>;
-    case 'undefined': return <>The map has no {f.note}</>;
+    case 'undefined': return <>The map has no {f.note}{f.tiers ? under('Its other tiers may be for another map too') : null}</>;
     case 'group': return <>Your own tiers{under('For what nothing else fits')}</>;
     case 'rule': return <>Your own rule{under('It says nothing about tiers')}</>;
     default: return <>{f.note === 'no evidence yet' ? 'No evidence yet' : 'No vanilla item is close'}</>;
