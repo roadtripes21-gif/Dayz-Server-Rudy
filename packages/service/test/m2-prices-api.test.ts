@@ -40,6 +40,9 @@ async function studio(more: Record<string, string> = {}, prices: Record<string, 
 const TAN = { name: 'DG_Rifle_Green', colours: ['DG_Rifle_Tan'] };
 
 describe('the two prices', () => {
+  it('are not there, and the answer says why, while the working copy has no map: Traders asks too, and works without one', async () => {
+    const s = await studio(); const limits = Object.keys(files).find((f) => f.endsWith('cfglimitsdefinition.xml'))!; rmSync(join(s.repo.root, limits)); const r = await s.get('/api/prices'); expect(r.status).toBe(200); expect(r.body).toEqual({ cannot: expect.stringContaining('has no cfglimitsdefinition.xml') });
+  });
   it('are given for each item with what they rest on, for each Market file that holds goods', async () => {
     const s = await studio(); const { status, body } = await s.get('/api/prices'); expect(status).toBe(200); expect(body.categories.map((c: any) => [c.name, c.items, c.into])).toEqual([['Rifles', 2, { name: 'Rifles_Mods', there: false, offered: [] }]]);
     expect(await s.row('Rifle_One')).toMatchObject({ now: { low: 100, top: 1000, follow: 0 }, own: { price: 1000, from: null }, theirs: 4000, far: true }); expect(await s.row('Rifle_Two')).toMatchObject({ now: { low: 400, top: 400, follow: 1 }, theirs: null, far: false });

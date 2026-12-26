@@ -13,7 +13,7 @@ export interface PricesData {
   /** Market files, and loot files, that could not be read. */ unread: { path: string; message: string }[]; unreadLoot: { path: string; message: string }[]; sources: { facts: { ok: boolean; message?: string }; list: { ok: boolean; message?: string } };
 }
 export interface PricesApi { get(): Promise<PricesData> }
-export const httpPrices: PricesApi = { get: () => call('GET', '/api/prices') };
+export const httpPrices: PricesApi = { get: async () => { const d = await call<PricesData | { /** Why there are none: the map is not known yet. */ cannot: string }>('GET', '/api/prices'); if ('cannot' in d) throw new Error(d.cannot); return d; } };
 
 const OPEN: readonly Proposal['status'][] = ['pending', 'approved', 'stale', 'unconfirmed'];
 /** By an item's name in small letters: the open proposal that prices it, made here or on the Traders screen. */

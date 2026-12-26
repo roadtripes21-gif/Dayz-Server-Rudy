@@ -25,6 +25,7 @@ What the owner agreed on 25 December is in `../milestone-2.md`: answer 12, the "
 | P-11 | "Low for its stats" is only pointed out: a gun with the same ammunition, damage and rate that costs at least twice as much | As in the approved picture |
 | P-12 | Money files (`IsExchange`) are not priced. An item that stands in two Market files is shown and locked | Studio cannot know which of the two the game uses |
 | P-13 | On Traders both prices only stand beside the item. They are worked out when the first category is opened | It takes about a second, and other questions to Studio wait for it |
+| P-16 | On Traders a mod's name and a range of prices may take two lines. For a trader's single items the suggested prices stand under the price box | With one more column the table did not fit. Nothing is cut off at its right-hand side now |
 
 **None of their numbers are in this repository.** The tests on real files read their list from the private test files while they run.
 

@@ -1,7 +1,7 @@
 // Milestone 2, Goal 5, "Done means" lines 4 and 6 without a screen: which price is used for each item, and what is sent. MADE-UP prices.
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import type { Proposal } from '../src/api';
-import { waitingPrices } from '../src/prices/api';
+import { httpPrices, waitingPrices } from '../src/prices/api';
 import { EMPTY, firstRows, heldBy, jobsOf, keepThere, keyOf, leftOut, pick, pickAll, sentOff, times, type, typedPrice, useOf, wrongTexts } from '../src/prices/model';
 import { category, demoPrices, newRow, priceRow } from './m2-prices-fixtures';
 
@@ -50,5 +50,12 @@ describe('which price is used', () => {
     const many = category('Many', [...Array.from({ length: 9 }, (_, i) => priceRow(`Old_${i}`)), ...Array.from({ length: 4 }, (_, i) => newRow(`New_${i}`, 5))]);
     expect(firstRows(many).map((r) => r.name)).toEqual(['Old_0', 'Old_1', 'Old_2', 'Old_3', 'New_0', 'New_1']); expect(firstRows(food)).toHaveLength(2); expect(firstRows(category('New', many.rows.slice(9)))).toHaveLength(4);
     expect([7200.4, 7.06, 0.5, 0.027].map(times)).toEqual(['7,200×', '7.1×', '0.5×', '0.03×']);
+  });
+});
+
+describe('asking the service', () => {
+  it('a reason why there are no prices is a failure with that reason, not a page without items', async () => {
+    const answer = (body: unknown) => vi.stubGlobal('fetch', async () => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } }));
+    try { answer({ cannot: 'No map yet.' }); await expect(httpPrices.get()).rejects.toThrow(/^No map yet\.$/); answer(demoPrices()); expect((await httpPrices.get()).categories).toHaveLength(demoPrices().categories.length); } finally { vi.unstubAllGlobals(); }
   });
 });
