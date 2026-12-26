@@ -151,7 +151,7 @@ const add: ProposalMaker = async (ws, request, from) => {
 /** Takes out lines Studio put there: for a mod he no longer wants the game to read, or one whose file has another name now. The folder mod_loot is Studio's, so a line for it counts too, with a word of warning when Studio has no record of it. Other lines are left alone. */
 const drop: ProposalMaker = async (ws, request, from) => {
   if (!Array.isArray(request.lines) || !request.lines.length || !request.lines.every((l: any) => l && text(l.folder) && text(l.file))) throw bad('Say which lines.');
-  const r = await readLoot(ws, from); const core = openCore(r); const own = lineKey(OWN_PLACE.folder, OWN_PLACE.file); const mine = writtenByStudio(ws.repoRoot);
+  const r = await readLoot(ws, from); const core = openCore(r); const own = lineKey(OWN_PLACE.folder, OWN_PLACE.file); const mine = await writtenByStudio(ws.repoRoot);
   const gone = (request.lines as { folder: string; file: string }[]).map((w) => {
     const key = lineKey(w.folder, w.file); const l = r.now.lines.find((x) => lineKey(x.folder, x.file) === key); if (!l || key === null) throw notFound(`${nameOf(core.path)} has no line for ${w.folder}/${w.file}.`);
     if (!key.startsWith(`${LOOT_FOLDER}/`) && !mine(l)) throw unprocessable('invalid', `The line for ${line(l)} is not one of Studio's, so Studio leaves it alone.`);
