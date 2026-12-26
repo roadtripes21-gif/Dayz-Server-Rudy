@@ -11,7 +11,7 @@ import { errorText, SEND_RUNNING, SentBanner, useLeaveProtection, useSender } fr
 import { Alerts, Mono, Name, SurePill } from '../sorting/parts';
 import { httpStockApi, type StockApi, type StockData, type StockFamily } from './api';
 import { isPercent, loadChoices, saveChoices, type Choices } from './memory';
-import { changeOf, count, EMPTY, families as familiesText, inOrder, items, modLines, modOf, nameOf, onMap, percentOf, requestsOf, rowOf, span, tilesOf, VANILLA, waitingIn, without, type Draft, type ModLine, type Row, type Tile } from './model';
+import { changeOf, count, EMPTY, families as familiesText, inOrder, items, modLines, modOf, nameOf, onMap, percentOf, requestsOf, rowOf, sharesAtFirst, span, tilesOf, VANILLA, waitingIn, without, type Draft, type ModLine, type Row, type Tile } from './model';
 import { useStock } from './useStock';
 import { StockWhy } from './Why';
 import './stock.css';
@@ -54,7 +54,7 @@ export function StockScreen({ api, stock = httpStockApi }: { api: StudioApi; sto
   const likes = useRef(draft.likes); likes.current = draft.likes; const onFocus = useCallback((f: StockFamily) => { setFocus(f.id); if (f.mod === null && likes.current[f.id] === undefined) void look(f); }, [look]);
   const onTick = useCallback((f: StockFamily, yes: boolean) => { setDraft((d) => ({ ...d, ticks: { ...d.ticks, [f.id]: yes } })); onFocus(f); }, [onFocus]);
   const onType = useCallback((f: StockFamily, text: string, suggested: string) => {
-    setFocus(f.id); setDraft((d) => (text === suggested ? { ...d, typed: without(d.typed, new Set([f.id])), ticks: d.typed[f.id] === undefined ? d.ticks : without(d.ticks, new Set([f.id])) } : { ...d, typed: { ...d.typed, [f.id]: text }, ticks: { ...d.ticks, [f.id]: true } }));
+    setFocus(f.id); setDraft((d) => (text === suggested ? { ...d, typed: without(d.typed, new Set([f.id])), ticks: without(d.ticks, new Set([f.id])) } : { ...d, typed: { ...d.typed, [f.id]: text }, ticks: { ...d.ticks, [f.id]: true } }));
   }, []);
   const openOwn = async () => {
     if (own.open) return setOwn({ ...own, open: false }); setOwn({ ...own, open: true }); if (box.current) box.current.scrollTop = 0; if (own.families) return;
@@ -71,7 +71,7 @@ export function StockScreen({ api, stock = httpStockApi }: { api: StudioApi; sto
       done: (made) => { if (made.length) setSent({ made: made.map((p) => ({ ...p, conflictsWith: p.conflictsWith.filter((id) => !late.has(id)) })), instead: [...late] }); },
     });
   };
-  const untick = () => setDraft((d) => ({ ...d, ticks: { ...d.ticks, ...Object.fromEntries(ticked.map((r) => [r.f.id, false])) }, typed: without(d.typed, new Set(ticked.map((r) => r.f.id))) }));
+  const untick = () => setDraft((d) => ({ ...d, ticks: { ...d.ticks, ...Object.fromEntries(ticked.map((r) => [r.f.id, false])) } })); // what he typed stays in its box
 
   const wanted = own.search.trim().toLowerCase(); const ownRows = (byMod.get(VANILLA) ?? []).filter((r) => r.ticked || r.waits || !wanted || r.f.items.some((i) => i.name.toLowerCase().includes(wanted)) || r.f.name.toLowerCase().includes(wanted)).sort((a, b) => Number(b.ticked) - Number(a.ticked));
   const table = (mod: string, list: Row[], few: number, about: string, extra?: React.ReactNode) => {
@@ -94,7 +94,7 @@ export function StockScreen({ api, stock = httpStockApi }: { api: StudioApi; sto
           <div className="eco-head">
             <ScreenButtons menu="Suggestions" href={STOCK_HREF} />
             <div className="stk-intro">How many of each item the game keeps on the map for you to find. This is not what traders hold.</div>
-            <label className="stk-switch"><span>Colour versions share one item's stock</span><input type="checkbox" role="switch" checked={choices.share} disabled={busy} onChange={(e) => choose({ share: e.target.checked, shares: {} })} /></label>
+            <label className="stk-switch"><span>Colour versions share one item's stock</span><input type="checkbox" role="switch" checked={choices.share} disabled={busy} onChange={(e) => choose({ share: e.target.checked, shares: without(choices.shares, new Set(data?.families.map((f) => f.id))) })} /></label>
           </div>
           {data ? <>
             <Tiles tiles={tiles} families={ticked.length} ticked={tickedItems} />
@@ -104,7 +104,7 @@ export function StockScreen({ api, stock = httpStockApi }: { api: StudioApi; sto
               <div className="card grow table-card" ref={box}>
                 {on.length || own.open ? (
                   <table className="stk-table">
-                    <colgroup><col style={{ width: 52 }} /><col style={{ width: 262 }} /><col style={{ width: 62 }} /><col style={{ width: 268 }} /><col style={{ width: 236 }} /><col style={{ width: 58 }} /><col style={{ width: 76 }} /><col /></colgroup>
+                    <colgroup><col style={{ width: 48 }} /><col style={{ width: 260 }} /><col style={{ width: 60 }} /><col /><col style={{ width: 236 }} /><col style={{ width: 54 }} /><col style={{ width: 72 }} /><col style={{ width: 140 }} /></colgroup>
                     <thead><tr><th><span className="sr">Tick</span></th><th>Family</th><th>Now</th><th>Closest vanilla item</th><th>Suggested each</th><th>Min</th><th>Total</th><th>How sure</th></tr></thead>
                     {own.open ? own.families ? table(VANILLA, ownRows, SOME, `${familiesText(ownRows.length)}${wanted ? ' found' : ''}`, <input type="search" className="stk-search" placeholder="Search vanilla items" aria-label="Search vanilla items" value={own.search} onChange={(e) => setOwn({ ...own, search: e.target.value })} />)
                       : <tbody><tr><td colSpan={8} className="sub">Reading the map's own items…</td></tr></tbody> : null}
@@ -125,7 +125,7 @@ export function StockScreen({ api, stock = httpStockApi }: { api: StudioApi; sto
             </div>
           </> : failed ? null : <div className="empty sub">Comparing the items of your mods with the vanilla ones…</div>}
         </div>
-        {data ? <aside className="adv stk-panel" aria-label="Why?"><StockWhy row={focused} data={data} choices={choices} tiles={tiles} lines={on} asking={!!focused && asking.has(focused.f.id)} locked={locked} onShare={(id, share) => choose({ shares: { ...without(choices.shares, new Set([id])), ...(share === choices.share ? {} : { [id]: share }) } })} /></aside> : null}
+        {data ? <aside className="adv stk-panel" aria-label="Why?"><StockWhy row={focused} data={data} choices={choices} tiles={tiles} lines={on} asking={!!focused && asking.has(focused.f.id)} locked={locked} onShare={(f, share) => choose({ shares: { ...without(choices.shares, new Set([f.id])), ...(share === sharesAtFirst(f, choices) ? {} : { [f.id]: share }) } })} /></aside> : null}
       </div>
       {leaveDialog}
       {busy ? <span className="sr" role="status">{SEND_RUNNING}</span> : null}
@@ -180,13 +180,13 @@ function PercentBox({ value, of, disabled, onChange }: { value: number; of: stri
 const FamilyRow = memo(function FamilyRow({ r, on, asking, looked, data, locked, onTick, onFocus, onType }: { r: Row; on: boolean; asking: boolean; looked: boolean; data: StockData; locked: boolean; onTick: (f: StockFamily, on: boolean) => void; onFocus: (f: StockFamily) => void; onType: (f: StockFamily, text: string, suggested: string) => void }) {
   const { f, match, each } = r; const map = onMap(r); const under = f.items.length > 1 ? f.differ === 'colours' || f.differ === 'designs' ? `${count(f.items.length)} ${f.differ}` : items(f.items.length) : null; const mine = f.items.filter((i) => i.own === 'hand').length; const shut = f.items.filter((i) => i.locked).length;
   const now = span(f.items.map((i) => i.nominal ?? 0)); const first = r.plan?.ends.find((e) => e.next.nominal !== e.stock.nominal);
-  const how = r.typed ? (each ? `Studio said ${count(each.each)}` : null) : !each ? null : each.among > 1 ? `${amount(each.of)} shared by ${count(each.among)}` : Number.isInteger(each.of) ? null : `${amount(each.of)} rounded up`;
+  const how = r.typed || r.state === 'approved' || r.state === 'waits' || r.state === 'hand' ? (each && String(each.each) !== r.text ? `Studio says ${count(each.each)}` : null) : !each ? null : each.among > 1 ? `${amount(each.of)} shared by ${count(each.among)}` : Number.isInteger(each.of) ? null : `${amount(each.of)} rounded up`;
   return (
     <tr className={`${r.ticked ? 'pick' : ''}${on ? ' on' : ''}`} data-testid="family">
       <td><input type="checkbox" className="chk" aria-label={`Tick ${f.name}`} checked={r.ticked || (asking && !looked)} disabled={locked || asking || !!r.waits || (!r.can && !r.ticked && looked)} onChange={(e) => onTick(f, e.target.checked)} /></td>
       <td><button type="button" className="mono stk-name" aria-current={on ? 'true' : undefined} onClick={() => onFocus(f)}><Name of={f.name} /></button>{under || shut ? <div className="stk-f">{[under, mine && mine < f.items.length ? `${count(mine)} set by you` : null, shut ? `${shut === f.items.length ? '' : `${count(shut)} `}cannot be edited` : null].filter(Boolean).join(', ')}</div> : null}</td>
       <td className="stk-n">{now}</td>
-      <td>{asking ? <span className="sub">Looking…</span> : match ? <><Mono><Name of={match.to} /></Mono><div className="stk-f">stock {count(match.stock)}</div></> : f.differ === 'all' ? <>not alike<div className="stk-f">correct their tiers on Sorting first</div></> : !looked ? <span className="stk-f">not looked for yet</span> : <><Mono>nothing close</Mono><div className="stk-f">{now === '0' ? 'stays at 0' : `keeps the ${now} it has`}</div></>}</td>
+      <td>{asking ? <span className="sub">Looking…</span> : match ? <><Mono><Name of={match.to} /></Mono><div className="stk-f">stock {count(match.stock)}{match.by === 'middle' ? `, ${match.near.length === 2 ? 'the higher of 2' : `middle of ${count(match.near.length)}`}` : ''}</div></> : f.differ === 'all' ? <>not alike<div className="stk-f">correct their tiers on Sorting first</div></> : !looked ? <span className="stk-f">not looked for yet</span> : <><Mono>nothing close</Mono><div className="stk-f">{now === '0' ? 'stays at 0' : `keeps the ${now} it has`}</div></>}</td>
       <td><input className={`stk-inp${r.ticked ? ' ed' : ''}`} inputMode="numeric" aria-label={`Amount for each ${f.name}`} aria-invalid={r.typed && r.amount === null} disabled={locked || !!r.waits || r.state === 'hand' || f.differ === 'all'} value={r.text} placeholder={r.text ? undefined : 'differs'} onFocus={() => onFocus(f)} onChange={(e) => onType(f, e.target.value, r.suggested)} /> {how ? <span className="stk-f stk-one">{how}</span> : null}
         {first ? <div className="stk-f">written as {count(first.next.nominal)}: {first.category ?? 'no category'} is at {first.percent}%</div> : null}{r.plan?.over.length ? <div className="stk-f warntext">{items(r.plan.over.length)} would go above 999, so {r.plan.over.length === 1 ? 'it stays' : 'they stay'}</div> : null}</td>
       <td className="stk-n">{map.min}</td><td className="stk-n"><b>{count(map.next)}</b></td>

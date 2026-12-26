@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { amountFor, listNow, parseItemList, parseLimits, parseMarketCategory, parseTypes, planStock, sortItems, startPercent, stockMatch, type ItemFact, type SortFile, type StockItem } from '../src/index';
 
 const root = fileURLToPath(new URL('../../..', import.meta.url)); const copy = join(root, 'server-copy'); const bytes = (p: string) => new Uint8Array(readFileSync(join(copy, p)));
-const OWN = 'mpmissions/empty.deerisle/db/types.xml'; const MODS = readdirSync(join(copy, 'mods')).flatMap((mod) => readdirSync(join(copy, 'mods', mod)).filter((f) => /types.*\.xml$/i.test(f) && !/spawnable/i.test(f)).map((f) => `mods/${mod}/${f}`));
+const OWN = 'mpmissions/empty.deerisle/db/types.xml'; const MODS = readdirSync(join(copy, 'mods')).flatMap((mod) => readdirSync(join(copy, 'mods', mod)).filter((f) => /types.*\.xml$/i.test(f) && !/spawnable/i.test(f)).map((f) => `mods/${mod}/${f}`)).sort();
 const file = (path: string): SortFile => ({ path, mod: path === OWN ? null : path.split('/')[1]!, entries: parseTypes(bytes(path)).entries }); const files = [OWN, ...MODS].map(file); const own = files[0]!.entries;
 const limits = parseLimits(bytes('mpmissions/empty.deerisle/cfglimitsdefinition.xml')); const published = parseItemList(new Uint8Array(gunzipSync(readFileSync(join(root, 'reference/brazz-items/2026-12-18/data.json.gz')))));
 const shelf = 'mods/DayZ-Expansion-Bundle/Market'; const market = new Map<string, string>();

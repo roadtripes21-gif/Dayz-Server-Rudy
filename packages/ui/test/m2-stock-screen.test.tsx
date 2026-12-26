@@ -8,7 +8,7 @@ import type { StockData } from '../src/stock/api';
 import type { Proposal } from '../src/api';
 import { getLeaveGuard } from '../src/shell/leaveGuard';
 import { STOCK_MEMORY_KEY } from '../src/stock/memory';
-import { CARS, family, fakeQueue, fakeStock, GEAR, GUNS, item, match, stockData, stockProposal, type FakeStock } from './m2-stock-fixtures';
+import { CARS, family, fakeQueue, fakeStock, GEAR, GUNS, item, match, stockData, stockProposal, vanilla, type FakeStock } from './m2-stock-fixtures';
 
 beforeEach(() => localStorage.clear()); afterEach(cleanup);
 const text = (e: Element | null) => (e?.textContent ?? '').replace(/\s+/g, ' ').trim();
@@ -46,7 +46,7 @@ describe('choosing mod by mod', () => {
 describe('percentages and colours', () => {
   it('a mod that would make a category grow by more than half starts at 25%, with the reason; the others at 100%', async () => {
     await open({ on: ['Demo Guns', 'Demo Gear'] }); expect((screen.getByLabelText(/Percentage .* for Demo Guns/) as HTMLInputElement).value).toBe('25'); expect((screen.getByLabelText(/Percentage .* for Demo Gear/) as HTMLInputElement).value).toBe('100');
-    fireEvent.click(screen.getByRole('button', { name: 'DG_Carbine' })); expect(panel()).toContain('Weapons: why Demo Guns is at 25%At 100%, everything in it that is like a vanilla item would add 3,226 to the 4,910 the map has by itself. That is 66% more, and Studio warns you when a category grows by more than half.');
+    fireEvent.click(screen.getByRole('button', { name: 'DG_Carbine' })); expect(panel()).toContain('Weapons: why Demo Guns is at 25%At 100%, with the colours sharing, everything in it that is like a vanilla item would add 3,226 to the 4,910 the map has by itself. That is 66% more, and Studio warns you when a category grows by more than half.');
     fireEvent.click(screen.getByRole('button', { name: 'DV_Hat' })); expect(panel()).not.toContain('why Demo');
   });
   it('his own percentage counts at once; one that cannot be is said, and the last good one stays', async () => {
@@ -55,7 +55,7 @@ describe('percentages and colours', () => {
   });
   it('16 vest colours get 1 each when they share one stock, and 15 each when they do not: for all, or for one family', async () => {
     await open({ on: ['Demo Gear', 'Demo Guns'] }); fireEvent.click(screen.getByRole('button', { name: 'DV_Vest' })); expect(box('DV_Vest').value).toBe('1'); expect(cells('DV_Vest').slice(4)).toEqual(['15 shared by 16', '1', '16', 'Medium']);
-    expect(panel()).toContain('Closest vanilla itemGameVestIts stock15Colours1615 shared by 160.94, rounded up to 1 each'); expect(panel()).toContain('The closest are GamePlate (3) and GameVest (15). None is really close, so Studio takes the higher of the two amounts.');
+    expect(panel()).toContain('Amount taken fromGameVestIts stock15Colours1615 shared by 160.94, rounded up to 1 each'); expect(panel()).toContain('The closest are GamePlate (3) and GameVest (15). None is really close, so Studio takes the higher of the two amounts.');
     const full = screen.getByRole('button', { name: /Full stock each/ }); expect(text(full)).toBe('Full stock each240 on the map15 of each colour'); fireEvent.click(full); expect(box('DV_Vest').value).toBe('15'); expect(box('DG_Rail').value).toBe('2'); // the others still share
     fireEvent.click(screen.getByRole('button', { name: /Share the stock/ })); expect(box('DV_Vest').value).toBe('1'); fireEvent.click(full); fireEvent.click(screen.getByRole('switch')); expect([box('DG_Rail').value, box('DV_Vest').value]).toEqual(['5', '15']);
     fireEvent.click(screen.getByRole('switch')); expect([box('DG_Rail').value, box('DV_Vest').value]).toEqual(['2', '1']); // the switch is for everything, also for what he chose by itself
@@ -64,11 +64,11 @@ describe('percentages and colours', () => {
 
 describe('what he does himself', () => {
   it('a typed amount ticks the family, is his own, and is suggested again when he puts it back', async () => {
-    await open({ on: ['Demo Guns'] }); type('DG_Odd', '7'); expect(tick('DG_Odd').checked).toBe(true); expect(cells('DG_Odd').slice(5)).toEqual(['7', '7', 'yours']); type('DG_Shotgun', '20'); expect(cells('DG_Shotgun')[4]).toBe('Studio said 8'); type('DG_Shotgun', '8'); expect(cells('DG_Shotgun').slice(4)).toEqual(['7.5 rounded up', '8', '8', 'High']);
+    await open({ on: ['Demo Guns'] }); type('DG_Odd', '7'); expect(tick('DG_Odd').checked).toBe(true); expect(cells('DG_Odd').slice(5)).toEqual(['7', '7', 'yours']); type('DG_Shotgun', '20'); expect(cells('DG_Shotgun')[4]).toBe('Studio says 8'); type('DG_Shotgun', '8'); expect(cells('DG_Shotgun').slice(4)).toEqual(['7.5 rounded up', '8', '8', 'High']);
     type('DG_Odd', '1'); expect(tick('DG_Odd').checked).toBe(false);
   });
   it('an amount that cannot be stops the send and says which', async () => { await open({ on: ['Demo Guns'] }); for (const bad of ['1000', '', '2.5', '-1', 'ten']) { type('DG_Odd', bad); expect(line()).toBe('DG_Odd needs a whole number from 0 to 999.'); expect(send().disabled).toBe(true); } type('DG_Odd', '999'); expect(send().disabled).toBe(false); });
-  it('Untick all clears every tick, also those Studio gave', async () => { await open({ on: ['Demo Guns'] }); type('DG_Odd', '5'); fireEvent.click(screen.getByRole('button', { name: 'Untick all' })); expect(screen.getAllByRole('checkbox').every((c) => !(c as HTMLInputElement).checked)).toBe(true); expect(send().disabled).toBe(true); fireEvent.click(tick('DG_Carbine')); expect(line()).toContain('1 family ticked, 1 item.'); });
+  it('Untick all clears every tick, also those Studio gave', async () => { await open({ on: ['Demo Guns'] }); type('DG_Odd', '5'); fireEvent.click(screen.getByRole('button', { name: 'Untick all' })); expect(screen.getAllByRole('checkbox').every((c) => !(c as HTMLInputElement).checked)).toBe(true); expect(send().disabled).toBe(true); expect([box('DG_Odd').value, getLeaveGuard()!.dirty()]).toEqual(['5', true]); /* what he typed is still there */ fireEvent.click(tick('DG_Carbine')); expect(line()).toContain('1 family ticked, 1 item.'); });
   it('leaving asks first once he did something here himself, not for what Studio ticked', async () => { await open({ on: ['Demo Guns'] }); expect(getLeaveGuard()!.dirty()).toBe(false); fireEvent.click(tick('DG_Rail')); expect(getLeaveGuard()!.dirty()).toBe(true); fireEvent.click(tick('DG_Rail')); type('DG_Odd', '4'); expect(getLeaveGuard()!.dirty()).toBe(true); });
 });
 
@@ -90,18 +90,25 @@ describe('totals and warnings', () => {
 describe('items that do not move', () => {
   it('"Set by you" cannot be ticked or typed in, one of several is left out, and what was approved or changed outside Studio is not ticked beforehand', async () => {
     const own = { own: 'hand' as const }; await open({ on: ['Demo Guns'], data: { families: [
-      family('DG_Mine', { items: [item('DG_Mine', 4, 2, own)] }), family('DG_Some', { differ: 'colours', items: [item('DG_Some_Tan', 4, 2, own), item('DG_Some_Red', 1, 1)], match: match('GameRifle', 40) }), family('DG_Done', { items: [item('DG_Done', 5, 5, { first: { nominal: 1, min: 1 } })] }),
+      family('DG_Mine', { items: [item('DG_Mine', 4, 2, { ...own, stock: { nominal: 3, min: 2 } })] }), family('DG_Some', { differ: 'colours', items: [item('DG_Some_Tan', 4, 2, own), item('DG_Some_Red', 1, 1)], match: match('GameRifle', 40) }), family('DG_Done', { items: [item('DG_Done', 5, 5, { first: { nominal: 1, min: 1 } })] }),
       family('DG_Else', { items: [item('DG_Else', 9, 1, { own: 'outside', stock: { nominal: 1, min: 1 } })] }), family('DG_Shut', { items: [item('DG_Shut', 1, 1, { locked: 'duplicate-name', stock: null, first: null })] }), family('DG_Same', { items: [item('DG_Same', 2, 2)] }), family('DG_Wrong', { differ: 'all', items: [item('DG_W1', 1, 1), item('DG_W2', 1, 1)], match: null }),
     ] } });
     expect([tick('DG_Mine').disabled, box('DG_Mine').disabled, cells('DG_Mine')[7]]).toEqual([true, true, 'Set by you']); expect(cells('DG_Some')).toEqual(['', 'DG_Some2 colours, 1 set by you', '1–4', 'GameRiflestock 40', '10 shared by 2', '2–5', '9', 'Medium']);
-    expect([tick('DG_Done').checked, tick('DG_Done').disabled, cells('DG_Done')[7]]).toEqual([false, false, 'Approved']); expect([tick('DG_Else').checked, tick('DG_Else').disabled]).toEqual([false, false]); expect([tick('DG_Shut').disabled, cells('DG_Shut')[1]]).toEqual([true, 'DG_Shutcannot be edited']); expect(tick('DG_Same').disabled).toBe(true);
+    expect([box('DG_Mine').value, cells('DG_Mine').slice(4, 7)]).toEqual(['4', ['Studio says 2', '2', '4']]); expect([tick('DG_Done').checked, tick('DG_Done').disabled, cells('DG_Done')[7]]).toEqual([false, false, 'Approved']); expect([tick('DG_Else').checked, tick('DG_Else').disabled]).toEqual([false, false]); expect([tick('DG_Shut').disabled, cells('DG_Shut')[1]]).toEqual([true, 'DG_Shutcannot be edited']); expect(tick('DG_Same').disabled).toBe(true);
     expect([box('DG_Wrong').disabled, cells('DG_Wrong')[3]]).toEqual([true, 'not alikecorrect their tiers on Sorting first']); expect([tick('DG_Some').checked, line()]).toEqual([false, "Tick what you agree with. What you approve becomes each item's 100% in Economy."]); fireEvent.click(tick('DG_Some')); expect(line()).toContain('1 family ticked, 1 item.'); // only the one that is not his
+  });
+  it('a row he approved shows what he approved, whatever Studio would say now; ticked again it shows the suggestion', async () => {
+    const done = family('DG_Done', { items: [item('DG_Done', 20, 20, { first: { nominal: 1, min: 1 } })] }); await open({ on: ['Demo Guns'], data: { families: [done] } }); const shown = () => [box('DG_Done').value, ...cells('DG_Done').slice(4)]; const approved = ['20', 'Studio says 2', '20', '20', 'Approved'];
+    expect(shown()).toEqual(approved); fireEvent.change(screen.getByLabelText(/Percentage .* for Demo Guns/), { target: { value: '100' } }); expect(shown()).toEqual(['20', 'Studio says 8', '20', '20', 'Approved']); fireEvent.click(tick('DG_Done')); expect(shown()).toEqual(['8', '', '8', '8', 'Medium']); expect(tiles()[0]).toContain('6,379 → 6,367'); fireEvent.click(tick('DG_Done')); expect(box('DG_Done').value).toBe('20');
+    for (const t of ['2', '8', '80']) { type('DG_Done', t); expect([box('DG_Done').value, tick('DG_Done').checked]).toEqual([t, true]); } type('DG_Done', '20'); expect(shown()).toEqual(['20', 'Studio says 8', '20', '20', 'Approved']);
+    fireEvent.click(tick('DG_Done')); type('DG_Done', '20'); expect([shown()[0], tick('DG_Done').checked]).toEqual(['20', false]); // pasted over the suggestion
   });
   it('what waits in Proposals cannot be sent twice, whatever kind of proposal it is in', async () => {
     const hand = stockProposal('P-0001', { kind: 'types', file: GUNS, name: 'DG_Carbine' }, { preview: { fields: [{ path: GUNS, item: 'DG_Carbine', field: 'nominal', before: 1, after: 2 }], bytes: [], notes: [], warnings: [] } as Proposal['preview'] });
     const mine = stockProposal('P-0002', { kind: 'stock-suggested', file: GUNS, rows: [{ names: ['DG_Shotgun'], amount: 8, like: 'GameShotgun', typed: false }] }); await open({ on: ['Demo Guns'], waiting: [hand, mine, stockProposal('P-0003', { kind: 'stock-suggested', file: GUNS, rows: [{ names: ['DG_Rail_Tan'], amount: 8, like: null, typed: true }] }, { status: 'rejected' })] });
-    for (const n of ['DG_Carbine', 'DG_Shotgun']) expect([tick(n).disabled, tick(n).checked, box(n).disabled, cells(n)[7]]).toEqual([true, false, true, 'In Proposals']); expect(tick('DG_Rail').disabled).toBe(false);
+    for (const n of ['DG_Carbine', 'DG_Shotgun']) expect([tick(n).disabled, tick(n).checked, box(n).disabled, cells(n)[7]]).toEqual([true, false, true, 'In Proposals']); expect(tick('DG_Rail').disabled).toBe(false); expect(cells('DG_Shotgun').slice(5, 7)).toEqual(['8', '8']);
   });
+  it('what waits shows the amount that is in the proposal', async () => { await open({ on: ['Demo Guns'], waiting: [stockProposal('P-0002', { kind: 'stock-suggested', file: GUNS, rows: [{ names: ['DG_Shotgun'], amount: 21, like: null, typed: true }] })] }); expect([box('DG_Shotgun').value, ...cells('DG_Shotgun').slice(4)]).toEqual(['21', 'Studio says 8', '21', '21', 'In Proposals']); });
 });
 
 describe('sending', () => {
@@ -113,6 +120,10 @@ describe('sending', () => {
   it('one that still waits for the same file is taken along in the new one, and then rejected: two for one file could not both be approved', async () => {
     const rows = [{ names: ['DG_Shotgun'], amount: 6, like: 'GameShotgun', typed: true }]; const { queue } = await open({ on: ['Demo Guns'], waiting: [stockProposal('P-0001', { kind: 'stock-suggested', file: GUNS, rows })] }); fireEvent.click(send()); await screen.findByTestId('sent-banner');
     expect(queue.sent[0].rows).toEqual([...rows, { names: ['DG_Carbine'], amount: 2, like: 'GameRifle', typed: false }]); expect(queue.log).toEqual(['made P-0002', 'rejected P-0001']); expect(document.body.textContent).toContain('P-0001 is rejected: the new proposal holds its items too.'); expect(text(screen.getByTestId('sent-banner'))).not.toContain('conflicts');
+  });
+  it('two that wait for one file, because an older one could not be rejected, go together without an item twice: the newest amount counts', async () => {
+    const at = (id: string, names: string[], amount: number) => stockProposal(id, { kind: 'stock-suggested', file: GUNS, rows: [{ names, amount, like: null, typed: true }] }); const { queue } = await open({ on: ['Demo Guns'], waiting: [at('P-0001', ['DG_Shotgun', 'DG_Rail_Tan'], 6), at('P-0002', ['DG_Shotgun'], 7)] }); fireEvent.click(send()); await screen.findByTestId('sent-banner');
+    expect(queue.sent[0].rows.map((r: any) => [r.names, r.amount])).toEqual([[['DG_Rail_Tan'], 6], [['DG_Shotgun'], 7], [['DG_Carbine'], 2]]); expect(queue.log).toEqual(['made P-0003', 'rejected P-0001', 'rejected P-0002']);
   });
   it('when the old one cannot be rejected it says so, and that the two conflict', async () => {
     const queue = fakeQueue({ keep: true, waiting: [stockProposal('P-0001', { kind: 'stock-suggested', file: GUNS, rows: [{ names: ['DG_Shotgun'], amount: 6, like: null, typed: true }] })] }); await open({ on: ['Demo Guns'], queue }); fireEvent.click(send()); expect(text(await screen.findByRole('alert'))).toContain('P-0001 could not be rejected'); expect(text(await screen.findByTestId('sent-banner'))).toContain('P-0002 conflicts with P-0001');
@@ -130,6 +141,11 @@ describe("the map's own items", () => {
     const { stock, queue } = await open(); expect(document.body.textContent).toContain('2,083 items, left as the map has them'); fireEvent.click(screen.getByRole('button', { name: 'Tick some' })); await screen.findByTestId('vanilla'); expect(stock.asked).toEqual(['get', 'own']); expect(cells('GameRifle').slice(2)).toEqual(['8', 'not looked for yet', '', '4', '8', '']);
     fireEvent.click(tick('GameRifle')); await waitFor(() => expect(cells('GameRifle')[3]).toBe('GameOtherstock 12')); expect([tick('GameRifle').checked, box('GameRifle').value]).toEqual([true, '12']); expect(tiles()[0]).toContain('6,379 → 6,383');
     fireEvent.click(tick('GameRail')); await waitFor(() => expect(cells('GameRail')[3]).toBe('nothing closekeeps the 20 it has')); expect(tick('GameRail').checked).toBe(false); fireEvent.click(send()); await screen.findByTestId('sent-banner'); expect(queue.sent).toEqual([{ kind: 'stock-suggested', file: 'db/types.xml', rows: [{ names: ['GameRifle'], amount: 12, like: 'GameOther', typed: false }] }]);
+  });
+  it('keep an amount for each colour: they share nothing unless he says so for that family, and the switch for the mods leaves them alone', async () => {
+    const hood = { ...vanilla('GameHood', 40), differ: 'colours' as const, items: ['Red', 'Blue', 'Black', 'Grey'].map((c) => item(`GameHood_${c}`, 40, 20, { category: 'clothes' })) }; await open({ stock: fakeStock(stockData(), { own: async () => [hood], like: async () => match('GameShirt', 35) }) }); fireEvent.click(screen.getByRole('button', { name: 'Tick some' })); await screen.findByTestId('vanilla');
+    fireEvent.click(tick('GameHood')); await waitFor(() => expect(cells('GameHood')[3]).toBe('GameShirtstock 35')); expect([box('GameHood').value, cells('GameHood')[6]]).toEqual(['35', '140']); expect(panel()).toContain('The switch at the top is for the mods: the map has an amount for each colour of its own items.');
+    fireEvent.click(screen.getByRole('button', { name: /Share the stock/ })); expect(box('GameHood').value).toBe('9'); fireEvent.click(screen.getByRole('switch')); expect(box('GameHood').value).toBe('9'); fireEvent.click(screen.getByRole('button', { name: /Full stock each/ })); fireEvent.click(screen.getByRole('switch')); expect(box('GameHood').value).toBe('35');
   });
   it('the search finds them by name and never hides one that is ticked', async () => {
     await open(); fireEvent.click(screen.getByRole('button', { name: 'Tick some' })); await screen.findByTestId('vanilla'); fireEvent.click(tick('GameRifle')); await waitFor(() => expect(tick('GameRifle').checked).toBe(true)); fireEvent.change(screen.getByLabelText('Search vanilla items'), { target: { value: ' shot ' } });

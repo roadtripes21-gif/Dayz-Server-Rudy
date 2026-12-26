@@ -16,16 +16,16 @@ export const modOf = (f: StockFamily): string => f.mod ?? VANILLA;
 /** What the owner did here and has not sent yet, by family. */
 export interface Draft { /** Ticks he gave or took away himself. */ ticks: Readonly<Record<string, boolean>>; /** What he typed as the amount for each. */ typed: Readonly<Record<string, string>>; /** The closest item of vanilla families he looked at. */ likes: Readonly<Record<string, StockMatch | null>> }
 export const EMPTY: Draft = { ticks: {}, typed: {}, likes: {} };
-/** By item (its file and name): the open proposal that is about its amount. */
-export type Waiting = ReadonlyMap<string, string>;
+/** By item (its file and name): the open proposal that is about its amount, and the amount in it when it was made here. */
+export type Waiting = ReadonlyMap<string, { id: string; amount: number | null }>;
 
 const OPEN: readonly Proposal['status'][] = ['pending', 'approved', 'stale', 'unconfirmed'];
-export function waitingIn(proposals: readonly Proposal[]): Map<string, string> {
-  const out = new Map<string, string>();
+export function waitingIn(proposals: readonly Proposal[]): Waiting {
+  const out = new Map<string, { id: string; amount: number | null }>();
   for (const p of proposals) {
     if (!OPEN.includes(p.status)) continue;
-    for (const f of p.preview.fields) if (f.field === 'nominal' || f.field === 'min') out.set(keyOf(f.path, f.item), p.id);
-    if (p.kind === 'stock-suggested') for (const r of rowsIn(p)) for (const name of r.names) out.set(keyOf(String(p.request.file), name), p.id); // also those whose number stays
+    for (const f of p.preview.fields) if (f.field === 'nominal' || f.field === 'min') out.set(keyOf(f.path, f.item), { id: p.id, amount: null });
+    if (p.kind === 'stock-suggested') for (const r of rowsIn(p)) for (const name of r.names) out.set(keyOf(String(p.request.file), name), { id: p.id, amount: r.amount }); // also those whose number stays
   }
   return out;
 }
@@ -33,16 +33,18 @@ export interface SentRow { names: string[]; amount: number; like: string | null;
 const rowsIn = (p: Proposal): SentRow[] => (Array.isArray(p.request.rows) ? (p.request.rows as SentRow[]) : []);
 
 export const percentOf = (data: StockData, c: Choices, mod: string): number => c.percents[mod] ?? data.mods.find((m) => m.mod === mod)?.start.percent ?? 100;
-export const sharesOf = (f: StockFamily, c: Choices): boolean => c.shares[f.id] ?? c.share;
+/** What counts for a family before he chooses for it alone. The map's own items do not share: each colour already has an amount of its own in the map's file, so sharing would take most of it away. */
+export const sharesAtFirst = (f: StockFamily, c: Choices): boolean => f.mod !== null && c.share;
+export const sharesOf = (f: StockFamily, c: Choices): boolean => c.shares[f.id] ?? sharesAtFirst(f, c);
 
 export type State = 'waits' | 'yours' | 'hand' | 'approved' | 'none' | 'open';
 export interface Row {
   f: StockFamily; match: StockMatch | null; /** What Studio works out; null when nothing is close. */ each: Each | null;
-  /** In the box, and what is in it when he types nothing: the suggestion, or the amount it has. */ text: string; suggested: string; typed: boolean; /** What each item's 100% becomes; null when what he typed is no amount. */ amount: number | null; plan: StockPlan | null;
+  /** In the box, and what is in it when he does nothing: the suggestion, or the amount it has. */ text: string; suggested: string; typed: boolean; /** What each item's 100% becomes; null when what he typed is no amount. */ amount: number | null; plan: StockPlan | null;
   /** The open proposal it is in. */ waits: string | null; state: State; can: boolean; ticked: boolean;
 }
-/** The amount an item has when nothing is done: what 100% stands for, or what the file says of one that cannot be edited. */
-const standing = (f: StockFamily): string => { const all = new Set(f.items.map((i) => i.stock?.nominal ?? i.nominal ?? 0)); return all.size === 1 ? String([...all][0]) : ''; };
+/** The amount each has when nothing is done: what 100% stands for, or what the file says of one that cannot be edited or that he set himself. Empty when they differ. */
+const standing = (f: StockFamily): string => { const all = new Set(f.items.map((i) => (i.own === 'hand' ? null : i.stock?.nominal) ?? i.nominal ?? 0)); return all.size === 1 ? String([...all][0]) : ''; };
 const WHOLE = /^\d{1,4}$/;
 export const amountIn = (text: string): number | null => { const t = text.trim(); return WHOLE.test(t) && Number(t) <= AMOUNT_MAX ? Number(t) : null; };
 
@@ -53,16 +55,23 @@ function planOf(f: StockFamily, amount: number, percents: StockData['percents'])
   const p = planStock(f.items, new Map(f.items.map((i) => [i.name, amount])), at); known.set(amount, p); return p;
 }
 
+const known = new WeakMap<StockFamily, { by: unknown[]; row: Row }>(); // the same row as before while nothing about it changed, so the table draws only what did
 export function rowOf(data: StockData, f: StockFamily, c: Choices, d: Draft, waiting: Waiting | null): Row {
-  const match = f.mod === null ? d.likes[f.id] ?? null : f.match; const each = match ? amountFor(match.stock, percentOf(data, c, modOf(f)), sharesOf(f, c) ? f.items.length : 1) : null;
-  const typed = d.typed[f.id] !== undefined; const suggested = each ? String(each.each) : standing(f); const text = d.typed[f.id] ?? suggested; const amount = typed ? amountIn(text) : each?.each ?? null;
-  const plan = amount === null ? null : planOf(f, amount, data.percents); let waits: string | null = null; if (waiting) for (const i of f.items) if ((waits = waiting.get(keyOf(f.path, i.name)) ?? null)) break;
+  const match = f.mod === null ? d.likes[f.id] ?? null : f.match; const wait = waiting ? f.items.map((i) => waiting.get(keyOf(f.path, i.name))).find((w) => w) ?? null : null;
+  const by = [data.percents, match, percentOf(data, c, modOf(f)), sharesOf(f, c), d.ticks[f.id], d.typed[f.id], wait?.id, wait?.amount]; const before = known.get(f); if (before && before.by.every((x, k) => x === by[k])) return before.row;
+  const row = makeRow(data, f, c, d, match, wait); known.set(f, { by, row }); return row;
+}
+function makeRow(data: StockData, f: StockFamily, c: Choices, d: Draft, match: StockMatch | null, wait: { id: string; amount: number | null } | null): Row {
+  const each = match ? amountFor(match.stock, percentOf(data, c, modOf(f)), sharesOf(f, c) ? f.items.length : 1) : null; const waits = wait?.id ?? null; const typed = d.typed[f.id] !== undefined;
   const hand = f.items.every((i) => i.own === 'hand'); const approved = f.items.some((i) => i.stock && i.first && (i.stock.nominal !== i.first.nominal || i.stock.min !== i.first.min));
-  const state: State = waits ? 'waits' : hand ? 'hand' : typed ? 'yours' : approved ? 'approved' : each ? 'open' : 'none';
-  const can = !waits && !!plan?.ends.length;
+  // what waits, what he set himself and what he approved stands there as it is, not what Studio would say today. For what he approved that comes back when he ticks it again
+  const done = approved && !typed && d.ticks[f.id] !== true; const state: State = waits ? 'waits' : hand ? 'hand' : typed ? 'yours' : done ? 'approved' : each ? 'open' : 'none'; const stays = state === 'waits' || state === 'hand' || state === 'approved';
+  const amount = waits ? wait!.amount : typed ? amountIn(d.typed[f.id]!) : each?.each ?? null; const next = amount === null ? null : planOf(f, amount, data.percents);
+  const text = waits && amount !== null ? String(amount) : stays ? standing(f) : typed ? d.typed[f.id]! : each ? String(each.each) : standing(f);
+  const can = !waits && !!next?.ends.length;
   // sure enough to tick beforehand: he only has to look. Not what he decided about before, nor what something outside Studio changed
-  const sure = f.mod !== null && state === 'open' && (match!.sure === 'high' || match!.sure === 'medium') && !f.items.some((i) => i.own);
-  return { f, match, each, text, suggested, typed, amount, plan, waits, state, can, ticked: !waits && !hand && (d.ticks[f.id] ?? sure) && (can || (typed && amount === null)) };
+  const sure = f.mod !== null && !approved && state === 'open' && (match!.sure === 'high' || match!.sure === 'medium') && !f.items.some((i) => i.own);
+  return { f, match, each, text, suggested: each && !approved ? String(each.each) : standing(f), typed, amount, plan: state === 'hand' || state === 'approved' ? null : next, waits, state, can, ticked: !waits && !hand && (d.ticks[f.id] ?? sure) && (can || (typed && amount === null)) };
 }
 
 /** What the family is together on the map, with its amount or as it is. */
@@ -103,6 +112,10 @@ export function changeOf({ now, next }: { now: number; next: number }): string {
 }
 
 export interface Request { ids: string[]; /** Open proposals for the same file that the new one takes the place of. */ instead: string[]; request: { kind: 'stock-suggested'; file: string; rows: SentRow[] } }
+/** Two open proposals for one file can hold the same item, when an older one could not be rejected: the newest says what counts. */
+function once(rows: readonly SentRow[]): SentRow[] {
+  const last = new Map(rows.flatMap((r, k) => r.names.map((name) => [name, k] as const))); return rows.map((r, k) => ({ ...r, names: r.names.filter((name) => last.get(name) === k) })).filter((r) => r.names.length);
+}
 /**
  * One proposal for each loot file, so one mod at a time. When one for that file still waits, the new one holds its rows too and takes its place: two for one file could not both be
  * approved, because each counts on the file and the percentages as they are.
@@ -111,7 +124,7 @@ export function requestsOf(rows: readonly Row[], proposals: readonly Proposal[])
   const by = new Map<string, Request>();
   for (const r of rows) {
     if (!r.ticked || r.amount === null || !r.plan?.ends.length) continue; const file = r.f.path; let q = by.get(file);
-    if (!q) { const old = proposals.filter((p) => p.kind === 'stock-suggested' && p.status === 'pending' && p.request.file === file); by.set(file, (q = { ids: [], instead: old.map((p) => p.id), request: { kind: 'stock-suggested', file, rows: old.flatMap(rowsIn) } })); }
+    if (!q) { const old = proposals.filter((p) => p.kind === 'stock-suggested' && p.status === 'pending' && p.request.file === file); by.set(file, (q = { ids: [], instead: old.map((p) => p.id), request: { kind: 'stock-suggested', file, rows: once(old.flatMap(rowsIn)) } })); }
     q.ids.push(r.f.id); q.request.rows.push({ names: r.plan.ends.map((e) => e.name), amount: r.amount, like: r.match?.to ?? null, typed: r.typed });
   }
   return [...by.values()];

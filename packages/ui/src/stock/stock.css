@@ -13,11 +13,12 @@
 .stk-one{white-space:nowrap}
 
 .stk-cols{flex:1;min-height:0;display:flex;gap:18px}
-.stk-cols>.table-card{min-width:0}
+.stk-cols>.table-card{min-width:0;padding-top:0} /* no rows in a strip above the header that stays */
+.stk-table thead th{padding-top:20px}
 .card.stk-mods{width:440px;flex:none;padding:18px 0 0;overflow:hidden;display:flex;flex-direction:column}
 .stk-mods .lab{padding:0 20px 8px}
-.stk-list{flex:1;min-height:0;overflow:auto}
-.stk-mod{display:flex;align-items:center;gap:10px;padding:9px 16px 9px 20px;border-top:1px solid var(--line);font-size:19.5px;min-height:55px}
+.stk-list{flex:1;min-height:0;overflow:auto;scrollbar-width:thin}
+.stk-mod{display:flex;align-items:center;gap:10px;padding:9px 12px 9px 20px;border-top:1px solid var(--line);font-size:19.5px;min-height:55px}
 .stk-mod .stk-f{display:block;font-size:17px}
 .stk-mod .stk-cut{flex:1;min-width:0;overflow-wrap:anywhere}
 .stk-mod.on{background:rgba(70,194,143,.06);box-shadow:inset 4px 0 0 var(--acc)}
