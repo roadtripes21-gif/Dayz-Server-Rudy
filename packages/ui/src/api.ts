@@ -22,11 +22,15 @@ export interface ProposalPreview {
   fields: { path: string; item: string; field: string; before: number | string | null; after: number | string; overridden?: boolean }[];
   bytes: { path: string; start: number; end: number; before: string; after: string; contextBefore: string; contextAfter: string }[];
   notes: string[]; warnings: string[]; minInfo?: MinInfo;
-  /** E1: a whole category's percentage at a glance. */
-  group?: { category: string | null; percent: number; items: number; before: number; after: number; zeros: number; unchanged: number; locked: string[]; excepted: string[]; overLimit: { name: string; wouldBe: number }[];
+  /** E1: a whole category's percentage at a glance, or that of one subcategory (`part`). `parts`: the subcategories whose own percentages it takes the place of. */
+  group?: { category: string | null; part?: { id: string | null; name: string }; parts?: { name: string; was: number }[]; percent: number; items: number; before: number; after: number; zeros: number; unchanged: number; locked: string[]; excepted: string[]; overLimit: { name: string; wouldBe: number }[];
     /** Absent in proposals made before percentages were remembered. */
     was?: number; own?: string[]; outside?: string[]; follow?: string[]; keep?: string[]; stock?: { name: string; from: number; to: number }[] };
+  /** A change to the list of subcategories that gives items another percentage of their stock: from which to which, for how many, and what stays as it is and why. */
+  amounts?: { moves: { from: number; to: number; items: number }[]; stays: string[] };
 }
+/** What a proposal would be, when it was only asked about. */
+export interface CheckedProposal { preview: ProposalPreview; summary: string }
 export interface Proposal {
   id: string; kind: string; /** Identifies exactly what is shown; an approval names it (Codex X-5). */ revision: string; status: 'pending' | 'approved' | 'rejected' | 'applied' | 'stale' | 'unconfirmed'; summary: string;
   request: Record<string, unknown>; preview: ProposalPreview; requiresConfirmation: boolean; confirmed: boolean;
@@ -50,7 +54,14 @@ export interface NameWarning { entry: string; kind: 'category' | 'usage' | 'tier
 export interface TypesData {
   path: string; ok: boolean; issues: string[]; limits: TypesLimits | null; warnings: string[]; nameWarnings: NameWarning[]; entries: TypesEntryRow[];
   /** The percentages in use, by category (one that is not here is at 100). Not ok: Studio could not work out the stock amounts, and says why. */
-  remembered: { ok: boolean; message?: string; /** Something to know about it: the file may be an earlier one under a new name. */ note?: string; percents: { category: string | null; percent: number }[] };
+  remembered: { ok: boolean; message?: string; /** Something to know about it: the file may be an earlier one under a new name. */ note?: string; percents: { category: string | null; percent: number }[];
+    /** Subcategories with a percentage of their own (`group` null: the items in none of them). Absent when there are none. */ parts?: { category: string; group: string | null; percent: number }[] };
+}
+/** The owner's subcategories, as far as a types file needs them. They come from the Sorting screens. */
+export interface Subcategories {
+  groups: { id: string; category: string; name: string }[];
+  /** The subcategory of each item of the file, by its name; an item in none is not here. */ of: Record<string, string>;
+  /** The tiers that are places on the map. */ zones: string[];
 }
 export interface TypesFile { path: string; kind: string; ok: boolean | null; issues: string[] }
 export interface MinPreview { name: string; nominalBefore: number; minBefore: number; nominalAfter: number; minComputed: number; rule: string }
@@ -132,6 +143,12 @@ export interface StudioApi {
   applyBatch(proposalIds: string[]): Promise<BatchResult>;
   listTypesFiles(): Promise<TypesFile[]>;
   getTypes(file: string): Promise<TypesData>;
+  /** Takes a few seconds the first time: the items of every mod are sorted for it. Without it (a screen in a test) there are no subcategories. */
+  getSubcategories?(file: string): Promise<Subcategories>;
+  /** By subcategory, the percentages its items are at: more than one when files differ. */
+  getPercentages?(): Promise<{ groups: Record<string, number[]> }>;
+  /** What a request would change. Nothing is stored. */
+  checkProposal?(request: Record<string, unknown>): Promise<CheckedProposal>;
   previewMin(file: string, name: string, nominal: number): Promise<MinPreview>;
   getMarket(): Promise<MarketData>;
   getTraders(): Promise<TraderFile[]>;
@@ -192,6 +209,9 @@ export const httpApi: StudioApi = {
   applyBatch: (proposalIds) => save('/api/batches', { proposalIds }),
   listTypesFiles: async () => (await call<{ files: TypesFile[] }>('GET', '/api/workspace')).files.filter((f) => f.kind === 'types'),
   getTypes: (file) => call('GET', `/api/types?file=${encodeURIComponent(file)}`),
+  getPercentages: () => call('GET', '/api/types/percentages'),
+  checkProposal: (request) => call('POST', '/api/proposals/check', request),
+  getSubcategories: (file) => call('GET', `/api/types/subcategories?file=${encodeURIComponent(file)}`),
   previewMin: (file, name, nominal) => call('POST', '/api/types/min-preview', { file, name, nominal }),
   getMarket: () => call('GET', '/api/market'),
   getTraders: async () => (await call<{ traders: TraderFile[] }>('GET', '/api/traders')).traders,

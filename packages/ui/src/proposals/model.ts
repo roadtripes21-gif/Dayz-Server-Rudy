@@ -36,7 +36,7 @@ export function rowState(p: Proposal): RowState {
 /** What the proposal is about: the item, or for a category percentage the category (E1). */
 export function titleOf(p: Proposal): string {
   const g = p.preview.group;
-  return listOf(p)?.title ?? sortingOf(p)?.title ?? (g ? `${g.category ?? 'No category'}: ${g.percent}%` : p.preview.fields[0]?.item ?? p.id);
+  return listOf(p)?.title ?? sortingOf(p)?.title ?? (g ? `${g.category ?? 'No category'}${g.part ? `, ${g.part.name}` : ''}: ${g.percent}%` : p.preview.fields[0]?.item ?? p.id);
 }
 
 const n = (v: number) => v.toLocaleString('en-GB');
@@ -65,6 +65,7 @@ export function groupNotes(g: NonNullable<Proposal['preview']['group']>): string
   const list = (names: string[]) => `${names.slice(0, 5).join(', ')}${names.length > 5 ? ` and ${n(names.length - 5)} more` : ''}`;
   const back = (g.follow ?? []).filter((x) => !g.stock?.some((s) => s.name === x)); // a typed stock amount says it already
   return [
+    ...(g.parts?.length ? [`It is for the whole category, so it takes the place of ${g.parts.length === 1 ? 'the percentage' : 'the percentages'} of ${list(g.parts.map((x) => `${x.name} (${x.was}%)`))}.`] : []),
     ...(g.stock?.length ? [`Stock amounts you typed: ${list(g.stock.map((s) => `${s.name} (${n(s.from)} → ${n(s.to)})`))}.`] : []),
     ...(back.length ? [`Back to stock, so the percentage decides again: ${list(back)}.`] : []),
     ...(g.own?.length ? [`Set by you before, so left alone: ${list(g.own)}.`] : []),

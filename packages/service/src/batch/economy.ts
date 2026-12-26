@@ -1,9 +1,10 @@
-// What Studio remembers for the Economy percentages: each item's stock amount, each category's percentage and which items the owner set himself.
+// What Studio remembers for the Economy percentages: each item's stock amount, each category's percentage (or each subcategory's) and which items the owner set himself.
 // Nothing is stored on its own. It is worked out from Git and from the batches in effect, so it always goes with the files, also after a restore.
 import { parseTypes, PERCENT_MAX, type TypesDoc } from '@studio/core';
 import { git, gitCatBlobs, gitText } from './git';
 import { LEDGER_DIR, PUT_BACK, STRANGE, undoneBatches, type BatchRecord, type EconomyNote, type NamedCounts, type RollbackRecord } from './ledger';
 import { startingPoint, wholeRecords } from './changes';
+import { endedGroups } from './sorting-rows';
 import { BatchError } from './errors';
 
 type Counts = { nominal: number; min: number };
@@ -16,6 +17,10 @@ export interface RememberedItem {
   own: 'hand' | 'outside' | null;
 }
 export interface Remembered { items: Map<string, RememberedItem>; percents: Map<string | null, number>;
+  /** By category, the subcategories that have a percentage of their own (`null`: the items in none of them), and what each was called when it got it. The others have their category's. */
+  parts: Map<string, Map<string | null, { percent: number; said: string }>>;
+  /** Subcategories that were merged away or removed. What `parts` has of them counts again once that is undone. */
+  ended: ReadonlyMap<string, unknown>;
   /** The name Git has for this file, when it differs by capitals only. Studio can then show it, but not save it (git.ts, assertCaseMatches). */
   knownAs?: string;
   /** The file is on disk but not saved in Git: a new one, or an old one under a new name. Which of the two cannot be told yet. */
@@ -26,6 +31,23 @@ export interface Remembered { items: Map<string, RememberedItem>; percents: Map<
 export interface EconomyHistory { head: string; base: string; batches: BatchRecord[]; rollbacks: RollbackRecord[] }
 const TASK = 'work out the stock amounts';
 const damaged = (id: string, task: string) => new BatchError('history-unavailable', `Studio cannot ${task}: its own record of ${id} in ${LEDGER_DIR} ${STRANGE}. ${PUT_BACK}`);
+
+/** The percentage in use for a category, or for one subcategory of it. */
+export const percentOf = (r: Pick<Remembered, 'percents' | 'parts'>, category: string | null, group?: string | null): number =>
+  (group === undefined || category === null ? undefined : r.parts.get(category)?.get(group)?.percent) ?? r.percents.get(category) ?? 100;
+
+/**
+ * The files among `there` that may have a percentage remembered, by the records alone, because asking Git for each file of fifty mods takes long. A record holds the name a file had then:
+ * where one is not there any more, any other file may be that one under a new name. Not seen: a file that got a new name while another file took the old one (G3-14).
+ */
+export function withPercents(h: Pick<EconomyHistory, 'batches'>, there: readonly string[], which: (n: EconomyNote) => boolean = () => true): string[] {
+  const noted = new Set(h.batches.flatMap((b) => (b.economy ?? []).flatMap((n) => (n.percent !== undefined && which(n) ? [n.path] : []))));
+  return [...noted].every((p) => there.includes(p)) ? there.filter((p) => noted.has(p)) : [...there];
+}
+
+/** The subcategories of a category that have a percentage of their own now. */
+export const partsOf = (r: Pick<Remembered, 'parts' | 'ended'>, category: string): { id: string | null; said: string; percent: number }[] =>
+  [...(r.parts.get(category) ?? [])].flatMap(([id, p]) => (id !== null && r.ended.has(id) ? [] : [{ id, ...p }]));
 
 /** Studio's records and where they begin: the first save of the data folder, else the moment before Studio's first batch, else now. */
 export async function economyHistory(repoRoot: string, task = TASK): Promise<EconomyHistory> {
@@ -48,8 +70,11 @@ function meant(b: BatchRecord): boolean {
   const whole = (v: unknown) => Number.isSafeInteger(v) && (v as number) >= 0;
   const percent = (v: unknown) => whole(v) && (v as number) <= PERCENT_MAX;
   const list = (v: unknown) => v === undefined || (Array.isArray(v) && v.every((c) => c && typeof c.name === 'string' && whole(c.nominal) && whole(c.min)));
+  /** A subcategory: only of a category, and only with a percentage. */
+  const part = (n: EconomyNote, g: { id: unknown; said: unknown } | undefined) => !!g && (g.id === null || (typeof g.id === 'string' && g.id !== '')) && typeof g.said === 'string' && g.said !== '' && typeof n.category === 'string' && n.percent !== undefined;
   const notes: unknown = b.economy ?? [];
   return Array.isArray(notes) && (notes as EconomyNote[]).every((n) => n && typeof n.path === 'string' && list(n.follow) && list(n.keep) && list(n.stock)
+    && (n.group === undefined || (part(n, n.group) && n.parts === undefined)) && (n.parts === undefined || (Array.isArray(n.parts) && n.parts.every((g) => part(n, g) && percent(g.was))))
     && (n.percent === undefined || (percent(n.percent) && percent(n.was) && (n.category === null || (typeof n.category === 'string' && n.category !== '')))))
     && b.entries.every((e) => (e.field !== 'nominal' && e.field !== 'min') || /^\d+$/.test(e.newValue));
 }
@@ -208,7 +233,7 @@ export async function remembered(repoRoot: string, h: EconomyHistory, path: stri
   const now = countsOf(doc);
   const life = await lifeOf(repoRoot, h, path);
   const first = await firstCounts(repoRoot, h, path, life, new Set(now.keys()));
-  const stock = new Map<string, Counts>(); const last = new Map<string, Partial<Counts>>(); const hand = new Set<string>(); const percents = new Map<string | null, number>();
+  const stock = new Map<string, Counts>(); const last = new Map<string, Partial<Counts>>(); const hand = new Set<string>(); const percents = new Map<string | null, number>(); const parts: Remembered['parts'] = new Map();
   const plain = ({ nominal, min }: NamedCounts): Counts => ({ nominal, min });
   for (const b of h.batches) {
     const mine = life.names.get(b.batch);
@@ -221,7 +246,12 @@ export async function remembered(repoRoot: string, h: EconomyHistory, path: stri
     }
     for (const n of b.economy ?? []) {
       if (n.path !== mine) continue;
-      if (n.percent !== undefined) percents.set(n.category ?? null, n.percent);
+      if (n.percent !== undefined) {
+        const category = n.category ?? null;
+        // one for the whole category is for all its subcategories: none keeps its own
+        if (!n.group || category === null) { percents.set(category, n.percent); if (category !== null) parts.delete(category); }
+        else { const of = parts.get(category) ?? new Map<string | null, { percent: number; said: string }>(); of.set(n.group.id, { percent: n.percent, said: n.group.said }); parts.set(category, of); }
+      }
       for (const s of n.stock ?? []) stock.set(s.name, plain(s));
       for (const f of n.follow ?? []) { hand.delete(f.name); last.set(f.name, plain(f)); }
       for (const k of n.keep ?? []) { hand.add(k.name); last.set(k.name, plain(k)); }
@@ -232,5 +262,5 @@ export async function remembered(repoRoot: string, h: EconomyHistory, path: stri
     const f = first.get(name) ?? c; const written = { ...f, ...last.get(name) };
     items.set(name, { stock: stock.get(name) ?? f, first: f, own: written.nominal !== c.nominal || written.min !== c.min ? 'outside' : hand.has(name) ? 'hand' : null }); // a number that is not the one the owner set is not "set by you"
   }
-  return { items, percents, ...(life.mayBe.length ? { mayBe: life.mayBe } : {}), ...(life.knownAs === undefined ? {} : { knownAs: life.knownAs }), ...(life.unsaved ? { unsaved: life.unsaved } : {}) };
+  return { items, percents, parts, ended: endedGroups(h.batches, new Set()), ...(life.mayBe.length ? { mayBe: life.mayBe } : {}), ...(life.knownAs === undefined ? {} : { knownAs: life.knownAs }), ...(life.unsaved ? { unsaved: life.unsaved } : {}) };
 }
