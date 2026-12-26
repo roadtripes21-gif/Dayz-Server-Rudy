@@ -5,7 +5,7 @@
 .stk-switch input::after{content:"";position:absolute;width:22px;height:22px;border-radius:50%;background:var(--mute);top:3px;left:3px}
 .stk-switch input:checked{background:var(--acc-solid)}
 .stk-switch input:checked::after{left:auto;right:3px;background:#fff}
-.stk-switch input:focus-visible,.stk-sel:focus-visible,.stk-inp:focus-visible,.stk-name:focus-visible,.stk-two button:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.stk-switch input:focus-visible,.stk-sel:focus-visible,.stk-inp:focus-visible,.stk-search:focus-visible,.stk-name:focus-visible,.stk-two button:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 .stk-rest{font-size:19px;color:var(--soft);flex:none}
 .stk-note{padding:10px 18px;border-radius:10px;background:var(--info-soft);border:1px solid rgba(143,180,234,.35);color:var(--info);font-size:19px;line-height:1.4;flex:none}
 .stk-note.warn{background:var(--warn-soft);border-color:var(--warn-line);color:var(--warn)}
@@ -36,6 +36,7 @@
 .stk-sect .link{font-size:18px}
 .stk-give{margin-left:auto;font-size:19px;color:var(--mute);white-space:nowrap}
 .stk-sect .stk-inp{width:70px;padding:4px 10px;font-size:19px;margin:0 6px;border-color:var(--acc)}
+.stk-search{font:inherit;font-size:18px;padding:5px 12px;border-radius:8px;border:1px solid var(--line2);background:#0a0d0f;color:var(--text);width:260px}
 .stk-inp{font:inherit;font-size:20px;width:62px;text-align:right;padding:6px 10px;border-radius:8px;border:1px solid var(--line2);background:#0a0d0f;color:var(--text);font-variant-numeric:tabular-nums}
 .stk-inp.ed{border-color:var(--acc)}
 .stk-inp[aria-invalid="true"]{border-color:var(--bad)}

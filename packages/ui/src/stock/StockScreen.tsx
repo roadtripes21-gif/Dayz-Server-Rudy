@@ -26,7 +26,7 @@ export function StockScreen({ api, stock = httpStockApi }: { api: StudioApi; sto
   const { data, proposals, failed, load } = useStock(api, stock); const [error, setError] = useState<string | null>(null); const { busy, send: run } = useSender(api);
   const [choices, setChoices] = useState<Choices>(loadChoices); const [draft, setDraft] = useState<Draft>(EMPTY); const [focus, setFocus] = useState<string | null>(null); const [whole, setWhole] = useState<ReadonlySet<string>>(new Set());
   const [sent, setSent] = useState<{ made: Proposal[]; instead: string[] } | null>(null);
-  const [own, setOwn] = useState<{ open: boolean; families: StockFamily[] | null }>({ open: false, families: null }); const box = useRef<HTMLDivElement>(null); const [asking, setAsking] = useState<ReadonlySet<string>>(new Set());
+  const [own, setOwn] = useState<{ open: boolean; families: StockFamily[] | null; search: string }>({ open: false, families: null, search: '' }); const box = useRef<HTMLDivElement>(null); const [asking, setAsking] = useState<ReadonlySet<string>>(new Set());
   const choose = (c: Partial<Choices>) => setChoices((o) => { const next = { ...o, ...c }; saveChoices(next); return next; });
 
   const waiting = useMemo(() => (proposals ? waitingIn(proposals) : null), [proposals]);
@@ -78,13 +78,16 @@ export function StockScreen({ api, stock = httpStockApi }: { api: StudioApi; sto
   const untick = () => setDraft((d) => ({ ...d, ticks: { ...Object.fromEntries(Object.entries(d.ticks).filter(([, yes]) => !yes)), ...Object.fromEntries(ticked.map((r) => [r.f.id, false])) } })); // what he typed stays in its box
 
   // after the first few: the one he is at, what he typed an amount for, and of the map's own what he ticked and what waits
+  const wanted = own.search.trim().toLowerCase(); const vanilla = byMod.get(VANILLA) ?? []; const hit = (r: Row) => [r.f.name, ...r.f.items.map((i) => i.name)].some((n) => n.toLowerCase().includes(wanted));
+  // what he searches for first, and under it what he may not lose sight of: the one he is at, and what is ticked, typed or waiting
+  const ownRows = wanted ? [...vanilla.filter(hit), ...vanilla.filter((r) => !hit(r) && (r.ticked || r.typed || !!r.waits || r.f.id === focus))] : vanilla;
   const table = (mod: string, list: Row[], few: number) => {
     const all = whole.has(mod) || list.length <= few || (few === FEW && on.length === 1 && !own.open); const shown = all ? list : list.filter((r, k) => k < few || r.typed || r.f.id === focus || (mod === VANILLA && (r.ticked || !!r.waits))); const pct = percentOf(data!, choices, mod);
     return (
       <tbody key={mod} data-testid={mod === VANILLA ? 'vanilla' : `mod-${mod}`}>
         <tr className="stk-sect"><td colSpan={8}><div><b>{mod === VANILLA ? 'Vanilla' : mod}</b> <span className="sub">{familiesText(list.length)}</span>
           {list.length > few && !(few === FEW && on.length === 1 && !own.open) ? <button type="button" className="link" onClick={() => setWhole((w) => { const n = new Set(w); if (!n.delete(mod)) n.add(mod); return n; })}>{all ? 'Show fewer' : `Show all ${count(list.length)}`}</button> : null}
-          {mod === VANILLA ? null : <span className="stk-give"><PercentBox key={mod} value={pct} of={mod} disabled={busy} onChange={(v) => choose({ percents: { ...choices.percents, [mod]: v } })} /></span>}</div></td></tr>
+          {mod === VANILLA ? <input type="search" className="stk-search" placeholder="Search vanilla items" aria-label="Search vanilla items" value={own.search} onChange={(e) => { const search = e.target.value; setOwn((o) => ({ ...o, search })); }} /> : <span className="stk-give"><PercentBox key={mod} value={pct} of={mod} disabled={busy} onChange={(v) => choose({ percents: { ...choices.percents, [mod]: v } })} /></span>}</div></td></tr>
         {shown.map((r) => <FamilyRow key={r.f.id} r={r} on={focused?.f.id === r.f.id} asking={asking.has(r.f.id)} wanted={draft.ticks[r.f.id] === true} looked={looked(r.f)} data={data!} locked={locked} onTick={onTick} onFocus={onFocus} onType={onType} />)}
       </tbody>
     );
@@ -110,7 +113,7 @@ export function StockScreen({ api, stock = httpStockApi }: { api: StudioApi; sto
                   <table className="stk-table">
                     <colgroup><col style={{ width: 48 }} /><col style={{ width: 260 }} /><col style={{ width: own.open ? 76 : 60 }} /><col /><col style={{ width: 236 }} /><col style={{ width: own.open ? 66 : 54 }} /><col style={{ width: 72 }} /><col style={{ width: 140 }} /></colgroup>
                     <thead><tr><th><span className="sr">Tick</span></th><th>Family</th><th>Now</th><th>Closest vanilla item</th><th>Suggested each</th><th>Min</th><th>Total</th><th>How sure</th></tr></thead>
-                    {own.open ? own.families ? table(VANILLA, byMod.get(VANILLA) ?? [], SOME)
+                    {own.open ? own.families ? table(VANILLA, ownRows, SOME)
                       : <tbody><tr><td colSpan={8} className="sub">Reading the map's own items…</td></tr></tbody> : null}
                     {on.map((l) => table(l.mod, byMod.get(l.mod) ?? [], FEW))}
                   </table>
