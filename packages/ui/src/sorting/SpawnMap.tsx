@@ -13,12 +13,12 @@ function drawing(sorting: SortingApi): Promise<[Zones, Places]> {
   asked.then(([z, p]) => { if (!z.ok || !p.ok) again(); }, again); return asked;
 }
 
-export function SpawnMap({ sorting, tiers }: { sorting: SortingApi; tiers: readonly string[] }) {
+export function SpawnMap({ sorting, tiers, title = 'Where it would spawn' }: { sorting: SortingApi; tiers: readonly string[]; title?: string }) {
   const [found, setFound] = useState<[Zones, Places] | null>(null); const [error, setError] = useState<string | null>(null);
   useEffect(() => { let live = true; drawing(sorting).then((x) => { if (live) setFound(x); }).catch((e) => { if (live) setError(errorText(e)); }); return () => { live = false; }; }, [sorting]);
   const zones = found?.[0]; const places = found?.[1];
   return (
-    <div className="card dark" style={{ padding: 16 }}><div className="lab">Where it would spawn</div>
+    <div className="card dark" style={{ padding: 16 }}><div className="lab">{title}</div>
       {error || (zones && !zones.ok) ? <div className="what">{error ?? (zones && !zones.ok ? zones.message : '')}</div> : zones?.ok ? <>
         <div style={{ display: 'grid', placeContent: 'center', margin: '6px 0 0' }}><Drawing zones={zones} places={places ?? null} bright={tiers.join('\n')} /></div>
         <div className="srt-f" style={{ marginTop: 8 }}>{tiers.length ? 'Bright areas are its tiers.' : 'No tiers are chosen yet.'} {places?.ok ? 'White dots are buildings and other loot places.' : places?.message}</div>
