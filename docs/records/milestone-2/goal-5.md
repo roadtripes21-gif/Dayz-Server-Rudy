@@ -44,12 +44,10 @@ What the owner agreed on 25 December is in `../milestone-2.md`: answer 12, the "
 ## Notes for the later pieces and goals
 | # | For | What |
 |---|---|---|
-| G5-1, G5-2 | | Done in the second piece |
-| G5-3 | Goal 4 | "Suggestions" in the menu opens "Trader prices" until "Loot on the map" exists. Then it opens that one, because it stands first in `screens.ts` |
+| G5-1 to G5-3, G5-10 | | Done, the last two with goal 4 |
 | G5-4 | Goal 6 | `launch.ts` gives a started Studio the folder for the AI's own files (`aiFolder`, in the owner's Windows profile). `launchOptions` leaves it out, so that a test never reaches it |
 | G5-5 | Goal 7 | Two waiting proposals of different categories could both add the same new item, if the sorting of it changed between them. The page stops this by name, but the service does not. Approved together, the item would stand in two Market files, and Studio would show it as locked in both. Restore undoes it |
 | G5-8 | Later | For a new item that is a guess, or has only brazzblood's price, the category is a guess too, and "Why?" says so. Setting its subcategory on Sorting puts it right |
 | G5-9 | Later | Each open price proposal is made again from all loot, Market and Trader files when the list is shown. If a virus scanner holds one of them at that moment, the proposals show as out of date until the next look. Nothing is written or lost |
-| G5-10 | Goal 4 | With nothing waiting, Proposals says where proposals come from, and leaves out Suggestions (`ui/src/proposals/ProposalsScreen.tsx`) |
 | G5-6 | Goal 3, final check | On a copy of the owner's files, sending all categories at once takes about 6 seconds here, and approving them about 25. Git on Windows is slower |
 | G5-7 | Goal 6 | `GET /api/prices` gives both prices, with what they rest on, for a whole category. `left` counts the mod items that have no subcategory Studio knows, or no price on either side |

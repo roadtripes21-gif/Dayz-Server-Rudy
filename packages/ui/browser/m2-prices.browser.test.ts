@@ -31,6 +31,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))('Goal 5: both prices in C
   let browser: any; let repo: TestRepo; let svc: RunningService; let page: any; let own: string; const problems: string[] = [];
   const fits = async () => expect(await page.evaluate(() => ({ w: document.documentElement.scrollWidth, h: document.documentElement.scrollHeight }))).toEqual({ w: 2560, h: 1440 });
   const text = (p: string) => readFileSync(join(repo.root, p), 'utf8'); const shot = (n: string) => page.screenshot({ path: join(shots, `m2-prices-${n}.png`) }); const menu = (name: string) => page.getByRole('link', { name, exact: true }).first().click();
+  /** "Suggestions" opens the first of its pages; the button on it opens this one. */ const toPrices = async () => { await menu('Suggestions'); await page.getByRole('button', { name: /^Trader prices/ }).click(); };
   const cat = (name: string) => page.getByTestId(`cat-${name}`); const box = (name: string) => page.getByLabel(`Price for ${name}`, { exact: true }); const sent = () => page.getByRole('button', { name: 'Send to Proposals' });
   /** As a person does it: click, mark everything, type. */ const put = async (name: string, price: string) => { await box(name).click(); await page.keyboard.press('Control+A'); await page.keyboard.type(price); };
   beforeAll(async () => {
@@ -41,7 +42,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))('Goal 5: both prices in C
   afterAll(async () => { await page?.close(); await svc?.close(); await repo?.removeWhenFree(); await browser?.close(); if (own) rmSync(own, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); });
 
   it('both prices stand side by side, with where they come from, and nothing is picked beforehand', async () => {
-    await page.goto(`http://127.0.0.1:${svc.port}/#/proposals`); await menu('Suggestions'); await cat('Demo_Rifles').getByRole('button', { name: 'Demo_Rifles' }).click(); await page.getByTestId('item-Demo_Rifle').waitFor(); await fits();
+    await page.goto(`http://127.0.0.1:${svc.port}/#/proposals`); await toPrices(); await cat('Demo_Rifles').getByRole('button', { name: 'Demo_Rifles' }).click(); await page.getByTestId('item-Demo_Rifle').waitFor(); await fits();
     expect(await page.getByRole('button', { name: 'Leave', pressed: true }).count()).toBe(2); expect(await sent().isDisabled()).toBe(true);
     expect((await page.getByTestId('item-Demo_Rifle').innerText()).replace(/\s+/g, ' ').trim()).toBe('Demo_Rifle 100 to 1,000 1,000 your top price 4,000 4.0×'); expect((await page.getByTestId('item-Demo_Musket').innerText()).replace(/\s+/g, ' ').trim()).toBe('Demo_Musket 300 to 400 400 your top price – not on it');
     await page.getByRole('button', { name: /^DG_Rifle/ }).click(); expect(await page.getByTestId('why').innerText()).toMatch(/Closest gun you sell\s+Demo_Rifle[^]*1,000, your top price[^]*660, the Demo_Rifle 600[^]*1,100[^]*1,500/); await shot('4-both');
@@ -72,12 +73,12 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))('Goal 5: both prices in C
   it('Traders shows both prices too', async () => {
     await menu('Traders'); await page.getByRole('button', { name: 'Open Demo_Rifles' }).click(); await page.getByTestId('price-Demo_Rifle').getByText('brazzblood').waitFor(); expect((await page.getByTestId('price-Demo_Rifle').innerText()).replace(/\s+/g, ' ')).toContain("4,000 Studio's own 4,000 brazzblood"); await fits(); await shot('8-traders');
     // with a price of nine figures, a long name, a long mod's name in one word and the mark of a proposal, nothing sticks out of the table's frame
-    await menu('Suggestions'); await cat('Demo_Hats').getByRole('button', { name: "Studio's own" }).click(); await sent().click(); await page.getByTestId('sent-banner').waitFor(); await menu('Traders'); await page.getByRole('button', { name: 'Open Demo_Hats' }).click(); await page.getByText(/^In Proposals: /).first().waitFor(); await page.getByText("600,000,000").first().waitFor();
+    await toPrices(); await cat('Demo_Hats').getByRole('button', { name: "Studio's own" }).click(); await sent().click(); await page.getByTestId('sent-banner').waitFor(); await menu('Traders'); await page.getByRole('button', { name: 'Open Demo_Hats' }).click(); await page.getByText(/^In Proposals: /).first().waitFor(); await page.getByText("600,000,000").first().waitFor();
     expect(await page.locator('.items-table').evaluateAll((all: Element[]) => all.map((t) => Math.round(t.getBoundingClientRect().right - t.parentElement!.getBoundingClientRect().right)))).toEqual([0]); await shot('9-traders-wide');
   });
   it('a restore brings the files back exactly, and the new file is gone', async () => {
     await menu('History and backups'); await page.getByTestId('batch-B-0001').click(); await page.getByText('Before B-0001').waitFor(); await fits(); await page.getByRole('button', { name: /^Review restore/ }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Restore now' }).click(); await page.getByTestId('restore-result').waitFor({ timeout: 60000 });
-    expect([RIFLES, HATS].map(text)).toEqual([files[RIFLES], files[HATS]]); expect(existsSync(join(repo.root, NEW))).toBe(false); await menu('Suggestions'); await cat('Demo_Rifles').getByRole('button', { name: 'Demo_Rifles' }).click(); await box('Demo_Rifle').waitFor();
+    expect([RIFLES, HATS].map(text)).toEqual([files[RIFLES], files[HATS]]); expect(existsSync(join(repo.root, NEW))).toBe(false); await toPrices(); await cat('Demo_Rifles').getByRole('button', { name: 'Demo_Rifles' }).click(); await box('Demo_Rifle').waitFor();
   });
   it('nothing went wrong on any page', () => expect(problems).toEqual([]));
 });
