@@ -30,6 +30,15 @@ export interface Preview {
     own: string[]; outside: string[]; follow: string[]; keep: string[]; stock: { name: string; from: number; to: number }[] };
   /** Proposals of the Sorting screen only: how many families were ticked (0: a change to the list of subcategories), and how many items change in the file and in Studio only. */
   sorting?: { title: string; change: string; rows: number; inFile: number; inStudio: number; suggested: boolean };
+  /** A proposal about many items, for any part of Studio that makes one (stock and price suggestions). Then this is what the Proposals screen shows, and `fields` only says which files change. */
+  list?: ProposalList;
+}
+export interface ProposalList {
+  /** What it is about, and what it changes, each in one line. */ title: string; change: string;
+  /** Every row is as Studio suggested it. */ suggested: boolean; /** How many of the items are new in their file. */ added: number;
+  /** Under "Why": where the owner chose this, and what the numbers rest on. */ made: string; /** Under "Exact file change": what in the files changes, and that nothing else does. */ writes: string;
+  /** What the two columns are called when that is not Before and After. */ columns?: { before: string; after: string };
+  /** In words, as they are shown. `before` is null for an item that is new. */ rows: { item: string; note?: string; before: string | null; after: string }[];
 }
 /** Writes the proposal's id with everything it will record: each changed field, and what is remembered for Economy and Sorting (GR-097). */
 export function named(b: Built, id: string): Built {
