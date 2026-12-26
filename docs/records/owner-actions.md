@@ -13,10 +13,11 @@ One line per item: `- [ ] <what in plain words> (<source>, <date>)`. The Session
 - [ ] Keep `D:\DayZ-Server-Claude` until you start milestone 2 on your PC, then ask Claude to put the item facts file in its program folder (from the `studio` folder of the one to the `studio` folder of the other; Goal 1, 25 Dec 2026)
 - [ ] Delete the temporary branch `claude/project-thread-rap4bt` on GitHub, under Branches (left from the Windows tests of 24 Dec; no pull request uses it; GitHub refuses the deletion to Claude; approved by Ed, 25 Dec 2026, 04:59 UTC)
 - [ ] Do not use Export for the real server yet: the next Codex run has to agree with the fixes first (F-263, F-297, F-298, F-335, F-338 and F-339, found by the Codex runs of 23, 24 and 25 Dec 2026; fixed since; ticked when Codex agrees)
+- [ ] Say whether one message on Export is fine: "something went wrong inside Studio. Press Check again." (number 5 in the picture of 26 Dec, on a card in the thread of the Codex fixes; PROPOSED in DV-128 of the design register; 26 Dec 2026)
 - [ ] Decide on accepting milestone 1, after the next Codex run and the look on your PC (GR-008; section 1 of `compliance-register-m1.md`; from block 6, 22 Dec 2026)
 
 ## Done or superseded
-- [x] Say whether some new messages are fine: about lock files, a damaged backup record and an Export list that could not be made (they came with pull request 32 and were not in its pictures; DV-125 to DV-128 of the design register; 26 Dec 2026) — approved by Ed, 26 Dec 2026, 12:03 UTC ("7. Yes", to nine pictures)
+- [x] Say whether some new messages are fine: about lock files, a damaged backup record and an Export list that could not be made (they came with pull request 32 and were not in its pictures; DV-125 to DV-128 of the design register; 26 Dec 2026) — approved by Ed, 26 Dec 2026, 12:03 UTC ("7. Yes", to nine pictures); what no picture had shown stands apart in DV-127 and DV-128
 - [x] Typed yes to merge the new rule on small buttons (D-050; `decisions-2026-12-25.md`, 25 Dec 2026) — the owner, 26 Dec 2026, 00:03 UTC ("Yes you can merge")
 - [x] Let Claude copy the item facts file from your PC (for milestone 2; 25 Dec 2026) — done, 25 Dec 2026, 20:22 UTC; it is right (`milestone-2/goal-1.md`)
 - [x] Read the plan for milestone 2, answer its 14 questions, and say when it may start (GR-007; 25 Dec 2026) — authorised by Ed, 25 Dec 2026, 12:05 UTC ("Yes I authorise milestone 2 as set out in the plan with the changes above"; `decisions-2026-12-24.md`)
