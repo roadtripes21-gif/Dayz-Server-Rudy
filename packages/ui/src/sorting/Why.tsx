@@ -2,7 +2,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { errorText } from '../shell/unsent';
 import type { Choice, Family, SortingApi, SortingData, Why } from './api';
-import { categoryOf, count, groupName, membersText, secondThought, tiersOf } from './model';
+import { asksForTiers, categoryOf, count, groupName, membersText, secondThought, tiersOf } from './model';
 import { tierLabel } from '../tier-map/TierMap';
 import { Mono, Name, Tiers } from './parts';
 import { SpawnMap } from './SpawnMap';
@@ -72,7 +72,7 @@ function Closest({ why }: { why: Why }) {
 const SOURCES: Record<Why['clues'][number]['from'], string> = { mods: "the mods' own files", list: 'the published item list', market: 'your Market files', name: 'its name', stats: 'what it measured', 'mod name': 'the rest of its mod' };
 function Tried({ f, why, data }: { f: Family; why: Why; data: SortingData }) {
   if (f.how === 'spelling') return <div className="card dark"><div className="lab">What Studio tried</div><div className="what">Only the spelling is wrong: a tier has to be written exactly as the map writes it, capitals too.</div></div>;
-  const { parent, match, rule } = why; const line = f.how === 'group'; const special = f.how === 'special'; /* it had an answer, and Studio left it alone */ const asks = special || f.how === 'undefined'; const at = f.group ? why.clues.filter((c) => c.group === f.group) : why.clues; const from = [...new Set(at.map((c) => SOURCES[c.from]))];
+  const { parent, match, rule } = why; const line = f.how === 'group'; const special = asksForTiers(f); /* it had an answer, and Studio left it alone */ const asks = special || f.how === 'undefined'; const at = f.group ? why.clues.filter((c) => c.group === f.group) : why.clues; const from = [...new Set(at.map((c) => SOURCES[c.from]))];
   const step = (n: number, what: string, used: boolean, result: string) => <><span className={`n${used ? ' y' : ''}`}>{n}</span><span>{what}</span><span className={used ? undefined : 'srt-f'}>{used ? 'used this' : result}</span></>;
   const about = (text: ReactNode) => <div className="srt-f" style={{ marginTop: 10 }}>{text}</div>;
   const kind = rule ? about(<>Your rule: names with {rule.word} go to {groupName(data.groups, rule.group) ?? 'a subcategory'}.</>) : from.length && f.how !== 'yours' ? about(<>What kind of item it is comes from {from.length > 1 ? `${from.slice(0, -1).join(', ')} and ${from[from.length - 1]}` : from[0]}.</>) : null;

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Codex X-3 and X-6 of 26 December 2026, on the screens. Proposals says each thing the owner decides, also where no file changes; an item with a tier that is no place on the map asks for its tiers. Made-up data.
 import { describe, it, expect, afterEach } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import './wait';
 import { ProposalsScreen } from '../src/proposals/ProposalsScreen';
 import type { Proposal } from '../src/api';
@@ -47,6 +47,7 @@ describe('an item with a tier that is no place on the map', () => {
   it('says in "Why?" that Studio used neither its parent nor the closest item, and asks for the tiers until some are chosen, also when he approved the rest', async () => {
     const why = async () => whyOf({ item: 'DV_Rare', parent: { name: 'GameVest', used: false, note: 'used this' } }); render(<SortScreen api={fakeQueue()} sorting={fakeSorting(sortingData({ families: [special({}), { ...special({}), id: 'x|DV_Other', name: 'DV_Other', how: 'yours', approved: 'all', note: null }] }), { why })} />);
     await screen.findByText('What Studio tried'); const panel = text(screen.getByRole('complementary', { name: 'Why?' })); expect(panel).not.toContain('used this'); expect(panel).toContain('Unique is no place on the map, so Studio suggests no tiers. You say where it goes.'); expect(screen.getAllByText('pick them')).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'DV_Other' })); await waitFor(() => expect(text(screen.getByRole('complementary', { name: 'Why?' }))).toContain('DV_Other')); expect(text(screen.getByRole('complementary', { name: 'Why?' }))).not.toContain('used this');
   });
   it('asks for its tiers on the screen, and says it goes into the file once they are picked', async () => {
     render(<SortScreen api={fakeQueue()} sorting={fakeSorting(sortingData({ families: [special()] }))} />); const tr = await screen.findByTestId('family');

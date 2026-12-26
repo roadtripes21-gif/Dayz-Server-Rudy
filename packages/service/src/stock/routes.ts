@@ -36,8 +36,10 @@ export function routes({ route, ws, files, exclusive }: FeatureTools): void {
       const t = totals.get(e.category) ?? { now: 0, own: 0, first: 0 }; totals.set(e.category, t); const v = e.nominal?.value ?? 0; t.now += v;
       if (f.mod === null) { t.own += v; t.first += of.get(f.path)!.items.get(e.name)!.first?.nominal ?? v; }
     }
-    const families = now.sorting.families.map((f) => {
-      const items = [...new Set(f.items.map((i) => i.name))].map((name) => of.get(f.path)!.items.get(name)!);
+    // an item only the owner sorts is a row of its own on Sorting; its amount it shares with the rest of its family all the same
+    const parts = new Map<string, typeof now.sorting.families>(); for (const f of now.sorting.families) { const at = f.whole?.id ?? f.id; const p = parts.get(at); if (p) p.push(f); else parts.set(at, [f]); }
+    const families = [...parts.values()].map((rows) => {
+      const f = { ...rows[0]!, ...(rows[0]!.whole ? { name: rows[0]!.whole.name, differ: rows[0]!.whole.differ } : {}) }; const items = [...new Set(rows.flatMap((r) => r.items.map((i) => i.name)))].map((name) => of.get(f.path)!.items.get(name)!);
       // a family of "all": items that only have the same mistake in their tiers in common. They are not alike, so there is no amount for them
       return { id: f.id, path: f.path, mod: f.mod!, name: f.name, differ: f.differ, category: f.category, group: nameOf(now, f.group), items, match: f.differ === 'all' ? null : stockMatch(now.sorting.why(f.id)!.match, stockOf) };
     });

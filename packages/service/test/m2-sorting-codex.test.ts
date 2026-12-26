@@ -89,6 +89,14 @@ describe('X-6: an item with a tier that is no place on the map', () => {
   });
 });
 
+it('X-6: one colour of a family, switched on with tiers of its own: the rest keeps its suggestion, sending everything again changes nothing of his, and the family still shares one amount', async () => {
+  const C = ['Black', 'Blue', 'Gold', 'Green'].map((c) => `DG_Vest_${c}`); const GOLD = C[2]!; const s = await studio({ [MOD]: types(...C.map((n) => type(n, 0, 'clothes', ...T(n === GOLD ? 'Special' : 'Tier1')))) });
+  const shared = async () => { const { families, mods } = await s.ok('GET', '/api/stock'); return { families: families.map((f: any) => [f.name, f.differ, f.items.map((i: any) => i.name).sort(), f.match?.to]), mods }; }; const before = await shared(); expect(before.families).toEqual([['DG_Vest', 'colours', C, 'Vest_Green']]);
+  for (const n of C) s.stock(n, 4); const rows = async () => (await s.sorting()).families.map((f: any) => [f.now.flatMap((r: any) => r.names).length, f.how, f.tiers, f.approved]); expect(await rows()).toEqual([[3, 'match', ['Tier3'], 'none'], [1, 'special', null, 'none']]);
+  const waits = await shared(); expect(waits.families).toEqual(before.families); await s.save(await s.propose([row([GOLD], 'clothes', 'vests', ['Tier2'], true)])); expect(await rows()).toEqual([[3, 'match', ['Tier3'], 'none'], [1, 'yours', ['Tier2'], 'all']]);
+  await s.save(await s.propose([row(C.filter((n) => n !== GOLD), 'clothes', 'vests', ['Tier3'])])); expect(await rows()).toEqual([[3, 'yours', ['Tier3'], 'all'], [1, 'yours', ['Tier2'], 'all']]); expect(await shared()).toEqual(waits); expect(s.text().match(/value name="[^"]+/g)!.map((t) => t.slice(12))).toEqual(['Tier3', 'Tier3', 'Tier2', 'Tier3']);
+});
+
 describe('what he sorted while it had no stock, offered for the file once it has some', () => {
   it.each([['merged into another', { do: 'merge', group: 'footwear', into: 'belts' }, 'belts', 'Belts and pouches'], ['removed', { do: 'remove', group: 'footwear' }, null, '']] as const)('goes to the subcategory that counts now, when his was %s in between', async (_what, change, group, name) => {
     const s = await studio(); await s.save(await s.propose([row(['DG_Boots'], 'clothes', 'footwear', ['Tier1']), row(['DG_Cap'], 'clothes', 'hats', ['Tier3'])])); await s.save(await s.ok('POST', '/api/proposals', { kind: 'sorting-list', change })); s.stock('DG_Boots', 3); s.stock('DG_Cap', 3);

@@ -38,6 +38,7 @@ export interface ItemNow {
 export type How = 'parent' | 'match' | 'spelling' | 'undefined' | 'rule' | /** The owner's own tiers for its subcategory. */ 'group' | /** Its mod uses the tier numbers of an older version of the map. */ 'older' | /** It has stock and a tier that is no place on the map: only the owner says where it goes. */ 'special' | 'yours' | 'none';
 export interface FamilySort {
   id: string; path: string; mod: string | null; name: string; differ: 'colours' | 'designs' | 'all' | null; items: ItemNow[];
+  /** Only when its family is two rows, because the owner alone says where some of them go: the family as one. */ whole?: { id: string; name: string; differ: FamilySort['differ'] };
   category: string | null; group: string | null; kindSure: Sureness;
   /** Null: left as they are. */ tiers: string[] | null; tiersSure: Sureness;
   /** The one to show: how sure Studio is of what would change. */ sure: Sureness;
@@ -180,7 +181,9 @@ export function sortItems(input: SortInput): Sorting {
   const ruleOf = (names: readonly string[], mark: string) => { const first = ruleFor(list, names[0]!, mark); return first && names.every((n) => ruleFor(list, n, mark)?.group === first.group) ? first : null; };
 
   /** While the file says what the owner approved, the mod's own word is what it said before; anything else in the file is the mod's word of today, also after an update. */
-  const todayFor = (i: ItemNow) => { const his = input.chosen.get(itemKey(i.path, i.name)); return older ? todayOf(older, i.name, his?.tiers && his.given && sameTiers(his.tiers, i.tiers) ? his.given : i.tiers, defined, zones) : null; };
+  const givenBy = (i: ItemNow): readonly string[] => { const his = input.chosen.get(itemKey(i.path, i.name)); return his?.tiers && his.given && sameTiers(his.tiers, i.tiers) ? his.given : i.tiers; };
+  const todayFor = (i: ItemNow) => (older ? todayOf(older, i.name, givenBy(i), defined, zones) : null);
+  const spelling = spellingOf(defined); const noPlaces = (i: ItemNow) => givenBy(i).map((t) => (defined.has(t) ? t : spelling.get(t.toLowerCase()) ?? t)).filter((t) => defined.has(t) && !zones.has(t));
 
   const families: FamilySort[] = []; const about = new Map<string, { lead: string; kind: Kind; mark: string; among: readonly Candidate[] | null; kin: readonly Candidate[] | null; /** Its tiers, or the second thought about them, are older numbers in today's. */ translated: boolean }>();
   for (const f of mods) {
@@ -194,11 +197,13 @@ export function sortItems(input: SortInput): Sorting {
     // entries that only spell their tiers wrong are one row for the whole mod: there is nothing to look at one by one
     const misspelt = (n: string) => { const i = items.get(n)!; const wrong = Object.keys(i.respelt); return wrong.length > 0 && wrong.length === i.undefinedTiers.length; };
     const repaired = (i: ItemNow) => inOrder(i.tiers.map((t) => i.respelt[t] ?? t).filter((t) => defined.has(t)));
-    // one that has stock and a tier that is no place on the map is a row of its own: only the owner says where it goes, and the rest of its family keeps what Studio suggests
-    const rows: { name: string; members: string[]; differ: FamilySort['differ']; spelling?: string[]; special?: true }[] = []; const bySpelling = new Map<string, (typeof rows)[number]>();
+    // one whose mod gave it a tier that is no place on the map is a row of its own from the moment it has stock, and stays one when the owner's tiers are in the file: only he says where it goes,
+    // and neither it nor the rest of its family is offered what was decided about the other
+    const special = (n: string) => { const i = items.get(n)!; return i.aside === 'not a place' ? waitsForTiers(i) : i.aside !== 'layout' && noPlaces(i).length > 0; };
+    const rows: { name: string; members: string[]; differ: FamilySort['differ']; spelling?: string[]; special?: true; whole?: FamilySort['whole'] }[] = []; const bySpelling = new Map<string, (typeof rows)[number]>();
     for (const x of found) {
-      const waits = (n: string) => waitsForTiers(items.get(n)!); const special = x.members.filter(waits); const wrong = x.members.filter((n) => !waits(n) && misspelt(n)); const rest = x.members.filter((n) => !waits(n) && !misspelt(n));
-      const add = (members: string[], of: { special?: true } = {}) => { if (members.length) rows.push({ ...x, ...of, name: members.length === 1 ? members[0]! : x.name, members, differ: members.length === 1 ? null : x.differ }); }; add(rest); add(special, { special: true });
+      const apart = x.members.filter(special); const others = x.members.filter((n) => !special(n)); const wrong = others.filter(misspelt); const rest = others.filter((n) => !misspelt(n)); const whole = rest.length && apart.length ? { id: `${f.path}|${x.name}|${x.members[0]}`, name: x.name, differ: x.differ } : undefined;
+      const add = (members: string[], of: { special?: true } = {}) => { if (members.length) rows.push({ ...x, ...of, whole, name: members.length === 1 ? members[0]! : x.name, members, differ: members.length === 1 ? null : x.differ }); }; add(rest); add(apart, { special: true });
       for (const n of wrong) {
         const to = repaired(items.get(n)!); const key = to.join(' '); let row = bySpelling.get(key);
         if (!row) { row = { name: n, members: [], differ: 'all', spelling: to }; bySpelling.set(key, row); rows.push(row); }
@@ -261,7 +266,7 @@ export function sortItems(input: SortInput): Sorting {
       const poor = (how === 'match' || how === 'parent') && note !== null; const his = (tiers !== null && !poor) || place === null ? [] : inOrder(list.groups.find((g) => g.id === place)!.tiers.filter((t) => zones.has(t)));
       if (his.length) { tiers = his; how = 'group'; tiersSure = weaker(kindSure, 'medium'); based = null; note = null; }
 
-      if (row.special) { tiers = null; tiersSure = 'unknown'; how = 'special'; based = null; note = [...new Set(members.flatMap((m) => m.tiers.map((t) => m.respelt[t] ?? t).filter((t) => defined.has(t) && !zones.has(t))))].join(', '); }
+      if (row.special) { tiers = null; tiersSure = 'unknown'; how = 'special'; based = null; note = [...new Set(members.flatMap(noPlaces))].join(', '); }
 
       const said = { category, group: place, tiers }; let translated = how === 'older'; const picks = members.map((m) => { const p = input.chosen.get(itemKey(f.path, m.name)); return p && (p.category === null || categories.has(p.category)) ? p : undefined; }); // a category the map no longer has counts for nothing
       const given = picks.filter((p) => p !== undefined); const same = given.length > 0 && given.every((p) => p.category === given[0]!.category && list.now(p.group) === list.now(given[0]!.group) && (p.tiers === null ? given[0]!.tiers === null : given[0]!.tiers !== null && sameTiers(p.tiers, given[0]!.tiers)));
@@ -273,7 +278,7 @@ export function sortItems(input: SortInput): Sorting {
       const inFile = members.map((m) => changeFor(m, { category, tiers })); const touches = (k: 'category' | 'tiers') => inFile.some((c) => c?.[k] !== undefined);
       const writable = members.some((m) => m.aside === null || waitsForTiers(m));
       const sure: Sureness = !writable ? (tiers === null ? kindSure : weaker(kindSure, tiersSure)) : touches('category') && !touches('tiers') ? kindSure : tiers === null ? 'unknown' : touches('category') ? weaker(kindSure, tiersSure) : tiersSure;
-      families.push({ id, path: f.path, mod: f.mod, name: row.name, differ: row.differ, items: members, category, group: place, kindSure, tiers, tiersSure, sure, how, based, note, approved: !given.length ? 'none' : given.length === members.length && same ? 'all' : 'some', instead });
+      families.push({ id, path: f.path, mod: f.mod, name: row.name, differ: row.differ, ...(row.whole ? { whole: row.whole } : {}), items: members, category, group: place, kindSure, tiers, tiersSure, sure, how, based, note, approved: !given.length ? 'none' : given.length === members.length && same ? 'all' : 'some', instead });
       const lead = best?.n ?? agreeing[0]?.n ?? row.members[0]!; about.set(id, { lead, kind: kinds.find((x) => x.n === lead)!.k, mark, among, kin, translated }); // the reasons are those of the item it names
     }
   }

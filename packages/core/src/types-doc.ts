@@ -31,7 +31,7 @@ export interface TypesEntry {
   /** <value user="..."/> and <usage user="..."/>: references to groups in cfglimitsdefinitionuser.xml. */
   userTiers: string[];
   userUsages: string[];
-  /** Studio cannot give this entry another category or other tiers without losing something: a tier line holds more than its name or group (a comment, another field, an element), a tier or category line has no name, or there are several categories. The same as planNames refuses (sorting/write.ts). */
+  /** Studio gives this entry no other category or tiers, because something could be lost: a tier line holds more than its name or group (a comment, another field, an element), a tier or category line has no name, or there are several categories. planNames (sorting/write.ts) refuses to write other tiers for all of these too. */
   oddNames?: true;
 }
 export interface TypesDoc {
