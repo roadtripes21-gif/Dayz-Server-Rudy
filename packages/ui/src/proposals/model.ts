@@ -1,7 +1,8 @@
 // Pure logic for the Proposals screen (S-03): plain-language labels, row state and filters.
 import type { Proposal } from '../api';
 import { fieldLabel, formatValue, type Tone } from '../history/model';
-import { sortingOf } from '../sorting/api';
+import { sortedOf, sortingOf, type SortedRow } from '../sorting/api';
+import { sameTiers } from '../sorting/model';
 
 export const OPEN: Proposal['status'][] = ['pending', 'approved', 'stale', 'unconfirmed'];
 export const openProposals = (all: Proposal[]) => all.filter((p) => OPEN.includes(p.status));
@@ -59,6 +60,19 @@ export function sortedItems(p: Proposal): SortedItem[] {
     if (f.field === 'category' || f.field === 'tiers') row[f.field] = `${f.before || '(none)'} → ${f.after}`;
   }
   return [...by.values()];
+}
+const WHY_IN_STUDIO: Record<NonNullable<SortedRow['only']>, string> = { 'no stock': 'No stock yet', 'not a place': 'Its tier in the file is no place on the map', layout: 'Its entry has an unusual layout', 'the same': 'Its file says this already' };
+/** What the owner decides for one item, in words. `group` null: nothing about its subcategory. `why`: what keeps it out of the file. */
+export interface Decided { item: string; path: string; category: string; group: string | null; tiers: string; why: string | null }
+/** Everything a sorting proposal decides, item by item: what goes into a file, and what only Studio remembers (Codex X-3 of 26 December 2026). Null: the proposal is not of that kind. */
+export function decidedItems(p: Proposal): { inFile: Decided[]; inStudio: Decided[] } | null {
+  const rows = sortedOf(p); if (!rows) return null;
+  const words = (before: string, after: string | null) => (after === null ? 'left as it is' : after === before ? `${after} (as now)` : `${before || 'none'} → ${after || 'none'}`); const out = { inFile: [] as Decided[], inStudio: [] as Decided[] };
+  for (const { path, names, category, group, tiers, only } of rows) {
+    const said = { path, category: words(category.before ?? '', category.after), group: category.after === null ? null : group.after === group.before ? group.after || 'none' : `${group.before || 'none'} → ${group.after || 'none'}`, tiers: words(tiers.after && sameTiers(tiers.after, tiers.before) ? tiers.after.join(' ') : tiers.before.join(' '), tiers.after && tiers.after.join(' ')), why: only && WHY_IN_STUDIO[only] };
+    (only ? out.inStudio : out.inFile).push(...names.map((item) => ({ item, ...said })));
+  }
+  return out;
 }
 /** E1: what the percentage leaves alone, one sentence each. */
 export function groupNotes(g: NonNullable<Proposal['preview']['group']>): string[] {

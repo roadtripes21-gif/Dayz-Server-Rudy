@@ -69,5 +69,12 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))('Goal 2: Sorting in Chrom
     await row('DG_Zorb').getByText('Older tier numbers').waitFor(); const lit = row('DG_Zorb').getByRole('button', { pressed: true }); expect(await lit.evaluateAll((all: Element[]) => all.map((b) => b.getAttribute('aria-label')))).toEqual(['Tier2', 'Tier3']);
     await row('DG_Zorb').getByRole('button', { name: 'DG_Zorb', exact: true }).click(); const numbers = panel().getByRole('table', { name: 'Older tier numbers' }); await numbers.waitFor(); expect(await numbers.getByRole('row').last().innerText()).toMatch(/1\s+2\s*3/); await fits(); await shot('8-older-tiers');
   });
+  it('an item without stock and one with a tier that is no place on the map: Proposals says what he decides for each, and which of them changes the file', async () => {
+    const RARE = 'server-copy/mods/Rare Things/types.xml'; repo.write(RARE, types(type('RT_Vest', { n: 0, c: 'tools', v: ['Tier1'] }), type('RT_Boots', { c: 'clothes', v: ['Special'] }))); repo.git('add', '-A'); repo.git('commit', '-q', '-m', 'rare things');
+    await page.goto('about:blank'); await page.goto(`http://127.0.0.1:${svc.port}/#/sorting`); await row('RT_Boots').getByText('Special is no place on the map').waitFor(); await row('RT_Boots').getByRole('button', { name: 'Tier2', exact: true }).click(); await page.getByRole('checkbox', { name: 'Tick RT_Vest' }).check();
+    await page.getByTestId('ticked-line').getByText(/1 in your files, 1 only in Studio/).waitFor(); await fits(); await shot('9-special'); await page.getByRole('button', { name: 'Send to Proposals' }).click(); await page.getByTestId('sent-banner').waitFor(); await page.getByRole('link', { name: 'Proposals', exact: true }).first().click();
+    await page.getByText('Sorting: Rare Things').first().click(); const only = page.getByTestId('sorted-in-studio'); await only.waitFor(); expect(await only.getByRole('row').nth(1).innerText()).toMatch(/RT_Vest[^]*No stock yet[^]*tools → clothes[^]*Subcategory: none → Vests[^]*Tier1 → Tier3/);
+    expect(await page.getByTestId('sorted-items').getByRole('row').nth(1).innerText()).toMatch(/RT_Boots[^]*Special → Tier2/); await fits(); await shot('10-studio-only'); for (const t of ['sorted-items', 'sorted-in-studio']) expect(await page.getByTestId(t).locator('.group-list').evaluate((b: Element) => b.scrollWidth - b.clientWidth)).toBe(0);
+  });
   it('nothing went wrong on any page', () => expect(problems).toEqual([]));
 });
