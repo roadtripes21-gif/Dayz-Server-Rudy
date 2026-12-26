@@ -32,7 +32,14 @@ function changedToLookAt(k: number, unchecked: number): [string, string] {
   return [`${s(faults, 'changed file has', 'changed files have')} a fault.`, `This does not stop you, but the server may refuse a file with a fault. Put it right if you can.${unchecked ? ` ${n(unchecked)} more ${unchecked === 1 ? 'was' : 'were'} not checked: Studio does not check ${kinds} of file.` : ''}`];
 }
 
-/** While a request runs, the answer on the screen can be older than the files: then the list does not say what to do on the server either (F-338). */
+/**
+ * How far the last answer can be trusted at this moment. Every sentence on this screen that says that something is right, or how many files there are, asks this first (F-335, F-338, F-350: each
+ * of those was one more sentence that did not).
+ * `now`: nothing runs and the owner is in this window. `checking`: a request runs, so the answer on the screen can be older than the files; what it called right is not said. `away`: he is in
+ * another program, where the files can change without this window knowing; it is said with the time at which it was true.
+ */
+export type Trust = 'now' | 'checking' | 'away';
+/** While a request runs the list does not say what to do on the server either (F-338). */
 export const WAITING = { label: 'Checking…', tone: 'mute' as Tone };
 /** A file that a "Fix" line names is not called "Replace", "New file" or "Delete" anywhere: first that line has to be put right (fresh review R-3 of 24 Dec, F-339). */
 export const LOOK_FIRST = { label: 'Look first', tone: 'warn' as Tone };
@@ -41,9 +48,10 @@ export const lookFirst = (f: ExportFile): string => (f.change === 'delete' ? 'ma
 export const toPutRight = (checks: ExportCheck[]): ((f: ExportFile) => boolean) => { const paths = new Set(checks.filter((c) => c.level === 'fix').flatMap((c) => c.items.map((i) => i.path.toLowerCase()))); return (f) => paths.has(f.path.toLowerCase()); };
 export const CHANGE: Record<ExportFile['change'], { label: string; tone: Tone }> = { replace: { label: 'Replace', tone: 'info' }, new: { label: 'New file', tone: 'ok' }, delete: { label: 'Delete', tone: 'bad' } };
 const ids = (list: string[]) => (list.length <= 3 ? list.join(', ') : `${list[0]} to ${list[list.length - 1]}, ${list.length} changes`);
-export function whatChanged(f: ExportFile): string {
-  if (f.again === 'same') return 'no change now: listed because an earlier export folder held it';
-  if (f.again === 'unsure') return 'no change Studio knows of: listed because you have not said that all of its export folder was copied';
+/** Only while the answer is certainly the last word (`now`) is it said that there is no change. */
+export function whatChanged(f: ExportFile, trust: Trust = 'now'): string {
+  if (f.again === 'same') return `${trust === 'now' ? 'no change now: ' : ''}listed because an earlier export folder held it`;
+  if (f.again === 'unsure') return `${trust === 'now' ? 'no change Studio knows of: ' : ''}listed because you have not said that all of its export folder was copied`;
   if (!f.batches || !f.undone) return 'Studio cannot tell which change this came from';
   if (f.batches.length) return f.change === 'new' ? `made in ${ids(f.batches)}` : f.change === 'delete' ? `deleted in ${ids(f.batches)}` : `${s(f.items ?? 0, 'item')} (${ids(f.batches)})`;
   if (f.undone.length) return `put back by a restore (${ids(f.undone)} undone)`;
@@ -52,11 +60,37 @@ export function whatChanged(f: ExportFile): string {
 
 export const SINCE: Record<string, string> = { copied: 'since you last copied', start: 'since Studio was set up', first: "since Studio's first change", none: '' };
 
-/** The heading of the list. A file that a restore put back, or that is here only because an earlier folder held it, did not change since then. */
-export function listTitle(files: ExportFile[], since: string, all: boolean): string {
+/**
+ * The heading of the list. A file that a restore put back, or that is here only because an earlier folder held it, did not change since then: then it says what there is to do, and files to
+ * delete are not called files to copy (F-351). `first`: a file that has to be put right before anything is done with it.
+ */
+export function listTitle(files: ExportFile[], since: string, all: boolean, first: (f: ExportFile) => boolean = () => false): string {
   if (!files.length) return 'Nothing to copy';
   if (all) return `${s(files.length, 'file')}: everything since the start`;
-  return files.some((f) => f.again || (f.undone?.length && !f.batches?.length)) ? `${s(files.length, 'file')} to copy` : `${s(files.length, 'file')} changed ${SINCE[since]}`;
+  if (!files.some((f) => f.again || (f.undone?.length && !f.batches?.length))) return `${s(files.length, 'file')} changed ${SINCE[since]}`;
+  if (files.some(first)) return `${s(files.length, 'file')} on the list`;
+  const gone = files.filter((f) => f.change === 'delete').length; const copy = files.length - gone;
+  if (!copy) return `${s(gone, 'file')} to delete`;
+  return `${s(copy, 'file')} to copy${gone ? `, ${n(gone)} to delete` : ''}`;
+}
+/** That heading, or any other line that sums up the last answer, as far as it can be said now. */
+export const asFarAsKnown = (text: string, trust: Trust, seen: Date, checking = 'Checking…'): string => (trust === 'checking' ? checking : trust === 'away' ? `${text} (checked at ${clock(seen)})` : text);
+/** What stands in the place of an empty list. */
+export function emptyText(since: string, trust: Trust): string {
+  if (trust === 'checking') return 'Checking again whether a server file has changed…';
+  const copied = since === 'copied' ? ' since you last copied' : '';
+  if (trust === 'away') return `No server file had changed${copied}. ${AGAIN}`;
+  return `No server file has changed${copied}.${copied ? '' : ' Approved changes show here.'}`;
+}
+/** What a check looks at, without what came out of it. */
+const CHECKED: Record<string, string> = {
+  outside: 'Files and History.', 'not-gone': 'Files to delete.', 'other-bytes': 'Changed files and Git.', 'changed-readable': 'Changed files.', 'min-above-nominal': 'Nominal and min.', names: 'Names in the changed files.',
+  'limits-untouched': 'Tier and category list.', duplicates: 'Item names.', 'market-no-types': 'Market items.', 'other-unreadable': 'Other files.',
+};
+/** The line of a check, as far as it can be said now. One that was not right stays: he may be reading it, and it calls nothing right. */
+export function checkSaid(c: ExportCheck, toCopy: number, trust: Trust, seen: Date): [string, string] {
+  if (c.level !== 'ok' || trust === 'now') return checkText(c, toCopy);
+  return [CHECKED[c.id] ?? c.id, trust === 'away' ? `OK when Studio checked, at ${clock(seen)}.` : ''];
 }
 
 /** "0 to fix, 3 to look at". */
@@ -66,12 +100,14 @@ export function checkSummary(checks: ExportCheck[]): { text: string; tone: Tone 
 }
 
 const two = (v: number) => String(v).padStart(2, '0');
+const clock = (d: Date) => `${two(d.getHours())}:${two(d.getMinutes())}`;
+const AGAIN = 'Studio checks again when you come back to this window.';
 /**
  * What is said of a folder that is the same as the working copy. Only while the owner is in this window is it said as it is now. When he is in another program the files can
  * change without this window knowing, so it says when it was true (Codex X-1 of 24 Dec).
  */
 export function madeText(files: number, front: boolean, seen: Date): string {
   if (front) return files ? `Made and checked: ${s(files, 'file')}, ${files === 1 ? '' : 'each '}identical to your working copy.` : 'Nothing to copy this time, only files to delete (listed below).';
-  const at = `Checked at ${two(seen.getHours())}:${two(seen.getMinutes())}:`; const again = 'Studio checks again when you come back to this window.';
-  return files ? `${at} ${s(files, 'file')}, ${files === 1 ? '' : 'each '}identical to your working copy at that moment. ${again}` : `${at} nothing to copy this time, only files to delete (listed below). ${again}`;
+  const at = `Checked at ${clock(seen)}:`;
+  return files ? `${at} ${s(files, 'file')}, ${files === 1 ? '' : 'each '}identical to your working copy at that moment. ${AGAIN}` : `${at} nothing to copy this time, only files to delete (listed below). ${AGAIN}`;
 }

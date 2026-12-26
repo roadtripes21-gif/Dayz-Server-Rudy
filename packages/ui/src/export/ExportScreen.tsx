@@ -4,7 +4,7 @@ import { Shell } from '../shell/Shell';
 import { errorText } from '../shell/unsent';
 import { onTold, useInFront } from '../shell/otherWindows';
 import { formatWhen } from '../history/model';
-import { CHANGE, checkSummary, checkText, LEVEL, listTitle, LOOK_FIRST, lookFirst, madeText, toPutRight, WAITING, whatChanged } from './model';
+import { asFarAsKnown, CHANGE, checkSaid, checkSummary, emptyText, LEVEL, listTitle, LOOK_FIRST, lookFirst, madeText, toPutRight, WAITING, whatChanged, type Trust } from './model';
 
 const Pill = ({ tone, children }: { tone: string; children: React.ReactNode }) => <span className={`pill ${tone}`}>{children}</span>;
 const files = (n: number) => `${n.toLocaleString('en-GB')} file${n === 1 ? '' : 's'}`;
@@ -80,9 +80,11 @@ export function ExportScreen({ api }: { api: StudioApi }) {
   const usable = made?.state === 'complete' ? made : null;
   // What the last answer said: only then is "identical to your working copy" true (review R-1), and only then are there steps (F-335): a folder older than the list has none.
   const upToDate = !!usable?.current && !state?.blocked;
-  // The one gate for everything that tells him what is right or what to do on the server (F-335, F-338). Every notice that something may have changed starts a request, or a new one when
-  // the running one is answered, so while one runs, of whatever kind, the answer on the screen can be older than the files. He may go on; nothing old is called right.
+  // The one gate for everything that tells him what is right or what to do on the server (F-335, F-338, F-350). Every notice that something may have changed starts a request, or a new one
+  // when the running one is answered, so while one runs, of whatever kind, the answer on the screen can be older than the files. He may go on; nothing old is called right. A new sentence on
+  // this screen that rests on `state` goes through `trust` as well: export-assurances.test.tsx reads the whole screen in every state and does not let another one through.
   const settled = busy === null;
+  const trust: Trust = !settled ? 'checking' : front ? 'now' : 'away';
   const summary = state ? checkSummary(state.checks) : null;
   const look1st = toPutRight(state?.checks ?? []);
   const onServer = (f: ExportState['files'][number]) => (!settled ? WAITING : look1st(f) ? LOOK_FIRST : CHANGE[f.change]);
@@ -102,19 +104,19 @@ export function ExportScreen({ api }: { api: StudioApi }) {
               <section className="card exp-card" aria-label="Check">
                 <div className="exp-head"><h2 className="h2"><span className="exp-n">1</span>Check</h2>
                   <div className="exp-acts">
-                    <Pill tone={summary.tone}>{summary.text}</Pill>
+                    <Pill tone={settled ? summary.tone : WAITING.tone}>{asFarAsKnown(summary.text, trust, seen, WAITING.label)}</Pill>
                     {usable && !state.blocked ? <button type="button" className="btn small" onClick={() => setShowChecks((v) => !v)}>{showChecks ? 'Hide checks' : 'Show checks'}</button> : null}
                     <button type="button" className="btn small" disabled={!!busy} onClick={() => void check('check', all)}>{checking ? 'Checking…' : 'Check again'}</button>
                   </div>
                 </div>
-                {open ? <div>{state.checks.map((c) => <CheckRow key={c.id} c={c} toCopy={toCopy} />)}</div> : null}
+                {open ? <div>{state.checks.map((c) => <CheckRow key={c.id} c={c} toCopy={toCopy} trust={trust} seen={seen} />)}</div> : null}
               </section>
 
               <section className="card exp-card" aria-label="Changed files">
                 <div className="exp-head">
-                  <h2 className="h2"><span className="exp-n">2</span>{listTitle(state.files, state.since.kind, all)}</h2>
+                  <h2 className="h2"><span className="exp-n">2</span>{asFarAsKnown(listTitle(state.files, state.since.kind, all, look1st), trust, seen, 'Checking which files changed…')}</h2>
                   <div className="exp-acts">
-                    <span className="sub">{state.since.kind === 'copied' ? `last copied ${when(state.since.at)}${state.since.after ? ` (after ${state.since.after})` : ''}` : all ? '' : state.since.kind === 'none' ? 'nothing changed yet' : 'nothing marked as copied yet'}</span>
+                    <span className="sub">{state.since.kind === 'copied' ? `last copied ${when(state.since.at)}${state.since.after ? ` (after ${state.since.after})` : ''}` : all ? '' : state.since.kind === 'none' ? (trust === 'now' ? 'nothing changed yet' : '') : trust === 'checking' ? '' : 'nothing marked as copied yet'}</span>
                     {state.since.kind === 'copied' || all ? <button type="button" className="link" disabled={locked} onClick={() => void check('check', !all)}>{all ? 'List only what changed since you last copied' : 'List everything since the start'}</button> : null}
                   </div>
                 </div>
@@ -123,18 +125,18 @@ export function ExportScreen({ api }: { api: StudioApi }) {
                     <table aria-label="Changed files">
                       <thead><tr><th>File</th><th>On the server</th><th>What changed</th></tr></thead>
                       <tbody>{state.files.map((f) => (
-                        <tr key={f.path}><td className="mono">{f.name}</td><td><Pill tone={onServer(f).tone}>{onServer(f).label}</Pill></td><td className="sub">{look1st(f) ? lookFirst(f) : whatChanged(f)}</td></tr>
+                        <tr key={f.path}><td className="mono">{f.name}</td><td><Pill tone={onServer(f).tone}>{onServer(f).label}</Pill></td><td className="sub">{look1st(f) ? lookFirst(f) : whatChanged(f, trust)}</td></tr>
                       ))}</tbody>
                     </table>
                   </div>
-                ) : <div className="sub">{state.since.kind === 'copied' ? 'No server file has changed since you last copied.' : 'No server file has changed. Approved changes show here.'}</div>}
+                ) : <div className="sub" data-testid="no-files">{emptyText(state.since.kind, trust)}</div>}
                 {state.since.kind === 'first' || state.since.kind === 'none' ? <div className="sub exp-hand">Changes you saved in Git by hand before Studio's first change are not on this list.</div> : null}
               </section>
 
               {state.files.length || made ? (
                 <section className="card exp-card" aria-label="Copy">
                   <div className="exp-head">
-                    <h2 className="h2"><span className="exp-n">3</span>{upToDate ? 'Copy them across' : 'Make the folder to copy'}</h2>
+                    <h2 className="h2"><span className="exp-n">3</span>{!upToDate ? (toCopy || !state.files.length ? 'Make the folder to copy' : 'Make the export folder') : !settled ? 'The export folder' : usable?.files ? 'Copy them across' : 'Delete on the server'}</h2>
                     {!upToDate ? (
                       <button type="button" className={`btn${usable ? '' : ' pri'}`} disabled={locked || state.blocked || !state.files.length} onClick={() => void make()}>{busy === 'make' ? 'Making the folder…' : usable ? 'Make a new folder' : 'Make the export folder'}</button>
                     ) : null}
@@ -168,7 +170,7 @@ export function ExportScreen({ api }: { api: StudioApi }) {
                       ) : (
                         <>
                           <div ref={top} className={`card tight${upToDate ? ' good' : ''}`} data-testid="made">{upToDate ? madeText(usable.files, front, seen)
-                            : usable.files ? `${usable.id}, made ${when(usable.at)}: ${files(usable.files)}, as Studio made ${usable.files === 1 ? 'it' : 'them'}.`
+                            : usable.files ? `${asFarAsKnown(`${usable.id}, made ${when(usable.at)}: ${files(usable.files)}, as Studio made ${usable.files === 1 ? 'it' : 'them'}`, trust, seen)}.`
                             : `${usable.id}, made ${when(usable.at)}: no files to copy.`}<div className="mono exp-path">{usable.folder}</div></div>
                           {!upToDate ? <div className="card tight warnbox" data-testid="not-current" style={{ marginBottom: 16 }}>{state.blocked ? 'Something in your working copy has to be put right first (the "Fix" lines above), so it may no longer match this folder.' : 'The list above is not what this folder holds: something was saved or restored after it was made, or you are looking at another list.'} If you have not copied it yet, make a new folder{state.blocked ? ' once that is done' : ''}. If you have, press "I've copied them": what the folder does not hold stays on the list.</div> : null}
                           {/* never while something has to be put right: a "Fix" line can be about a file these steps tell him to delete (Codex X-2 of 24 Dec). Never of a folder older than the list: the file it says to delete can have been put back (F-335) */}
@@ -214,13 +216,13 @@ function Copied({ at, id, ticked, busy, onTick, onDone, children }: { at?: React
   );
 }
 
-function CheckRow({ c, toCopy }: { c: ExportCheck; toCopy: number }) {
+function CheckRow({ c, toCopy, trust, seen }: { c: ExportCheck; toCopy: number; trust: Trust; seen: Date }) {
   const [chosen, setOpen] = useState<boolean | null>(null);
   const open = chosen ?? c.level === 'fix'; // what has to be fixed is listed straight away, also when a later check finds it
-  const [bold, rest] = checkText(c, toCopy);
+  const [bold, rest] = checkSaid(c, toCopy, trust, seen); const level = trust === 'checking' && c.level === 'ok' ? WAITING : LEVEL[c.level];
   return (
     <div className="exp-check" data-testid={`check-${c.id}`}>
-      <Pill tone={LEVEL[c.level].tone}>{LEVEL[c.level].label}</Pill>
+      <Pill tone={level.tone}>{level.label}</Pill>
       <div><b>{bold}</b> {rest} {c.items.length ? <button type="button" className="link" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Show'}</button> : null}
         {open && c.items.length ? (
           <ul className="exp-items">

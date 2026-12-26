@@ -1,6 +1,6 @@
 // Every Git call and every rename of Studio is a step a test can stop at, wait at, or make fail. Imports nothing of Studio, so it can be used inside vi.mock.
 /** Called at every step of a save or restore, with the step's name. Returning a promise makes Studio wait there; throwing makes the step fail with that error. */
-export const step: { at: null | ((name: string) => void | Promise<void>); /** Called before Studio reads a file; throwing is what it then gets. */ read: null | ((path: string) => void); /** Sees how every Git command is started. */ git: null | ((args: string[], opts: { windowsHide?: boolean }) => void) } = { at: null, read: null, git: null };
+export const step: { at: null | ((name: string) => void | Promise<void>); /** Called before Studio reads a file; throwing is what it then gets. */ read: null | ((path: string) => void); /** The same before Studio looks whether something is there. */ look: null | ((path: string) => void); /** Sees how every Git command is started. */ git: null | ((args: string[], opts: { windowsHide?: boolean }) => void) } = { at: null, read: null, look: null, git: null };
 const slashed = (p: unknown) => String(p).split('\\').join('/');
 
 export async function childProcessWithSteps(original: () => Promise<any>): Promise<any> {
@@ -19,6 +19,7 @@ export async function fsWithSteps(original: () => Promise<any>): Promise<any> {
   // waiting for the disk is a step too
   const open = async (path: unknown, ...more: unknown[]) => { const fh = await real.open(path, ...more); const sync = fh.sync.bind(fh); fh.sync = async () => { await step.at?.(`before sync ${slashed(path)}`); return sync(); }; return fh; };
   const writeFile = async (path: unknown, data: unknown, o?: any) => { await real.writeFile(path, data, o); if (o?.flush) await step.at?.(`after flush ${slashed(path)}`); };
-  const ours = { rename, readFile, open, writeFile };
+  const lstat = async (path: unknown, ...more: unknown[]) => { step.look?.(slashed(path)); return real.lstat(path, ...more); };
+  const ours = { rename, readFile, open, writeFile, lstat };
   return { ...real, ...ours, default: { ...real, ...ours } };
 }

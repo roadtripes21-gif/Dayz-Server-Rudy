@@ -21,7 +21,7 @@ import { economyHistory, remembered } from '../batch/economy';
 import { BatchError } from '../batch/errors';
 import { previewFix, fixFromSnapshot } from '../batch/fix';
 import { FIX_TAIL, NO_FIX_TAIL, type FailureRecord } from '../batch/failure';
-import { asPutBack, asSaved, failedText, locksInTheWay, locksOf, stoppedState, stoppedText, type Complete, type KeepNote, type StoppedState } from '../batch/stopped';
+import { asPutBack, asSaved, closeLocks, failedText, lockReplaced, locksInTheWay, locksOf, stoppedState, stoppedText, watchLocks, type Complete, type KeepNote, type StoppedState } from '../batch/stopped';
 import { git, gitText } from '../batch/git';
 
 export interface ServiceOptions { repoRoot: string; workDir: string; dbPath?: string; port?: number; host?: string; now?: () => Date; /** Folder with the built screens to serve at / (same origin as the API). */ staticDir?: string }
@@ -72,11 +72,14 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
   const failed = new Map<string, string>();
   async function noted<T>(run: (keepNote: KeepNote, complete: Complete) => Promise<T>): Promise<T> {
     const last: { note?: FailureRecord; complete?: true; done?: true } = {}; let over = true;
+    const began = new Date().toISOString();
     const drop = () => { if (last.note) try { store.deleteFailure(last.note.uid); } catch { /* the next look sees that it is over */ } };
-    const { earlier, from } = await earlierNotes();
+    await eachNote(watchLocks); // Studio's own Git first finishes what an earlier run left unfinished
+    const { earlier, locks, from } = await earlierNotes();
     // a database that cannot keep the note stops no save and no restore: they then work as they did before there was a note
     const keep: KeepNote = (note) => {
-      const n = from ? { ...note, locksFrom: from } : note;
+      // F-349: a lock file that an earlier run left is still Studio's own; every other one that is there now is not. Whatever `there` does not name came after Studio began
+      const n = note.locks ? { ...note, locks: { ...note.locks, there: note.locks.there.filter((f) => !locks.has(f)), from: [began, note.locks.from, ...from].sort()[0]! } } : note;
       try { going = n.uid; store.saveFailure(n); last.note = n; } catch { return; /* an earlier note of this run still says which run it was */ }
       // F-343: one note at a time. What an earlier run was still waiting for was finished at the start of this one, and the lock files it left are looked for from this note on. Left behind,
       // that note would be judged by files that a later run has written
@@ -113,6 +116,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
         if (!rest) drop(); else try { store.saveFailure(last.complete ? n : state === 'later' ? asPutBack(n) : { ...n, plain: failedText(n.kind, n.id) }); } catch { /* the note stays */ }
       }
       going = null;
+      await eachNote(closeLocks); // Studio's own Git has stopped: from here on nothing more is its own
     }
   }
   /**
@@ -132,12 +136,23 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
   }
   /** Every lock file that would stop a save now, with its whole path: he may have to find it himself. */
   const lockPaths = async (): Promise<string[]> => (await locksInTheWay(opts.repoRoot).catch(() => [])).map((f) => join(opts.repoRoot, f));
-  /** The notes that are kept although nothing is offered for them (`later`, `ending`: any other is refused or dropped before a run starts). `from`: one of them still has a lock file, and since when lock files count (F-334). */
-  async function earlierNotes(): Promise<{ earlier: string[]; from?: string }> {
-    const notes = store.listFailures().filter((r) => r.running); let from: string | undefined;
-    for (const r of notes) if ((await locksOf(opts.repoRoot, r, Infinity).catch(() => [''])).length) { const at = r.locksFrom ?? r.createdAt; if (!from || at < from) from = at; }
-    return { earlier: notes.map((r) => r.uid), from };
+  /** The notes that are kept although nothing is offered for them (`later`, `ending`: any other is refused or dropped before a run starts), with the lock files that are theirs, and since when those count (F-334). */
+  async function earlierNotes(): Promise<{ earlier: string[]; locks: Set<string>; from: string[] }> {
+    const notes = store.listFailures().filter((r) => r.running); const locks = new Set<string>(); const from: string[] = [];
+    for (const r of notes) { const own = await locksOf(opts.repoRoot, r, Infinity).catch(() => []); for (const f of own) locks.add(f); if (own.length) from.push(r.locks!.from); }
+    return { earlier: notes.map((r) => r.uid), locks, from };
   }
+  /** F-349: writes down what is seen now of Git's lock files, in every note that is kept. A note that cannot be written keeps what it said (F-359, point 3). */
+  async function eachNote(look: typeof watchLocks): Promise<void> {
+    let notes: FailureRecord[] = []; try { notes = store.listFailures(); } catch { /* see above */ }
+    for (const r of notes) try {
+      if (r.uid === going) continue;
+      const { locks } = await look(opts.repoRoot, r); if (locks === r.locks) continue;
+      const now = store.getFailure(r.uid); if (now) store.saveFailure({ ...now, locks }); // only this: a screen may have judged the note meanwhile
+    } catch { /* see above */ }
+  }
+  /** F-349: around everything outside a save or restore in which Studio's own Git may finish or put right what an earlier run left. A lock file that comes meanwhile is Studio's own; one that comes at any other time is not. */
+  async function atWork<T>(work: () => Promise<T>): Promise<T> { await eachNote(watchLocks); try { return await work(); } finally { await eachNote(closeLocks); } }
   /** What the note of a run means now. One that turns out to be over is dropped: only Studio's own note, never a file. `null`: not such a note, but the record of a failure. */
   async function judged(r: FailureRecord): Promise<StoppedState | null> {
     if (!r.running || r.uid === fixing) return null;
@@ -659,18 +674,20 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     if (typeof body?.target !== 'string' || !body.target) throw bad('Give the snapshot to preview.');
     if (body.target.includes('\0') || body.target.length > 500) throw bad('That is not a snapshot name.');
     await refuseUnfinished();
-    return { body: await previewRollback({ repoRoot: opts.repoRoot, managedRoots: roots, target: body.target, explain: wayOut }) };
+    return { body: await atWork(() => previewRollback({ repoRoot: opts.repoRoot, managedRoots: roots, target: body.target, explain: wayOut })) };
   });
   // R1: "Fix this for me" after a failed apply or rollback. It works only from the record Studio made of the failed run (never from a guess), the preview changes
   // nothing, and the fix is a data write, so it runs one at a time like every other write. A fix needs the token its preview returned.
   const fixOpts = { repoRoot: opts.repoRoot, managedRoots: roots, since };
-  const recordOf = async (uid: unknown) => {
+  const recordOf = async (uid: unknown, pressed = false) => {
     if (typeof uid !== 'string' || !/^[0-9a-f-]{36}$/.test(uid)) throw bad('Give the failure to fix (the fixId the error came with).');
     const rec = uid === going ? undefined : store.getFailure(uid);
     if (!rec) throw new BatchError('nothing-to-fix', 'There is nothing to fix here: Studio has no record of this failure (it may already have been fixed).');
     // F-328: the list was made when Git gave no answer, say. A save or restore that is finished is never taken back by this button
     const state = await judged(rec);
     if (state === 'staging') return asSaved(rec);
+    // the lock file he was shown is gone, and another one is there under its name: not Studio's, so it stays
+    if (pressed && nothingToDo(state) && (await lockReplaced(opts.repoRoot, rec).catch(() => true))) throw await wayOut(new BatchError('fix-stale', `Something changed since you looked at the fix for ${rec.kind} ${rec.id}, so Studio did nothing.`), ['fix-stale']);
     if (nothingToDo(state)) throw new BatchError('nothing-to-fix', `Studio has looked again, and nothing of ${rec.id} is left to put back, so it changed nothing. History shows what is saved.`);
     return rec;
   };
@@ -682,12 +699,15 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
   route('GET', '/api/fixes/open', async () => ({ body: { failures: (await openFailures()).map((r) => ({ id: r.id, uid: r.uid, kind: r.kind, plain: r.plain, createdAt: r.createdAt, ...(r.saved ? { saved: true } : r.putBack ? { putBack: true } : {}) })) } }));
   route('POST', '/api/fixes/preview', async ({ body }) => { const rec = await recordOf(body?.uid); return { body: await retiring(rec, () => previewFix(fixOpts, rec)) }; });
   route('POST', '/api/fixes', async ({ body }) => exclusive(async () => {
-    const rec = await recordOf(body?.uid);
+    const rec = await recordOf(body?.uid, true);
     if (typeof body?.token !== 'string') throw bad('Open the fix preview first: the fix needs the token it gives.');
     fixing = rec.uid;
     let r: Awaited<ReturnType<typeof fixFromSnapshot>>;
-    try { r = await retiring(rec, () => fixFromSnapshot(fixOpts, rec, body.token)); }
-    catch (e) { throw e instanceof BatchError && !e.message.includes('.lock') ? await wayOut(e, ['restore-failed', 'staged-changes']) : e; } // F-345: also here the lock file that is in the way is named
+    try { r = await atWork(() => retiring(rec, () => fixFromSnapshot(fixOpts, rec, body.token))); }
+    catch (e) {
+      if (e instanceof BatchError && e.recovery) try { e.recovery = { ...e.recovery, locks: store.getFailure(rec.uid)?.locks }; } catch { /* it keeps what was known when the button was pressed */ }
+      throw e instanceof BatchError && !e.message.includes('.lock') ? await wayOut(e, ['restore-failed', 'staged-changes']) : e; // F-345: also here the lock file that is in the way is named
+    }
     finally { fixing = null; }
     const locked = await lockPaths(); // one of another program, or newer than this start: left alone, so it is not said that Studio can work again
     // X-23: the files are back; if only Studio's own note cannot be cleared, say so (pressing the button again finishes it: nothing is left to change)
@@ -699,7 +719,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
   const where = { repoRoot: opts.repoRoot, workDir: opts.workDir };
   /** F-347: what was just done stands, also when the list after it cannot be made. Then that is what is said, and not that nothing was changed. */
   const listAfter = async (done: string, all: boolean) => {
-    try { return await exportState({ ...where, all }); }
+    try { return await atWork(() => exportState({ ...where, all })); }
     catch (e) {
       const why = await wayOut(e);
       if (!(why instanceof BatchError || why instanceof ApiError)) { console.error('Studio: the new list could not be made.', why); throw new ApiError(500, 'internal', `${done} But there is no new list yet: something went wrong inside Studio. Press "Check again".`); }
@@ -708,14 +728,14 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
   };
   route('GET', '/api/export', async ({ q }) => exclusive(async () => {
     await refuseUnfinished();
-    try { return { body: await exportState({ ...where, all: q.get('from') === 'start' }) }; } catch (e) { throw await wayOut(e); }
+    try { return { body: await atWork(() => exportState({ ...where, all: q.get('from') === 'start' })) }; } catch (e) { throw await wayOut(e); }
   }));
   route('POST', '/api/export', async ({ body }) => exclusive(async () => {
     if (typeof body?.token !== 'string' || !body.token) throw bad('Look at the list first: the request must carry the token it came with.');
     const all = body.all === true;
     await refuseUnfinished();
     let id: string;
-    try { id = await makeExport({ ...where, all, token: body.token, notCopied: typeof body.notCopied === 'string' ? body.notCopied : undefined }); } catch (e) { throw await wayOut(e); }
+    try { id = await atWork(() => makeExport({ ...where, all, token: body.token, notCopied: typeof body.notCopied === 'string' ? body.notCopied : undefined })); } catch (e) { throw await wayOut(e); }
     return { status: 201, body: await listAfter(`The folder ${id} was made.`, all) };
   }));
   route('POST', '/api/export/copied', async ({ body }) => exclusive(async () => {
@@ -800,6 +820,7 @@ export async function startService(opts: ServiceOptions): Promise<RunningService
     }
   }
 
+  await eachNote(closeLocks); // a run that Studio was stopped in: its Git has stopped too, so what is there now and was not there before it is what it left (F-349)
   try {
     await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(opts.port ?? 4180, opts.host ?? '127.0.0.1', resolve); });
   } catch (e) { store.close(); throw e; } // F-076: a failed start (port in use) must not leave the database open

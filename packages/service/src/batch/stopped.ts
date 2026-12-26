@@ -33,11 +33,13 @@ export const savedText = (kind: 'batch' | 'rollback', id: string): string =>
 export const lockText = (kind: 'batch' | 'rollback', id: string): string =>
   `${kind === 'batch' ? `Saving ${id}` : `Restoring an earlier state (${id})`} failed, and your files are as they were before it. But Git left a lock file behind. Until that is gone, Studio cannot save or restore anything.`;
 
-/** The note of a run that is about to start. */
+/** The note of a run that is about to start. The very last thing it does is look which lock names are taken: right after that Studio's own Git starts. */
 export async function startNote(repoRoot: string, r: { id: string; kind: 'batch' | 'rollback'; preHead: string; tags: { before: string; after: string }; ledgerText: string; files: FailedFile[]; at: Date }): Promise<FailureRecord> {
-  return { uid: randomUUID(), running: true, id: r.id, kind: r.kind, createdAt: r.at.toISOString(), plain: stoppedText(r.kind, r.id), preHead: r.preHead, made: '', tags: r.tags,
+  const branch = await currentBranch(repoRoot); const createdAt = r.at.toISOString();
+  return { uid: randomUUID(), running: true, id: r.id, kind: r.kind, createdAt, plain: stoppedText(r.kind, r.id), preHead: r.preHead, made: '', tags: r.tags,
     // the "before" snapshot does not exist yet; it will point at exactly this commit
-    tagOids: { before: r.preHead, after: null }, branch: await currentBranch(repoRoot), ledgerRel: ledgerPathOf(r.id), ledgerOid: gitBlobOid(Buffer.from(r.ledgerText)), ledgerText: r.ledgerText, files: r.files };
+    tagOids: { before: r.preHead, after: null }, branch, ledgerRel: ledgerPathOf(r.id), ledgerOid: gitBlobOid(Buffer.from(r.ledgerText)), ledgerText: r.ledgerText, files: r.files,
+    locks: { there: await taken(repoRoot, lockNames(branch, r.tags)), from: createdAt } };
 }
 /** The same note, once the run is complete. */
 export const asSaved = (note: FailureRecord): FailureRecord => ({ ...note, saved: true, plain: savedText(note.kind, note.id) });
@@ -92,28 +94,64 @@ export async function halfFix(repoRoot: string, f: FailedFile, rel: string): Pro
 export const tmpOf = (path: string): string => join(dirname(path), `.${basename(path)}.studio-tmp`).split('\\').join('/');
 
 /**
- * Git's own lock files that this run left in the Git folder, because Git was stopped together with Studio. Git refuses every later save while one is there and never takes it away.
- * Only for the names a run writes, and only a file made after the run began and before `since`, when Studio was started again: any other one is of a program that is working now.
- * With `since` = Infinity also the ones that Git, or another program, holds or left while Studio is running.
+ * Git's own lock files that this run left in the Git folder, because Git was stopped together with Studio, or alone. Git refuses every later save while one is there and never takes it away.
+ * Studio has to be able to show that a file is its own (F-349). It is, when all of this is so: a run writes under that name; the name was free when Studio's Git was about to start; and
+ * the file was there when Studio's Git had stopped (`own`), or, while that has not been looked at yet, it is there now. What Studio cannot show this of is only ever named (locksInTheWay).
+ * `since`: only a file that was made before that moment, when Studio was started again: a newer one is of a program that is working now. With `since` = Infinity also those.
  */
 export async function locksOf(repoRoot: string, rec: FailureRecord, since: number): Promise<string[]> {
-  return rec.running ? locksAmong(repoRoot, lockNames(rec.branch, rec.tags), Date.parse(rec.locksFrom ?? rec.createdAt) - 2000, since) : [];
+  const w = rec.locks; if (!rec.running || !w) return [];
+  const there = new Set(w.there); const from = Date.parse(w.from);
+  const mine = (await locksAmong(repoRoot, lockNames(rec.branch, rec.tags).filter((n) => !there.has(n)))).filter((l) => l.at >= from && l.at < since);
+  if (!w.own) return mine.map((l) => l.rel);
+  const own = new Set(w.own); return mine.filter((l) => own.has(lockId(l))).map((l) => l.rel);
+}
+/** Studio's Git is about to work once more for a run whose note was kept: what is there now and was not that run's is somebody else's from here on. */
+export async function watchLocks(repoRoot: string, rec: FailureRecord): Promise<FailureRecord> {
+  if (!rec.running || !rec.locks) return rec;
+  const mine = new Set(await locksOf(repoRoot, rec, Infinity));
+  return { ...rec, locks: { there: (await taken(repoRoot, lockNames(rec.branch, rec.tags))).filter((n) => !mine.has(n)), from: rec.locks.from } };
+}
+/** Studio's Git has stopped working for this run: exactly the lock files that came meanwhile are its own. When they cannot be looked at, none is. */
+export async function closeLocks(repoRoot: string, rec: FailureRecord): Promise<FailureRecord> {
+  if (!rec.running || !rec.locks || rec.locks.own) return rec;
+  const own: string[] = [];
+  try { const mine = new Set(await locksOf(repoRoot, rec, Infinity)); for (const l of await locksAmong(repoRoot, [...mine])) own.push(lockId(l)); } catch { own.length = 0; }
+  return { ...rec, locks: { ...rec.locks, own } };
+}
+/** Is there another file now under the name of a lock file that was this run's own? */
+export async function lockReplaced(repoRoot: string, rec: FailureRecord): Promise<boolean> {
+  const mine = new Set(await locksOf(repoRoot, rec, Infinity)); const were = (rec.locks?.own ?? []).map((id) => id.split('|')[0]!).filter((rel) => !mine.has(rel));
+  return (await locksAmong(repoRoot, were)).length > 0;
 }
 /** Every lock file that would stop a save or restore now, whoever made it and whenever (F-345). Only to be named, never to be deleted. */
 export async function locksInTheWay(repoRoot: string): Promise<string[]> {
   const tags = (await readdir(join(repoRoot, '.git/refs/tags/studio')).catch(() => [])).filter((n) => n.endsWith('.lock')).map((n) => `.git/refs/tags/studio/${n}`);
-  return locksAmong(repoRoot, [...lockNames(await currentBranch(repoRoot)), ...tags], -Infinity, Infinity);
+  return (await locksAmong(repoRoot, [...lockNames(await currentBranch(repoRoot)), ...tags])).map((l) => l.rel);
 }
 const lockNames = (branch: string, tags?: FailureRecord['tags']): string[] => ['index', 'HEAD', 'packed-refs', ...(branch ? [branch] : []), PENDING_REF, DONE_REF, ...(tags ? [`refs/tags/${tags.before}`, `refs/tags/${tags.after}`] : [])].map((n) => `.git/${n}.lock`);
-async function locksAmong(repoRoot: string, list: string[], from: number, until: number): Promise<string[]> {
+interface Lock { rel: string; at: number; size: number }
+const NOT_THERE = ['ENOENT', 'ENOTDIR'];
+async function locksAmong(repoRoot: string, list: string[]): Promise<Lock[]> {
   if (!(await lstat(join(repoRoot, '.git')).then((s) => s.isDirectory(), () => false))) return [];
-  const out: string[] = [];
+  const out: Lock[] = [];
   for (const rel of list) {
-    const st = await lstat(join(repoRoot, rel)).catch((e: NodeJS.ErrnoException) => { if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return null; throw e; });
-    if (st?.isFile() && st.mtimeMs >= from && st.mtimeMs < until) out.push(rel);
+    const st = await lstat(join(repoRoot, rel)).catch((e: NodeJS.ErrnoException) => { if (NOT_THERE.includes(e.code ?? '')) return null; throw e; });
+    if (st?.isFile()) out.push({ rel, at: st.mtimeMs, size: st.size });
   }
   return out;
 }
+/** Of these names the ones that are not certainly free: something is there, or it cannot be looked at. */
+async function taken(repoRoot: string, list: string[]): Promise<string[]> {
+  const out: string[] = [];
+  for (const rel of list) if (await lstat(join(repoRoot, rel)).then(() => true, (e: NodeJS.ErrnoException) => !NOT_THERE.includes(e.code ?? ''))) out.push(rel);
+  return out;
+}
+/**
+ * Tells one lock file from a later one under the same name: that one is newer. In whole milliseconds, because a copy of the data folder keeps no finer time. Its content is not read: antivirus
+ * can hold it for a moment, and then Studio's own would not be known again.
+ */
+const lockId = (l: Lock): string => `${l.rel}|${l.size}|${Math.round(l.at)}`;
 
 /** What a note that was left behind means now. */
 export type StoppedState = 'over' | 'unfinished' | 'staging' | 'ending' | 'locked' | 'later';
