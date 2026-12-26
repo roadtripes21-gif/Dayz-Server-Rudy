@@ -1,7 +1,7 @@
 // What an item is: its category and subcategory. Every source is asked, each answer is a clue with a weight, and the clues are kept for "Why?".
 // The category a mod's own loot file gives is one clue among them, because those are often wrong (vests filed under weapons).
 import { findWord, isColour, isLook, pieces, saysMore } from './words';
-import type { StartGroup } from './start-list';
+import { WITH_GUNS, type StartGroup } from './start-list';
 import type { Traits } from './traits';
 
 export type Sureness = 'high' | 'medium' | 'low' | 'unknown';
@@ -57,8 +57,10 @@ export interface KindInput {
 }
 
 export function kindOf(i: KindInput, v: Vocabulary, gunGroup: (i: KindInput) => Clue | null = () => null): Kind {
-  const only = i.within === undefined || i.within === null ? undefined : (g: Known) => g.category === i.within;
-  const clues: Clue[] = []; const t = i.traits;
+  const t = i.traits; const within = i.within ?? null;
+  // a rifle made from "..._ExternalMagazine_Base" is no magazine
+  const only = within === null && !t.gun ? undefined : (g: Known) => (within === null || g.category === within) && !(t.gun && WITH_GUNS.has(g.id));
+  const clues: Clue[] = [];
   const add = (from: Exclude<ClueSource, 'stats'>, group: string | null | undefined, weight: number, saw: string) => { if (group && !clues.some((c) => c.from === from && c.group === group && c.saw === saw)) clues.push({ from, group, weight, saw, basis: from === 'mod name' ? 'name' : from }); };
   // the first slot is the one it is made for ("Radio Slot, Chemlight Slot"). Seven slots for a magazine say once that it is a magazine: the game's ammunition has them all from its base class
   for (const [k, slot] of t.slots.entries()) { const s = plain(slot.name); const g = v.find((x) => x.slots.has(s) && (!only || only(x))); if (g && !clues.some((c) => c.from === slot.from && c.group === g.id)) add(slot.from, g.id, k > 0 && t.slots[k - 1]!.from === slot.from ? 1.5 : 3, slot.name); }

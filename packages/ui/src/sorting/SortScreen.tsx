@@ -119,10 +119,11 @@ function Tiles({ data: { counts }, families, ticked }: { data: SortingData; fami
 
 /** What the owner should know before he believes the table: a source that is missing, a file that could not be read, choices that are gone. */
 function Notes({ data, onLost }: { data: SortingData; onLost: (path: string) => void }) {
-  const { facts, list } = data.sources; const n = (rows: { names: string[] }[]) => rows.reduce((a, r) => a + r.names.length, 0);
+  const { facts, list, older } = data.sources; const n = (rows: { names: string[] }[]) => rows.reduce((a, r) => a + r.names.length, 0);
   return <>
     {data.unread.map((u) => <div key={u.path} className="srt-note warn" role="note">{u.path} could not be read, so its items are not here: {u.message}</div>)}
     {!facts.ok || !list.ok ? <div className="srt-note" role="note"><span>{!facts.ok ? `${facts.message ?? ''} Until then hardly any tiers can be High.` : ''}{!facts.ok && !list.ok ? ' ' : ''}{!list.ok ? list.message ?? '' : ''}</span></div> : null}
+    {older?.ok === false ? <div className="srt-note warn" role="note"><span>{older.message}</span></div> : null}
     {data.lost.map((l) => {
       const gone = n(l.back) + n(l.both); const ready = n(l.ready);
       return <div key={l.path} className="srt-note warn" role="note"><span>{l.mod ?? l.path}: {gone ? `${count(gone)} approved choice${gone === 1 ? ' is' : 's are'} no longer in the file` : ''}{gone && ready ? ', and ' : ''}{ready ? `${items(ready)} you sorted before ${ready === 1 ? 'has' : 'have'} stock now` : ''}.</span><button type="button" className="link" onClick={() => onLost(l.path)}>{gone ? 'Put them back' : 'Put them in the file'}</button></div>;
@@ -177,6 +178,7 @@ export function Based({ f }: { f: Family }) {
     case 'match': return <>Closest to <Mono>{f.based}</Mono>{doubt}</>;
     case 'spelling': return <>Spelling only{under(`The map calls it ${(f.tiers ?? []).join(', ')}`)}</>;
     case 'undefined': return <>The map has no {f.note}{f.tiers ? under('Its other tiers may be for another map too') : null}</>;
+    case 'older': return <>Older tier numbers{under(`From ${f.note}`)}</>;
     case 'group': return <>Your own tiers{under('For what nothing else fits')}</>;
     case 'rule': return <>Your own rule{under('It says nothing about tiers')}</>;
     default: return <>{f.note === 'no evidence yet' ? 'No evidence yet' : 'No vanilla item is close'}</>;

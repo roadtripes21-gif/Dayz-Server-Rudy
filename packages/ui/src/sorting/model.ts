@@ -98,10 +98,11 @@ export const categoryOf = (f: Family, c: Choice): string | null => c.category ??
 // ---- Categories
 /** Items that go together on the Categories screen: a family of a mod, or of the map's own items. `counted`: how many entries. */
 export interface Bunch { key: string; path: string; name: string; mod: string | null; category: string | null; group: string | null; names: string[]; counted: number; differ: Family['differ']; /** What the file says of a mod's items; the map's own are in the category their file gives. */ now?: readonly NowRow[] }
+/** The first item of the map's own families is in their key: a plain item and the family of its colours can have one name. The service does the same for those of the mods. */
 export function bunches(data: SortingData): Bunch[] {
   return [
     ...data.families.map((f): Bunch => ({ key: f.id, path: f.path, name: f.name, mod: f.mod, category: f.category ?? categoryOf(f, f), group: f.group, names: namesOf(f), counted: sizeOf(f), differ: f.differ, now: f.now })),
-    ...data.own.map((o): Bunch => ({ key: `${o.path}|${o.name}|${o.category}|${o.group}`, path: o.path, name: o.name, mod: null, category: o.category, group: o.group, names: o.items, counted: o.items.length, differ: o.differ })),
+    ...data.own.map((o): Bunch => ({ key: `${o.path}|${o.name}|${o.category}|${o.group}|${o.items[0]}`, path: o.path, name: o.name, mod: null, category: o.category, group: o.group, names: o.items, counted: o.items.length, differ: o.differ })),
   ];
 }
 export interface CategoryCard { category: string; total: number; groups: { group: Group; total: number }[] }
