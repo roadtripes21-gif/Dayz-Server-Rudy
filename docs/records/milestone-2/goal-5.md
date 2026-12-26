@@ -3,7 +3,7 @@
 Started 25 December 2026. The goal, its "Done means" list and who changes which files: `../milestone-2.md`.
 
 - **First piece: BRAZZ & BLOOD's list itself** (lines 1 and 8). Merged on 25 December (pull request 26).
-- **Second piece: both prices side by side, and writing the chosen one** (lines 2 to 7). Built in the night to 26 December, on top of sorting.
+- **Second piece: both prices side by side, and writing the chosen one** (lines 2 to 7). Merged on 26 December (pull request 39).
 
 ## The two prices: decided while building
 What the owner agreed on 25 December is in `../milestone-2.md`: answer 12, the "Done means" list, and answers 3 and 5 about the screens. The rest was chosen while building. The owner can change any of it.
@@ -29,6 +29,24 @@ What the owner agreed on 25 December is in `../milestone-2.md`: answer 12, the "
 | P-17 | A price he typed is never dropped without a word. When its item is not on the page after reading again, or is locked, the page names it and keeps it, with a button "Forget it" | A file that a virus scanner holds for a moment made it vanish |
 
 **None of their numbers are in this repository.** The tests on real files read their list from the private test files while they run.
+
+## On the screens, but in no approved picture
+Compared part by part with `3b-price-suggestions` and `2b-traders-expanded`. On 26 December 2026, 12:03 UTC, the owner said yes to merging with these extras. The question named A, B, C and F and showed the pictures of the page, of Traders, and of A to D and the notes in K. The others were not pictured in that question: the owner gets their pictures after the merge, and can have any of it changed.
+
+| | Part | Pictured in the question |
+|---|---|---|
+| A | "7 new items are left out: for them Studio's price is a guess. Put them in too" | Yes |
+| B | "Kept, but not sent: your price for ... Forget it" (P-17) | Yes |
+| C | "undo" beside a price he typed | Yes |
+| D | What "Use one for every category" opens: Studio's own, brazzblood, Leave them, Cancel | Yes |
+| E | After sending: how many proposals were made, with the button "Open Proposals" | No |
+| F | On Traders, a card "Suggested prices" with a link to Suggestions | Named |
+| G | The column Items counts new items too | Yes |
+| H | "low confidence" under Studio's own price | Yes |
+| I | "In Proposals", or "after P-7", in place of the box, and "N in Proposals" under the category | No |
+| J | "Why?" follows the item he clicks, and has a line for the gap | Yes |
+| K | Yellow notes when a file cannot be read; a last line with how many mod items are not here; "not edited by Studio" for an entry it cannot change | The notes only |
+| L | On Traders both prices under each other; for a trader's single items under the price box | The first only |
 
 ## The list: decided while building
 - **Their site is asked only when the owner presses "Fetch the newest list".** Never when Studio starts, and never by itself. One address, `https://brazzblood.github.io/brazz-items/data.json`. When it sends Studio on to another address, that is not followed: only this one was agreed.
