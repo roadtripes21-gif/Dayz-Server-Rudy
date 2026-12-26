@@ -64,5 +64,10 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))('Goal 2: Sorting in Chrom
     // nothing is wider than the box, not even a name without a place to break; the other one goes on a second line only after an underscore
     expect(await list.locator('.group-list').evaluate((box: Element, n: string) => { const cell = [...box.querySelectorAll('td')].find((c) => c.textContent === n)!; const parts = [...cell.childNodes].filter((n) => n.nodeType === 3 && n.textContent); return { hidden: box.scrollWidth - box.clientWidth, parts: parts.length, broken: parts.filter((n) => { const r = document.createRange(); r.selectNodeContents(n); return r.getClientRects().length > 1; }).length }; }, name)).toEqual({ hidden: 0, parts: 5, broken: 0 });
   });
+  it('a file with older tier numbers, copied into the folder of Studio: today\'s tiers are suggested and "Why?" names each number', async () => {
+    repo.write('studio/older-tiers.json', JSON.stringify({ map: 'Demo Island of 2021', tiers: { Tier1: ['Tier2', 'Tier3'] }, items: { DG_Zorb: ['Tier1'] } })); await page.goto('about:blank'); await page.goto(`http://127.0.0.1:${svc.port}/#/sorting`);
+    await row('DG_Zorb').getByText('Older tier numbers').waitFor(); const lit = row('DG_Zorb').getByRole('button', { pressed: true }); expect(await lit.evaluateAll((all: Element[]) => all.map((b) => b.getAttribute('aria-label')))).toEqual(['Tier2', 'Tier3']);
+    await row('DG_Zorb').getByRole('button', { name: 'DG_Zorb', exact: true }).click(); const numbers = panel().getByRole('table', { name: 'Older tier numbers' }); await numbers.waitFor(); expect(await numbers.getByRole('row').last().innerText()).toMatch(/1\s+2\s*3/); await fits(); await shot('8-older-tiers');
+  });
   it('nothing went wrong on any page', () => expect(problems).toEqual([]));
 });

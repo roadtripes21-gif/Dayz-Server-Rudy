@@ -1,7 +1,7 @@
 // Reads everything the sorting engine needs from the working copy and from the two sources of facts, runs it, and keeps the answer until one of them changes. Read only.
-import { statSync } from 'node:fs';
-import { posix } from 'node:path';
-import { compareSorting, listNow, parseMarketCategory, parseTypes, sha256Hex, sortItems, type ItemFact, type ItemList, type SortFile, type SortInput, type SortList, type Sorting } from '@studio/core';
+import { readFileSync, statSync } from 'node:fs';
+import { join, posix } from 'node:path';
+import { compareSorting, listNow, parseMarketCategory, parseOlderTiers, parseTypes, sha256Hex, sortItems, type ItemFact, type ItemList, type OlderTiers, type SortFile, type SortInput, type SortList, type Sorting } from '@studio/core';
 import { classify, type Workspace } from '../api/workspace';
 import { unprocessable } from '../api/errors';
 import { gitText } from '../batch/git';
@@ -14,7 +14,7 @@ export interface SortingNow {
   /** What the sorting was worked out from, for a part that asks something more of the same facts. Never changed. */ input: SortInput;
   sorting: Sorting; list: SortList; changes: PastChange[]; names: Names; files: SortFile[]; decided: Map<string, Decision>;
   /** Loot files that could not be read, with the reason. */ unread: { path: string; message: string }[];
-  sources: { facts: SourceState; list: SourceState }; /** What another server publishes, when it is there. */ published: ItemList | null;
+  sources: { facts: SourceState; list: SourceState; /** The older tier numbers; missing while there is no such file. */ older?: SourceState }; /** What another server publishes, when it is there. */ published: ItemList | null;
   /** What the item facts changed, against the same sorting without them; null while there are none. */ fromFacts: ReturnType<typeof compareSorting> | null;
 }
 
@@ -45,18 +45,22 @@ export function sharedReader(ws: Workspace, files?: LookupFiles): SortingReader 
   const reader = new SortingReader(ws, files); shared.set(ws, reader); return reader;
 }
 
+/** What an older version of the map called its tiers, for the items whose mod still uses those (core, older.ts). It lies in Studio's own folder, from the data folder, and is only read. */
+export const OLDER_TIERS = 'studio/older-tiers.json';
+
 const stamp = (path: string | undefined): string => { try { const s = path ? statSync(path) : null; return s ? `${s.size} ${s.mtimeMs}` : 'none'; } catch { return 'none'; } };
 
 export class SortingReader {
   private last: { key: string; now: SortingNow } | null = null;
   /** Being worked out just now: who asks the same meanwhile gets that answer. */ private busy: { key: string; now: Promise<SortingNow> } | null = null;
-  constructor(private ws: Workspace, private files: LookupFiles) {}
+  private readonly olderPath: string;
+  constructor(private ws: Workspace, private files: LookupFiles) { this.olderPath = join(ws.repoRoot, OLDER_TIERS); }
 
   async now(): Promise<SortingNow> {
     const { ws, files } = this; const all = await ws.list(); const names = await namesOf(ws);
     const wanted = all.filter((f) => ['types', 'market-category'].includes(classify(f))); const bufs = await Promise.all(wanted.map((f) => ws.read(f)));
     const head = (await gitText(ws.repoRoot, ['rev-parse', 'HEAD'])).trim(); // the owner's decisions are in Git
-    const key = sha256Hex(Buffer.from(JSON.stringify([head, names.path, sha256Hex(await ws.read(names.path)), stamp(files.factsPath), stamp(files.itemListPath), wanted.map((f, i) => [f, sha256Hex(bufs[i]!)])])));
+    const key = sha256Hex(Buffer.from(JSON.stringify([head, names.path, sha256Hex(await ws.read(names.path)), stamp(files.factsPath), stamp(files.itemListPath), stamp(this.olderPath), wanted.map((f, i) => [f, sha256Hex(bufs[i]!)])])));
     if (this.last?.key === key && !this.readableNow(this.last.now)) return this.last.now;
     if (this.busy?.key === key) return this.busy.now;
     const busy = { key, now: this.workOut(names, wanted, bufs) }; this.busy = busy;
@@ -76,11 +80,11 @@ export class SortingReader {
       for (const it of parseMarketCategory(bufs[i]!).items) for (const n of [it.className, ...it.variants]) if (!market.has(n.toLowerCase())) market.set(n.toLowerCase(), name);
     });
     const state = await sortingState(ws.repoRoot); const list = listNow(state.changes.map((c) => c.change), names.categories); const decided = decisions(state, list);
-    const published = readItemList(files.itemListPath); const facts = readAllFacts(files);
-    const input: SortInput = { files: loot, categories: names.categories, tiers: names.tiers, list, published: published.list, factsOf: (n) => facts.by.get(n.toLowerCase()) ?? [], market, chosen: decided };
+    const published = readItemList(files.itemListPath); const facts = readAllFacts(files); const older = readOlder(this.olderPath);
+    const input: SortInput = { files: loot, categories: names.categories, tiers: names.tiers, list, published: published.list, factsOf: (n) => facts.by.get(n.toLowerCase()) ?? [], market, chosen: decided, older: older.older };
     const sorting = sortItems(input);
     return {
-      input, sorting, list, changes: state.changes, names, files: loot, decided, unread, sources: { facts: facts.state, list: published.state }, published: published.list,
+      input, sorting, list, changes: state.changes, names, files: loot, decided, unread, sources: { facts: facts.state, list: published.state, ...(older.state ? { older: older.state } : {}) }, published: published.list,
       fromFacts: facts.by.size ? compareSorting(sortItems({ ...input, factsOf: () => [] }), sorting) : null,
     };
   }
@@ -88,7 +92,8 @@ export class SortingReader {
   /** A source that is there but could not be read last time (on Windows a file cannot be read while it is copied or looked through by the virus scanner) can be read now, though nothing about the file changed. */
   private readableNow({ sources }: SortingNow): boolean {
     const { files } = this; const waits = (ok: boolean, path: string | undefined) => !ok && stamp(path) !== 'none';
-    return (waits(sources.facts.ok, files.factsPath) && readAllFacts(files).state.ok) || (waits(sources.list.ok, files.itemListPath) && readItemList(files.itemListPath).state.ok);
+    return (waits(sources.facts.ok, files.factsPath) && readAllFacts(files).state.ok) || (waits(sources.list.ok, files.itemListPath) && readItemList(files.itemListPath).state.ok)
+      || (sources.older?.ok === false && readOlder(this.olderPath).state?.ok === true);
   }
 }
 
@@ -99,4 +104,11 @@ function readAllFacts(files: LookupFiles): { state: SourceState; by: Map<string,
     // what is wrong with it, and what to do, in the words the rest of Studio uses for it
     const said = knownItem(files, '').sources.mods; return { state: said.ok ? { ok: false, message: 'The item facts file could not be read.' } : said, by: new Map() };
   }
+}
+
+/** `state` is null while there is no such file: most mods need none, so that is nothing to tell the owner. */
+function readOlder(path: string): { state: SourceState | null; older: OlderTiers | null } {
+  if (stamp(path) === 'none') return { state: null, older: null };
+  const no = (why: string) => ({ state: { ok: false as const, message: `The file with older tier numbers (${path}) could not be used: ${why} Until then Studio does not suggest today's tiers for the mods that need it.` }, older: null });
+  try { const r = parseOlderTiers(readFileSync(path)); return r.ok ? { state: { ok: true }, older: r.older } : no(r.message); } catch { return no('it could not be read just now. Is it still being copied? Load this screen again in a moment.'); }
 }

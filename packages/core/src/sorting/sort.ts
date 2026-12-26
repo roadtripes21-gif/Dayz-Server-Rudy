@@ -9,6 +9,7 @@ import { gunReader, type KnownGun } from './guns';
 import { fromWords, kindOf, vocabularyOf, type Clue, type Kind, type KindInput, type Sureness } from './kind';
 import { ruleFor, type SortList } from './list';
 import { closest, likeness, markOf, mostlySame, type Candidate, type Match } from './match';
+import { todayOf, type OlderTiers } from './older';
 import { START_LIST } from './start-list';
 import { traitsOf } from './traits';
 
@@ -24,6 +25,7 @@ export interface SortInput {
   factsOf: (name: string) => readonly ItemFact[];
   /** For an item's name in small letters, the name of the owner's Market file it is in. */ market: ReadonlyMap<string, string>;
   /** By file and item (itemKey). */ chosen: ReadonlyMap<string, Chosen>;
+  /** What an older version of the map called its tiers, for the items whose mod still uses those. */ older?: OlderTiers | null;
 }
 export const itemKey = (path: string, name: string): string => `${path}\0${name}`;
 
@@ -33,7 +35,7 @@ export interface ItemNow {
   name: string; path: string; mod: string | null; category: string | null; tiers: string[]; usages: string[]; stock: number | null; copies: number; aside: Aside | null;
   /** Tiers it has that the map does not define, and the right spelling of those that differ by capitals only. */ undefinedTiers: string[]; respelt: Record<string, string>;
 }
-export type How = 'parent' | 'match' | 'spelling' | 'undefined' | 'rule' | /** The owner's own tiers for its subcategory. */ 'group' | 'yours' | 'none';
+export type How = 'parent' | 'match' | 'spelling' | 'undefined' | 'rule' | /** The owner's own tiers for its subcategory. */ 'group' | /** Its mod uses the tier numbers of an older version of the map. */ 'older' | 'yours' | 'none';
 export interface FamilySort {
   id: string; path: string; mod: string | null; name: string; differ: 'colours' | 'designs' | 'all' | null; items: ItemNow[];
   category: string | null; group: string | null; kindSure: Sureness;
@@ -51,6 +53,7 @@ export interface Why {
   parent: { name: string | null; used: boolean; note: string };
   match: (Omit<Match, 'to'> & { to: string; toShown: string | null; tiers: readonly string[]; mine: readonly string[]; theirs: readonly string[]; used: boolean }) | null;
   rule: { word: string; group: string } | null;
+  /** Each old number of its mod, and what that place is called today. */ older: { map: string; tiers: { was: string; now: readonly string[] }[] } | null;
 }
 export interface OwnFamily { path: string; name: string; differ: 'colours' | 'designs' | null; category: string | null; group: string | null; items: string[] }
 export interface Sorting {
@@ -94,7 +97,7 @@ function nowOf(copies: readonly TypesEntry[], f: Pick<SortFile, 'path' | 'mod'>,
 }
 
 export function sortItems(input: SortInput): Sorting {
-  const { categories, tiers: defined, list, published, market } = input;
+  const { categories, tiers: defined, list, published, market, older } = input;
   const start = START_LIST.filter((g) => categories.has(g.category)); const vocabulary = vocabularyOf(start);
   const big = new Set(list.groups.map((g) => g.category)); const catOf = new Map([...start, ...list.groups].map((g) => [g.id, g.category]));
   const order = [...defined]; const inOrder = (t: Iterable<string>) => { const s = new Set(t); return order.filter((x) => s.has(x)); };
@@ -231,6 +234,9 @@ export function sortItems(input: SortInput): Sorting {
         const left = members.map(repaired); const same = left[0]!.length > 0 && left.every((l) => sameTiers(l, left[0]!));
         how = 'undefined'; tiers = same ? left[0]! : null; tiersSure = same ? 'low' : 'unknown'; based = null; note = undefinedOnes.join(', ');
       }
+      // its own file says where it belongs, only in older numbers: that goes before what Studio finds alike. Those that stay out of the file have a say only when all of them do
+      const inGame = members.filter((m) => m.aside === null); const today = row.spelling || !older ? [] : (inGame.length ? inGame : members).map((m) => todayOf(older, m, zones));
+      if (today[0] && today.every((t) => t !== null && sameTiers(t, today[0]!))) { tiers = inOrder(today[0]); how = 'older'; tiersSure = 'medium'; based = null; note = older!.map; }
 
       const fileCategories = new Set(members.map((m) => m.category)); const one = fileCategories.size === 1 ? [...fileCategories][0]! : null;
       const spelt = one !== null && !categories.has(one) ? categorySpelling.get(one.toLowerCase()) ?? null : null;
@@ -261,6 +267,9 @@ export function sortItems(input: SortInput): Sorting {
     }
   }
 
+  /** The old numbers of a family, each once, in the order the file has them. */
+  const olderOf = (f: FamilySort) => [...new Set(f.items.flatMap((i) => (sameTiers(todayOf(older!, i, zones) ?? [], f.tiers!) ? older!.items.get(i.name.toLowerCase())! : [])))].map((was) => ({ was, now: older!.tiers.get(was)! }));
+
   function why(id: string): Why | null {
     const a = about.get(id); const f = families.find((x) => x.id === id); if (!a || !f) return null;
     const i = inputs.get(itemKey(f.path, a.lead))!; const parent = parentOf(i, a.kin); const m = a.among ? closest(i, a.mark, a.among) : null; const rule = f.how === 'spelling' ? null : ruleOf(f.items.map((x) => x.name), a.mark);
@@ -268,6 +277,7 @@ export function sortItems(input: SortInput): Sorting {
       item: a.lead, shown: i.traits.shown, clues: a.kind.clues, parent: { name: parent.name, used: f.how === 'parent', note: parent.note },
       match: m ? { to: m.to.name, toShown: m.to.traits.shown, tiers: m.to.tiers, mine: i.traits.rounds, theirs: m.to.traits.rounds, likeness: m.likeness, names: m.names, sure: m.sure, next: m.next, used: f.how === 'match' } : null,
       rule: rule ? { word: rule.word, group: rule.group.id } : null,
+      older: f.how === 'older' ? { map: older!.map, tiers: olderOf(f) } : null,
     };
   }
   const ownItems = [...base.values()].map(({ e, path }) => ({ name: e.name, path, category: e.category, group: placeOf(e, path), tiers: e.tiers, stock: e.nominal?.value ?? null }));
