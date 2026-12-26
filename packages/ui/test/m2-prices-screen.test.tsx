@@ -80,6 +80,10 @@ describe('trader prices', () => {
     await show(data()); both(); await screen.findByTestId('sent-banner'); await waitFor(() => expect(screen.getByTestId('tile-chosen').textContent).toContain('0 of 3')); const leaving = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(leaving); expect(leaving.defaultPrevented).toBe(false); cleanup();
     await show(data(), { createProposal: async () => { throw new Error('No.'); } }); both(); await screen.findByRole('alert'); await waitFor(() => expect(send().disabled).toBe(false)); expect(screen.getByTestId('tile-chosen').textContent).toContain('2 of 3');
   });
+  it('a choice for a category that waits in another proposal stays when others are sent', async () => {
+    await show(demoPrices(), {}, [priceProposal('P-1', 'Demo_Bean', 1, 2)]); await screen.findByTestId('tiles'); choose('Demo_Food', 'brazzblood'); choose('Demo_Bands', "Studio's own"); fireEvent.click(send()); await screen.findByTestId('sent-banner');
+    await waitFor(() => expect(cat('Demo_Bands').getByRole('button', { name: 'Leave' }).getAttribute('aria-pressed')).toBe('true')); expect(cat('Demo_Food').getByRole('button', { name: 'brazzblood' }).getAttribute('aria-pressed')).toBe('true');
+  });
   it('a proposal that is refused leaves its category chosen, with the reason', async () => {
     await show(demoPrices(), { createProposal: async () => { throw new Error('Demo_Food.json changed.'); } }); choose('Demo_Food', 'brazzblood'); fireEvent.click(send());
     expect((await screen.findByRole('alert')).textContent).toBe('Demo_Food was not sent: Demo_Food.json changed.'); await waitFor(() => expect(cat('Demo_Food').getByRole('button', { name: 'brazzblood' }).getAttribute('aria-pressed')).toBe('true'));

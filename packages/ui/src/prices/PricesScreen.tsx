@@ -27,10 +27,10 @@ export function PricesScreen({ api, list = httpList, prices = httpPrices }: { ap
   const gone = data ? away(draft, data.categories) : null; const goneText = gone ? awayText(draft, gone) : '';
   const unsent = unsentIn(draft); const leaveDialog = useLeaveProtection({ unsent, busy, what: `You chose prices in ${unsent === 1 ? 'one category' : `${money(unsent)} categories`} and did not send them to Proposals. Leave and lose that? None of it has been written or proposed.` });
   const send = () => {
-    if (locked || wrong) return; const idle = data!.categories.filter((c) => isChosen(c, draft) && !jobs.some((j) => j.path === c.path)); let at = 0; // one that is refused stops the rest, so he has to know which it was
+    if (locked || wrong) return; const idle = data!.categories.filter((c) => isChosen(c, draft) && !jobsOf([c], draft, null).length); let at = 0; // one that is refused stops the rest, so he has to know which it was
     const refused = (why: string) => { const j = jobs[at]; const rest = jobs.length - at - 1; setError(j ? `${j.name} was not sent: ${why}${rest ? ` The ${rest === 1 ? 'one' : money(rest)} after it ${rest === 1 ? 'was' : 'were'} not sent either. Leave ${j.name} as it is${data!.categories.some((c) => c.path === j.path && typedIn(c, draft)) ? ', and undo what you typed in it,' : ''} to send the rest.` : ''}` : why); };
     void run(jobs.map((j) => ({ request: j.request, onSent: () => { at++; setDraft((d) => sentOff(d, j.path, j.done)); } })), { start: () => { setError(null); setSent(null); setEvery(false); }, error: refused, refresh: load, done: (made) => {
-      if (made.length) setSent(made); if (made.length === jobs.length) setDraft((d) => idle.reduce((x, c) => sentOff(x, c.path, decided(c, waiting)), d)); // a category whose choice changed nothing is settled too
+      if (made.length) setSent(made); if (made.length === jobs.length) setDraft((d) => idle.reduce((x, c) => sentOff(x, c.path, decided(c, waiting)), d)); // a category whose choice would change nothing is settled too; not one that waits for another proposal
     } });
   };
   const forAll = (p: 'own' | 'theirs' | null) => { if (data) setDraft((d) => pickAll(d, data.categories, p)); setEvery(false); };
