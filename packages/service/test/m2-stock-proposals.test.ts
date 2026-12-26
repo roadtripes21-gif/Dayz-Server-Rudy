@@ -1,5 +1,7 @@
 // Goal 4 of milestone 2 through the real service: ticked amounts become a proposal, and what is approved is the item's 100% in Economy. Made-up items (m2-stock-rig.ts).
 import { describe, it, expect } from 'vitest';
+import { Store } from '../src/api/store';
+import type { Api } from './api-helpers';
 import { GEAR, numbers, OWN, row, stock, studio, VEST } from './m2-stock-rig';
 
 describe('stock-suggested', () => {
@@ -44,6 +46,24 @@ describe('stock-suggested', () => {
     const hand = await s.ask({ kind: 'types', file: GEAR, name: VEST[2], nominal: 3 }); expect((await of(p.id)).conflictsWith).toEqual([hand.id]); await s.post(`/api/proposals/${hand.id}/reject`); expect((await of(p.id))).toMatchObject({ status: 'pending', conflictsWith: [] });
     await s.post(`/api/proposals/${p.id}/reject`); const batch = await s.save({ kind: 'types-percent', file: GEAR, category: 'clothes', percent: 150 }); const at = await s.ask(stock(GEAR, row(VEST, 5))); expect(at.preview.list.rows[0].after).toBe('8 (min 5)');
     await s.restore(batch); expect((await of(at.id)).status).toBe('stale'); // the file is the same, and 5 would now be written as 5
+  });
+  it('one that takes the place of another does so whole or not at all: never of one that was approved, saved, rejected, changed or out of date since it was shown', async () => {
+    const s = await studio(); const all = async () => (await s.get('/api/proposals')).body.proposals.map((p: any) => `${p.id} ${p.status}`); const next = (n: number, ...old: any[]) => s.post('/api/proposals', { ...stock(GEAR, row(VEST, n)), replaces: old.map((p) => ({ id: p.id, revision: p.revision })) });
+    const no = async (r: Api, why: string) => { expect([r.status, r.body.error.code, r.body.error.message]).toEqual([409, 'replaced-changed', `${why}, so the new proposal that was to take its place was not made. Look at what is there now, then send again.`]); };
+    const a = await s.ask(stock(GEAR, row(VEST, 1))); const b = await next(2, a); expect(b.status).toBe(201); expect(b.body.conflictsWith).toEqual([]); expect(b.body.request).toEqual(stock(GEAR, row(VEST, 2))); expect(await all()).toEqual(['P-0001 rejected', 'P-0002 pending']);
+    await no(await next(3, a), 'P-0001 has been rejected in the meantime'); expect((await s.post('/api/proposals/P-0002/approve', { revision: b.body.revision })).status).toBe(200); await no(await next(3, b.body), 'P-0002 has been approved in the meantime'); expect(await all()).toEqual(['P-0001 rejected', 'P-0002 approved']);
+    expect((await s.post('/api/batches', { proposalIds: ['P-0002'] })).status).toBe(201); await no(await next(3, b.body), 'P-0002 has been saved in the meantime'); expect(numbers(s.text(GEAR), VEST[0]!)).toEqual([2, 2]);
+    const c = await s.ask(stock(GEAR, row(VEST, 4))), d = await s.ask(stock(OWN, row(['Crowbar_Long'], 12, { like: null, typed: true }))); await no(await next(5, d, { ...c, revision: 'older' }), 'P-0003 has been changed in the meantime'); expect(await all()).toEqual(['P-0001 rejected', 'P-0002 applied', 'P-0003 pending', 'P-0004 pending']); // not the one of the two that is as it was either
+    const wrong = await next(1000, c); expect([wrong.status, await all()]).toEqual([400, ['P-0001 rejected', 'P-0002 applied', 'P-0003 pending', 'P-0004 pending']]); // a new one that cannot be made takes nothing away
+    s.write(GEAR, s.text(GEAR).replace('<cost>100<', '<cost>101<')); await no(await next(5, c), 'P-0003 is out of date now'); s.write(GEAR, s.text(GEAR).replace('<cost>101<', '<cost>100<'));
+    for (const bad of ['P-0003', {}, null, ['P-0003'], [{ id: 'P-0003' }], [{ id: 7, revision: 'x' }], [null], [{ id: c.id, revision: c.revision }, { id: c.id, revision: c.revision }]]) { const r = await s.post('/api/proposals', { ...stock(GEAR, row(VEST, 5)), replaces: bad }); expect([JSON.stringify(bad), r.status]).toEqual([JSON.stringify(bad), 400]); } expect((await next(5, { id: 'P-0099', revision: 'x' })).status).toBe(404); expect(await all()).toHaveLength(4);
+    expect((await next(5, c, d)).status).toBe(201); expect((await all()).slice(2)).toEqual(['P-0003 rejected', 'P-0004 rejected', 'P-0005 pending']);
+  });
+  it('the new one is stored and the old ones rejected in one step of the database, or nothing is', () => {
+    const store = new Store(':memory:'); try {
+      const add = (id: string, ...instead: string[]) => store.insert({ id, kind: 'stock-suggested', status: 'pending', request: {}, payload: {}, requiresConfirmation: false }, '2026-12-26', instead); const all = () => store.list().map((p) => `${p.id} ${p.status}`); add('P-1'); add('P-2'); store.update('P-2', { status: 'approved' }, '2026-12-26');
+      expect(() => add('P-3', 'P-1', 'P-2')).toThrow(/P-2 could not be moved/); expect(() => add('P-2', 'P-1')).toThrow(); /* there is one with that number */ expect(all()).toEqual(['P-1 pending', 'P-2 approved']); add('P-3', 'P-1'); expect(all()).toEqual(['P-1 rejected', 'P-2 approved', 'P-3 pending']);
+    } finally { store.close(); }
   });
   it('a proposal for another file is saved together with it', async () => {
     const s = await studio(); const a = await s.ask(stock(GEAR, row(VEST, 2))), b = await s.ask(stock(OWN, row(['Crowbar_Long'], 12, { like: null, typed: true }))); expect(b.preview.list.title).toBe('Stock: vanilla items'); await s.approve(a, b); expect(numbers(s.text(GEAR), VEST[3]!)).toEqual([2, 2]); expect(numbers(s.text(OWN), 'Crowbar_Long')).toEqual([12, 6]);

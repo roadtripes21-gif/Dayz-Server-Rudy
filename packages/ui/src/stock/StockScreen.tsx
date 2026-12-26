@@ -40,7 +40,7 @@ export function StockScreen({ api, stock = httpStockApi }: { api: StudioApi; sto
     setDraft((d) => { const gone = new Set([...Object.keys(d.ticks), ...Object.keys(d.typed)].filter((id) => there.get(id)?.waits || (!there.has(id) && !data.families.some((f) => f.id === id) && !ownOnes.has(id)))); return gone.size ? { ...d, ticks: without(d.ticks, gone), typed: without(d.typed, gone) } : d; });
   }, [data, rows, own.families]);
 
-  const ticked = rows.filter((r) => r.ticked); const wrong = ticked.filter((r) => r.amount === null); const tiles = useMemo(() => (data ? tilesOf(data, rows) : []), [data, rows]); const tickedItems = ticked.reduce((n, r) => n + (r.plan?.ends.length ?? 0), 0);
+  const ticked = rows.filter((r) => r.ticked); const ownTicked = ticked.filter((r) => r.f.mod === null).length; const wrong = ticked.filter((r) => r.amount === null); const tiles = useMemo(() => (data ? tilesOf(data, rows) : []), [data, rows]); const tickedItems = ticked.reduce((n, r) => n + (r.plan?.ends.length ?? 0), 0);
   const locked = busy || !waiting; const focused = rows.find((r) => r.f.id === focus) ?? (on[0] ? byMod.get(on[0].mod)?.[0] : undefined) ?? null;
   // also what he did for a mod he then put back on its current values: it is there again when he puts that one on
   const touched = data ? [...data.families, ...(own.families ?? [])].filter((f) => draft.ticks[f.id] !== undefined || draft.typed[f.id] !== undefined).map((f) => rowOf(data, f, choices, draft, waiting)).filter((r) => !r.waits && (r.typed || r.can)).length : 0;
@@ -67,12 +67,10 @@ export function StockScreen({ api, stock = httpStockApi }: { api: StudioApi; sto
   const again = async () => { await load(); if (own.families) { try { const all = await stock.own(); setOwn((o) => ({ ...o, families: all })); } catch (e) { setError(errorText(e)); } } };
   const send = () => {
     if (!data || locked || wrong.length || !ticked.length) return; const late = new Set<string>();
-    const jobs = requestsOf(rows, proposals ?? []).map((q) => ({ request: { ...q.request }, onSent: () => { for (const id of q.instead) late.add(id); const ids = new Set(q.ids); setDraft((d) => ({ ...d, ticks: without(d.ticks, ids), typed: without(d.typed, ids) })); } }));
+    const jobs = requestsOf(rows, proposals ?? []).map((q) => ({ request: { ...q.request, ...(q.instead.length ? { replaces: q.instead } : {}) }, onSent: () => { for (const { id } of q.instead) late.add(id); const ids = new Set(q.ids); setDraft((d) => ({ ...d, ticks: without(d.ticks, ids), typed: without(d.typed, ids) })); } }));
     void run(jobs, {
       start: () => { setError(null); setSent(null); }, error: setError,
-      // the new proposal is there: only now the one it takes the place of goes
-      refresh: async () => { for (const id of [...late]) { try { await api.rejectProposal(id); } catch (e) { late.delete(id); setError(`${id} could not be rejected, though its items are in the new proposal too. Reject it on Proposals. ${errorText(e)}`); } } await again(); },
-      done: (made) => { if (made.length) setSent({ made: made.map((p) => ({ ...p, conflictsWith: p.conflictsWith.filter((id) => !late.has(id)) })), instead: [...late] }); },
+      refresh: again, done: (made) => { if (made.length) setSent({ made, instead: [...late] }); },
     });
   };
   const untick = () => setDraft((d) => ({ ...d, ticks: { ...Object.fromEntries(Object.entries(d.ticks).filter(([, yes]) => !yes)), ...Object.fromEntries(ticked.map((r) => [r.f.id, false])) } })); // what he typed stays in its box
@@ -112,7 +110,7 @@ export function StockScreen({ api, stock = httpStockApi }: { api: StudioApi; sto
             <Tiles tiles={tiles} families={ticked.length} ticked={tickedItems} />
             <Notes data={data} />
             <div className="stk-cols">
-              <ModList lines={lines} own={data.own} ownOpen={own.open} disabled={busy} onMode={(mod, engine) => { choose({ engine: { ...choices.engine, [mod]: engine } }); if (engine) setFocus(null); }} onOwn={() => void openOwn()} />
+              <ModList lines={lines} own={data.own} ownOpen={own.open} ownTicked={ownTicked} disabled={busy} onMode={(mod, engine) => { choose({ engine: { ...choices.engine, [mod]: engine } }); if (engine) setFocus(null); }} onOwn={() => void openOwn()} />
               <div className="card grow table-card" ref={box}>
                 {on.length || own.open ? (
                   <table className="stk-table">
@@ -129,7 +127,7 @@ export function StockScreen({ api, stock = httpStockApi }: { api: StudioApi; sto
               {sent ? <div className="stk-sent"><SentBanner made={sent.made} />{sent.instead.length ? <span className="sub">{sent.instead.join(', ')} {sent.instead.length === 1 ? 'is' : 'are'} rejected: the new proposal holds {sent.instead.length === 1 ? 'its' : 'their'} items too.</span> : null}</div> : null}
               <div className="stk-said">
                 {sent && !ticked.length ? null : <div className="selected-line" data-testid="ticked-line">
-                  {wrong.length ? <span className="badtext">{wrong[0]!.f.name} needs a whole number from 0 to 999.</span> : ticked.length ? <><b>{familiesText(ticked.length)} ticked, {items(tickedItems)}.</b> What you approve becomes each item's 100% in Economy.</> : 'Tick what you agree with. What you approve becomes each item\'s 100% in Economy.'}
+                  {wrong.length ? <span className="badtext">{wrong[0]!.f.name} needs a whole number from 0 to 999.{wrong[0]!.f.mod === null && !own.open ? ' It is a vanilla one you hid.' : ''}</span> : ticked.length ? <><b>{familiesText(ticked.length)} ticked, {items(tickedItems)}.</b> {ownTicked && !own.open ? `That includes ${count(ownTicked)} vanilla famil${ownTicked === 1 ? 'y' : 'ies'} you hid.` /* one line, so the bar keeps its height */ : sent ? null /* a later file was refused: what was made stands beside it */ : 'What you approve becomes each item\'s 100% in Economy.'}</> : 'Tick what you agree with. What you approve becomes each item\'s 100% in Economy.'}
                 </div>}
                 <Rest tiles={tiles} />
               </div>
@@ -175,7 +173,7 @@ function Notes({ data }: { data: StockData }) {
   </>;
 }
 
-function ModList({ lines, own, ownOpen, disabled, onMode, onOwn }: { lines: readonly ModLine[]; own: number; ownOpen: boolean; disabled: boolean; onMode: (mod: string, engine: boolean) => void; onOwn: () => void }) {
+function ModList({ lines, own, ownOpen, ownTicked, disabled, onMode, onOwn }: { lines: readonly ModLine[]; own: number; ownOpen: boolean; /** Families of the map's own he ticked: they are sent, shown or hidden. */ ownTicked: number; disabled: boolean; onMode: (mod: string, engine: boolean) => void; onOwn: () => void }) {
   return (
     <div className="card stk-mods">
       <div className="lab">Which numbers to use, mod by mod</div>
@@ -183,7 +181,7 @@ function ModList({ lines, own, ownOpen, disabled, onMode, onOwn }: { lines: read
         <label key={l.mod} className={`stk-mod${l.on ? ' on' : l.zero ? ' off' : ''}`}><span className="stk-cut">{l.mod}<span className="stk-f">{items(l.items)}{l.on && l.zero ? ', switched on by you' : ''}</span></span>
           <select className="stk-sel" aria-label={`Numbers for ${l.mod}`} disabled={disabled} value={l.on ? 'engine' : 'keep'} onChange={(e) => onMode(l.mod, e.target.value === 'engine')}><option value="keep">{l.zero ? 'Off, stays at 0' : 'Current values'}</option><option value="engine">Engine</option></select></label>
       ))}</div>
-      <div className="stk-mod stk-own"><span className="stk-cut">Vanilla<span className="stk-f">{items(own)}, left as the map has them</span></span><button type="button" className="link" disabled={disabled} aria-expanded={ownOpen} onClick={onOwn}>{ownOpen ? 'Hide them' : 'Tick some'}</button></div>
+      <div className="stk-mod stk-own"><span className="stk-cut">Vanilla<span className="stk-f">{items(own)}, {ownTicked ? `${familiesText(ownTicked)} ticked by you` : 'changed only if ticked' /* true as well once some wait or were approved */}</span></span><button type="button" className="link" disabled={disabled} aria-expanded={ownOpen} onClick={onOwn}>{ownOpen ? 'Hide them' : ownTicked ? 'Show them' : 'Tick some'}</button></div>
     </div>
   );
 }
