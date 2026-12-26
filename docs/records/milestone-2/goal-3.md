@@ -6,7 +6,7 @@ Started 26 December 2026. The goal, its "Done means" list and who changes which 
 - **G3-1. A percentage for a subcategory is kept where a category's is**, in the record of the approved batch (`EconomyNote.group` in `service/src/batch/ledger.ts`): the subcategory's own number and what it was called then. There is no new file and no new place where Studio writes, and a restore brings the older state back by itself.
 - **G3-2. The percentage in use** is the subcategory's own, else its category's, else 100% (`percentOf`). A percentage for the whole category takes the place of all those of its subcategories, and the record says what they were. That is why Simple warns first: once the whole number is typed (Enter, leaving the box, or letting go of the slider), with that number in the question.
 - **G3-3. Which item is in which subcategory is asked from the sorting** (G2-4), in one place: `service/src/api/subcategories.ts`. An item counts in a subcategory only when its loot file gives it that subcategory's category. The rest is "Not sorted yet", which has a percentage like the others.
-- **G3-4. Amounts go along when a subcategory ends.** Merging or removing one, or undoing a change to the list, can give items another percentage. Their new amounts are then in the same proposal (`service/src/sorting/amounts.ts`), and it waits for the owner. When no amount changes it is saved at once, as before (G2-8). The owner agreed to this for merging (number 6 of the pictures). For removing and undoing it is the builder's choice.
+- **G3-4. Amounts go along when a subcategory ends.** Merging or removing one, or undoing a change to the list, can give items another percentage. Their new amounts are then in the same proposal (`service/src/sorting/amounts.ts`), and it waits for the owner. When no amount changes it is saved at once, as before (G2-8). The owner agreed to this for merging (number 6 of the pictures), and later for removing and undoing.
 - **G3-5. Moving items, adding a subcategory and changing its words leave the amounts alone.** Economy then says how many items are not at their percentage yet, with "Bring along", as Simple does for items that came later.
 - **G3-6. What stays as it is**: an item the owner set himself, one that was changed outside Studio, a locked one, and one that would go above 999. The proposal names them.
 - **G3-7. A subcategory that is gone keeps its percentage in the records.** It counts for nothing, and is back when the merge or the removal is undone. History says which batch ended it.
@@ -20,8 +20,8 @@ Started 26 December 2026. The goal, its "Done means" list and who changes which 
 ## Different from the approved picture
 Small details (GR-010, D-050): a long name goes on a second line; a proposal that waits is named under its row; the counts are those of the real sorting, where the picture used a quick count; the map's own loot file has no carbines, so there is no row for them; "Show the numbers" opens a table in the merge box; a typed number that is not sent yet has an "Undo" in Simple; the bar at the bottom says which number holds Send back, also one typed for an item, because it can be out of sight. "Put all back to stock" and "Drop my number" are there as in Simple.
 
-For the owner's yes, before this merges:
-1. The warning window in Simple. He said yes to a warning, and has not seen this one.
+The owner was asked about these four, and said yes to them and to merging this goal (26 December 2026, 12:03 UTC):
+1. The warning window in Simple.
 2. Removing a subcategory and undoing a change to the list go through Proposals too when amounts change (G3-4).
 3. Moving items, adding a subcategory and changing its words leave the amounts alone, with "Bring along" under the subcategory (G3-5).
 4. Three things Intermediate has that are not in the picture: "Undo" beside a typed number, and "Put all back to stock" and "Drop my number" as in Simple; and the line that says why Send is off.
