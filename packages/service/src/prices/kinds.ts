@@ -1,0 +1,94 @@
+// The proposal of the page "Trader prices": the prices the owner chose for one Market category. It writes nothing; approving and saving go the way of every proposal.
+// An item the file has gets one fixed price (lowest and highest the same). An item no Market file has is added, in a file of its own beside it (shelves.ts).
+import { classify } from '../api/workspace';
+import { newMarketFile, planFixedPrice, planNewItems, sha256Hex, type NewItem } from '@studio/core';
+import type { ProposalMaker } from '../api/features';
+import { bad, notFound, unprocessable } from '../api/errors';
+import { toStored, type Built, type FileChangeData, type PreviewField, type TypesReads } from '../api/proposals';
+import type { Workspace } from '../api/workspace';
+import type { ProposedEntry } from '../batch/ledger';
+import { fileForNew, marketFiles, offering, type MarketFile } from './shelves';
+
+/** Which of the two prices it is, or one the owner typed. */
+type Whose = 'own' | 'theirs' | 'typed';
+interface Wanted { name: string; price: number; from: Whose; /** Only for an item that is in no Market file: its other colours, which follow its price. */ colours: string[] | null }
+interface ListRow { item: string; note?: string; before: string | null; after: string }
+
+const SOURCE: Record<Whose, ProposedEntry['source']> = { own: 'arithmetic', theirs: 'rule', typed: 'manual' };
+const EMPTY = sha256Hex(new Uint8Array(0));
+const n = (v: number) => v.toLocaleString('en-GB');
+const count = (k: number, one: string, more = `${one}s`) => `${n(k)} ${k === 1 ? one : more}`;
+const text = (v: unknown): v is string => typeof v === 'string' && v !== '';
+
+function wantedOf(v: any): Wanted {
+  if (!v || !text(v.name) || typeof v.price !== 'number' || !['own', 'theirs', 'typed'].includes(v.from) || !(v.colours === undefined || (Array.isArray(v.colours) && v.colours.every(text)))) throw bad('Each row needs an item, a price and where the price comes from.');
+  return { name: v.name, price: v.price, from: v.from, colours: v.colours ?? null };
+}
+
+interface Now { files: MarketFile[]; offered: (name: string) => string[]; /** The names in the loot files, by their small letters. */ known: Map<string, string> }
+/** Read once for each request: every open proposal is made again for the list. */
+const asked = new WeakMap<TypesReads, Promise<Now>>();
+function nowOf(ws: Workspace, from: TypesReads): Promise<Now> { let r = asked.get(from); if (!r) asked.set(from, r = readNow(ws, from)); return r; }
+async function readNow(ws: Workspace, from: TypesReads): Promise<Now> {
+  const loot = await Promise.all((await ws.list()).filter((p) => classify(p) === 'types').map((p) => from.types(p))); const known = new Map<string, string>();
+  for (const { doc } of loot) if (doc.ok) for (const e of doc.entries) if (!known.has(e.name.toLowerCase())) known.set(e.name.toLowerCase(), e.name);
+  return { files: await marketFiles(ws), offered: await offering(ws), known };
+}
+
+const chosen: ProposalMaker = async (ws, req, from) => {
+  const path = ws.path(req.file, 'market-category'); if (!Array.isArray(req.rows) || !req.rows.length) throw bad('Choose at least one price first.');
+  const rows = req.rows.map(wantedOf); const twice = rows.flatMap((r) => [r.name, ...(r.colours ?? [])]).map((x) => x.toLowerCase()).find((x, i, all) => all.indexOf(x) !== i); if (twice) throw bad(`"${twice}" is listed twice.`);
+  const { files, offered, known } = await nowOf(ws, from); const at = files.findIndex((f) => f.path === path); const home = files[at]; if (!home) throw notFound(`The file ${path} was not found in the working copy.`);
+  if (!home.doc.ok) throw unprocessable('read-only-file', `${path} is read-only: ${home.doc.issues.map((i) => i.message).join(' ')}`);
+  if (home.money) throw unprocessable('invalid', `${home.name} holds the money players pay with, so Studio suggests no prices for it.`);
+
+  const docs = files.map((f) => f.doc); const fields: PreviewField[] = []; const list: ListRow[] = []; const change: FileChangeData = { path, baseSha256: sha256Hex(home.buf), edits: [], entries: [] }; let same = 0, follow = 0;
+  const say = (into: FileChangeData, whose: Whose, item: string, field: string, before: string | number | null, after: string | number) => {
+    fields.push({ path: into.path, item, field, before, after }); into.entries.push({ item, field, oldValue: before === null ? '' : String(before), newValue: String(after), proposal: '', source: SOURCE[whose] });
+  };
+  for (const r of rows.filter((x) => x.colours === null)) {
+    const plan = planFixedPrice(docs, r.name, r.price); if (plan.errors.length) throw unprocessable('invalid', plan.errors.join(' '));
+    const it = plan.item!; if (!home.doc.items.some((i) => i.className === it.className)) throw unprocessable('invalid', `"${r.name}" is not in ${home.name}.`);
+    if (it.status === 'unchanged') { same++; continue; }
+    change.edits.push(...toStored(plan.edits[0]!.edits)); follow += plan.variants!.following; const { before: b, after: a } = it;
+    if (b.min !== a.min) say(change, r.from, it.className, 'MinPriceThreshold', b.min, a.min); if (b.max !== a.max) say(change, r.from, it.className, 'MaxPriceThreshold', b.max, a.max);
+    list.push({ item: known.get(it.className.toLowerCase()) ?? it.className, ...(plan.variants!.following ? { note: `and ${count(plan.variants!.following, 'colour')} that follow it` } : {}), before: b.min === b.max ? n(b.max) : `${n(b.min)} to ${n(b.max)}`, after: n(a.max) });
+  }
+
+  const changes: FileChangeData[] = change.edits.length ? [change] : []; const fresh = rows.filter((r) => r.colours !== null); const notes: string[] = []; const warnings: string[] = [];
+  if (fresh.length) {
+    const have = new Set(files.flatMap((f) => f.doc.items.flatMap((i) => [i.className, ...i.variants])).map((x) => x.toLowerCase()));
+    for (const name of fresh.flatMap((r) => [r.name, ...r.colours!])) {
+      if (have.has(name.toLowerCase())) throw unprocessable('invalid', `"${name}" is in a Market file already.`);
+      if (!known.has(name.toLowerCase())) throw notFound(`"${name}" is in no loot file, so Studio does not know that it exists.`);
+    }
+    const unread = files.find((f) => !f.doc.ok); if (unread) throw unprocessable('read-only-file', `${unread.path} cannot be read, so Studio does not know whether the new items are in it already. Nothing is added until it can.`);
+    const into = fileForNew(files, home); if (into.there?.money) throw unprocessable('invalid', `${into.name} holds the money players pay with, so nothing is added to it.`);
+    const items: NewItem[] = fresh.map((r) => ({ name: r.name, variants: r.colours!, price: r.price })); let file: FileChangeData;
+    if (into.there) {
+      const plan = planNewItems(into.there.buf, items); if ('error' in plan) throw unprocessable('invalid', `${into.name}: ${plan.error}`);
+      if (into.path === path) { file = change; if (!changes.length) changes.push(change); } else { file = { path: into.path, baseSha256: sha256Hex(into.there.buf), edits: [], entries: [] }; changes.push(file); }
+      file.edits.push(...toStored(plan.edits));
+    } else {
+      const made = newMarketFile(home.buf, `${home.name.replace(/_/g, ' ')} (mods)`, items); if ('error' in made) throw unprocessable('invalid', `${home.name}: ${made.error}`);
+      file = { path: ws.path(into.path, 'market-category'), baseSha256: EMPTY, create: true, edits: [{ start: 0, end: 0, text: made.text }], entries: [] }; changes.push(file);
+      say(file, 'typed', into.name, 'New Market file', null, `${into.name}.json`);
+    }
+    for (const r of fresh) {
+      say(file, r.from, r.name, 'MinPriceThreshold', null, r.price); say(file, r.from, r.name, 'MaxPriceThreshold', null, r.price); if (r.colours!.length) say(file, r.from, r.name, 'Variants', null, r.colours!.join(', '));
+      list.push({ item: r.name, ...(r.colours!.length ? { note: `and ${count(r.colours!.length, 'colour')} at the same price` } : {}), before: null, after: n(r.price) });
+    }
+    const traders = offered(into.name);
+    notes.push(`${count(fresh.length, 'new item goes', 'new items go')} into ${into.there ? `${into.name}.json` : `a new Market file, ${into.name}.json`}. ${traders.length ? '' : 'No trader offers that file, so nothing in it is sold until you add it to a trader. '}A new item is sold without a magazine or other parts.`);
+    if (traders.length) warnings.push(`${fresh.length === 1 ? 'The new item is' : 'The new items are'} on sale at once: ${traders.join(', ')} ${traders.length === 1 ? 'offers' : 'offer'} everything in ${into.name}.json.`);
+  }
+  if (!changes.length) throw unprocessable('no-change', 'That would not change anything.');
+  if (follow) notes.push(`${count(follow, 'colour')} without an entry of ${follow === 1 ? 'its' : 'their'} own ${follow === 1 ? 'follows' : 'follow'} the price of ${follow === 1 ? 'its' : 'their'} item.`);
+  if (same) notes.push(`${count(same, 'item')} already ${same === 1 ? 'costs' : 'cost'} that.`);
+  const what = `${count(list.length, 'price')}${fresh.length ? `, ${count(fresh.length, 'new item')}` : ''}`;
+  const made = 'You chose these on Suggestions, Trader prices. No AI was used.'; const writes = `Only the lowest and the highest price of the items above, which become the same.${fresh.length ? ' New items are added after the ones that are there.' : ''} Nothing else in the file changes.`;
+  const preview: Built['preview'] & { list: object } = { fields, bytes: [], notes, warnings, list: { title: `Prices: ${home.name}`, change: what, suggested: rows.every((r) => r.from !== 'typed'), added: fresh.length, made, writes, rows: list } };
+  return { files: changes, preview, requiresConfirmation: false, summary: `Prices ${home.name}: ${what}` };
+};
+
+export const kinds: Record<string, ProposalMaker> = { 'prices-chosen': chosen };
