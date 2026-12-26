@@ -30,4 +30,8 @@ describe('GET /api/stock', () => {
     expect((await s.post('/api/stock/like', { names: ['Plate_Vest_Black', 'Plate_Vest_Blue'] })).body.match).toMatchObject({ to: 'Heavy_Plate_Vest', stock: 6 });
     expect((await s.post('/api/stock/like', { names: ['Crowbar_Long'] })).body.match).toBeNull(); expect((await s.post('/api/stock/like', { names: ['Plate_Vest_Black'] })).status).toBe(404); expect((await s.post('/api/stock/like', {})).status).toBe(400);
   });
+  it('gives an item and the family of its colours, where both have the same name, each an id of its own', async () => {
+    const s = await studio({ [OWN]: types(type('Old_Truck_02', 4, 2, 'tools'), type('Old_Truck_02_Black', 0, 0, 'tools'), type('Old_Truck_02_Blue', 0, 0, 'tools')) });
+    const { families } = (await s.get('/api/stock/own')).body; expect(families.map((f: any) => [f.name, f.items.length])).toEqual([['Old_Truck_02', 1], ['Old_Truck_02', 2]]); expect(new Set(families.map((f: any) => f.id)).size).toBe(2);
+  });
 });

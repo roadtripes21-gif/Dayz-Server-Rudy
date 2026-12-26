@@ -54,10 +54,10 @@ export function routes({ route, ws, files, exclusive }: FeatureTools): void {
     } };
   });
 
-  /** The map's own items, for the ones the owner wants a suggestion for too. */
+  /** The map's own items, for the ones the owner wants a suggestion for too. The id has an item in it: Hatchback_02, and its colours Hatchback_02_Black and Hatchback_02_Blue, are two families with one name. */
   route('GET', '/api/stock/own', async () => {
     const { now, loot } = await read(); const of = new Map(loot.map((f) => [f.path, f]));
-    return { body: { families: now.sorting.ownFamilies.map((f) => ({ id: `${f.path}\0${f.name}\0${f.category ?? ''}\0${f.group ?? ''}`, path: f.path, mod: null, name: f.name, differ: f.differ, category: f.category, group: nameOf(now, f.group), items: f.items.map((name) => of.get(f.path)!.items.get(name)!), match: null })) } };
+    return { body: { families: now.sorting.ownFamilies.map((f) => ({ id: `${f.path}\0${f.name}\0${f.category ?? ''}\0${f.group ?? ''}\0${f.items[0]}`, path: f.path, mod: null, name: f.name, differ: f.differ, category: f.category, group: nameOf(now, f.group), items: f.items.map((name) => of.get(f.path)!.items.get(name)!), match: null })) } };
   });
   /** One vanilla family looked at as if a mod had brought it: the closest of all the other vanilla items. */
   const asked = new WeakMap<SortingNow, Map<string, ReturnType<typeof likeOthers>>>();
