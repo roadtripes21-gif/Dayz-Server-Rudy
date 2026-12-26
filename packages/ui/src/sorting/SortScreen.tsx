@@ -10,7 +10,8 @@ import { SEND_RUNNING, SentBanner, useLeaveProtection, useSender } from '../shel
 import { httpSortingApi, type Choice, type Family, type LostFile, type LostRow, type SortingApi, type SortingData } from './api';
 import { LostPanel } from './LostPanel';
 import { aboutMod, asksForTiers, canTick, categoryOf, chipsOf, choiceOf, choose, count, drop, EMPTY, groupName, items, lostRows, membersText, modsOf, namesOf, oldCategories, requestsOf, secondThought, tick, tickedTotals, tiersNow, tiersOf, type Draft, type Filter, type SureFilter } from './model';
-import { Alerts, Mono, Name, Place, SurePill, SURE_WORDS, TierButtons, Tiers } from './parts';
+import { Alerts, Mono, Name, Place, SurePill, SURE_WORDS, TierButtons, Tiers, Unread } from './parts';
+import { ammoName } from './ammo';
 import { isWaiting, keyOf, useSorting } from './useSorting';
 import { WhyPanel } from './Why';
 import './sorting.css';
@@ -121,7 +122,7 @@ function Tiles({ data: { counts }, families, ticked }: { data: SortingData; fami
 function Notes({ data, onLost }: { data: SortingData; onLost: (path: string) => void }) {
   const { facts, list, older } = data.sources; const n = (rows: { names: string[] }[]) => rows.reduce((a, r) => a + r.names.length, 0);
   return <>
-    {data.unread.map((u) => <div key={u.path} className="srt-note warn" role="note">{u.path} could not be read, so its items are not here: {u.message}</div>)}
+    <Unread files={data.unread} />
     {!facts.ok || !list.ok ? <div className="srt-note" role="note"><span>{!facts.ok ? `${facts.message ?? ''} Until then hardly any tiers can be High.` : ''}{!facts.ok && !list.ok ? ' ' : ''}{!list.ok ? list.message ?? '' : ''}</span></div> : null}
     {older?.ok === false ? <div className="srt-note warn" role="note"><span>{older.message}</span></div> : null}
     {data.lost.map((l) => {
@@ -180,6 +181,7 @@ export function Based({ f }: { f: Family }) {
     case 'undefined': return <>The map has no {f.note}{f.tiers ? under('Its other tiers may be for another map too') : null}</>;
     case 'special': return <>{f.note} is no place on the map{under('It has stock, so you say where it goes')}</>;
     case 'older': return <>Older tier numbers{under(`From ${f.note}`)}</>;
+    case 'ammo': return <>Your table{under(`For ${ammoName(f.note ?? '')}`)}</>;
     case 'group': return <>Your own tiers{under('For what nothing else fits')}</>;
     case 'rule': return <>Your own rule{under('It says nothing about tiers')}</>;
     default: return <>{f.note === 'no evidence yet' ? 'No evidence yet' : 'No vanilla item is close'}</>;

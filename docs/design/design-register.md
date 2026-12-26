@@ -12,6 +12,7 @@
 | S-02 Mods | `docs/reports/screenshots/block6/` |
 | First start | `docs/reports/screenshots/block4/` |
 | Sorting (built on `milestone-2`, pull requests 31 and 35) | `1-sorting`; the list of categories: `2a-categories-merge`, `2b-categories-add` (milestone 2, below). How the screens differ from them: the tiers in the table, at the owner's request, in `docs/records/milestone-2/goal-2.md`; the rest in the description of pull request 31, under "Differences from the approved pictures". The owner approved extras on 26 December 2026; which ones, and which parts he is only shown afterwards, is in the same `goal-2.md` |
+| Sorting: Tiers by ammunition (built on `milestone-2`) | `tiers-by-ammunition` (below). How the screen differs from it: `docs/records/milestone-2/goal-2.md`, "The table of tiers by ammunition" |
 | Sorting: Loot files, and Items without an entry (built on `milestone-2`) | `1-loot-files`, `2-items-without-an-entry` (the loot files, below). How the screens differ from them: `docs/records/milestone-2/loot-files.md` |
 | Suggestions (built on `milestone-2`: loot on the map in pull requests 40 and 46, trader prices in 26 and 39) | `3a-stock-suggestions` (loot on the map), `3b-price-suggestions` (trader prices) (milestone 2, below). How the screens differ from them: for loot on the map, `docs/records/milestone-2/goal-4.md` (G4-12, G4-13), the description of pull request 40, under "Against the approved picture", and that of pull request 46; for trader prices, `goal-5.md` |
 | AI settings (built on `milestone-2`, pull request 29) | `4-ai-settings` (milestone 2, below). How the screen differs from it: `docs/records/milestone-2/goal-6.md` |
@@ -22,6 +23,8 @@ The rows further down say in words where a built screen differs from its first p
 **The milestone 2 pictures** were approved by the owner on 25 December 2026, 12:51 UTC, and the last open question about them at 13:12 UTC (`docs/records/milestone-2.md`, section 3). They show data that may not be public, so they are not in this repository: they are in the project's shared files, `mockups/milestone-2/`.
 
 **The pictures of the loot files** (four) were approved by the owner on 26 December 2026, 12:03 UTC ("3. Yes"). For the same reason they are only in the project's shared files, `milestone-2/loot-files/`.
+
+**The picture of the table of tiers by ammunition** was approved by the owner on 26 December 2026, 15:27 UTC ("1. Yes"; the question and the answer are in `docs/records/milestone-2/goal-2.md`). It shows his own files, so it is only in the project's shared files, `milestone-2/sorting/tiers-by-ammunition/`.
 
 ## The first pictures (v0.8, 8 Dec 2026)
 
