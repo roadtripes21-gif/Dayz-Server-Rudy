@@ -14,7 +14,7 @@ export function PriceTable({ data, draft, onDraft, waiting, locked, focus, onFoc
   return (
     <div className="card grow table-card">
       <table className="prc-table">
-        <colgroup>{[292, 222, 196, 262, 142, 98].map((width, k) => <col key={k} style={{ width }} />)}<col /></colgroup>
+        <colgroup>{[280, 228, 196, 288, 142, 98].map((width, k) => <col key={k} style={{ width }} />)}<col /></colgroup>
         <thead><tr><th>Category</th><th>Items</th><th>Your price now</th><th>Studio's own</th><th>brazzblood</th><th>Gap</th><th>Which one to use</th></tr></thead>
         {data.categories.map((c) => {
           const isOpen = open.has(c.path); const picked = draft.picks[c.path] ?? null; const first = firstRows(c); const all = whole.has(c.path) || c.rows.length <= first.length; const rows = all ? c.rows : first; const fresh = c.rows.filter(isNew); const wait = c.rows.filter((r) => waitsIn(waiting, r)).length; const chosen = isChosen(c, draft);
