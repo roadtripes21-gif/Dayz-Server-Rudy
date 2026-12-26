@@ -38,6 +38,8 @@ export interface Elsewhere {
   stays(path: string): boolean;
   /** Is this line of Studio's records the one that sent a file to that path, or took it away from there? */
   by(entry: BatchRecord['entries'][number], path: string): boolean;
+  /** A line of the records that only keeps two proposals apart. It is no item of the file. */
+  marks(entry: BatchRecord['entries'][number]): boolean;
 }
 export interface ChangedFiles {
   /** The commit compared with; null when Studio has not changed anything yet. */
@@ -96,7 +98,7 @@ export async function changedFilesSince(o: { repoRoot: string; managedRoots: str
     if (!between) { files.push({ path, ...from, change, oid, batches: null, undone: null, items: null }); continue; }
     const sent = (b: BatchRecord) => !!o.elsewhere && b.entries.some((e) => o.elsewhere!.by(e, path)); const touched = (b: BatchRecord) => b.files.some((x) => x.path === file) || sent(b);
     const made = between.made.filter(touched);
-    const names = new Set(made.flatMap((b) => b.entries.filter((e) => e.path === file).map((e) => e.item)));
+    const names = new Set(made.flatMap((b) => b.entries.filter((e) => e.path === file && !o.elsewhere?.marks(e)).map((e) => e.item)));
     files.push({ path, ...from, change, oid, batches: made.map((b) => b.batch), undone: between.undone.filter(touched).map((b) => b.batch), items: made.some(sent) ? null : names.size });
   }
   return { since, from: o.since !== undefined ? 'asked' : start ? 'start' : 'first-batch', head, files, onServer, outside };

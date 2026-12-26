@@ -94,7 +94,8 @@ async function play(steps: Step[]): Promise<void> {
   expect(queue, story.join(' | ')).toEqual([]); expect(screen.queryByTestId('checking-again'), story.join(' | ')).toBeNull(); expect(document.body.textContent).not.toContain('Checking…');
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Check again' })); }); work(); await arrive(queue[0]!, false); known = at; holds();
   expect(document.body.textContent!.includes(COPY), story.join(' | ')).toBe(!!folder && (folder as Folder).content === content && !outside);
-  expect(/No server file ha[sd] changed since you last copied\./.test(document.body.textContent!), story.join(' | ')).toBe(onServer === content);
+  expect(/No server file ha[sd] changed since you last copied\./.test(document.body.textContent!), story.join(' | ')).toBe(onServer === content && !outside);
+  expect(/was changed outside Studio, so it is not on this list yet\./.test(document.body.textContent!), story.join(' | ')).toBe(onServer === content && outside);
   view.unmount();
 }
 

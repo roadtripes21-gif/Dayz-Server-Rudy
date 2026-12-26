@@ -9,7 +9,7 @@ import { toStored, type FileChangeData, type PreviewField } from '../api/proposa
 import { checkNewFile, checkResult, EMPTY_SHA256 } from '../batch/batch';
 import type { ProposedEntry } from '../batch/ledger';
 import { carriedItems } from './items';
-import { READ_FIELD } from './placed';
+import { FOLDER_FIELD, READ_FIELD, SHARED_FIELD } from './placed';
 import { writtenByStudio } from './unplaced';
 import { clashesOf, entriesBy, newlyShared, openCore, isMarked, readLoot, type LootRead } from './read';
 
@@ -40,7 +40,7 @@ function unseen(r: LootRead): string[] {
 function lines(r: LootRead, add: readonly LootLine[], shared: readonly ProposedEntry[]): { file: FileChangeData; entries: ProposedEntry[] } {
   const core = openCore(r); const plan = planLines(core.buf, add); if (plan.error) throw unprocessable('invalid', `${core.path}: ${plan.error}`);
   accepts(core.path, core.buf, applyEdits(core.buf, plan.edits)); const has = new Set(core.doc.lines.map((l) => lineKey(l.folder, 'x')));
-  const entries = [...add.map((l) => asEntry(line(l), READ_FIELD, 'no', 'yes')), ...[...new Set(add.map((l) => l.folder))].map((f) => (has.has(lineKey(f, 'x')) ? asEntry(f, 'folder', 'named', 'named, with more files') : asEntry(f, 'folder', '', 'named'))), ...shared];
+  const entries = [...add.map((l) => asEntry(line(l), READ_FIELD, 'no', 'yes')), ...[...new Set(add.map((l) => l.folder))].map((f) => (has.has(lineKey(f, 'x')) ? asEntry(f, FOLDER_FIELD, 'named', 'named, with more files') : asEntry(f, FOLDER_FIELD, '', 'named'))), ...shared];
   return { file: { path: core.path, baseSha256: sha256Hex(core.buf), edits: toStored(plan.edits), entries }, entries };
 }
 
@@ -64,7 +64,7 @@ const load: ProposalMaker = async (ws, request, from) => {
   // an item that stands in a file the game does not read as well: only one of the two can get a line, so two proposals for them must not be saved together
   const others = new Map<string, { name: string; paths: string[] }>(); for (const f of r.files) if (!f.base) for (const e of f.entries ?? []) { const k = e.name.toLowerCase(); const l = others.get(k) ?? others.set(k, { name: e.name, paths: [] }).get(k)!; if (!l.paths.includes(f.path)) l.paths.push(f.path); }
   const base = new Set((r.files.find((f) => f.base)?.entries ?? []).map((e) => e.name.toLowerCase()));
-  const only = [...others].flatMap(([k, o]) => { const path = o.paths.find((p) => wanted.includes(p)); return path && (base.has(k) || o.paths.length > 1) ? [asEntry(o.name, 'file that counts', base.has(k) ? nameOf(r.base!) : 'none', nameOf(path))] : []; });
+  const only = [...others].flatMap(([k, o]) => { const path = o.paths.find((p) => wanted.includes(p)); return path && (base.has(k) || o.paths.length > 1) ? [asEntry(o.name, SHARED_FIELD, base.has(k) ? nameOf(r.base!) : 'none', nameOf(path))] : []; });
   const maybe = files.filter((f) => f.maybe.length), sick = r.now.files.filter((f) => f.status === 'loaded' && f.why !== null);
   // the same item in a file that the game may read already: only a line of which it is not clear which file it means tells of it
   const twins = clashesOf(r); const perhaps = files.flatMap((f) => (twins.get(f.path) ?? []).flatMap((c) => { const q = of.get(c.path)!; return q.maybe.length && !wanted.includes(q.path) ? [`${some(c.items)} ${c.items.length === 1 ? 'is' : 'are'} in ${called(r, q.path)} too, and the game may read that one already: ${nameOf(r.core.path!)} names ${q.maybe.map((m) => line({ ...m, type: '' })).join(' and ')}, and Studio cannot tell whose file that is. If it is that one, the game would read both, and it is not known for certain which of the two it goes by.`] : []; }));
@@ -164,7 +164,7 @@ const drop: ProposalMaker = async (ws, request, from) => {
   const plan = planDrop(core.buf, gone); if (plan.error) throw unprocessable('invalid', `${core.path}: ${plan.error}`); const after = applyEdits(core.buf, plan.edits); accepts(core.path, core.buf, after);
   const left = new Set(parseEconomyCore(after).lines.map((l) => lineKey(l.folder, 'x')));
   const foreign = gone.filter((l) => !mine(l));
-  const entries = [...gone.map((l) => asEntry(line(l), READ_FIELD, 'yes', 'no')), ...[...new Set(gone.map((l) => l.folder))].map((f) => asEntry(f, 'folder', 'named', left.has(lineKey(f, 'x')) ? 'named, with fewer files' : ''))];
+  const entries = [...gone.map((l) => asEntry(line(l), READ_FIELD, 'yes', 'no')), ...[...new Set(gone.map((l) => l.folder))].map((f) => asEntry(f, FOLDER_FIELD, 'named', left.has(lineKey(f, 'x')) ? 'named, with fewer files' : ''))];
   const what = gone.length === 1 ? '1 loot file' : `${n(gone.length)} loot files`;
   return {
     files: [{ path: core.path, baseSha256: sha256Hex(core.buf), edits: toStored(plan.edits), entries }],

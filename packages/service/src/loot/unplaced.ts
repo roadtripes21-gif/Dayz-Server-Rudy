@@ -20,10 +20,10 @@ export const writtenByStudio = async (repoRoot: string): Promise<(l: Line) => bo
 
 /** `loot`: where Export puts the mods' files of the commit it copies from. */
 export async function linesWithoutFile(ws: Workspace, repoRoot: string, listed: readonly string[], changes: readonly WorkingCopyChange[], loot: PlacedLoot = NOTHING_PLACED): Promise<CheckItem[]> {
-  const out: CheckItem[] = []; const onDisk = new Set(listed.map((p) => p.toLowerCase())); const gone = new Map(changes.filter((f) => f.change === 'delete').map((f) => [f.path.toLowerCase(), f.path]));
+  const out: CheckItem[] = []; const onDisk = new Map(listed.map((p) => [p.toLowerCase(), p])); const gone = new Map(changes.filter((f) => f.change === 'delete').map((f) => [f.path.toLowerCase(), f.path]));
   const placed = new Set([...loot.from.keys()].map((p) => p.toLowerCase()));
   for (const path of missionCores(listed, ws.workDir)) {
-    const copied = changes.some((f) => f.path.toLowerCase() === path.toLowerCase() && f.change !== 'delete'); const mission = `${posix.dirname(path)}/`.toLowerCase(); const lost = [...gone].filter(([low]) => low.startsWith(mission)); if (!copied && !lost.length) continue; // the server's lines and their files stay as they are
+    const copied = changes.some((f) => f.path.toLowerCase() === path.toLowerCase() && f.change !== 'delete'); const mission = `${posix.dirname(path)}/`.toLowerCase(); const lost = [...gone].filter(([low]) => low.startsWith(mission)); const sent = new Set(changes.filter((f) => f.source && f.change !== 'delete').map((f) => f.path.toLowerCase())); if (!copied && !lost.length && ![...sent].some((p) => p.startsWith(mission))) continue; // the server's lines and their files stay as they are
     const buf = await ws.read(path); const doc = parseEconomyCore(evenEndings(buf));
     if (!doc.ok) {
       // "could not check" is never "OK" (review R-4), but a file that says nothing about any of this is no reason to stop. Old Windows programs save two bytes for each letter
@@ -37,15 +37,15 @@ export async function linesWithoutFile(ws: Workspace, repoRoot: string, listed: 
     /** A mod's file that would go to this place, and is on the disk only. */
     const unsaved = (key: string) => listed.find((p) => { if (!key.startsWith(`${LOOT_FOLDER}/`) || classify(p) !== 'types' || kept!.has(p.toLowerCase())) return false; const f = whereItLies(p, posix.dirname(path)); const at = placeOfMod(f); return f.inMission === null && lineKey(at.folder, at.file) === key; });
     for (const l of doc.lines) {
-      const key = lineKey(l.folder, l.file); const say = (why: string, also?: string) => { out.push({ path, detail: `It makes the game read ${l.folder}/${l.file}, and ${why}`, ...(also ? { also: [also] } : {}) }); };
+      const key = lineKey(l.folder, l.file); const say = (why: string, ...about: (string | undefined)[]) => { const also = [...new Set(about.filter((p) => p !== undefined))]; out.push({ path, detail: `It makes the game read ${l.folder}/${l.file}, and ${why}`, ...(also.length ? { also } : {}) }); };
       if (key === null) { if (copied && l.folder.toLowerCase().includes(LOOT_FOLDER)) say('that is not a place inside the mission folder. Take that line out by hand.'); continue; }
       kept ??= new Set((await gitText(repoRoot, ['ls-tree', '-r', '-z', '--name-only', '--full-tree', 'HEAD'])).toLowerCase().split('\0')); if (kept.has(mission + key)) continue;
-      const loose = onDisk.has(mission + key); if (placed.has(mission + key) && !loose) continue; // Export puts the mod's file there
+      const loose = onDisk.get(mission + key); if (placed.has(mission + key) && !loose) continue; // Export puts the mod's file there
       own ??= await writtenByStudio(repoRoot); const mine = own(l), inFolder = key.startsWith(`${LOOT_FOLDER}/`), deleted = gone.get(mission + key), torn = loot.torn.get(mission + key);
-      if (!deleted && !(copied && (mine || inFolder))) continue; // the line is on the server already and nothing about it changes, or it is the owner's own
-      if (loose) say('that file is not saved in Git, so it would not be copied. Save it in Git, or take the line out.', deleted);
+      if (!deleted && !(copied && (mine || inFolder)) && !(loose && sent.has(mission + key))) continue; // the line is on the server already and nothing about it changes, or it is the owner's own
+      if (loose) say(`that file is not saved in Git, so it would not be copied. ${placed.has(mission + key) ? "Delete it from your working copy if you do not need it, and Export puts the mod's own file there. Or save it in Git, and it goes to the server instead of the mod's file." : 'Save it in Git, or take the line out.'}`, loose, deleted);
       else if (!torn && unsaved(key)) say(`the file that goes there, ${unsaved(key)}, is not saved in Git, so it would not be copied. Git was probably told not to look at it. Save it in Git all the same, or take the line out.`, deleted);
-      else if (torn) say(`that is the place of more than one file: ${torn.join(' and ')}. Give one of them another name, as the Loot files screen says.`, deleted);
+      else if (torn) say(`that is the place of more than one file: ${torn.join(' and ')}. Give one of them another name, as the Loot files screen says.`, deleted, ...torn);
       else if (mine) say(`that file is gone from your working copy.${mixed}`, deleted);
       else if (inFolder) say(`that file is not in your working copy. Studio has no record of writing that line. If your server has the file, put a copy of it in the same place in your working copy and save it in Git. If not, take the line out.${mixed}`, deleted);
       else say('that file is gone from your working copy. Studio did not write that line. Put the file back and save it in Git, or take the line out by hand.', deleted);

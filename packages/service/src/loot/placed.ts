@@ -59,6 +59,9 @@ export const usedWhereItLies = (path: string, workDir: string): boolean => low(p
 
 /** The field under which a line stands in Studio's records: "no" before and "yes" after for one that was added. The item of the record is the line itself. */
 export const READ_FIELD = 'read by the game';
+/** Beside a line stand its folder, and each item that is in another file the game reads too: two proposals that touch the same one cannot be saved together. */
+export const FOLDER_FIELD = 'folder', SHARED_FIELD = 'file that counts';
+export const onlyMarks: Elsewhere['marks'] = (e) => e.field === FOLDER_FIELD || e.field === SHARED_FIELD;
 /** The key of the line such a record is about. */
 export const recordedLine = (item: string): string | null => { const at = item.lastIndexOf('/'); return lineKey(item.slice(0, at), item.slice(at + 1)); };
 /** A line that was added or taken out sent a mod's file to its place, or took it away. Not so for Studio's own file, which lies there in the working copy too. */

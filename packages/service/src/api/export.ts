@@ -11,7 +11,7 @@ import { BatchError } from '../batch/errors';
 import { assertFullWorkingCopy, git, gitCatBlobs, gitText } from '../batch/git';
 import { checkManagedPath } from '../batch/paths';
 import { gitBlobOid } from '../batch/verify';
-import { NOTHING_PLACED, placedLoot, sentThere, usedWhereItLies } from '../loot/placed';
+import { NOTHING_PLACED, onlyMarks, placedLoot, sentThere, usedWhereItLies } from '../loot/placed';
 import { checkWorkingCopy, type Check, type CheckItem } from './checks';
 
 export interface ExportFile extends ChangedFile { /** The path without the working copy's own folder: where it goes on the server, and in the export folder. */ name: string }
@@ -174,7 +174,7 @@ async function lookOver(o: Where & { all?: boolean }): Promise<Looked> {
   await assertFullWorkingCopy(o.repoRoot, [o.workDir]); // a file Git does not look at could differ from everything said here (Codex X-13)
   const { newest, used } = await readMarks(o.repoRoot);
   let loot = NOTHING_PLACED; // the mods' loot files go to the place their lines name (docs/records/milestone-2/loot-files.md)
-  const changed = await changedFilesSince({ repoRoot: o.repoRoot, managedRoots: [o.workDir], onServer: onServerNow(newest), every: o.all, elsewhere: { of: async (files, had) => (loot = await placedLoot(o.repoRoot, o.workDir, files, had)).from, stays: (p) => usedWhereItLies(p, o.workDir), by: sentThere } });
+  const changed = await changedFilesSince({ repoRoot: o.repoRoot, managedRoots: [o.workDir], onServer: onServerNow(newest), every: o.all, elsewhere: { of: async (files, had) => (loot = await placedLoot(o.repoRoot, o.workDir, files, had)).from, stays: (p) => usedWhereItLies(p, o.workDir), by: sentThere, marks: onlyMarks } });
   const checks = await checkWorkingCopy({ ...o, files: changed.files, outside: changed.outside, loot });
   const other = await otherBytes(o.repoRoot, changed.files.filter((f) => !changed.outside.includes(f.source ?? f.path)));
   if (other.length) checks.splice(1, 0, { id: 'other-bytes', level: 'fix', items: other });

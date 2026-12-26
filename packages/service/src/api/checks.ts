@@ -43,17 +43,23 @@ export async function checkWorkingCopy(o: { repoRoot: string; workDir: string; f
   const notRead = (what: string, only?: Set<string>): CheckItem[] => types.filter((t) => !t.doc.ok && (!only || only.has(t.path))).map(({ path }) => ({ path, detail: `Studio cannot read this file safely, so ${what} not checked.` }));
   const minAbove = copyTypes.flatMap(({ path, doc }) => doc.entries.filter((e) => e.nominal && e.min && e.min.value > e.nominal.value)
     .map((e) => ({ path, detail: `${e.name}: min ${e.min!.value}, nominal ${e.nominal!.value}` })));
-  const names: CheckItem[] = [];
+  const names: CheckItem[] = []; const goes = new Map<string, string[]>(); for (const f of o.files) if (f.change !== 'delete') { const from = (f.source ?? f.path).toLowerCase(); goes.set(from, [...(goes.get(from) ?? []), f.path]); }
   for (const { path, doc } of copyTypes) {
-    const lim = await ws.limitsFor(path);
-    if (!lim) names.push({ path, detail: 'No cfglimitsdefinition.xml was found, so category, usage and tier names are not checked.' });
-    else if (!lim.doc.ok) names.push({ path, detail: `${lim.path} cannot be read, so category, usage and tier names are not checked.` });
-    else names.push(...checkTypesNames(doc, lim.doc).map((w) => ({ path, detail: w.message })));
+    const said = new Set<string>(); // the names of each map it goes to: a mod can bring a list of its own, and with two maps a name one of them lacks is worth knowing
+    for (const at of goes.get(path.toLowerCase()) ?? [path]) {
+      const lim = await ws.limitsFor(at);
+      if (!lim) said.add('No cfglimitsdefinition.xml was found, so category, usage and tier names are not checked.');
+      else if (!lim.doc.ok) said.add(`${lim.path} cannot be read, so category, usage and tier names are not checked.`);
+      else for (const w of checkTypesNames(doc, lim.doc)) said.add(w.message);
+    }
+    names.push(...[...said].map((detail) => ({ path, detail })));
   }
 
   const duplicates = types.flatMap(({ path, doc }) => [...new Set(doc.entries.filter((e) => e.locked === 'duplicate-name').map((e) => e.name))].map((detail) => ({ path, detail })));
   const limitsFiles = o.files.filter((f) => f.again !== 'same' && !f.asAtStart && /^cfglimitsdefinition(user)?\.xml$/i.test(posix.basename(f.path)))
-    .map((f) => ({ path: f.path, detail: f.change === 'delete' ? 'This file was deleted.' : 'This file was changed. Studio never changes it.' }));
+    .map((f): CheckItem => ({ path: f.path, detail: f.change === 'delete' ? 'This file was deleted.' : 'This file was changed. Studio never changes it.' }));
+  // one that was changed outside Studio is not on the list, and it is not untouched either
+  for (const path of o.outside) if (/^cfglimitsdefinition(user)?\.xml$/i.test(posix.basename(path)) && !limitsFiles.some((f) => f.path === path)) limitsFiles.push({ path, detail: there.has(path) ? 'This file was changed. Studio never changes it.' : 'This file was deleted.' });
 
   const unplaced = await linesWithoutFile(ws, o.repoRoot, listed, o.files, o.loot);
   return [
