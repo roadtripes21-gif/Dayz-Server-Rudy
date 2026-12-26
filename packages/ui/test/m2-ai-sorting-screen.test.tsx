@@ -7,7 +7,7 @@ import { SortScreen } from '../src/sorting/SortScreen';
 import type { AiWhy, ClaudeAnswer, SortingApi } from '../src/sorting/api';
 import { requestsOf, withClaude, type Draft } from '../src/sorting/model';
 import { setLeaveGuard } from '../src/shell/leaveGuard';
-import { fakeQueue, fakeSorting, sortingData, whyOf } from './m2-sorting-fixtures';
+import { fakeQueue, fakeSorting, row, sortingData, whyOf } from './m2-sorting-fixtures';
 
 beforeEach(() => { window.location.hash = '#/sorting'; }); afterEach(() => { setLeaveGuard(null); cleanup(); });
 const text = (e: Element | null) => (e?.textContent ?? '').replace(/\s+/g, ' ').trim();
@@ -40,9 +40,9 @@ describe('what Claude suggested', () => {
     const c = await said(); const ask = () => within(c).getByRole('button', { name: 'Ask for a second opinion' }); fireEvent.click(ask()); expect(text(await within(c).findByRole('alert'))).toBe('The service does not answer.'); fail = false; fireEvent.click(ask()); await waitFor(() => expect(text(c)).toContain('A second opinion waits on AI settings, with its cost.')); expect(within(c).queryByRole('alert')).toBeNull();
     fireEvent.click(within(c).getByRole('button', { name: 'Never mind' })); await waitFor(() => expect(ask()).toBeTruthy()); expect(wants).toEqual([true, false]);
   });
-  it('is sent as Claude\'s when it is ticked as it is, and as his own once he changed it', () => {
+  it('is sent as Claude\'s when it is ticked as it is, and as his own that began with Claude once he changed it', () => {
     const d = withClaude(data()); const id = d.families.find((f) => f.name === 'DG_Odd')!.id; const rows = (picks: Draft['picks']) => requestsOf(d, { ticked: new Set([id]), picks }).flatMap((r) => (r.request as unknown as { rows: { own: boolean; ai?: true }[] }).rows);
-    expect(rows({})).toEqual([expect.objectContaining({ own: false, ai: true })]); const mine = rows({ [id]: { category: 'weapons', group: null, tiers: ['Tier1'], was: false } })[0]!; expect(mine.own).toBe(true); expect(mine).not.toHaveProperty('ai');
+    expect(rows({})).toEqual([expect.objectContaining({ own: false, ai: true })]); const mine = rows({ [id]: { category: 'weapons', group: null, tiers: ['Tier1'], was: false } })[0]!; expect(mine).toMatchObject({ own: true, ai: true });
   });
   it('what the table leaves out of an answer is said, with the reason', async () => {
     const left = 'Studio left it in weapons, because Claude is not sure. So the table shows nothing of this answer.'; await open(ai({ row: null, left, answers: [answer({ state: 'unsure', sure: 'low', category: 'clothes', subcategory: 'Vests', tiers: ['Tier3'] })] }), sortingData());
@@ -52,8 +52,14 @@ describe('what Claude suggested', () => {
     const d = sortingData(); const get = async () => structuredClone(d); await open(ai(), d, { get }); const c = await said(); expect(text(c)).toContain('The table was read before this answer changed.'); expect(text(side())).toContain('4Ask the AInot used'); Object.assign(d, data());
     fireEvent.click(within(c).getByRole('button', { name: 'Read it again' })); await waitFor(() => expect(text(line('DG_Odd'))).toContain('Claude, Haiku 5.5')); await waitFor(() => expect(text(side())).not.toContain('The table was read')); expect(text(side())).toContain('4Ask the AIused this');
   });
+  it('reading the table again takes off a tick that would now stand for something he never saw, and says so; his own choice stays', async () => {
+    const d = sortingData(); d.families.push({ ...d.families.find((f) => f.name === 'DG_Odd')!, id: 'x|DG_Even', name: 'DG_Even', now: [row(['DG_Even'])] }); const odd = d.families.find((f) => f.name === 'DG_Odd')!; for (const f of [odd, d.families.at(-1)!]) Object.assign(f, { category: 'weapons', group: null, tiers: ['Tier1'], sure: 'low' }); const get = async () => structuredClone(d); await open(ai(), d, { get });
+    const box = (n: string) => screen.getByRole<HTMLInputElement>('checkbox', { name: `Tick ${n}` }); fireEvent.click(box('DG_Odd')); fireEvent.click(within(line('DG_Even')).getByRole('button', { name: 'Tier3' })); expect([box('DG_Odd').checked, box('DG_Even').checked]).toEqual([true, true]); fireEvent.click(within(line('DG_Odd')).getByRole('button', { name: 'DG_Odd' }));
+    const says = data().claude![odd.id]!; d.claude = { [odd.id]: says, 'x|DG_Even': says }; fireEvent.click(within(await said()).getByRole('button', { name: 'Read it again' })); await waitFor(() => expect(box('DG_Odd').checked).toBe(false)); expect(box('DG_Even').checked).toBe(true);
+    expect(screen.getAllByRole('note').map(text)).toContain('1 tick was taken off, because something else is suggested there now. Look at that family again.'); fireEvent.click(box('DG_Odd')); expect(screen.queryAllByRole('note').map(text).join()).not.toContain('taken off');
+  });
   it('after he approved it, or its file changed, what was said can still be read', async () => {
-    const old = [answer({ used: false, old: true })]; await open(ai({ answers: old, can: false, row: null, over: 'approved' }), sortingData()); let c = text(await said()); expect(c).toContain('You approved this family. This is what Claude said about it before.'); expect(c).toContain('weapons › Rifles, Tier2. It fires the same rounds.'); expect(c).toContain('{ "item": "DG_Odd" }'); expect(c).not.toContain('second opinion'); expect(text(side())).toContain('4Ask the AIasked before'); cleanup();
+    const old = [answer({ used: false, old: true })]; const approved = sortingData(); approved.families.find((f) => f.name === 'DG_Odd')!.approved = 'all'; await open(ai({ answers: old, can: false, row: null, over: 'approved' }), approved); let c = text(await said()); expect(c).toContain('You approved this family. This is what Claude said about it before.'); expect(c).toContain('weapons › Rifles, Tier2. It fires the same rounds.'); expect(c).toContain('{ "item": "DG_Odd" }'); expect(c).not.toContain('second opinion'); expect(text(side())).toContain('4Ask the AIasked before'); cleanup();
     await open(ai({ answers: old, can: false, row: null }), sortingData()); c = text(await said()); expect(c).toContain("The mod's file or the map has changed since, so what Claude said does not count any more."); expect(within(side()).getByRole('link', { name: 'ask again' }).getAttribute('href')).toBe('#/ai');
   });
   it('the other tabs keep to what Studio says itself', () => { const d = data(); const own = d.families.find((f) => f.name === 'DG_Odd')!; expect(own.how).not.toBe('ai'); expect(withClaude(d).families.find((f) => f.name === 'DG_Odd')).toMatchObject({ id: own.id, how: 'ai', group: 'rifles', ai: { id: 7, claude: 'Haiku 5.5' } }); expect(d.families.find((f) => f.name === 'DG_Odd')).toBe(own); });

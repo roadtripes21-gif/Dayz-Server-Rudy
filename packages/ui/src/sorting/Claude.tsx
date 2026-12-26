@@ -21,7 +21,7 @@ export function ClaudeSaid({ f, first, sorting, onLoad }: { f: Family; first: Ai
   const a = ai.answers.find((x) => x.used) ?? null; const others = ai.answers.filter((x) => x !== a);
   const act = async (fn: () => Promise<void>) => { if (busy) return; setBusy(true); setError(null); try { await fn(); } catch (e) { setError(errorText(e)); } finally { setBusy(false); } };
   const want = (on: boolean) => act(async () => { if (sorting.second) setAi(await sorting.second(f.id, on)); });
-  const none = ai.over === 'approved' ? 'You approved this family. This is what Claude said about it before.' : ai.over === 'sure' ? 'Studio is sure of this family itself now, so what Claude said is not used.'
+  const none = ai.over === 'approved' ? (f.approved === 'all' ? 'You approved this family. This is what Claude said about it before.' : 'You approved a part of this family. This is what Claude said about it before.') : ai.over === 'sure' ? 'This is no question for Claude any more, so what it said is not used.'
     : ai.answers.every((x) => x.old) ? "The mod's file or the map has changed since, so what Claude said does not count any more." : 'There is no answer Studio can use, so this is what Studio thinks itself.';
   return (
     <div className="card dark" data-testid="claude-said">

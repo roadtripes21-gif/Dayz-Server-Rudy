@@ -49,8 +49,10 @@ export const secondThought = (f: Family) => (f.instead && (f.instead.sure === 'h
 /** One proposal for each loot file with ticked families. `ids`: the families it is about. */
 export function requestsOf(data: SortingData, d: Draft): { ids: string[]; request: Record<string, unknown> }[] {
   const by = new Map<string, Family[]>(); for (const f of data.families) if (d.ticked.has(f.id)) by.set(f.path, [...(by.get(f.path) ?? []), f]);
-  return [...by].map(([file, families]) => ({ ids: families.map((f) => f.id), request: { kind: 'sorting-items', file, rows: families.map((f) => ({ names: namesOf(f), ...choiceOf(f, d), own: !!d.picks[f.id], ...(f.how === 'ai' && !d.picks[f.id] ? { ai: true } : {}) })) } }));
+  return [...by].map(([file, families]) => ({ ids: families.map((f) => f.id), request: { kind: 'sorting-items', file, rows: families.map((f) => ({ names: namesOf(f), ...choiceOf(f, d), own: !!d.picks[f.id], ...(f.how === 'ai' ? { ai: true } : {}) })) } }));
 }
+/** Ticks that stand for what was suggested, where that is something else now that the table was read again: he never saw what they would send. */
+export const staleTicks = (d: Draft, before: ReadonlyMap<string, Family> | null, now: ReadonlyMap<string, Family>): string[] => [...d.ticked].filter((id) => { const a = before?.get(id), b = now.get(id); return !d.picks[id] && !!a && !!b && !sameChoice(a, b); });
 /** After sending, or when the screen is read again: what was sent, and what is not there any more, goes. */
 export function drop(d: Draft, gone: (id: string) => boolean): Draft { return { ticked: new Set([...d.ticked].filter((id) => !gone(id))), picks: Object.fromEntries(Object.entries(d.picks).filter(([id]) => !gone(id))) }; }
 

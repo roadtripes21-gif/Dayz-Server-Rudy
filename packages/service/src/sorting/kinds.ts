@@ -12,7 +12,7 @@ import { decisions, sortingState, type Decision } from './state';
 import { posix } from 'node:path';
 
 /** What the owner ticked for some items of one loot file. */
-export interface WantedRow { names: string[]; category: string | null; group: string | null; tiers: string[] | null; /** He chose it himself, or changed what Studio said. */ own: boolean; /** Claude suggested it. */ ai: boolean }
+export interface WantedRow { names: string[]; category: string | null; group: string | null; tiers: string[] | null; /** He chose it himself, or changed what Studio said. */ own: boolean; /** Claude suggested it. With `own`: and he changed that. */ ai: boolean }
 type Without<T> = T extends unknown ? Omit<T, 'id'> : never;
 export type NewChange = Without<ListChange>;
 
@@ -21,7 +21,7 @@ const texts = (v: unknown): v is string[] => Array.isArray(v) && v.every(text);
 function rowOf(v: any): WantedRow {
   if (!v || !texts(v.names) || !v.names.length || !(v.category === null || text(v.category)) || !(v.group === null || text(v.group)) || !(v.tiers === null || texts(v.tiers))) throw bad('Each row needs its items, a category, a subcategory and its tiers.');
   if (v.category === null && v.tiers === null) throw bad(`Nothing was chosen for ${v.names[0]}: give it a category or tiers first.`);
-  return { names: [...new Set<string>(v.names)], category: v.category, group: v.group, tiers: v.tiers, own: v.own === true, ai: v.ai === true && v.own !== true };
+  return { names: [...new Set<string>(v.names)], category: v.category, group: v.group, tiers: v.tiers, own: v.own === true, ai: v.ai === true };
 }
 const items = (n: number) => `${n.toLocaleString('en-GB')} item${n === 1 ? '' : 's'}`;
 
@@ -73,7 +73,7 @@ const sortItemsOf: ProposalMaker = async (ws, req, from) => {
   const now = await nowOf(ws, from); const rows = req.rows.map(rowOf); const r = await forFile(now, path, rows, now.list, from);
   if (!r.inFile && !r.aside) throw unprocessable('no-change', 'That would not change anything.');
   const mod = modOfFile(path, now.mission) ?? posix.basename(path); const parts = [...(r.inFile ? [`${items(r.inFile)} in the file`] : []), ...(r.aside ? [`${items(r.aside)} in Studio only`] : [])];
-  return { files: [r.file], preview: { fields: r.fields, bytes: [], notes: notesFor(r, rows, now.list), warnings: [], sorting: { title: `Sorting: ${mod}`, change: parts.join(', '), rows: rows.length, inFile: r.inFile, inStudio: r.aside, suggested: rows.every((x) => !x.own), ...(rows.some((x) => x.ai) ? { byAi: rows.filter((x) => x.ai).length } : {}) }, sorted: r.sorted }, requiresConfirmation: false, summary: `Sorting ${mod}: ${parts.join(', ')}` };
+  return { files: [r.file], preview: { fields: r.fields, bytes: [], notes: notesFor(r, rows, now.list), warnings: [], sorting: { title: `Sorting: ${mod}`, change: parts.join(', '), rows: rows.length, inFile: r.inFile, inStudio: r.aside, suggested: rows.every((x) => !x.own), ...(rows.some((x) => x.ai) ? { byAi: rows.filter((x) => x.ai).length, changedAi: rows.filter((x) => x.ai && x.own).length } : {}) }, sorted: r.sorted }, requiresConfirmation: false, summary: `Sorting ${mod}: ${parts.join(', ')}` };
 };
 function notesFor(r: { inFile: number; aside: number; same: number }, rows: readonly WantedRow[], list: SortList): string[] {
   const groups = new Map<string, number>(); for (const row of rows) { if (row.category === null) continue; /* only its tiers were chosen */ const g = list.groups.find((x) => x.id === row.group); const name = g ? `${g.category}, ${g.name}` : 'not in a subcategory'; groups.set(name, (groups.get(name) ?? 0) + row.names.length); }

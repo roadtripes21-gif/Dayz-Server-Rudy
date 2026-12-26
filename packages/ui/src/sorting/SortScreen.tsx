@@ -2,14 +2,14 @@
 //   model.ts       which rows are shown, what a tick stands for, and what is sent (no React)
 //   Why.tsx        the panel on the right: the reasons, and the owner's own choice
 //   LostPanel.tsx  approved choices a file does not have any more
-import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Proposal, StudioApi } from '../api';
 import { ScreenButtons } from '../shell/ScreenButtons';
 import { Shell } from '../shell/Shell';
 import { SEND_RUNNING, SentBanner, useLeaveProtection, useSender } from '../shell/unsent';
 import { httpSortingApi, type Choice, type Family, type LostFile, type LostRow, type SortingApi, type SortingData } from './api';
 import { LostPanel } from './LostPanel';
-import { aboutMod, asksForTiers, canTick, categoryOf, chipsOf, choiceOf, choose, count, drop, EMPTY, groupName, items, lostRows, membersText, modsOf, namesOf, oldCategories, requestsOf, secondThought, tick, tickedTotals, tiersNow, tiersOf, withClaude, type Draft, type Filter, type SureFilter } from './model';
+import { aboutMod, asksForTiers, canTick, categoryOf, chipsOf, choiceOf, choose, count, drop, EMPTY, groupName, items, lostRows, membersText, modsOf, namesOf, oldCategories, requestsOf, secondThought, staleTicks, tick, tickedTotals, tiersNow, tiersOf, withClaude, type Draft, type Filter, type SureFilter } from './model';
 import { Alerts, Mono, Name, Place, SurePill, SURE_WORDS, TierButtons, Tiers, Unread } from './parts';
 import { ammoName } from './ammo';
 import { isWaiting, keyOf, useSorting } from './useSorting';
@@ -27,9 +27,11 @@ export function SortScreen({ api, sorting = httpSortingApi }: { api: StudioApi; 
   const [focus, setFocus] = useState<string | null>(null); const [lost, setLost] = useState<string | null>(null); /** By loot file: what he clicked in "Put them back", and whether that was sent. */ const [flips, setFlips] = useState<Readonly<Record<string, { keys: ReadonlySet<string>; sent: boolean }>>>({}); const [sent, setSent] = useState<Proposal[] | null>(null);
 
   const inProposals = useCallback((f: Family): string | null => { if (waiting) for (const n of namesOf(f)) { const id = waiting.get(keyOf(f.path, n)); if (id) return id; } return null; }, [waiting]);
+  /** So many ticks were taken off, because something else is suggested there now. */ const [off, setOff] = useState(0); const held = useRef(draft); held.current = draft; const table = useRef<ReadonlyMap<string, Family> | null>(null);
   // read again: what is gone, or is in Proposals now, is no unsent work any more
   useEffect(() => {
-    if (!data) return; const there = new Map(data.families.map((f) => [f.id, f])); setDraft((d) => drop(d, (id) => { const f = there.get(id); return !f || inProposals(f) !== null; }));
+    if (!data) return; const there = new Map(data.families.map((f) => [f.id, f])); const gone = (id: string) => { const f = there.get(id); return !f || inProposals(f) !== null; };
+    const other = new Set(staleTicks(held.current, table.current, there).filter((id) => !gone(id))); table.current = there; if (other.size) setOff(other.size); setDraft((d) => drop(d, (id) => other.has(id) || gone(id)));
   }, [data, inProposals]);
 
   const mods = useMemo(() => (data ? modsOf(data, filter) : []), [data, filter]); const totals = useMemo(() => (data ? tickedTotals(data, draft) : null), [data, draft]);
@@ -39,10 +41,10 @@ export function SortScreen({ api, sorting = httpSortingApi }: { api: StudioApi; 
   const undecided = data?.lost.filter((l) => { const own = flips[l.path]; return own && !own.sent && lostRows(l).some((r) => own.keys.has(r.key) && !isWaiting(waiting, { path: l.path, names: r.row.names })); }).length ?? 0;
   const leaveDialog = useLeaveProtection({ unsent: unsent + undecided, busy, what: `${unsent ? `You ticked or changed ${count(unsent)} famil${unsent === 1 ? 'y' : 'ies'} and did not send ${unsent === 1 ? 'it' : 'them'} to Proposals. ` : ''}${undecided ? 'You changed ticks in "Put them back" and did not send that to Proposals. ' : ''}Leave and lose that? None of it has been written or proposed.` });
 
-  const onTick = useCallback((f: Family, on: boolean) => { setDraft((d) => tick(d, [f], on)); setFocus(f.id); }, []); const onFocus = useCallback((f: Family) => { setFocus(f.id); setLost(null); }, []);
+  const onTick = useCallback((f: Family, on: boolean) => { setDraft((d) => tick(d, [f], on)); setFocus(f.id); setOff(0); }, []); const onFocus = useCallback((f: Family) => { setFocus(f.id); setLost(null); }, []);
   const onTiers = useCallback((f: Family, tiers: string[]) => { setDraft((d) => choose(d, f, { ...choiceOf(f, d), tiers })); onFocus(f); }, [onFocus]);
   const free = (f: Family) => inProposals(f) === null; const high = visible.filter((f) => f.sure === 'high' && free(f) && canTick(f, draft));
-  const hooks = { start: () => { setError(null); setSent(null); }, error: setError, refresh: load, done: (made: Proposal[]) => { if (made.length) setSent(made); } };
+  const hooks = { start: () => { setError(null); setSent(null); setOff(0); }, error: setError, refresh: load, done: (made: Proposal[]) => { if (made.length) setSent(made); } };
   const send = () => data && !locked && run(requestsOf(data, draft).map(({ ids, request }) => ({ request, onSent: () => setDraft((d) => drop(d, (id) => ids.includes(id))) })), hooks);
   const flip = (path: string, key: string) => setFlips((o) => { const keys = new Set(o[path]?.keys); if (!keys.delete(key)) keys.add(key); return { ...o, [path]: { keys, sent: false } }; });
   const putBack = (file: LostFile, rows: LostRow[]) => run([{ request: { kind: 'sorting-items', file: file.path, rows: rows.map(({ names, category, group, tiers }) => ({ names, category, group, tiers, own: true })) }, onSent: () => { setLost(null); setFlips((o) => ({ ...o, [file.path]: { keys: o[file.path]?.keys ?? NONE, sent: true } })); } }], hooks);
@@ -59,6 +61,7 @@ export function SortScreen({ api, sorting = httpSortingApi }: { api: StudioApi; 
           {data && totals ? <>
             <Tiles data={data} families={totals.families} ticked={totals.items} />
             <Notes data={data} onLost={setLost} />
+            {off ? <div className="srt-note warn" role="note"><span>{count(off)} tick{off === 1 ? ' was' : 's were'} taken off, because something else is suggested there now. Look at {off === 1 ? 'that family' : 'those families'} again.</span></div> : null}
             <Filters data={data} filter={filter} onFilter={setFilter} more={more} onMore={() => setMore(!more)} />
             <div className="card grow table-card">
               <table className="srt-table">

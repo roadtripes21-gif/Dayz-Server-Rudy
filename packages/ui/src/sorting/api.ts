@@ -65,7 +65,7 @@ export const httpSortingApi: SortingApi = {
 };
 
 /** What a proposal of this part adds to its preview: the words the Proposals screen shows for it. */
-export interface SortingPreview { title: string; change: string; rows: number; inFile: number; inStudio: number; /** Every row is as Studio suggested it. */ suggested: boolean; /** So many of the rows are as Claude suggested them. */ byAi?: number }
+export interface SortingPreview { title: string; change: string; rows: number; inFile: number; inStudio: number; /** Every row is as Studio suggested it. */ suggested: boolean; /** So many of the rows began as a suggestion of Claude, and so many of those he changed. */ byAi?: number; changedAi?: number }
 /** What the owner decides for some items of one loot file, in the same words as the service (api/proposals.ts). `after` null: he leaves it as it is. `only`: why it is kept in Studio only; null: it goes into the file. */
 export interface SortedRow {
   path: string; names: string[]; category: { before: string | null; after: string | null }; group: { before: string; after: string }; tiers: { before: string[]; after: string[] | null }; only: Aside | 'the same' | null;
