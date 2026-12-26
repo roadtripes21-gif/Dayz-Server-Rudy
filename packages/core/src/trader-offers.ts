@@ -237,7 +237,7 @@ export function planTraderOffers(buf: Uint8Array, changes: TraderChange[], marke
       case 'add-item': {
         if (!isMode(c.mode)) return err(n, MODE_TEXT);
         const info = market.items.get(name.toLowerCase());
-        if (!info) return err(n, `"${name}" is not in the Market, so it cannot be added. Studio does not create Market entries.`);
+        if (!info) return err(n, `"${name}" is not in the Market, so it cannot be added. An item gets its Market entry on the page Suggestions, trader prices.`);
         const have = dupOf('item', info.className);
         if (have) return err(n, `${info.className} is already on this trader.`);
         const back = dead('item', info.className);
@@ -256,7 +256,7 @@ export function planTraderOffers(buf: Uint8Array, changes: TraderChange[], marke
           const other = [...market.categories.keys()].find((k) => k.toLowerCase() === name.toLowerCase());
           return err(n, other
             ? `There is no Market category file named ${name}. The file is named ${other}, and the letter case must match exactly.`
-            : `There is no Market category file named ${name}, so it cannot be added. Studio does not create Market categories.`);
+            : `There is no Market category file named ${name}, so it cannot be added.`);
         }
         const have = dupOf('category', info.name);
         if (have) return err(n, `The category ${info.name} is already on this trader.`);

@@ -48,3 +48,7 @@
 .prc-facts td b{color:var(--text)}
 .card.prc-warn{background:var(--warn-soft);border-color:var(--warn-line)}
 .card.prc-warn .lab{color:var(--warn)}
+
+/* the column "Suggested" on Traders */
+.items-table .prc-sug{border-left:1px dashed var(--line2);color:var(--soft2);font-size:18px;line-height:1.35;white-space:nowrap}
+.items-table .prc-sug .prc-f,.items-table .prc-sug .warntext span{font-size:16px}
