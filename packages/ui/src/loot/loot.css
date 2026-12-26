@@ -1,0 +1,22 @@
+/* The two loot screens (approved pictures 1 and 2 of 26 December). What all Sorting screens share is in ../sorting/sorting.css; everything here begins with lot-. */
+.lot-intro{flex:1;padding-left:24px;font-size:19.5px;line-height:1.45;color:var(--soft)}
+.lot-intro .mono,.lot-table td.mono{font-size:18px}
+.lot-table td{padding:0 12px;height:44px;font-size:20px}
+.lot-table .sect td{height:46px;padding:0 16px}
+.lot-table th{padding:11px 12px}
+.lot-table .lot-n{text-align:right;font-variant-numeric:tabular-nums}
+.lot-about .srt-facts td{font-feature-settings:"calt" 0}
+.lot-table .link{font-size:18px}
+.lot-table .lot-look>*:not(:last-child){margin-right:14px}
+.lot-table .srt-name{font-size:19px;display:inline;width:auto}
+.lot-table .lot-mod{font:inherit;font-weight:600;color:var(--text)}
+.lot-table .lot-change{margin-left:10px;font-size:17px}
+.lot-table .srt-tiers{flex-wrap:nowrap}
+.lot-like{position:relative;margin-bottom:12px}
+.lot-like .hint{position:absolute;right:13px;top:9px;color:var(--mute);font-size:18px;pointer-events:none}
+.lot-found{margin:-6px 0 12px;border:1px solid var(--line2);border-radius:8px;max-height:330px;overflow:auto;background:#0a0d0f}
+.lot-found button{display:flex;width:100%;gap:12px;justify-content:space-between;align-items:baseline;padding:8px 12px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--text);font:inherit;font-size:19px;text-align:left;cursor:pointer}
+.lot-found button:hover,.lot-found button:focus-visible{background:var(--acc-soft)}
+.lot-found .srt-f{padding:8px 12px}
+.lot-found button .srt-f{padding:0;white-space:nowrap}
+.lot-path .mono{font-size:17px;overflow-wrap:anywhere}

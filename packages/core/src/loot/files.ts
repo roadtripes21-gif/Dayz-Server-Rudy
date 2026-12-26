@@ -35,11 +35,11 @@ export interface LootFileIn {
 export type LootStatus = /** The map's own file. */ 'base' | 'loaded' | /** One line and the game reads it. */ 'ready' | /** The same, but there is something to look at first: `strange` or `maybe`. */ 'look' | 'unreadable' | /** There is no place Studio can name for it. */ 'no place' | /** cfgeconomycore.xml cannot be read, so nobody knows. */ 'unknown';
 export interface LootFileNow {
   path: string; mod: string | null; status: LootStatus; items: number; /** Where a line says it lies on the server. Null: the game reads it without a line, or there is no such place. */ place: Place | null;
-  /** Lines that name a file of this name, where it is not clear whose file is meant: the game may read this one already. */ maybe: Place[];
+  /** Lines that can mean this file, where it is not clear which file is meant: the game may read this one already. */ maybe: Place[];
   /** It lies in that place in the working copy as well. */ inPlace: boolean; /** Which line names it, from 0. */ line: number | null; why: string | null; strange: { name: string; items: number }[]; /** Items that stand in it more than once. */ twice: string[];
 }
 export interface LootLineNow extends LootLine {
-  /** The file of the working copy it means. */ path: string | null;
+  /** The file of the working copy it means. */ path: string | null; /** `unclear`: the files it can mean. Those of its name, or for a line in Studio's folder those that would get that place. */ could: string[];
   /** `here`: the file lies there. `planned`: it lies with its mod, and that is the place Studio gives it on the server. `by name`: a line somebody wrote for a folder the working copy does not have, and one mod has a file of that name. */
   how: 'here' | 'planned' | 'by name' | 'unclear' | 'outside' | 'missing';
   /** A line before it already names that file. */ again: boolean;
@@ -63,11 +63,11 @@ export function lootFiles(core: Pick<EconomyCore, 'lines'> | null, files: readon
 
   const seen = new Set<string>();
   const lines = (core?.lines ?? []).map((l): LootLineNow => {
-    const key = lineKey(l.folder, l.file); const found = ((): Pick<LootLineNow, 'path' | 'how'> => {
-      if (key === null) return { path: null, how: 'outside' };
-      if (here.has(key)) return { path: here.get(key)!, how: 'here' }; if (planned.has(key)) return { path: planned.get(key)!, how: 'planned' };
-      if ((taken.get(key)?.length ?? 0) > 1) return { path: null, how: 'unclear' }; const named = key.startsWith(`${LOOT_FOLDER}/`) ? [] : outside.filter((f) => nameOf(f.path).toLowerCase() === nameOf(key)); // a line of Studio's own says which mod it is about, so another mod's file of that name is not it
-      return named.length === 1 ? { path: named[0]!.path, how: 'by name' } : { path: null, how: named.length ? 'unclear' : 'missing' };
+    const key = lineKey(l.folder, l.file); const found = ((): Pick<LootLineNow, 'path' | 'how' | 'could'> => {
+      if (key === null) return { path: null, how: 'outside', could: [] };
+      if (here.has(key)) return { path: here.get(key)!, how: 'here', could: [] }; if (planned.has(key)) return { path: planned.get(key)!, how: 'planned', could: [] };
+      const wanting = taken.get(key) ?? []; if (wanting.length > 1) return { path: null, how: 'unclear', could: wanting }; const named = key.startsWith(`${LOOT_FOLDER}/`) ? [] : outside.filter((f) => nameOf(f.path).toLowerCase() === nameOf(key)); // a line of Studio's own says which mod it is about, so another mod's file of that name is not it
+      return named.length === 1 ? { path: named[0]!.path, how: 'by name', could: [] } : { path: null, how: named.length ? 'unclear' : 'missing', could: named.map((f) => f.path) };
     })();
     const again = [key, found.path].some((k) => k !== null && seen.has(k)); for (const k of [key, found.path]) if (k !== null) seen.add(k);
     return { ...l, ...found, again };
@@ -76,7 +76,7 @@ export function lootFiles(core: Pick<EconomyCore, 'lines'> | null, files: readon
     lines,
     files: files.map((f): LootFileNow => {
       const isTypes = (l: LootLineNow) => l.type.toLowerCase() === 'types'; const line = f.base ? -1 : lines.findIndex((l) => l.path === f.path && isTypes(l));
-      const maybe = f.base || line >= 0 || f.inMission !== null ? [] : lines.filter((l) => l.how === 'unclear' && isTypes(l) && nameOf(lineKey(l.folder, l.file)!) === nameOf(f.path).toLowerCase()).map((l) => ({ folder: l.folder, file: l.file })); const place = places.get(f.path); const names = new Set<string>(); const twice = new Set<string>();
+      const maybe = line >= 0 ? [] : lines.filter((l) => isTypes(l) && l.could.includes(f.path)).map((l) => ({ folder: l.folder, file: l.file })); const place = places.get(f.path); const names = new Set<string>(); const twice = new Set<string>();
       for (const e of f.entries ?? []) { const n = e.name.toLowerCase(); if (names.has(n)) twice.add(e.name); names.add(n); }
       const status: LootStatus = f.base ? 'base' : !core ? 'unknown' : line >= 0 ? 'loaded' : !f.entries ? 'unreadable' : typeof place !== 'object' ? 'no place' : f.strange.length || maybe.length ? 'look' : 'ready';
       return {

@@ -10,7 +10,7 @@ import { checkNewFile, checkResult, EMPTY_SHA256 } from '../batch/batch';
 import type { ProposedEntry } from '../batch/ledger';
 import { carriedItems } from './items';
 import { READ_FIELD, writtenByStudio } from './unplaced';
-import { entriesBy, newlyShared, openCore, readLoot, type LootRead } from './read';
+import { clashesOf, entriesBy, newlyShared, openCore, isMarked, readLoot, type LootRead } from './read';
 
 const n = (v: number) => v.toLocaleString('en-GB');
 const items = (v: number) => `${n(v)} item${v === 1 ? '' : 's'}`;
@@ -30,8 +30,10 @@ function accepts(path: string, before: Uint8Array | null, after: Uint8Array): vo
 /** What Studio cannot look into, so that an item may stand there as well without it knowing. */
 function unseen(r: LootRead): string[] {
   const own = lineKey(OWN_PLACE.folder, OWN_PLACE.file); const lost = r.now.lines.filter((l) => l.path === null && (l.how === 'missing' || l.how === 'outside') && l.type.toLowerCase() === 'types' && lineKey(l.folder, l.file) !== own);
+  const known = new Set(r.now.files.map((f) => f.path)); const other = r.now.lines.filter((l) => l.type.toLowerCase() === 'types' && [...(l.path === null ? [] : [l.path]), ...l.could].some((p) => !known.has(p)));
   const odd = r.core.doc!.odd.length; const half = odd ? [`${nameOf(r.core.path!)} has ${odd === 1 ? 'a line that names' : `${n(odd)} lines that name`} no folder, no file or no type: ${some(r.core.doc!.odd)}. Studio does not know what the game makes of ${odd === 1 ? 'it' : 'them'}.`] : [];
-  return [...half, ...(lost.length ? [`${nameOf(r.core.path!)} names ${lost.length === 1 ? 'a loot file that is' : 'loot files that are'} not in your working copy: ${some(lost.map(line))}. Studio does not know which items stand there.`] : [])];
+  return [...half, ...(lost.length ? [`${nameOf(r.core.path!)} names ${lost.length === 1 ? 'a loot file that is' : 'loot files that are'} not in your working copy: ${some(lost.map(line))}. Studio does not know which items stand there.`] : []),
+    ...(other.length ? [`${nameOf(r.core.path!)} names ${some(other.map(line))} as ${other.length === 1 ? 'a loot file' : 'loot files'}. Studio knows a loot file by its name, such as types.xml or my_types.xml, so it does not look into ${other.length === 1 ? 'this one' : 'these'} and does not know which items stand there.`] : [])];
 }
 /** Export knows nothing of these lines yet (docs/records/milestone-2/loot-files.md). */
 const NOT_YET = 'Export cannot put the files in that folder yet. Until it can, it makes no export folder while cfgeconomycore.xml has these lines, so your server never gets a line without its file.';
@@ -66,6 +68,8 @@ const load: ProposalMaker = async (ws, request, from) => {
   const base = new Set((r.files.find((f) => f.base)?.entries ?? []).map((e) => e.name.toLowerCase()));
   const only = [...others].flatMap(([k, o]) => { const path = o.paths.find((p) => wanted.includes(p)); return path && (base.has(k) || o.paths.length > 1) ? [asEntry(o.name, 'file that counts', base.has(k) ? nameOf(r.base!) : 'none', nameOf(path))] : []; });
   const maybe = files.filter((f) => f.maybe.length), sick = r.now.files.filter((f) => f.status === 'loaded' && f.why !== null);
+  // the same item in a file that the game may read already: only a line of which it is not clear which file it means tells of it
+  const twins = clashesOf(r); const perhaps = files.flatMap((f) => (twins.get(f.path) ?? []).flatMap((c) => { const q = of.get(c.path)!; return q.maybe.length && !wanted.includes(q.path) ? [`${some(c.items)} ${c.items.length === 1 ? 'is' : 'are'} in ${called(r, q.path)} too, and the game may read that one already: ${nameOf(r.core.path!)} names ${q.maybe.map((m) => line({ ...m, type: '' })).join(' and ')}, and Studio cannot tell whose file that is. If it is that one, the game would read both, and it is not known for certain which of the two it goes by.`] : []; }));
   const add = files.map((f) => ({ ...f.place!, type: 'types' })); const { file, entries } = lines(r, add, only); const both = shared.map((s) => s.name);
   const total = files.reduce((sum, f) => sum + f.items, 0); const what = `${files.length === 1 ? '1 loot file' : `${n(files.length)} loot files`}`; const away = files.filter((f) => !f.inPlace); const strange = files.filter((f) => f.strange.length), twice = files.filter((f) => f.twice.length);
   return {
@@ -74,7 +78,7 @@ const load: ProposalMaker = async (ws, request, from) => {
       fields: entries.map(asField(file.path)), bytes: [],
       warnings: [
         ...maybe.map((f) => `${nameOf(file.path)} has a line already for a file called ${nameOf(f.path)}, in ${f.maybe.map((m) => m.folder).join(' and ')}, and Studio cannot tell whose file that is. If it is the one of ${f.mod ?? nameOf(f.path)}, the game would read the same items twice.`),
-        ...sick.map((f) => `The game reads ${called(r, f.path)} already, and Studio cannot read it (${f.why}). So it does not know whether some of the same items stand there.`), ...unseen(r),
+        ...sick.map((f) => `The game reads ${called(r, f.path)} already, and Studio cannot read it (${f.why}). So it does not know whether some of the same items stand there.`), ...perhaps, ...unseen(r),
         ...(strange.length ? [`${strange.length === 1 ? 'This file names' : 'These files name'} a category, a tier or a place that your map does not define. ${strange.map((f) => `${called(r, f.path)}: ${f.strange.map((x) => `${x.name} (${items(x.items)})`).join(', ')}`).join('; ')}. Server owners do not agree on what the game does then: it may leave those items out, or bring no loot back at all. Put them right on the Sorting screen first, where that is possible.`] : []),
       ],
       notes: [
@@ -127,7 +131,7 @@ const add: ProposalMaker = async (ws, request, from) => {
   const key = lineKey(OWN_PLACE.folder, OWN_PLACE.file); const named = core.doc.lines.some((l) => lineKey(l.folder, l.file) === key && l.type.toLowerCase() === 'types');
   const more = isRead || named ? null : lines(r, [{ folder: r.own.path.slice(r.mission.length + 1, r.own.path.lastIndexOf('/')), file: nameOf(r.own.path), type: 'types' }], []);
   if (more && mine) { const c = newlyShared(r, [r.own.path]).filter((s) => !s.sure); if (c.length) throw unprocessable('same-item', `${some(c.map((x) => x.name))} ${c.length === 1 ? 'stands' : 'stand'} in ${r.own.path} and in another file the game reads. It is not known for certain which of the two the game goes by, so Studio adds no line for both.`); }
-  const broken = r.files.filter((f) => !f.entries); const own = rows.some((x) => x.own); const flags = [...new Set(rows.map((x) => x.like))].filter((name) => { const e = map.doc.entries.find((x) => x.name === name)!; return /(crafted|deloot)="1"/.test(new TextDecoder().decode(map.buf.subarray(e.start, e.end))); });
+  const broken = r.files.filter((f) => !f.entries); const own = rows.some((x) => x.own); const flags = [...new Set(rows.map((x) => x.like))].filter((name) => { return isMarked(map.buf, map.doc.entries.find((x) => x.name === name)!); });
   return {
     files: [file, ...(more ? [more.file] : [])],
     preview: {
@@ -139,7 +143,7 @@ const add: ProposalMaker = async (ws, request, from) => {
       ],
       list: {
         title: 'Items without a loot entry', change: `${items(added.length)} new in ${mine ? "Studio's own loot file" : 'a loot file of their own'}`, suggested: !own, added: added.length,
-        made: `You ticked these on the Loot files screen${own ? ' and changed some of what Studio suggested' : ''}. Each entry is written like that of an item of the map: the same lifetime, places and other values. Only the name, the numbers and, where the list says so, the category and tiers are its own. No AI was used.`,
+        made: `You ticked these on the screen "Items without an entry"${own ? ' and changed some of what Studio suggested' : ''}. Each entry is written like that of an item of the map: the same lifetime, places and other values. Only the name, the numbers and, where the list says so, the category and tiers are its own. No AI was used.`,
         writes: `${mine ? `New entries at the end of ${r.own.path}` : `A new file, ${r.own.path}, with these entries`}${more ? `, and the lines in ${nameOf(core.path)} that make the game read it` : ''}. Nothing else changes.`,
         rows: added.map((a) => { const e = now(a.name); return { item: a.name, note: `like ${a.like}`, before: null, after: `${e.category}; ${e.tiers}; none on the map` }; }),
       },
@@ -173,10 +177,10 @@ const drop: ProposalMaker = async (ws, request, from) => {
       list: {
         title: 'Loot files the game no longer reads', change: `${what} fewer`, suggested: false, added: 0, made: 'You chose this on the Loot files screen. No AI was used.',
         writes: `Only the lines of ${gone.length === 1 ? 'this file' : 'these files'} go out of ${nameOf(core.path)}. Nothing else in it changes.`, columns: { before: 'Now', after: 'After' },
-        rows: gone.map((l) => ({ item: r.now.files.find((f) => f.path === l.path)?.mod ?? line(l), note: l.file, before: l.path === null ? 'named, but the file is not in your working copy' : `read from ${line(l)}`, after: 'not read' })),
+        rows: gone.map((l) => ({ item: r.now.files.find((f) => f.path === l.path)?.mod ?? line(l), note: l.file, before: l.how === 'unclear' ? 'named, but it is not clear which file it means' : l.path === null ? 'named, but the file is not in your working copy' : `read from ${line(l)}`, after: 'not read' })),
       },
     },
-    requiresConfirmation: false, summary: `Loot files: the game no longer reads ${gone.length === 1 ? (gone[0]!.path ? called(r, gone[0]!.path) : line(gone[0]!)) : n(gone.length)}`,
+    requiresConfirmation: false, summary: `Loot files: the game no longer reads ${gone.length === 1 ? (r.files.some((f) => f.path === gone[0]!.path) ? called(r, gone[0]!.path!) : line(gone[0]!)) : n(gone.length)}`,
   };
 };
 
