@@ -36,6 +36,7 @@
 .stk-sect .link{font-size:18px}
 .stk-give{margin-left:auto;font-size:19px;color:var(--mute);white-space:nowrap}
 .stk-sect .stk-inp{width:70px;padding:4px 10px;font-size:19px;margin:0 6px;border-color:var(--acc)}
+.stk-sect .stk-found{min-width:142px} /* as wide as "1,287 families": the search box stands still while he types */
 .stk-search{font:inherit;font-size:18px;padding:5px 12px;border-radius:8px;border:1px solid var(--line2);background:#0a0d0f;color:var(--text);width:260px}
 .stk-inp{font:inherit;font-size:20px;width:62px;text-align:right;padding:6px 10px;border-radius:8px;border:1px solid var(--line2);background:#0a0d0f;color:var(--text);font-variant-numeric:tabular-nums}
 .stk-inp.ed{border-color:var(--acc)}

@@ -26,7 +26,7 @@ export function StockScreen({ api, stock = httpStockApi }: { api: StudioApi; sto
   const { data, proposals, failed, load } = useStock(api, stock); const [error, setError] = useState<string | null>(null); const { busy, send: run } = useSender(api);
   const [choices, setChoices] = useState<Choices>(loadChoices); const [draft, setDraft] = useState<Draft>(EMPTY); const [focus, setFocus] = useState<string | null>(null); const [whole, setWhole] = useState<ReadonlySet<string>>(new Set());
   const [sent, setSent] = useState<{ made: Proposal[]; instead: string[] } | null>(null);
-  const [own, setOwn] = useState<{ open: boolean; families: StockFamily[] | null; search: string }>({ open: false, families: null, search: '' }); const box = useRef<HTMLDivElement>(null); const [asking, setAsking] = useState<ReadonlySet<string>>(new Set());
+  const [own, setOwn] = useState<{ open: boolean; families: StockFamily[] | null; search: string }>({ open: false, families: null, search: '' }); const box = useRef<HTMLDivElement>(null); const kept = useRef({ view: '', ids: new Set<string>() }); const [asking, setAsking] = useState<ReadonlySet<string>>(new Set());
   const choose = (c: Partial<Choices>) => setChoices((o) => { const next = { ...o, ...c }; saveChoices(next); return next; });
 
   const waiting = useMemo(() => (proposals ? waitingIn(proposals) : null), [proposals]);
@@ -77,17 +77,23 @@ export function StockScreen({ api, stock = httpStockApi }: { api: StudioApi; sto
   };
   const untick = () => setDraft((d) => ({ ...d, ticks: { ...Object.fromEntries(Object.entries(d.ticks).filter(([, yes]) => !yes)), ...Object.fromEntries(ticked.map((r) => [r.f.id, false])) } })); // what he typed stays in its box
 
+  // What he works on stays in sight, and goes only when he changes the list itself. A row that went away at a click would bring the next one under his mouse, and a double click would land in that one's amount.
+  const wanted = own.search.trim().toLowerCase(); const view = JSON.stringify([wanted, own.open, [...whole], on.map((l) => l.mod)]); if (kept.current.view !== view) kept.current = { view, ids: new Set() };
+  const stays = (r: Row, yes: boolean) => { if (yes) kept.current.ids.add(r.f.id); return kept.current.ids.has(r.f.id); };
+  const vanilla = byMod.get(VANILLA) ?? []; const hit = (r: Row) => [r.f.name, ...r.f.items.map((i) => i.name)].some((n) => n.toLowerCase().includes(wanted)); const hits = wanted ? vanilla.filter(hit) : vanilla;
+  // under what he searched for: what he ticked, also while Studio still looks for its closest item, what he typed an amount for and what waits
+  const others = wanted ? vanilla.filter((r) => !hit(r) && stays(r, r.ticked || draft.ticks[r.f.id] === true || r.typed || !!r.waits)) : [];
   // after the first few: the one he is at, what he typed an amount for, and of the map's own what he ticked and what waits
-  const wanted = own.search.trim().toLowerCase(); const vanilla = byMod.get(VANILLA) ?? []; const hit = (r: Row) => [r.f.name, ...r.f.items.map((i) => i.name)].some((n) => n.toLowerCase().includes(wanted));
-  // what he searches for first, and under it what he may not lose sight of: the one he is at, and what is ticked, typed or waiting
-  const ownRows = wanted ? [...vanilla.filter(hit), ...vanilla.filter((r) => !hit(r) && (r.ticked || r.typed || !!r.waits || r.f.id === focus))] : vanilla;
-  const table = (mod: string, list: Row[], few: number) => {
-    const all = whole.has(mod) || list.length <= few || (few === FEW && on.length === 1 && !own.open); const shown = all ? list : list.filter((r, k) => k < few || r.typed || r.f.id === focus || (mod === VANILLA && (r.ticked || !!r.waits))); const pct = percentOf(data!, choices, mod);
+  const table = (mod: string, list: Row[], few: number, under: Row[] = []) => {
+    const short = list.length > few && !(few === FEW && on.length === 1 && !own.open); const all = !short || whole.has(mod); const pct = percentOf(data!, choices, mod);
+    const shown = [...(all ? list : list.filter((r, k) => k < few || stays(r, r.typed || r.f.id === focus || (mod === VANILLA && (r.ticked || !!r.waits))))), ...under];
     return (
       <tbody key={mod} data-testid={mod === VANILLA ? 'vanilla' : `mod-${mod}`}>
-        <tr className="stk-sect"><td colSpan={8}><div><b>{mod === VANILLA ? 'Vanilla' : mod}</b> <span className="sub">{familiesText(list.length)}</span>
-          {list.length > few && !(few === FEW && on.length === 1 && !own.open) ? <button type="button" className="link" onClick={() => setWhole((w) => { const n = new Set(w); if (!n.delete(mod)) n.add(mod); return n; })}>{all ? 'Show fewer' : `Show all ${count(list.length)}`}</button> : null}
-          {mod === VANILLA ? <input type="search" className="stk-search" placeholder="Search vanilla items" aria-label="Search vanilla items" value={own.search} onChange={(e) => { const search = e.target.value; setOwn((o) => ({ ...o, search })); }} /> : <span className="stk-give"><PercentBox key={mod} value={pct} of={mod} disabled={busy} onChange={(v) => choose({ percents: { ...choices.percents, [mod]: v } })} /></span>}</div></td></tr>
+        <tr className="stk-sect"><td colSpan={8}><div><b>{mod === VANILLA ? 'Vanilla' : mod}</b> <span className={mod === VANILLA ? 'sub stk-found' : 'sub'}>{wanted && mod === VANILLA && !list.length ? 'nothing found' : familiesText(list.length)}</span>
+          {mod === VANILLA ? <input type="search" className="stk-search" placeholder="Search vanilla items" aria-label="Search vanilla items" autoComplete="off" spellCheck={false} value={own.search} onChange={(e) => { const search = e.target.value; setOwn((o) => ({ ...o, search })); }} /> : null}
+          {short ? <button type="button" className="link" onClick={() => setWhole((w) => { const n = new Set(w); if (!n.delete(mod)) n.add(mod); return n; })}>{all ? 'Show fewer' : `Show all ${count(list.length)}`}</button> : null}
+          {under.length ? <span className="sub">Still here: {count(under.length)} you ticked, typed or sent</span> : null}
+          {mod === VANILLA ? null : <span className="stk-give"><PercentBox key={mod} value={pct} of={mod} disabled={busy} onChange={(v) => choose({ percents: { ...choices.percents, [mod]: v } })} /></span>}</div></td></tr>
         {shown.map((r) => <FamilyRow key={r.f.id} r={r} on={focused?.f.id === r.f.id} asking={asking.has(r.f.id)} wanted={draft.ticks[r.f.id] === true} looked={looked(r.f)} data={data!} locked={locked} onTick={onTick} onFocus={onFocus} onType={onType} />)}
       </tbody>
     );
@@ -113,7 +119,7 @@ export function StockScreen({ api, stock = httpStockApi }: { api: StudioApi; sto
                   <table className="stk-table">
                     <colgroup><col style={{ width: 48 }} /><col style={{ width: 260 }} /><col style={{ width: own.open ? 76 : 60 }} /><col /><col style={{ width: 236 }} /><col style={{ width: own.open ? 66 : 54 }} /><col style={{ width: 72 }} /><col style={{ width: 140 }} /></colgroup>
                     <thead><tr><th><span className="sr">Tick</span></th><th>Family</th><th>Now</th><th>Closest vanilla item</th><th>Suggested each</th><th>Min</th><th>Total</th><th>How sure</th></tr></thead>
-                    {own.open ? own.families ? table(VANILLA, ownRows, SOME)
+                    {own.open ? own.families ? table(VANILLA, hits, SOME, others)
                       : <tbody><tr><td colSpan={8} className="sub">Reading the map's own items…</td></tr></tbody> : null}
                     {on.map((l) => table(l.mod, byMod.get(l.mod) ?? [], FEW))}
                   </table>
