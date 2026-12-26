@@ -10,9 +10,11 @@ import { fileForNew, marketFile, offeredBy, type MarketFile } from './shelves';
 
 /** Which of the two prices it is, or one the owner typed. */
 type Whose = 'own' | 'theirs' | 'typed';
-interface Wanted { name: string; price: number; from: Whose; /** Only for an item that is in no Market file: its other colours, which follow its price. */ colours: string[] | null }
+interface Wanted { name: string; price: number; from: Whose; /** Studio's own price is a guess. */ guess: boolean; /** Only for an item that is in no Market file: its other colours, which follow its price. */ colours: string[] | null }
 
 const SOURCE: Record<Whose, ProposedEntry['source']> = { own: 'arithmetic', theirs: 'rule', typed: 'manual' };
+/** Under each item in Proposals: whose price it is. */
+const whose = (r: Wanted): string => (r.from === 'theirs' ? "brazzblood's price" : r.from === 'typed' ? 'typed by you' : `Studio's own price${r.guess ? ', low confidence' : ''}`);
 const EMPTY = sha256Hex(new Uint8Array(0));
 const n = (v: number) => v.toLocaleString('en-GB');
 const count = (k: number, one: string, more = `${one}s`) => `${n(k)} ${k === 1 ? one : more}`;
@@ -20,7 +22,7 @@ const text = (v: unknown): v is string => typeof v === 'string' && v !== '';
 
 function wantedOf(v: any): Wanted {
   if (!v || !text(v.name) || typeof v.price !== 'number' || !['own', 'theirs', 'typed'].includes(v.from) || !(v.colours === undefined || (Array.isArray(v.colours) && v.colours.every(text)))) throw bad('Each row needs an item, a price and where the price comes from.');
-  return { name: v.name, price: v.price, from: v.from, colours: v.colours ?? null };
+  return { name: v.name, price: v.price, from: v.from, guess: v.from === 'own' && v.guess === true, colours: v.colours ?? null };
 }
 
 interface Now { files: MarketFile[]; offered: (name: string) => string[]; /** The names in the loot files, by their small letters. */ known: Map<string, string> }
@@ -54,7 +56,7 @@ const chosen: ProposalMaker = async (ws, req, from) => {
     if (it.status === 'unchanged') { same++; continue; }
     change.edits.push(...toStored(plan.edits[0]!.edits)); follow += plan.variants!.following; const { before: b, after: a } = it;
     if (b.min !== a.min) say(change, r.from, it.className, 'MinPriceThreshold', b.min, a.min); if (b.max !== a.max) say(change, r.from, it.className, 'MaxPriceThreshold', b.max, a.max);
-    list.push({ item: known.get(it.className.toLowerCase()) ?? it.className, ...(plan.variants!.following ? { note: `and ${count(plan.variants!.following, 'colour')} that follow it` } : {}), before: b.min === b.max ? n(b.max) : `${n(b.min)} to ${n(b.max)}`, after: n(a.max) });
+    list.push({ item: known.get(it.className.toLowerCase()) ?? it.className, note: `${whose(r)}${plan.variants!.following ? `, and ${count(plan.variants!.following, 'colour')} that follow it` : ''}`, before: b.min === b.max ? n(b.max) : `${n(b.min)} to ${n(b.max)}`, after: n(a.max) });
   }
 
   const changes: FileChangeData[] = change.edits.length ? [change] : []; const fresh = rows.filter((r) => r.colours !== null); const notes: string[] = []; const warnings: string[] = [];
@@ -78,7 +80,7 @@ const chosen: ProposalMaker = async (ws, req, from) => {
     }
     for (const r of fresh) {
       say(file, r.from, r.name, 'MinPriceThreshold', null, r.price); say(file, r.from, r.name, 'MaxPriceThreshold', null, r.price); if (r.colours!.length) say(file, r.from, r.name, 'Variants', null, r.colours!.join(', '));
-      list.push({ item: r.name, ...(r.colours!.length ? { note: `and ${count(r.colours!.length, 'colour')} at the same price` } : {}), before: null, after: n(r.price) });
+      list.push({ item: r.name, note: `${whose(r)}${r.colours!.length ? `, and ${count(r.colours!.length, 'colour')} at the same price` : ''}`, before: null, after: n(r.price) });
     }
     const traders = offered(into.name);
     notes.push(`${count(fresh.length, 'new item goes', 'new items go')} into ${into.there ? `${into.name}.json` : `a new Market file, ${into.name}.json`}. ${traders.length ? '' : 'No trader offers that file, so nothing in it is sold until you add it to a trader. '}A new item is sold without a magazine or other parts.`);
@@ -88,7 +90,9 @@ const chosen: ProposalMaker = async (ws, req, from) => {
   if (follow) notes.push(`${count(follow, 'colour')} without an entry of ${follow === 1 ? 'its' : 'their'} own ${follow === 1 ? 'follows' : 'follow'} the price of ${follow === 1 ? 'its' : 'their'} item.`);
   if (same) notes.push(`${count(same, 'item')} already ${same === 1 ? 'costs' : 'cost'} that.`);
   const what = `${count(list.length, 'price')}${fresh.length ? `, ${count(fresh.length, 'new item')}` : ''}`;
-  const made = 'You chose these on Suggestions, Trader prices. No AI was used.'; const writes = `Only the lowest and the highest price of the items above, which become the same.${fresh.length ? ' New items are added after the ones that are there.' : ''} Nothing else in the file changes.`;
+  const by = (from: Whose) => rows.filter((r) => r.from === from).length; const parts = [by('theirs') ? `${n(by('theirs'))} from BRAZZ & BLOOD's list, as they ask it` : '', by('own') ? `${n(by('own'))} Studio's own, from your prices and the items' stats` : '', by('typed') ? `${n(by('typed'))} typed by you` : ''].filter(Boolean);
+  const guesses = rows.filter((r) => r.guess).length; if (guesses) notes.push(`${count(guesses, 'price is', 'prices are')} marked low confidence: nothing you sell is much like ${guesses === 1 ? 'that item' : 'those items'}.`);
+  const made = `You chose these on Suggestions, Trader prices: ${parts.join('; ')}. No AI was used.`; const writes = `Only the lowest and the highest price of the items above, which become the same.${fresh.length ? ' New items are added after the ones that are there.' : ''} Nothing else in the file changes.`;
   const preview: Preview = { fields, bytes: [], notes, warnings, list: { title: `Prices: ${home.name}`, change: what, suggested: rows.every((r) => r.from !== 'typed'), added: fresh.length, made, writes, rows: list } };
   return { files: changes, preview, requiresConfirmation: false, summary: `Prices ${home.name}: ${what}` };
 };

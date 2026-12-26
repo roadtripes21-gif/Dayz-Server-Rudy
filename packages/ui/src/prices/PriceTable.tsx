@@ -1,7 +1,7 @@
 // The table of the page "Trader prices": a row for each Market category, and under an open one its items, with the price that will be used in a box.
 import { memo, useState } from 'react';
 import type { PriceCategory, PriceRow, PricesData } from './api';
-import { coloursText, firstRows, gapOf, isChosen, keyOf, leftOut, money, nowText, ownText, pick, times, type as typeIn, useOf, waitsIn, wrongText, type Draft, type Pick, type Waiting } from './model';
+import { coloursText, firstRows, gapOf, isChosen, isNew, keyOf, leftOut, money, nowText, ownText, pick, times, type as typeIn, typedPrice, useOf, waitsIn, wrongText, type Draft, type Pick, type Waiting } from './model';
 
 export interface Focus { path: string; name: string }
 interface Props { data: PricesData; draft: Draft; onDraft: (f: (d: Draft) => Draft) => void; waiting: Waiting | null; locked: boolean; focus: Focus | null; onFocus: (f: Focus) => void }
@@ -17,7 +17,7 @@ export function PriceTable({ data, draft, onDraft, waiting, locked, focus, onFoc
         <colgroup>{[292, 222, 196, 262, 142, 98].map((width, k) => <col key={k} style={{ width }} />)}<col /></colgroup>
         <thead><tr><th>Category</th><th>Items</th><th>Your price now</th><th>Studio's own</th><th>brazzblood</th><th>Gap</th><th>Which one to use</th></tr></thead>
         {data.categories.map((c) => {
-          const isOpen = open.has(c.path); const picked = draft.picks[c.path] ?? null; const first = firstRows(c); const all = whole.has(c.path) || c.rows.length <= first.length; const rows = all ? c.rows : first; const fresh = c.rows.filter((r) => !r.now); const wait = c.rows.filter((r) => waitsIn(waiting, r)).length; const chosen = isChosen(c, draft);
+          const isOpen = open.has(c.path); const picked = draft.picks[c.path] ?? null; const first = firstRows(c); const all = whole.has(c.path) || c.rows.length <= first.length; const rows = all ? c.rows : first; const fresh = c.rows.filter(isNew); const wait = c.rows.filter((r) => waitsIn(waiting, r)).length; const chosen = isChosen(c, draft);
           const out = picked && !draft.extra.has(c.path) ? fresh.filter((r) => leftOut(r, picked) && draft.typed[keyOf(c, r)] === undefined && !waitsIn(waiting, r)) : [];
           return (
             <tbody key={c.path} data-testid={`cat-${c.name}`}>
@@ -28,7 +28,7 @@ export function PriceTable({ data, draft, onDraft, waiting, locked, focus, onFoc
                 <td>{c.own === null ? NONE : money(c.own)}</td>
                 <td>{c.theirs === null ? NONE : money(c.theirs)}</td>
                 <td>{c.gap === null ? NONE : <span className={c.far ? 'warntext' : undefined}>{times(c.gap)}</span>}</td>
-                <td><Which c={c} picked={chosen ? picked : 'leave'} locked={locked} onPick={(p) => onDraft((d) => pick(d, c.path, p))} /></td>
+                <td><Which c={c} picked={picked} locked={locked} onPick={(p) => onDraft((d) => pick(d, c.path, p))} /></td>
               </tr>
               {isOpen ? rows.map((r) => <Item key={r.name} c={c} r={r} text={draft.typed[keyOf(c, r)]} price={useOf(c, r, draft)?.price ?? null} from={useOf(c, r, draft)?.from ?? null} wrong={wrongText(c, r, draft)} picked={picked} waits={waitsIn(waiting, r)} on={focus?.path === c.path && focus.name === r.name} locked={locked} hasList={data.level !== null} onDraft={onDraft} onFocus={onFocus} />) : null}
               {isOpen && (c.rows.length > first.length || out.length) ? (
@@ -50,14 +50,16 @@ function whyOut(out: readonly PriceRow[], picked: Pick): string {
   const guess = out.filter((r) => leftOut(r, picked) === 'guess').length, stock = out.length - guess; return [guess ? `for ${guess === out.length ? (guess === 1 ? 'it' : 'them') : money(guess)} Studio's price is a guess` : '', stock ? `${stock === out.length ? (stock === 1 ? 'it does' : 'they do') : `${money(stock)} do${stock === 1 ? 'es' : ''}`} not spawn on the map` : ''].filter(Boolean).join(', ');
 }
 
-function Which({ c, picked, locked, onPick }: { c: PriceCategory; picked: Pick | 'leave' | null; locked: boolean; onPick: (p: Pick | null) => void }) {
-  const button = (p: Pick | null, text: string, has = true) => <button type="button" aria-pressed={picked === (p ?? 'leave')} className={picked === (p ?? 'leave') ? (p ? 'on' : 'lv') : undefined} disabled={locked || !has} title={has ? undefined : 'No item here has that price'} onClick={() => onPick(p)}>{text}</button>;
+function Which({ c, picked, locked, onPick }: { c: PriceCategory; picked: Pick | null; locked: boolean; onPick: (p: Pick | null) => void }) {
+  const button = (p: Pick | null, text: string, has = true) => <button type="button" aria-pressed={picked === p} className={picked === p ? (p ? 'on' : 'lv') : undefined} disabled={locked || !has} title={has ? undefined : 'No item here has that price'} onClick={() => onPick(p)}>{text}</button>;
   return <span className="prc-seg" role="group" aria-label={`Which price to use for ${c.name}`}>{button(null, 'Leave')}{button('own', "Studio's own", c.rows.some((r) => r.own))}{button('theirs', 'brazzblood', c.rows.some((r) => r.theirs !== null))}</span>;
 }
 
 interface ItemProps { c: PriceCategory; r: PriceRow; text: string | undefined; price: number | null; from: Pick | 'typed' | null; wrong: boolean; picked: Pick | null; waits: string | null; on: boolean; locked: boolean; hasList: boolean; onDraft: Props['onDraft']; onFocus: Props['onFocus'] }
 /** Drawn again only when something of its own changed: a category can have hundreds. */
 const Item = memo(function Item({ c, r, text, price, from, wrong, picked, waits, on, locked, hasList, onDraft, onFocus }: ItemProps) {
+  const [typing, setTyping] = useState(false); const typed = text === undefined ? null : typedPrice(text); // while he types, the figures alone: a comma in the middle of a changed number would make it no number
+  const shown = text !== undefined && typed === null ? text : price === null ? '' : typing ? String(price) : money(price);
   const gap = gapOf(r); const key = keyOf(c, r); const under = coloursText(r); const see = () => onFocus({ path: c.path, name: r.name });
   return (
     <tr className={`prc-itm${on ? ' on' : ''}`} data-testid={`item-${r.name}`} onClick={see}>
@@ -69,8 +71,8 @@ const Item = memo(function Item({ c, r, text, price, from, wrong, picked, waits,
       <td>{gap === null ? <span className="prc-f">{hasList && r.theirs === null ? 'not on it' : ''}</span> : <span className={r.far ? 'warntext' : undefined}>{times(gap)}</span>}</td>
       <td onClick={(e) => e.stopPropagation()}>
         {waits ? <span className="pill info" title={`It is in ${waits}. Approve or reject that first.`}>In Proposals</span> : r.locked ? <span className="prc-f" title="Its entry is not written the way Studio knows, or it is in two Market files">not edited by Studio</span> : <>
-          <input className={`prc-inp${price !== null ? ' ed' : ''}`} inputMode="numeric" aria-label={`Price for ${r.name}`} aria-invalid={wrong} disabled={locked} value={text ?? (price === null ? '' : money(price))} onFocus={see} onChange={(e) => { const v = e.target.value; onDraft((d) => typeIn(d, key, v)); }} />
-          {text !== undefined ? <span className="prc-f"> {wrong ? <span className="badtext">whole numbers only </span> : price === null ? 'left as it is ' : 'typed '}<button type="button" className="link" disabled={locked} aria-label={`Undo what you typed for ${r.name}`} onClick={() => onDraft((d) => typeIn(d, key, null))}>undo</button></span>
+          <input className={`prc-inp${price !== null ? ' ed' : ''}`} inputMode="numeric" aria-label={`Price for ${r.name}`} aria-invalid={wrong} disabled={locked} value={shown} onFocus={() => { setTyping(true); see(); }} onBlur={() => setTyping(false)} onChange={(e) => { const v = e.target.value; onDraft((d) => typeIn(d, key, v)); }} />
+          {text !== undefined ? <span className="prc-f"> {wrong ? <span className="badtext">not a whole number </span> : price === null ? 'left as it is ' : 'typed '}<button type="button" className="link" disabled={locked} aria-label={`Undo what you typed for ${r.name}`} onClick={() => onDraft((d) => typeIn(d, key, null))}>undo</button></span>
             : from !== null && from !== picked ? <span className="prc-f"> Studio's own</span> : null}
         </>}
       </td>

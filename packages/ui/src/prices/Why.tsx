@@ -1,7 +1,7 @@
 // The panel on the right of the page "Trader prices": what the two prices of the chosen item rest on, and what Studio points out about it.
 import type { ReactNode } from 'react';
 import type { PriceCategory, PriceRow, PricesData } from './api';
-import { gapOf, MEASURES, money, nowText, times } from './model';
+import { gapOf, isNew, MEASURES, money, nowText, times } from './model';
 
 const Card = ({ title, tone = '', children }: { title: string; tone?: string; children: ReactNode }) => <div className={`card tight${tone}`}><div className="lab">{title}</div><div className="what">{children}</div></div>;
 const plain = (v: number) => v.toLocaleString('en-GB', { maximumFractionDigits: 2 });
@@ -14,9 +14,9 @@ export function WhyPanel({ row: r, category: c, data }: { row: PriceRow | null; 
       <p><b>Studio's own</b> starts from your Expansion Market prices. Mod items are priced from the closest item you sell, by their stats. It never looks at brazzblood's.</p>
       <p><b>brazzblood</b> is their buy price as it is. Where they give a range, the lower one. What their traders pay when you sell, and where they stand, is never used.</p>
     </Card>
-    {r?.now && r.now.low !== r.now.top ? <Card title="Your prices are ranges today">The <Item of={r.name} /> goes from {money(r.now.low)} to {money(r.now.top)}. Studio writes one fixed price, so it starts from your top price: {money(r.now.top)}.</Card> : null}
+    {r?.now && !r.locked && r.now.low !== r.now.top ? <Card title="Your prices are ranges today">The <Item of={r.name} /> goes from {money(r.now.low)} to {money(r.now.top)}. Studio writes one fixed price, so it starts from your top price: {money(r.now.top)}.</Card> : null}
     {r?.low ? <Card title={`Low for its stats: ${r.name}`} tone=" prc-warn">Your <Item of={r.low.name} /> has the same ammunition, damage and rate of fire, and costs {money(r.low.top)}. Studio only points this out. Type a price to change it.</Card> : null}
-    {r && c && !r.now ? <Card title="Not in your market" tone=" dark">{r.colours.length ? 'These are' : 'It is'} in none of your Market files yet. When you approve {r.colours.length ? 'their' : 'its'} price, Studio puts {r.colours.length ? 'them' : 'it'} in {c.into.there ? 'the' : 'a'} Market file for new items, <span className="mono">{c.into.name}</span>. {c.into.offered.length ? <span className="warntext">{c.into.offered.join(', ')} {c.into.offered.length === 1 ? 'offers' : 'offer'} that whole file, so it is on sale at once.</span> : `${r.colours.length ? 'They are' : 'It is'} sold only once you add ${r.colours.length ? 'them' : 'it'} to a trader.`}</Card> : null}
+    {r && c && isNew(r) ? <Card title="Not in your market" tone=" dark">{r.colours.length ? 'These are' : 'It is'} in none of your Market files yet. When you approve {r.colours.length ? 'their' : 'its'} price, Studio puts {r.colours.length ? 'them' : 'it'} in {c.into.there ? 'the' : 'a'} Market file for new items, <span className="mono">{c.into.name}</span>. {c.into.offered.length ? <span className="warntext">{c.into.offered.join(', ')} {c.into.offered.length === 1 ? 'offers' : 'offer'} that whole file, so it is on sale at once.</span> : `${r.colours.length ? 'They are' : 'It is'} sold only once you add ${r.colours.length ? 'them' : 'it'} to a trader.`}</Card> : null}
   </>;
 }
 const Item = ({ of }: { of: string }) => <span className="mono">{of}</span>;
@@ -32,10 +32,11 @@ function Facts({ r }: { r: PriceRow }) {
         {line("Studio's own price", o ? money(o.price) : 'none', true)}{line("brazzblood's price", r.theirs === null ? 'not on their list' : money(r.theirs), true)}
         {gap === null ? null : line('Gap', <span className={r.far ? 'warntext' : undefined}>{times(gap)}</span>)}
       </tbody></table>
-      {o?.guess ? <p className="what warntext">Low confidence: the two are not much alike, so Studio's price is a guess. Look at it before you use it.</p> : null}
+      {o?.guess ? <p className="what warntext">Low confidence: the two are not much alike, so Studio's price is a guess{isNew(r) ? ', and so is the category it stands in' : ''}. Look at it before you use it.</p> : null}
       {o?.from && !o.by.length ? <p className="what">No number that says more about its worth is known for both, so the price is the same.</p> : null}
-      {!o && !r.now ? <p className="what">Nothing you sell is close enough to start from, so Studio has no price of its own.</p> : null}
-      {!r.now && !r.spawns ? <p className="what">It has no stock in its loot file, so it does not spawn on the map today.</p> : null}
+      {!o && isNew(r) ? <p className="what warntext">Nothing you sell is close enough to start from, so Studio has no price of its own, and the category it stands in is a guess.</p> : null}
+      {r.locked ? <p className="what warntext">Studio does not change this one: its entry is not written the way Studio knows, or it stands in two Market files.</p> : null}
+      {isNew(r) && !r.spawns ? <p className="what">It has no stock in its loot file, so it does not spawn on the map today.</p> : null}
     </div>
   );
 }

@@ -47,6 +47,15 @@ describe("the owner's files", () => {
     expect(repo.git('rev-parse', 'HEAD:server-copy').trim()).toBe(start); expect(existsSync(join(repo.root, NEW))).toBe(false); expect(readFileSync(join(repo.root, home.path)).equals(readFileSync(join(root, home.path)))).toBe(true);
   });
 
+  it("every category can be sent at the other server's prices, as the button for all of them does", async () => {
+    const { categories } = (await call('GET', '/api/prices')).body; const ids: string[] = [];
+    for (const c of categories) {
+      const rows = c.rows.flatMap((r: any) => { const price = r.theirs ?? (r.now ? r.own?.price : null); return price && !r.locked && !(r.now?.low === price && r.now?.top === price) ? [{ name: r.name, price, from: 'theirs', ...(r.now ? {} : { colours: r.colours }) }] : []; }); if (!rows.length) continue;
+      const p = await call('POST', '/api/proposals', { kind: 'prices-chosen', file: c.path, rows }); expect(p.status, `${c.name} ${JSON.stringify(p.body.error)}`).toBe(201); ids.push(p.body.id);
+    }
+    expect(ids.length).toBeGreaterThan(40); for (const id of ids) expect((await call('POST', `/api/proposals/${id}/reject`, {})).status).toBe(200);
+  });
+
   it('many categories can be chosen at once, for either price, and each file still reads', async () => {
     const { categories } = (await call('GET', '/api/prices')).body; const ids: string[] = []; let news = 0;
     for (const [k, c] of categories.filter((_: unknown, i: number) => i % 5 === 3).entries()) { // every fifth: Git is slow on Windows, and the core's tests write an item in every file

@@ -51,9 +51,14 @@ describe('the suggested prices', () => {
     const p = prices(own, [type('MX_Rifle_Tan'), type('MX_Zorb', { c: 'nothing' })], [listed('Rifle_One', gun(1, 1))], [{ ...s, names }]);
     expect(p.row('MX_Rifle_Tan')).toBeUndefined(); expect(p.left.noKind).toBe(1); expect(p.items).toBe(1);
   });
+  it('one thing that a mod lists in two spellings is one thing', () => {
+    const facts = gun(100, 600); const p = prices(own, [type('MX_Rifle_GUN'), type('MX_Rifle_Gun')], [listed('Rifle_One', facts), listed('MX_Rifle_Gun', facts, 9)], market); const fresh = p.categories.flatMap((c) => c.rows).filter((r) => !r.now);
+    expect(fresh.flatMap((r) => [r.name, ...r.colours]).map((n) => n.toLowerCase())).toEqual(['mx_rifle_gun']);
+  });
   it('put new items with the file they belong with, not with the one made for new items', () => {
     const list = [listed('Rifle_One', gun(100, 600)), listed('MX_Rifle_Had', gun(100, 610)), listed('MX_Rifle_New', gun(100, 610))]; const mods = shelf('Rifles_Mods', [['MX_Rifle_Had', 10, 10]]);
     expect(prices(own, [type('MX_Rifle_Had'), type('MX_Rifle_New')], list, [shelf('Rifles', [['Rifle_One', 100, 1000]]), mods]).row('MX_Rifle_New')).toMatchObject({ in: 'Rifles', own: { price: 10 } });
+    expect(prices(own, [type('MX_Rifle_Had'), type('MX_Rifle_New')], list, [shelf('Rifles', [['Rifle_One', 100, 1000]]), shelf('rifles_mods', [['MX_Rifle_Had', 10, 10]])]).row('MX_Rifle_New')!.in).toBe('Rifles'); // Windows file names ignore case
     expect(prices(own, [type('MX_Rifle_Had'), type('MX_Rifle_New')], list, [shelf('Rifles_Mods', [['Rifle_One', 1, 9], ['MX_Rifle_Had', 10, 10]])]).row('MX_Rifle_New')!.in).toBe('Rifles_Mods');
   });
   it('point out a gun that is cheap beside its twin, from twice the price on', () => {

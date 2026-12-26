@@ -19,7 +19,8 @@ What the owner agreed on 25 December is in `../milestone-2.md`: answer 12, the "
 | P-7 | Colours of one thing are one entry with one price. Where brazzblood asks different prices for the colours, they are separate rows | As Expansion's own files do it |
 | P-8 | **Only items of mods are offered as new items.** A vanilla item that no Market file has is not | The owner left those out of the market, and they are not what the page is for |
 | P-9 | Choosing brazzblood for a category gives an item they do not price Studio's own price | As in the approved picture. A new item they do not price stays out |
-| P-10 | One proposal for each category. An item that waits in Proposals can't be sent again until it is approved or rejected | |
+| P-10 | One proposal for each category. An item that waits in Proposals can't be chosen again on this page, and Traders marks it "In Proposals" | Pricing it on Traders all the same makes two proposals that conflict, as with any two prices for one item. A category that is refused stops the ones after it, and the message names it |
+| P-14 | In Proposals each item says whose price it is: brazzblood's, Studio's own (with "low confidence" where it is a guess) or typed | The owner approves there, so it has to be seen there |
 | P-11 | "Low for its stats" is only pointed out: a gun with the same ammunition, damage and rate that costs at least twice as much | As in the approved picture |
 | P-12 | Money files (`IsExchange`) are not priced. An item that stands in two Market files is shown and locked | Studio cannot know which of the two the game uses |
 | P-13 | On Traders both prices only stand beside the item. They are worked out when the first category is opened | It takes about a second, and other questions to Studio wait for it |
@@ -44,5 +45,8 @@ What the owner agreed on 25 December is in `../milestone-2.md`: answer 12, the "
 | G5-3 | Goal 4 | "Suggestions" in the menu opens "Trader prices" until "Loot on the map" exists. Then it opens that one, because it stands first in `screens.ts` |
 | G5-4 | Goal 6 | `launch.ts` gives a started Studio the folder for the AI's own files (`aiFolder`, in the owner's Windows profile). `launchOptions` leaves it out, so that a test never reaches it |
 | G5-5 | Goal 7 | Two waiting proposals of different categories could both add the same new item, if the sorting of it changed between them. The page stops this by name, but the service does not. Approved together, the item would stand in two Market files, and Studio would show it as locked in both. Restore undoes it |
+| G5-8 | Later | For a new item that is a guess, or has only brazzblood's price, the category is a guess too, and "Why?" says so. Setting its subcategory on Sorting puts it right |
+| G5-9 | Later | Each open price proposal is made again from all loot, Market and Trader files when the list is shown. If a virus scanner holds one of them at that moment, the proposals show as out of date until the next look. Nothing is written or lost |
+| G5-10 | Goal 4 | With nothing waiting, Proposals says where proposals come from, and leaves out Suggestions (`ui/src/proposals/ProposalsScreen.tsx`) |
 | G5-6 | Goal 3, final check | On a copy of the owner's files, sending all categories at once takes about 6 seconds here, and approving them about 25. Git on Windows is slower |
 | G5-7 | Goal 6 | `GET /api/prices` gives both prices, with what they rest on, for a whole category. `left` counts the mod items that have no subcategory Studio knows, or no price on either side |

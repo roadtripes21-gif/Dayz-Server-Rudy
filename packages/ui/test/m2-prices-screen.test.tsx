@@ -76,11 +76,28 @@ describe('trader prices', () => {
   });
   it('a proposal that is refused leaves its category chosen, with the reason', async () => {
     await show(demoPrices(), { createProposal: async () => { throw new Error('Demo_Food.json changed.'); } }); choose('Demo_Food', 'brazzblood'); fireEvent.click(send());
-    expect((await screen.findByRole('alert')).textContent).toContain('Demo_Food.json changed.'); await waitFor(() => expect(cat('Demo_Food').getByRole('button', { name: 'brazzblood' }).getAttribute('aria-pressed')).toBe('true'));
+    expect((await screen.findByRole('alert')).textContent).toBe('Demo_Food was not sent: Demo_Food.json changed.'); await waitFor(() => expect(cat('Demo_Food').getByRole('button', { name: 'brazzblood' }).getAttribute('aria-pressed')).toBe('true'));
+  });
+  it('one that is refused stops the ones after it, and it says which it was', async () => {
+    await show(demoPrices(), { createProposal: async (r) => { if (String(r.file).includes('Guns')) throw new Error('No.'); return priceProposal('P-1', 'x', 1, 2); } }); for (const c of ['Demo_Guns', 'Demo_Food', 'Demo_Bands']) choose(c, "Studio's own"); fireEvent.click(send());
+    expect((await screen.findByRole('alert')).textContent).toBe('Demo_Guns was not sent: No. The 2 after it were not sent either. Leave Demo_Guns as it is to send the rest.');
+  });
+  it('a price that is shown can be changed by one figure: while he types there are no commas in it', async () => {
+    await show(); unfold('Demo_Food'); const d = box('Demo_Bean'); fireEvent.change(d, { target: { value: '1300' } }); expect(d.value).toBe('1,300'); fireEvent.focus(d); expect(d.value).toBe('1300'); fireEvent.change(d, { target: { value: '13000' } }); expect(d.value).toBe('13000'); fireEvent.blur(d); expect(d.value).toBe('13,000');
+    choose('Demo_Food', 'Leave'); expect(d.value).toBe('13,000'); expect(screen.getByTestId('chosen-line').textContent).toContain('1 category chosen, 1 price.'); // what he typed stays
+  });
+  it('after a send the bar at the bottom has only its own line and buttons', async () => {
+    await show(); choose('Demo_Food', "Studio's own"); fireEvent.click(send()); const banner = await screen.findByTestId('sent-banner'); expect(banner.closest('.ecofoot')).toBeNull(); expect(screen.getByTestId('chosen-line').textContent).toMatch(/^Choose a price/);
+  });
+  it('an item whose price cannot be read is not taken for a new one', async () => {
+    const d = demoPrices(); d.categories[1]!.rows[1] = { ...d.categories[1]!.rows[1]!, now: null }; await show(d); unfold('Demo_Food'); fireEvent.click(screen.getByRole('button', { name: 'Demo_Odd' })); expect(item('Demo_Odd').textContent).toContain('cannot be read'); expect(why().textContent).toContain('Studio does not change this one'); expect(why().textContent).not.toContain('Not in your market');
+  });
+  it('another window has changed something: coming back to this one shows it, and what is chosen stays', async () => {
+    const d = demoPrices(); await show(d); choose('Demo_Food', 'brazzblood'); d.items = 77; fireEvent.focus(window); await waitFor(() => expect(screen.getByTestId('tile-items').textContent).toContain('77')); expect(screen.getByTestId('tile-chosen').textContent).toContain('1 of 3');
   });
   it('what could not be read and what is not here are said; without their list there is one price', async () => {
     const d = demoPrices(); d.level = null; d.guns = null; d.unread = [{ path: 'mods/Demo/Market/Bad.json', message: 'It is no JSON.' }]; d.left = { noKind: 3, noPrice: 1 }; d.sources.facts = { ok: false, message: 'There is no item facts file yet.' }; await show(d);
-    expect(screen.getAllByRole('note').map((n) => n.textContent)).toEqual(['mods/Demo/Market/Bad.json could not be read, so its items are not here, and no new item can be added until it can: It is no JSON.', 'There is no item facts file yet. Until then Studio can compare fewer mod items with what you sell.']);
+    expect(screen.getAllByRole('note').map((n) => n.textContent)).toEqual(['mods/Demo/Market/Bad.json could not be read, so its items are not here. New items are not here either, because they could be in it: It is no JSON.', 'There is no item facts file yet. Until then Studio can compare fewer mod items with what you sell.']);
     expect(screen.getByTestId('left').textContent).toBe('Not here: 3 mod items that Studio cannot place beside anything you sell (a subcategory on Sorting helps), and 1 that neither side has a price for.'); expect(screen.getByTestId('tile-far').textContent).toBe('More than 3× apart–items, shown in yellow');
   });
 });

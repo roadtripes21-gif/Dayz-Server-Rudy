@@ -46,10 +46,12 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))('Goal 5: both prices in C
   });
   it('one price for a category, one typed, and they wait in Proposals: nothing is written yet', async () => {
     await cat('Demo_Rifles').getByRole('button', { name: 'brazzblood', exact: true }).click(); expect(await box('Demo_Rifle').inputValue()).toBe('4,000'); await box('Demo_Musket').fill('450'); await page.getByTestId('chosen-line').getByText('1 category chosen, 3 prices (1 for new items).').waitFor(); await fits(); await shot('5-chosen');
-    await sent().click(); await page.getByTestId('sent-banner').waitFor(); await cat('Demo_Rifles').getByText('3 in Proposals').waitFor(); expect(await box('Demo_Rifle').count()).toBe(0); expect([RIFLES, HATS].map(text)).toEqual([files[RIFLES], files[HATS]]); await fits(); await shot('6-sent');
+    await sent().click(); await page.getByTestId('sent-banner').waitFor(); await cat('Demo_Rifles').getByText('3 in Proposals').waitFor(); await cat('Demo_Hats').getByRole('button', { name: "Studio's own" }).click();
+    const foot = await page.locator('.ecofoot').boundingBox(), go = await sent().boundingBox(); expect(foot.height).toBeLessThan(120); expect(go.x + go.width).toBeLessThan(foot.x + foot.width); // the bar keeps its shape beside what was sent
+    expect(await box('Demo_Rifle').count()).toBe(0); expect([RIFLES, HATS].map(text)).toEqual([files[RIFLES], files[HATS]]); await fits(); await shot('6-sent');
   });
   it('approving writes each as one fixed price, and the new item in a Market file of its own that no trader offers', async () => {
-    await menu('Proposals'); await page.getByText('3 prices, 1 new item').first().waitFor(); await fits(); await shot('7-proposals'); await page.getByRole('button', { name: /^Approve \d+ selected$/ }).click(); await page.getByTestId('batch-banner').waitFor({ timeout: 60000 });
+    await cat('Demo_Hats').getByRole('button', { name: 'Leave' }).click(); await menu('Proposals'); await page.getByText('3 prices, 1 new item').first().waitFor(); await fits(); await shot('7-proposals'); await page.getByRole('button', { name: /^Approve \d+ selected$/ }).click(); await page.getByTestId('batch-banner').waitFor({ timeout: 60000 });
     expect(text(RIFLES)).toBe(market('Rifles', entry('Demo_Rifle', 4000, 4000), entry('Demo_Musket', 450, 450))); expect(text(HATS)).toBe(files[HATS]); const made = JSON.parse(text(NEW)); expect(made.DisplayName).toBe('Demo Rifles (mods)'); expect(made.Items).toHaveLength(1);
     expect(made.Items[0]).toMatchObject({ MinPriceThreshold: 1500, MaxPriceThreshold: 1500 }); expect([made.Items[0].ClassName, ...made.Items[0].Variants].sort()).toEqual(['DG_Rifle_Green', 'DG_Rifle_Tan']); expect(text(`${B}/Traders/Demo_Guns.json`)).toBe(files[`${B}/Traders/Demo_Guns.json`]);
   });

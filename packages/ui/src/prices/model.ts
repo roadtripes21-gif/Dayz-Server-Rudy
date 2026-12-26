@@ -11,11 +11,14 @@ export const EMPTY: Draft = { picks: {}, typed: {}, extra: new Set() };
 export const MAX_PRICE = 2_147_483_647;
 export const keyOf = (c: PriceCategory, r: PriceRow): string => `${c.path}\0${r.name}`;
 
+/** In no Market file yet. One that is there, but whose price cannot be read, is locked. */
+export const isNew = (r: PriceRow): boolean => !r.now && !r.locked;
+
 /** The price the owner typed: spaces and commas between the figures are fine. Null: no price. */
 export function typedPrice(text: string): number | null { const t = text.replace(/(?<=\d)[ ,](?=\d{3}(\D|$))/g, '').trim(); const v = /^\d+$/.test(t) ? Number(t) : NaN; return v <= MAX_PRICE ? v : null; }
 
 /** Why a new item does not go along with its category by itself: Studio's price for it is a guess, or it does not spawn on the map. */
-export function leftOut(r: PriceRow, pick: Pick): 'guess' | 'stock' | null { return r.now || r.locked || (pick === 'own' ? r.own?.price : r.theirs) == null ? null : !r.spawns ? 'stock' : pick === 'own' && r.own!.guess ? 'guess' : null; }
+export function leftOut(r: PriceRow, pick: Pick): 'guess' | 'stock' | null { return !isNew(r) || (pick === 'own' ? r.own?.price : r.theirs) == null ? null : !r.spawns ? 'stock' : pick === 'own' && r.own!.guess ? 'guess' : null; }
 
 export interface Use { price: number; from: Pick | 'typed' }
 /** The price that will be used for an item; null: it is left as it is. */
@@ -33,12 +36,12 @@ export const wrongText = (c: PriceCategory, r: PriceRow, d: Draft): boolean => {
 export type Waiting = ReadonlyMap<string, string>;
 export const waitsIn = (w: Waiting | null, r: PriceRow): string | null => { if (w) for (const n of [r.name, ...r.colours]) { const id = w.get(n.toLowerCase()); if (id) return id; } return null; };
 
-export interface Job { path: string; request: Record<string, unknown>; items: number; fresh: number }
+export interface Job { path: string; name: string; request: Record<string, unknown>; items: number; fresh: number }
 /** One proposal for each category in which something would change. */
 export function jobsOf(all: readonly PriceCategory[], d: Draft, waiting: Waiting | null): Job[] {
   return all.flatMap((c) => {
-    if (!isChosen(c, d)) return []; const rows = c.rows.flatMap((r) => { const u = waitsIn(waiting, r) ? null : useOf(c, r, d); return u && !unchanged(r, u) ? [{ name: r.name, price: u.price, from: u.from, ...(r.now ? {} : { colours: r.colours }) }] : []; });
-    return rows.length ? [{ path: c.path, request: { kind: 'prices-chosen', file: c.path, rows }, items: rows.length, fresh: rows.filter((r) => 'colours' in r).length }] : [];
+    if (!isChosen(c, d)) return []; const rows = c.rows.flatMap((r) => { const u = waitsIn(waiting, r) ? null : useOf(c, r, d); return u && !unchanged(r, u) ? [{ name: r.name, price: u.price, from: u.from, ...(u.from === 'own' && r.own!.guess ? { guess: true } : {}), ...(r.now ? {} : { colours: r.colours }) }] : []; });
+    return rows.length ? [{ path: c.path, name: c.name, request: { kind: 'prices-chosen', file: c.path, rows }, items: rows.length, fresh: rows.filter((r) => 'colours' in r).length }] : [];
   });
 }
 const typedIn = (c: PriceCategory, d: Draft): boolean => c.rows.some((r) => d.typed[keyOf(c, r)] !== undefined);
@@ -46,11 +49,11 @@ export const isChosen = (c: PriceCategory, d: Draft): boolean => d.picks[c.path]
 export const wrongTexts = (all: readonly PriceCategory[], d: Draft): number => all.reduce((n, c) => n + c.rows.filter((r) => wrongText(c, r, d)).length, 0);
 
 const without = <T,>(o: Readonly<Record<string, T>>, drop: (key: string) => boolean): Record<string, T> => Object.fromEntries(Object.entries(o).filter(([k]) => !drop(k)));
-export const pick = (d: Draft, path: string, p: Pick | null): Draft => (p ? { ...d, picks: { ...d.picks, [path]: p } } : sentOff(d, path));
-/** One price for every category that has it. What he typed himself stays, unless all are to be left as they are. */
-export const pickAll = (d: Draft, all: readonly PriceCategory[], p: Pick | null): Draft => (p ? { ...d, picks: Object.fromEntries(all.filter((c) => c.rows.some((r) => (p === 'own' ? r.own : r.theirs) !== null)).map((c) => [c.path, p])) } : EMPTY);
+export const pick = (d: Draft, path: string, p: Pick | null): Draft => ({ ...d, picks: { ...without(d.picks, (k) => k === path), ...(p ? { [path]: p } : {}) }, extra: p ? d.extra : new Set([...d.extra].filter((x) => x !== path)) });
+/** One price for every category that has it. What he typed himself always stays. */
+export const pickAll = (d: Draft, all: readonly PriceCategory[], p: Pick | null): Draft => ({ ...d, picks: p ? Object.fromEntries(all.filter((c) => c.rows.some((r) => (p === 'own' ? r.own : r.theirs) !== null)).map((c) => [c.path, p])) : {}, extra: p ? d.extra : new Set() });
 export const type = (d: Draft, key: string, text: string | null): Draft => ({ ...d, typed: { ...without(d.typed, (k) => k === key), ...(text === null ? {} : { [key]: text }) } });
-/** Its proposal is made, or it is left as it is: nothing of this category is unsent any more. */
+/** Its proposal is made: nothing of this category is unsent any more. */
 export const sentOff = (d: Draft, path: string): Draft => ({ picks: without(d.picks, (k) => k === path), typed: without(d.typed, (k) => k.startsWith(`${path}\0`)), extra: new Set([...d.extra].filter((x) => x !== path)) });
 /** After reading again: what is not there any more is no unsent work. */
 export function keepThere(d: Draft, all: readonly PriceCategory[]): Draft {
@@ -60,12 +63,12 @@ export function keepThere(d: Draft, all: readonly PriceCategory[]): Draft {
 
 export const FEW = 6;
 /** What an open category shows first: a few items he sells, and one or two new ones when there are any. */
-export function firstRows(c: PriceCategory): PriceRow[] { const old = c.rows.filter((r) => r.now), fresh = c.rows.filter((r) => !r.now); const n = Math.min(fresh.length, Math.max(2, FEW - old.length)); return [...old.slice(0, FEW - n), ...fresh.slice(0, n)]; }
+export function firstRows(c: PriceCategory): PriceRow[] { const old = c.rows.filter((r) => !isNew(r)), fresh = c.rows.filter(isNew); const n = Math.min(fresh.length, Math.max(2, FEW - old.length)); return [...old.slice(0, FEW - n), ...fresh.slice(0, n)]; }
 
 export const money = (v: number): string => v.toLocaleString('en-GB');
-export const times = (v: number): string => `${v >= 0.095 ? v.toFixed(1) : v.toFixed(2)}×`;
+export const times = (v: number): string => `${v >= 100 ? money(Math.round(v)) : v >= 0.095 ? v.toFixed(1) : v.toFixed(2)}×`;
 export const gapOf = (r: PriceRow): number | null => (r.own && r.theirs !== null && r.own.price ? r.theirs / r.own.price : null);
-export const nowText = (r: PriceRow): string => (!r.now ? 'not in your market' : r.now.low === r.now.top ? money(r.now.top) : `${money(r.now.low)} to ${money(r.now.top)}`);
+export const nowText = (r: PriceRow): string => (r.locked && !r.now ? 'cannot be read' : !r.now ? 'not in your market' : r.now.low === r.now.top ? money(r.now.top) : `${money(r.now.low)} to ${money(r.now.top)}`);
 export const coloursText = (r: PriceRow): string | null => (r.now ? (r.now.follow ? `${money(r.now.follow + 1)} colours, one price` : null) : r.colours.length ? `${money(r.colours.length + 1)} ${r.differ ?? 'colours'}, one price` : null);
 export const ownText = (r: PriceRow): string => (!r.own ? '' : !r.own.from ? 'your top price' : `from the ${r.own.from.name}${r.own.by.length ? ' and its stats' : ''}`);
 export const MEASURES: Record<Measure, string> = { damage: 'Damage', rate: 'Rounds a minute', capacity: 'Rounds it holds', bullet: 'Bullet protection', cargo: 'Room inside', zoom: 'Zoom', energy: 'Energy', water: 'Water' };

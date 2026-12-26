@@ -1,6 +1,6 @@
 // The owner's Market files as the price suggestions and their proposals see them, and the file new items go in. Read only.
 import { posix } from 'node:path';
-import { isExchangeCategory, NEW_ENDING, parseMarketCategory, type MarketCategoryDoc, type Shelf, type TraderDoc } from '@studio/core';
+import { isExchangeCategory, isForNew, NEW_ENDING, parseMarketCategory, type MarketCategoryDoc, type Shelf, type TraderDoc } from '@studio/core';
 
 export interface MarketFile { path: string; name: string; buf: Uint8Array; doc: MarketCategoryDoc; /** It holds what players pay with. */ money: boolean }
 export const nameOf = (path: string): string => posix.basename(path).replace(/\.json$/i, '');
@@ -21,7 +21,7 @@ export function shelvesOf(files: readonly MarketFile[]): Shelf[] {
  * adding items on condition that nothing is sold until he puts it on a trader (25 Dec 2026, answer 5 on the screens). `there`: it is in the working copy already.
  */
 export function fileForNew(files: readonly MarketFile[], home: MarketFile): { path: string; name: string; there: MarketFile | null } {
-  if (home.name.endsWith(NEW_ENDING)) return { path: home.path, name: home.name, there: home };
+  if (isForNew(home.name)) return { path: home.path, name: home.name, there: home };
   const name = home.name + NEW_ENDING; const path = posix.join(posix.dirname(home.path), `${name}.json`); const there = files.find((f) => f.path.toLowerCase() === path.toLowerCase()) ?? null; // Windows file names ignore case
   return there ? { path: there.path, name: there.name, there } : { path, name, there: null };
 }

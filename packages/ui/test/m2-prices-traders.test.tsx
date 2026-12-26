@@ -4,8 +4,10 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
 import './wait';
 import { TradersScreen } from '../src/traders/TradersScreen';
+import type { Proposal } from '../src/api';
 import type { PricesApi } from '../src/prices/api';
 import { category, newRow, priceRow, pricesData } from './m2-prices-fixtures';
+import { priceProposal } from './proposal-fixtures';
 import { fakeTradersApi } from './traders-fixtures';
 
 afterEach(cleanup);
@@ -21,6 +23,11 @@ describe('the column "Suggested" on Traders', () => {
     expect(cell().textContent).toBe('…'); answer(); await waitFor(() => expect(cell().textContent).toBe("200 Studio's own900 brazzblood")); expect(cell().querySelector('.warntext')!.getAttribute('title')).toBe("4.5× Studio's own");
     expect(screen.getAllByTestId(/^price-/)[1]!.lastElementChild!.textContent).toBe('–'); // not in the answer
     for (const b of ['Close Demo_Rifles', 'Open Demo_Rifles']) fireEvent.click(screen.getByRole('button', { name: b })); expect(asked()).toBe(1); expect(cell().textContent).toContain('900');
+  });
+  it('an item that waits in a proposal of the page Trader prices is marked, so that it is not priced twice', async () => {
+    const api = fakeTradersApi(); const waits: Proposal = { ...priceProposal('P-0077', 'x', 1, 2), kind: 'prices-chosen', request: { rows: [{ name: 'DEMO_FIXED', price: 5 }, { name: 'New_One', colours: ['Demo_Range'], price: 5 }] } };
+    render(<TradersScreen api={{ ...api, listProposals: async () => [waits] }} prices={{ get: async () => pricesData([]) }} />); await screen.findByTestId('trader-title'); fireEvent.click(screen.getByRole('button', { name: 'Open Demo_Rifles' }));
+    await screen.findAllByText('In Proposals: P-0077'); expect(screen.getAllByTestId(/^price-/).filter((r) => r.textContent!.includes('P-0077')).map((r) => r.dataset.testid)).toEqual(['price-demo_fixed', 'price-demo_range']);
   });
   it('only one price where only one side has it', async () => {
     await show(async () => pricesData([category('Demo_Rifles', [priceRow(name(), { theirs: null }), newRow('Not_Sold', 5)])])); await waitFor(() => expect(cell().textContent).toBe("200 Studio's own"));

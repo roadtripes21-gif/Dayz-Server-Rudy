@@ -2,7 +2,7 @@
 // Manual and arithmetic only: no AI in M1. The screen never writes a file: every edit becomes a proposal, sent from the
 // bottom bar, and trader, zone and Market files are only read. Deviations and owner questions: the block 2 report.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { httpPrices, type PricesApi } from '../prices/api';
+import { httpPrices, waitingPrices, type PricesApi } from '../prices/api';
 import { useSuggested } from '../prices/Suggested';
 import type { MarketData, MarketItemRow, NewPlaces, Proposal, StudioApi, TraderFile, TradersMapData, TraderZoneRow } from '../api';
 import { Shell } from '../shell/Shell';
@@ -36,6 +36,7 @@ const zoneTexts = (z: TraderZoneRow) => [...(z.position ?? []), z.radius].map((n
 function openKeys(p: Proposal): string[] {
   const r = p.request;
   if (p.kind === 'market-price') return [priceKey(String(r.className))];
+  if (p.kind === 'prices-chosen') return [...waitingPrices([p]).keys()].map(priceKey); // chosen on Suggestions
   if (p.kind === 'market-global-sell') return [SELL];
   if (p.kind === 'zone') return [zoneKey(String(r.file))];
   if (p.kind === 'trader-position') return [posKey(String(r.file), Number(r.index))];

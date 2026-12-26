@@ -35,8 +35,10 @@ export interface PriceInput { sorting: Sorting; from: SortInput; shelves: readon
 
 /** The ending of the Market files Studio makes for new items, beside the file they belong with. */
 export const NEW_ENDING = '_Mods';
+/** Windows file names ignore case. */
+export const isForNew = (name: string): boolean => name.toLowerCase().endsWith(NEW_ENDING.toLowerCase());
 /** The Market file a new item stands with on the screen: never the one that was made for new items, when the other is there. */
-const homeOf = (name: string, all: ReadonlySet<string>): string => { const base = name.endsWith(NEW_ENDING) ? name.slice(0, -NEW_ENDING.length) : name; return all.has(base) ? base : name; };
+const homeOf = (name: string, all: ReadonlySet<string>): string => { if (!isForNew(name)) return name; const base = name.slice(0, -NEW_ENDING.length).toLowerCase(); return [...all].find((n) => n.toLowerCase() === base) ?? name; };
 
 interface Sold extends Candidate { top: number; shelf: string }
 
@@ -81,7 +83,7 @@ export function suggestPrices({ sorting, from, shelves }: PriceInput): Prices {
   const inMarket = new Set(shelves.flatMap((s) => [...s.names])); for (const n of from.market.keys()) inMarket.add(n); // also those in a file that holds money, or that cannot be read
   const marks = new Map(from.files.map((f) => [f.path, markOf([...new Set(f.entries.map((e) => e.name))])])); const left = { noKind: 0, noPrice: 0 }; const done = new Set<string>();
   for (const f of sorting.families) {
-    const fresh = f.items.filter((i) => !inMarket.has(i.name.toLowerCase()) && !done.has(i.name.toLowerCase())); for (const i of fresh) done.add(i.name.toLowerCase()); if (!fresh.length) continue;
+    const fresh = f.items.filter((i) => { const n = i.name.toLowerCase(); if (inMarket.has(n) || done.has(n)) return false; done.add(n); return true; }); if (!fresh.length) continue; // a mod can list one thing in two spellings, and the Market knows no capitals
     const pool = f.group === null ? undefined : byGroup.get(f.group); const start = pool && startOf(input(fresh[0]!.name), marks.get(f.path) ?? '', pool);
     if (!start) { left.noKind += fresh.length; continue; }
     // the colours of one thing have one price, so where the other server asks different prices they are separate rows
