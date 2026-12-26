@@ -8,8 +8,8 @@ export interface SortingRow { entry: LedgerEntry; /** The later batch it gave wa
 export function listChanges(b: BatchRecord): { change: ListChange; said: string }[] {
   let n = 0; return (b.sorting ?? []).flatMap((note) => (note.list ?? []).map(({ said, ...c }) => ({ change: { ...c, id: `${b.batch}/${n++}` } as ListChange, said })));
 }
-type OfGroup = Exclude<ListChange, { do: 'undo' }>;
-const isOfGroup = (c: ListChange): c is OfGroup => c.do !== 'undo';
+type OfGroup = Exclude<ListChange, { do: 'undo' } | { do: 'ammo' }>;
+const isOfGroup = (c: ListChange): c is OfGroup => c.do !== 'undo' && c.do !== 'ammo';
 const ends = (c: ListChange) => c.do === 'merge' || c.do === 'remove';
 
 /** For each change to the list the batch it gave way to; and by subcategory whose "add" was undone, so that it never was one, the batch that did that. */
@@ -18,6 +18,8 @@ function listEnds(changes: readonly { change: ListChange; batch: string }[]) {
   const never = new Map(changes.flatMap(({ change: c }) => { const by = c.do === 'add' ? undoer(c) : null; return c.do === 'add' && by ? [[c.group, by] as const] : []; }));
   const real = changes.flatMap(({ change: c, batch }) => (isOfGroup(c) && !undoes.has(c.id) ? [{ c, batch }] : [])); const by = new Map<string, string | null>();
   for (const { change: c } of changes) by.set(c.id, undoer(c));
+  // the table of tiers by ammunition is saved whole, so a newer one takes the place of the one before
+  const tables = changes.filter(({ change: c }) => c.do === 'ammo' && !undoes.has(c.id)); tables.slice(0, -1).forEach(({ change: c }, k) => by.set(c.id, tables[k + 1]!.batch));
   real.forEach(({ c }, k) => {
     // it is about a subcategory that never was; or there is a newer one of its kind, or that subcategory is gone since
     const gone = never.get(c.group) ?? (c.do === 'merge' ? never.get(c.into) : undefined); const newer = ends(c) ? undefined : real.slice(k + 1).find((r) => r.c.group === c.group && (r.c.do === c.do || ends(r.c)));
@@ -42,7 +44,7 @@ export function sortingRows(batches: readonly BatchRecord[], undone: ReadonlySet
     const close = (key: string) => { const o = open.get(key); if (o) { o.row.by = b.batch; open.delete(key); } };
     for (const note of b.sorting ?? []) {
       for (const c of note.list ?? []) {
-        const { change } = changes.shift()!; const by = on ? listBy.get(change.id)! : null; put(note.path, note.proposal, c.said, 'subcategoryList', '', c.said, by);
+        const { change } = changes.shift()!; const by = on ? listBy.get(change.id)! : null; put(note.path, note.proposal, c.said, change.do === 'ammo' ? 'ammoTable' : 'subcategoryList', '', c.said, by);
         if (on && !by && isOfGroup(change) && ends(change)) for (const [key, o] of open) if (o.field === 'subcategory' && o.group === change.group) close(key);
       }
       for (const i of note.items ?? []) for (const name of i.names) {

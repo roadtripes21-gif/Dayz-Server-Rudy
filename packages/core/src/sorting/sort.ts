@@ -4,6 +4,7 @@
 import type { ItemFact } from '../facts';
 import type { ItemList } from '../item-list';
 import type { TypesEntry } from '../types-doc';
+import { ammunitionOf, type AmmoItem, type AmmoPart, type AmmoTable } from './ammo';
 import { familiesOf } from './families';
 import { gunReader, type KnownGun } from './guns';
 import { fromWords, kindOf, vocabularyOf, type Clue, type Kind, type KindInput, type Sureness } from './kind';
@@ -35,7 +36,7 @@ export interface ItemNow {
   name: string; path: string; mod: string | null; category: string | null; tiers: string[]; usages: string[]; stock: number | null; copies: number; aside: Aside | null;
   /** Tiers it has that the map does not define, and the right spelling of those that differ by capitals only. */ undefinedTiers: string[]; respelt: Record<string, string>;
 }
-export type How = 'parent' | 'match' | 'spelling' | 'undefined' | 'rule' | /** The owner's own tiers for its subcategory. */ 'group' | /** Its mod uses the tier numbers of an older version of the map. */ 'older' | /** It has stock and a tier that is no place on the map: only the owner says where it goes. */ 'special' | 'yours' | 'none';
+export type How = 'parent' | 'match' | 'spelling' | 'undefined' | 'rule' | /** The owner's own tiers for its subcategory. */ 'group' | /** The owner's table of tiers by ammunition. */ 'ammo' | /** Its mod uses the tier numbers of an older version of the map. */ 'older' | /** It has stock and a tier that is no place on the map: only the owner says where it goes. */ 'special' | 'yours' | 'none';
 export interface FamilySort {
   id: string; path: string; mod: string | null; name: string; differ: 'colours' | 'designs' | 'all' | null; items: ItemNow[];
   /** Only when its family is two rows, because the owner alone says where some of them go: the family as one. */ whole?: { id: string; name: string; differ: FamilySort['differ'] };
@@ -54,6 +55,7 @@ export interface Why {
   parent: { name: string | null; used: boolean; note: string };
   match: (Omit<Match, 'to'> & { to: string; toShown: string | null; tiers: readonly string[]; mine: readonly string[]; theirs: readonly string[]; used: boolean }) | null;
   rule: { word: string; group: string } | null;
+  /** The line of the owner's table that is used, and what of it. */ ammo: { name: string; part: AmmoPart } | null;
   /** Each old number of its mod, and what that place is called today. */ older: { map: string; tiers: { was: string; now: readonly string[] }[] } | null;
 }
 export interface OwnFamily { path: string; name: string; differ: 'colours' | 'designs' | null; category: string | null; group: string | null; items: string[] }
@@ -61,7 +63,7 @@ export interface Sorting {
   families: FamilySort[];
   /** The map's own items: the subcategory of each, and null for those without one. */ own: { name: string; path: string; category: string | null; group: string | null; tiers: string[]; stock: number | null }[];
   /** The same in families, for the screen where the owner puts them in subcategories. The items of one are in one category and one subcategory. */ ownFamilies: OwnFamily[];
-  zones: string[]; why(id: string): Why | null;
+  zones: string[]; /** For the owner's table of tiers by ammunition: each ammunition the mods have items for, with a draft and his own line. */ ammo(): AmmoTable; why(id: string): Why | null;
 }
 
 /** What the closest item or the parent is said to be when it goes in another sort of place. */
@@ -185,13 +187,21 @@ export function sortItems(input: SortInput): Sorting {
   const todayFor = (i: ItemNow) => (older ? todayOf(older, i.name, givenBy(i), defined, zones) : null);
   const spelling = spellingOf(defined); const noPlaces = (i: ItemNow) => givenBy(i).map((t) => (defined.has(t) ? t : spelling.get(t.toLowerCase()) ?? t)).filter((t) => defined.has(t) && !zones.has(t));
 
-  const families: FamilySort[] = []; const about = new Map<string, { lead: string; kind: Kind; mark: string; among: readonly Candidate[] | null; kin: readonly Candidate[] | null; /** Its tiers, or the second thought about them, are older numbers in today's. */ translated: boolean }>();
-  for (const f of mods) {
+  const families: FamilySort[] = []; const about = new Map<string, { lead: string; kind: Kind; mark: string; among: readonly Candidate[] | null; kin: readonly Candidate[] | null; /** Its tiers, or the second thought about them, are older numbers in today's. */ translated: boolean; /** What of the owner's table it uses. */ line: AmmoPart | null }>();
+  const read = mods.map((f) => {
     const byName = byNameOf(f.entries); const items = itemsNow(f.entries, f, defined, zones);
     const names = [...byName.keys()]; const mark = markOf(names); const label = `${f.mod} ${f.path.split('/').pop()!.replace(/\.xml$/i, '')}`;
     const mine = new Map(names.map((n) => { const i = asInput(byName.get(n)![0]!, label); inputs.set(itemKey(f.path, n), i); return [n, i]; }));
-    const first = new Map<string, number>(); let read = 0; for (const n of names) { const k = kindOf(mine.get(n)!, vocabulary, guns); if (k.group) { read++; first.set(k.group, (first.get(k.group) ?? 0) + 1); } }
-    const mostly = [...first].find(([, n]) => read >= 5 && n * 5 >= read * 3)?.[0]; if (mostly) for (const [n, i] of mine) { const j = { ...i, mostly }; mine.set(n, j); inputs.set(itemKey(f.path, n), j); }
+    const first = new Map<string, number>(); let had = 0; for (const n of names) { const k = kindOf(mine.get(n)!, vocabulary, guns); if (k.group) { had++; first.set(k.group, (first.get(k.group) ?? 0) + 1); } }
+    const mostly = [...first].find(([, n]) => had >= 5 && n * 5 >= had * 3)?.[0]; if (mostly) for (const [n, i] of mine) { const j = { ...i, mostly }; mine.set(n, j); inputs.set(itemKey(f.path, n), j); }
+    return { f, items, names, mark, mine, kind: new Map(names.map((n) => [n, kindFor(mine.get(n)!)])) };
+  });
+  const ammunition = ammunitionOf([
+    ...[...base].map(([low, { e, i }]): AmmoItem => ({ name: e.name, mod: null, kind: ownKind.get(low) ?? null, traits: i.traits, tiers: e.tiers.filter((t) => zones.has(t)), spawns: (e.nominal?.value ?? 0) > 0, told: false })),
+    ...read.flatMap(({ f, items, names, mine, kind }) => names.map((n): AmmoItem => { const i = items.get(n)!; return { name: n, mod: f.mod, kind: kind.get(n)!.group, traits: mine.get(n)!.traits, tiers: i.tiers, spawns: i.aside === null, told: todayFor(i) !== null }; })),
+  ], list.ammo, inOrder(zones), input.factsOf, published);
+
+  for (const { f, items, names, mark, mine, kind } of read) {
     const found = familiesOf(names, (t) => !!fromWords(t, vocabulary), (a, b) => { const l = likeness(mine.get(a)!, mine.get(b)!); return !l || (l.distance < 0.02 && l.sameRounds !== false); });
 
     // entries that only spell their tiers wrong are one row for the whole mod: there is nothing to look at one by one
@@ -201,8 +211,9 @@ export function sortItems(input: SortInput): Sorting {
     // and neither it nor the rest of its family is offered what was decided about the other
     const special = (n: string) => { const i = items.get(n)!; return i.aside === 'not a place' ? waitsForTiers(i) : i.aside !== 'layout' && noPlaces(i).length > 0; };
     const rows: { name: string; members: string[]; differ: FamilySort['differ']; spelling?: string[]; special?: true; whole?: FamilySort['whole'] }[] = []; const bySpelling = new Map<string, (typeof rows)[number]>();
+    const twins = new Map<string, number>(); for (const x of found) twins.set(x.name, (twins.get(x.name) ?? 0) + 1);
     for (const x of found) {
-      const apart = x.members.filter(special); const others = x.members.filter((n) => !special(n)); const wrong = others.filter(misspelt); const rest = others.filter((n) => !misspelt(n)); const whole = rest.length && apart.length ? { id: `${f.path}|${x.name}|${x.members[0]}`, name: x.name, differ: x.differ } : undefined;
+      const apart = x.members.filter(special); const others = x.members.filter((n) => !special(n)); const wrong = others.filter(misspelt); const rest = others.filter((n) => !misspelt(n)); const whole = rest.length && apart.length ? { id: `${f.path}|${x.name}${twins.get(x.name)! > 1 ? `|${x.members[0]}` : ''}`, name: x.name, differ: x.differ } : undefined; // the id it has as one row
       const add = (members: string[], of: { special?: true } = {}) => { if (members.length) rows.push({ ...x, ...of, whole, name: members.length === 1 ? members[0]! : x.name, members, differ: members.length === 1 ? null : x.differ }); }; add(rest); add(apart, { special: true });
       for (const n of wrong) {
         const to = repaired(items.get(n)!); const key = to.join(' '); let row = bySpelling.get(key);
@@ -219,7 +230,7 @@ export function sortItems(input: SortInput): Sorting {
       const rule = row.spelling ? null : ruleOf(row.members, mark);
       const members = row.members.map((n) => items.get(n)!); const id = `${f.path}|${row.name}${row.spelling ? '|spelling' : called.get(row.name)! > 1 ? `|${row.members[0]}` : ''}`;
       // the kind most of them are, the surest first; one that could not be read goes with the others
-      const kinds = row.members.map((n) => ({ n, k: kindFor(mine.get(n)!) })); const votes = new Map<string, number>();
+      const kinds = row.members.map((n) => ({ n, k: kind.get(n)! })); const votes = new Map<string, number>();
       for (const { k } of kinds) if (k.group) votes.set(k.group, (votes.get(k.group) ?? 0) + RANK[k.sure]);
       const group = [...votes].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
       let agreeing = kinds.filter((x) => x.k.group === group).sort((a, b) => RANK[b.k.sure] - RANK[a.k.sure]); const against = kinds.filter((x) => x.k.group !== null && x.k.group !== group).length;
@@ -251,6 +262,9 @@ export function sortItems(input: SortInput): Sorting {
       // its own file says where it belongs, only in older numbers: that goes before what Studio finds alike. Those that stay out of the file have a say only when all of them do
       const inGame = members.filter((m) => m.aside === null); const today = row.spelling ? [] : (inGame.length ? inGame : members).map(todayFor);
       if (today[0] && today.every((t) => t !== null && sameTiers(t, today[0]!))) { tiers = inOrder(today[0]); how = 'older'; tiersSure = 'medium'; based = null; note = older!.map; }
+      // no proof: then his own table goes before every guess, as far as it says the same about all of them it knows
+      const lines = row.spelling || row.special || how === 'older' || tiersSure === 'high' ? [] : row.members.flatMap((n) => ammunition.lineFor({ name: n, kind: kind.get(n)!.group, traits: mine.get(n)!.traits }) ?? []); const line = lines[0] && lines.every((l) => l.ammo === lines[0]!.ammo && l.part === lines[0]!.part) ? lines[0] : null;
+      if (line) { tiers = line.tiers; how = 'ammo'; tiersSure = line.sure ? 'medium' : weaker(kindSure, 'medium'); based = null; note = line.name; }
 
       const fileCategories = new Set(members.map((m) => m.category)); const one = fileCategories.size === 1 ? [...fileCategories][0]! : null;
       const spelt = one !== null && !categories.has(one) ? categorySpelling.get(one.toLowerCase()) ?? null : null;
@@ -279,7 +293,7 @@ export function sortItems(input: SortInput): Sorting {
       const writable = members.some((m) => m.aside === null || waitsForTiers(m));
       const sure: Sureness = !writable ? (tiers === null ? kindSure : weaker(kindSure, tiersSure)) : touches('category') && !touches('tiers') ? kindSure : tiers === null ? 'unknown' : touches('category') ? weaker(kindSure, tiersSure) : tiersSure;
       families.push({ id, path: f.path, mod: f.mod, name: row.name, differ: row.differ, ...(row.whole ? { whole: row.whole } : {}), items: members, category, group: place, kindSure, tiers, tiersSure, sure, how, based, note, approved: !given.length ? 'none' : given.length === members.length && same ? 'all' : 'some', instead });
-      const lead = best?.n ?? agreeing[0]?.n ?? row.members[0]!; about.set(id, { lead, kind: kinds.find((x) => x.n === lead)!.k, mark, among, kin, translated }); // the reasons are those of the item it names
+      const lead = best?.n ?? agreeing[0]?.n ?? row.members[0]!; about.set(id, { lead, kind: kinds.find((x) => x.n === lead)!.k, mark, among, kin, translated, line: line?.part ?? null }); // the reasons are those of the item it names
     }
   }
 
@@ -293,6 +307,7 @@ export function sortItems(input: SortInput): Sorting {
       item: a.lead, shown: i.traits.shown, clues: a.kind.clues, parent: { name: parent.name, used: f.how === 'parent', note: parent.note },
       match: m ? { to: m.to.name, toShown: m.to.traits.shown, tiers: m.to.tiers, mine: i.traits.rounds, theirs: m.to.traits.rounds, likeness: m.likeness, names: m.names, sure: m.sure, next: m.next, used: f.how === 'match' } : null,
       rule: rule ? { word: rule.word, group: rule.group.id } : null,
+      ammo: f.how === 'ammo' ? { name: f.note!, part: a.line! } : null,
       older: a.translated ? { map: older!.map, tiers: olderOf(f) } : null,
     };
   }
@@ -305,7 +320,7 @@ export function sortItems(input: SortInput): Sorting {
     }
     return out;
   });
-  return { families, own: ownItems, ownFamilies, zones: inOrder(zones), why };
+  return { families, own: ownItems, ownFamilies, zones: inOrder(zones), ammo: ammunition.table, why };
 }
 
 /** What another run says about the same items, when its evidence is different (the item facts arrived): only the ones whose answer changed. */

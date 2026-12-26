@@ -10,7 +10,7 @@ export interface NowRow { category: string | null; tiers: string[]; aside: Aside
 export interface Choice { category: string | null; group: string | null; tiers: string[] | null }
 export interface Family extends Choice {
   id: string; path: string; mod: string | null; name: string; differ: 'colours' | 'designs' | 'all' | null; now: NowRow[];
-  kindSure: Sure; tiersSure: Sure; sure: Sure; how: 'parent' | 'match' | 'spelling' | 'undefined' | 'rule' | 'group' | 'older' | 'special' | 'yours' | 'none'; based: string | null; note: string | null;
+  kindSure: Sure; tiersSure: Sure; sure: Sure; how: 'parent' | 'match' | 'spelling' | 'undefined' | 'rule' | 'group' | 'older' | 'special' | 'ammo' | 'yours' | 'none'; based: string | null; note: string | null;
   approved: 'all' | 'some' | 'none'; /** What Studio would say without the approval, when that is something else. */ instead: (Choice & { /** How sure it is of what differs. */ sure: Sure }) | null;
 }
 export interface OwnFamily { path: string; name: string; differ: 'colours' | 'designs' | null; category: string | null; group: string | null; items: string[] }
@@ -18,20 +18,29 @@ export interface Group { id: string; category: string; name: string; rule: strin
 export interface LostRow extends Choice { names: string[]; now: { category: string | null; tiers: string[] }; was: { category: string | null; tiers: string[] } }
 /** Approved choices a file does not have (any more). `back`: it says what it said before; `ready`: they had no stock then, and have now; `both`: the maker of the mod changed them too. */
 export interface LostFile { path: string; mod: string | null; back: LostRow[]; ready: LostRow[]; both: LostRow[] }
+/** A line of the owner's table of tiers by ammunition. `rest`: magazines and ammunition. */
+export interface AmmoTiers { guns: string[]; rest: string[] }
+export interface AmmoLine extends AmmoTiers { ammo: string }
+export interface AmmoRow {
+  ammo: string; name: string; mods: { mod: string; guns: number; rest: number }[]; /** The tiers every one of these items has now; null: not all the same. */ today: string[] | null;
+  /** How many of the map's own the draft follows. */ own: { guns: number; rest: number }; /** The map has none for it: the ammunition the draft follows instead; null: there is nothing to compare. */ near: string | null; draft: AmmoTiers; /** Null: not in the table yet. */ saved: AmmoTiers | null;
+}
+/** `unused`: the owner's lines for ammunition none of the items takes now. */
+export interface AmmoTable { rows: AmmoRow[]; unused: AmmoLine[] }
 export interface ListChange { id: string; at: string; batch: string; said: string; /** Not undone. */ counts: boolean; /** It is an undo itself. */ undo: boolean }
 export interface SortingData {
   counts: { items: number; files: number; spawning: number; noTier: number; misspelt: number; own: number };
   /** The tiers that are places on the map, and every one the map defines, in its own order. */ zones: string[]; tiers: string[]; categories: string[]; families: Family[]; own: OwnFamily[]; groups: Group[]; lost: LostFile[];
   unread: { path: string; message: string }[]; sources: Record<'facts' | 'list', { ok: boolean; message?: string }> & { /** The tier numbers of an older version of the map; missing while there is no such file and no mod seems to need one. */ older?: { ok: boolean; message?: string } };
   /** The items about which the item facts file changed something; null while there is none. */ fromFacts: { path: string; name: string }[] | null;
-  changes: ListChange[];
+  changes: ListChange[]; ammo?: AmmoTable;
 }
 export interface Why {
   item: string; shown: string | null;
   clues: { from: 'mods' | 'list' | 'market' | 'name' | 'stats' | 'mod name'; group: string | null; saw: string }[];
   parent: { name: string | null; used: boolean; note: string };
   match: { to: string; toShown: string | null; tiers: string[]; mine: string[]; theirs: string[]; likeness: { compared: { measure: string; mine: number; theirs: number }[]; sameRounds: boolean | null } | null; sure: Sure; used: boolean } | null;
-  rule: { word: string; group: string } | null;
+  rule: { word: string; group: string } | null; /** The line of the owner's table it goes by. */ ammo?: { name: string; part: keyof AmmoTiers } | null;
   /** Its mod uses the tier numbers of an older version of the map: each of them, and what that place is called today. */ older?: { map: string; tiers: { was: string; now: string[] }[] } | null;
 }
 export type Zones = TierZones | (Extract<TierZones, { ok: true }> & { metres: { east: number; north: number } });

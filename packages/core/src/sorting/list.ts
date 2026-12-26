@@ -3,6 +3,8 @@ import { START_LIST } from './start-list';
 import { pieces, standsIn } from './words';
 
 export interface Group { id: string; category: string; name: string; /** Words in an item's name that put it here: the owner's rule. */ rule: string[]; /** The owner's line "When nothing else fits, use these tiers"; empty: he gave none. */ tiers: string[]; /** Added by the owner. */ own: boolean }
+/** A line of the owner's table of tiers by ammunition. `ammo`: one of its rounds, in small letters. No tier: the line is not used. `rest`: magazines and ammunition. */
+export interface AmmoLine { ammo: string; guns: string[]; rest: string[] }
 /** One change. `id` is its own number, so that it can be undone. */
 export type ListChange = { id: string } & (
   | { do: 'add'; group: string; category: string; name: string; rule?: string[] }
@@ -11,6 +13,7 @@ export type ListChange = { id: string } & (
   | { do: 'tiers'; group: string; tiers: string[]; was: string[] }
   | { do: 'merge'; group: string; into: string }
   | { do: 'remove'; group: string }
+  /** The whole table, as he saved it. */ | { do: 'ammo'; lines: AmmoLine[] }
   | { do: 'undo'; change: string });
 
 export interface SortList {
@@ -21,6 +24,7 @@ export interface SortList {
   knows(id: string): boolean;
   /** The changes that count: not undone, and not an undo. */
   counts: ReadonlySet<string>;
+  /** The owner's table of tiers by ammunition, as he saved it last; empty: none. */ ammo: readonly AmmoLine[];
 }
 
 const texts = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
@@ -35,6 +39,7 @@ export function isListChange(v: any): boolean {
     case 'tiers': return has('group') && texts(v.tiers) && texts(v.was);
     case 'merge': return has('group', 'into');
     case 'remove': return has('group');
+    case 'ammo': return Array.isArray(v.lines) && v.lines.every((l: any) => !!l && typeof l === 'object' && typeof l.ammo === 'string' && l.ammo !== '' && texts(l.guns) && texts(l.rest));
     case 'undo': return has('change');
     default: return false;
   }
@@ -50,12 +55,12 @@ export function inForce(changes: readonly ListChange[]): Set<string> { const und
 
 /** `categories`: the ones the map's limits file defines. A group of any other category is not there (D-016). */
 export function listNow(changes: readonly ListChange[], categories: ReadonlySet<string>): SortList {
-  const counts = inForce(changes); const groups = new Map<string, Group>(); const gone = new Map<string, string | null>();
+  const counts = inForce(changes); const groups = new Map<string, Group>(); const gone = new Map<string, string | null>(); let ammo: readonly AmmoLine[] = [];
   for (const g of START_LIST) if (categories.has(g.category)) groups.set(g.id, { id: g.id, category: g.category, name: g.name, rule: [], tiers: [], own: false });
   for (const c of changes) {
     if (!counts.has(c.id)) continue;
     if (c.do === 'add') { if (categories.has(c.category)) groups.set(c.group, { id: c.group, category: c.category, name: c.name, rule: c.rule ?? [], tiers: [], own: true }); continue; }
-    if (c.do === 'undo') continue;
+    if (c.do === 'undo') continue; if (c.do === 'ammo') { ammo = c.lines; continue; }
     const g = groups.get(c.group); if (!g) continue; // its "add" was undone: what was done to it since has nothing to be about
     if (c.do === 'rename') g.name = c.name;
     else if (c.do === 'rule') g.rule = c.rule;
@@ -64,7 +69,7 @@ export function listNow(changes: readonly ListChange[], categories: ReadonlySet<
     else { const into = groups.get(c.into); if (!into || into === g) continue; into.rule = [...new Set([...into.rule, ...g.rule])]; groups.delete(c.group); gone.set(c.group, c.into); }
   }
   const now = (id: string | null): string | null => { for (let at = id, n = 0; at !== null && n < 1000; n++) { if (groups.has(at)) return at; at = gone.get(at) ?? null; } return null; };
-  return { groups: [...groups.values()], now, knows: (id) => groups.has(id) || gone.has(id), counts };
+  return { groups: [...groups.values()], now, knows: (id) => groups.has(id) || gone.has(id), counts, ammo };
 }
 
 export const NAME_MAX = 40;

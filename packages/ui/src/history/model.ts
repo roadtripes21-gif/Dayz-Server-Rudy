@@ -6,7 +6,7 @@ const FIELDS: Record<string, string> = {
   nominal: 'Nominal', min: 'Min', MinPriceThreshold: 'Min price', MaxPriceThreshold: 'Max price',
   SellPricePercent: 'Sell percentage', BuyPricePercent: 'Buy percentage', Radius: 'Radius',
   percentOfStock: 'Percentage of stock', stockNominal: 'Stock nominal', stockMin: 'Stock min', setBy: 'Number set by', // what a batch made Studio remember for Economy
-  category: 'Category', tiers: 'Tiers', subcategory: 'Subcategory', categoryInStudio: 'Category, in Studio only', tiersInStudio: 'Tiers, in Studio only', subcategoryList: 'Your list', // the Sorting screen
+  category: 'Category', tiers: 'Tiers', subcategory: 'Subcategory', categoryInStudio: 'Category, in Studio only', tiersInStudio: 'Tiers, in Studio only', subcategoryList: 'Your list', ammoTable: 'Your table', // the Sorting screen
 };
 export function fieldLabel(field: string): string {
   const pos = /^Position\[(\d)\]$/.exec(field);

@@ -8,13 +8,13 @@ import type { Proposal, StudioApi } from '../api';
 import { ModalDialog } from '../shell/ModalDialog';
 import { ScreenButtons } from '../shell/ScreenButtons';
 import { Shell } from '../shell/Shell';
-import { errorText, useLeaveProtection } from '../shell/unsent';
-import { listOf } from '../proposals/model';
+import { useLeaveProtection } from '../shell/unsent';
 import { httpSortingApi, sortingOf, type ListChange, type SortingApi } from './api';
 import { GroupPanel, MovePanel } from './GroupPanel';
 import { bunches, columns, count, items, moved, overview, type Bunch } from './model';
 import { NewGroupPanel, type NewGroup } from './NewGroupPanel';
 import { Alerts } from './parts';
+import { saveList, SavedNotes, useKeyboardBack } from './saveList';
 import { useSorting } from './useSorting';
 import './sorting.css';
 
@@ -27,7 +27,7 @@ export interface ListRequest { change?: Record<string, unknown>; items?: { file:
 export function CategoriesScreen({ api, sorting = httpSortingApi }: { api: StudioApi; sorting?: SortingApi }) {
   const { data, waiting, failed, load } = useSorting(api, sorting); const [error, setError] = useState<string | null>(null); const [busy, setBusy] = useState(false);
   const [at, setAt] = useState<At | null>(null); const [into, setInto] = useState<string | null>(null); const [plan, setPlan] = useState<NewGroup | null>(null); const [unsaved, setUnsaved] = useState(false); const [ask, setAsk] = useState<At | 'close' | null>(null);
-  const [done, setDone] = useState<string | null>(null); const [left, setLeft] = useState<Proposal | null>(null); /** Counts up when another panel is shown, so that it starts empty. */ const [turn, setTurn] = useState(0); const aside = useRef<HTMLElement>(null); const was = useRef(false);
+  const [done, setDone] = useState<string | null>(null); const [left, setLeft] = useState<Proposal | null>(null); /** Counts up when another panel is shown, so that it starts empty. */ const [turn, setTurn] = useState(0); const aside = useRef<HTMLElement>(null);
   const all = useMemo(() => (data ? bunches(data) : []), [data]); const view = useMemo(() => (data ? overview(data, all) : null), [data, all]);
   // what the subcategories are at in Economy, and what a merge does to the amounts. Without an answer nothing is said of a percentage, and a merge that changes amounts waits in Proposals all the same
   const [percents, setPercents] = useState<Record<string, number[]>>({}); useEffect(() => { let on = true; if (data) api.getPercentages?.().then((r) => { if (on) setPercents(r.groups); }, () => { if (on) setPercents({}); }); return () => { on = false; }; }, [api, data]);
@@ -39,23 +39,13 @@ export function CategoriesScreen({ api, sorting = httpSortingApi }: { api: Studi
   const go = (next: At | null) => { if (busy) return; if (next?.on === 'group' && at?.on === 'group' && next.id === at.id) setAt(next); else if (unsaved) setAsk(next ?? 'close'); else show(next); };
   // the subcategory the panel is about is gone, by an undo or a restore
   const about = at?.on === 'group' ? at.id : at?.on === 'move' ? at.from : null; useEffect(() => { if (about !== null && data && !data.groups.some((g) => g.id === about)) show(null); }, [about, data]);
-  // while it saves everything is locked, and that takes the keyboard away from the button that was pressed
-  useEffect(() => { if (was.current && !busy && document.activeElement === document.body) aside.current?.focus(); was.current = busy; }, [busy]);
+  useKeyboardBack(busy, aside);
 
   /** `next`: the panel to show when it is done; "stay": this one, with what else is typed or ticked in it. `sent`: it is saved or waits in Proposals, so it is no unsaved work any more. */
   async function change(request: ListRequest, next: At | null | 'stay', sent: () => void = () => {}): Promise<void> {
-    if (busy) return; setBusy(true); const over = () => { if (next === 'stay') sent(); else show(next); }; setError(null); setDone(null); setLeft(null); let made: Proposal | null = null;
-    const saved = (p: Proposal) => { over(); setDone(`Saved: ${sortingOf(p)?.change ?? p.summary}. No server file was changed.`); };
-    try {
-      made = await api.createProposal({ kind: 'sorting-list', ...request }); const waits = sortingOf(made)?.inFile !== 0 || made.requiresConfirmation || made.conflictsWith.length > 0;
-      if (!waits) await api.applyBatch([(await api.approveProposal(made.id, false, made.revision)).id]);
-      await load(); if (waits) { if (next === 'stay') sent(); else show(null); setLeft(made); } else saved(made);
-    } catch (e) {
-      await load(); if (!made) { setError(errorText(e)); return; }
-      // the answer can get lost after all was saved, so ask how the proposal stands before saying anything about it
-      const id = made.id; const now = await api.listProposals().then((all) => all.find((p) => p.id === id)?.status, () => undefined); if (now === 'applied') { saved(made); return; } const waits = now === 'pending' || now === 'approved' || now === 'stale';
-      setError(`${errorText(e)} ${waits ? `The change is not saved. It is in Proposals as ${id}.` : 'Look in History to see whether the change was saved before you make it again.'}`);
-    } finally { setBusy(false); }
+    if (busy) return; setBusy(true); setError(null); setDone(null); setLeft(null);
+    const r = await saveList(api, { ...request }, load); setBusy(false); if (r.is === 'failed') { setError(r.error); return; }
+    if (next === 'stay') sent(); else show(r.is === 'waits' ? null : next); if (r.is === 'waits') setLeft(r.proposal); else setDone(`Saved: ${sortingOf(r.proposal)?.change ?? r.proposal.summary}. No server file was changed.`);
   }
   const undo = (c: ListChange) => void change({ change: { do: 'undo', change: c.id } }, 'stay');
   const locked = busy || !waiting; const group = at?.on === 'group' ? data?.groups.find((g) => g.id === at.id) ?? null : null; const total = (id: string) => view?.cards.flatMap((c) => c.groups).find((g) => g.group.id === id)?.total ?? 0;
@@ -67,10 +57,9 @@ export function CategoriesScreen({ api, sorting = httpSortingApi }: { api: Studi
         <div className="pmain eco">
           <div className="eco-head">
             <ScreenButtons menu="Sorting" href={CATEGORIES_HREF} />
-            <div className="eco-intro" style={{ maxWidth: 980, fontSize: 20 }}>Subcategories are Studio's own groups, for percentages, filters and prices. Their names are never written into a server file. Click one to rename it, merge it or move items out.</div>
+            <div className="eco-intro" style={{ fontSize: 20 }}>Subcategories are Studio's own groups, for percentages, filters and prices. Their names are never written into a server file. Click one to rename it, merge it or move items out.</div>
           </div>
-          {busy ? <div className="srt-note" role="status">Saving…</div> : done ? <div className="srt-note" role="status">{done}</div> : null}
-          {left ? <div className="srt-note warn" role="status"><span>{waitsFor(left)}</span><a className="link" href="#/proposals">Open Proposals</a></div> : null}
+          <SavedNotes busy={busy} done={done} left={left} />
           {data && view ? <div className="srt-cg">{columns(view.cards).map((column, k) => (
             <div key={k} className="srt-cc">
               {column.map((c) => (
@@ -116,11 +105,6 @@ export function CategoriesScreen({ api, sorting = httpSortingApi }: { api: Studi
 }
 
 const Total = ({ n, less }: { n: number; less: number }) => <span className="q">{less ? <>{count(n)} → <b>{count(n - less)}</b></> : count(n)}</span>;
-/** Why a change was not saved at once. */
-function waitsFor(p: Proposal): string {
-  const n = sortingOf(p)?.inFile ?? listOf(p)?.rows.length ?? 0; const other = p.conflictsWith.join(', ');
-  return `${n ? `This changes ${items(n)} in your files, so it waits for your yes in Proposals (${p.id}).` : `This waits in Proposals (${p.id}).`}${other ? ` It cannot go together with ${other}, which waits there too: approve or reject that first.` : ''} Nothing is changed yet.`;
-}
 
 /** The last changes to the list, the newest first, each with a way back. */
 function Changes({ changes, locked, onUndo }: { changes: readonly ListChange[]; locked: boolean; onUndo: (c: ListChange) => void }) {
