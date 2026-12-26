@@ -290,7 +290,7 @@ function Advisor({ p, desk, onType, onForget, confirmed, onConfirm, onReject, on
           <div className="group-list sorted-list">
             <table>
               <thead><tr><th>Item</th><th>{list.columns?.before ?? 'Before'}</th><th>{list.columns?.after ?? 'After'}</th></tr></thead>
-              <tbody>{list.rows.map((r, k) => <tr key={k}><td className="mono"><Name of={r.item} />{r.note ? <div className="sub">{r.note}</div> : null}</td><td>{r.before ?? 'new'}</td><td>{r.after}</td></tr>)}</tbody>
+              <tbody>{list.rows.map((r, k) => <tr key={k}><td><span className="mono"><Name of={r.item} /></span>{r.note ? <div className="item-note">{r.note}</div> : null}</td><td>{r.before ?? 'new'}</td><td>{r.after}</td></tr>)}</tbody>
             </table>
           </div>
         </div>
