@@ -29,11 +29,15 @@ async function studio() {
 }
 
 describe('the file with older tier numbers', () => {
-  it('is not asked for while it is not there, counts from the moment it is copied in, and no longer when it is gone', async () => {
-    const s = await studio(); expect((await s.sorting()).sources).not.toHaveProperty('older'); expect(await s.family('DG_Vest')).toMatchObject({ how: 'undefined', tiers: ['Tier2'], tiersSure: 'low' });
+  it('that is not there is said while a mod names tiers the map does not have, with the mod, the tiers and where the file goes; and not when no mod does, or only the spelling is wrong', async () => {
+    const s = await studio(); const { ok, message } = (await s.sorting()).sources.older; expect(ok).toBe(false); for (const part of ['Demo Gear', 'Tier8', s.at]) expect(message).toContain(part); expect(message).not.toContain('Tier2');
+    writeFileSync(join(s.repo.root, MOD), types(type('DG_Vest', 5, 'clothes', 'Tier1', 'tier3'), type('DG_Boots', 5, 'clothes', 'Tier2'))); expect((await s.sorting()).sources).not.toHaveProperty('older');
+  });
+  it('counts from the moment it is copied in, and no longer when it is gone', async () => {
+    const s = await studio(); expect(await s.family('DG_Vest')).toMatchObject({ how: 'undefined', tiers: ['Tier2'], tiersSure: 'low' });
     writeFileSync(s.at, older()); expect((await s.sorting()).sources.older).toEqual({ ok: true }); const f = await s.family('DG_Vest'); expect(f).toMatchObject({ how: 'older', tiers: ['Tier1', 'Tier3'], tiersSure: 'medium', note: 'Demo Island of 2021' }); expect((await s.family('DG_Boots')).how).not.toBe('older');
     expect(await s.ok('GET', `/api/sorting/why?family=${encodeURIComponent(f.id)}`)).toMatchObject({ older: { map: 'Demo Island of 2021', tiers: [{ was: 'Tier2', now: ['Tier1'] }, { was: 'Tier8', now: ['Tier3'] }] } });
-    writeFileSync(s.at, older('Demo Island of 2022')); expect((await s.family('DG_Vest')).note).toBe('Demo Island of 2022'); rmSync(s.at, GONE); expect((await s.family('DG_Vest')).how).toBe('undefined');
+    writeFileSync(s.at, older('Demo Island of 2022')); expect((await s.family('DG_Vest')).note).toBe('Demo Island of 2022'); rmSync(s.at, GONE); expect((await s.family('DG_Vest')).how).toBe('undefined'); expect((await s.sorting()).sources.older.ok).toBe(false);
   });
   it('that cannot be used is said, with where it lies and what is wrong; the rest of the sorting goes on, and it is used as soon as it can be, although nothing about it changed', async () => {
     const s = await studio(); const at = new Date(1e12), good = older(); const put = (text: string) => { writeFileSync(s.at, text); utimesSync(s.at, at, at); }; put('x'.repeat(good.length));

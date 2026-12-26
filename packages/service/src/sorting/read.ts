@@ -14,7 +14,7 @@ export interface SortingNow {
   /** What the sorting was worked out from, for a part that asks something more of the same facts. Never changed. */ input: SortInput;
   sorting: Sorting; list: SortList; changes: PastChange[]; names: Names; files: SortFile[]; decided: Map<string, Decision>;
   /** Loot files that could not be read, with the reason. */ unread: { path: string; message: string }[];
-  sources: { facts: SourceState; list: SourceState; /** The older tier numbers; missing while there is no such file. */ older?: SourceState }; /** What another server publishes, when it is there. */ published: ItemList | null;
+  sources: { facts: SourceState; list: SourceState; /** The older tier numbers; missing while there is no such file and no mod seems to need one. */ older?: SourceState }; /** What another server publishes, when it is there. */ published: ItemList | null;
   /** What the item facts changed, against the same sorting without them; null while there are none. */ fromFacts: ReturnType<typeof compareSorting> | null;
 }
 
@@ -82,9 +82,9 @@ export class SortingReader {
     const state = await sortingState(ws.repoRoot); const list = listNow(state.changes.map((c) => c.change), names.categories); const decided = decisions(state, list);
     const published = readItemList(files.itemListPath); const facts = readAllFacts(files); const older = readOlder(this.olderPath);
     const input: SortInput = { files: loot, categories: names.categories, tiers: names.tiers, list, published: published.list, factsOf: (n) => facts.by.get(n.toLowerCase()) ?? [], market, chosen: decided, older: older.older };
-    const sorting = sortItems(input);
+    const sorting = sortItems(input); const olderState = older.state ?? missesOlder(sorting, this.olderPath);
     return {
-      input, sorting, list, changes: state.changes, names, files: loot, decided, unread, sources: { facts: facts.state, list: published.state, ...(older.state ? { older: older.state } : {}) }, published: published.list,
+      input, sorting, list, changes: state.changes, names, files: loot, decided, unread, sources: { facts: facts.state, list: published.state, ...(olderState ? { older: olderState } : {}) }, published: published.list,
       fromFacts: facts.by.size ? compareSorting(sortItems({ ...input, factsOf: () => [] }), sorting) : null,
     };
   }
@@ -106,9 +106,16 @@ function readAllFacts(files: LookupFiles): { state: SourceState; by: Map<string,
   }
 }
 
-/** `state` is null while there is no such file: most mods need none, so that is nothing to tell the owner. */
+/** `state` is null while there is no such file. */
 function readOlder(path: string): { state: SourceState | null; older: OlderTiers | null } {
   if (stamp(path) === 'none') return { state: null, older: null };
   const no = (why: string) => ({ state: { ok: false as const, message: `The file with older tier numbers (${path}) could not be used: ${why} Until then Studio does not suggest today's tiers for the mods that need it.` }, older: null });
   try { const r = parseOlderTiers(readFileSync(path)); return r.ok ? { state: { ok: true }, older: r.older } : no(r.message); } catch { return no('it could not be read just now. Is it still being copied? Load this screen again in a moment.'); }
+}
+
+/** A mod that names tiers the map does not have was made for another map, or another version of it: then its other numbers may mean other places too, and without the file nobody would know. */
+function missesOlder(sorting: Sorting, path: string): SourceState | null {
+  const by = new Map<string, Set<string>>(); for (const f of sorting.families) for (const i of f.items) for (const t of i.undefinedTiers) if (i.respelt[t] === undefined) by.set(f.mod ?? f.path, (by.get(f.mod ?? f.path) ?? new Set()).add(t));
+  if (!by.size) return null; const who = [...by].map(([mod, tiers]) => `${mod} (${[...tiers].join(', ')})`).join(', ');
+  return { ok: false, message: `Some loot files name tiers that the map does not have: ${who}. They may use the numbers of an older version of the map, so their other tiers may be wrong too. Studio can suggest today's numbers once the file that translates them is here: ${path}` };
 }

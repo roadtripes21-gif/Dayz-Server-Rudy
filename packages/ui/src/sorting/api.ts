@@ -22,7 +22,7 @@ export interface ListChange { id: string; at: string; batch: string; said: strin
 export interface SortingData {
   counts: { items: number; files: number; spawning: number; noTier: number; misspelt: number; own: number };
   /** The tiers that are places on the map, and every one the map defines, in its own order. */ zones: string[]; tiers: string[]; categories: string[]; families: Family[]; own: OwnFamily[]; groups: Group[]; lost: LostFile[];
-  unread: { path: string; message: string }[]; sources: Record<'facts' | 'list', { ok: boolean; message?: string }> & { /** The tier numbers of an older version of the map; missing while there is no such file. */ older?: { ok: boolean; message?: string } };
+  unread: { path: string; message: string }[]; sources: Record<'facts' | 'list', { ok: boolean; message?: string }> & { /** The tier numbers of an older version of the map; missing while there is no such file and no mod seems to need one. */ older?: { ok: boolean; message?: string } };
   /** The items about which the item facts file changed something; null while there is none. */ fromFacts: { path: string; name: string }[] | null;
   changes: ListChange[];
 }
