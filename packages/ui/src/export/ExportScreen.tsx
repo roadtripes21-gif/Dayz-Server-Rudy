@@ -123,7 +123,7 @@ export function ExportScreen({ api }: { api: StudioApi }) {
                     <table aria-label="Changed files">
                       <thead><tr><th>File</th><th>On the server</th><th>What changed</th></tr></thead>
                       <tbody>{state.files.map((f) => (
-                        <tr key={f.path}><td className="mono">{f.name}</td><td><Pill tone={onServer(f).tone}>{onServer(f).label}</Pill></td><td className="sub">{look1st(f) ? lookFirst(f) : whatChanged(f)}</td></tr>
+                        <tr key={f.path}><td className="mono">{f.name}</td><td><Pill tone={onServer(f).tone}>{onServer(f).label}</Pill></td><td className="sub">{look1st(f) ? lookFirst(f, state?.checks ?? []) : whatChanged(f)}</td></tr>
                       ))}</tbody>
                     </table>
                   </div>

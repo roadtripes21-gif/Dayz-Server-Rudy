@@ -135,9 +135,9 @@ async function lifeOf(repoRoot: string, h: EconomyHistory, path: string): Promis
   const steps = await stepsSince(repoRoot, h);
   const names = new Map<string, string>(); const versions: Life['versions'] = []; let cameIn = false; let other: string | undefined;
   for (const s of steps) {
-    if (s.record) names.set(s.record, name); // a batch of Studio's: it never adds an item, so its version is not read
+    if (s.record) names.set(s.record, name); // a batch of Studio's: its version is read only when it added items to Studio's own loot file
     const f = s.files.find((x) => x.path === name && x.status !== 'D');
-    if (!f || s.record) continue;
+    if (!f || (s.record && !addedItems(h, s.record, name))) continue;
     versions.unshift({ commit: s.commit, path: name });
     if (f.status === 'M' || f.status === 'T') continue;
     const guess = f.status === 'R' ? f.from! : undefined;
@@ -157,6 +157,8 @@ async function lifeOf(repoRoot: string, h: EconomyHistory, path: string): Promis
   }
   return keepIn(lives, key, { names, versions, cameIn, mayBe, ...(knownAs === undefined ? {} : { knownAs }), ...(unsaved ? { unsaved } : {}) }, 40);
 }
+/** Did this batch give items an entry in this file (a proposal of the kind loot-add)? The numbers it wrote are then the first ones they had. */
+const addedItems = (h: EconomyHistory, id: string, path: string): boolean => !!h.batches.find((b) => b.batch === id)?.entries.some((e) => e.path === path && e.field === 'entry');
 /** How many items a file has in common with the one it was before this commit; null when that is less than half: then it is another file. Every item is written with much the same lines, so two mods' files can look alike to Git: only the items tell (Windows pre-mortem). */
 async function sameItems(repoRoot: string, commit: string, from: string, to: string): Promise<number | null> {
   const was = await countsAt(repoRoot, `${commit}^`, from); const now = await countsAt(repoRoot, commit, to);
