@@ -24,7 +24,7 @@ describe('loot-load', () => {
   it('adds the lines and not one byte more, says where the files go, and Restore takes the lines out again', async () => {
     const s = await studio(); const p = await s.ask(load(GEAR, CARS)); expect(p.summary).toBe('Loot files: the game reads 2 more');
     expect(p.preview.list).toMatchObject({ title: 'Loot files the game reads', change: '2 loot files with 3 items, not read until now', rows: [{ item: 'Demo Gear', note: 'gear_types.xml, 2 items', before: 'not read', after: 'read from mod_loot/Demo_Gear/gear_types.xml' }, { item: 'Demo Cars', note: 'types.xml, 1 item', before: 'not read', after: 'read from mod_loot/Demo_Cars/types.xml' }] });
-    expect(p.preview.notes.join('\n')).toContain("Log is in the map's own loot file too. The game then goes by the mod's entry"); expect(p.preview.notes.join('\n')).toContain('mpmissions\\demo.island\\mod_loot\\Demo_Gear\\gear_types.xml'); expect(p.preview.notes.join('\n')).toContain('Export cannot put the files in that folder yet'); expect(p.preview.warnings).toEqual([]);
+    expect(p.preview.notes.join('\n')).toContain("Log is in the map's own loot file too. The game then goes by the mod's entry"); expect(p.preview.notes.join('\n')).toContain('each file has to lie in the mission folder, mpmissions\\demo.island, where the list says'); expect(p.preview.notes.join('\n')).toContain('Export cannot put the files in that folder yet'); expect(p.preview.warnings).toEqual([]);
     const batch = await s.approve(p); expect(s.text(CORE)).toBe(core(...ce('mod_loot/Demo_Gear', 'gear_types.xml'), ...ce('mod_loot/Demo_Cars', 'types.xml'))); expect(s.repo.git('diff', '--name-only', `studio/${batch}-before`, `studio/${batch}-after`, '--', 'server-copy').trim()).toBe(CORE);
     const l = await s.loot(); expect([of(l, GEAR).status, of(l, CARS).status]).toEqual(['loaded', 'loaded']); expect(l.lines.map((x: any) => x.how)).toEqual(['planned', 'planned']); expect((await s.refused(load(GEAR))).message).toContain('already');
     await s.restore(batch); expect(s.text(CORE)).toBe(FILES[CORE]); expect(of(await s.loot(), GEAR).status).toBe('ready');
@@ -33,7 +33,7 @@ describe('loot-load', () => {
     const at = `${M}/extra_ce/x_types.xml`; const s = await studio({ [at]: types(type('X_One')) }); const p = await s.ask(load(at)); expect(p.preview.notes).toEqual([]); await s.approve(p); expect(s.text(CORE)).toBe(core(...ce('extra_ce', 'x_types.xml'))); expect((await s.loot()).lines[0]).toMatchObject({ how: 'here', path: at });
   });
   it('a file with names the map does not define can be loaded, with a plain warning', async () => {
-    const p = await (await studio()).ask(load(ODD)); expect(p.preview.warnings).toEqual([expect.stringContaining('Odd (odd_types.xml) names what your map does not define: tier1 (1 item)')]);
+    const p = await (await studio()).ask(load(ODD)); expect(p.preview.warnings).toEqual([expect.stringContaining('This file names a category, a tier or a place that your map does not define. Odd (odd_types.xml): tier1 (1 item). Server owners do not agree')]);
   });
   it('an item in the files of two mods: no line for both, and it says which file counts now', async () => {
     const s = await studio(); expect(await s.refused(load(GEAR, TWIN))).toMatchObject({ code: 'same-item', message: expect.stringMatching(/dg_crowbar stands in Twin \(types\.xml\) and in Demo Gear \(gear_types\.xml\).*Tick only one of them/) });

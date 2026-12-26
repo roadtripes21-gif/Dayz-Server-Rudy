@@ -21,6 +21,7 @@ export function checkText(c: ExportCheck, toCopy: number): [string, string] {
     case 'duplicates': return ok ? ['Item names.', 'None appears twice in a types file.'] : c.items.some((i) => /not checked/.test(i.detail)) ? [`Item names: ${n(k)} to look at,`, 'listed twice in a types file, or in a file that could not be checked.'] : [`${s(k, 'item name appears', 'item names appear')} twice`, 'in a types file. Studio leaves them alone.'];
     case 'market-no-types': return ok ? ['Market items.', 'Every one is in a types file.'] : [`${s(k, 'Market item')} to look at:`, 'not in any types file, so never spawned (or it could not be checked).'];
     case 'other-unreadable': return ok ? ['Other files.', 'No fault found in the kinds of file Studio checks.'] : [`${s(k, 'file')} Studio cannot read or edit, or with a fault.`, 'This does not stop you: the server may still read them.'];
+    case 'loot-lines': return [`${s(k, 'loot file')} cannot be put in place yet.`, `cfgeconomycore.xml makes the game read ${k === 1 ? 'it' : 'them'}, and Export cannot copy ${k === 1 ? 'it' : 'them'} to the right folder yet. To export before that is ready, go back in History to before those lines.`];
     default: return [String(c.id), ''];
   }
 }

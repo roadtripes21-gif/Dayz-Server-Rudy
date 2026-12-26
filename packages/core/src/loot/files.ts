@@ -27,7 +27,7 @@ export interface LootFileIn {
   /** Null: it could not be read, and `message` says why. */ entries: readonly Pick<TypesEntry, 'name'>[] | null; message?: string;
   /** Categories and tiers in it that the map does not define. */ strange: { name: string; items: number }[];
 }
-export type LootStatus = /** The map's own file. */ 'base' | 'loaded' | /** One line and the game reads it. */ 'ready' | /** The same, but something in it is to be looked at first. */ 'look' | 'unreadable' | /** There is no place Studio can name for it. */ 'no place';
+export type LootStatus = /** The map's own file. */ 'base' | 'loaded' | /** One line and the game reads it. */ 'ready' | /** The same, but it names a category or tier the map does not define. */ 'look' | 'unreadable' | /** There is no place Studio can name for it. */ 'no place';
 export interface LootFileNow {
   path: string; mod: string | null; status: LootStatus; items: number; /** Where a line says it lies on the server. Null: the game reads it without a line, or there is no such place. */ place: Place | null;
   /** It lies in that place in the working copy as well. */ inPlace: boolean; /** Which line names it, from 0. */ line: number | null; why: string | null; strange: { name: string; items: number }[]; /** Items that stand in it more than once. */ twice: string[];
@@ -70,7 +70,7 @@ export function lootFiles(core: Pick<EconomyCore, 'lines'>, files: readonly Loot
     files: files.map((f): LootFileNow => {
       const line = lines.findIndex((l) => l.path === f.path && l.type.toLowerCase() === 'types'); const place = places.get(f.path); const names = new Set<string>(); const twice = new Set<string>();
       for (const e of f.entries ?? []) { const n = e.name.toLowerCase(); if (names.has(n)) twice.add(e.name); names.add(n); }
-      const status: LootStatus = f.base ? 'base' : line >= 0 ? 'loaded' : !f.entries ? 'unreadable' : typeof place !== 'object' ? 'no place' : f.strange.length || twice.size ? 'look' : 'ready';
+      const status: LootStatus = f.base ? 'base' : line >= 0 ? 'loaded' : !f.entries ? 'unreadable' : typeof place !== 'object' ? 'no place' : f.strange.length ? 'look' : 'ready';
       return {
         path: f.path, mod: f.mod, status, items: names.size, place: line >= 0 ? { folder: lines[line]!.folder, file: lines[line]!.file } : typeof place === 'object' ? place : null, inPlace: f.inMission !== null,
         line: line < 0 ? null : line, why: !f.entries ? f.message ?? 'It could not be read.' : status === 'no place' ? place as string : null, strange: f.strange, twice: [...twice],

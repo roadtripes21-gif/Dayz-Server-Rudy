@@ -91,9 +91,9 @@ describe('lootFiles: what the game reads', () => {
     const s = look([], [base, mod('A', [], { entries: null, message: 'Broken.' }), mod('B b', ['B1']), mod('B_b', ['B2']), { ...mod('x', ['X1']), path: 'c/mission/x_types.xml', inMission: 'x_types.xml' }]);
     expect(s.files.slice(1).map((f) => [f.status, f.why])).toEqual([['unreadable', 'Broken.'], ['no place', expect.stringContaining('c/mods/B_b/types.xml')], ['no place', expect.stringContaining('c/mods/B b/types.xml')], ['no place', expect.stringContaining('folder')]]);
   });
-  it('a file with names the map does not define, or an item that stands in it twice, is to be looked at first', () => {
+  it('a file with names the map does not define is to be looked at first; an item that stands in it twice is only said', () => {
     const s = look([], [base, mod('A', ['A1'], { strange: [{ name: 'tier1', items: 3 }] }), mod('B', ['B1', 'B1'])]);
-    expect(s.files[1]).toMatchObject({ status: 'look', strange: [{ name: 'tier1', items: 3 }] }); expect(s.files[2]).toMatchObject({ status: 'look', twice: ['B1'] });
+    expect(s.files[1]).toMatchObject({ status: 'look', strange: [{ name: 'tier1', items: 3 }] }); expect(s.files[2]).toMatchObject({ status: 'ready', twice: ['B1'], items: 1 });
   });
 });
 

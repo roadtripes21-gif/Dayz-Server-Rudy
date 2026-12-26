@@ -26,10 +26,10 @@ export function routes({ route, ws, files, exclusive }: FeatureTools): void {
     for (const [k, i] of known.items) {
       const at = has.get(k);
       if (at === undefined) { const l = by.get(i.from); if (l) l.push({ name: i.name, addon: i.addon }); else by.set(i.from, [{ name: i.name, addon: i.addon }]); continue; }
-      const mod = modOf.get(at); if (mod) { const c = mods.get(i.from) ?? mods.set(i.from, new Map()).get(i.from)!; c.set(mod, (c.get(mod) ?? 0) + 1); }
+      const mod = modOf.get(at) ?? ''; const c = mods.get(i.from) ?? mods.set(i.from, new Map()).get(i.from)!; c.set(mod, (c.get(mod) ?? 0) + 1);
     }
-    // a workshop mod is a number in the facts file. Its folder in the working copy is the one whose loot file has most of its items
-    const named = (from: string) => [...(mods.get(from) ?? [])].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+    // a workshop mod is a number in the facts file. Its folder in the working copy is the one whose loot file has most of its items; for the game's own items that is the map's file, so no mod
+    const named = (from: string) => [...(mods.get(from) ?? [])].sort((a, b) => b[1] - a[1])[0]?.[0] || null;
     return { body: { facts: known.state, unread: r.files.filter((f) => !f.entries).map((f) => ({ path: f.path, message: f.message ?? 'It could not be read.' })), categories: [...r.names.categories], tiers: [...r.names.tiers],
       from: [...by].map(([from, list]) => ({ from, mod: named(from), items: list.sort((a, b) => a.name.localeCompare(b.name, 'en')) })).sort((a, b) => b.items.length - a.items.length || a.from.localeCompare(b.from)) } };
   });

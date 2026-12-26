@@ -57,18 +57,16 @@ const load: ProposalMaker = async (ws, request, from) => {
   const base = new Set((r.files.find((f) => f.base)?.entries ?? []).map((e) => e.name.toLowerCase()));
   const only = [...others].flatMap(([k, o]) => { const path = o.paths.find((p) => wanted.includes(p)); return path && (base.has(k) || o.paths.length > 1) ? [asEntry(o.name, 'file that counts', base.has(k) ? nameOf(r.base!) : 'none', nameOf(path))] : []; });
   const add = files.map((f) => ({ ...f.place!, type: 'types' })); const { file, entries } = lines(r, add, only); const both = shared.map((s) => s.name);
-  const total = files.reduce((sum, f) => sum + f.items, 0); const what = `${files.length === 1 ? '1 loot file' : `${n(files.length)} loot files`}`; const away = files.filter((f) => !f.inPlace);
+  const total = files.reduce((sum, f) => sum + f.items, 0); const what = `${files.length === 1 ? '1 loot file' : `${n(files.length)} loot files`}`; const away = files.filter((f) => !f.inPlace); const strange = files.filter((f) => f.strange.length), twice = files.filter((f) => f.twice.length);
   return {
     files: [file],
     preview: {
       fields: entries.map(asField(file.path)), bytes: [],
-      warnings: files.flatMap((f) => [
-        ...(f.strange.length ? [`${called(r, f.path)} names what your map does not define: ${f.strange.map((s) => `${s.name} (${items(s.items)})`).join(', ')}. Server owners do not agree on what the game does then: it may leave those items out, or bring no loot back at all. Put them right on the Sorting screen first, where that is possible.`] : []),
-        ...(f.twice.length ? [`${some(f.twice)} ${f.twice.length === 1 ? 'stands' : 'stand'} twice in ${called(r, f.path)}. It is not known which of the two the game uses.`] : []),
-      ]),
+      warnings: strange.length ? [`${strange.length === 1 ? 'This file names' : 'These files name'} a category, a tier or a place that your map does not define. ${strange.map((f) => `${called(r, f.path)}: ${f.strange.map((x) => `${x.name} (${items(x.items)})`).join(', ')}`).join('; ')}. Server owners do not agree on what the game does then: it may leave those items out, or bring no loot back at all. Put them right on the Sorting screen first, where that is possible.`] : [],
       notes: [
         ...(both.length ? [`${some(both)} ${both.length === 1 ? 'is' : 'are'} in the map's own loot file too. The game then goes by the mod's entry, and by the map's for what the mod's leaves out.`] : []),
-        ...(away.length ? [`On your server ${away.length === 1 ? 'the file has' : 'these files have'} to lie in the mission folder, where the line says: ${away.map((f) => onServer(r.mission, f.place!)).join('; ')}. In your working copy ${away.length === 1 ? 'it stays with its mod' : 'they stay with their mods'}, and that is the one you change.`, NOT_YET] : []),
+        ...(twice.length ? [`Items that stand twice in their file, so that it is not known which of the two entries the game uses: ${twice.map((f) => `${called(r, f.path)}: ${some(f.twice)}`).join('; ')}.`] : []),
+        ...(away.length ? [`On your server ${away.length === 1 ? 'the file has' : 'each file has'} to lie in the mission folder, mpmissions\\${nameOf(r.mission)}, where the list says. In your working copy ${away.length === 1 ? 'it stays with its mod' : 'they stay with their mods'}, and ${away.length === 1 ? 'that is the one' : 'those are the ones'} you change.`, NOT_YET] : []),
       ],
       list: {
         title: 'Loot files the game reads', change: `${what} with ${items(total)}, not read until now`, suggested: true, added: 0,
