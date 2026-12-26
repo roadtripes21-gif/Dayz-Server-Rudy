@@ -1,4 +1,4 @@
-// Economy percentages (D-009): one percentage for one category of one types file, 100% = the item's stock amount (an entry without one: what the file holds now).
+// Economy percentages (D-009): one percentage for one category of one types file, or for one subcategory of it, 100% = the item's stock amount (an entry without one: what the file holds now).
 // Only works out the new numbers; it never edits. Category names come from the file itself (D-016).
 import { ceilPercent, isWholePercent, proposeMin, type MinRule } from './exact';
 
@@ -9,6 +9,8 @@ export const PERCENT_MAX = 300;
 export interface PercentEntry {
   name: string;
   category: string | null;
+  /** The subcategory it is in, from the owner's own list; null or absent: in none. Only asked for when a percentage is for one subcategory. */
+  group?: string | null;
   locked?: string | null;
   nominal?: { value: number };
   min?: { value: number };
@@ -80,7 +82,7 @@ export interface PercentPlan {
   stock: (Counts & { name: string; was: Counts })[];
   /** Left out because the result would be above `limit`. Going back to the stock amount itself is always allowed. */
   overLimit: { name: string; wouldBe: number }[];
-  /** Nominal of every editable entry of the category, now and after the change. */
+  /** Nominal of every editable entry of the category (or of the subcategory), now and after the change. */
   totals: { before: number; after: number };
 }
 
@@ -90,14 +92,15 @@ export const typedStock = (was: Counts, nominal: number): Counts => (nominal ===
 /** Owner rules: nominal rounded up to a whole number, 0 stays 0; min as in proposeMin; an answer equal to the stock nominal takes the stock min, but never one above the nominal (R-035; Codex X-12 of 23 Dec). Entries that cannot or should not change are listed, never dropped silently. */
 export function planCategoryPercent(
   doc: PercentDoc,
-  o: { category: string | null; percent: string | number; except?: readonly string[]; limit?: number; follow?: readonly string[]; /** new stock nominals, by name */ stock?: Readonly<Record<string, number>> },
+  o: { category: string | null; /** Only the items in this subcategory of it (null: those in none). Absent: the whole category. */ group?: string | null; percent: string | number; except?: readonly string[]; limit?: number; follow?: readonly string[]; /** new stock nominals, by name */ stock?: Readonly<Record<string, number>> },
 ): PercentPlan {
   const plan: PercentPlan = { errors: [], changed: [], unchanged: [], zeros: [], locked: [], excepted: [], own: [], follow: [], stock: [], overLimit: [], totals: { before: 0, after: 0 } };
   if (!doc.ok) { plan.errors.push('This file is read-only (unsafe or not a types file).'); return plan; }
   try { ceilPercent(0, o.percent); } catch { plan.errors.push('The percentage must be a plain number from 0 up.'); return plan; }
-  const entries = doc.entries.filter((e) => e.category === o.category);
+  const part = o.group !== undefined;
+  const entries = doc.entries.filter((e) => e.category === o.category && (!part || (e.group ?? null) === o.group));
   if (!entries.length) {
-    plan.errors.push(o.category === null ? 'Every item in this file has a category.' : `No item in this file has the category "${o.category}".`);
+    plan.errors.push(part && doc.entries.some((e) => e.category === o.category) ? `No item in this file is in that part of the category "${o.category}".` : o.category === null ? 'Every item in this file has a category.' : `No item in this file has the category "${o.category}".`);
     return plan;
   }
   const except = new Set(o.except ?? []); const follow = new Set(o.follow ?? []); const typed = new Map(Object.entries(o.stock ?? {}));

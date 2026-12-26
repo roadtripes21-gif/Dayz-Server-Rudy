@@ -9,6 +9,7 @@ import { ModalDialog } from '../shell/ModalDialog';
 import { ScreenButtons } from '../shell/ScreenButtons';
 import { Shell } from '../shell/Shell';
 import { errorText, useLeaveProtection } from '../shell/unsent';
+import { listOf } from '../proposals/model';
 import { httpSortingApi, sortingOf, type ListChange, type SortingApi } from './api';
 import { GroupPanel, MovePanel } from './GroupPanel';
 import { bunches, columns, count, items, moved, overview, type Bunch } from './model';
@@ -28,6 +29,9 @@ export function CategoriesScreen({ api, sorting = httpSortingApi }: { api: Studi
   const [at, setAt] = useState<At | null>(null); const [into, setInto] = useState<string | null>(null); const [plan, setPlan] = useState<NewGroup | null>(null); const [unsaved, setUnsaved] = useState(false); const [ask, setAsk] = useState<At | 'close' | null>(null);
   const [done, setDone] = useState<string | null>(null); const [left, setLeft] = useState<Proposal | null>(null); /** Counts up when another panel is shown, so that it starts empty. */ const [turn, setTurn] = useState(0); const aside = useRef<HTMLElement>(null); const was = useRef(false);
   const all = useMemo(() => (data ? bunches(data) : []), [data]); const view = useMemo(() => (data ? overview(data, all) : null), [data, all]);
+  // what the subcategories are at in Economy, and what a merge does to the amounts. Without an answer nothing is said of a percentage, and a merge that changes amounts waits in Proposals all the same
+  const [percents, setPercents] = useState<Record<string, number[]>>({}); useEffect(() => { let on = true; if (data) api.getPercentages?.().then((r) => { if (on) setPercents(r.groups); }, () => { if (on) setPercents({}); }); return () => { on = false; }; }, [api, data]);
+  const check = useMemo(() => (api.checkProposal ? (c: Record<string, unknown>) => api.checkProposal!({ kind: 'sorting-list', change: c }) : undefined), [api]);
   const leaveDialog = useLeaveProtection({ unsent: unsaved ? 1 : 0, busy, otherDialogOpen: ask !== null, what: 'What you typed or ticked in the panel on the right is not saved yet. Leave and lose it?' });
 
   const show = (next: At | null) => { setAt(next); setInto(null); setPlan(null); setUnsaved(false); setTurn((t) => t + 1); };
@@ -45,7 +49,7 @@ export function CategoriesScreen({ api, sorting = httpSortingApi }: { api: Studi
     try {
       made = await api.createProposal({ kind: 'sorting-list', ...request }); const waits = sortingOf(made)?.inFile !== 0 || made.requiresConfirmation || made.conflictsWith.length > 0;
       if (!waits) await api.applyBatch([(await api.approveProposal(made.id, false, made.revision)).id]);
-      await load(); if (waits) { over(); setLeft(made); } else saved(made);
+      await load(); if (waits) { if (next === 'stay') sent(); else show(null); setLeft(made); } else saved(made);
     } catch (e) {
       await load(); if (!made) { setError(errorText(e)); return; }
       // the answer can get lost after all was saved, so ask how the proposal stands before saying anything about it
@@ -95,7 +99,7 @@ export function CategoriesScreen({ api, sorting = httpSortingApi }: { api: Studi
           ))}</div> : failed ? null : <div className="empty sub">Sorting the items of your mods…</div>}
         </div>
         {data && view ? <aside ref={aside} tabIndex={-1} className="adv srt-panel" aria-label="The chosen subcategory">
-          {group ? <GroupPanel key={`${group.id} ${turn}`} group={group} names={data} total={total(group.id)} groups={data.groups} totalOf={total} asked={at} locked={locked} onInto={setInto} onUnsaved={setUnsaved} onMove={() => go({ on: 'move', from: group.id })} onCancel={() => go(null)}
+          {group ? <GroupPanel key={`${group.id} ${turn}`} group={group} names={data} total={total(group.id)} percents={percents[group.id]} check={check} groups={data.groups} totalOf={total} asked={at} locked={locked} onInto={setInto} onUnsaved={setUnsaved} onMove={() => go({ on: 'move', from: group.id })} onCancel={() => go(null)}
             onChange={(c, next, sent) => void change({ change: c }, next === group.id ? 'stay' : next ? { on: 'group', id: next } : null, sent)} />
             : at?.on === 'move' ? <MovePanel key={`${at.from} ${turn}`} from={data.groups.find((g) => g.id === at.from) ?? null} all={at.from === null ? view.unsorted : all.filter((b) => b.group === at.from)} groups={data.groups} waiting={waiting} locked={locked} onUnsaved={setUnsaved} onCancel={() => go(null)}
               onMove={(picked: Bunch[], to) => void change({ items: picked.length ? moved(picked) : [], to }, null)} />
@@ -114,7 +118,7 @@ export function CategoriesScreen({ api, sorting = httpSortingApi }: { api: Studi
 const Total = ({ n, less }: { n: number; less: number }) => <span className="q">{less ? <>{count(n)} → <b>{count(n - less)}</b></> : count(n)}</span>;
 /** Why a change was not saved at once. */
 function waitsFor(p: Proposal): string {
-  const n = sortingOf(p)?.inFile ?? 0; const other = p.conflictsWith.join(', ');
+  const n = sortingOf(p)?.inFile ?? listOf(p)?.rows.length ?? 0; const other = p.conflictsWith.join(', ');
   return `${n ? `This changes ${items(n)} in your files, so it waits for your yes in Proposals (${p.id}).` : `This waits in Proposals (${p.id}).`}${other ? ` It cannot go together with ${other}, which waits there too: approve or reject that first.` : ''} Nothing is changed yet.`;
 }
 

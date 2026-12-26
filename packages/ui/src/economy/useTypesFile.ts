@@ -1,9 +1,10 @@
 // Economy: the types file on the screen, what it holds, and what is in Proposals for it already.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { StudioApi, TypesData } from '../api';
+import type { StudioApi, Subcategories, TypesData } from '../api';
 import { errorText as msg } from '../shell/unsent';
 import { isVanillaFile } from './model';
 import { catKey } from './percent';
+import { partKey } from './units';
 import type { InProposals } from './states';
 
 const defaultFile = (files: { path: string }[]) => (files.find((f) => isVanillaFile(f.path)) ?? files[0])?.path ?? null;
@@ -43,12 +44,12 @@ export function useTypesFile(api: StudioApi) {
       if (mine !== openSeq.current) return;
       const map: Record<string, string[]> = {}; const groups: InProposals['openGroups'] = {};
       for (const p of all) {
-        if (!['pending', 'approved', 'stale', 'unconfirmed'].includes(p.status) || p.request.file !== path) continue;
-        if (p.kind === 'types') (map[String(p.request.name)] ??= []).push(p.id);
-        if (p.kind === 'types-percent') {
-          (groups[catKey(p.request.category as string | null)] ??= []).push({ id: p.id, percent: Number(p.request.percent) });
-          for (const name of new Set(p.preview.fields.map((f) => f.item))) (map[name] ??= []).push(p.id);
-        }
+        if (!['pending', 'approved', 'stale', 'unconfirmed'].includes(p.status)) continue;
+        const { file, category, group, percent, name } = p.request as { file?: unknown; category?: string | null; group?: string | null; percent?: unknown; name?: unknown };
+        if (p.kind === 'types') { if (file === path) (map[String(name)] ??= []).push(p.id); continue; }
+        if (p.kind === 'types-percent') { if (file !== path) continue; (groups[group === undefined || !category ? catKey(category ?? null) : partKey(category, group)] ??= []).push({ id: p.id, percent: Number(percent) }); }
+        // any other proposal that changes a nominal or a min here too, such as a merge of subcategories
+        for (const item of new Set(p.preview.fields.filter((f) => f.path === path && (f.field === 'nominal' || f.field === 'min')).map((f) => f.item))) (map[item] ??= []).push(p.id);
       }
       setOpen(map); setOpenGroups(groups); setOpenUnknown(false);
     } catch { if (mine === openSeq.current) setOpenUnknown(true); } // what was known stays, and the screen says so: without the list he could send the same thing twice
@@ -82,3 +83,17 @@ export function useTypesFile(api: StudioApi) {
   return { files, file, fileRef, setFile, data, error, setError, open, openGroups, openUnknown, looking, loadOpen, read, lookAgain };
 }
 export type TypesFile = ReturnType<typeof useTypesFile>;
+
+/** The subcategories of the items of the file, read when something on the screen needs them: `need`. Read again with the file, because they can have changed too. */
+export function useSubcategories(api: StudioApi, data: TypesData | null, need: boolean) {
+  const [got, setGot] = useState<{ path: string; subs?: Subcategories; message?: string } | null>(null); const [turn, setTurn] = useState(0);
+  const path = data?.ok ? data.path : null; const ask = need && !!api.getSubcategories;
+  useEffect(() => {
+    if (!ask || path === null) return;
+    let live = true;
+    api.getSubcategories!(path).then((subs) => live && setGot({ path, subs }), (e) => live && setGot({ path, message: msg(e) }));
+    return () => { live = false; };
+  }, [api, ask, data, path, turn]);
+  const mine = got?.path === path ? got : null; // never those of the file that was open before
+  return { subs: mine?.subs ?? null, message: mine?.message ?? null, again: () => { setGot(null); setTurn((t) => t + 1); } };
+}

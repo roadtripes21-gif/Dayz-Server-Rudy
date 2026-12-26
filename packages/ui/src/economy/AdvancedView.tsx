@@ -2,12 +2,11 @@
 import { useMemo, type ReactNode } from 'react';
 import { ItemRow, Pill } from './ItemRow';
 import { ALL, applyFilters, keptOnlyByEdit, sectionsOf, type EcoRow } from './model';
-import { catKey } from './percent';
 import type { InProposals } from './states';
 import type { Changes } from './useChanges';
 import type { Filters } from './useFilters';
 
-export function AdvancedView({ rows, filter, changes, proposals: { open, openGroups }, busy, onFocus }: { rows: EcoRow[]; filter: Filters; changes: Changes; proposals: InProposals; busy: boolean; onFocus: (name: string) => void }) {
+export function AdvancedView({ rows, filter, changes, proposals: { open }, busy, onFocus }: { rows: EcoRow[]; filter: Filters; changes: Changes; proposals: Pick<InProposals, 'open'>; busy: boolean; onFocus: (name: string) => void }) {
   const { group, setGroup, tier, setTier, usage, setUsage, query, setQuery, filtersOpen, setFiltersOpen, groups, filters } = filter;
   const { edits, released } = changes; const { dirty } = changes.unsent;
   const current = groups.find((g) => g.key === group);
@@ -70,7 +69,7 @@ export function AdvancedView({ rows, filter, changes, proposals: { open, openGro
             <tbody>
               {sections.map((s) => (
                 <SectionRows key={s.label} label={s.label} rows={s.rows} undef={s.rows[0]!.groupKey === 'undef'}>
-                  {(r) => { const planned = changes.plannedOf(r); return <ItemRow key={r.id} r={r} e={planned ? undefined : edits[r.name]} planned={planned} back={released[r.name]} canRelease={!openGroups[catKey(r.category)] && !open[r.name]} shut={!!openGroups[catKey(r.category)]} onRelease={changes.onRelease} onUnrelease={changes.onUnrelease} proposals={open[r.name]} kept={!!edits[r.name]?.keep && changes.activeRef.current.has(catKey(r.category))} onDrop={changes.onDrop} locked={busy} onNominal={changes.onNominal} onMin={changes.onMin} onUseComputed={changes.onUseComputed} onFocus={onFocus} />; }}
+                  {(r) => { const planned = changes.plannedOf(r); const unit = changes.stateOf(r); const shut = !!unit.proposals || unit.unread; return <ItemRow key={r.id} r={r} e={planned ? undefined : edits[r.name]} planned={planned} back={released[r.name]} canRelease={!shut && !open[r.name]} shut={!!unit.proposals} part={!!unit.cat.part} onRelease={changes.onRelease} onUnrelease={changes.onUnrelease} proposals={open[r.name]} kept={!!edits[r.name]?.keep && unit.active} onDrop={changes.onDrop} locked={busy} onNominal={changes.onNominal} onMin={changes.onMin} onUseComputed={changes.onUseComputed} onFocus={onFocus} />; }}
                 </SectionRows>
               ))}
             </tbody>

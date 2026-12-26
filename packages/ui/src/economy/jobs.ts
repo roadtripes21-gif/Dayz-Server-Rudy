@@ -1,4 +1,4 @@
-// Economy: what Send makes of everything that waits. One proposal for each item with a number of its own, then one for each category percentage.
+// Economy: what Send makes of everything that waits. One proposal for each item with a number of its own, then one for each percentage of a category or subcategory.
 import type { Dispatch, SetStateAction } from 'react';
 import type { SendJob } from '../shell/unsent';
 import { editState, sameEditText } from './ItemRow';
@@ -17,13 +17,13 @@ export function sendJobs(file: string, unsent: Unsent, { edits, percents, releas
     // only this row's edit goes, and only if its text is still what was sent
     return { request, onSent: () => setEdits((cur) => { if (!sameEditText(snap, cur[r.name])) return cur; const { [r.name]: _gone, ...rest } = cur; return rest; }) };
   });
-  // E1: one proposal for each category percentage; the items left out are the ones with their own number or their own open proposal
+  // E1: one proposal for each percentage; the items left out are the ones with their own number or their own open proposal
   for (const { cat, plan, keep } of unsent.ready) {
     const names = cat.rows.map((r) => r.name).filter((x) => x in released && !open[x]);
     const follow = names.filter((x) => released[x]!.back); const stock = Object.fromEntries(names.filter((x) => released[x]!.stock !== null).map((x) => [x, parseWhole(released[x]!.stock!)!]));
     const sentPercent = percents[cat.key]; const sentBack = released;
     jobs.push({
-      request: { kind: 'types-percent', file, category: cat.category, percent: plan!.percent, except: plan!.plan.excepted.filter((x) => !keep.includes(x)),
+      request: { kind: 'types-percent', file, category: cat.category, ...(cat.part ? { group: cat.part.id } : {}), percent: plan!.percent, except: plan!.plan.excepted.filter((x) => !keep.includes(x)),
         ...(keep.length ? { keep } : {}), ...(follow.length ? { follow } : {}), ...(Object.keys(stock).length ? { stock } : {}) },
       onSent: () => {
         setPercents((cur) => { if (cur[cat.key] !== sentPercent) return cur; const { [cat.key]: _gone, ...rest } = cur; return rest; });

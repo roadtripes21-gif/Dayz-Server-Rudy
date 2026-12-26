@@ -1,6 +1,7 @@
 // What each part of milestone 2 adds to the service: its addresses and its kinds of proposal, each from its own folder. A part is added to by changing its own folder only;
 // this list, service.ts and proposals.ts stay as they are (docs/records/milestone-2.md, section 6).
 import { ai } from '../ai';
+import { loot } from '../loot';
 import { prices } from '../prices';
 import { lookup } from '../lookup';
 import type { LookupFiles } from '../lookup/items';
@@ -27,7 +28,7 @@ export interface FeatureTools {
 export type ProposalMaker = (ws: Workspace, request: Record<string, unknown>, from: TypesReads) => Promise<Built>;
 export interface Feature { name: string; routes?(tools: FeatureTools): void; /** By kind. A kind starts with the feature's own name: "stock-suggested". */ kinds?: Record<string, ProposalMaker> }
 
-export const FEATURES: readonly Feature[] = [lookup, sorting, stock, prices, ai];
+export const FEATURES: readonly Feature[] = [lookup, sorting, stock, prices, ai, loot];
 
 /** Every feature's kinds of proposal. A kind that does not start with its feature's name could take the place of another one, so Studio then does not start. */
 export function proposalMakers(features: readonly Feature[]): Map<string, ProposalMaker> {

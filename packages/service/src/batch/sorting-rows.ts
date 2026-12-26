@@ -26,6 +26,12 @@ function listEnds(changes: readonly { change: ListChange; batch: string }[]) {
   return { by, never };
 }
 
+/** The subcategories that are not there any more: merged away, removed, or with their "add" undone. Each with the batch that did it. */
+export function endedGroups(batches: readonly BatchRecord[], undone: ReadonlySet<string>): Map<string, string> {
+  const all = batches.filter((b) => !undone.has(b.batch)).flatMap((b) => listChanges(b).map(({ change }) => ({ change, batch: b.batch }))); const undoes = undoneBy(all.map((c) => c.change));
+  return new Map([...all.flatMap(({ change: c, batch }) => (isOfGroup(c) && ends(c) && !undoes.has(c.id) ? [[c.group, batch] as const] : [])), ...listEnds(all).never]);
+}
+
 /** By batch, in the order of its record. `undone`: the batches that were rolled back; they replace nothing. */
 export function sortingRows(batches: readonly BatchRecord[], undone: ReadonlySet<string>): Map<string, SortingRow[]> {
   const { by: listBy, never } = listEnds(batches.filter((b) => !undone.has(b.batch)).flatMap((b) => listChanges(b).map(({ change }) => ({ change, batch: b.batch }))));

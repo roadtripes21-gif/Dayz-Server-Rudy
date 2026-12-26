@@ -1,4 +1,4 @@
-// Pure logic for the Economy "Simple" view (E1, mock-up 10): one percentage per category, 100% = the items' stock amounts.
+// Pure logic for the Economy percentages (E1, mock-up 10; milestone 2, picture 5): one for a category or for a subcategory (units.ts), 100% = the items' stock amounts.
 // The sums are the service's own (core), so what the screen shows is what the proposal will hold.
 import { PERCENT_MAX, planCategoryPercent, type PercentChange, type PercentPlan } from '@studio/core/src/percent';
 import { COUNT_MAX, NO_CATEGORY_LABEL, type EcoRow } from './model';
@@ -14,7 +14,8 @@ export function parsePercent(text: string): number | null {
 
 export const catKey = (category: string | null): string => (category === null ? 'none' : `c:${category}`);
 
-export interface Category { key: string; category: string | null; label: string; rows: EcoRow[]; locked: number; total: number }
+export interface Category { key: string; category: string | null; label: string; rows: EcoRow[]; locked: number; total: number;
+  /** It is one subcategory: its number in the owner's list (null: the items in none), and the key of the category it is of (units.ts). */ part?: { id: string | null; of: string } }
 /** Every category the file really uses, one row each (also the ones cfglimitsdefinition.xml does not define), in the order of the item list. */
 export function buildCategories(rows: EcoRow[]): Category[] {
   const by = new Map<string, Category & { rank: number }>();
@@ -54,7 +55,7 @@ export function planCategory(c: Category, percent: number, o: PlanOptions): Cate
 }
 
 /** Items with a stock of 1 that get 2 below 200%: rounding up doubles them (owner's answer 3, 22 Dec 2026: keep the rule and point them out). */
-export const doubledItems = (p: CategoryPlan): number => (p.percent < 200 ? p.plan.changed.filter((i) => i.stock === 1 && i.newNominal === 2).length : 0);
+export const doubledItems = (p: Pick<CategoryPlan, 'items'>): number => [...p.items.values()].filter((i) => i.percent < 200 && i.stock === 1 && i.newNominal === 2).length;
 
 /** "43.75 rounded up", or "" when the exact answer was whole. */
 export function roundingNote(i: PlannedItem): string {
@@ -81,20 +82,29 @@ export function categoryLine(c: Category, p: CategoryPlan | null, { own, outside
   return out.join(', ') || 'unchanged';
 }
 
+/** "Assault rifles 150%, SMGs 120%, the other 12 100%": each subcategory that differs from what most of them have. */
+export function mixedText(parts: readonly { name: string; text: string }[], most = 6): string {
+  const by = new Map<string, number>(); for (const p of parts) by.set(p.text, (by.get(p.text) ?? 0) + 1);
+  const [common, n] = [...by].sort((a, b) => b[1] - a[1])[0] ?? ['', 0]; const rest = n > 1 ? parts.filter((p) => p.text !== common) : [...parts];
+  const said = (t: string) => (parsePercent(t) === null ? 'not a percentage yet' : `${parsePercent(t)}%`);
+  return [...rest.slice(0, most).map((p) => `${p.name} ${said(p.text)}`), ...(rest.length > most ? [`${rest.length - most} more with others`] : []), ...(n > 1 ? [`the other ${n} at ${said(common)}`] : [])].join(', ');
+}
+
 /** Codex X-3 of 24 Dec: said beside something he typed or chose while the category or the item is in Proposals already. It stays on the screen and is not sent. */
-export function waitText(where: 'category' | 'item', what: string, way: string, proposals: number, percents: number[] = []): string {
+export function waitText(where: 'category' | 'subcategory' | 'item', what: string, way: string, proposals: number, percents: number[] = []): string {
   const more = proposals > 1;
   return `There ${more ? 'are already proposals' : 'is already a proposal'} for this ${where}${percents.length ? ` (${percents.map((p) => `${p}%`).join(', ')})` : ''}, so ${what} cannot be sent. Reject ${more ? 'them' : 'that proposal'} first, or ${way}.`;
 }
 /** The same for one item's row, or null when nothing of his waits there. A nominal or min can be sent as before: Proposals then lets him approve one of the two. */
-export function itemWaitText(his: 'number' | 'kept' | Release | null, shut: boolean, proposals: string[] | undefined): string | null {
+export function itemWaitText(his: 'number' | 'kept' | Release | null, shut: boolean, proposals: string[] | undefined, where: 'category' | 'subcategory' = 'category'): string | null {
   if (!his || (!proposals && (!shut || his === 'number'))) return null;
   if (his === 'number') return `There ${proposals!.length > 1 ? 'are already proposals' : 'is already a proposal'} for this item. You can send your number too, but only one of them can be approved.`;
-  return waitText(shut ? 'category' : 'item', his === 'kept' ? '"Kept as it is"' : his.stock === null ? '"Back to stock"' : 'this stock amount', 'press Undo', shut ? 1 : proposals!.length);
+  return waitText(shut ? where : 'item', his === 'kept' ? '"Kept as it is"' : his.stock === null ? '"Back to stock"' : 'this stock amount', 'press Undo', shut ? 1 : proposals!.length);
 }
 
-export type EconomyMode = 'simple' | 'advanced';
+export type EconomyMode = 'simple' | 'intermediate' | 'advanced';
+const MODES: readonly string[] = ['simple', 'intermediate', 'advanced'] satisfies EconomyMode[];
 export const MODE_MEMORY_KEY = 'studio.economy.mode.v1';
 /** The view last used on this PC (browser storage only); Simple when nothing usable is stored. */
-export function loadMode(): EconomyMode { try { return localStorage.getItem(MODE_MEMORY_KEY) === 'advanced' ? 'advanced' : 'simple'; } catch { return 'simple'; } }
+export function loadMode(): EconomyMode { try { const m = localStorage.getItem(MODE_MEMORY_KEY); return m && MODES.includes(m) ? (m as EconomyMode) : 'simple'; } catch { return 'simple'; } }
 export function saveMode(m: EconomyMode): void { try { localStorage.setItem(MODE_MEMORY_KEY, m); } catch { /* storage refused: the screen just forgets */ } }
