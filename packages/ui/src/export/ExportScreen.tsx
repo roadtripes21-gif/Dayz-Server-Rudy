@@ -4,7 +4,7 @@ import { Shell } from '../shell/Shell';
 import { errorText } from '../shell/unsent';
 import { onTold, useInFront } from '../shell/otherWindows';
 import { formatWhen } from '../history/model';
-import { CHANGE, checkSummary, checkText, LEVEL, listTitle, madeText, NOT_GONE, whatChanged } from './model';
+import { CHANGE, checkSummary, checkText, LEVEL, listTitle, LOOK_FIRST, lookFirst, madeText, toPutRight, WAITING, whatChanged } from './model';
 
 const Pill = ({ tone, children }: { tone: string; children: React.ReactNode }) => <span className={`pill ${tone}`}>{children}</span>;
 const files = (n: number) => `${n.toLocaleString('en-GB')} file${n === 1 ? '' : 's'}`;
@@ -39,7 +39,7 @@ export function ExportScreen({ api }: { api: StudioApi }) {
   const run = useCallback(async (what: Step, everything: boolean, fn: () => Promise<ExportState>): Promise<boolean> => {
     const mine = ++running.current; const newest = () => running.current === mine;
     const checks = what === 'check' || what === 'quiet'; let ok = false;
-    if (checks) room.current = top.current && end.current ? end.current.getBoundingClientRect().top - top.current.getBoundingClientRect().top : 0;
+    room.current = top.current && end.current ? end.current.getBoundingClientRect().top - top.current.getBoundingClientRect().top : 0;
     again.current = false; doing.current = what; setBusy(what);
     if (what !== 'quiet') { setError(null); setFailed(null); setAsking(null); }
     try {
@@ -78,9 +78,14 @@ export function ExportScreen({ api }: { api: StudioApi }) {
 
   const made = state?.latest ?? null;
   const usable = made?.state === 'complete' ? made : null;
-  const upToDate = !!usable?.current && !state?.blocked; // only then is "identical to your working copy" true (review R-1)
+  // What the last answer said: only then is "identical to your working copy" true (review R-1), and only then are there steps (F-335): a folder older than the list has none.
+  const upToDate = !!usable?.current && !state?.blocked;
+  // The one gate for everything that tells him what is right or what to do on the server (F-335, F-338). Every notice that something may have changed starts a request, or a new one when
+  // the running one is answered, so while one runs, of whatever kind, the answer on the screen can be older than the files. He may go on; nothing old is called right.
+  const settled = busy === null;
   const summary = state ? checkSummary(state.checks) : null;
-  const notGone = new Set(state?.checks.find((c) => c.id === 'not-gone')?.items.map((i) => i.path));
+  const look1st = toPutRight(state?.checks ?? []);
+  const onServer = (f: ExportState['files'][number]) => (!settled ? WAITING : look1st(f) ? LOOK_FIRST : CHANGE[f.change]);
   const open = !usable || showChecks || !!state?.blocked;
   const toCopy = state?.files.filter((f) => f.change !== 'delete').length ?? 0;
   return (
@@ -118,7 +123,7 @@ export function ExportScreen({ api }: { api: StudioApi }) {
                     <table aria-label="Changed files">
                       <thead><tr><th>File</th><th>On the server</th><th>What changed</th></tr></thead>
                       <tbody>{state.files.map((f) => (
-                        <tr key={f.path}><td className="mono">{f.name}</td><td>{notGone.has(f.path) ? <Pill tone={NOT_GONE.tone}>{NOT_GONE.label}</Pill> : <Pill tone={CHANGE[f.change].tone}>{CHANGE[f.change].label}</Pill>}</td><td className="sub">{notGone.has(f.path) ? NOT_GONE.what : whatChanged(f)}</td></tr>
+                        <tr key={f.path}><td className="mono">{f.name}</td><td><Pill tone={onServer(f).tone}>{onServer(f).label}</Pill></td><td className="sub">{look1st(f) ? lookFirst(f) : whatChanged(f)}</td></tr>
                       ))}</tbody>
                     </table>
                   </div>
@@ -129,7 +134,7 @@ export function ExportScreen({ api }: { api: StudioApi }) {
               {state.files.length || made ? (
                 <section className="card exp-card" aria-label="Copy">
                   <div className="exp-head">
-                    <h2 className="h2"><span className="exp-n">3</span>{usable ? 'Copy them across' : 'Make the folder to copy'}</h2>
+                    <h2 className="h2"><span className="exp-n">3</span>{upToDate ? 'Copy them across' : 'Make the folder to copy'}</h2>
                     {!upToDate ? (
                       <button type="button" className={`btn${usable ? '' : ' pri'}`} disabled={locked || state.blocked || !state.files.length} onClick={() => void make()}>{busy === 'make' ? 'Making the folder…' : usable ? 'Make a new folder' : 'Make the export folder'}</button>
                     ) : null}
@@ -157,17 +162,17 @@ export function ExportScreen({ api }: { api: StudioApi }) {
                   ) : null}
                   {usable && asking !== usable.id ? (
                     <>
-                      {checking ? (
+                      {!settled ? (
                         // as high as what it stands for: he comes back by clicking on the tick box or the button below, and it must not move from under his mouse
-                        <div ref={top} className="card tight" role="status" data-testid="checking-again" style={{ minHeight: Math.max(0, room.current - 16), marginBottom: 16 }}>Checking again whether this folder is still right…</div>
+                        <div ref={top} className="card tight" role="status" data-testid="checking-again" style={{ minHeight: Math.max(0, room.current - 16), marginBottom: 16 }}>{busy === 'mark' ? `Writing down that ${usable.id} was copied…` : busy === 'make' ? 'Making the folder…' : 'Checking again whether this folder is still right…'}</div>
                       ) : (
                         <>
                           <div ref={top} className={`card tight${upToDate ? ' good' : ''}`} data-testid="made">{upToDate ? madeText(usable.files, front, seen)
                             : usable.files ? `${usable.id}, made ${when(usable.at)}: ${files(usable.files)}, as Studio made ${usable.files === 1 ? 'it' : 'them'}.`
-                            : state.blocked ? `${usable.id}, made ${when(usable.at)}: no files to copy.` : 'Nothing to copy this time, only files to delete (listed below).'}<div className="mono exp-path">{usable.folder}</div></div>
-                          {!upToDate ? <div className="card tight warnbox" data-testid="not-current" style={state.blocked ? { marginBottom: 16 } : undefined}>{state.blocked ? 'Something in your working copy has to be put right first (the "Fix" lines above), so it may no longer match this folder.' : 'The list above is not what this folder holds: something was saved or restored after it was made, or you are looking at another list.'} If you have not copied it yet, make a new folder{state.blocked ? ' once that is done' : ''}. If you have, press "I've copied them": what the folder does not hold stays on the list.</div> : null}
-                          {/* never while something has to be put right: a "Fix" line can be about a file these steps tell him to delete (Codex X-2 of 24 Dec) */}
-                          {!state.blocked ? (
+                            : `${usable.id}, made ${when(usable.at)}: no files to copy.`}<div className="mono exp-path">{usable.folder}</div></div>
+                          {!upToDate ? <div className="card tight warnbox" data-testid="not-current" style={{ marginBottom: 16 }}>{state.blocked ? 'Something in your working copy has to be put right first (the "Fix" lines above), so it may no longer match this folder.' : 'The list above is not what this folder holds: something was saved or restored after it was made, or you are looking at another list.'} If you have not copied it yet, make a new folder{state.blocked ? ' once that is done' : ''}. If you have, press "I've copied them": what the folder does not hold stays on the list.</div> : null}
+                          {/* never while something has to be put right: a "Fix" line can be about a file these steps tell him to delete (Codex X-2 of 24 Dec). Never of a folder older than the list: the file it says to delete can have been put back (F-335) */}
+                          {upToDate ? (
                             <>
                               <div className="card tight warnbox exp-stop"><b>Stop the server first.</b> A running server can overwrite these files, or read them half copied. Studio cannot see or stop your server.</div>
                               <ol className="exp-steps">
@@ -182,7 +187,7 @@ export function ExportScreen({ api }: { api: StudioApi }) {
                         </>
                       )}
                       <Copied at={end} id={usable.id} ticked={ticked === usable.id} busy={locked} onTick={(on) => setTicked(on ? usable.id : null)} onDone={() => void markCopied(usable.id)}>
-                        {state.blocked ? already(usable) : `The server was stopped, and I ${usable.files && usable.deletes.length ? 'copied and deleted' : usable.files ? 'copied' : 'deleted'} everything listed`}
+                        {!upToDate ? already(usable) : `The server was stopped, and I ${usable.files && usable.deletes.length ? 'copied and deleted' : usable.files ? 'copied' : 'deleted'} everything listed`}
                       </Copied>
                     </>
                   ) : null}

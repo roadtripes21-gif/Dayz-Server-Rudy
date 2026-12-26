@@ -159,12 +159,13 @@ describe('a failed apply (F-131)', () => {
   afterEach(async () => { logged.mockRestore(); await rig.cleanup(); });
 
   const lock = (rel: string) => { const p = join(rig.repo.root, rel); mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, ''); return () => rmSync(p); };
-  const failsClean = async (break_: () => () => void, detail: RegExp) => {
+  // F-334: beside the plain words, the lock file that is in the way is named, with the way out
+  const failsClean = async (rel: string, detail: RegExp) => {
     const was = state(rig);
-    const mend = break_();
+    const mend = lock(rel);
     const r = await rig.post('/api/batches', { proposalIds: [id] });
     mend();
-    expect(r.body.error).toEqual({ code: 'apply-failed', message: PLAIN });
+    expect(r.body.error).toEqual({ code: 'apply-failed', message: `${PLAIN} Git left a lock file behind, or another program is using Git (${rel}). If this keeps happening, stop Studio and start it again: it then offers "Fix this for me" for it.` });
     expect(r.status).toBe(500);
     expect(state(rig)).toEqual(was);
     expect((await rig.get(`/api/proposals/${id}`)).body.status).toBe('approved');
@@ -184,7 +185,7 @@ describe('a failed apply (F-131)', () => {
     expect((await rig.post('/api/batches', { proposalIds: [p2.id] })).status).toBe(201);
     expect(rig.repo.git('status', '--porcelain').trim()).toBe('');
   });
-  it('when Git cannot make the commit, with the files already staged', async () => { await failsClean(() => lock('.git/refs/heads/main.lock'), /Git could not make the commit/); });
+  it('when Git cannot make the commit, with the files already staged', async () => { await failsClean('.git/refs/heads/main.lock', /Git could not make the commit/); });
   it('when the temp name next to the file is taken by something that is not Studio\'s (FR1, X-7): the write stops, the thing is not touched, and the message says what to do', async () => {
     const tmp = join(rig.repo.root, DIR, '.Test_Category.json.studio-tmp');
     const was = state(rig);
@@ -200,9 +201,9 @@ describe('a failed apply (F-131)', () => {
     expect((await rig.post('/api/batches', { proposalIds: [id] })).status).toBe(201); // and a retry works
   });
   // F-135: the after tag cannot be made. Nothing may be left behind, and a retry works.
-  it('when Git makes the commit but cannot create the "after" tag', async () => { await failsClean(() => lock('.git/refs/tags/studio/B-0001-after.lock'), /git tag/); });
+  it('when Git makes the commit but cannot create the "after" tag', async () => { await failsClean('.git/refs/tags/studio/B-0001-after.lock', /git tag/); });
   // a guard of behaviour that did not change: a failure before any commit
-  it('when Git cannot create the "before" tag', async () => { await failsClean(() => lock('.git/refs/tags/studio/B-0001-before.lock'), /git tag/); });
+  it('when Git cannot create the "before" tag', async () => { await failsClean('.git/refs/tags/studio/B-0001-before.lock', /git tag/); });
   /** Something else commits straight after Studio's commit (a hook that fires once). */
   // FR6: commit-tree and update-ref run no commit hooks, so the move is made by a reference-transaction hook that fires once, right after Studio's own update of the branch.
   const headMovesAfterCommit = () => writeFileSync(join(rig.repo.root, '.git/hooks/reference-transaction'),
