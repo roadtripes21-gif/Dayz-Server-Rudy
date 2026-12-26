@@ -14,6 +14,7 @@ import { makeRepo } from './helpers';
 import { ownerFetch } from './seen';
 
 vi.setConfig({ testTimeout: 240000 }); // Git is several times slower on Windows
+const GONE = { maxRetries: 10, retryDelay: 200 }; // on Windows a virus scanner can hold a file that was only just written
 const undo: (() => void | Promise<void>)[] = [];
 afterEach(async () => { while (undo.length) await undo.pop()!(); });
 
@@ -40,12 +41,12 @@ describe('one reader for each working copy', () => {
     expect(a.input.files.map((f) => f.mod)).toEqual(['Demo Guns', null]); expect(JSON.stringify(sortItems(a.input).families)).toBe(JSON.stringify(a.sorting.families));
   });
   it('who asks after a change, while the answer from before it is still being worked out, does not get that one', async () => {
-    const { reader, put } = desk(); const stock = (now: SortingNow) => now.input.files.find((f) => f.mod)!.entries[0]!.nominal!.value; const first = reader.now();
-    while (!(reader as unknown as { busy: unknown }).busy) await new Promise((r) => setImmediate(r)); // it has read the files, and is asking Git what was approved
+    const { reader, put } = desk(); const stock = (now: SortingNow) => now.input.files.find((f) => f.mod)!.entries[0]!.nominal!.value; const first = reader.now(); let failed = false; first.catch(() => { failed = true; });
+    while (!failed && !(reader as unknown as { busy: unknown }).busy) await new Promise((r) => setImmediate(r)); // it has read the files, and is asking Git what was approved
     put(MOD, types(type('DG_Zorb', 7, 'weapons', 'Tier2'))); const second = reader.now(); expect(stock(await first)).toBe(5); expect(stock(await second)).toBe(7); expect(stock(await reader.now())).toBe(7);
   });
   it('starts again after it failed, with nothing left of the failure', async () => {
-    const { reader, repo, put } = desk(); const path = `${M}/cfglimitsdefinition.xml`; rmSync(join(repo.root, path)); await expect(reader.now()).rejects.toThrow(/cfglimitsdefinition/); put(path, LIMITS); expect((await reader.now()).names.path).toBe(path);
+    const { reader, repo, put } = desk(); const path = `${M}/cfglimitsdefinition.xml`; rmSync(join(repo.root, path), GONE); await expect(reader.now()).rejects.toThrow(/cfglimitsdefinition/); put(path, LIMITS); expect((await reader.now()).names.path).toBe(path);
   });
 });
 
@@ -54,7 +55,7 @@ describe('what is kept never outlives what it was worked out from', () => {
     const { reader, put, repo } = desk(); const count = async () => (await reader.now()).input.files.flatMap((f) => f.entries.map((e) => `${e.name} ${e.nominal!.value}`)).filter((x) => x.startsWith('DG_')); expect(await count()).toEqual(['DG_Zorb 5']);
     put(MOD, types(type('DG_Zorb', 6, 'tools', 'Tier1'))); expect(await count()).toEqual(['DG_Zorb 6']); // the same size as before
     put('server-copy/mods/Demo Guns/more_types.xml', types(type('DG_Hat', 1, 'clothes', 'Tier1'))); expect((await count()).sort()).toEqual(['DG_Hat 1', 'DG_Zorb 6']);
-    rmSync(join(repo.root, MOD)); expect(await count()).toEqual(['DG_Hat 1']);
+    rmSync(join(repo.root, MOD), GONE); expect(await count()).toEqual(['DG_Hat 1']);
   });
   it('a changed Market file', async () => {
     const { reader, put } = desk(); expect((await reader.now()).input.market!.get('dg_zorb')).toBeUndefined(); put(MARKET, market('DG_Zorbs')); expect((await reader.now()).input.market!.get('dg_zorb')).toBeUndefined();
