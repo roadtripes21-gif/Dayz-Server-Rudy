@@ -36,7 +36,7 @@ It answered Claude's message of 09:53 UTC, point 5: "**The go-ahead:** if you're
 - a dependency or outside service beyond the two agreed;
 - anything that differs from what is agreed on this page.
 
-If you are not sure, ask. Two things come with the work and need no yes: the skill with the file facts, which is line 5 of Goal 1; and writing into the design register a picture that the owner has approved. That is the register on this branch only: milestone 1 is judged against the one on `main` (D-042). The smallest number of tests (`test-baseline.json`) is not raised in the copy. It is raised once, in the pull request that brings everything into `main`, because that one needs the owner's yes anyway (`builder-standing-rules.md`).
+If you are not sure, ask. Two things come with the work and need no yes: the skill with the file facts, which is line 5 of Goal 1; and writing into the design register a picture that the owner has approved. That is the register on this branch only: milestone 1 is judged against the one on `main` (D-042). The smallest number of tests (`test-baseline.json`) is not raised in the copy, except by what comes in from `main`. For milestone 2 it is raised once, in the pull request that brings everything into `main`, because that one needs the owner's yes anyway (`builder-standing-rules.md`).
 
 ## 2. The separate copy
 - `milestone-2` was made from `main` at `e9efa7e` (pull request 20) on 25 December 2026. `main` stays milestone 1, and only milestone 1 fixes go into it.

@@ -2,14 +2,14 @@
 
 One page: what is accepted, what is authorised and what comes next. The charter always wins (`docs/charter.md`, v1.1 with decisions D-001 to D-049), and so does the repository where this page disagrees with it. Claude updates it after a merge.
 
-*Last updated 25 December 2026, on the branch `milestone-2`, with Goal 1 of milestone 2.*
+*Last updated 26 December 2026, on the branch `milestone-2`, after pull request 29 and with the fixes that `main` got with pull request 32.*
 
 ## Where things stand
 - **Milestone 1 is built but NOT accepted.** Only the owner accepts it. What stands in the way is in section 1 of `docs/records/compliance-register-m1.md`.
 - **What is built:** Economy (Simple with remembered percentages, Advanced), Traders (prices, add items, add and delete zones and placed traders), Proposals, History with restore and "Fix this for me", Export and Validate, Mods as a health view, and the first-start page. All in the v0.9 look.
 - **Studio's working copy** is in its own data folder, by default `D:\DayZ-Studio-Data` (D-038). Studio never touches a live server (D-026), and there is no live server until the owner says there is one (D-043).
 - **100% in Economy is each item's stock amount** (D-040): 10 at 120% is 12, and then 110% gives 11.
-- **Do not use Export for the real server yet.** The Codex runs of 23 and 24 December found cases where it called different files identical, or asked to delete a file that was still there (F-263, F-297, F-298). Those faults and the others in Studio (F-264 to F-277, F-299 to F-305) are fixed. The next Codex run has still to agree.
+- **Do not use Export for the real server yet.** The Codex runs of 23, 24 and 25 December found cases where it called different files identical, or asked to delete a file that was still there (F-263, F-297, F-298, F-335, F-338, F-339). Those faults and the others in Studio (F-264 to F-277, F-299 to F-305, F-334, F-336, F-337, F-342 to F-347) are fixed. The next Codex run has still to agree.
 - **The repository** `roadtripes21-gif/Dayz-Server-Rudy` is public. Other people's test files are in the private `Dayz-Server-Fixtures`. `main` takes pull requests only, up to date with `main`, with four green checks (Ubuntu, Windows, secret scan, browser tests). The old `Dayz-Server` is an archive.
 
 ## Accepted by the owner
@@ -20,7 +20,7 @@ One page: what is accepted, what is authorised and what comes next. The charter 
 ## Authorised now
 - All fixes before milestone 2 (owner, 25 December, 04:59 UTC): the Codex findings of 24 December and the Proposals faults (F-293, F-294, F-296, F-297 to F-305), merged with pull request 19 on 25 December; and the failed saves of 14 December (F-163) and Studio getting stuck when it is stopped during a save or a restore (F-316 to F-319, F-325, F-326, F-328 to F-330, F-332, F-333), merged with pull request 20 the same day. With that they are done.
 - Checks on Windows by Claude (D-047), on GitHub's machines: approving and restoring a Traders change, which failed on the owner's PC on 14 December (F-163), passed there on 24 December with made-up files. The owner cannot check on the PC for now (24 December, 21:30 UTC); what only the PC can show is one line in `owner-actions.md`.
-- **Milestone 2** (owner, 25 December, 12:05 UTC; `decisions-2026-12-24.md`): sorting items and tiers; the engine that suggests a stock amount (D-040) and a price for each item; Economy Intermediate; AI proposals with "Why?" and the GBP 20 cap, built and tested with made-up answers only. It is built only on the branch `milestone-2`. The scope, the owner's answers, the seven goals and who changes which files: `docs/records/milestone-2.md`. Goal 1 (groundwork) is built, in pull requests 22, 24 and 25 (`docs/records/milestone-2/goal-1.md`). Merging any of it into `main`, and any real use of AI, each need a separate typed yes from the owner. The checked file-format facts are in the skill `dayz-file-facts`. Milestone 1 is still not accepted.
+- **Milestone 2** (owner, 25 December, 12:05 UTC; `decisions-2026-12-24.md`): sorting items and tiers; the engine that suggests a stock amount (D-040) and a price for each item; Economy Intermediate; AI proposals with "Why?" and the GBP 20 cap, built and tested with made-up answers only. It is built only on the branch `milestone-2`. The scope, the owner's answers, the seven goals and who changes which files: `docs/records/milestone-2.md`. Goal 1 (groundwork) is built, in pull requests 22, 24 and 25 (`docs/records/milestone-2/goal-1.md`). So are the first pieces of three more: BRAZZ & BLOOD's price list (Goal 5, pull request 26), the sorting engine and the two Sorting screens, which no menu opens yet (Goal 2, pull requests 27, 30 and 31), and the AI settings (Goal 6, pull request 29). Merging any of it into `main`, and any real use of AI, each need a separate typed yes from the owner. The checked file-format facts are in the skill `dayz-file-facts`. Milestone 1 is still not accepted.
 
 Nothing else is authorised (GR-007).
 

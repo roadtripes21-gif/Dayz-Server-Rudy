@@ -145,10 +145,10 @@ describe('Git was stopped together with Studio (a power cut, the window closed)'
 describe('the note a save or restore keeps', () => {
   it('a database that cannot keep it stops no save and no restore', async () => {
     rig = await makeRig(); const real = Store.prototype.saveFailure; let calls = 0;
-    for (const failAt of [1, 2]) { // the first note, or only the one with the commit in it
+    for (const failAt of [1, 2, 3]) { // the first note, only the one with the commit in it, or only the one that says the run is complete (F-334)
       vi.spyOn(Store.prototype, 'saveFailure').mockImplementation(function (this: Store, r) { if (++calls === failAt) throw new Error('database is locked'); return real.call(this, r); });
-      calls = 0; expect((await save(rig, nominal(30 + failAt))).status).toBe(201); expect(calls).toBe(2);
-      calls = 0; expect((await rollBack(rig.post, 'studio/B-0001-before')).status).toBe(201); expect(calls).toBe(2);
+      calls = 0; expect((await save(rig, nominal(30 + failAt))).status).toBe(201); expect(calls).toBe(3);
+      calls = 0; expect((await rollBack(rig.post, 'studio/B-0001-before')).status).toBe(201); expect(calls).toBe(3);
       vi.restoreAllMocks(); expect(await offered(rig)).toEqual([]); expect(rig.repo.git('status', '--porcelain', '--untracked-files=all')).toBe('');
     }
   });

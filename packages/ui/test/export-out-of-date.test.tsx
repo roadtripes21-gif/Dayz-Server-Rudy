@@ -201,6 +201,39 @@ describe('what he already did stays', () => {
   });
 });
 
+describe('the step between two things that each work (Codex X-1, X-5 and X-6 of 25 Dec)', () => {
+  const NOTHING = ['identical', 'Delete on the server', COPY, 'Stop the server first', 'Stop the server.', 'Start the server.', 'only files to delete', 'everything listed', 'Copy them across'];
+  const pills = () => [...document.querySelectorAll('td .pill')].map((p) => p.textContent);
+  it.each([['files and a deletion', 3, /^E-0001, made .*: 3 files, as Studio made them\./], ['only a deletion', 0, /^E-0001, made .*: no files to copy\./]] as const)('a restore after the folder was made, the folder holds %s: no step of it is shown any more, and what he already did can still be said', async (_what, n, words) => {
+    const { asked } = byHand(); await asked[0]!.answer(state({ files: [file('zones/Demo_Old.json', { change: 'new' })], latest: folder({ files: n, current: false }) }));
+    expect(made()).toMatch(words); for (const gone of NOTHING) expect(body()).not.toContain(gone);
+    expect(screen.getByTestId('not-current')).toBeTruthy(); expect(btn('Make a new folder').disabled).toBe(false);
+    expect(box().parentElement!.textContent).toMatch(/^ I had already .*deleted zones\/Demo_Old\.json on the server, while the server was stopped$/);
+  });
+  it('"I\'ve copied them" while the screen checks again by itself: the old assurance and the old steps do not come back while that is written down, nor when it fails', async () => {
+    const mark = later<ExportState>(); const { asked } = await opened({ markCopied: () => mark.promise }); fireEvent.click(box());
+    otherWindow(); await waitFor(() => expect(asked).toHaveLength(2)); expect(pills()).toEqual(['Checking…', 'Checking…']);
+    fireEvent.click(btn("I've copied them"));
+    expect(screen.getByTestId('checking-again').textContent).toBe('Writing down that E-0001 was copied…'); for (const gone of NOTHING.filter((x) => x !== 'Copy them across' && x !== 'everything listed')) expect(body()).not.toContain(gone);
+    await asked[1]!.answer(right()); expect(screen.getByTestId('checking-again')).toBeTruthy(); expect(pills()).toEqual(['Checking…', 'Checking…']); // the late answer of the check it overtook
+    await mark.fail('Git gave no answer.'); expect(asked).toHaveLength(3); expect(screen.getByTestId('checking-again').textContent).toBe(CHECKING); expect(body()).not.toContain('identical');
+    await asked[2]!.answer(right()); expect(made()).toContain(IDENTICAL); expect(pills()).toEqual(['Replace', 'Delete']); expect(box().checked).toBe(true);
+  });
+  it('making a newer folder: meanwhile the older one is not offered', async () => {
+    const make = later<ExportState>(); const { asked } = byHand({ makeExport: () => make.promise }); await asked[0]!.answer(old());
+    fireEvent.click(btn('Make a new folder')); fireEvent.click(btn('No, or only part of it'));
+    expect(screen.getByTestId('checking-again').textContent).toBe('Making the folder…'); expect(made()).toBeNull();
+    await make.answer(state({ latest: folder({ id: 'E-0002' }) })); expect(made()).toContain(IDENTICAL);
+  });
+  it('a file that a "Fix" line names is called "Look first", whatever has to be done with it; the other files keep their word', async () => {
+    const { asked } = byHand(); const fix = (id: string, name: string) => ({ id, level: 'fix' as const, items: [{ path: `server-copy/${name}`, detail: 'x' }] });
+    await asked[0]!.answer(state({ blocked: true, files: [file('zones/Back.json', { change: 'delete' }), file('db/types.xml'), file('mods/New.json', { change: 'new' }), file('zones/Gone.json', { change: 'delete' })],
+      checks: [fix('outside', 'zones/BACK.json'), fix('other-bytes', 'db/types.xml'), fix('changed-readable', 'mods/New.json')] as ExportState['checks'] }));
+    expect(pills()).toEqual(['Look first', 'Look first', 'Look first', 'Delete']);
+    const cells = [...document.querySelectorAll('td:last-child')].map((c) => c.textContent); expect(cells.slice(0, 3)).toEqual(['may still be in your working copy: see the "Fix" line above', 'see the "Fix" line above', 'see the "Fix" line above']);
+  });
+});
+
 describe('a check that fails, and a step that is running', () => {
   it('no assurance and no steps, the error and "Check again"; the next good answer brings everything back, with the tick', async () => {
     const { asked } = await opened(); fireEvent.click(box());
