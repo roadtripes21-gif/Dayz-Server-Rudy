@@ -25,7 +25,7 @@ const SOME = 40;
 export function StockScreen({ api, stock = httpStockApi }: { api: StudioApi; stock?: StockApi }) {
   const { data, proposals, failed, load } = useStock(api, stock); const [error, setError] = useState<string | null>(null); const { busy, send: run } = useSender(api);
   const [choices, setChoices] = useState<Choices>(loadChoices); const [draft, setDraft] = useState<Draft>(EMPTY); const [focus, setFocus] = useState<string | null>(null); const [whole, setWhole] = useState<ReadonlySet<string>>(new Set());
-  const [sent, setSent] = useState<{ made: Proposal[]; instead: string[] } | null>(null);
+  const [sent, setSent] = useState<{ made: Proposal[]; instead: string[] } | null>(null); // until he goes on: beside what he ticks next it would make the bar at the bottom twice as high
   const [own, setOwn] = useState<{ open: boolean; families: StockFamily[] | null; search: string }>({ open: false, families: null, search: '' }); const box = useRef<HTMLDivElement>(null); const kept = useRef({ view: '', ids: new Set<string>() }); const [asking, setAsking] = useState<ReadonlySet<string>>(new Set());
   const choose = (c: Partial<Choices>) => setChoices((o) => { const next = { ...o, ...c }; saveChoices(next); return next; });
 
@@ -54,9 +54,9 @@ export function StockScreen({ api, stock = httpStockApi }: { api: StudioApi; sto
     finally { setAsking((a) => { const n = new Set(a); n.delete(f.id); return n; }); }
   }, [stock]);
   const likes = useRef(draft.likes); likes.current = draft.likes; const onFocus = useCallback((f: StockFamily) => { setFocus(f.id); if (f.mod === null && likes.current[f.id] === undefined) void look(f); }, [look]);
-  const onTick = useCallback((f: StockFamily, yes: boolean) => { setDraft((d) => ({ ...d, ticks: { ...d.ticks, [f.id]: yes } })); onFocus(f); }, [onFocus]);
+  const onTick = useCallback((f: StockFamily, yes: boolean) => { setSent(null); setDraft((d) => ({ ...d, ticks: { ...d.ticks, [f.id]: yes } })); onFocus(f); }, [onFocus]);
   const onType = useCallback((f: StockFamily, text: string, suggested: string) => {
-    setFocus(f.id); setDraft((d) => (text === suggested ? { ...d, typed: without(d.typed, new Set([f.id])), ticks: without(d.ticks, new Set([f.id])) } : { ...d, typed: { ...d.typed, [f.id]: text }, ticks: { ...d.ticks, [f.id]: true } }));
+    setSent(null); setFocus(f.id); setDraft((d) => (text === suggested ? { ...d, typed: without(d.typed, new Set([f.id])), ticks: without(d.ticks, new Set([f.id])) } : { ...d, typed: { ...d.typed, [f.id]: text }, ticks: { ...d.ticks, [f.id]: true } }));
   }, []);
   /** For one family, and only about what Studio suggests for it: an amount he typed or approved stays, and nothing is ticked. */
   const onShare = (f: StockFamily, share: boolean) => choose({ shares: { ...choices.shares, [f.id]: share } });
@@ -112,7 +112,7 @@ export function StockScreen({ api, stock = httpStockApi }: { api: StudioApi; sto
             <Tiles tiles={tiles} families={ticked.length} ticked={tickedItems} />
             <Notes data={data} />
             <div className="stk-cols">
-              <ModList lines={lines} own={data.own} ownOpen={own.open} disabled={busy} onMode={(mod, engine) => { choose({ engine: { ...choices.engine, [mod]: engine } }); if (engine) setFocus(null); }} onOwn={() => void openOwn()} />
+              <ModList lines={lines} own={data.own} ownOpen={own.open} disabled={busy} onMode={(mod, engine) => { setSent(null); choose({ engine: { ...choices.engine, [mod]: engine } }); if (engine) setFocus(null); }} onOwn={() => void openOwn()} />
               <div className="card grow table-card" ref={box}>
                 {on.length || own.open ? (
                   <table className="stk-table">
@@ -148,7 +148,7 @@ export function StockScreen({ api, stock = httpStockApi }: { api: StudioApi; sto
   );
 }
 
-/** The four the picture has; another one is named under the table as soon as it changes. */
+/** The four the picture has; another one is named in the bar at the bottom as soon as it changes. */
 const MAIN = 4; const amounts = (t: Tile) => <>{count(t.now)}{t.next === t.now ? null : <> <span className="arrow" style={{ color: 'var(--dim)' }}>→</span> {count(t.next)}</>}</>;
 function Tiles({ tiles, families, ticked }: { tiles: readonly Tile[]; families: number; ticked: number }) {
   const vanilla = (t: Tile) => (t.own !== t.now ? `. ${count(t.own)} of it is vanilla` : '');
@@ -159,7 +159,7 @@ function Tiles({ tiles, families, ticked }: { tiles: readonly Tile[]; families: 
     </div>
   );
 }
-/** In the bar at the bottom, which is high enough for it: this line comes and goes while he ticks, and anywhere else it would push the rows away from under his mouse. */
+/** In the bar at the bottom, which is high enough for it (up to three categories at once): this line comes and goes while he ticks, and anywhere else it would push the rows away from under his mouse. */
 function Rest({ tiles }: { tiles: readonly Tile[] }) {
   const rest = tiles.slice(MAIN).filter((t) => t.next !== t.now);
   return rest.length ? <div className="stk-rest" data-testid="rest">Also on the map: {rest.map((t, k) => <span key={t.category ?? ''} className={t.much ? 'warntext' : undefined}>{k ? '; ' : ''}{nameOf(t.category).toLowerCase()} {amounts(t)} ({changeOf(t)})</span>)}.</div> : null;

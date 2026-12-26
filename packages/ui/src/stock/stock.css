@@ -51,6 +51,7 @@
 .stk-table tr.on td{background:rgba(70,194,143,.09)}
 .stk-table tr.on td:first-child{box-shadow:inset 4px 0 0 var(--acc)}
 .stk-sent{display:flex;flex-direction:column;gap:6px;flex:1}
+.stk-sent .banner{padding-block:7px}.stk-sent .btn{padding-block:6px} /* so the bar is as high with it as without */
 
 .stk-panel>.card{padding:18px 20px;flex:none}
 .stk-panel .what{font-size:19px;line-height:1.45}

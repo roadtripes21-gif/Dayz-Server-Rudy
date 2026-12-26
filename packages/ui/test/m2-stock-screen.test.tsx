@@ -179,6 +179,11 @@ describe('sending', () => {
     const mixed = family('DG_Mix', { differ: 'colours', items: [item('DG_Mix_Tan', 1, 1), item('DG_Mix_Red', 4, 2, { own: 'hand' })] }); const { queue } = await open({ data: { families: [family('DG_Carbine', { match: match('GameRifle', 8) }), mixed] }, on: ['Demo Guns'] }); type('DG_Carbine', '5'); type('DG_Mix', '7'); fireEvent.click(send()); await screen.findByTestId('sent-banner');
     expect(queue.sent[0].rows.map((r: any) => [r.names, r.amount, r.typed])).toEqual([[['DG_Carbine'], 5, true], [['DG_Mix_Tan'], 7, true]]);
   });
+  it('what it says after a send goes as soon as he goes on, so that the bar keeps its height while he works', async () => {
+    const sent = () => screen.queryByTestId('sent-banner') !== null; const again = async () => { fireEvent.click(send()); await screen.findByTestId('sent-banner'); expect(screen.queryByTestId('ticked-line')).toBeNull(); };
+    await open({ on: ['Demo Guns'], data: { families: ['A', 'B', 'C', 'D'].map((n) => family(`DG_${n}`, { match: match('GameRifle', 8, { sure: 'low' }) })).concat(stockData().families.filter((f) => f.mod === 'Demo Gear')) } }); fireEvent.click(tick('DG_A')); await again(); fireEvent.click(screen.getByRole('button', { name: 'DG_B' })); expect(sent()).toBe(true); // only looking
+    fireEvent.click(tick('DG_B')); expect([sent(), line().startsWith('1 family ticked, 1 item.')]).toEqual([false, true]); await again(); type('DG_C', '5'); expect([sent(), line().startsWith('1 family ticked, 1 item.')]).toEqual([false, true]); await again(); use('Demo Gear', 'engine'); expect([sent(), line().startsWith('2 families ticked')]).toEqual([false, true]);
+  });
   it('a send that fails half way keeps what was not sent', async () => {
     const queue = fakeQueue({ fail: (n) => (n === 2 ? 'The file changed.' : null) }); await open({ on: ['Demo Guns', 'Demo Gear'], queue }); type('DG_Odd', '7'); type('DV_Patch', '3'); fireEvent.click(send()); expect(text(await screen.findByRole('alert'))).toBe('The file changed.'); await waitFor(() => expect(cells('DG_Odd')[7]).toBe('In Proposals')); expect(tick('DV_Patch').checked).toBe(true); expect(box('DV_Patch').value).toBe('3');
   });
