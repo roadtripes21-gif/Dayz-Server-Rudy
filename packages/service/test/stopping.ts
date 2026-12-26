@@ -15,7 +15,7 @@ import { ownerFetch } from './seen';
 import { step } from './step-mocks';
 
 const places: string[] = []; const started: RunningService[] = [];
-export async function cleanUp(): Promise<void> { step.at = null; step.read = null; step.git = null; for (const s of started.splice(0)) await s.close(); for (const d of places.splice(0)) await rm(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
+export async function cleanUp(): Promise<void> { step.at = null; step.read = null; step.look = null; step.git = null; for (const s of started.splice(0)) await s.close(); for (const d of places.splice(0)) await rm(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
 
 export interface Studio { root: string; url: string; get(p: string): Promise<Api>; post(p: string, b?: unknown): Promise<Api>; read(rel: string): string; git(...a: string[]): string; stop(): Promise<void> }
 type Asks = Pick<Studio, 'get' | 'post'>;
@@ -30,10 +30,10 @@ export function asks(base: string): Asks {
   const call = async (method: string, p: string, body?: unknown): Promise<Api> => { const r = await ownerFetch(base + p, { method, headers: body === undefined ? {} : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }); const t = await r.text(); return { status: r.status, body: t ? JSON.parse(t) : null }; };
   return { get: (p) => call('GET', p), post: (p, b) => call('POST', p, b ?? {}) };
 }
-/** Everything on the disk now: the data folder with its Git folder, and Studio's database. */
+/** Everything on the disk now: the data folder with its Git folder, and Studio's database. With the times the files have: a stop does not make them newer, and Studio tells its own lock files from later ones by them too. */
 export function photograph(rig: Pick<Rig, 'repo' | 'db'>): string {
   const dir = mkdtempSync(join(tmpdir(), 'studio-stopped-')); places.push(dir);
-  cpSync(rig.repo.root, join(dir, 'data'), { recursive: true });
+  cpSync(rig.repo.root, join(dir, 'data'), { recursive: true, preserveTimestamps: true });
   for (const f of readdirSync(dirname(rig.db))) cpSync(join(dirname(rig.db), f), join(dir, f));
   return dir;
 }

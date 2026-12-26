@@ -77,6 +77,7 @@ describe('stopped dead after a save or restore was complete, and Git left a lock
     const c = await complete('save'); const dir = c.before(); const file = lockIn(join(dir, 'data'), 'index'); const s = await startOn(dir);
     const [f] = await offered(s); const pv = await s.post('/api/fixes/preview', { uid: f!.uid }); const { atime, mtime } = statSync(file); rmSync(file); writeFileSync(file, 'of another program'); utimesSync(file, atime, mtime);
     const r = await s.post('/api/fixes', { uid: f!.uid, token: pv.body.token }); expect(r.status, JSON.stringify(r.body)).toBe(409); expect(r.body.error.code).toBe('fix-stale'); expect(existsSync(file)).toBe(true);
+    expect(r.body.error.message).toContain('so Studio did nothing. A lock file of Git is in the way'); expect(r.body.error.message).toContain(file); // nothing is listed any more, so he is told which file it is and what to do
   });
   it('without a lock file nothing is offered: the next save finishes it by itself', async () => {
     const c = await complete('save'); const s = await startOn(c.before()); expect(await offered(s)).toEqual([]);
@@ -95,8 +96,8 @@ describe('stopped dead after a save or restore was complete, and Git left a lock
 describe('a lock file while Studio runs on', SLOW, () => {
   it('one that a program holds now is never touched: Studio says what is in the way, and works again once it is gone', async () => {
     const c = await complete('save'); const s = await startOn(c.before()); await new Promise((r) => setTimeout(r, 30)); const file = lockIn(s.root, 'index');
-    expect(await offered(s)).toEqual([]); const id = await ready(s, nominal(50)); const r = await s.post('/api/batches', { proposalIds: [id] }); expect(r.status).toBe(409); expect(r.body.error.message).toContain('.git/index.lock'); expect(r.body.error.message).toContain('stop Studio and start it again');
-    const x = await s.get('/api/export'); expect(x.status).toBe(500); expect(x.body.error.message).toContain('Studio could not work out what there is to copy'); expect(x.body.error.message).toContain('.git/index.lock');
+    expect(await offered(s)).toEqual([]); const id = await ready(s, nominal(50)); const r = await s.post('/api/batches', { proposalIds: [id] }); expect(r.status).toBe(409); expect(r.body.error.message).toContain(file); expect(r.body.error.message).toContain('close Studio, delete only that lock file, and start Studio again'); // F-349: it came while Studio's Git was not at work, so it is not Studio's, and no button is promised for it
+    const x = await s.get('/api/export'); expect(x.status).toBe(500); expect(x.body.error.message).toContain('Studio could not work out what there is to copy'); expect(x.body.error.message).toContain(file);
     expect(existsSync(file)).toBe(true); expect(await offered(s)).toEqual([]); rmSync(file); expect((await s.get('/api/export')).body.blocked).toBe(false); expect((await s.post('/api/batches', { proposalIds: [id] })).status).toBe(201); expect(status(s)).toBe('');
   });
   it.each(['save', 'restore'] as const)('Git died alone at the end of a %s: it is saved, the next save says the way out, and after a new start one press is enough', async (kind) => {
