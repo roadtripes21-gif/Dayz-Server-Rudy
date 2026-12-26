@@ -8,20 +8,20 @@ export interface Place { /** Inside the mission folder. */ folder: string; file:
 /** Studio's own loot file, for items that have no entry in any other. It lies in the mission folder of the working copy too. */
 export const OWN_PLACE: Place = { folder: `${LOOT_FOLDER}/Added_by_Studio`, file: 'added_types.xml' };
 
-/** The same for two ways to write one file (Windows: capitals, the slash, and a dot or space at the end of a name make no difference). Null when it leaves the mission folder. */
+/** The same for two ways to write one file (Windows: capitals, the slash, and a dot or space at the end of the file's name make no difference). Null when it leaves the mission folder. */
 export function lineKey(folder: string, file: string): string | null {
   const parts = `${folder}/${file}`.replaceAll('\\', '/').split('/').filter((p) => p !== '' && p !== '.');
-  return parts.some((p) => /^\.\.[ .]*$/.test(p)) || /^([\\/]|[A-Za-z]:)/.test(folder) ? null : parts.map((p) => p.replace(/[ .]+$/, '')).join('/').toLowerCase();
+  return parts.some((p) => /^\.\.[ .]*$/.test(p)) || /^([\\/]|[A-Za-z]:)/.test(folder) ? null : parts.join('/').replace(/[ .]+$/, '').toLowerCase();
 }
 const keyOf = (p: Place): string => lineKey(p.folder, p.file)!;
 
 /** Every folder and file name seen in this file on a real server is of letters, figures and _ only, so that is what Studio gives them. */
-function safe(name: string, none: string): string {
-  const s = name.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 80) || none;
+function safe(name: string, none: string, most: number): string {
+  const s = name.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, most) || none; // the whole path has to stay below the 259 signs Windows allows
   return /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(s) ? `${s}_` : s; // names Windows keeps for itself
 }
 export function safePlace(mod: string, inside: readonly string[], file: string): Place {
-  return { folder: `${LOOT_FOLDER}/${safe([mod, ...inside].join('_'), 'mod')}`, file: `${safe(file.replace(/\.xml$/i, ''), 'types')}.xml` };
+  return { folder: `${LOOT_FOLDER}/${safe([mod, ...inside].join('_'), 'mod', 60)}`, file: `${safe(file.replace(/\.xml$/i, ''), 'types', 40)}.xml` };
 }
 
 export interface LootFileIn {

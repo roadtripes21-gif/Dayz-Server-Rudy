@@ -68,7 +68,7 @@ describe('planDrop', () => {
 });
 
 describe('safePlace', () => {
-  it('stays clear of the names Windows keeps for itself, and of very long ones', () => { expect(safePlace('@CON', [], 'nul.xml')).toEqual({ folder: 'mod_loot/CON_', file: 'nul_.xml' }); expect(safePlace('x'.repeat(300), [], `${'y'.repeat(300)}.xml`)).toEqual({ folder: `mod_loot/${'x'.repeat(80)}`, file: `${'y'.repeat(80)}.xml` }); });
+  it('stays clear of the names Windows keeps for itself, and of very long ones', () => { expect(safePlace('@CON', [], 'nul.xml')).toEqual({ folder: 'mod_loot/CON_', file: 'nul_.xml' }); expect(safePlace('x'.repeat(300), [], `${'y'.repeat(300)}.xml`)).toEqual({ folder: `mod_loot/${'x'.repeat(60)}`, file: `${'y'.repeat(40)}.xml` }); });
   it('makes a folder and a file name of letters, figures and _ only', () => {
     expect(safePlace('SNAFU Weapons', [], 'SNAFU_types.xml')).toEqual({ folder: 'mod_loot/SNAFU_Weapons', file: 'SNAFU_types.xml' });
     expect(safePlace('DayZ-Expansion-Bundle', ['a b', 'c'], 'types (1).xml')).toEqual({ folder: 'mod_loot/DayZ_Expansion_Bundle_a_b_c', file: 'types_1.xml' });
@@ -97,8 +97,9 @@ describe('lootFiles: what the game reads', () => {
   });
   it('a line of Studio\'s own that two mods could be meant by is unclear, not missing', () => { const s = look(ce('mod_loot/A_b', ['types.xml']), [base, mod('A b', ['A1']), mod('A_b', ['B1'])]); expect(s.lines[0]!.how).toBe('unclear'); expect(s.files.slice(1).map((f) => f.status)).toEqual(['no place', 'no place']); });
   it('says of no file that the game does not read it when cfgeconomycore.xml cannot be read', () => { expect(lootFiles(null, [base, mod('A', ['A1'])], []).files.map((f) => f.status)).toEqual(['base', 'unknown']); });
-  it("a line for the map's own file does not make it an extra one, and a dot or space at the end of a name makes no difference", () => {
-    const s = look([...ce('db', ['types.xml']), ...ce('mod_loot/A ', ['types.xml.'])], [base, mod('A', ['A1'])]); expect(s.files.map((f) => [f.status, f.line])).toEqual([['base', null], ['loaded', 1]]);
+  it("a line for the map's own file does not make it an extra one, and a dot or space at the end of a file's name makes no difference, at the end of a folder's it does", () => {
+    const s = look([...ce('db', ['types.xml']), ...ce('mod_loot/A', ['types.xml. '])], [base, mod('A', ['A1'])]); expect(s.files.map((f) => [f.status, f.line])).toEqual([['base', null], ['loaded', 1]]);
+    expect(look(ce('mod_loot/A ', ['types.xml']), [base, mod('A', ['A1'])]).lines[0]!.how).toBe('missing');
   });
   it("does not take another mod's file of the same name for the one a line of Studio's own is about", () => { expect(look(ce('mod_loot/A', ['types.xml']), [base, mod('B', ['B1'])]).lines[0]).toMatchObject({ how: 'missing', path: null }); });
   it('marks a file that two lines name', () => {
