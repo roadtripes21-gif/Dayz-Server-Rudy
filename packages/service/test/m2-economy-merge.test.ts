@@ -53,7 +53,12 @@ describe('a change to the list of subcategories that changes amounts', () => {
   });
   it('does not go together with an open percentage of one of the two, also when no amount changes yet', async () => {
     const s = await studio(); const q = await s.propose(150, CARBINES), other = await s.propose(150, null); const p = await s.list(MERGE); expect(p.body.preview.fields).toEqual([]); expect(p.body.conflictsWith).toEqual([q.body.id]); expect(await s.clashes(other.body.id)).toEqual([]);
-    await s.post(`/api/proposals/${p.body.id}/reject`); expect((await s.list({ do: 'remove', group: CARBINES })).body.conflictsWith).toEqual([q.body.id]);
+    await s.post(`/api/proposals/${p.body.id}/reject`); expect((await s.list({ do: 'remove', group: CARBINES })).body.conflictsWith).toEqual([q.body.id, other.body.id]); // its items would go to the ones not sorted yet
+  });
+  it('undoing a change does not go together with an open percentage of any subcategory: its items would leave one and come into another', async () => {
+    const s = await studio(); const merged = await s.save(await s.approve(await s.list(MERGE))); const q = await s.propose(150, RIFLES); const whole = await s.propose(150, undefined); await s.post(`/api/proposals/${whole.body.id}/reject`);
+    const p = await s.list({ do: 'undo', change: `${merged}/0` }); expect(p.body.preview.fields).toEqual([]); expect(p.body.conflictsWith).toEqual([q.body.id]); expect((await s.post(`/api/proposals/${p.body.id}/approve`, { revision: p.body.revision })).body.error.code).toBe('conflict');
+    await s.post(`/api/proposals/${q.body.id}/reject`); await s.save(await s.approve({ status: 201, body: (await s.get('/api/proposals')).body.proposals.find((x: any) => x.id === p.body.id) })); expect((await s.get('/api/types/percentages')).body.groups).toHaveProperty(CARBINES);
   });
   it('says at which percentages each subcategory is, over all files', async () => {
     const s = await studio(); const at = async () => (await s.get('/api/types/percentages')).body.groups; expect(await at()).toEqual({ [RIFLES]: [100], [CARBINES]: [100], vests: [100] });

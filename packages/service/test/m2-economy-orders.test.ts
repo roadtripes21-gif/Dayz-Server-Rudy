@@ -44,7 +44,7 @@ const text = (w: World) => START.replace(TYPE, (whole, name: string) => { const 
 
 /** What the orders did together: one that never merges, or never restores, would prove nothing. */
 const did = new Map<string, number>(); const count = (what: string) => did.set(what, (did.get(what) ?? 0) + 1);
-vi.setConfig({ testTimeout: 180_000 * (params(ORDERS).numRuns! + 1) });
+vi.setConfig({ testTimeout: 180_000 * (params(ORDERS).numRuns! + 2) });
 const undo: (() => void | Promise<void>)[] = [];
 const clean = async () => { while (undo.length) await undo.pop()!(); }; afterEach(clean);
 

@@ -1,6 +1,7 @@
 // Goal 3 of milestone 2 through the real service: a percentage for one subcategory of a category, from the proposal to the file, History and back.
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { rollBack, type Api } from './api-helpers';
+import { groupsIn } from '../src/api/subcategories';
 import { CARBINES, FILE, OTHER, own, RIFLES, studio as start } from './m2-economy-rig';
 
 // Git is several times slower on Windows, and each of these saves more than once.
@@ -66,11 +67,26 @@ describe('which subcategory each item is in', () => {
     expect(body.of).toEqual({ Red_AssaultRifle: RIFLES, Blue_AssaultRifle: RIFLES, Grey_AssaultRifle: RIFLES, Red_Carbine: CARBINES, Blue_Carbine: CARBINES, Red_Vest: 'vests' }); expect(body.groups).toContainEqual({ id: RIFLES, category: 'weapons', name: 'Assault rifles' }); expect(body.zones).toEqual(['Tier1']);
     expect((await s.get(`/api/types/subcategories?file=${encodeURIComponent(OTHER)}`)).body.of).toEqual({ Mod_AssaultRifle: RIFLES }); expect((await s.get('/api/types/subcategories?file=nope.xml')).status).toBeGreaterThanOrEqual(400);
   });
+  it('an item counts in a subcategory only when its loot file gives it that category; if not, it is not sorted yet', () => {
+    const list = { groups: [{ id: RIFLES, category: 'weapons', name: 'Assault rifles', rule: [], tiers: [] }] } as unknown as Parameters<typeof groupsIn>[2]; const item = (name: string, category: string | null) => ({ path: FILE, name, group: RIFLES, category });
+    const sorting = { own: [item('A', 'weapons'), item('B', 'clothes'), item('C', null)], families: [{ path: FILE, group: RIFLES, items: [{ name: 'D', category: 'weapons' }, { name: 'E', category: null }] }, { path: OTHER, group: RIFLES, items: [{ name: 'F', category: 'weapons' }] }] } as unknown as Parameters<typeof groupsIn>[1];
+    expect([...groupsIn(FILE, sorting, list).keys()]).toEqual(['A', 'D']);
+  });
   it('a proposal made before an item was moved to another subcategory is out of date after it', async () => {
     const s = await studio(); const p = await s.propose(150, RIFLES); expect(p.status).toBe(201);
     await s.save(await s.approve(await s.list(undefined, { to: CARBINES, items: [{ file: FILE, names: ['Red_AssaultRifle'], category: 'weapons' }] })));
     expect((await s.get(`/api/proposals`)).body.proposals.find((x: any) => x.id === p.body.id).status).toBe('stale'); expect((await s.post(`/api/proposals/${p.body.id}/approve`, { revision: p.body.revision })).status).toBe(409);
     expect((await s.propose(150, RIFLES)).body.preview.group.items).toBe(2);
+  });
+});
+
+describe('a record of it that Studio never writes', () => {
+  it.each<[string, (n: any) => void]>([
+    ['a subcategory without a name', (n) => { delete n.group.said; }], ['one whose number is no text', (n) => { n.group.id = 7; }], ['one without a category', (n) => { n.category = null; }],
+    ['one without a percentage', (n) => { delete n.percent; delete n.was; }], ['one that also takes the place of others', (n) => { n.parts = [{ id: CARBINES, said: 'Carbines', was: 100 }]; }],
+  ])('is not used, and is named: %s', async (_what, f) => {
+    const s = await studio(); const b = await s.set(150, RIFLES); const path = `studio/ledger/${b}.json`; const record = JSON.parse(s.file(path)); f(record.economy[0]); s.repo.write(path, JSON.stringify(record, null, 2)); s.repo.git('add', '-A', '--', 'studio/ledger'); s.repo.git('commit', '-q', '-m', 'damaged');
+    expect(await s.at()).toEqual({ ok: false, message: expect.stringContaining(`its own record of ${b} in studio/ledger`), percents: [] }); expect((await s.propose(120, RIFLES)).status).toBeGreaterThanOrEqual(400);
   });
 });
 

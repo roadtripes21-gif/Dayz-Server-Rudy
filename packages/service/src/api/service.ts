@@ -176,7 +176,7 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
   const isAmount = (e: { field: string }) => e.field === 'nominal' || e.field === 'min';
   const percentKey = (n: Pick<EconomyNote, 'path' | 'category' | 'group'>) => `${n.path}\0${n.category ?? 'no category'}\0percentage${n.group ? ` of ${n.group.said}` : ''}`;
   const byGroup = (path: string) => `${path}\0\0amounts by subcategory`;
-  const theGroup = (id: string) => `\0${id}\0the subcategory`;
+  const theGroup = (id: string | null) => `\0${id ?? ''}\0the subcategory`; const anyGroup = '\0\0any subcategory'; // null: "Not sorted yet"
   // A trader file also gets one key for the whole file: two proposals that change the same trader file are planned against the
   // same bytes and cannot both be applied, so they always conflict (step 8b).
   // T5: two proposals that make the same new file, or that both add lines at the end of traders.map, always conflict (only one can be applied as made)
@@ -186,16 +186,17 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
   // A percentage is remembered for its category also when it changes no number, so two for one category always conflict; so do an item put back to stock (or kept) and a hand edit of it
   // Sorting: two that decide the same item, or that both change the list of subcategories, always conflict, also when one of them changes nothing in a file
   // A subcategory's percentage is a value of its own, so two subcategories go together; what it does not go together with is in `under`
-  const keys = (b: Built) => b.files.flatMap((f) => [...(f.sorting ?? []).flatMap((n) => [...(n.list?.length ? [`${f.path}\0\0the list of subcategories`, ...n.list.flatMap((c) => (c.do === 'merge' ? [theGroup(c.group), theGroup(c.into)] : c.do === 'remove' ? [theGroup(c.group)] : []))] : []), ...(n.items ?? []).flatMap((i) => i.names.map((name) => `${f.path}\0${name}\0sorting`))]), ...(f.economy ?? []).flatMap((n) => [...(n.percent === undefined ? [] : [percentKey(n)]), ...[...(n.follow ?? []), ...(n.keep ?? [])].map((x) => `${f.path}\0${x.name}\0nominal and min`)]),
+  const keys = (b: Built) => b.files.flatMap((f) => [...(f.sorting ?? []).flatMap((n) => [...(n.list?.length ? [`${f.path}\0\0the list of subcategories`, ...n.list.flatMap((c) => (c.do === 'merge' ? [theGroup(c.group), theGroup(c.into)] : c.do === 'remove' ? [theGroup(c.group), theGroup(null)] : c.do === 'undo' ? [anyGroup] : []))] : []), ...(n.items ?? []).flatMap((i) => i.names.map((name) => `${f.path}\0${name}\0sorting`))]), ...(f.economy ?? []).flatMap((n) => [...(n.percent === undefined ? [] : [percentKey(n)]), ...[...(n.follow ?? []), ...(n.keep ?? [])].map((x) => `${f.path}\0${x.name}\0nominal and min`)]),
     ...new Set(f.entries.map((e) => (classify(f.path) === 'types' && isAmount(e) ? `${f.path}\0${e.item}\0nominal and min` : `${f.path}\0${e.item}\0${e.field}`))), ...(classify(f.path) === 'trader' ? [`${f.path}\0\0the whole trader file`] : []),
     ...(f.entries.some(isAmount) && b.files.some((x) => x.sorting?.some((n) => n.list?.length)) ? [byGroup(f.path)] : []),
     ...(f.create ? [`${f.path.toLowerCase()}\0\0the new file (Windows file names ignore case)`] : []), ...(f.remove ? [`${f.path.toLowerCase()}\0\0the file it deletes`] : []), ...(classify(f.path) === 'traders-map' && f.edits.some((e) => e.start === e.end && e.text.length) ? [`${f.path}\0\0new lines at the end`] : []),
 ]);
   /**
    * What a percentage does not go together with, found by the other's key, so that two for two subcategories do not get in each other's way. One for a subcategory: with one for its whole
-   * category, which takes its place, and with merging or removing that subcategory. Any: with a change to the list that gives items of that file other amounts, which rest on the percentages.
+   * category, which takes its place, and with a change to the list that takes items out of that subcategory or puts items in it (removing one puts its items in "Not sorted yet"; undoing a change is not
+   * looked into, so that goes together with none of them): each says what its items get, and neither knows of the other. Any: with a change to the list that gives items of that file other amounts, which rest on the percentages.
    */
-  const under = (b: Built) => b.files.flatMap((f) => (f.economy ?? []).flatMap((n) => (n.percent === undefined ? [] : [byGroup(f.path), ...(n.group ? [percentKey({ ...n, group: undefined }), ...(n.group.id === null ? [] : [theGroup(n.group.id)])] : [])])));
+  const under = (b: Built) => b.files.flatMap((f) => (f.economy ?? []).flatMap((n) => (n.percent === undefined ? [] : [byGroup(f.path), ...(n.group ? [percentKey({ ...n, group: undefined }), theGroup(n.group.id), anyGroup] : [])])));
   // T6: a proposal that deletes a file clashes with every other proposal that changes, makes or deletes that file (whatever value it changes)
   const touched = (b: Built) => [...new Set(b.files.map((f) => f.path.toLowerCase()))];
   const deleted = (b: Built) => [...new Set(b.files.filter((f) => f.remove).map((f) => f.path.toLowerCase()))];
@@ -218,14 +219,14 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
     const once = <T,>(key: string, fn: () => Promise<T>) => { let r = done.get(key) as Promise<T> | undefined; if (!r) { r = fn(); done.set(key, r); } return r; };
     return {
       once, unsure: new Map(),
-      from: { types: (path) => once(`types|${path}`, () => ws.types(path)), remembered: (path, doc) => once(`remembered|${path}`, () => rememberedNow(path, doc)) },
+      from: { types: (path) => once(`types|${path}`, () => ws.types(path)), remembered: (path, doc) => once(`remembered|${path}`, () => rememberedNow(path, doc, once('history', () => economyHistory(opts.repoRoot)))) }, // the history once for all files: each reading of it asks Git several things
       sha: (path) => { let r = seen.get(path); if (!r) { r = ws.sha(path); seen.set(path, r); } return r; },
       market: () => (m ??= ws.marketIndex({ verify: verifiedMarket })),
     };
   };
   /** What Studio remembers for a types file. When Git cannot say, that is said plainly: never a guess. */
-  async function rememberedNow(path: string, doc: TypesDoc) {
-    try { return await remembered(opts.repoRoot, await economyHistory(opts.repoRoot), path, doc); }
+  async function rememberedNow(path: string, doc: TypesDoc, history = economyHistory(opts.repoRoot)) {
+    try { return await remembered(opts.repoRoot, await history, path, doc); }
     catch (e) {
       console.error('Studio: the stock amounts could not be worked out.', e);
       throw e instanceof BatchError && e.code === 'history-unavailable' ? e : new BatchError('history-unavailable', 'Studio cannot work out the stock amounts: it could not read its history in Git. Nothing was changed. Try again.');

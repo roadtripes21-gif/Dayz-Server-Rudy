@@ -24,9 +24,9 @@ const counts = (nominal: number, min: number) => `${nominal.toLocaleString('en-G
 export async function amountsFor(ws: Workspace, from: TypesReads, change: ListChange, list: SortList): Promise<Amounts | null> {
   // only where a subcategory has a percentage of its own can another subcategory mean another amount
   const paths = withPercents(await economyHistory(ws.repoRoot), (await ws.list()).filter((p) => classify(p) === 'types'), (n) => n.group !== undefined); if (!paths.length) return null;
-  const now = await sharedReader(ws).now(); const after = await sortedWith(ws, now, change, list); const moves = new Map<string, Move>(); const own: string[] = [], over: string[] = []; const out: Amounts = { files: [], fields: [], rows: [], moves: [], stays: [] };
+  const now = await sharedReader(ws).now(); const after = await sortedWith(ws, now, change, list); const moves = new Map<string, Move>(); const own: string[] = [], over: string[] = [], unread: string[] = []; const out: Amounts = { files: [], fields: [], rows: [], moves: [], stays: [] };
   for (const path of paths) {
-    const { buf, doc } = await from.types(path); if (!doc.ok) continue;
+    const { buf, doc } = await from.types(path); if (!doc.ok) { unread.push(path); continue; }
     const known = await from.remembered(path, doc); if (!known.parts.size) continue;
     const was = groupsIn(path, now.sorting, now.list), is = groupsIn(path, after, list); const bunches = new Map<string, { category: string; move: Move; entries: typeof doc.entries }>();
     for (const e of doc.entries) {
@@ -49,6 +49,6 @@ export async function amountsFor(ws: Workspace, from: TypesReads, change: ListCh
   }
   if (!out.files.length) return null;
   out.moves = [...moves.values()].filter((m) => m.items);
-  out.stays = [...(own.length ? [`Set by you, or changed outside Studio, so left alone: ${names(own)}.`] : []), ...(over.length ? [`Left alone because they would go above ${COUNT_MAX}: ${names(over)}.`] : [])];
+  out.stays = [...(own.length ? [`Set by you, or changed outside Studio, so left alone: ${names(own)}.`] : []), ...(over.length ? [`Left alone because they would go above ${COUNT_MAX}: ${names(over)}.`] : []), ...unread.map((path) => `${path} cannot be read, so its items keep their amounts.`)];
   return out;
 }

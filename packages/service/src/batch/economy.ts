@@ -38,7 +38,7 @@ export const percentOf = (r: Pick<Remembered, 'percents' | 'parts'>, category: s
 
 /**
  * The files among `there` that may have a percentage remembered, by the records alone, because asking Git for each file of fifty mods takes long. A record holds the name a file had then:
- * where one is not there any more, any other file may be that one under a new name.
+ * where one is not there any more, any other file may be that one under a new name. Not seen: a file that got a new name while another file took the old one (G3-14).
  */
 export function withPercents(h: Pick<EconomyHistory, 'batches'>, there: readonly string[], which: (n: EconomyNote) => boolean = () => true): string[] {
   const noted = new Set(h.batches.flatMap((b) => (b.economy ?? []).flatMap((n) => (n.percent !== undefined && which(n) ? [n.path] : []))));
