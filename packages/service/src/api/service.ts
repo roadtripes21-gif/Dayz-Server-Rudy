@@ -483,7 +483,7 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
     const since: Record<string, string> = { approved: 'has been approved in the meantime', applied: 'has been saved in the meantime', rejected: 'has been rejected in the meantime', stale: 'is out of date now', unconfirmed: 'may have been saved' };
     for (const r of all) {
       const p = need(r!.id as string); const was = await currentStatus(p, rd); const why = since[was] ?? (r!.revision === (await viewOne(p.id, rd)).revision ? null : 'has been changed in the meantime');
-      if (why) throw conflict('replaced-changed', `${p.id} ${why}, so the new proposal that was to take its place was not made. Nothing was changed. Look at what is there now, then send again.`);
+      if (why) throw conflict('replaced-changed', `${p.id} ${why}, so the new proposal that was to take its place was not made. Look at what is there now, then send again.`);
     }
     return all.map((r) => r!.id as string);
   }

@@ -113,7 +113,7 @@ export function changeOf({ now, next }: { now: number; next: number }): string {
 }
 
 export interface Request { ids: string[]; /** Open proposals for the same file that the new one takes the place of, as they are shown here: the service refuses it all when one of them is no longer like that. */ instead: { id: string; revision: string }[]; request: { kind: 'stock-suggested'; file: string; rows: SentRow[] } }
-/** Two open proposals for one file can hold the same item, when an older one could not be rejected: the newest says what counts. */
+/** Two open proposals for one file can hold the same item, when they were made in two windows: the newest says what counts. */
 function once(rows: readonly SentRow[]): SentRow[] {
   const last = new Map(rows.flatMap((r, k) => r.names.map((name) => [name, k] as const))); return rows.map((r, k) => ({ ...r, names: r.names.filter((name) => last.get(name) === k) })).filter((r) => r.names.length);
 }

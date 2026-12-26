@@ -127,7 +127,7 @@ export function StockScreen({ api, stock = httpStockApi }: { api: StudioApi; sto
               {sent ? <div className="stk-sent"><SentBanner made={sent.made} />{sent.instead.length ? <span className="sub">{sent.instead.join(', ')} {sent.instead.length === 1 ? 'is' : 'are'} rejected: the new proposal holds {sent.instead.length === 1 ? 'its' : 'their'} items too.</span> : null}</div> : null}
               <div className="stk-said">
                 {sent && !ticked.length ? null : <div className="selected-line" data-testid="ticked-line">
-                  {wrong.length ? <span className="badtext">{wrong[0]!.f.name} needs a whole number from 0 to 999.{wrong[0]!.f.mod === null && !own.open ? ' It is a vanilla one you hid.' : ''}</span> : ticked.length ? <><b>{familiesText(ticked.length)} ticked, {items(tickedItems)}.</b> {ownTicked && !own.open ? `That includes ${count(ownTicked)} vanilla famil${ownTicked === 1 ? 'y' : 'ies'} you hid.` /* one line, so the bar keeps its height */ : 'What you approve becomes each item\'s 100% in Economy.'}</> : 'Tick what you agree with. What you approve becomes each item\'s 100% in Economy.'}
+                  {wrong.length ? <span className="badtext">{wrong[0]!.f.name} needs a whole number from 0 to 999.{wrong[0]!.f.mod === null && !own.open ? ' It is a vanilla one you hid.' : ''}</span> : ticked.length ? <><b>{familiesText(ticked.length)} ticked, {items(tickedItems)}.</b> {ownTicked && !own.open ? `That includes ${count(ownTicked)} vanilla famil${ownTicked === 1 ? 'y' : 'ies'} you hid.` /* one line, so the bar keeps its height */ : sent ? null /* a later file was refused: what was made stands beside it */ : 'What you approve becomes each item\'s 100% in Economy.'}</> : 'Tick what you agree with. What you approve becomes each item\'s 100% in Economy.'}
                 </div>}
                 <Rest tiles={tiles} />
               </div>
@@ -181,7 +181,7 @@ function ModList({ lines, own, ownOpen, ownTicked, disabled, onMode, onOwn }: { 
         <label key={l.mod} className={`stk-mod${l.on ? ' on' : l.zero ? ' off' : ''}`}><span className="stk-cut">{l.mod}<span className="stk-f">{items(l.items)}{l.on && l.zero ? ', switched on by you' : ''}</span></span>
           <select className="stk-sel" aria-label={`Numbers for ${l.mod}`} disabled={disabled} value={l.on ? 'engine' : 'keep'} onChange={(e) => onMode(l.mod, e.target.value === 'engine')}><option value="keep">{l.zero ? 'Off, stays at 0' : 'Current values'}</option><option value="engine">Engine</option></select></label>
       ))}</div>
-      <div className="stk-mod stk-own"><span className="stk-cut">Vanilla<span className="stk-f">{items(own)}, {ownTicked ? `${familiesText(ownTicked)} ticked by you` : 'left as the map has them'}</span></span><button type="button" className="link" disabled={disabled} aria-expanded={ownOpen} onClick={onOwn}>{ownOpen ? 'Hide them' : ownTicked ? 'Show them' : 'Tick some'}</button></div>
+      <div className="stk-mod stk-own"><span className="stk-cut">Vanilla<span className="stk-f">{items(own)}, {ownTicked ? `${familiesText(ownTicked)} ticked by you` : 'changed only if ticked' /* true as well once some wait or were approved */}</span></span><button type="button" className="link" disabled={disabled} aria-expanded={ownOpen} onClick={onOwn}>{ownOpen ? 'Hide them' : ownTicked ? 'Show them' : 'Tick some'}</button></div>
     </div>
   );
 }
