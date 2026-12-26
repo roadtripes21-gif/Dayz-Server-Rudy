@@ -55,7 +55,7 @@ export function PricesScreen({ api, list = httpList, prices = httpPrices }: { ap
             <div className="card foot ecofoot">
               {sent ? <SentBanner made={sent} /> : null}
               {sent && !chosen ? null : <span className="selected-line" data-testid="chosen-line">
-                {chosen ? <><b>{money(chosen)} {chosen === 1 ? 'category' : 'categories'} chosen{jobs.length ? `, ${money(items)} price${items === 1 ? '' : 's'}${fresh ? ` (${money(fresh)} for new items)` : ''}` : ''}.</b> {wrong ? <span className="badtext">{wrong === 1 ? 'One price is' : `${money(wrong)} prices are`} not a whole number yet.</span> : jobs.length ? <>{total > chosen ? `The other ${money(total - chosen)} stay as they are. ` : ''}Nothing is written until you approve.</> : 'That changes nothing: they cost that already.'}</>
+                {chosen ? <><b>{money(chosen)} {chosen === 1 ? 'category' : 'categories'} chosen{jobs.length ? `, ${money(items)} price${items === 1 ? '' : 's'}${fresh ? ` (${money(fresh)} for new items)` : ''}` : ''}.</b> {wrong ? <span className="badtext">{wrong === 1 ? 'One price is' : `${money(wrong)} prices are`} not a whole number yet.</span> : jobs.length ? <>{total > chosen ? (total - chosen === 1 ? 'The other one stays as it is. ' : `The other ${money(total - chosen)} stay as they are. `) : ''}Nothing is written until you approve.</> : 'That changes nothing: they cost that already, or wait in Proposals.'}</>
                   : 'Choose a price for a category, or open one and type your own. Nothing is written until you approve it in Proposals.'}
               </span>}
               {every ? <span className="prc-every" role="group" aria-label="Use one for every category">
