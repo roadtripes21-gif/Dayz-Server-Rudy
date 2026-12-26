@@ -80,7 +80,7 @@ export class SortingReader {
       for (const it of parseMarketCategory(bufs[i]!).items) for (const n of [it.className, ...it.variants]) if (!market.has(n.toLowerCase())) market.set(n.toLowerCase(), name);
     });
     const state = await sortingState(ws.repoRoot); const list = listNow(state.changes.map((c) => c.change), names.categories); const decided = decisions(state, list);
-    const published = readItemList(files.itemListPath); const facts = readAllFacts(files); const older = readOlder(this.olderPath);
+    const published = readItemList(files.itemListPath); const facts = readAllFacts(files); const older = readOlder(this.olderPath, names.tiers);
     const input: SortInput = { files: loot, categories: names.categories, tiers: names.tiers, list, published: published.list, factsOf: (n) => facts.by.get(n.toLowerCase()) ?? [], market, chosen: decided, older: older.older };
     const sorting = sortItems(input); const olderState = older.state ?? missesOlder(sorting, this.olderPath);
     return {
@@ -90,10 +90,10 @@ export class SortingReader {
   }
 
   /** A source that is there but could not be read last time (on Windows a file cannot be read while it is copied or looked through by the virus scanner) can be read now, though nothing about the file changed. */
-  private readableNow({ sources }: SortingNow): boolean {
+  private readableNow({ sources, names }: SortingNow): boolean {
     const { files } = this; const waits = (ok: boolean, path: string | undefined) => !ok && stamp(path) !== 'none';
     return (waits(sources.facts.ok, files.factsPath) && readAllFacts(files).state.ok) || (waits(sources.list.ok, files.itemListPath) && readItemList(files.itemListPath).state.ok)
-      || (sources.older?.ok === false && readOlder(this.olderPath).state?.ok === true);
+      || (sources.older?.ok === false && readOlder(this.olderPath, names.tiers).state?.ok === true);
   }
 }
 
@@ -107,10 +107,14 @@ function readAllFacts(files: LookupFiles): { state: SourceState; by: Map<string,
 }
 
 /** `state` is null while there is no such file. */
-function readOlder(path: string): { state: SourceState | null; older: OlderTiers | null } {
+function readOlder(path: string, defined: ReadonlySet<string>): { state: SourceState | null; older: OlderTiers | null } {
   if (stamp(path) === 'none') return { state: null, older: null };
   const no = (why: string) => ({ state: { ok: false as const, message: `The file with older tier numbers (${path}) could not be used: ${why} Until then Studio does not suggest today's tiers for the mods that need it.` }, older: null });
-  try { const r = parseOlderTiers(readFileSync(path)); return r.ok ? { state: { ok: true }, older: r.older } : no(r.message); } catch { return no('it could not be read just now. Is it still being copied? Load this screen again in a moment.'); }
+  try {
+    const r = parseOlderTiers(readFileSync(path)); if (!r.ok) return no(r.message);
+    for (const [old, now] of r.older.tiers) { const not = now.find((t) => !defined.has(t)); if (not !== undefined) return no(`it says that ${old} is ${not} today, and the map has no tier with that name.`); }
+    return { state: { ok: true }, older: r.older };
+  } catch { return no('it could not be read just now. Is it still being copied? Load this screen again in a moment.'); }
 }
 
 /** A mod that names tiers the map does not have was made for another map, or another version of it: then its other numbers may mean other places too, and without the file nobody would know. */

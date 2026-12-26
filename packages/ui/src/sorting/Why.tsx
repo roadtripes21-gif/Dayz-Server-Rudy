@@ -36,7 +36,7 @@ export function WhyPanel({ f, choice, own, waits, data, sorting, locked, onChoos
       {instead ? <div className="srt-f" style={{ marginTop: 10 }}>You approved this before. Studio would now say {[[instead.category, groupName(data.groups, instead.group)].filter(Boolean).join(' › '), (instead.tiers ?? []).join(', ')].filter(Boolean).join(', ')}. <button type="button" className="link" disabled={off} onClick={() => onChoose({ ...(instead.category === null ? { category: f.category, group: f.group } : { category: instead.category, group: instead.group }), tiers: instead.tiers })}>Use that</button></div> : null}
     </div>
     {error ? <div className="alert flat" role="alert">{error}</div> : null}
-    {why ? <>{f.how === 'older' ? null : <Closest why={why} />}<Tried f={f} why={why} data={data} /></> : null}
+    {why ? <>{why.older ? null : <Closest why={why} />}<Tried f={f} why={why} data={data} /></> : null}
     <SpawnMap sorting={sorting} tiers={tiersOf(f, choice, data.zones)} />
   </>;
 }
@@ -76,10 +76,10 @@ function Tried({ f, why, data }: { f: Family; why: Why; data: SortingData }) {
   const step = (n: number, what: string, used: boolean, result: string) => <><span className={`n${used ? ' y' : ''}`}>{n}</span><span>{what}</span><span className={used ? undefined : 'srt-f'}>{used ? 'used this' : result}</span></>;
   const about = (text: ReactNode) => <div className="srt-f" style={{ marginTop: 10 }}>{text}</div>;
   const kind = rule ? about(<>Your rule: names with {rule.word} go to {groupName(data.groups, rule.group) ?? 'a subcategory'}.</>) : from.length && f.how !== 'yours' ? about(<>What kind of item it is comes from {from.length > 1 ? `${from.slice(0, -1).join(', ')} and ${from[from.length - 1]}` : from[0]}.</>) : null;
-  if (f.how === 'older' && why.older) return (
+  if (why.older) return (
     <div className="card dark"><div className="lab">Older tier numbers</div>
-      <div className="what">Its mod goes by {why.older.map}, where these places had other numbers:</div>
-      <table className="srt-facts" aria-label="Older tier numbers" style={{ marginTop: 8 }}><thead><tr><th>In its mod</th><th>Today</th></tr></thead><tbody>{why.older.tiers.map((t) => <tr key={t.was}><td>{tierLabel(t.was)}</td><td><Tiers of={t.now} names={data} short /></td></tr>)}</tbody></table>
+      <div className="what">Its loot file was made for {why.older.map}, where these places had other numbers:</div>
+      <table className="srt-facts" aria-label="Older tier numbers" style={{ marginTop: 8 }}><thead><tr><th>Then</th><th>Today</th></tr></thead><tbody>{why.older.tiers.map((t) => <tr key={t.was}><td>{tierLabel(t.was)}</td><td><Tiers of={t.now} names={data} short /></td></tr>)}</tbody></table>
       {kind}
     </div>
   );

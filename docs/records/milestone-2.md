@@ -163,7 +163,7 @@ For each item Studio tries four things in this order: copy from its parent item,
 5. The 319 Mega Collectibles entries spelt `tier1` are offered as one change to `Tier1`.
 6. Items with a stock of 0, and items marked Unique, are sorted inside Studio only. No change to their file entry is offered until the owner switches them on.
 7. A tier or category that Deer Isle does not define is never written. After approval only the category and tiers of those items change in the file, and Restore brings the file back exactly.
-8. Tested on 200 vanilla items with their answers hidden: the category right for at least 180. That is a target; if it is not met, the owner is told the score. For tiers two things are measured and told to him: how often High is right, and how many families are left for him to decide. (The target of 140 for tiers was dropped by the owner on 26 December 2026; his words and the numbers are in `milestone-2/goal-2.md`.)
+8. Tested on 200 vanilla items with their answers hidden: the category right for at least 180. That is a target; if it is not met, the owner is told the score. For tiers there is no target: how often High is right is measured and told to him. (The owner dropped the target of 140 for tiers on 26 December 2026; his words and the numbers are in `milestone-2/goal-2.md`.)
 
 From the screens: Sorting gets an entry in the menu (2); merging subcategories whose percentages differ goes through Proposals (6). After Goal 2 the owner is shown pictures of the results. The work does not wait for it.
 

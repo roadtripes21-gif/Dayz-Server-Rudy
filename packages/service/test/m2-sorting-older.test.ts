@@ -45,6 +45,15 @@ describe('the file with older tier numbers', () => {
     put(good); expect((await s.sorting()).sources.older).toEqual({ ok: true }); expect((await s.family('DG_Vest')).how).toBe('older');
     rmSync(s.at, GONE); mkdirSync(s.at); expect((await s.sorting()).sources.older.message).toMatch(/could not be read just now/); // Windows says the same of a file that is still being copied
   });
+  it('that calls a place by a name the map does not have is not used, and that is said with both names', async () => {
+    const s = await studio(); writeFileSync(s.at, older().replace('"Tier3"', '"tier3"')); const { ok, message } = (await s.sorting()).sources.older; expect(ok).toBe(false); for (const part of [s.at, 'Tier8 is tier3 today', 'no tier with that name']) expect(message).toContain(part); expect(await s.family('DG_Vest')).toMatchObject({ how: 'undefined' });
+    writeFileSync(s.at, older()); expect((await s.sorting()).sources.older).toEqual({ ok: true });
+  });
+  it('that comes after the owner approved what Studio said without it still leads to the tiers of today, as a second thought with its reason', async () => {
+    const s = await studio(); const { category, group, tiers } = await s.family('DG_Vest'); expect(tiers).toEqual(['Tier2']); const p = await s.ok('POST', '/api/proposals', { kind: 'sorting-items', file: MOD, rows: [{ names: ['DG_Vest'], category, group, tiers }] }); await s.ok('POST', `/api/proposals/${p.id}/approve`, { revision: p.revision }); await s.ok('POST', '/api/batches', { proposalIds: [p.id] });
+    expect(await s.family('DG_Vest')).toMatchObject({ how: 'yours', tiers: ['Tier2'], instead: null }); writeFileSync(s.at, older()); const f = await s.family('DG_Vest'); expect(f).toMatchObject({ how: 'yours', approved: 'all', tiers: ['Tier2'], instead: { tiers: ['Tier1', 'Tier3'], sure: 'medium' } });
+    expect((await s.ok('GET', `/api/sorting/why?family=${encodeURIComponent(f.id)}`)).older).toEqual({ map: 'Demo Island of 2021', tiers: [{ was: 'Tier2', now: ['Tier1'] }, { was: 'Tier8', now: ['Tier3'] }] });
+  });
   it('leads to a proposal like any other: approving writes the tiers of today and nothing else, once, and a restore brings the file back', async () => {
     const s = await studio(); writeFileSync(s.at, older()); const before = s.text(); const { category, group, tiers } = await s.family('DG_Vest');
     const p = await s.ok('POST', '/api/proposals', { kind: 'sorting-items', file: MOD, rows: [{ names: ['DG_Vest'], category, group, tiers }] }); expect(s.text()).toBe(before); await s.ok('POST', `/api/proposals/${p.id}/approve`, { revision: p.revision }); const { batch } = await s.ok('POST', '/api/batches', { proposalIds: [p.id] });

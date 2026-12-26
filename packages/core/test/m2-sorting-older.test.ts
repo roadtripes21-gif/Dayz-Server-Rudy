@@ -38,6 +38,16 @@ describe('an item whose mod uses older tier numbers', () => {
     const file = [type('X_Boots', { c: 'clothes', v: ['Tier1', 'Tier2', 'Tier3'] })]; const f = one(file); expect(f).toMatchObject({ how: 'older', tiers: ['Tier1', 'Tier2', 'Tier3'] }); expect(changeFor(f.items[0]!, f)).toBeNull();
     const done = one(file, { chosen: new Map([['mods/m/types.xml\0X_Boots', { category: 'clothes', group: f.group, tiers: ['Tier1', 'Tier2', 'Tier3'] }]]) }); expect(done).toMatchObject({ how: 'yours', approved: 'all', instead: null }); expect(done.why.older).toBeNull();
   });
+  it('nor is it lost when only the numbers the map does not have were dropped: the others are still old ones', () => {
+    const older = read({ ...FILE, items: { X_Vest: ['Tier3', 'Tier8', 'Tier9'] } }); const has = (...v: string[]) => one([type('X_Vest', { c: 'clothes', v })], { older });
+    expect(has('Tier3')).toMatchObject({ how: 'older', tiers: ['Tier1', 'Tier2', 'Tier4', 'Tier5'] }); for (const v of [['Tier3', 'Tier8'], ['Tier3', 'Tier4'], ['Tier8', 'Tier9'], []]) expect(has(...v).how, v.join()).not.toBe('older');
+  });
+  it('that the owner approved something for before the file was there is a second thought afterwards, with the reason, whatever he approved', () => {
+    const older = read({ ...FILE, items: { X_Vest: ['Tier3', 'Tier8'] } }); const after = (tiers: string[], file: string[], before = ['Tier3', 'Tier8']) => one([type('X_Vest', { c: 'clothes', v: file })], { older, chosen: new Map([['mods/m/types.xml\0X_Vest', { category: 'clothes', group: 'vests', tiers, before: [{ tiers: before }, { tiers: ['Tier1'] }] }]]) });
+    for (const his of [['Tier3'], ['Tier5'], ['Tier1', 'Tier2']]) { const f = after(his, his); expect(f, his.join()).toMatchObject({ how: 'yours', approved: 'all', tiers: his, instead: { tiers: ['Tier1', 'Tier2', 'Tier4'], sure: 'medium' } }); expect(f.why.older).toEqual({ map: 'Demo Island of 2021', tiers: [{ was: 'Tier3', now: ['Tier1', 'Tier2'] }, { was: 'Tier8', now: ['Tier4'] }] }); }
+    const same = after(['Tier1', 'Tier2', 'Tier4'], ['Tier1', 'Tier2', 'Tier4']); expect(same.instead).toBeNull(); expect(same.why.older).toBeNull(); // he has today's already
+    const other = after(['Tier5'], ['Tier5'], ['Tier4']); expect(other.instead?.tiers ?? null).toBeNull(); expect(other.why.older).toBeNull(); // its file never had the old ones
+  });
   it('is left to the other rules when its file says anything else by now: somebody changed it', () => {
     for (const v of [['Tier8'], ['Tier8', 'Tier9', 'Tier1'], ['Tier1'], []]) expect(one([type('X_Vest', { c: 'clothes', v })]).how, v.join()).not.toBe('older');
   });
@@ -57,6 +67,9 @@ describe('an item whose mod uses older tier numbers', () => {
   it('a family does when all of it that is in the game would get the same; one without stock says nothing against that', () => {
     const two = (red: number, v: string[]) => one([type('X_Vest_Tan', { c: 'clothes', v: ['Tier8', 'Tier9'] }), type('X_Vest_Red', { c: 'clothes', n: red, v })]); expect(two(1, ['Tier8']).how).not.toBe('older'); expect(two(0, ['Tier8'])).toMatchObject({ how: 'older', tiers: ['Tier4', 'Tier5'] }); expect(two(1, ['Tier4', 'Tier5']).how).not.toBe('older');
     const none = one([type('X_Vest', { c: 'clothes', n: 0, v: ['Tier8', 'Tier9'] })]); expect(none).toMatchObject({ how: 'older', tiers: ['Tier4', 'Tier5'] }); expect(changeFor(none.items[0]!, none)).toBeNull(); // sorted in Studio only
+  });
+  it('"Why?" of a family names only the numbers its answer comes from', () => {
+    const older = read({ ...FILE, items: { X_Vest_Tan: ['Tier8', 'Tier9'], X_Vest_Red: ['Tier2'] } }); expect(one([type('X_Vest_Tan', { c: 'clothes', v: ['Tier8', 'Tier9'] }), type('X_Vest_Red', { c: 'clothes', n: 0, v: ['Tier2'] })], { older }).why.older!.tiers.map((t) => t.was)).toEqual(['Tier8', 'Tier9']);
   });
   it('the row that corrects spelling does only that', () => expect(one([type('X_Boots', { c: 'clothes', v: ['tier2', 'tier3'] })])).toMatchObject({ how: 'spelling', tiers: ['Tier2', 'Tier3'] }));
 });

@@ -22,8 +22,12 @@ describe('an item whose mod uses older tier numbers', () => {
   });
   it('"Why?" shows each old number with what the place is called today, in place of what Studio tried, and what kind of item it is', async () => {
     await open(); fireEvent.click(screen.getByRole('button', { name: 'DG_Carbine' })); const panel = screen.getByRole('complementary', { name: 'Why?' }); const table = await within(panel).findByRole('table', { name: 'Older tier numbers' });
-    expect(within(table).getAllByRole('row').map((r) => [...r.children].map(text))).toEqual([['In its mod', 'Today'], ['3', '12'], ['8', '3']]); expect(text(panel)).toContain(`Its mod goes by ${MAP}, where these places had other numbers:`);
+    expect(within(table).getAllByRole('row').map((r) => [...r.children].map(text))).toEqual([['Then', 'Today'], ['3', '12'], ['8', '3']]); expect(text(panel)).toContain(`Its loot file was made for ${MAP}, where these places had other numbers:`);
     for (const not of ['Ask the AI', 'Closest vanilla item']) expect(text(panel)).not.toContain(not); expect(text(panel)).toContain('What kind of item it is comes from its name and the published item list.');
+  });
+  it('gives that reason too when it is a second thought about what the owner approved', async () => {
+    const d = data(); Object.assign(d.families.find((f) => f.name === 'DG_Carbine')!, { how: 'yours', approved: 'all', note: null, tiers: ['Tier3'], instead: { category: 'weapons', group: 'rifles', tiers: ['Tier1', 'Tier2', 'Tier3'], sure: 'medium' } }); await open(d); expect(text(line('DG_Carbine'))).toContain('You approved thisStudio would say something else now');
+    fireEvent.click(screen.getByRole('button', { name: 'DG_Carbine' })); const panel = screen.getByRole('complementary', { name: 'Why?' }); await within(panel).findByRole('table', { name: 'Older tier numbers' }); expect(text(panel)).toContain('Studio would now say weapons › Rifles, Tier1, Tier2, Tier3. Use that'); for (const not of ['Ask the AI', 'Closest vanilla item']) expect(text(panel)).not.toContain(not);
   });
   it("names the owner's rule there too, where that says in which subcategory it goes", async () => { await open(data(), { older: OLDER, rule: { word: 'Carbine', group: 'rifles' } }); fireEvent.click(screen.getByRole('button', { name: 'DG_Carbine' })); await screen.findByText('Your rule: names with Carbine go to Rifles.'); });
   it('a file with those numbers that cannot be used is said above the table; one that is fine, or not there, is not mentioned', async () => {
