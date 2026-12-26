@@ -145,11 +145,12 @@ jobs:
       - run: node scripts/github-tests.mjs
 
   # The check that the "Protect main" ruleset requires for Windows keeps exactly this name. Green only when every part, and the Linux run beside them, is green.
-  # always(): GitHub counts a SKIPPED required check as passed, so this one must also run, and be red, when a part failed, was stopped or never started.
+  # always(), and nothing beside it: GitHub counts a SKIPPED required check as passed, so this one must also run, and be red, when a part failed, was stopped or never started.
+  # That includes a draft, on which nothing is tested: a skipped check left from the draft would count until the parts are done after "Ready for review".
   windows:
     name: Type check and tests (windows-latest)
     needs: test
-    if: ${{ always() && github.event.pull_request.draft == false }}
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}

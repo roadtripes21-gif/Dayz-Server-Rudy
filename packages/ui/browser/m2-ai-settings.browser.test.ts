@@ -63,7 +63,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))('AI settings, in Chromium
     const part = button(/^Do \d+0 families, £/, run); await part.waitFor(); const n = Number(/\d+/.exec(await part.textContent())![0]); const before = r.provider.asked.length;
     // each request is saved three times, over 500 saves in all, and a slow Windows disk needs more than the 30 seconds that the screen is waited for: so the made-up AI takes a moment for each answer, the first one until the screen shows the run, and the end of the run is waited for by itself
     let go!: () => void; const seen = new Promise<void>((ok) => { go = ok; }); r.provider.before = (nth) => (nth === before + 1 ? seen : new Promise((ok) => setImmediate(ok)));
-    await part.click(); await card('running').waitFor(); go(); await r.run.idle(); r.provider.before = undefined; await card('done').getByText('Searched the web').nth(2).waitFor(); expect(r.provider.asked.length - before).toBe(n);
+    await part.click(); try { await card('running').waitFor(); } finally { go(); } await r.run.idle(); r.provider.before = undefined; await card('done').getByText('Searched the web').nth(2).waitFor(); expect(r.provider.asked.length - before).toBe(n);
     const sw = page.getByRole('switch', { name: /Look harder/ }); await sw.click(); await card('run-harder-1').getByText('"Look harder at difficult items" is switched off').waitFor(); expect(await sw.getAttribute('aria-checked')).toBe('false'); await shot('6-switched-off'); await sw.click(); await button('Start', card('run-harder-1')).waitFor();
   });
   it('the limit: changed here, seen in the menu at once, and what is typed is not lost by leaving', async () => {

@@ -14,16 +14,16 @@ import { judgeParts, readPart } from './checks/test-parts.mjs';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const out = mkdtempSync(join(tmpdir(), 'github-tests-')); const faults = join(out, 'faults.json'), guards = join(out, 'guards.json');
 const read = (file) => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return undefined; } };
-const LIMIT = 60; // minutes; Windows needs 29 to over 40 (owner's yes, 25 Dec 2026). The job itself is stopped after 65, and then nothing could be reported
+const LIMIT = 60; // minutes (owner's yes, 25 Dec 2026); Windows needed 29 to 57 in one run, and each of its two parts needs about half. The job itself is stopped after 65, and then nothing could be reported
 
 const part = readPart(process.env.STUDIO_TEST_PART); const started = Date.now();
 const env = privateEnv(); delete env.STUDIO_TEST_PART; // a test that starts this script itself must not get it
 
 console.log(`Running ${part ? `part ${part.index} of ${part.count} of the tests` : 'every test'}. Nothing is shown until the end, because this log is public...`);
-const others = (part?.others ?? []).map((other, i) => { // counted first; the time it takes comes off the same limit
+const others = (part?.others ?? []).map((other, i) => { // counted first (about 20 seconds in a project thread); the time comes off the same limit
   const file = join(out, `count-${i}.json`);
-  const r = spawnSync(process.execPath, [join(root, 'scripts', 'count-tests.mjs'), other, file], { cwd: root, stdio: 'ignore', timeout: LIMIT * 60_000, env });
-  return r.status === 0 ? read(file) : undefined;
+  spawnSync(process.execPath, [join(root, 'scripts', 'count-tests.mjs'), other, file], { cwd: root, stdio: 'ignore', timeout: 10 * 60_000, env });
+  return read(file); // written in one go when the counting is done, so without it, or with half of it, there is no count
 });
 const run = spawnSync(process.execPath, [join(root, 'node_modules', 'vitest', 'vitest.mjs'), 'run', '--includeTaskLocation', `--reporter=${join(root, 'scripts', 'test-faults.mjs')}`, ...(part ? [`--shard=${part.index}/${part.count}`] : [])],
   { cwd: root, stdio: 'ignore', timeout: Math.max(1, LIMIT * 60_000 - (Date.now() - started)), env: { ...env, STUDIO_FAULTS: faults, STUDIO_GUARDS: guards } });

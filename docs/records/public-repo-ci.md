@@ -50,7 +50,7 @@ The Windows tests ran on one machine and needed up to 57 of the 60 minutes allow
 
 - **What goes where.** The test runner divides the test files itself, by a fingerprint of their names (`--shard`). Nobody keeps a list, so a new test file is always in one of the two.
 - **No test is lost.** Each part runs its own files and also counts the tests of the other part, by loading them without running them. The two together must hold every test file on disk exactly once, and no fewer files and tests than `test-baseline.json`. If not, that part is red (`scripts/checks/test-parts.mjs`). A failed test, a skipped test that is not listed, `.only(` and a changed server file make a part red as before.
-- **The required check** "Type check and tests (windows-latest)" keeps its name, so nothing changes in GitHub's settings. It is now a small job that waits for the parts. It also runs, and is red, when a part was stopped or never started, because GitHub counts a skipped check as passed. It is red too when only the Linux run is red: look at the one that failed.
+- **The required check** "Type check and tests (windows-latest)" keeps its name, so nothing changes in GitHub's settings. It is now a small job that waits for the parts. It also runs, and is red, when a part was stopped or never started, and on a draft pull request, because GitHub counts a skipped check as passed. It is red too when only the Linux run is red: look at the one that failed.
 - **To run one part yourself:** `npx vitest run --shard=1/2`.
 
 ## Rules

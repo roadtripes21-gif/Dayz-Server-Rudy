@@ -97,7 +97,7 @@ describe('the workflow', () => {
   });
   it('the check that GitHub requires for Windows keeps its name, always runs, and is green only when every part is', () => {
     const w = jobs.filter((j) => j.includes('name: Type check and tests (windows-latest)\n')); expect(w).toHaveLength(1);
-    expect(w[0]).toContain('needs: test\n'); expect(w[0]).toContain('if: ${{ always() && github.event.pull_request.draft == false }}'); expect(w[0]).toContain('RESULT: ${{ needs.test.result }}'); expect(w[0]!.split('\n').filter((l) => l.trim() && !/^\s*#/.test(l)).join('\n')).toMatch(/\n          \[ "\$RESULT" = success \]$/);
+    expect(w[0]).toContain('needs: test\n'); expect(w[0]).toContain('\n    if: always()\n'); /* also on a draft: a skipped check counts as passed */ expect(w[0]).toContain('RESULT: ${{ needs.test.result }}'); expect(w[0]!.split('\n').filter((l) => l.trim() && !/^\s*#/.test(l)).join('\n')).toMatch(/\n          \[ "\$RESULT" = success \]$/);
     expect(runs.map((r) => r.name)).not.toContain('windows-latest'); // a part with that name would take the place of the check
   });
 });
