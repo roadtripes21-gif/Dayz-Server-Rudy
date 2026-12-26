@@ -1,8 +1,8 @@
 # Current state
 
-One page: what is accepted, what is authorised and what comes next. The charter always wins (`docs/charter.md`, v1.1 with decisions D-001 to D-049), and so does the repository where this page disagrees with it. Claude updates it after a merge.
+One page: what is accepted, what is authorised and what comes next. The charter always wins (`docs/charter.md`, v1.1 with decisions D-001 to D-050), and so does the repository where this page disagrees with it. Claude updates it after a merge.
 
-*Last updated 25 December 2026, with the owner's authorisation of milestone 2.*
+*Last updated 26 December 2026, after pull request 32 and with the rule on small buttons (D-050).*
 
 ## Where things stand
 - **Milestone 1 is built but NOT accepted.** Only the owner accepts it. What stands in the way is in section 1 of `docs/records/compliance-register-m1.md`.
@@ -15,10 +15,10 @@ One page: what is accepted, what is authorised and what comes next. The charter 
 ## Accepted by the owner
 - Milestone 1, steps 1 to 7d and step 8 (reading and writing the files, saving in batches, restore, History, Proposals, Economy, the first Traders screen), the mod reader, the tooling and step P1, 9 to 16 December 2026.
 - Merged on the owner's yes, and part of the decision on milestone 1: small Economy fixes (steps 7e and 7f); the clean-up steps and Codex fixes (17 to 19 December); the Traders rebuild and the v0.9 look (pull requests 5, 6, 8 and 9); Economy percentages and Export (10 and 13); Mods (11); the records and instruction files (12 and 14). Pull request 15 changed only documents, and merged under the documents-only rule of 16 December.
-- The way of working: pull requests 16 (D-041) and 17 (D-042 to D-049), 24 December 2026. Ordinary work inside an authorised goal now merges without the owner's yes; `build-block-rule.md`, section 4, says what always needs one.
+- The way of working: pull requests 16 (D-041) and 17 (D-042 to D-049), 24 December 2026. Ordinary work inside an authorised goal now merges without the owner's yes; `build-block-rule.md`, section 4, says what always needs one. Since 26 December a few harmless buttons on an approved screen need no asking (D-050, GR-010).
 
 ## Authorised now
-- All fixes before milestone 2 (owner, 25 December, 04:59 UTC): the Codex findings of 24 December and the Proposals faults (F-293, F-294, F-296, F-297 to F-305), merged with pull request 19 on 25 December; and the failed saves of 14 December (F-163) and Studio getting stuck when it is stopped during a save or a restore (F-316 to F-319, F-325, F-326, F-328 to F-330, F-332, F-333), merged with pull request 20 the same day. With that they are done.
+- All fixes before milestone 2 (owner, 25 December, 04:59 UTC): the Codex findings of 24 December and the Proposals faults (F-293, F-294, F-296, F-297 to F-305), merged with pull request 19 on 25 December; and the failed saves of 14 December (F-163) and Studio getting stuck when it is stopped during a save or a restore (F-316 to F-319, F-325, F-326, F-328 to F-330, F-332, F-333), merged with pull request 20 the same day. With that they are done. The Codex findings of 25 December (F-334 to F-341), F-342, found on the way, and what the reviews of their fixes found (F-343 to F-347), merged with pull request 32 on 26 December; small rests are F-348.
 - Checks on Windows by Claude (D-047), on GitHub's machines: approving and restoring a Traders change, which failed on the owner's PC on 14 December (F-163), passed there on 24 December with made-up files. The owner cannot check on the PC for now (24 December, 21:30 UTC); what only the PC can show is one line in `owner-actions.md`.
 - **Milestone 2** (owner, 25 December, 12:05 UTC; `decisions-2026-12-24.md`): sorting items and tiers; the engine that suggests a stock amount (D-040) and a price for each item; Economy Intermediate; AI proposals with "Why?" and the GBP 20 cap, built and tested with made-up answers only. It is built only on the branch `milestone-2`, and its details belong in that branch's records, not here. Merging any of it into `main`, and any real use of AI, each need a separate typed yes from the owner. Before its building starts, the checked file-format facts have to move out of `m1-technical-plan.md`, section 3. Milestone 1 is still not accepted.
 
@@ -40,7 +40,7 @@ Nothing else is authorised (GR-007).
 | What | Where |
 |---|---|
 | Decisions, and the Golden Rules | `docs/charter.md` |
-| The owner's words behind them | `docs/records/decisions-2026-12-16.md`, `-23.md` and `-24.md`; since 24 December, the pull requests |
+| The owner's words behind them | `docs/records/decisions-2026-12-16.md`, `-23.md`, `-24.md` and `-25.md`; since 24 December, the pull requests |
 | How work is built, reviewed and merged | `docs/records/build-block-rule.md` |
 | What waits for the owner | `docs/records/owner-actions.md` |
 | Approved pictures | `docs/design/design-register.md` |
