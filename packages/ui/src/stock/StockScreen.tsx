@@ -1,0 +1,207 @@
+// Suggestions: loot on the map (approved picture 3a). How many of each item the game keeps on the map, worked out from the vanilla item each one is like. The owner chooses mod by mod,
+// ticks what he agrees with, and that makes proposals; nothing is written here.
+//   model.ts    what each family gets, what is ticked, the totals, and what is sent (no React)
+//   Why.tsx     the panel on the right
+//   memory.ts   his choices for each mod, kept in this browser
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { Proposal, StudioApi } from '../api';
+import { ScreenButtons } from '../shell/ScreenButtons';
+import { Shell } from '../shell/Shell';
+import { errorText, SEND_RUNNING, SentBanner, useLeaveProtection, useSender } from '../shell/unsent';
+import { Alerts, Mono, Name, SurePill } from '../sorting/parts';
+import { httpStockApi, type StockApi, type StockData, type StockFamily } from './api';
+import { isPercent, loadChoices, saveChoices, type Choices } from './memory';
+import { changeOf, count, EMPTY, families as familiesText, inOrder, items, modLines, modOf, nameOf, onMap, percentOf, requestsOf, rowOf, span, tilesOf, VANILLA, waitingIn, without, type Draft, type ModLine, type Row, type Tile } from './model';
+import { useStock } from './useStock';
+import { StockWhy } from './Why';
+import './stock.css';
+
+export const STOCK_HREF = '#/suggestions';
+/** So many rows of each mod while more than one is on; the rest comes with "Show all". */
+const FEW = 8;
+/** So many of the map's own items at once: he looks for the ones he wants. */
+const SOME = 40;
+
+export function StockScreen({ api, stock = httpStockApi }: { api: StudioApi; stock?: StockApi }) {
+  const { data, proposals, failed, load } = useStock(api, stock); const [error, setError] = useState<string | null>(null); const { busy, send: run } = useSender(api);
+  const [choices, setChoices] = useState<Choices>(loadChoices); const [draft, setDraft] = useState<Draft>(EMPTY); const [focus, setFocus] = useState<string | null>(null); const [whole, setWhole] = useState<ReadonlySet<string>>(new Set());
+  const [sent, setSent] = useState<{ made: Proposal[]; instead: string[] } | null>(null);
+  const [own, setOwn] = useState<{ open: boolean; families: StockFamily[] | null }>({ open: false, families: null }); const box = useRef<HTMLDivElement>(null); const [asking, setAsking] = useState<ReadonlySet<string>>(new Set());
+  const choose = (c: Partial<Choices>) => setChoices((o) => { const next = { ...o, ...c }; saveChoices(next); return next; });
+
+  const waiting = useMemo(() => (proposals ? waitingIn(proposals) : null), [proposals]);
+  const lines = useMemo(() => (data ? modLines(data, choices) : []), [data, choices]);
+  const rows = useMemo(() => (data ? [...data.families.filter((f) => choices.engine[f.mod!] === true), ...(own.families ?? [])].map((f) => rowOf(data, f, choices, draft, waiting)) : []), [data, own.families, choices, draft, waiting]);
+  const byMod = useMemo(() => { const m = new Map<string, Row[]>(); for (const r of rows) { const k = modOf(r.f); const l = m.get(k); if (l) l.push(r); else m.set(k, [r]); } for (const [k, l] of m) m.set(k, inOrder(l)); return m; }, [rows]);
+  const on = lines.filter((l) => l.on);
+  // read again: what is in Proposals now, or gone, is no unsent work any more
+  useEffect(() => {
+    if (!data) return; const there = new Map(rows.map((r) => [r.f.id, r])); const ownOnes = new Set(own.families?.map((f) => f.id));
+    setDraft((d) => { const gone = new Set([...Object.keys(d.ticks), ...Object.keys(d.typed)].filter((id) => there.get(id)?.waits || (!there.has(id) && !data.families.some((f) => f.id === id) && !ownOnes.has(id)))); return gone.size ? { ...d, ticks: without(d.ticks, gone), typed: without(d.typed, gone) } : d; });
+  }, [data, rows, own.families]);
+
+  const ticked = rows.filter((r) => r.ticked); const wrong = ticked.filter((r) => r.amount === null); const tiles = useMemo(() => (data ? tilesOf(data, rows) : []), [data, rows]); const tickedItems = ticked.reduce((n, r) => n + (r.plan?.ends.length ?? 0), 0);
+  const locked = busy || !waiting; const focused = rows.find((r) => r.f.id === focus) ?? (on[0] ? byMod.get(on[0].mod)?.[0] : undefined) ?? null;
+  // also what he did for a mod he then put back on its current values: it is there again when he puts that one on
+  const touched = data ? [...data.families, ...(own.families ?? [])].filter((f) => draft.ticks[f.id] !== undefined || draft.typed[f.id] !== undefined).map((f) => rowOf(data, f, choices, draft, waiting)).filter((r) => !r.waits && (r.typed || r.can)).length : 0;
+  const leaveDialog = useLeaveProtection({ unsent: touched, busy, what: `You ticked, unticked or typed something for ${familiesText(touched)} and did not send it to Proposals. Leave and lose that? None of it has been written or proposed. What you chose for each mod is kept.` });
+
+  const looked = (f: StockFamily) => f.mod !== null || draft.likes[f.id] !== undefined;
+  /** A vanilla item is looked at when he wants it: Studio then compares it with all the others. */
+  const look = useCallback(async (f: StockFamily) => {
+    if (f.mod !== null) return; setAsking((a) => new Set(a).add(f.id));
+    try { const match = await stock.like(f.items.map((i) => i.name)); setDraft((d) => ({ ...d, likes: { ...d.likes, [f.id]: match } })); } catch (e) { setError(errorText(e)); }
+    finally { setAsking((a) => { const n = new Set(a); n.delete(f.id); return n; }); }
+  }, [stock]);
+  const likes = useRef(draft.likes); likes.current = draft.likes; const onFocus = useCallback((f: StockFamily) => { setFocus(f.id); if (f.mod === null && likes.current[f.id] === undefined) void look(f); }, [look]);
+  const onTick = useCallback((f: StockFamily, yes: boolean) => { setDraft((d) => ({ ...d, ticks: { ...d.ticks, [f.id]: yes } })); onFocus(f); }, [onFocus]);
+  const onType = useCallback((f: StockFamily, text: string, suggested: string) => {
+    setFocus(f.id); setDraft((d) => (text === suggested ? { ...d, typed: without(d.typed, new Set([f.id])), ticks: without(d.ticks, new Set([f.id])) } : { ...d, typed: { ...d.typed, [f.id]: text }, ticks: { ...d.ticks, [f.id]: true } }));
+  }, []);
+  /** For one family, and only about what Studio suggests for it: an amount he typed or approved stays, and nothing is ticked. */
+  const onShare = (f: StockFamily, share: boolean) => choose({ shares: { ...choices.shares, [f.id]: share } });
+  const openOwn = async () => {
+    if (own.open) return setOwn({ ...own, open: false }); setOwn({ ...own, open: true }); if (box.current) box.current.scrollTop = 0; if (own.families) return;
+    try { const all = await stock.own(); setOwn((o) => ({ ...o, families: all })); } catch (e) { setError(errorText(e)); setOwn((o) => ({ ...o, open: false })); }
+  };
+  const again = async () => { await load(); if (own.families) { try { const all = await stock.own(); setOwn((o) => ({ ...o, families: all })); } catch (e) { setError(errorText(e)); } } };
+  const send = () => {
+    if (!data || locked || wrong.length || !ticked.length) return; const late = new Set<string>();
+    const jobs = requestsOf(rows, proposals ?? []).map((q) => ({ request: { ...q.request }, onSent: () => { for (const id of q.instead) late.add(id); const ids = new Set(q.ids); setDraft((d) => ({ ...d, ticks: without(d.ticks, ids), typed: without(d.typed, ids) })); } }));
+    void run(jobs, {
+      start: () => { setError(null); setSent(null); }, error: setError,
+      // the new proposal is there: only now the one it takes the place of goes
+      refresh: async () => { for (const id of [...late]) { try { await api.rejectProposal(id); } catch (e) { late.delete(id); setError(`${id} could not be rejected, though its items are in the new proposal too. Reject it on Proposals. ${errorText(e)}`); } } await again(); },
+      done: (made) => { if (made.length) setSent({ made: made.map((p) => ({ ...p, conflictsWith: p.conflictsWith.filter((id) => !late.has(id)) })), instead: [...late] }); },
+    });
+  };
+  const untick = () => setDraft((d) => ({ ...d, ticks: { ...Object.fromEntries(Object.entries(d.ticks).filter(([, yes]) => !yes)), ...Object.fromEntries(ticked.map((r) => [r.f.id, false])) } })); // what he typed stays in its box
+
+  // after the first few: the one he is at, what he typed an amount for, and of the map's own what he ticked and what waits
+  const table = (mod: string, list: Row[], few: number) => {
+    const all = whole.has(mod) || list.length <= few || (few === FEW && on.length === 1 && !own.open); const shown = all ? list : list.filter((r, k) => k < few || r.typed || r.f.id === focus || (mod === VANILLA && (r.ticked || !!r.waits))); const pct = percentOf(data!, choices, mod);
+    return (
+      <tbody key={mod} data-testid={mod === VANILLA ? 'vanilla' : `mod-${mod}`}>
+        <tr className="stk-sect"><td colSpan={8}><div><b>{mod === VANILLA ? 'Vanilla' : mod}</b> <span className="sub">{familiesText(list.length)}</span>
+          {list.length > few && !(few === FEW && on.length === 1 && !own.open) ? <button type="button" className="link" onClick={() => setWhole((w) => { const n = new Set(w); if (!n.delete(mod)) n.add(mod); return n; })}>{all ? 'Show fewer' : `Show all ${count(list.length)}`}</button> : null}
+          {mod === VANILLA ? null : <span className="stk-give"><PercentBox key={mod} value={pct} of={mod} disabled={busy} onChange={(v) => choose({ percents: { ...choices.percents, [mod]: v } })} /></span>}</div></td></tr>
+        {shown.map((r) => <FamilyRow key={r.f.id} r={r} on={focused?.f.id === r.f.id} asking={asking.has(r.f.id)} wanted={draft.ticks[r.f.id] === true} looked={looked(r.f)} data={data!} locked={locked} onTick={onTick} onFocus={onFocus} onType={onType} />)}
+      </tbody>
+    );
+  };
+
+  return (
+    <Shell api={api} title="Suggestions: loot on the map" current="Suggestions">
+      <Alerts error={error} failed={failed} busy={busy} onAgain={load} />
+      <div className="body">
+        <div className="pmain eco">
+          <div className="eco-head">
+            <ScreenButtons menu="Suggestions" href={STOCK_HREF} />
+            <div className="stk-intro">How many of each item the game keeps on the map for you to find. This is not what traders hold.</div>
+            <label className="stk-switch"><span>Colour versions share one item's stock</span><input type="checkbox" role="switch" checked={choices.share} disabled={busy} onChange={(e) => choose({ share: e.target.checked, shares: without(choices.shares, new Set(data?.families.map((f) => f.id))) })} /></label>
+          </div>
+          {data ? <>
+            <Tiles tiles={tiles} families={ticked.length} ticked={tickedItems} />
+            <Notes data={data} />
+            <div className="stk-cols">
+              <ModList lines={lines} own={data.own} ownOpen={own.open} disabled={busy} onMode={(mod, engine) => { choose({ engine: { ...choices.engine, [mod]: engine } }); if (engine) setFocus(null); }} onOwn={() => void openOwn()} />
+              <div className="card grow table-card" ref={box}>
+                {on.length || own.open ? (
+                  <table className="stk-table">
+                    <colgroup><col style={{ width: 48 }} /><col style={{ width: 260 }} /><col style={{ width: own.open ? 76 : 60 }} /><col /><col style={{ width: 236 }} /><col style={{ width: own.open ? 66 : 54 }} /><col style={{ width: 72 }} /><col style={{ width: 140 }} /></colgroup>
+                    <thead><tr><th><span className="sr">Tick</span></th><th>Family</th><th>Now</th><th>Closest vanilla item</th><th>Suggested each</th><th>Min</th><th>Total</th><th>How sure</th></tr></thead>
+                    {own.open ? own.families ? table(VANILLA, byMod.get(VANILLA) ?? [], SOME)
+                      : <tbody><tr><td colSpan={8} className="sub">Reading the map's own items…</td></tr></tbody> : null}
+                    {on.map((l) => table(l.mod, byMod.get(l.mod) ?? [], FEW))}
+                  </table>
+                ) : <div className="empty sub">{lines.length ? 'Choose "Engine" for a mod on the left, and Studio suggests an amount for each of its items. Until then they keep the amounts they have now.' : 'There are no mod loot files in the working copy yet, so there is nothing to suggest.'}</div>}
+              </div>
+            </div>
+            <div className="card foot ecofoot">
+              {sent ? <div className="stk-sent"><SentBanner made={sent.made} />{sent.instead.length ? <span className="sub">{sent.instead.join(', ')} {sent.instead.length === 1 ? 'is' : 'are'} rejected: the new proposal holds {sent.instead.length === 1 ? 'its' : 'their'} items too.</span> : null}</div> : null}
+              {sent && !ticked.length ? null : <span className="selected-line" data-testid="ticked-line">
+                {wrong.length ? <span className="badtext">{wrong[0]!.f.name} needs a whole number from 0 to 999.</span> : ticked.length ? <><b>{familiesText(ticked.length)} ticked, {items(tickedItems)}.</b> What you approve becomes each item's 100% in Economy.</> : 'Tick what you agree with. What you approve becomes each item\'s 100% in Economy.'}
+              </span>}
+              <span style={{ display: 'flex', gap: 14, flex: 'none' }}>
+                <button type="button" className="btn" disabled={locked || !ticked.length} onClick={untick}>Untick all</button>
+                <button type="button" className="btn pri" disabled={locked || !ticked.length || !!wrong.length} onClick={send}>{busy ? 'Sending…' : 'Send to Proposals'}</button>
+              </span>
+            </div>
+          </> : failed ? null : <div className="empty sub">Comparing the items of your mods with the vanilla ones…</div>}
+        </div>
+        {data ? <aside className="adv stk-panel" aria-label="Why?"><StockWhy row={focused} data={data} choices={choices} tiles={tiles} lines={on} asking={!!focused && asking.has(focused.f.id)} looked={!!focused && looked(focused.f)} locked={locked} onShare={onShare} /></aside> : null}
+      </div>
+      {leaveDialog}
+      {busy ? <span className="sr" role="status">{SEND_RUNNING}</span> : null}
+    </Shell>
+  );
+}
+
+/** The four the picture has; another one is named under them as soon as it changes. */
+const MAIN = 4;
+function Tiles({ tiles, families, ticked }: { tiles: readonly Tile[]; families: number; ticked: number }) {
+  const rest = tiles.slice(MAIN).filter((t) => t.next !== t.now); const vanilla = (t: Tile) => (t.own !== t.now ? `. ${count(t.own)} of it is vanilla` : '');
+  const amounts = (t: Tile) => <>{count(t.now)}{t.next === t.now ? null : <> <span className="arrow" style={{ color: 'var(--dim)' }}>→</span> {count(t.next)}</>}</>;
+  return <>
+    <div className="tiles" data-testid="tiles">
+      {tiles.slice(0, MAIN).map((t) => <div key={t.category ?? ''} className="card tile"><span className="lab">{nameOf(t.category)} on the map</span><span className="tile-n">{amounts(t)}</span><span className={`sub${t.much ? ' warntext' : ''}`}>{changeOf(t)}{vanilla(t)}</span></div>)}
+      <div className="card tile"><span className="lab">Ticked</span><span className="tile-n"><span style={families ? { color: 'var(--acc)' } : undefined}>{familiesText(families)}</span></span><span className="sub">{items(ticked)}</span></div>
+    </div>
+    {rest.length ? <div className="stk-rest" data-testid="rest">Also on the map: {rest.map((t, k) => <span key={t.category ?? ''} className={t.much ? 'warntext' : undefined}>{k ? '; ' : ''}{nameOf(t.category).toLowerCase()} {amounts(t)} ({changeOf(t)})</span>)}.</div> : null}
+  </>;
+}
+
+/** What he should know before he believes the numbers. */
+function Notes({ data }: { data: StockData }) {
+  const { facts, list } = data.sources; const missing = [facts, list].filter((s) => !s.ok).map((s) => s.message).join(' ');
+  return <>
+    {data.unread.map((u) => <div key={u.path} className="stk-note warn" role="note">{u.path} could not be read, so its items are not here: {u.message}</div>)}
+    {data.doubts.map((t) => <div key={t} className="stk-note warn" role="note">{t}</div>)}
+    {missing ? <div className="stk-note" role="note">{missing} Studio finds fewer close vanilla items without {!facts.ok && !list.ok ? 'them' : 'it'}.</div> : null}
+  </>;
+}
+
+function ModList({ lines, own, ownOpen, disabled, onMode, onOwn }: { lines: readonly ModLine[]; own: number; ownOpen: boolean; disabled: boolean; onMode: (mod: string, engine: boolean) => void; onOwn: () => void }) {
+  return (
+    <div className="card stk-mods">
+      <div className="lab">Which numbers to use, mod by mod</div>
+      <div className="stk-list">{lines.map((l) => (
+        <label key={l.mod} className={`stk-mod${l.on ? ' on' : l.zero ? ' off' : ''}`}><span className="stk-cut">{l.mod}<span className="stk-f">{items(l.items)}{l.on && l.zero ? ', switched on by you' : ''}</span></span>
+          <select className="stk-sel" aria-label={`Numbers for ${l.mod}`} disabled={disabled} value={l.on ? 'engine' : 'keep'} onChange={(e) => onMode(l.mod, e.target.value === 'engine')}><option value="keep">{l.zero ? 'Off, stays at 0' : 'Current values'}</option><option value="engine">Engine</option></select></label>
+      ))}</div>
+      <div className="stk-mod stk-own"><span className="stk-cut">Vanilla<span className="stk-f">{items(own)}, left as the map has them</span></span><button type="button" className="link" disabled={disabled} aria-expanded={ownOpen} onClick={onOwn}>{ownOpen ? 'Hide them' : 'Tick some'}</button></div>
+    </div>
+  );
+}
+
+/** "Give them 25% of the vanilla item's stock". A number that cannot be is said, and the last good one still counts. */
+function PercentBox({ value, of, disabled, onChange }: { value: number; of: string; disabled: boolean; onChange: (v: number) => void }) {
+  const [text, setText] = useState(String(value)); const bad = !isPercent(Number(text)) || !/^\d+$/.test(text.trim());
+  return <>{bad ? <span className="badtext">A whole number from 1 to 300 </span> : null}Give them <input className="stk-inp" inputMode="numeric" aria-label={`Percentage of the vanilla item's stock for ${of}`} aria-invalid={bad} disabled={disabled} value={text}
+    onChange={(e) => { const t = e.target.value; setText(t); if (/^\d+$/.test(t.trim()) && isPercent(Number(t))) onChange(Number(t)); }} onBlur={() => { if (bad) setText(String(value)); }} />% of the vanilla item's stock</>;
+}
+
+/** The colours of one thing can have different amounts: "90–100" is a little smaller, so it stays in its column. */
+const numbers = (t: string) => (t.includes('–') ? 'stk-n stk-from' : 'stk-n');
+
+const FamilyRow = memo(function FamilyRow({ r, on, asking, wanted, looked, data, locked, onTick, onFocus, onType }: { r: Row; on: boolean; asking: boolean; /** He ticked it, and Studio is still looking. */ wanted: boolean; looked: boolean; data: StockData; locked: boolean; onTick: (f: StockFamily, on: boolean) => void; onFocus: (f: StockFamily) => void; onType: (f: StockFamily, text: string, suggested: string) => void }) {
+  const { f, match, each } = r; const map = onMap(r); const under = f.items.length > 1 ? f.differ === 'colours' || f.differ === 'designs' ? `${count(f.items.length)} ${f.differ}` : items(f.items.length) : null; const mine = f.items.filter((i) => i.own === 'hand').length; const shut = f.items.filter((i) => i.locked).length;
+  const now = span(f.items.map((i) => i.nominal ?? 0));
+  // of one that keeps its amount too: 5 in the box can be 6 in the file
+  const moves = new Set([...(r.plan?.ends ?? []), ...(r.plan?.over ?? [])].map((e) => e.name)); const stands = r.state === 'waits' ? undefined : f.items.find((i) => !i.own && !i.locked && i.stock && i.nominal !== i.stock.nominal && String(i.stock.nominal) === r.text && !moves.has(i.name)); const end = r.plan?.ends.find((e) => e.next.nominal !== e.stock.nominal);
+  const first = end ? { is: end.next.nominal, category: end.category, percent: end.percent } : stands ? { is: stands.nominal ?? 0, category: stands.category, percent: data.percents.find((p) => p.path === f.path && p.category === stands.category)?.percent ?? 100 } : null;
+  const how = r.typed || r.state === 'approved' || r.state === 'waits' || r.state === 'hand' ? (each ? `Studio says ${count(each.each)}` : null) : !each ? null : each.among > 1 ? `${amount(each.of)} shared by ${count(each.among)}` : Number.isInteger(each.of) ? null : `${amount(each.of)} rounded up`;
+  return (
+    <tr className={`${r.ticked ? 'pick' : ''}${on ? ' on' : ''}`} data-testid="family">
+      <td><input type="checkbox" className="chk" aria-label={`Tick ${f.name}`} checked={r.ticked || (asking && wanted)} disabled={locked || asking || !!r.waits || (!r.can && !r.ticked && looked)} onChange={(e) => onTick(f, e.target.checked)} /></td>
+      <td><button type="button" className="mono stk-name" aria-current={on ? 'true' : undefined} onClick={() => onFocus(f)}><Name of={f.name} /></button>{under || shut ? <div className="stk-f">{[under, mine && mine < f.items.length ? `${count(mine)} set by you` : null, shut ? `${shut === f.items.length ? '' : `${count(shut)} `}cannot be edited` : null].filter(Boolean).join(', ')}</div> : null}</td>
+      <td className={numbers(now)}>{now}</td>
+      <td>{asking ? <span className="sub">Looking…</span> : match ? <><Mono><Name of={match.to} /></Mono><div className="stk-f">stock {count(match.stock)}{match.by === 'middle' ? `, ${match.near.length === 1 ? 'not the closest' : match.near.length === 2 ? 'the higher of 2' : `middle of ${count(match.near.length)}`}` : ''}</div></> : f.differ === 'all' ? <>not alike<div className="stk-f">correct their tiers on Sorting first</div></> : !looked ? <span className="stk-f">not looked for yet</span> : <><Mono>nothing close</Mono>{r.waits || r.plan?.ends.length ? null : <div className="stk-f">{now === '0' ? 'stays at 0' : `keeps the ${now} it has`}</div>}</>}</td>
+      <td><input className={`stk-inp${r.ticked ? ' ed' : ''}`} inputMode="numeric" aria-label={`Amount for each ${f.name}`} aria-invalid={r.typed && r.amount === null} disabled={locked || !!r.waits || r.state === 'hand' || f.differ === 'all' || shut === f.items.length} value={r.text} placeholder={r.text ? undefined : 'differs'} onFocus={() => onFocus(f)} onChange={(e) => onType(f, e.target.value, r.suggested)} /> {how ? <span className="stk-f stk-one">{how}</span> : null}
+        {first ? <div className="stk-f">written as {count(first.is)}: {first.category ?? 'no category'} is at {first.percent}%</div> : null}{r.plan?.over.length ? <div className="stk-f warntext">{items(r.plan.over.length)} would go above 999, so {r.plan.over.length === 1 ? 'it stays' : 'they stay'}</div> : null}</td>
+      <td className={numbers(map.min)}>{map.min}</td><td className="stk-n"><b>{count(map.next)}</b></td>
+      <td>{r.state === 'waits' ? <span className="pill info" title={`It is in ${r.waits}. Approve or reject that first.`}>In Proposals</span> : r.state === 'hand' ? <span className="pill mute" title="You typed its amount in Economy, so it does not move.">Set by you</span> : r.state === 'yours' ? <span className="stk-f">yours</span> : r.state === 'approved' ? <span className="pill mute">Approved</span> : !looked ? null : <SurePill sure={match?.sure ?? 'unknown'} />}</td>
+    </tr>
+  );
+});
+const amount = (n: number) => n.toLocaleString('en-GB', { maximumFractionDigits: 2 });

@@ -76,4 +76,6 @@ button.srt-t:focus-visible,.srt-sel:focus-visible,.srt-inp:focus-visible,.srt-ro
 .srt-pick .chk{width:24px;height:24px;flex:none}
 .srt-log{margin:12px 0 0;padding:0;list-style:none;font-size:18px;line-height:1.4;color:var(--soft)}
 .srt-log li{display:flex;gap:12px;justify-content:space-between;padding:7px 0;border-top:1px solid var(--line)}
-.sorted-list td+td{white-space:normal}
+/* two classes, so that it goes before the rules of .group-list in styles.css, whatever comes last in the built file */
+.group-list.sorted-list td+td{white-space:normal}
+.group-list.sorted-list td:first-child{max-width:250px;overflow-wrap:break-word}
