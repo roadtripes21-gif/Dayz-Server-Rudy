@@ -12,7 +12,7 @@ import { Shell } from '../shell/Shell';
 import { errorText, SEND_RUNNING, SentBanner, useLeaveProtection, useSender } from '../shell/unsent';
 import { httpPrices, waitingPrices, type PricesApi, type PricesData } from './api';
 import { fetchedText, httpList, listAge, listTitle, THEIR_PAGE, type ListApi } from './list';
-import { EMPTY, isChosen, isNew, jobsOf, keepThere, money, pickAll, sentOff, times, wrongTexts, type Draft, type Waiting } from './model';
+import { EMPTY, isChosen, isNew, jobsOf, keepThere, money, pickAll, sentOff, times, unsentIn, wrongTexts, type Draft, type Waiting } from './model';
 import { PriceTable, type Focus } from './PriceTable';
 import { useList } from './useList';
 import { WhyPanel } from './Why';
@@ -21,15 +21,15 @@ import './prices.css';
 export function PricesScreen({ api, list = httpList, prices = httpPrices }: { api: StudioApi; list?: ListApi; prices?: PricesApi }) {
   const { kept, busy: fetching, problem, news, version, fetchNewest } = useList(list); const { data, waiting, failed, load } = usePrices(api, prices, version); const { busy, send: run } = useSender(api);
   const [draft, setDraft] = useState<Draft>(EMPTY); const [focus, setFocus] = useState<Focus | null>(null); const [error, setError] = useState<string | null>(null); const [sent, setSent] = useState<Proposal[] | null>(null); const [every, setEvery] = useState(false);
-  useEffect(() => { if (data) setDraft((d) => keepThere(d, data.categories)); }, [data]);
+  useEffect(() => { if (data && !data.unread.length && !data.unreadLoot.length) setDraft((d) => keepThere(d, data.categories)); }, [data]);
 
-  const jobs = useMemo(() => (data ? jobsOf(data.categories, draft, waiting) : []), [data, draft, waiting]); const wrong = data ? wrongTexts(data.categories, draft) : 0;
+  const jobs = useMemo(() => (data ? jobsOf(data.categories, draft, waiting) : []), [data, draft, waiting]); const wrong = data ? wrongTexts(data.categories, draft, waiting) : 0;
   const chosen = data?.categories.filter((c) => isChosen(c, draft)).length ?? 0; const locked = busy || !waiting; const total = data?.categories.length ?? 0;
-  const leaveDialog = useLeaveProtection({ unsent: chosen, busy, what: `You chose prices in ${chosen === 1 ? 'one category' : `${money(chosen)} categories`} and did not send them to Proposals. Leave and lose that? None of it has been written or proposed.` });
+  const unsent = unsentIn(draft); const leaveDialog = useLeaveProtection({ unsent, busy, what: `You chose prices in ${unsent === 1 ? 'one category' : `${money(unsent)} categories`} and did not send them to Proposals. Leave and lose that? None of it has been written or proposed.` });
   const send = () => {
     if (locked || wrong) return; let at = 0; // one that is refused stops the rest, so he has to know which it was
     const refused = (why: string) => { const j = jobs[at]; const rest = jobs.length - at - 1; setError(j ? `${j.name} was not sent: ${why}${rest ? ` The ${rest === 1 ? 'one' : money(rest)} after it ${rest === 1 ? 'was' : 'were'} not sent either. Leave ${j.name} as it is to send the rest.` : ''}` : why); };
-    void run(jobs.map((j) => ({ request: j.request, onSent: () => { at++; setDraft((d) => sentOff(d, j.path)); } })), { start: () => { setError(null); setSent(null); setEvery(false); }, error: refused, refresh: load, done: (made) => { if (made.length) setSent(made); } });
+    void run(jobs.map((j) => ({ request: j.request, onSent: () => { at++; setDraft((d) => sentOff(d, j.path, j.kept)); } })), { start: () => { setError(null); setSent(null); setEvery(false); }, error: refused, refresh: load, done: (made) => { if (made.length) setSent(made); } });
   };
   const forAll = (p: 'own' | 'theirs' | null) => { if (data) setDraft((d) => pickAll(d, data.categories, p)); setEvery(false); };
   const items = jobs.reduce((n, j) => n + j.items, 0), fresh = jobs.reduce((n, j) => n + j.fresh, 0);
@@ -54,13 +54,14 @@ export function PricesScreen({ api, list = httpList, prices = httpPrices }: { ap
           {kept && !kept.ok ? <div className="prc-note warn" data-testid="bad-list">The list on this PC cannot be read. {kept.message} Press "Fetch the newest list" to get it again.</div> : null}
           {data ? <>
             {data.unread.map((u) => <div key={u.path} className="prc-note warn" role="note">{u.path} could not be read, so its items are not here. New items are not here either, because they could be in it: {u.message}</div>)}
+            {data.unreadLoot.map((u) => <div key={u.path} className="prc-note warn" role="note">{u.path} could not be read, so its new items are not here: {u.message}</div>)}
             {data.sources.facts.ok ? null : <div className="prc-note" role="note">{data.sources.facts.message} Until then Studio can compare fewer mod items with what you sell.</div>}
             <Tiles data={data} draft={draft} chosen={chosen} />
             <PriceTable data={data} draft={draft} onDraft={setDraft} waiting={waiting} locked={locked} focus={focus} onFocus={setFocus} />
             {sent ? <SentBanner made={sent} /> : null}
             <div className="card foot ecofoot">
               <span className="selected-line" data-testid="chosen-line">
-                {chosen ? <><b>{money(chosen)} {chosen === 1 ? 'category' : 'categories'} chosen{jobs.length ? `, ${money(items)} price${items === 1 ? '' : 's'}${fresh ? ` (${money(fresh)} for new items)` : ''}` : ''}.</b> {wrong ? <span className="badtext">{wrong === 1 ? 'One price is' : `${money(wrong)} prices are`} not a whole number yet.</span> : jobs.length ? <>{total > chosen ? (total - chosen === 1 ? 'The other one stays as it is. ' : `The other ${money(total - chosen)} stay as they are. `) : ''}Nothing is written until you approve.</> : 'That changes nothing: they cost that already, or wait in Proposals.'}</>
+                {chosen ? <><b>{money(chosen)} {chosen === 1 ? 'category' : 'categories'} chosen{jobs.length ? `, ${money(items)} price${items === 1 ? '' : 's'}${fresh ? ` (${money(fresh)} for new items)` : ''}` : ''}.</b> {wrong ? <span className="badtext">{wrong === 1 ? 'One price' : `${money(wrong)} prices`} cannot be used yet.</span> : jobs.length ? <>{total > chosen ? (total - chosen === 1 ? 'The other one stays as it is. ' : `The other ${money(total - chosen)} stay as they are. `) : ''}Nothing is written until you approve.</> : 'That changes nothing: they cost that already, or wait in Proposals.'}</>
                   : 'Choose a price for a category, or open one and type your own. Nothing is written until you approve it in Proposals.'}
               </span>
               {every ? <span className="prc-every" role="group" aria-label="Use one for every category">
@@ -94,6 +95,8 @@ function Tiles({ data, draft, chosen }: { data: PricesData; draft: Draft; chosen
   );
 }
 
+/** While a Market file cannot be read, a new item could be in it already. */
+function withoutNew(d: PricesData): PricesData { const categories = d.categories.map((c) => ({ ...c, rows: c.rows.filter((r) => !isNew(r)) })); return { ...d, categories, far: categories.reduce((n, c) => n + c.rows.filter((r) => r.far).length, 0) }; }
 /** Both prices as the service works them out now, and what already waits in Proposals. Read again when the list is another one. */
 function usePrices(api: StudioApi, prices: PricesApi, version: string | null) {
   const [data, setData] = useState<PricesData | null>(null); const [waiting, setWaiting] = useState<Waiting | null>(null); const [failed, setFailed] = useState<string | null>(null);
@@ -102,7 +105,7 @@ function usePrices(api: StudioApi, prices: PricesApi, version: string | null) {
   /** Only the newest answer counts. Until it is known what waits in Proposals nothing can be sent. */
   const load = useCallback(async (): Promise<void> => {
     const mine = ++asked.current; const [d, p] = await Promise.allSettled([prices.get(), api.listProposals()]); if (!live.current || mine !== asked.current) return;
-    if (d.status === 'fulfilled') setData(d.value.unread.length ? { ...d.value, categories: d.value.categories.map((c) => ({ ...c, rows: c.rows.filter((r) => !isNew(r)) })) } : d.value); setWaiting(p.status === 'fulfilled' ? waitingPrices(p.value) : null);
+    if (d.status === 'fulfilled') setData(d.value.unread.length ? withoutNew(d.value) : d.value); setWaiting(p.status === 'fulfilled' ? waitingPrices(p.value) : null);
     const wrong = [d, p].find((x) => x.status === 'rejected') as PromiseRejectedResult | undefined; setFailed(wrong ? errorText(wrong.reason) : null);
   }, [api, prices]);
   useEffect(() => { again.current = () => { if (version !== null) void load(); }; again.current(); }, [load, version]);

@@ -26,7 +26,7 @@ describe('which price is used', () => {
   it('only whole numbers the game can hold are a price', () => {
     expect(['5', '0', ' 12 ', '1,250', '1 250 000', '2147483647'].map(typedPrice)).toEqual([5, 0, 12, 1250, 1250000, 2147483647]);
     expect(['', '-5', '1.5', '1,5', '12,50', '1e3', 'ten', '2147483648', '0x10'].map(typedPrice)).toEqual(Array(9).fill(null));
-    expect(wrongTexts(all, type(type(EMPTY, keyOf(guns, row('DG_Bare')), '1,5'), keyOf(guns, row('Demo_Rifle')), ''))).toBe(1);
+    expect(wrongTexts(all, type(type(EMPTY, keyOf(guns, row('DG_Bare')), '1,5'), keyOf(guns, row('Demo_Rifle')), ''), null)).toBe(1);
   });
   it('an item that Studio does not edit, or that waits in Proposals under any of its colours, is never sent', () => {
     expect(sent(pick(EMPTY, food.path, 'theirs'))).toEqual([['Demo_Food.json', ['Demo_Bean 300 theirs']]]); expect(useOf(food, food.rows[1]!, type(EMPTY, keyOf(food, food.rows[1]!), '5'))).toBeNull();

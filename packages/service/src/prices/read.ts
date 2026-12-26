@@ -7,7 +7,7 @@ import { fileForNew, marketFile, offeredBy, shelvesOf } from './shelves';
 
 export interface PricesNow extends Omit<Prices, 'categories'> {
   categories: (Prices['categories'][number] & { /** Where its new items go, and the traders that offer that file already: there a new item is on sale at once. */ into: { name: string; there: boolean; offered: string[] } })[];
-  /** Market files that could not be read, with the reason. */ unread: { path: string; message: string }[];
+  /** Market files that could not be read, with the reason. */ unread: { path: string; message: string }[]; /** Loot files that could not: their items are missing here. */ unreadLoot: SortingNow['unread'];
   sources: SortingNow['sources'];
 }
 
@@ -20,7 +20,7 @@ export class PriceReader {
     if (this.last?.of !== of) this.last = { of, prices: suggestPrices({ sorting: of.sorting, from: of.input, shelves: shelvesOf(files) }) };
     const { prices } = this.last; const offered = offeredBy(await ws.traderDocs());
     return {
-      ...prices, sources: of.sources, unread: files.filter((f) => !f.doc.ok).map((f) => ({ path: f.path, message: f.doc.issues[0]?.message ?? 'It could not be read.' })),
+      ...prices, sources: of.sources, unreadLoot: of.unread, unread: files.filter((f) => !f.doc.ok).map((f) => ({ path: f.path, message: f.doc.issues[0]?.message ?? 'It could not be read.' })),
       categories: prices.categories.map((c) => { const into = fileForNew(files, files.find((f) => f.path === c.path)!); return { ...c, into: { name: into.name, there: into.there !== null, offered: offered(into.name) } }; }),
     };
   }

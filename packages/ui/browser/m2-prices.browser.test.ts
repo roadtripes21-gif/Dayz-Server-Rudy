@@ -20,8 +20,8 @@ const market = (shown: string, ...items: object[]) => JSON.stringify({ m_Version
 const files: Record<string, string> = {
   [`${M}/cfglimitsdefinition.xml`]: '<lists><categories><category name="weapons"/><category name="clothes"/></categories><usageflags/><valueflags><value name="Tier1"/></valueflags></lists>\n',
   [`${M}/db/types.xml`]: types(type('Demo_Rifle'), type('Demo_Musket'), type('Demo_Hat', 'clothes')), 'server-copy/mods/Demo Guns/types.xml': types(type('DG_Rifle_Tan'), type('DG_Rifle_Green')),
-  [RIFLES]: market('Rifles', entry('Demo_Rifle', 100, 1000), entry('Demo_Musket', 300, 400)), [HATS]: market('Hats', entry('Demo_Hat', 5, 10)),
-  [`${B}/Traders/Demo_Guns.json`]: JSON.stringify({ m_Version: 13, DisplayName: 'Demo guns', MinRequiredReputation: 0, MaxRequiredReputation: 0, RequiredFaction: '', RequiredCompletedQuestID: -1, TraderIcon: 'Deliver', Currencies: [], DisplayCurrencyValue: 1, DisplayCurrencyName: '', UseCategoryOrder: 0, Categories: ['Demo_Rifles:1'], Items: {} }, null, 4),
+  [RIFLES]: market('Rifles', entry('Demo_Rifle', 100, 1000), entry('Demo_Musket', 300, 400)), [HATS]: market('Hats', entry('Demo_Hat', 5, 10), entry('Demo_Expansion_Utility_Helmet_Of_The_Pilot', 300000000, 600000000)),
+  [`${B}/Traders/Demo_Guns.json`]: JSON.stringify({ m_Version: 13, DisplayName: 'Demo guns', MinRequiredReputation: 0, MaxRequiredReputation: 0, RequiredFaction: '', RequiredCompletedQuestID: -1, TraderIcon: 'Deliver', Currencies: [], DisplayCurrencyValue: 1, DisplayCurrencyName: '', UseCategoryOrder: 0, Categories: ['Demo_Rifles:1', 'Demo_Hats:1'], Items: {} }, null, 4),
 };
 const list = JSON.stringify({ meta: { madeBy: 'Made-up list', date: '2026-12-18' }, mods: ['Game'], cats: ['Things'], fields: ['Damage (Health)', 'Fire Rate (rpm)', 'Rounds'], prices: { demo_rifle: [4000, 5000, 0, 0], dg_rifle_tan: [1500, 1500, 0, 0], dg_rifle_green: [1500, 1500, 0, 0] },
   items: ['Demo_Rifle', 'Demo_Musket', 'DG_Rifle_Tan', 'DG_Rifle_Green'].map((k) => ({ c: 0, m: 0, k, n: k, s: { 0: '100', 1: k.startsWith('DG') ? '660' : k === 'Demo_Rifle' ? '600' : '60', 2: 'Ammo_X' } })) });
@@ -57,6 +57,9 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))('Goal 5: both prices in C
   });
   it('Traders shows both prices too', async () => {
     await menu('Traders'); await page.getByRole('button', { name: 'Open Demo_Rifles' }).click(); await page.getByTestId('price-Demo_Rifle').getByText('brazzblood').waitFor(); expect((await page.getByTestId('price-Demo_Rifle').innerText()).replace(/\s+/g, ' ')).toContain("4,000 Studio's own 4,000 brazzblood"); await fits(); await shot('8-traders');
+    // with a price of nine figures, a long name and the mark of a proposal, nothing sticks out of the table's frame
+    await menu('Suggestions'); await cat('Demo_Hats').getByRole('button', { name: "Studio's own" }).click(); await sent().click(); await page.getByTestId('sent-banner').waitFor(); await menu('Traders'); await page.getByRole('button', { name: 'Open Demo_Hats' }).click(); await page.getByText(/^In Proposals: /).first().waitFor(); await page.getByText("600,000,000").first().waitFor();
+    expect(await page.locator('.items-table').evaluateAll((all: Element[]) => all.map((t) => Math.round(t.getBoundingClientRect().right - t.parentElement!.getBoundingClientRect().right)))).toEqual([0]); await shot('9-traders-wide');
   });
   it('a restore brings the files back exactly, and the new file is gone', async () => {
     await menu('History and backups'); await page.getByTestId('batch-B-0001').click(); await page.getByText('Before B-0001').waitFor(); await fits(); await page.getByRole('button', { name: /^Review restore/ }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Restore now' }).click(); await page.getByTestId('restore-result').waitFor({ timeout: 60000 });

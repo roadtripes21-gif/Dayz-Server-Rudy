@@ -25,7 +25,7 @@ function Facts({ r }: { r: PriceRow }) {
   const gap = gapOf(r); const o = r.own; const gun = o?.by.some((b) => b.measure === 'rate'); const line = (name: string, value: ReactNode, strong = false) => <tr key={name}><td>{strong ? <b>{name}</b> : name}</td><td>{strong ? <b>{value}</b> : value}</td></tr>;
   return (
     <div className="card tight" data-testid="why">
-      <div className="mono prc-title">{r.name}</div><div className="sub">{r.mod ?? 'Vanilla'}</div>
+      <div className="mono prc-title">{r.name}</div><div className="sub">{r.mod ?? (r.listed ? 'Vanilla' : 'In no loot file')}</div>
       <table className="prc-facts"><tbody>
         {r.now ? line('Your price now', nowText(r)) : null}
         {o?.from ? <>{line(gun ? 'Closest gun you sell' : 'Closest item you sell', o.from.name)}{line('Your price for it', `${money(o.from.top)}, your top price`)}{o.by.map((b) => line(MEASURES[b.measure], b.mine === b.theirs ? `the same, ${plain(b.mine)}` : `${plain(b.mine)}, the ${o.from!.name} ${plain(b.theirs)}`))}</> : null}

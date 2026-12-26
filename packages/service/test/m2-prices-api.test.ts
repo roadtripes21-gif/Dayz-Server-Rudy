@@ -51,14 +51,15 @@ describe('the two prices', () => {
   });
   it('leave out a Market file that cannot be read, and say so; an item in two files is locked in both', async () => {
     const s = await studio({ [`${B}/Market/Bad.json`]: '{ "m_Version": 99 }', [`${B}/Market/Twice.json`]: market('Twice', [entry('rifle_one', 1, 2)]) }); const { body } = await s.get('/api/prices');
-    expect(body.unread).toEqual([{ path: `${B}/Market/Bad.json`, message: expect.stringContaining('version') }]); expect(body.categories.flatMap((c: any) => c.rows).filter((r: any) => r.name === 'Rifle_One').map((r: any) => r.locked)).toEqual([true, true]);
+    expect(body.unread).toEqual([{ path: `${B}/Market/Bad.json`, message: expect.stringContaining('version') }]); expect(body.unreadLoot).toEqual([]);
+    s.repo.write('server-copy/mods/Demo Guns/types.xml', '<types><type name="x'); expect((await s.get('/api/prices')).body.unreadLoot).toMatchObject([{ path: 'server-copy/mods/Demo Guns/types.xml' }]); expect(body.categories.flatMap((c: any) => c.rows).filter((r: any) => r.name === 'Rifle_One').map((r: any) => r.locked)).toEqual([true, true]);
   });
 });
 
 describe('approving a price', () => {
   it('writes it as the lowest and the highest price of an item in the file, and says what it was', async () => {
     const s = await studio(); const { proposal, batch } = await s.save([{ name: 'Rifle_One', price: 4000, from: 'theirs' }, { name: 'Rifle_Two', price: 401, from: 'typed' }]);
-    expect(proposal.preview.list).toMatchObject({ title: 'Prices: Rifles', change: '2 prices', suggested: false, added: 0, made: "You chose these on Suggestions, Trader prices: 1 from BRAZZ & BLOOD's list, as they ask it; 1 typed by you. No AI was used.", rows: [{ item: 'Rifle_One', before: '100 to 1,000', after: '4,000' }, { item: 'Rifle_Two', note: 'typed by you, and 1 colour that follow it', before: '400', after: '401' }] }); // the names as the loot files spell them
+    expect(proposal.preview.list).toMatchObject({ title: 'Prices: Rifles', change: '2 prices', suggested: false, added: 0, made: "You chose these on Suggestions, Trader prices: 1 from BRAZZ & BLOOD's list, as they ask it; 1 typed by you. No AI was used.", rows: [{ item: 'Rifle_One', before: '100 to 1,000', after: '4,000' }, { item: 'Rifle_Two', note: 'typed by you, and 1 colour that follows it', before: '400', after: '401' }] }); // the names as the loot files spell them
     expect(s.json(RIFLES).Items.map((i: any) => [i.MinPriceThreshold, i.MaxPriceThreshold])).toEqual([[4000, 4000], [401, 401]]); expect(existsSync(join(s.repo.root, NEW))).toBe(false);
     const rows = (await s.get('/api/history')).body.entries.filter((e: any) => e.batch === batch); expect(rows.map((e: any) => [e.item, e.field, e.oldValue, e.newValue, e.source])).toContainEqual(['rifle_one', 'MaxPriceThreshold', '1000', '4000', 'rule']); expect(rows).toHaveLength(4);
   });
@@ -72,7 +73,7 @@ describe('approving a price', () => {
   it('says which prices are guesses, and only for prices of its own', async () => {
     const s = await studio(); const { preview } = (await s.send([{ name: 'DG_Rifle_Long', colours: [], price: 9, from: 'own', guess: true }, { ...TAN, price: 5, from: 'typed', guess: true }])).body;
     expect(preview.list.rows.map((r: any) => r.note)).toEqual(["Studio's own price, low confidence", 'typed by you, and 1 colour at the same price']);
-    const most = (await s.send([{ name: 'Rifle_One', price: 9, from: 'theirs' }, { name: 'Rifle_Two', price: 9, from: 'theirs' }, { name: 'DG_Rifle_Long', colours: [], price: 9, from: 'own' }])).body; expect(most.preview.list.rows.map((r: any) => r.note)).toEqual([undefined, 'and 1 colour that follow it', "Studio's own price"]); expect(preview.notes.join(' ')).toContain('1 price is marked low confidence: nothing you sell is much like that item.');
+    const most = (await s.send([{ name: 'Rifle_One', price: 9, from: 'theirs' }, { name: 'Rifle_Two', price: 9, from: 'theirs' }, { name: 'DG_Rifle_Long', colours: [], price: 9, from: 'own' }])).body; expect(most.preview.list.rows.map((r: any) => r.note)).toEqual([undefined, 'and 1 colour that follows it', "Studio's own price"]); expect(preview.notes.join(' ')).toContain('1 price is marked low confidence: nothing you sell is much like that item.');
   });
   it('an item is never added a second time, however its name is spelled; and the file for new items is known in any capitals', async () => {
     const s = await studio({ [`${B}/Market/Rifles_mods.json`]: market('Mine', [entry('dg_rifle_tan', 7, 7)]) }); for (const name of ['DG_Rifle_Tan', 'dg_rifle_tan', 'DG_RIFLE_TAN', 'Rifle_One']) expect((await s.send([{ name, colours: [], price: 5, from: 'typed' }])).body.error.message).toBe(`"${name}" is in a Market file already.`);

@@ -14,7 +14,7 @@
 .prc-table{table-layout:fixed;font-variant-numeric:tabular-nums}
 .prc-table th{position:sticky;top:-6px;z-index:1;padding-left:12px;padding-right:12px}
 .prc-table td{padding:7px 12px;overflow-wrap:anywhere}
-.prc-cat .fold-row{font-size:21px;color:var(--text);text-align:left;overflow-wrap:anywhere}
+.prc-cat .fold-row{display:flex;align-items:center;gap:2px;font-size:21px;color:var(--text);text-align:left;overflow-wrap:anywhere}
 .prc-wait{color:var(--info);padding-left:22px}
 .prc-table tr.prc-itm td{background:var(--raise);padding:4px 12px;line-height:1.3}
 .prc-table tr.prc-itm td.prc-in{padding-left:52px}
@@ -49,10 +49,14 @@
 .card.prc-warn{background:var(--warn-soft);border-color:var(--warn-line)}
 .card.prc-warn .lab{color:var(--warn)}
 
-/* the column "Suggested" on Traders; among single items, which have two columns more, under the price box */
-.items-table .prc-sug{border-left:1px dashed var(--line2);color:var(--soft2);font-size:18px;line-height:1.35;white-space:nowrap}
+/* the column "Suggested" on Traders; among single items, which have two columns more, under the price box. Its room comes from the mod's name and the pills, which may take two lines:
+   the names of the items and the prices stay whole */
+.items-table .prc-sug{border-left:1px dashed var(--line2);color:var(--soft2);font-size:18px;line-height:1.35}
 .items-table .prc-sug.under{border-left:0;margin-top:6px}
-.items-table td.mono{min-width:112px}
-.items-table td.mono,.items-table td .mono{overflow-wrap:normal} /* one more column: a price is never cut in two */
+.items-table .prc-sug .prc-f,.items-table .prc-sug .warntext span{font-size:16px;white-space:nowrap}
+.items-table td.prc-sug,.items-table td.mono,.items-table td .mono{overflow-wrap:normal}
 .items-table td:first-child .mono{overflow-wrap:anywhere}
-.items-table .prc-sug .prc-f,.items-table .prc-sug .warntext span{font-size:16px}
+table.items-table td.modcell{white-space:normal;overflow-wrap:normal}
+table.items-table .pill{white-space:normal}
+.items-table:has(td.prc-sug) td,.items-table:has(td.prc-sug) th{padding-left:8px;padding-right:8px}
+.items-table:has(td.prc-sug) td:first-child{min-width:288px}

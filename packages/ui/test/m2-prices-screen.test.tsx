@@ -63,7 +63,8 @@ describe('trader prices', () => {
     expect(within(item('Demo_Rifle')).getByText('In Proposals')).toBeTruthy(); expect(screen.queryByLabelText('Price for Demo_Rifle')).toBeNull(); expect(box('Demo_Carbine')).toBeTruthy();
   });
   it('a price that is no whole number stops the sending until it is right or undone', async () => {
-    await show(); unfold('Demo_Guns'); fireEvent.change(box('Demo_Rifle'), { target: { value: '12.5' } }); expect(box('Demo_Rifle').getAttribute('aria-invalid')).toBe('true'); expect(send().disabled).toBe(true); expect(screen.getByTestId('chosen-line').textContent).toContain('One price is not a whole number yet.');
+    await show(); unfold('Demo_Guns'); fireEvent.change(box('Demo_Rifle'), { target: { value: '12.5' } }); expect(box('Demo_Rifle').getAttribute('aria-invalid')).toBe('true'); expect(send().disabled).toBe(true); expect(screen.getByTestId('chosen-line').textContent).toContain('One price cannot be used yet.'); expect(item('Demo_Rifle').textContent).toContain('not a whole number');
+    fireEvent.change(box('Demo_Rifle'), { target: { value: '3000000000' } }); expect(item('Demo_Rifle').textContent).toContain('too high');
     fireEvent.click(screen.getByRole('button', { name: 'Undo what you typed for Demo_Rifle' })); expect(box('Demo_Rifle').value).toBe(''); expect(screen.getByTestId('chosen-line').textContent).toMatch(/^Choose a price for a category/);
   });
   it('new items that are left out are counted with the reason, and come along when asked', async () => {
@@ -91,6 +92,24 @@ describe('trader prices', () => {
   });
   it('an item whose price cannot be read is not taken for a new one', async () => {
     const d = demoPrices(); d.categories[1]!.rows[1] = { ...d.categories[1]!.rows[1]!, now: null }; await show(d); unfold('Demo_Food'); fireEvent.click(screen.getByRole('button', { name: 'Demo_Odd' })); expect(item('Demo_Odd').textContent).toContain('cannot be read'); expect(why().textContent).toContain('Studio does not change this one'); expect(why().textContent).not.toContain('Not in your market');
+  });
+  it('while a Market file cannot be read there are no new items, and what he typed is there again when it can', async () => {
+    const d = demoPrices(); await show(d); unfold('Demo_Guns'); fireEvent.change(box('DG_Rifle'), { target: { value: '12345' } }); d.unread = [{ path: 'Market/Bad.json', message: 'It is no JSON.' }]; const back = async () => { fireEvent.blur(window); fireEvent.focus(window); };
+    await back(); await waitFor(() => expect(screen.queryByTestId('item-DG_Rifle')).toBeNull()); expect(item('Demo_Rifle')).toBeTruthy(); expect(screen.getByTestId('tile-far').textContent).toContain('1items'); expect(send().disabled).toBe(true);
+    const leaving = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(leaving); expect(leaving.defaultPrevented).toBe(true); d.unread = []; await back(); await waitFor(() => expect(box('DG_Rifle').value).toBe('12,345')); expect(send().disabled).toBe(false);
+  });
+  it('a loot file that cannot be read is said too, and an item that no loot file has is not called vanilla', async () => {
+    const d = demoPrices(); d.unreadLoot = [{ path: 'mods/Demo Guns/types.xml', message: 'It breaks off.' }]; d.categories[1]!.rows[0]!.listed = false; await show(d); expect(screen.getByRole('note').textContent).toBe('mods/Demo Guns/types.xml could not be read, so its new items are not here: It breaks off.');
+    unfold('Demo_Food'); expect(within(why()).getByTestId('why').textContent).toContain('Demo_BeanIn no loot file');
+  });
+  it('a box that is emptied again in a category he left alone is no choice; in a chosen one that item is left out', async () => {
+    await show(); unfold('Demo_Food'); fireEvent.change(box('Demo_Bean'), { target: { value: '5' } }); fireEvent.change(box('Demo_Bean'), { target: { value: '' } }); expect(screen.getByTestId('chosen-line').textContent).toMatch(/^Choose a price/);
+    choose('Demo_Food', 'brazzblood'); fireEvent.change(box('Demo_Bean'), { target: { value: '' } }); expect(box('Demo_Bean').value).toBe(''); expect(send().disabled).toBe(true);
+  });
+  it('what he typed for a new item that has to wait for another proposal stops nothing, and is there when that is decided', async () => {
+    const { api } = await show(); unfold('Demo_Guns'); fireEvent.click(cat('Demo_Guns').getByRole('button', { name: /^Show all/ })); fireEvent.change(box('DG_Rifle'), { target: { value: '12.5' } }); choose('Demo_Guns', "Studio's own"); expect(send().disabled).toBe(true);
+    api.list.push({ ...priceProposal('P-7', 'x', 1, 2), kind: 'prices-chosen', request: { rows: [{ name: 'DG_Bare', price: 1, colours: [] }] } }); fireEvent.blur(window); fireEvent.focus(window); await screen.findAllByText('after P-7'); expect(send().disabled).toBe(false); fireEvent.click(send()); await screen.findByTestId('sent-banner');
+    api.list.find((p) => p.id === 'P-7')!.status = 'rejected'; fireEvent.blur(window); fireEvent.focus(window); await waitFor(() => expect(box('DG_Rifle').value).toBe('12.5'));
   });
   it('another window has changed something: coming back to this one shows it, and what is chosen stays', async () => {
     const d = demoPrices(); await show(d); choose('Demo_Food', 'brazzblood'); d.items = 77; fireEvent.focus(window); await waitFor(() => expect(screen.getByTestId('tile-items').textContent).toContain('77')); expect(screen.getByTestId('tile-chosen').textContent).toContain('1 of 3');

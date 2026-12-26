@@ -59,7 +59,7 @@ const chosen: ProposalMaker = async (ws, req, from) => {
     if (it.status === 'unchanged') { same++; continue; }
     change.edits.push(...toStored(plan.edits[0]!.edits)); follow += plan.variants!.following; const { before: b, after: a } = it;
     if (b.min !== a.min) say(change, r.from, it.className, 'MinPriceThreshold', b.min, a.min); if (b.max !== a.max) say(change, r.from, it.className, 'MaxPriceThreshold', b.max, a.max);
-    list.push({ item: known.get(it.className.toLowerCase()) ?? it.className, ...note(r, plan.variants!.following ? `and ${count(plan.variants!.following, 'colour')} that follow it` : ''), before: b.min === b.max ? n(b.max) : `${n(b.min)} to ${n(b.max)}`, after: n(a.max) });
+    list.push({ item: known.get(it.className.toLowerCase()) ?? it.className, ...note(r, plan.variants!.following ? `and ${count(plan.variants!.following, 'colour that follows it', 'colours that follow it')}` : ''), before: b.min === b.max ? n(b.max) : `${n(b.min)} to ${n(b.max)}`, after: n(a.max) });
   }
 
   const changes: FileChangeData[] = change.edits.length ? [change] : []; const fresh = rows.filter((r) => r.colours !== null); const notes: string[] = []; const warnings: string[] = [];

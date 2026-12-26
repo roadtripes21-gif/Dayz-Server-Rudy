@@ -4,13 +4,13 @@ import { call, type Proposal } from '../api';
 export type Measure = 'damage' | 'rate' | 'capacity' | 'bullet' | 'cargo' | 'zoom' | 'energy' | 'water';
 export interface OwnPrice { price: number; /** The item it starts from and the owner's top price for that; null: it is his own top price. */ from: { name: string; top: number } | null; by: { measure: Measure; mine: number; theirs: number }[]; guess: boolean }
 export interface PriceRow {
-  name: string; colours: string[]; differ: 'colours' | 'designs' | null; mod: string | null; /** Null: it is in no Market file. */ now: { low: number; top: number; follow: number } | null; locked: boolean;
+  name: string; colours: string[]; differ: 'colours' | 'designs' | null; mod: string | null; /** A loot file has it. */ listed: boolean; /** Null: it is in no Market file. */ now: { low: number; top: number; follow: number } | null; locked: boolean;
   own: OwnPrice | null; theirs: number | null; far: boolean; low: { name: string; top: number } | null; spawns: boolean;
 }
 export interface PriceCategory { name: string; path: string; rows: PriceRow[]; items: number; onTheirs: number; now: number | null; own: number | null; theirs: number | null; gap: number | null; far: boolean; /** Where new items of it go, and the traders that offer that file already. */ into: { name: string; there: boolean; offered: string[] } }
 export interface PricesData {
   categories: PriceCategory[]; items: number; both: number; far: number; level: number | null; guns: number | null; left: { noKind: number; noPrice: number };
-  unread: { path: string; message: string }[]; sources: { facts: { ok: boolean; message?: string }; list: { ok: boolean; message?: string } };
+  /** Market files, and loot files, that could not be read. */ unread: { path: string; message: string }[]; unreadLoot: { path: string; message: string }[]; sources: { facts: { ok: boolean; message?: string }; list: { ok: boolean; message?: string } };
 }
 export interface PricesApi { get(): Promise<PricesData> }
 export const httpPrices: PricesApi = { get: () => call('GET', '/api/prices') };

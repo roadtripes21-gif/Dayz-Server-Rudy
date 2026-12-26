@@ -42,17 +42,19 @@ export function heldBy(w: Waiting | null, c: PriceCategory, r: PriceRow): { id: 
   for (const x of c.rows) { const other = isNew(x) ? waitsIn(w, x) : null; if (other) return { id: other, own: false }; } return null;
 }
 
-export interface Job { path: string; name: string; request: Record<string, unknown>; items: number; fresh: number }
+export interface Job { path: string; name: string; request: Record<string, unknown>; items: number; fresh: number; /** What he typed for items that wait for another proposal: kept until that is decided. */ kept: string[] }
 /** One proposal for each category in which something would change. */
 export function jobsOf(all: readonly PriceCategory[], d: Draft, waiting: Waiting | null): Job[] {
   return all.flatMap((c) => {
     if (!isChosen(c, d)) return []; const rows = c.rows.flatMap((r) => { const u = heldBy(waiting, c, r) ? null : useOf(c, r, d); return u && !unchanged(r, u) ? [{ name: r.name, price: u.price, from: u.from, ...(u.from === 'own' && r.own!.guess ? { guess: true } : {}), ...(r.now ? {} : { colours: r.colours }) }] : []; });
-    return rows.length ? [{ path: c.path, name: c.name, request: { kind: 'prices-chosen', file: c.path, rows }, items: rows.length, fresh: rows.filter((r) => 'colours' in r).length }] : [];
+    return rows.length ? [{ path: c.path, name: c.name, request: { kind: 'prices-chosen', file: c.path, rows }, items: rows.length, fresh: rows.filter((r) => 'colours' in r).length, kept: c.rows.filter((r) => heldBy(waiting, c, r)?.own === false).map((r) => keyOf(c, r)) }] : [];
   });
 }
 const typedIn = (c: PriceCategory, d: Draft): boolean => c.rows.some((r) => d.typed[keyOf(c, r)] !== undefined);
 export const isChosen = (c: PriceCategory, d: Draft): boolean => d.picks[c.path] !== undefined || typedIn(c, d);
-export const wrongTexts = (all: readonly PriceCategory[], d: Draft): number => all.reduce((n, c) => n + c.rows.filter((r) => wrongText(c, r, d)).length, 0);
+export const wrongTexts = (all: readonly PriceCategory[], d: Draft, waiting: Waiting | null): number => all.reduce((n, c) => n + c.rows.filter((r) => wrongText(c, r, d) && !heldBy(waiting, c, r)).length, 0);
+/** How many categories he chose or typed in, also those that cannot be read at the moment. */
+export const unsentIn = (d: Draft): number => new Set([...Object.keys(d.picks), ...Object.keys(d.typed).map((k) => k.split('\0')[0]!)]).size;
 
 const without = <T,>(o: Readonly<Record<string, T>>, drop: (key: string) => boolean): Record<string, T> => Object.fromEntries(Object.entries(o).filter(([k]) => !drop(k)));
 export const pick = (d: Draft, path: string, p: Pick | null): Draft => ({ ...d, picks: { ...without(d.picks, (k) => k === path), ...(p ? { [path]: p } : {}) }, extra: p ? d.extra : new Set([...d.extra].filter((x) => x !== path)) });
@@ -60,8 +62,8 @@ export const pick = (d: Draft, path: string, p: Pick | null): Draft => ({ ...d, 
 export const pickAll = (d: Draft, all: readonly PriceCategory[], p: Pick | null): Draft => ({ ...d, picks: p ? Object.fromEntries(all.filter((c) => c.rows.some((r) => (p === 'own' ? r.own : r.theirs) !== null)).map((c) => [c.path, p])) : {}, extra: p ? d.extra : new Set() });
 export const type = (d: Draft, key: string, text: string | null): Draft => ({ ...d, typed: { ...without(d.typed, (k) => k === key), ...(text === null ? {} : { [key]: text }) } });
 /** Its proposal is made: nothing of this category is unsent any more. */
-export const sentOff = (d: Draft, path: string): Draft => ({ picks: without(d.picks, (k) => k === path), typed: without(d.typed, (k) => k.startsWith(`${path}\0`)), extra: new Set([...d.extra].filter((x) => x !== path)) });
-/** After reading again: what is not there any more is no unsent work. */
+export const sentOff = (d: Draft, path: string, kept: readonly string[] = []): Draft => ({ picks: without(d.picks, (k) => k === path), typed: without(d.typed, (k) => k.startsWith(`${path}\0`) && !kept.includes(k)), extra: new Set([...d.extra].filter((x) => x !== path)) });
+/** After reading again: what is not there any more is no unsent work. Only when everything could be read: a file that is half saved now can be back the next time. */
 export function keepThere(d: Draft, all: readonly PriceCategory[]): Draft {
   const paths = new Set(all.map((c) => c.path)), keys = new Set(all.flatMap((c) => c.rows.map((r) => keyOf(c, r)))); const gone = Object.keys(d.picks).some((k) => !paths.has(k)) || Object.keys(d.typed).some((k) => !keys.has(k));
   return gone ? { picks: without(d.picks, (k) => !paths.has(k)), typed: without(d.typed, (k) => !keys.has(k)), extra: d.extra } : d;

@@ -19,7 +19,7 @@ export interface OwnPrice {
   /** The two are not much alike: a guess. */ guess: boolean;
 }
 export interface PriceRow {
-  /** The class the price is written for. */ name: string; /** Its other colours that go with it when it is new. */ colours: string[]; /** What those differ in. */ differ: 'colours' | 'designs' | null; mod: string | null;
+  /** The class the price is written for. */ name: string; /** Its other colours that go with it when it is new. */ colours: string[]; /** What those differ in. */ differ: 'colours' | 'designs' | null; mod: string | null; /** A loot file has it. If not, nothing says whose it is. */ listed: boolean;
   /** What the Market file says now; null: it is in none. */ now: { low: number; top: number; follow: number } | null; /** Its entry is not written safely enough to change. */ locked: boolean;
   own: OwnPrice | null; theirs: number | null;
   /** One of the two is more than three times the other. */ far: boolean;
@@ -77,7 +77,7 @@ export function suggestPrices({ sorting, from, shelves }: PriceInput): Prices {
   for (const s of shelves) for (const i of s.items) {
     const a = about.get(i.name.toLowerCase()); const known = i.low !== null && i.top !== null; const theirs = theirsOf(published, [i.name]);
     const own: OwnPrice | null = known && i.top! > 0 ? { price: i.top!, from: null, by: [], guess: false } : null;
-    rows.get(s.name)!.push({ name: a?.name ?? published?.find(i.name)?.className ?? i.name, colours: [], differ: null, mod: a?.mod ?? null, now: known ? { low: i.low!, top: i.top!, follow: i.follow } : null, locked: i.locked, own, theirs, far: own !== null && theirs !== null && farApart(own.price, theirs), low: own ? dearer(inputs.get(i.name.toLowerCase())!, own.price) : null, spawns: (a?.stock ?? 0) > 0 });
+    rows.get(s.name)!.push({ name: a?.name ?? published?.find(i.name)?.className ?? i.name, colours: [], differ: null, mod: a?.mod ?? null, listed: a !== undefined, now: known ? { low: i.low!, top: i.top!, follow: i.follow } : null, locked: i.locked, own, theirs, far: own !== null && theirs !== null && farApart(own.price, theirs), low: own ? dearer(inputs.get(i.name.toLowerCase())!, own.price) : null, spawns: (a?.stock ?? 0) > 0 });
   }
 
   const inMarket = new Set(shelves.flatMap((s) => [...s.names])); for (const n of from.market.keys()) inMarket.add(n); // also those in a file that holds money, or that cannot be read
@@ -92,7 +92,7 @@ export function suggestPrices({ sorting, from, shelves }: PriceInput): Prices {
     for (const [theirs, items] of priced.length ? priced : [[null, fresh] as const]) {
       const own = start.own; if (!own && theirs === null) { left.noPrice += items.length; continue; }
       const inOrder = fresh.filter((i) => items.includes(i)); const [first, ...others] = inOrder;
-      rows.get(homeOf(start.shelf, names))!.push({ name: first!.name, colours: others.map((i) => i.name), differ: others.length ? (f.differ === 'colours' ? 'colours' : 'designs') : null, mod: f.mod, now: null, locked: false, own, theirs, far: own !== null && theirs !== null && farApart(own.price, theirs), low: null, spawns: items.some((i) => (i.stock ?? 0) > 0) });
+      rows.get(homeOf(start.shelf, names))!.push({ name: first!.name, colours: others.map((i) => i.name), differ: others.length ? (f.differ === 'colours' ? 'colours' : 'designs') : null, mod: f.mod, listed: true, now: null, locked: false, own, theirs, far: own !== null && theirs !== null && farApart(own.price, theirs), low: null, spawns: items.some((i) => (i.stock ?? 0) > 0) });
     }
   }
 
