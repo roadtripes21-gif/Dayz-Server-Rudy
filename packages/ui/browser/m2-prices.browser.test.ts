@@ -32,6 +32,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))('Goal 5: both prices in C
   const fits = async () => expect(await page.evaluate(() => ({ w: document.documentElement.scrollWidth, h: document.documentElement.scrollHeight }))).toEqual({ w: 2560, h: 1440 });
   const text = (p: string) => readFileSync(join(repo.root, p), 'utf8'); const shot = (n: string) => page.screenshot({ path: join(shots, `m2-prices-${n}.png`) }); const menu = (name: string) => page.getByRole('link', { name, exact: true }).first().click();
   const cat = (name: string) => page.getByTestId(`cat-${name}`); const box = (name: string) => page.getByLabel(`Price for ${name}`, { exact: true }); const sent = () => page.getByRole('button', { name: 'Send to Proposals' });
+  /** As a person does it: click, mark everything, type. */ const put = async (name: string, price: string) => { await box(name).click(); await page.keyboard.press('Control+A'); await page.keyboard.type(price); };
   beforeAll(async () => {
     mkdirSync(shots, { recursive: true }); browser = await chromium.launch(); repo = makeRepo({ attributes: true, files }); own = mkdtempSync(join(tmpdir(), 'm2-prices-browser-')); writeFileSync(join(own, 'list.json'), list);
     svc = await startService({ repoRoot: repo.root, workDir: 'server-copy', port: 0, staticDir: dist, itemListPath: join(own, 'list.json') }); page = await browser.newPage({ viewport: { width: 2560, height: 1440 }, deviceScaleFactor: 1 }); page.setDefaultTimeout(30000);
@@ -47,11 +48,14 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))('Goal 5: both prices in C
   });
   it('one price for a category, one typed, and they wait in Proposals: nothing is written yet', async () => {
     await cat('Demo_Rifles').getByRole('button', { name: 'brazzblood', exact: true }).click(); expect(await box('Demo_Rifle').inputValue()).toBe('4,000');
-    // reached with Tab the whole price is marked, as in any box, so typing takes its place; clicked at its end, a figure is added
-    await box('Demo_Rifle').focus(); await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Tab'); await page.keyboard.type('700'); expect(await box('Demo_Rifle').inputValue()).toBe('700');
+    // reached with Tab the whole price is marked, as in any box, so typing takes its place
+    await box('Demo_Rifle').focus(); await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Tab'); await page.keyboard.type('70'); expect(await box('Demo_Rifle').inputValue()).toBe('70');
+    // back from another window the browser gives the box its focus again, with the caret where it was: he types on
+    await box('Demo_Rifle').evaluate((e: HTMLInputElement) => { e.blur(); }); await box('Demo_Rifle').evaluate((e: HTMLInputElement) => { e.focus(); }); await page.keyboard.type('0'); expect(await box('Demo_Rifle').inputValue()).toBe('700');
+    // clicked at its end, a figure is added
     const place = await box('Demo_Musket').boundingBox(); await box('Demo_Musket').click({ position: { x: place.width - 14, y: place.height / 2 } }); await page.keyboard.type('0'); await page.keyboard.press('Tab'); expect(await box('Demo_Musket').inputValue()).toBe('4,000'); expect(await box('Demo_Rifle').inputValue()).toBe('700');
-    await box('Demo_Musket').fill('2147483647'); await page.keyboard.press('Tab'); expect(await box('Demo_Musket').evaluate((e: HTMLInputElement) => [e.value, e.scrollWidth <= e.clientWidth])).toEqual(['2,147,483,647', true]);
-    await page.getByRole('button', { name: 'Undo what you typed for Demo_Rifle' }).click(); await box('Demo_Musket').fill('450'); await page.getByTestId('chosen-line').getByText('1 category chosen, 3 prices (1 for new items).').waitFor(); await fits(); await shot('5-chosen');
+    await put('Demo_Musket', '2147483647'); await page.keyboard.press('Tab'); expect(await box('Demo_Musket').evaluate((e: HTMLInputElement) => [e.value, e.scrollWidth <= e.clientWidth])).toEqual(['2,147,483,647', true]);
+    await page.getByRole('button', { name: 'Undo what you typed for Demo_Rifle' }).click(); await put('Demo_Musket', '450'); await page.getByTestId('chosen-line').getByText('1 category chosen, 3 prices (1 for new items).').waitFor(); await fits(); await shot('5-chosen');
     await sent().click(); await page.getByTestId('sent-banner').waitFor(); await cat('Demo_Rifles').getByText('3 in Proposals').waitFor(); await cat('Demo_Hats').getByRole('button', { name: "Studio's own" }).click();
     const foot = await page.locator('.ecofoot').boundingBox(), go = await sent().boundingBox(); expect(foot.height).toBeLessThan(120); expect(go.x + go.width).toBeLessThan(foot.x + foot.width); // the bar keeps its shape beside what was sent
     expect(await box('Demo_Rifle').count()).toBe(0); expect([RIFLES, HATS].map(text)).toEqual([files[RIFLES], files[HATS]]); await fits(); await shot('6-sent');
