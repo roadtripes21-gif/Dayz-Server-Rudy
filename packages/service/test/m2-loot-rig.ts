@@ -31,10 +31,10 @@ const MODS: Record<string, string> = {
   '@Tools/addons/tw_tools.pbo': 'class CfgPatches { class TW { requiredAddons[] = {"Game_Gear"}; }; }; class CfgVehicles { class Inventory_Base; class Crowbar; class Hacksaw; class TW_Saw: Hacksaw { scope = 2; }; class TW_Crowbar_Red: Crowbar { scope = 2; }; class TW_Crowbar_Blue: Crowbar { scope = 2; }; class TW_Hacksaw: Hacksaw { scope = 2; }; class TW_Hidden: Crowbar { scope = 1; }; };',
 };
 
-export async function studio(files: Record<string, string | null> = {}, o: { facts?: boolean } = {}) {
+export async function studio(files: Record<string, string | null> = {}, o: { facts?: boolean; /** Further mods, by the place of their file. */ mods?: Record<string, string> } = {}) {
   const all = Object.fromEntries(Object.entries({ ...FILES, ...files }).filter((e): e is [string, string] => e[1] !== null)); const repo = makeRepo({ attributes: true, files: all }); undo.push(() => repo.removeWhenFree());
   const dir = mkdtempSync(join(tmpdir(), 'm2-loot-')); undo.push(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })); const factsPath = join(dir, 'studio', 'item-facts.sqlite');
-  if (o.facts !== false) { for (const [p, body] of Object.entries(MODS)) { const f = join(dir, 'mods', p); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, buildPbo([{ name: 'config.cpp', data: body }])); } runFacts({ repoRoot: dir, modsPaths: [join(dir, 'mods')] }); }
+  if (o.facts !== false) { for (const [p, body] of Object.entries({ ...MODS, ...o.mods })) { const f = join(dir, 'mods', p); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, buildPbo([{ name: 'config.cpp', data: body }])); } runFacts({ repoRoot: dir, modsPaths: [join(dir, 'mods')] }); }
   const db = join(dir, 'db', 'pending.sqlite'); mkdirSync(dirname(db)); const s = await startService({ repoRoot: repo.root, workDir: 'server-copy', dbPath: db, port: 0, factsPath }); undo.push(() => s.close());
   const call = async (method: string, p: string, body?: unknown): Promise<Api> => { const r = await ownerFetch(`http://127.0.0.1:${s.port}${p}`, { method, headers: body === undefined ? {} : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }); return { status: r.status, body: await r.json() }; };
   const get = (p: string) => call('GET', p), post = (p: string, b: unknown = {}) => call('POST', p, b);

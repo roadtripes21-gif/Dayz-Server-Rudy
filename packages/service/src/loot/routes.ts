@@ -7,6 +7,8 @@ import { carriedItems, keepPlaces } from './items';
 import { onServer } from './kinds';
 import { entriesBy, inOrder, newlyShared, readLoot } from './read';
 
+/** The least sure first. */
+const ORDER = ['unknown', 'low', 'medium', 'high'] as const;
 const bare = (name: string): TypesEntry => ({ name, start: 0, end: 0, category: null, blankCategory: false, extraCategories: [], tiers: [], usages: [], userTiers: [], userUsages: [] });
 
 export function routes({ route, ws, files, exclusive }: FeatureTools): void {
@@ -41,8 +43,10 @@ export function routes({ route, ws, files, exclusive }: FeatureTools): void {
     const { r, now } = await exclusive(async () => ({ r: await readLoot(ws), now: await reader.now() })); const map = new Map((r.docs.get(r.base ?? '')?.doc.entries ?? []).filter((e) => !e.locked).map((e) => [e.name, e]));
     const s = sortItems({ ...now.input, files: [...now.input.files.filter((f) => f.mod === null), { path: r.own.path, mod: OWN_MOD, entries: [...new Set(names)].map(bare) }] });
     return { body: { rows: s.families.map((f) => {
-      const to = s.why(f.id)?.match?.to; const like = [f.how === 'parent' ? f.based : null, to].find((x) => typeof x === 'string' && map.has(x)) ?? null; const e = like === null ? undefined : map.get(like)!;
-      return { name: f.name, names: f.items.map((i) => i.name), like, sure: like === null ? 'unknown' : f.sure === 'unknown' ? f.kindSure : f.sure, category: f.category ?? e?.category ?? null, tiers: f.tiers ?? (e?.tiers.length ? e.tiers : null) };
+      // its parent item, or the closest one when that is close at all: how sure is what is said of that item, never of the category alone
+      const m = s.why(f.id)?.match; const parent = f.how === 'parent' && f.based !== null && map.has(f.based) ? f.based : null; const like = parent ?? (m && m.sure !== 'unknown' && map.has(m.to) ? m.to : null); const e = like === null ? undefined : map.get(like)!;
+      const sure = like === null ? 'unknown' : ORDER.find((x) => x === f.kindSure || x === (parent === null ? m!.sure : f.tiersSure))!;
+      return { name: f.name, names: f.items.map((i) => i.name), like, sure: sure === 'unknown' && like !== null ? 'low' : sure, category: f.category ?? e?.category ?? null, tiers: f.tiers ?? (e?.tiers.length ? e.tiers : null) };
     }) } };
   });
 }

@@ -23,6 +23,9 @@ describe('POST /api/loot/like', () => {
   it('says for each family which item of the map it is like, and the category and tiers that go with it', async () => {
     const s = await studio(); const r = await s.post('/api/loot/like', { names: [RED, SAW, BLUE] }); expect(r.status).toBe(200); expect(r.body.rows).toHaveLength(2);
     expect(r.body.rows.find((x: any) => x.names.includes(RED))).toMatchObject({ names: expect.arrayContaining([RED, BLUE]), like: 'Crowbar', category: 'tools', tiers: ['Tier1'] }); expect(r.body.rows.find((x: any) => x.names.includes(SAW))).toMatchObject({ like: 'Hacksaw', category: 'tools', tiers: ['Tier2'] });
+    // the closest one there is can still be nothing like it: then no item is named, however sure Studio is of the category
+    const w = await studio({}, { mods: { '@Walls/addons/w.pbo': 'class CfgPatches { class W { requiredAddons[] = {"Game_Gear"}; }; }; class CfgVehicles { class Inventory_Base; class WL_Hammer: Inventory_Base { scope = 2; itemSize[] = {10, 10}; weight = 90000; }; };' } });
+    const { rows } = (await w.post('/api/loot/like', { names: ['WL_Hammer', RED] })).body; expect(rows.find((x: any) => x.names.includes('WL_Hammer'))).toMatchObject({ like: null, sure: 'unknown' }); expect(rows.find((x: any) => x.names.includes(RED)).like).toBe('Crowbar');
     expect((await s.post('/api/loot/like', { names: ['Nobody'] })).status).toBe(404); expect((await s.post('/api/loot/like', {})).status).toBe(400);
   });
 });
