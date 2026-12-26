@@ -6,6 +6,8 @@ import './wait';
 import { EconomyScreen } from '../src/economy/EconomyScreen';
 import type { Proposal, StudioApi, Subcategories, TypesData, TypesEntryRow } from '../src/api';
 import { fakeEcoApi, typesData, FILE } from './eco-fixtures';
+import type { Category } from '../src/economy/percent';
+import { typePercent } from '../src/economy/units';
 
 afterEach(cleanup);
 beforeEach(() => { localStorage.clear(); });
@@ -122,6 +124,29 @@ describe('Economy Intermediate: a percentage per subcategory', () => {
   });
 });
 
+describe('what Intermediate shows is what Send makes', () => {
+  /** Weapons is at 150%, and only the AKM is not at it yet. */
+  const behind = () => { const d = data({ percents: [{ category: 'weapons', percent: 150 }] }); for (const e of d.entries) if (e.category === 'weapons' && e.name !== 'AKM' && e.name !== 'FAL') { const { nominal, min } = e.stock!; const to = Math.ceil(nominal * 1.5); Object.assign(e, { nominal: to, min: nominal ? Math.ceil((min * to) / nominal) : 0 }); } return d; };
+  it('one percentage for all, and a stock amount typed for one item: the items of the other subcategories that go along are shown too', async () => {
+    const api = await intermediate(behind()); expect(part('Assault rifles')).toContain('1 item is not at this percentage yet'); expect(numbers('AKM')).toEqual([8, 6]);
+    fireEvent.click(within(screen.getByTestId('part-SMGs')).getByRole('button', { name: 'SMGs' })); type(await screen.findByLabelText('Stock for MP5'), '20'); await settle(); expect(numbers('MP5')[0]).toBe(30);
+    fireEvent.click(within(screen.getByTestId('part-Assault rifles')).getByRole('button', { name: 'Assault rifles' })); await screen.findByLabelText('New nominal for AKM'); await settle();
+    expect(numbers('AKM')).toEqual([12, 9]); expect(screen.getByTestId('simple-AKM').textContent).toContain('Ready'); expect(part('Assault rifles')).not.toContain('not at this percentage'); expect(screen.getByTestId('tile-unsent').textContent).toContain('2 items'); expect(pct('Assault rifles').className).not.toContain('ed');
+    send(); await waitFor(() => expect(api.made).toEqual([{ kind: 'types-percent', file: FILE, category: 'weapons', percent: 150, except: [], stock: { MP5: 20 } }]));
+  });
+  it('a number that cannot be used holds Send back, and the bar says where it is, also when it is out of sight', async () => {
+    await intermediate(); const button = () => screen.getByRole('button', { name: 'Send to Proposals' }) as HTMLButtonElement; type(pct('SMGs'), '400'); expect(screen.getByTestId('bad-line').textContent).toBe('Send is off: weapons, SMGs has a number that Studio cannot use.');
+    fireEvent.click(screen.getByRole('button', { name: /^food/ })); type(pct('food'), '50'); await settle(); expect(button().disabled).toBe(true); expect(screen.getByTestId('bad-line').textContent).toContain('weapons, SMGs has'); type(pct('food'), 'x'); expect(screen.getByTestId('bad-line').textContent).toBe('Send is off: weapons, SMGs; food have a number that Studio cannot use.');
+    type(pct('food'), '50'); fireEvent.click(screen.getByRole('button', { name: /^weapons/ })); type(pct('SMGs'), '120'); await settle(); expect(screen.queryByTestId('bad-line')).toBeNull(); expect(button().disabled).toBe(false);
+  });
+});
+describe('typePercent', () => {
+  it('one for the whole category takes the typed ones of its subcategories away, so that Undo goes back to what is remembered', () => {
+    const cat = (key: string, p?: string) => ({ key, category: 'weapons', label: key, rows: [], locked: 0, total: 0, ...(p ? { part: { id: p, of: 'w' } } : {}) }) as unknown as Category; const parts = new Map([['w', [cat('a', 'a'), cat('b', 'b')]]]);
+    expect(typePercent({ a: '130', other: '50' }, cat('w'), '110', parts)).toEqual({ other: '50', w: '110' }); expect(typePercent({ w: '110' }, cat('a', 'a'), '90', parts)).toEqual({ a: '90', b: '110' });
+  });
+});
+
 describe('Economy Simple, when subcategories have different percentages', () => {
   const MIXED = { percents: [{ category: 'weapons', percent: 100 }], parts: [{ category: 'weapons', group: 'ar', percent: 150 }] };
   const simple = async (d = data(MIXED), over: Partial<StudioApi> = {}) => { const api = await show(d, over); await waitFor(() => expect(pct('weapons').disabled).toBe(false)); return api; };
@@ -139,25 +164,42 @@ describe('Economy Simple, when subcategories have different percentages', () => 
   });
   it('typing a percentage there sets all of them again, after a warning', async () => {
     const api = await simple();
-    type(pct('weapons'), '110');
-    const dialog = screen.getByRole('dialog', { name: 'Set all of weapons to one percentage?' }); expect(dialog.textContent).toContain('Assault rifles 150%, the other 2 at 100%');
+    for (const t of ['1', '11', '110']) { type(pct('weapons'), t); expect(screen.queryByRole('dialog')).toBeNull(); expect(pct('weapons').value).toBe(t); } // key by key: the question waits for the whole number
+    expect(screen.getByTestId('tile-unsent').textContent).toContain('0 items'); fireEvent.blur(pct('weapons'));
+    const dialog = screen.getByRole('dialog', { name: 'Set all of weapons to 110%?' }); expect(dialog.textContent).toContain('Assault rifles 150%, the other 2 at 100%');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Keep them as they are' }));
-    expect(pct('weapons').placeholder).toBe('Mixed'); expect(screen.queryByRole('dialog')).toBeNull();
-    type(pct('weapons'), '110'); fireEvent.click(screen.getByRole('button', { name: 'Set one percentage for all' }));
+    expect([pct('weapons').value, pct('weapons').placeholder]).toEqual(['', 'Mixed']); expect(screen.queryByRole('dialog')).toBeNull();
+    type(pct('weapons'), '110'); expect(fireEvent.keyDown(pct('weapons'), { key: 'Enter' })).toBe(false); // the key press is used up, so it does not answer the question as well
+    fireEvent.click(screen.getByRole('button', { name: 'Set all to 110%' }));
     expect(pct('weapons').value).toBe('110'); expect(whole('weapons')).toContain('(was Mixed)');
     type(pct('weapons'), '120'); expect(screen.queryByRole('dialog')).toBeNull(); // asked once
     mode('Intermediate'); expect(['Assault rifles', 'SMGs', 'Not sorted yet'].map((l) => pct(l).value)).toEqual(['120', '120', '120']);
     await settle(); send(); await waitFor(() => expect(api.made).toEqual([{ kind: 'types-percent', file: FILE, category: 'weapons', percent: 120, except: [] }]));
   });
+  it('the slider asks when he lets go of it, with the number it stands at', async () => {
+    await simple(); const slider = screen.getByLabelText('Slider for weapons') as HTMLInputElement;
+    for (const t of ['101', '118', '130']) { type(slider, t); expect(screen.queryByRole('dialog')).toBeNull(); }
+    fireEvent.pointerUp(slider); fireEvent.click(within(screen.getByRole('dialog', { name: 'Set all of weapons to 130%?' })).getByRole('button', { name: 'Set all to 130%' })); expect(pct('weapons').value).toBe('130');
+  });
+  it('a number that is no percentage is said while he types it, and nothing is asked or kept; going to another window asks nothing either', async () => {
+    await simple(); type(pct('weapons'), '400'); expect(whole('weapons')).toContain('Use a whole number from 0 to 300.'); expect(pct('weapons').getAttribute('aria-invalid')).toBe('true');
+    fireEvent.keyDown(pct('weapons'), { key: 'Enter' }); expect(screen.queryByRole('dialog')).toBeNull(); expect(pct('weapons').value).toBe('400');
+    fireEvent.blur(pct('weapons')); expect(screen.queryByRole('dialog')).toBeNull(); expect([pct('weapons').value, pct('weapons').placeholder]).toEqual(['', 'Mixed']);
+    act(() => pct('weapons').focus()); type(pct('weapons'), '11'); fireEvent.blur(pct('weapons')); expect(document.activeElement).toBe(pct('weapons')); expect(screen.queryByRole('dialog')).toBeNull(); expect(pct('weapons').value).toBe('11');
+  });
+  it('a number he is still typing there is unsent work: another file is asked about first', async () => {
+    await simple(data(MIXED), { listTypesFiles: async () => [FILE, 'server-copy/mods/Other/types.xml'].map((path) => ({ path, kind: 'types', ok: true, issues: [] })) }); type(pct('weapons'), '11');
+    type(screen.getByLabelText('Types file'), 'server-copy/mods/Other/types.xml'); expect(screen.getByRole('dialog', { name: 'Switch file and lose your edits?' }).textContent).toContain('1 unsent change');
+  });
   it('Undo there puts the different percentages back', async () => {
-    await simple(); type(pct('weapons'), '110'); fireEvent.click(screen.getByRole('button', { name: 'Set one percentage for all' }));
+    await simple(); type(pct('weapons'), '110'); fireEvent.blur(pct('weapons')); fireEvent.click(screen.getByRole('button', { name: 'Set all to 110%' }));
     fireEvent.click(screen.getByRole('button', { name: 'Undo: keep the different percentages of weapons' }));
     expect(pct('weapons').placeholder).toBe('Mixed'); expect(screen.getByTestId('tile-unsent').textContent).toContain('0 items');
   });
   it('"Set every category to" warns too, and then fills them all', async () => {
     await simple(); type(screen.getByLabelText('Percentage for every category'), '120'); fireEvent.click(screen.getByRole('button', { name: 'Fill' }));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Keep them as they are' })); expect(pct('food').value).toBe('100');
-    fireEvent.click(screen.getByRole('button', { name: 'Fill' })); fireEvent.click(screen.getByRole('button', { name: 'Set one percentage for all' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Fill' })); expect(screen.getByRole('dialog', { name: 'Set all of weapons to 120%?' })).toBeTruthy(); fireEvent.click(screen.getByRole('button', { name: 'Set all to 120%' }));
     expect(['weapons', 'food', 'No category'].map((l) => pct(l).value)).toEqual(['120', '120', '120']);
     type(pct('food'), '90'); expect(pct('food').value).toBe('90');
   });

@@ -21,6 +21,8 @@ export interface CategoryState {
   was: number | null; behind: number;
   /** The subcategories of the category have different percentages now, typed ones included: then there is no one number to show, and these are they (empty when `unread`). */
   mixed: { name: string; text: string }[] | null;
+  /** Mixed, and `text` is what the owner is typing to take the place of all of them. He is asked once he is done typing. */
+  draft?: boolean;
   /** The subcategories this was put together from: an item is worked out with its own one. */
   units?: readonly CategoryState[];
   /** Mixed, but which item is in which subcategory is not known (yet), so nothing can be done here. */
@@ -108,13 +110,14 @@ export function wholeOf(cat: Category, parts: readonly CategoryState[]): Categor
 export function unsentOf(states: CategoryState[], dirty: EcoRow[], unitOf: (r: EcoRow) => Category) {
   const ready = states.filter((s) => s.plan);
   const planned = ready.reduce((sum, s) => sum + s.plan!.plan.changed.length, 0);
-  const badPercents = states.filter((s) => !s.proposals && !s.unread && (parsePercent(s.text) === null || s.badStock)).length;
+  /** Where a percentage or a stock amount is not a number Studio can use: then nothing is sent. */
+  const badIn = states.filter((s) => !s.proposals && !s.unread && (parsePercent(s.text) === null || s.badStock));
   /** Percentages to remember that change no number now. */
   const quiet = ready.filter((s) => !s.plan!.plan.changed.length).length;
   const heldIn = states.filter((s) => s.held);
   const held = heldIn.reduce((sum, s) => sum + s.held, 0);
   const readyIn = [...ready.map((s) => s.cat), ...dirty.map(unitOf)];
-  return { dirty, ready, planned, badPercents, quiet, quietIn: ready.filter((s) => !s.plan!.plan.changed.length).map((s) => s.cat), heldIn, held, count: dirty.length + planned + badPercents + quiet + held, readyIn };
+  return { dirty, ready, planned, badPercents: badIn.length, badIn: badIn.map((s) => s.cat), quiet, quietIn: ready.filter((s) => !s.plan!.plan.changed.length).map((s) => s.cat), heldIn, held, count: dirty.length + planned + badIn.length + quiet + held, readyIn };
 }
 /** "3 subcategories", "1 category", "3 subcategories and 1 category". `none`: what to say when there are none. */
 export function placesText(all: readonly Category[], none = '0 categories'): string {

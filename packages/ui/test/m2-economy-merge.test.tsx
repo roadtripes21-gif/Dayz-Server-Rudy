@@ -46,8 +46,12 @@ describe('merging two subcategories at different percentages', () => {
     now = withAmounts([{ from: 120, to: 150, items: 4 }, { from: 100, to: 90, items: 1 }]); into('own-1'); await waitFor(() => expect(lines()[1]).toContain('The amounts go with Chest rigs: 4 items from 120% to 150% and 1 item from 100% to 90%.'));
   });
   it('an answer for another choice is not taken for this one', async () => {
-    let later: (p: ProposalPreview) => void = () => {}; await open((to) => (to === 'hats' ? new Promise((r) => { later = r; }) : Promise.resolve(quiet))); into('hats'); into('own-1'); await waitFor(() => expect(lines()[1]).toBe('No amounts change and no server file changes.')); later(withAmounts([{ from: 120, to: 150, items: 6 }])); await new Promise((r) => setTimeout(r, 10)); expect(lines()[1]).toBe('No amounts change and no server file changes.');
+    let later: (p: ProposalPreview) => void = () => {}; const { asked } = await open((to) => (to === 'hats' ? new Promise((r) => { later = r; }) : Promise.resolve(quiet))); into('hats'); await waitFor(() => expect(asked).toHaveLength(1)); into('own-1'); await waitFor(() => expect(lines()[1]).toBe('No amounts change and no server file changes.')); later(withAmounts([{ from: 120, to: 150, items: 6 }])); await new Promise((r) => setTimeout(r, 10)); expect(lines()[1]).toBe('No amounts change and no server file changes.');
     into(''); expect(within(panel()).queryAllByRole('listitem')).toEqual([]);
+  });
+  it('going through the list with the arrow keys asks only about the one he stops at', async () => {
+    const { asked } = await open(async () => quiet); for (const id of ['hats', 'own-1', 'hats', 'own-1']) into(id); expect(lines()[1]).toBe('Looking up the amounts in Economy…'); await waitFor(() => expect(lines()[1]).toBe('No amounts change and no server file changes.'));
+    expect(asked).toEqual([{ kind: 'sorting-list', change: { do: 'merge', group: 'vests', into: 'own-1' } }]);
   });
   it('says it when it could not be looked up, and never says then that nothing changes', async () => {
     const { queue } = await open(async () => { throw new Error('Git is busy.'); }); into('hats'); await waitFor(() => expect(lines()[1]).toBe('Studio could not look up whether amounts change: Git is busy. If they do, this waits in Proposals first.')); expect(text(panel())).not.toContain('No amounts change'); expect(button('Merge 6 items').disabled).toBe(false); expect(queue.sent).toEqual([]);

@@ -9,6 +9,9 @@ import { categoryStates, unsentOf, wholeOf, type CategoryState, type PlanMemo } 
 import { partsOf, typePercent, unitsOf } from './units';
 import type { TypesFile } from './useTypesFile';
 
+/** Its subcategories have different percentages, and one may be typed for all of them. */
+export const mayDraft = (s: CategoryState): boolean => !!s.mixed && !s.unread && !s.proposals;
+
 /** `busyRef`: a send is running, so nothing can be typed. `subs`: the subcategories, once they are read. */
 export function useChanges(api: StudioApi, { file, fileRef, data, open, openGroups, setError }: TypesFile, rows: EcoRow[], busyRef: RefObject<boolean>, subs: Subcategories | null) {
   const [edits, setEdits] = useState<Record<string, Edit>>({});
@@ -16,6 +19,8 @@ export function useChanges(api: StudioApi, { file, fileRef, data, open, openGrou
   const [percents, setPercents] = useState<Record<string, string>>({});
   /** Items put back to stock, and stock amounts typed, that go with the next percentage proposal. */
   const [released, setReleased] = useState<Record<string, Release>>({});
+  /** What is being typed over "Mixed", for a category whose subcategories have different percentages. It counts once the owner has said that it is for all of them. */
+  const [draft, setDraft] = useState<{ key: string; text: string } | null>(null);
   // F-158: every edit of an item's nominal box takes a new number; a price-preview answer counts only while its number is still the item's latest.
   const seqs = useRef<Record<string, number>>({});
   const seqNext = useRef(0);
@@ -36,15 +41,20 @@ export function useChanges(api: StudioApi, { file, fileRef, data, open, openGrou
   /** What an item shares its percentage with. */
   const stateOf = useCallback((r: EcoRow): CategoryState => stateByRow.get(r.id)!, [stateByRow]);
   /** One for each category, also where its subcategories have percentages of their own. */
-  const wholes = useMemo(() => { const by = new Map(states.map((s) => [s.cat.key, s])); return categories.map((c) => by.get(c.key) ?? wholeOf(c, parts.get(c.key)!.map((p) => by.get(p.key)!))); }, [categories, parts, states]);
+  const wholes = useMemo(() => {
+    const by = new Map(states.map((s) => [s.cat.key, s])); const all = categories.map((c) => by.get(c.key) ?? wholeOf(c, parts.get(c.key)!.map((p) => by.get(p.key)!)));
+    return draft ? all.map((s) => (s.cat.key === draft.key && mayDraft(s) ? { ...s, text: draft.text, draft: true } : s)) : all;
+  }, [categories, parts, states, draft]);
   /** The subcategories of one category, as they stand: also while they still share one percentage. Empty: it has none. */
   const partsMemo = useRef<PlanMemo>(new Map());
   const partStates = useCallback((key: string): CategoryState[] => {
-    const mine = parts.get(key) ?? []; const all = percents[key];
+    const mine = parts.get(key) ?? []; const typed = percents[key];
+    // while they share one percentage, what is sent is one proposal for the whole category. So when one of its items is put back to stock, say, that percentage goes to the items of the other subcategories too, and is shown there
+    const one = states.find((s) => s.cat.key === key); const all = typed ?? (one?.active && !one.proposals ? one.text : undefined);
     const now = categoryStates(mine, { edits, percents: all === undefined ? percents : Object.fromEntries(mine.map((p) => [p.key, all])), released }, { open, openGroups: units.openGroups }, units.was, partsMemo.current);
-    return all === undefined ? now : now.map((s) => ({ ...s, drop: [key] })); // one number was typed for all of them
-  }, [parts, percents, edits, released, open, units]);
-  const unsent = unsentOf(states, dirty, (r) => stateOf(r).cat);
+    return all === undefined ? now : now.map((s) => ({ ...s, ...(typed === undefined ? { set: false } : { drop: [key] }) })); // one number was typed for all of them
+  }, [parts, percents, edits, released, open, units, states]);
+  const sum = unsentOf(states, dirty, (r) => stateOf(r).cat); const unsent = wholes.some((s) => s.draft) ? { ...sum, count: sum.count + 1 } : sum;
   const plannedOf = useCallback((r: EcoRow) => stateByRow.get(r.id)?.plan?.items.get(r.name), [stateByRow]);
   const plannedRef = useRef(plannedOf);
   plannedRef.current = plannedOf;
@@ -122,13 +132,13 @@ export function useChanges(api: StudioApi, { file, fileRef, data, open, openGrou
   /** Another file: nothing typed for the one before is kept. */
   const clear = useCallback(() => {
     seqs.current = {}; // a price preview still on its way for the old file must be ignored (F-007)
-    setEdits({}); setPercents({}); setReleased({});
+    setEdits({}); setPercents({}); setReleased({}); setDraft(null);
   }, []);
   /** Fills in one percentage for these (every category, or every subcategory of one), but for the ones with a proposal waiting. */
   const onFill = (all: readonly CategoryState[], p: number) => { if (!busyRef.current) setPercents((cur) => all.filter((s) => !s.proposals && !s.unread).reduce((n, s) => typePercent(n, s.cat, String(p), partsRef.current), cur)); };
   return {
     edits, percents, released, setEdits, setPercents, setReleased, byName, states, wholes, parts, partStates, stateOf, unsent, plannedOf, activeRef, clear, followNumbers,
-    onNominal, onMin, onUseComputed: useComputed, onDrop, onRelease, onUnrelease, onPercent, onBring, onDropPercent, onFill,
+    onNominal, onMin, onUseComputed: useComputed, onDrop, onRelease, onUnrelease, onPercent, onBring, onDropPercent, onFill, setDraft,
   };
 }
 export type Changes = ReturnType<typeof useChanges>;

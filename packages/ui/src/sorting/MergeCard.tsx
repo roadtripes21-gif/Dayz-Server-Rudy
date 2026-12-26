@@ -18,7 +18,8 @@ export function MergeCard({ group, total, other, totalOf, into, locked, box, che
   const [looked, setLooked] = useState<Looked>(null); const [numbers, setNumbers] = useState(false); const to = other.find((g) => g.id === into); const change = { do: 'merge', group: group.id, into };
   useEffect(() => {
     setNumbers(false); if (!check || !into) { setLooked(null); return; }
-    let on = true; check({ do: 'merge', group: group.id, into }).then((said) => { if (on) setLooked({ into, said }); }, (e) => { if (on) setLooked({ into, failed: errorText(e) }); }); return () => { on = false; };
+    // the arrow keys go through the list one by one, and each question sorts all items again: so only the one he stops at is asked
+    let on = true; const wait = setTimeout(() => { check({ do: 'merge', group: group.id, into }).then((said) => { if (on) setLooked({ into, said }); }, (e) => { if (on) setLooked({ into, failed: errorText(e) }); }); }, 300); return () => { on = false; clearTimeout(wait); };
   }, [check, group.id, into]);
   const now = looked?.into === into ? looked : null; const asking = !!check && !!to && !now; const said = now && 'said' in now ? now.said : null; const amounts = said?.preview.amounts; const rows = said ? listOf(said as Proposal)?.rows ?? [] : [];
   const moves = amounts?.moves ?? []; const one = moves.length === 1 ? moves[0]! : null;

@@ -408,7 +408,7 @@ tr.going .name,tr.going td:first-child .mono{text-decoration:line-through;opacit
 .tiered th{padding:10px 12px;white-space:nowrap}
 .tiered td:first-child,.tiered td .itemnote{white-space:normal}
 .tiered td:first-child{overflow-wrap:anywhere;min-width:190px}
-.tiered .srt-tiers{min-width:396px}
+.tiered .srt-tiers{width:max-content;max-width:396px}
 .tiered td:last-child{white-space:normal;min-width:280px}
 .tiered .num{padding:2px 11px;max-width:74px}
 /* X1 (mock-ups 12 and 13): Export and Validate */

@@ -20,6 +20,8 @@ describe.skipIf(!existsSync(join(dist, 'index.html')) || !have)('Goal 3: Economy
   const shot = async (name: string) => { await fits(); await page.screenshot({ path: join(shots, `m2-economy-${name}.png`) }); };
   /** An item's nominal and min, in the file. */
   const inFile = (name: string) => { const m = new RegExp(`<type name="${name}">[^]*?<nominal>(\\d+)</nominal>[^]*?<min>(\\d+)</min>`).exec(readFileSync(join(repo.root, TYPES), 'utf8'))!; return [Number(m[1]), Number(m[2])]; };
+  /** Asks again until it is so: the service may take a while on a slow machine. */
+  const soon = (f: () => unknown) => expect.poll(f, { timeout: 20000 });
   const pct = (c: string) => page.getByLabel(`Percentage for ${c}`, { exact: true }); const item = (name: string) => page.getByTestId(`simple-${name}`);
   const next = async (name: string) => [await page.getByLabel(`New nominal for ${name}`, { exact: true }).inputValue(), await page.getByLabel(`New min for ${name}`, { exact: true }).inputValue()].map(Number);
   const view = async (name: 'Simple' | 'Intermediate') => { await page.getByRole('link', { name: 'Economy', exact: true }).click(); await page.getByRole('button', { name: new RegExp(`^${name}`) }).click(); await page.getByTestId(name === 'Simple' ? 'category-weapons' : 'part-Assault rifles').or(page.getByRole('group', { name: 'Category' })).first().waitFor(); if (name === 'Intermediate') { await page.getByRole('group', { name: 'Category' }).getByRole('button', { name: /^weapons/ }).click(); await page.getByTestId('part-Assault rifles').waitFor(); } };
@@ -27,7 +29,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')) || !have)('Goal 3: Economy
   const send = async () => { await page.getByRole('button', { name: /^Send .*to Proposals$/ }).click(); await page.getByTestId('sent-banner').waitFor(); await page.getByRole('link', { name: 'Open Proposals' }).click(); await approve(); };
   beforeAll(async () => {
     mkdirSync(shots, { recursive: true }); browser = await chromium.launch(); const files = [TYPES, LIMITS, ...readdirSync(join(root, MARKET)).filter((f) => f.endsWith('.json')).map((f) => `${MARKET}/${f}`)]; repo = makeRepo({ attributes: true, files: Object.fromEntries(files.map((f) => [f, bytes(f)])) });
-    svc = await startService({ repoRoot: repo.root, workDir: 'server-copy', dbPath: ':memory:', port: 0, staticDir: dist }); page = await browser.newPage({ viewport: { width: 2560, height: 1440 }, deviceScaleFactor: 1 }); page.setDefaultTimeout(15000);
+    svc = await startService({ repoRoot: repo.root, workDir: 'server-copy', dbPath: ':memory:', port: 0, staticDir: dist }); page = await browser.newPage({ viewport: { width: 2560, height: 1440 }, deviceScaleFactor: 1 }); page.setDefaultTimeout(30000);
     page.on('pageerror', (e: Error) => problems.push(`pageerror: ${e.message}`)); page.on('console', (m: any) => { if (['error', 'warning'].includes(m.type())) problems.push(m.text()); });
     await page.goto(`http://127.0.0.1:${svc.port}/#/proposals`);
   });
@@ -35,25 +37,29 @@ describe.skipIf(!existsSync(join(dist, 'index.html')) || !have)('Goal 3: Economy
 
   it('assault rifles at 150%: the AKM goes from 8 and 6 to 12 and 9, the M4A1 from 3 to 5, and what is in no subcategory is shown with a count', async () => {
     expect([inFile('AKM'), inFile('M4A1')[0], inFile('AK74')[0]]).toEqual([[8, 6], 3, 20]); await view('Intermediate'); expect(await page.getByTestId('part-Not sorted yet').innerText()).toMatch(/^Not sorted yet\s+[1-9]\d* items/);
-    await pct('Assault rifles').fill('150'); await expect.poll(() => next('AKM')).toEqual([12, 9]); expect((await next('M4A1'))[0]).toBe(5); expect(await item('M4A1').innerText()).toContain('4.5 rounded up'); await shot('1-intermediate');
+    await pct('Assault rifles').fill('150'); await soon(() => next('AKM')).toEqual([12, 9]); expect((await next('M4A1'))[0]).toBe(5); expect(await item('M4A1').innerText()).toContain('4.5 rounded up'); await shot('1-intermediate');
     const other = inFile('MP5K'); await send(); expect([inFile('AKM'), inFile('M4A1')[0], inFile('AK74')[0], inFile('MP5K')]).toEqual([[12, 9], 5, 30, other]);
   });
   it('percentages do not stack: the AK74 with a stock of 20 has 24 at 120%, and then 22 at 110%', async () => {
-    for (const [percent, nominal] of [['120', 24], ['110', 22]] as const) { await view('Intermediate'); await pct('Assault rifles').fill(percent); await expect.poll(async () => (await next('AK74'))[0]).toBe(nominal); await send(); expect(inFile('AK74')[0]).toBe(nominal); }
+    for (const [percent, nominal] of [['120', 24], ['110', 22]] as const) { await view('Intermediate'); await pct('Assault rifles').fill(percent); await soon(async () => (await next('AK74'))[0]).toBe(nominal); await send(); expect(inFile('AK74')[0]).toBe(nominal); }
   });
   it('an item the owner sets himself does not move', async () => {
-    await view('Intermediate'); await page.getByLabel('New nominal for FAL', { exact: true }).fill('6'); await expect.poll(() => next('FAL')).toEqual([6, 5]); await send(); expect(inFile('FAL')).toEqual([6, 5]); await view('Intermediate'); await pct('Assault rifles').fill('150');
-    await expect.poll(async () => (await next('AK74'))[0]).toBe(30); expect(await next('FAL')).toEqual([6, 5]); expect(await item('FAL').innerText()).toMatch(/does not move[^]*Set by you/); await shot('2-set-by-you'); await send(); expect([inFile('FAL'), inFile('AK74')[0]]).toEqual([[6, 5], 30]);
+    await view('Intermediate'); await page.getByLabel('New nominal for FAL', { exact: true }).fill('6'); await soon(() => next('FAL')).toEqual([6, 5]); await send(); expect(inFile('FAL')).toEqual([6, 5]); await view('Intermediate'); await pct('Assault rifles').fill('150');
+    await soon(async () => (await next('AK74'))[0]).toBe(30); expect(await next('FAL')).toEqual([6, 5]); expect(await item('FAL').innerText()).toMatch(/does not move[^]*Set by you/); await shot('2-set-by-you'); await send(); expect([inFile('FAL'), inFile('AK74')[0]]).toEqual([[6, 5], 30]);
   });
   it('Simple says "Mixed", and a percentage there is only for all of them after a warning', async () => {
-    await view('Simple'); expect(await pct('weapons').getAttribute('placeholder')).toBe('Mixed'); await expect.poll(() => page.getByTestId('category-weapons').innerText()).toMatch(/Assault rifles 150%, the other \d+ at 100%/); await shot('3-mixed');
-    await pct('weapons').fill('110'); const asks = page.getByRole('dialog', { name: 'Set all of weapons to one percentage?' }); await asks.waitFor(); await shot('4-warning'); await asks.getByRole('button', { name: 'Keep them as they are' }).click(); expect(await pct('weapons').inputValue()).toBe('');
-    await pct('weapons').fill('110'); await asks.getByRole('button', { name: 'Set one percentage for all' }).click(); expect(await pct('weapons').inputValue()).toBe('110'); await send(); expect([inFile('AK74')[0], inFile('AKM')[0], inFile('FAL')]).toEqual([22, 9, [6, 5]]); await view('Simple'); expect(await pct('weapons').inputValue()).toBe('110');
+    await view('Simple'); expect(await pct('weapons').getAttribute('placeholder')).toBe('Mixed'); await soon(() => page.getByTestId('category-weapons').innerText()).toMatch(/Assault rifles 150%, the other \d+ at 100%/); await shot('3-mixed');
+    // with real key presses and a real mouse: the question comes once he is done, on Enter, on leaving the box and on letting go of the slider
+    const asks = page.getByRole('dialog', { name: 'Set all of weapons to 110%?' }); const keep = page.getByRole('button', { name: 'Keep them as they are' }); const typed = async () => { await pct('weapons').click(); await page.keyboard.type('110', { delay: 40 }); expect([await pct('weapons').inputValue(), await page.getByRole('dialog').count()]).toEqual(['110', 0]); };
+    await typed(); await page.keyboard.press('Enter'); await asks.waitFor(); await shot('4-warning'); await keep.click(); await asks.waitFor({ state: 'detached' }); expect(await pct('weapons').inputValue()).toBe('');
+    const at = (await page.getByLabel('Slider for weapons').boundingBox())!; const y = at.y + at.height / 2; await page.mouse.move(at.x + at.width / 3, y); await page.mouse.down(); await page.mouse.move(at.x + at.width / 2, y, { steps: 8 }); expect(await page.getByRole('dialog').count()).toBe(0); expect(Number(await pct('weapons').inputValue())).toBeGreaterThan(130); await page.mouse.up();
+    await page.getByRole('dialog', { name: /^Set all of weapons to 1[3-6]\d%\?$/ }).waitFor(); await keep.click(); expect(await pct('weapons').inputValue()).toBe('');
+    await typed(); await page.getByTestId('category-food').getByRole('button').first().click({ force: true, noWaitAfter: true }); await asks.waitFor(); await asks.getByRole('button', { name: 'Set all to 110%' }).click(); expect(await pct('weapons').inputValue()).toBe('110'); await send(); expect([inFile('AK74')[0], inFile('AKM')[0], inFile('FAL')]).toEqual([22, 9, [6, 5]]); await view('Simple'); expect(await pct('weapons').inputValue()).toBe('110');
   });
   it('"Set every category to" fills every slider, and one can still be changed', async () => {
     await page.getByLabel('Percentage for every category').fill('120'); await page.getByRole('button', { name: 'Fill', exact: true }).click(); const boxes = page.locator('[data-testid^="category-"] .pct-box input'); const values = () => boxes.evaluateAll((all: HTMLInputElement[]) => [...new Set(all.map((b) => b.value))]);
     expect(await values()).toEqual(['120']); expect(await boxes.count()).toBeGreaterThan(5); await pct('food').fill('90'); expect(await values()).toEqual(['120', '90']); await shot('5-filled'); await page.getByLabel('Percentage for every category').fill('100'); await page.getByRole('button', { name: 'Fill', exact: true }).click(); await pct('weapons').fill('110'); // as it was, but nothing of it is sent
-    await expect.poll(() => page.getByText('No changes yet').count()).toBe(1);
+    await soon(() => page.getByText('No changes yet').count()).toBe(1);
   });
   it('merging subcategories at different percentages says what it does to the amounts, and waits in Proposals', async () => {
     await view('Intermediate'); await pct('Assault rifles').fill('150'); await send(); const smg = inFile('MP5K'); await page.getByRole('link', { name: 'Sorting' }).click(); await page.getByRole('link', { name: /Categories/ }).or(page.getByRole('button', { name: /Categories/ })).first().click(); await page.getByRole('button', { name: 'SMGs', exact: true }).click(); await page.getByText(/, at 110% in Economy$/).waitFor();

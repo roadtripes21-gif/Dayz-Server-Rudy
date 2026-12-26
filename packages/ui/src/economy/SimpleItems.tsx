@@ -1,7 +1,7 @@
 // Economy, Simple and Intermediate: the items of the chosen category or subcategory, below the percentages.
 import { memo, useMemo, useState } from 'react';
 import { ruleText } from '../proposals/model';
-import { Tiers, type Names } from '../sorting/parts';
+import { Name, Tiers, type Names } from '../sorting/parts';
 import { editState, Pill, type Edit } from './ItemRow';
 import { COUNT_MAX, COUNT_TEXT, parseWhole, type EcoRow } from './model';
 import { doubledItems, itemWaitText, roundingNote, type PlannedItem, type Release } from './percent';
@@ -67,7 +67,7 @@ const SimpleRow = memo(function SimpleRow({ r, e, active, planned, tooHigh, prop
   const setBy = r.own && !back?.back ? <><Pill tone="info">{r.own === 'hand' ? 'Set by you' : 'Changed outside Studio'}</Pill>{shut ? null : <> <button type="button" className="link" aria-label={`Put ${r.name} back to stock`} disabled={busy} onClick={() => onRelease(r, null)}>Back to stock</button></>}</> : null;
   return (
     <tr data-testid={`simple-${r.name}`} className={own || back || planned ? 'pick' : undefined}>
-      <td><button type="button" className="fl mono" onClick={() => onFocus(r.name)}>{r.name}</button>{r.locked ? <div className="itemnote">{r.lockedReason}</div> : null}</td>
+      <td><button type="button" className="fl mono" onClick={() => onFocus(r.name)}>{names ? <Name of={r.name} /> : r.name}</button>{r.locked ? <div className="itemnote">{r.lockedReason}</div> : null}</td>
       {names ? <td><Tiers of={inOrder(r.tiers.map((t) => t.label), names.tiers)} names={names} /></td> : null}
       <td>
         <input className="num" inputMode="numeric" aria-label={`Stock for ${r.name}`} disabled={off || !r.stock || ((shut || !!proposals) && (back?.stock ?? null) === null)} value={back?.stock ?? r.stock?.nominal ?? ''} onChange={(ev) => onRelease(r, ev.target.value)} />
