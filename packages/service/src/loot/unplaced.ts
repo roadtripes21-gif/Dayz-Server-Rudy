@@ -10,12 +10,15 @@ import { BatchError } from '../batch/errors';
 
 /** The field under which a line stands in Studio's records: "no" before and "yes" after for one that was added. */
 export const READ_FIELD = 'read by the game';
-/** Did Studio write this line, now or in a change that was undone since? The item of the record is the line itself. Stops when the records are damaged or held: then nobody knows. */
-export async function writtenByStudio(repoRoot: string): Promise<(l: Pick<LootLine, 'folder' | 'file'>) => boolean> {
+type Line = Pick<LootLine, 'folder' | 'file'>;
+/** Did Studio write this line, now or in a change that was undone since? `tookOut`: was taking it out the last thing Studio did with it? The item of the record is the line itself. Stops when the records are damaged or held: then nobody knows. */
+export async function recordOfLines(repoRoot: string): Promise<{ wrote: (l: Line) => boolean; tookOut: (l: Line) => boolean }> {
   const { ledger } = await wholeRecords(repoRoot, (await gitText(repoRoot, ['rev-parse', 'HEAD'])).trim(), 'tell which lines of cfgeconomycore.xml are its own'); if (ledger.unavailable) throw new BatchError('history-unavailable', ledger.unavailable);
   const key = (item: string) => { const at = item.lastIndexOf('/'); return lineKey(item.slice(0, at), item.slice(at + 1)); };
-  const made = new Set(ledger.batches.flatMap((b) => b.entries.filter((e) => e.field === READ_FIELD && e.newValue === 'yes').map((e) => key(e.item)))); return (l) => made.has(lineKey(l.folder, l.file));
+  const all = ledger.batches.flatMap((b) => b.entries.filter((e) => e.field === READ_FIELD).map((e) => [key(e.item), e.newValue] as const)); const made = new Set(all.filter(([, v]) => v === 'yes').map(([k]) => k)); const last = new Map(all);
+  return { wrote: (l) => made.has(lineKey(l.folder, l.file)), tookOut: (l) => last.get(lineKey(l.folder, l.file)) === 'no' };
 }
+export const writtenByStudio = async (repoRoot: string): Promise<(l: Line) => boolean> => (await recordOfLines(repoRoot)).wrote;
 
 /** Mixed line endings stop Studio from changing a file, not from reading it: they are made the same in a copy, in memory. */
 const evenEndings = (buf: Uint8Array): Uint8Array => Buffer.from(Buffer.from(buf).toString('latin1').replace(/\r\n?/g, '\n'), 'latin1');
