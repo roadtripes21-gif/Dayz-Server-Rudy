@@ -4,8 +4,9 @@ import { posix } from 'node:path';
 import { checkTypesNames, parseJson, parseTrader, parseTradersMap, parseTypes, tokenizeXml, type Issue, type TypesDoc } from '@studio/core';
 import { Workspace, classify } from './workspace';
 import { strictXmlFaults } from './xml-strict';
+import { linesWithoutFile } from '../loot/unplaced';
 
-export type CheckId = 'outside' | 'not-gone' | 'other-bytes' | 'changed-readable' | 'min-above-nominal' | 'names' | 'limits-untouched' | 'duplicates' | 'market-no-types' | 'other-unreadable';
+export type CheckId = 'outside' | 'not-gone' | 'other-bytes' | 'changed-readable' | 'min-above-nominal' | 'names' | 'limits-untouched' | 'duplicates' | 'market-no-types' | 'other-unreadable' | 'loot-lines';
 export interface CheckItem { path: string; detail: string }
 export interface Check { id: CheckId; level: 'ok' | 'look' | 'fix'; items: CheckItem[]; /** How many of `items`, the last ones, are only of a kind Studio does not check. */ unchecked?: number }
 export interface WorkingCopyChange { path: string; change: 'replace' | 'new' | 'delete'; again?: 'same' | 'unsure'; asAtStart?: true }
@@ -52,6 +53,7 @@ export async function checkWorkingCopy(o: { repoRoot: string; workDir: string; f
   const limitsFiles = o.files.filter((f) => f.again !== 'same' && !f.asAtStart && /^cfglimitsdefinition(user)?\.xml$/i.test(posix.basename(f.path)))
     .map((f) => ({ path: f.path, detail: f.change === 'delete' ? 'This file was deleted.' : 'This file was changed. Studio never changes it.' }));
 
+  const unplaced = await linesWithoutFile(ws, listed, toCopy);
   return [
     check('outside', 'fix', o.outside.map((path) => ({ path, detail: 'Changed outside Studio and not saved in History.' }))),
     // a fault that is only a note must not leave this line saying that every file opens cleanly (Codex X-8)
@@ -62,6 +64,7 @@ export async function checkWorkingCopy(o: { repoRoot: string; workDir: string; f
     check('duplicates', 'look', [...duplicates, ...notRead('names listed twice are')]),
     check('market-no-types', 'look', await marketWithoutTypes(ws, types)),
     check('other-unreadable', 'look', notes),
+    ...(unplaced.length ? [check('loot-lines', 'fix', unplaced)] : []),
   ];
 }
 

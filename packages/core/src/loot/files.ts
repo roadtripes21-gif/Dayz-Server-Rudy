@@ -59,7 +59,8 @@ export function lootFiles(core: Pick<EconomyCore, 'lines'>, files: readonly Loot
     const key = lineKey(l.folder, l.file); const found = ((): Pick<LootLineNow, 'path' | 'how'> => {
       if (key === null) return { path: null, how: 'outside' };
       if (here.has(key)) return { path: here.get(key)!, how: 'here' }; if (planned.has(key)) return { path: planned.get(key)!, how: 'planned' };
-      const named = outside.filter((f) => nameOf(f.path).toLowerCase() === nameOf(key)); return named.length === 1 ? { path: named[0]!.path, how: 'by name' } : { path: null, how: named.length ? 'unclear' : 'missing' };
+      const named = key.startsWith(`${LOOT_FOLDER}/`) ? [] : outside.filter((f) => nameOf(f.path).toLowerCase() === nameOf(key)); // a line of Studio's own says which mod it is about, so another mod's file of that name is not it
+      return named.length === 1 ? { path: named[0]!.path, how: 'by name' } : { path: null, how: named.length ? 'unclear' : 'missing' };
     })();
     const again = [key, found.path].some((k) => k !== null && seen.has(k)); for (const k of [key, found.path]) if (k !== null) seen.add(k);
     return { ...l, ...found, again };

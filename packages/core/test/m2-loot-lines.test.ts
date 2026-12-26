@@ -80,11 +80,12 @@ describe('lootFiles: what the game reads', () => {
     const s = look([...ce('gone', ['gone_types.xml'], ['e.xml', 'events']), ...ce('up/../..', ['a.xml']), ...ce('some', ['types.xml'])], [base, mod('A', ['A1']), mod('B', ['B1'])]);
     expect(s.lines.map((l) => [l.path, l.how])).toEqual([[null, 'missing'], [null, 'missing'], [null, 'outside'], [null, 'unclear']]); expect(s.files.map((f) => f.status)).toEqual(['base', 'ready', 'ready']);
   });
+  it("does not take another mod's file of the same name for the one a line of Studio's own is about", () => { expect(look(ce('mod_loot/A', ['types.xml']), [base, mod('B', ['B1'])]).lines[0]).toMatchObject({ how: 'missing', path: null }); });
   it('marks a file that two lines name', () => {
     const s = look([...ce('mod_loot/A', ['types.xml']), ...ce('Mod_Loot/a', ['Types.xml'])], [base, mod('A', ['A1'])]); expect(s.lines.map((l) => l.again)).toEqual([false, true]);
   });
   it("finds a line's file of another kind too", () => {
-    const s = look(ce('mod_loot/A', ['a_spawnabletypes.xml', 'spawnabletypes']), [base], [{ path: 'c/mods/A/a_spawnabletypes.xml', inMission: null }]); expect(s.lines[0]).toMatchObject({ how: 'by name', path: 'c/mods/A/a_spawnabletypes.xml' });
+    const s = look(ce('A_ce', ['a_spawnabletypes.xml', 'spawnabletypes']), [base], [{ path: 'c/mods/A/a_spawnabletypes.xml', inMission: null }]); expect(s.lines[0]).toMatchObject({ how: 'by name', path: 'c/mods/A/a_spawnabletypes.xml' });
   });
   it('cannot offer a file it cannot read, two files that would land in one place, or one that lies loose in the mission folder', () => {
     const s = look([], [base, mod('A', [], { entries: null, message: 'Broken.' }), mod('B b', ['B1']), mod('B_b', ['B2']), { ...mod('x', ['X1']), path: 'c/mission/x_types.xml', inMission: 'x_types.xml' }]);
