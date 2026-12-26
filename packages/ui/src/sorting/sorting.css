@@ -93,3 +93,7 @@ button.srt-t:focus-visible,.srt-sel:focus-visible,.srt-inp:focus-visible,.srt-ro
 .srt-ammo td.srt-f{font-size:18px}
 .srt-ammo .srt-tiers{flex-wrap:nowrap}
 .srt-kept{padding:14px 16px}
+.srt-more{margin-top:12px;font-size:18px;color:var(--mute)}
+.srt-more summary{cursor:pointer}
+.srt-more summary:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.srt-code{font-size:16px;line-height:1.45;color:var(--soft);white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto;margin-top:10px}

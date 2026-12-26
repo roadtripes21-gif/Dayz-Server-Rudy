@@ -30,7 +30,7 @@ export interface Preview {
     /** Left alone because the owner set them himself; because their number was changed outside Studio; put back to stock with this proposal; kept at their number with it; stock amounts typed with it. */
     own: string[]; outside: string[]; follow: string[]; keep: string[]; stock: { name: string; from: number; to: number }[] };
   /** Proposals of the Sorting screen only: how many families were ticked (0: a change to the list of subcategories), and how many items change in the file and in Studio only. */
-  sorting?: { title: string; change: string; rows: number; inFile: number; inStudio: number; suggested: boolean };
+  sorting?: { title: string; change: string; rows: number; inFile: number; inStudio: number; suggested: boolean; /** So many of the rows began as a suggestion of Claude, and so many of those he changed. */ byAi?: number; changedAi?: number };
   /** With it: what the owner decides for each item, also where no file changes. Everything he approves is in here (Codex X-3 of 26 December 2026). */
   sorted?: SortedRow[];
   /** A change to the list of subcategories that gives items another percentage of their stock: from which to which, for how many, and what stays as it is and why. */

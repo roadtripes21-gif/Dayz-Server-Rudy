@@ -2,14 +2,14 @@
 //   model.ts       which rows are shown, what a tick stands for, and what is sent (no React)
 //   Why.tsx        the panel on the right: the reasons, and the owner's own choice
 //   LostPanel.tsx  approved choices a file does not have any more
-import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Proposal, StudioApi } from '../api';
 import { ScreenButtons } from '../shell/ScreenButtons';
 import { Shell } from '../shell/Shell';
 import { SEND_RUNNING, SentBanner, useLeaveProtection, useSender } from '../shell/unsent';
 import { httpSortingApi, type Choice, type Family, type LostFile, type LostRow, type SortingApi, type SortingData } from './api';
 import { LostPanel } from './LostPanel';
-import { aboutMod, asksForTiers, canTick, categoryOf, chipsOf, choiceOf, choose, count, drop, EMPTY, groupName, items, lostRows, membersText, modsOf, namesOf, oldCategories, requestsOf, secondThought, tick, tickedTotals, tiersNow, tiersOf, type Draft, type Filter, type SureFilter } from './model';
+import { aboutMod, asksForTiers, canTick, categoryOf, chipsOf, choiceOf, choose, count, drop, EMPTY, groupName, items, lostRows, membersText, modsOf, namesOf, oldCategories, requestsOf, secondThought, staleTicks, tick, tickedTotals, tiersNow, tiersOf, withClaude, type Draft, type Filter, type SureFilter } from './model';
 import { Alerts, Mono, Name, Place, SurePill, SURE_WORDS, TierButtons, Tiers, Unread } from './parts';
 import { ammoName } from './ammo';
 import { isWaiting, keyOf, useSorting } from './useSorting';
@@ -22,14 +22,16 @@ const FEW = 5;
 const NONE: ReadonlySet<string> = new Set();
 
 export function SortScreen({ api, sorting = httpSortingApi }: { api: StudioApi; sorting?: SortingApi }) {
-  const { data, waiting, failed, load } = useSorting(api, sorting); const [error, setError] = useState<string | null>(null); const { busy, send: run } = useSender(api);
+  const { data: own, waiting, failed, load } = useSorting(api, sorting); const data = useMemo(() => own && withClaude(own), [own]); const [error, setError] = useState<string | null>(null); const { busy, send: run } = useSender(api);
   const [draft, setDraft] = useState<Draft>(EMPTY); const [filter, setFilter] = useState<Filter>({ mod: null, sure: 'any', search: '' }); const [whole, setWhole] = useState<ReadonlySet<string>>(new Set()); const [more, setMore] = useState(false);
   const [focus, setFocus] = useState<string | null>(null); const [lost, setLost] = useState<string | null>(null); /** By loot file: what he clicked in "Put them back", and whether that was sent. */ const [flips, setFlips] = useState<Readonly<Record<string, { keys: ReadonlySet<string>; sent: boolean }>>>({}); const [sent, setSent] = useState<Proposal[] | null>(null);
 
   const inProposals = useCallback((f: Family): string | null => { if (waiting) for (const n of namesOf(f)) { const id = waiting.get(keyOf(f.path, n)); if (id) return id; } return null; }, [waiting]);
+  /** So many ticks were taken off, because something else is suggested there now. */ const [off, setOff] = useState(0); const held = useRef(draft); held.current = draft; const table = useRef<ReadonlyMap<string, Family> | null>(null);
   // read again: what is gone, or is in Proposals now, is no unsent work any more
   useEffect(() => {
-    if (!data) return; const there = new Map(data.families.map((f) => [f.id, f])); setDraft((d) => drop(d, (id) => { const f = there.get(id); return !f || inProposals(f) !== null; }));
+    if (!data) return; const there = new Map(data.families.map((f) => [f.id, f])); const gone = (id: string) => { const f = there.get(id); return !f || inProposals(f) !== null; };
+    const other = new Set(staleTicks(held.current, table.current, there).filter((id) => !gone(id))); table.current = there; if (other.size) setOff(other.size); setDraft((d) => drop(d, (id) => other.has(id) || gone(id)));
   }, [data, inProposals]);
 
   const mods = useMemo(() => (data ? modsOf(data, filter) : []), [data, filter]); const totals = useMemo(() => (data ? tickedTotals(data, draft) : null), [data, draft]);
@@ -39,10 +41,10 @@ export function SortScreen({ api, sorting = httpSortingApi }: { api: StudioApi; 
   const undecided = data?.lost.filter((l) => { const own = flips[l.path]; return own && !own.sent && lostRows(l).some((r) => own.keys.has(r.key) && !isWaiting(waiting, { path: l.path, names: r.row.names })); }).length ?? 0;
   const leaveDialog = useLeaveProtection({ unsent: unsent + undecided, busy, what: `${unsent ? `You ticked or changed ${count(unsent)} famil${unsent === 1 ? 'y' : 'ies'} and did not send ${unsent === 1 ? 'it' : 'them'} to Proposals. ` : ''}${undecided ? 'You changed ticks in "Put them back" and did not send that to Proposals. ' : ''}Leave and lose that? None of it has been written or proposed.` });
 
-  const onTick = useCallback((f: Family, on: boolean) => { setDraft((d) => tick(d, [f], on)); setFocus(f.id); }, []); const onFocus = useCallback((f: Family) => { setFocus(f.id); setLost(null); }, []);
-  const onTiers = useCallback((f: Family, tiers: string[]) => { setDraft((d) => choose(d, f, { ...choiceOf(f, d), tiers })); onFocus(f); }, [onFocus]);
+  const onTick = useCallback((f: Family, on: boolean) => { setDraft((d) => tick(d, [f], on)); setFocus(f.id); setOff(0); }, []); const onFocus = useCallback((f: Family) => { setFocus(f.id); setLost(null); }, []);
+  const onTiers = useCallback((f: Family, tiers: string[]) => { setDraft((d) => choose(d, f, { ...choiceOf(f, d), tiers })); setOff(0); onFocus(f); }, [onFocus]);
   const free = (f: Family) => inProposals(f) === null; const high = visible.filter((f) => f.sure === 'high' && free(f) && canTick(f, draft));
-  const hooks = { start: () => { setError(null); setSent(null); }, error: setError, refresh: load, done: (made: Proposal[]) => { if (made.length) setSent(made); } };
+  const hooks = { start: () => { setError(null); setSent(null); setOff(0); }, error: setError, refresh: load, done: (made: Proposal[]) => { if (made.length) setSent(made); } };
   const send = () => data && !locked && run(requestsOf(data, draft).map(({ ids, request }) => ({ request, onSent: () => setDraft((d) => drop(d, (id) => ids.includes(id))) })), hooks);
   const flip = (path: string, key: string) => setFlips((o) => { const keys = new Set(o[path]?.keys); if (!keys.delete(key)) keys.add(key); return { ...o, [path]: { keys, sent: false } }; });
   const putBack = (file: LostFile, rows: LostRow[]) => run([{ request: { kind: 'sorting-items', file: file.path, rows: rows.map(({ names, category, group, tiers }) => ({ names, category, group, tiers, own: true })) }, onSent: () => { setLost(null); setFlips((o) => ({ ...o, [file.path]: { keys: o[file.path]?.keys ?? NONE, sent: true } })); } }], hooks);
@@ -59,6 +61,7 @@ export function SortScreen({ api, sorting = httpSortingApi }: { api: StudioApi; 
           {data && totals ? <>
             <Tiles data={data} families={totals.families} ticked={totals.items} />
             <Notes data={data} onLost={setLost} />
+            {off ? <div className="srt-note warn" role="note"><span>{count(off)} tick{off === 1 ? ' was' : 's were'} taken off, because something else is suggested there now. Look at {off === 1 ? 'that family' : 'those families'} again.</span></div> : null}
             <Filters data={data} filter={filter} onFilter={setFilter} more={more} onMore={() => setMore(!more)} />
             <div className="card grow table-card">
               <table className="srt-table">
@@ -82,12 +85,12 @@ export function SortScreen({ api, sorting = httpSortingApi }: { api: StudioApi; 
               {sent ? <SentBanner made={sent} /> : null}
               {sent && !totals.families ? null : (
                 <span className="selected-line" data-testid="ticked-line">
-                  {totals.families ? <><b>{count(totals.families)} famil{totals.families === 1 ? 'y' : 'ies'} ticked, {items(totals.items)}:</b> {count(totals.inFile)} in your files, {count(totals.inStudio)} only in Studio. Nothing is written until you approve. <button type="button" className="link" disabled={busy} onClick={() => setDraft((d) => tick(d, data.families, false))}>Untick all</button></>
+                  {totals.families ? <><b>{count(totals.families)} famil{totals.families === 1 ? 'y' : 'ies'} ticked, {items(totals.items)}:</b> {count(totals.inFile)} in your files, {count(totals.inStudio)} only in Studio. Nothing is written until you approve. <button type="button" className="link" disabled={busy} onClick={() => { setDraft((d) => tick(d, data.families, false)); setOff(0); }}>Untick all</button></>
                     : 'Tick what you agree with. Nothing is written until you approve it in Proposals.'}
                 </span>
               )}
               <span style={{ display: 'flex', gap: 14, flex: 'none' }}>
-                <button type="button" className="btn" disabled={locked || !high.length} title={high.length ? undefined : 'Nothing that is shown is High and still to be ticked'} onClick={() => setDraft((d) => tick(d, high, true))}>Tick every High</button>
+                <button type="button" className="btn" disabled={locked || !high.length} title={high.length ? undefined : 'Nothing that is shown is High and still to be ticked'} onClick={() => { setDraft((d) => tick(d, high, true)); setOff(0); }}>Tick every High</button>
                 <button type="button" className="btn pri" disabled={locked || !totals.families} onClick={() => void send()}>{busy ? 'Sending…' : 'Send to Proposals'}</button>
               </span>
             </div>
@@ -95,7 +98,7 @@ export function SortScreen({ api, sorting = httpSortingApi }: { api: StudioApi; 
         </div>
         {data ? <aside className="adv srt-panel" aria-label={lostFile ? 'Put them back' : 'Why?'}>
           {lostFile ? <LostPanel key={lostFile.path} file={lostFile} data={data} locked={locked} waiting={waiting} flipped={flips[lostFile.path]?.keys ?? NONE} onFlip={(key) => flip(lostFile.path, key)} onBack={(rows) => void putBack(lostFile, rows)} onClose={() => setLost(null)} />
-            : focused ? <WhyPanel key={focused.id} f={focused} choice={choiceOf(focused, draft)} own={!!draft.picks[focused.id]} waits={inProposals(focused)} data={data} sorting={sorting} locked={locked} onChoose={(c) => setDraft((d) => choose(d, focused, c))} />
+            : focused ? <WhyPanel key={focused.id} f={focused} choice={choiceOf(focused, draft)} own={!!draft.picks[focused.id]} waits={inProposals(focused)} data={data} sorting={sorting} locked={locked} onLoad={load} onChoose={(c) => { setDraft((d) => choose(d, focused, c)); setOff(0); }} />
             : <div className="adv-title">Why?</div>}
         </aside> : null}
       </div>
@@ -145,6 +148,7 @@ function Filters({ data, filter, onFilter, more, onMore }: { data: SortingData; 
         <label style={{ display: 'flex', alignItems: 'center', flex: 'none' }}><span className="lab">How sure</span>
           <select className="srt-sel" value={filter.sure} onChange={(e) => onFilter({ ...filter, sure: e.target.value as SureFilter })}>
             <option value="any">Any</option>{SURE_WORDS.map((s) => <option key={s.key} value={s.key}>{s.word}</option>)}<option value="approved">Approved</option>
+            {data.families.some((f) => f.how === 'ai') ? <option value="ai">Suggested by Claude ({count(data.families.filter((f) => f.how === 'ai').length)})</option> : null}
             {data.fromFacts ? <option value="facts">Changed by the item facts ({count(data.fromFacts.length)})</option> : null}
           </select>
         </label>
@@ -171,7 +175,7 @@ const Row = memo(function Row({ f, choice, ticked, can, on, waits, data, locked,
 
 /** Where the suggestion comes from, in a few words. */
 export function Based({ f }: { f: Family }) {
-  const under = (text: string) => <div className="srt-f">{text}</div>;
+  const under = (text: ReactNode) => <div className="srt-f">{text}</div>;
   const doubt = f.note === 'other ammunition' ? under('It takes other ammunition') : f.note === 'goes somewhere else' ? under('It goes in another place') : null;
   switch (f.how) {
     case 'yours': return <>You approved this{secondThought(f) ? under('Studio would say something else now') : null}</>;
@@ -183,6 +187,7 @@ export function Based({ f }: { f: Family }) {
     case 'older': return <>Older tier numbers{under(`From ${f.note}`)}</>;
     case 'ammo': return <>Your table{under(`For ${ammoName(f.note ?? '')}`)}</>;
     case 'group': return <>Your own tiers{under('For what nothing else fits')}</>;
+    case 'ai': return <>Claude, {f.ai?.claude}{under(f.based ? <>Most like <Mono>{f.based}</Mono></> : 'Read why on the right')}</>;
     case 'rule': return <>Your own rule{under('It says nothing about tiers')}</>;
     default: return <>{f.note === 'no evidence yet' ? 'No evidence yet' : 'No vanilla item is close'}</>;
   }

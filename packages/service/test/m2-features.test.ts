@@ -42,7 +42,7 @@ async function studio(features?: readonly Feature[]) {
     const r = await ownerFetch(`http://127.0.0.1:${s.port}${p}`, { method, headers: body === undefined ? {} : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
     return { status: r.status, body: await r.json() };
   };
-  return { repo, get: (p: string) => call('GET', p), post: (p: string, b: unknown = {}) => call('POST', p, b), patch: (p: string, b: unknown) => call('PATCH', p, b) };
+  return { repo, close: () => s.close(), get: (p: string) => call('GET', p), post: (p: string, b: unknown = {}) => call('POST', p, b), patch: (p: string, b: unknown) => call('PATCH', p, b) };
 }
 
 describe('a feature hands over its addresses and its kinds of proposal', () => {
@@ -92,6 +92,11 @@ describe('a feature hands over its addresses and its kinds of proposal', () => {
     for (const x of [{ kind: 'demo-cost', cost: 90 }, { kind: 'demo-cost', cost: 80 }, { kind: 'demo-cost', cost: 70, item: 'Ratio' }, { kind: 'types', file: TYPES, name: 'Zero', nominal: 5 }, { kind: 'types', file: TYPES, name: 'Zero', min: 1, nominal: 6 }]) await s.post('/api/proposals', x);
     const clashes = Object.fromEntries(((await s.get('/api/proposals')).body.proposals as { id: string; conflictsWith: string[] }[]).map((p) => [p.id, p.conflictsWith]));
     expect(clashes).toEqual({ 'P-0001': ['P-0002'], 'P-0002': ['P-0001'], 'P-0003': [], 'P-0004': ['P-0005'], 'P-0005': ['P-0004'] });
+  });
+  it('when Studio closes it stops at once what goes on by itself, also while a save is still going on', async () => {
+    const said: string[] = []; let finish!: () => void; const save = new Promise<void>((ok) => { finish = ok; }); let began!: () => void; const busy = new Promise<void>((ok) => { began = ok; });
+    const long: Feature = { name: 'long', close: () => { said.push('stopped'); }, routes: ({ route, exclusive }) => route('POST', '/api/long', () => exclusive(async () => { began(); await save; said.push('saved'); return { body: { ok: true } }; })) };
+    const s = await studio([long]); const answer = s.post('/api/long'); await busy; const closed = s.close(); expect(said).toEqual(['stopped']); finish(); expect((await answer).status).toBe(200); await closed; expect(said).toEqual(['stopped', 'saved']);
   });
   it('a kind nobody has is refused, also one with the name of something every object has', async () => {
     const s = await studio([demo]);

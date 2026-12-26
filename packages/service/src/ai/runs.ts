@@ -19,24 +19,27 @@ export interface AiWork {
   instructions: string;
   items: readonly AiItem[];
   /** Takes in the answer about these items, and checks it. What it throws stops the run. */
-  take(items: readonly AiItem[], answer: string): void | Promise<void>;
+  take(items: readonly AiItem[], answer: string, about: Taken): void | Promise<void>;
 }
+export interface Taken { run: number; /** The items as they were sent. */ texts: readonly string[]; /** The pages the web searches really found. */ found: readonly WebPage[]; /** False when the answer was cut off: what is missing was not left out by Claude. */ whole: boolean }
+export interface WebPage { url: string; title: string }
 /** The work there is for the AI just now. */
 export type WorkSource = () => Promise<readonly AiWork[]>;
 
-export interface AiRequest { model: ModelId; instructions: string; content: string; /** Tokens */ mostOutput: number; mostSearches: number }
+export interface AiRequest { model: ModelId; instructions: string; content: string; effort: 'low' | 'medium' | 'high'; /** Tokens */ mostOutput: number; mostSearches: number }
 /** Who answers. Another one can take its place without a change anywhere else (GR-102). */
 export interface Provider {
   check(key: string): Promise<'works' | 'refused' | 'no-answer'>;
-  /** Not there yet: Studio cannot ask the AI anything until the suggestions are built. Throws NotCharged when it is certain that a request cost nothing. */
-  ask?(request: AiRequest, key: string): Promise<{ text: string; usage: Usage }>;
+  /** Throws NotCharged when it is certain that a request cost nothing. One request and no second try: a try that is not counted could be paid for. */
+  ask?(request: AiRequest, key: string): Promise<AiAnswer>;
 }
-export class NotCharged extends Error { constructor(readonly why: 'key' | 'credit' | 'busy') { super(why); this.name = 'NotCharged'; } }
-const NOT_CHARGED = { key: 'Anthropic refused your key.', credit: 'There is no credit left on your Anthropic account.', busy: 'Anthropic was too busy to answer.' };
+export interface AiAnswer { text: string; usage: Usage; found?: readonly WebPage[]; /** False: it was cut off. */ whole?: boolean }
+export class NotCharged extends Error { constructor(readonly why: 'key' | 'credit' | 'busy' | 'other') { super(why); this.name = 'NotCharged'; } }
+const NOT_CHARGED = { key: 'Anthropic refused your key.', credit: 'There is no credit left on your Anthropic account.', busy: 'Anthropic was too busy to answer.', other: 'Anthropic did not take the question, so it cost nothing. Tell Claude.' };
 
 /** One item as it is sent, and as the owner sees it: the same letters. */
 export const itemText = (item: AiItem): string => `{\n${Object.entries(item).map(([k, v]) => ` ${JSON.stringify(k)}: ${Array.isArray(v) ? `[${v.map((x) => JSON.stringify(x)).join(', ')}]` : JSON.stringify(v)}`).join(',\n')}\n}`;
-const requestFor = (w: Pick<AiWork, 'job' | 'instructions'>, items: readonly string[]): AiRequest => ({ model: JOBS[w.job].model, instructions: w.instructions, content: items.join('\n'), mostOutput: JOBS[w.job].most.output, mostSearches: JOBS[w.job].most.searches });
+const requestFor = (w: Pick<AiWork, 'job' | 'instructions'>, items: readonly string[]): AiRequest => ({ model: JOBS[w.job].model, instructions: w.instructions, content: items.join('\n'), effort: JOBS[w.job].effort, mostOutput: JOBS[w.job].most.output, mostSearches: JOBS[w.job].most.searches });
 
 /**
  * What is never sent, whatever a part of Studio asks for (goal 6, line 6; GR-102). This is the last net, for what has a shape of its own. A password, the name of a server or the place of
@@ -96,7 +99,8 @@ export interface StartRequest { id: string; count: number; /** Pence, as shown. 
 export interface Runner {
   /** Starts it and does not wait for the end. */
   start(req: StartRequest): Promise<void>;
-  stop(): void;
+  /** `why`: what the list of runs says about it. */
+  stop(why?: string): void;
   running(): number | null;
   /** Stop was asked for, and the request that is going on is not answered yet. */
   stopping(): boolean;
@@ -105,33 +109,34 @@ export interface Runner {
 }
 /** `month` and `now` are asked each time: a run can go on past midnight on the last day of a month. */
 export function runner(o: { folder: string | undefined; works: () => Promise<readonly AiWork[]>; provider: Provider; openKey: () => Promise<OpenKey>; now: () => string; month: () => string }): Runner {
-  let live: number | null = null; /** The run that is starting or going on. */ let current: { stopped: boolean } | null = null; let going: Promise<void> = Promise.resolve();
+  let live: number | null = null; /** The run that is starting or going on. */ let current: { stopped: string | null } | null = null; let going: Promise<void> = Promise.resolve();
   const use = <T,>(what: 'read' | 'write', fn: (s: AiStore) => T): T => AiStore.use(o.folder, what, fn);
 
   /** `w` and `texts` are as they were at the start: what was on the screen is what is sent, whatever the part of Studio does with its work meanwhile. */
-  async function go(run: number, me: { stopped: boolean }, w: AiWork, items: readonly AiItem[], texts: readonly string[], { key, locked }: OpenKey): Promise<void> {
+  async function go(run: number, me: { stopped: string | null }, w: AiWork, items: readonly AiItem[], texts: readonly string[], { key, locked }: OpenKey): Promise<void> {
     let done = 0; let message: string | null = null;
     try {
       while (done < items.length && !message) {
-        if (me.stopped) { message = 'You stopped it.'; break; }
-        const part = items.slice(done, done + JOBS[w.job].together); const req = requestFor(w, texts.slice(done, done + part.length));
+        if (me.stopped) { message = me.stopped; break; }
+        const part = items.slice(done, done + JOBS[w.job].together); const said = texts.slice(done, done + part.length); const req = requestFor(w, said);
         const bad = neverSent(req.instructions + req.content, key);
         if (bad) { message = `Studio stopped it: what would be sent holds ${bad}, and that is never sent.`; break; }
         const most = mostCost(w.job, req.instructions + req.content);
         const request = use('write', (s) => (s.key()?.locked === locked ? s.putAside(run, o.month(), most) : 'key'));
         if (request === 'key') { message = 'The key was changed or removed, so Studio stopped it.'; break; }
         if (request === null) { message = 'Studio stopped it: the next request could have gone over your limit.'; break; }
-        let answer: { text: string; usage: Usage };
+        let answer: AiAnswer;
         try { answer = await o.provider.ask!(req, key); }
         catch (e) {
           if (e instanceof NotCharged) { use('write', (s) => { s.settle(request, 0); if (e.why === 'key') { const k = s.key(); if (k?.locked === locked) s.setKey({ ...k, state: 'refused' }); } }); message = NOT_CHARGED[e.why]; }
+          else if (e instanceof ApiError) { use('write', (s) => s.settle(request, 0)); message = e.message; } // Studio's own, before anything was sent
           else message = 'Anthropic did not answer. That request is counted as the most it can have cost, because Studio cannot tell.';
           break;
         }
         const u = answer.usage as Usage | undefined; let dearer = false;
         // an answer that does not say what it used stays counted as the most it can have cost
         if (u && Number.isFinite(u.input_tokens) && Number.isFinite(u.output_tokens)) { const cost = costOf(req.model, u); dearer = cost > most; use('write', (s) => s.settle(request, cost)); }
-        try { await w.take(part, answer.text); } catch { message = 'Studio could not use the answer, so it stopped.'; break; }
+        try { await w.take(part, answer.text, { run, texts: said, found: answer.found ?? [], whole: answer.whole ?? true }); } catch { message = 'Studio could not use the answer, so it stopped.'; break; }
         done += part.length; const n = done; use('write', (s) => s.progress(run, n));
         if (dearer && done < items.length) message = 'Studio stopped it: one request cost more than Studio thought possible. Tell Claude.';
       }
@@ -140,10 +145,10 @@ export function runner(o: { folder: string | undefined; works: () => Promise<rea
   }
 
   return {
-    running: () => live, stopping: () => !!current?.stopped, stop: () => { if (current) current.stopped = true; }, idle: () => going,
+    running: () => live, stopping: () => !!current?.stopped, stop: (why = 'You stopped it.') => { if (current) current.stopped ??= why; }, idle: () => going,
     async start(req) {
       if (current) throw conflict('ai-running', 'A run is going on already. Wait until it is done, or stop it.');
-      const me = { stopped: false }; current = me;
+      const me = { stopped: null as string | null }; current = me;
       try {
         if (!o.provider.ask) throw conflict('ai-not-built', 'This version of Studio cannot ask the AI anything yet.');
         const w = (await o.works()).find((x) => x.id === req.id);
@@ -166,7 +171,7 @@ export function runner(o: { folder: string | undefined; works: () => Promise<rea
           s.setPutOff(w.id, null);
           return s.begin({ month, startedAt: o.now(), job: w.job, items: req.count, expected: cost });
         });
-        going = go(live, me, { ...w, instructions, take: (i, a) => w.take(i, a) }, items, texts, opened).finally(() => { live = null; current = null; });
+        going = go(live, me, { ...w, instructions, take: (i, a, t) => w.take(i, a, t) }, items, texts, opened).finally(() => { live = null; current = null; });
       } catch (e) { current = null; live = null; throw e; }
     },
   };
