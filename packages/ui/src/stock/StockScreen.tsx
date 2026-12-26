@@ -25,9 +25,9 @@ const SOME = 40;
 export function StockScreen({ api, stock = httpStockApi }: { api: StudioApi; stock?: StockApi }) {
   const { data, proposals, failed, load } = useStock(api, stock); const [error, setError] = useState<string | null>(null); const { busy, send: run } = useSender(api);
   const [choices, setChoices] = useState<Choices>(loadChoices); const [draft, setDraft] = useState<Draft>(EMPTY); const [focus, setFocus] = useState<string | null>(null); const [whole, setWhole] = useState<ReadonlySet<string>>(new Set());
-  const [sent, setSent] = useState<{ made: Proposal[]; instead: string[] } | null>(null); // until he goes on: beside what he ticks next it would make the bar at the bottom twice as high
+  const [sent, setSent] = useState<{ made: Proposal[]; instead: string[] } | null>(null); // until he goes on: beside what is ticked next it would make the bar at the bottom more than twice as high
   const [own, setOwn] = useState<{ open: boolean; families: StockFamily[] | null; search: string }>({ open: false, families: null, search: '' }); const box = useRef<HTMLDivElement>(null); const kept = useRef({ view: '', ids: new Set<string>() }); const [asking, setAsking] = useState<ReadonlySet<string>>(new Set());
-  const choose = (c: Partial<Choices>) => setChoices((o) => { const next = { ...o, ...c }; saveChoices(next); return next; });
+  const choose = (c: Partial<Choices>) => { setSent(null); setChoices((o) => { const next = { ...o, ...c }; saveChoices(next); return next; }); };
 
   const waiting = useMemo(() => (proposals ? waitingIn(proposals) : null), [proposals]);
   const lines = useMemo(() => (data ? modLines(data, choices) : []), [data, choices]);
@@ -112,7 +112,7 @@ export function StockScreen({ api, stock = httpStockApi }: { api: StudioApi; sto
             <Tiles tiles={tiles} families={ticked.length} ticked={tickedItems} />
             <Notes data={data} />
             <div className="stk-cols">
-              <ModList lines={lines} own={data.own} ownOpen={own.open} disabled={busy} onMode={(mod, engine) => { setSent(null); choose({ engine: { ...choices.engine, [mod]: engine } }); if (engine) setFocus(null); }} onOwn={() => void openOwn()} />
+              <ModList lines={lines} own={data.own} ownOpen={own.open} disabled={busy} onMode={(mod, engine) => { choose({ engine: { ...choices.engine, [mod]: engine } }); if (engine) setFocus(null); }} onOwn={() => void openOwn()} />
               <div className="card grow table-card" ref={box}>
                 {on.length || own.open ? (
                   <table className="stk-table">

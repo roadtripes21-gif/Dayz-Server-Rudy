@@ -184,6 +184,11 @@ describe('sending', () => {
     await open({ on: ['Demo Guns'], data: { families: ['A', 'B', 'C', 'D'].map((n) => family(`DG_${n}`, { match: match('GameRifle', 8, { sure: 'low' }) })).concat(stockData().families.filter((f) => f.mod === 'Demo Gear')) } }); fireEvent.click(tick('DG_A')); await again(); fireEvent.click(screen.getByRole('button', { name: 'DG_B' })); expect(sent()).toBe(true); // only looking
     fireEvent.click(tick('DG_B')); expect([sent(), line().startsWith('1 family ticked, 1 item.')]).toEqual([false, true]); await again(); type('DG_C', '5'); expect([sent(), line().startsWith('1 family ticked, 1 item.')]).toEqual([false, true]); await again(); use('Demo Gear', 'engine'); expect([sent(), line().startsWith('2 families ticked')]).toEqual([false, true]);
   });
+  it('it goes with every other choice too: a percentage, the switch and the two buttons can tick families by themselves', async () => {
+    for (const go of [() => fireEvent.change(screen.getByLabelText("Percentage of the vanilla item's stock for Demo Gear"), { target: { value: '50' } }), () => fireEvent.click(screen.getByRole('switch')), () => fireEvent.click(screen.getByRole('button', { name: /Full stock each/ }))]) {
+      await open({ on: ['Demo Guns', 'Demo Gear'] }); fireEvent.click(screen.getByRole('button', { name: 'DV_Vest' })); fireEvent.click(tick('DV_Vest')); expect(tick('DV_Vest').checked).toBe(false); fireEvent.click(send()); await screen.findByTestId('sent-banner'); go(); expect(screen.queryByTestId('sent-banner')).toBeNull(); expect(line()).not.toBe(''); cleanup(); localStorage.clear();
+    }
+  });
   it('a send that fails half way keeps what was not sent', async () => {
     const queue = fakeQueue({ fail: (n) => (n === 2 ? 'The file changed.' : null) }); await open({ on: ['Demo Guns', 'Demo Gear'], queue }); type('DG_Odd', '7'); type('DV_Patch', '3'); fireEvent.click(send()); expect(text(await screen.findByRole('alert'))).toBe('The file changed.'); await waitFor(() => expect(cells('DG_Odd')[7]).toBe('In Proposals')); expect(tick('DV_Patch').checked).toBe(true); expect(box('DV_Patch').value).toBe('3');
   });
