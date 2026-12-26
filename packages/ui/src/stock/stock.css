@@ -44,7 +44,7 @@
 .stk-inp:disabled{opacity:.5}
 .stk-table .stk-n{font-variant-numeric:tabular-nums;padding-right:4px;white-space:nowrap}
 .stk-table .stk-from{font-size:16.5px;padding-left:8px}
-.stk-inp::placeholder{font-size:14px;color:var(--mute)}
+.stk-inp::placeholder{font-size:14px;color:var(--mute)}.stk-inp:placeholder-shown{padding-inline:7px}
 .stk-name{display:block;background:none;border:0;padding:0;text-align:left;cursor:pointer;color:#dfe6e9;width:100%}
 .stk-table .stk-name{font-size:20px}
 .stk-table tr.on td{background:rgba(70,194,143,.09)}

@@ -81,12 +81,11 @@ export function StockScreen({ api, stock = httpStockApi }: { api: StudioApi; sto
   const wanted = own.search.trim().toLowerCase(); const view = JSON.stringify([wanted, own.open, [...whole], on.map((l) => l.mod)]); if (kept.current.view !== view) kept.current = { view, ids: new Set() };
   const stays = (r: Row, yes: boolean) => { if (yes) kept.current.ids.add(r.f.id); return kept.current.ids.has(r.f.id); };
   const vanilla = byMod.get(VANILLA) ?? []; const hit = (r: Row) => [r.f.name, ...r.f.items.map((i) => i.name)].some((n) => n.toLowerCase().includes(wanted)); const hits = wanted ? vanilla.filter(hit) : vanilla;
-  // under what he searched for: what he ticked, also while Studio still looks for its closest item, what he typed an amount for and what waits
-  const others = wanted ? vanilla.filter((r) => !hit(r) && stays(r, r.ticked || draft.ticks[r.f.id] === true || r.typed || !!r.waits)) : [];
-  // after the first few: the one he is at, what he typed an amount for, and of the map's own what he ticked and what waits
+  // what he typed an amount for, and of the map's own what he ticked, also while Studio still looks for its closest item, and what waits
+  const his = (r: Row) => r.typed || (r.f.mod === null && (r.ticked || !!r.waits || (draft.ticks[r.f.id] === true && !looked(r.f)))); const others = wanted ? vanilla.filter((r) => !hit(r) && stays(r, his(r))) : [];
   const table = (mod: string, list: Row[], few: number, under: Row[] = []) => {
     const short = list.length > few && !(few === FEW && on.length === 1 && !own.open); const all = !short || whole.has(mod); const pct = percentOf(data!, choices, mod);
-    const shown = [...(all ? list : list.filter((r, k) => k < few || stays(r, r.typed || r.f.id === focus || (mod === VANILLA && (r.ticked || !!r.waits))))), ...under];
+    const shown = [...(all ? list : list.filter((r, k) => k < few || stays(r, his(r) || r.f.id === focus))), ...under];
     return (
       <tbody key={mod} data-testid={mod === VANILLA ? 'vanilla' : `mod-${mod}`}>
         <tr className="stk-sect"><td colSpan={8}><div><b>{mod === VANILLA ? 'Vanilla' : mod}</b> <span className={mod === VANILLA ? 'sub stk-found' : 'sub'}>{wanted && mod === VANILLA && !list.length ? 'nothing found' : familiesText(list.length)}</span>
@@ -126,6 +125,7 @@ export function StockScreen({ api, stock = httpStockApi }: { api: StudioApi; sto
                 ) : <div className="empty sub">{lines.length ? 'Choose "Engine" for a mod on the left, and Studio suggests an amount for each of its items. Until then they keep the amounts they have now.' : 'There are no mod loot files in the working copy yet, so there is nothing to suggest.'}</div>}
               </div>
             </div>
+            <Rest tiles={tiles} />
             <div className="card foot ecofoot">
               {sent ? <div className="stk-sent"><SentBanner made={sent.made} />{sent.instead.length ? <span className="sub">{sent.instead.join(', ')} {sent.instead.length === 1 ? 'is' : 'are'} rejected: the new proposal holds {sent.instead.length === 1 ? 'its' : 'their'} items too.</span> : null}</div> : null}
               {sent && !ticked.length ? null : <span className="selected-line" data-testid="ticked-line">
@@ -146,18 +146,21 @@ export function StockScreen({ api, stock = httpStockApi }: { api: StudioApi; sto
   );
 }
 
-/** The four the picture has; another one is named under them as soon as it changes. */
-const MAIN = 4;
+/** The four the picture has; another one is named under the table as soon as it changes. */
+const MAIN = 4; const amounts = (t: Tile) => <>{count(t.now)}{t.next === t.now ? null : <> <span className="arrow" style={{ color: 'var(--dim)' }}>→</span> {count(t.next)}</>}</>;
 function Tiles({ tiles, families, ticked }: { tiles: readonly Tile[]; families: number; ticked: number }) {
-  const rest = tiles.slice(MAIN).filter((t) => t.next !== t.now); const vanilla = (t: Tile) => (t.own !== t.now ? `. ${count(t.own)} of it is vanilla` : '');
-  const amounts = (t: Tile) => <>{count(t.now)}{t.next === t.now ? null : <> <span className="arrow" style={{ color: 'var(--dim)' }}>→</span> {count(t.next)}</>}</>;
-  return <>
+  const vanilla = (t: Tile) => (t.own !== t.now ? `. ${count(t.own)} of it is vanilla` : '');
+  return (
     <div className="tiles" data-testid="tiles">
       {tiles.slice(0, MAIN).map((t) => <div key={t.category ?? ''} className="card tile"><span className="lab">{nameOf(t.category)} on the map</span><span className="tile-n">{amounts(t)}</span><span className={`sub${t.much ? ' warntext' : ''}`}>{changeOf(t)}{vanilla(t)}</span></div>)}
       <div className="card tile"><span className="lab">Ticked</span><span className="tile-n"><span style={families ? { color: 'var(--acc)' } : undefined}>{familiesText(families)}</span></span><span className="sub">{items(ticked)}</span></div>
     </div>
-    {rest.length ? <div className="stk-rest" data-testid="rest">Also on the map: {rest.map((t, k) => <span key={t.category ?? ''} className={t.much ? 'warntext' : undefined}>{k ? '; ' : ''}{nameOf(t.category).toLowerCase()} {amounts(t)} ({changeOf(t)})</span>)}.</div> : null}
-  </>;
+  );
+}
+/** Under the table and not above it: this line comes and goes while he ticks, and would push the rows away from under his mouse. */
+function Rest({ tiles }: { tiles: readonly Tile[] }) {
+  const rest = tiles.slice(MAIN).filter((t) => t.next !== t.now);
+  return rest.length ? <div className="stk-rest" data-testid="rest">Also on the map: {rest.map((t, k) => <span key={t.category ?? ''} className={t.much ? 'warntext' : undefined}>{k ? '; ' : ''}{nameOf(t.category).toLowerCase()} {amounts(t)} ({changeOf(t)})</span>)}.</div> : null;
 }
 
 /** What he should know before he believes the numbers. */
