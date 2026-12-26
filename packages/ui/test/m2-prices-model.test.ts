@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import type { Proposal } from '../src/api';
 import { waitingPrices } from '../src/prices/api';
-import { EMPTY, firstRows, jobsOf, keepThere, keyOf, leftOut, pick, pickAll, sentOff, times, type, typedPrice, useOf, wrongTexts } from '../src/prices/model';
+import { EMPTY, firstRows, heldBy, jobsOf, keepThere, keyOf, leftOut, pick, pickAll, sentOff, times, type, typedPrice, useOf, wrongTexts } from '../src/prices/model';
 import { category, demoPrices, newRow, priceRow } from './m2-prices-fixtures';
 
 const { categories: all } = demoPrices(); const [guns, food, bands] = all as [typeof all[0], typeof all[0], typeof all[0]]; const row = (name: string) => guns.rows.find((r) => r.name === name)!;
@@ -32,6 +32,10 @@ describe('which price is used', () => {
     expect(sent(pick(EMPTY, food.path, 'theirs'))).toEqual([['Demo_Food.json', ['Demo_Bean 300 theirs']]]); expect(useOf(food, food.rows[1]!, type(EMPTY, keyOf(food, food.rows[1]!), '5'))).toBeNull();
     const w = waitingPrices([{ id: 'P-1', kind: 'prices-chosen', status: 'pending', request: { rows: [{ name: 'dg_rifle_tan', colours: [] }] } }, { id: 'P-2', kind: 'market-price', status: 'approved', request: { className: 'Demo_Rifle' } }, { id: 'P-3', kind: 'market-price', status: 'rejected', request: { className: 'Demo_Musket' } }] as unknown as Proposal[]);
     expect(sent(pick(EMPTY, guns.path, 'own'), w as Map<string, string>)).toEqual([['Demo_Guns.json', ['Demo_Musket 200 own']]]);
+  });
+  it('while new items of a category wait, its other new items do too: both would change the same file', () => {
+    expect(heldBy(new Map([['dg_bare', 'P-9']]), guns, row('DG_Rifle'))).toEqual({ id: 'P-9', own: false }); expect(heldBy(new Map([['dg_bare', 'P-9']]), guns, row('DG_Bare'))).toEqual({ id: 'P-9', own: true });
+    expect(sent(pick(EMPTY, guns.path, 'theirs'), new Map([['dg_bare', 'P-9']]))).toEqual([['Demo_Guns.json', ['Demo_Rifle 900 theirs', 'Demo_Carbine 600 theirs', 'Demo_Musket 200 own']]]); expect(heldBy(new Map([['demo_rifle', 'P-9']]), guns, row('DG_Rifle'))).toBeNull();
   });
   it('one for every category leaves those alone that have none; leaving them keeps what he typed', () => {
     const d = pickAll(pick(EMPTY, bands.path, 'own'), all, 'theirs'); expect(Object.keys(d.picks)).toEqual([guns.path, food.path]);

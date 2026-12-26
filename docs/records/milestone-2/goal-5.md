@@ -20,7 +20,8 @@ What the owner agreed on 25 December is in `../milestone-2.md`: answer 12, the "
 | P-8 | **Only items of mods are offered as new items.** A vanilla item that no Market file has is not | The owner left those out of the market, and they are not what the page is for |
 | P-9 | Choosing brazzblood for a category gives an item they do not price Studio's own price | As in the approved picture. A new item they do not price stays out |
 | P-10 | One proposal for each category. An item that waits in Proposals can't be chosen again on this page, and Traders marks it "In Proposals" | Pricing it on Traders all the same makes two proposals that conflict, as with any two prices for one item. A category that is refused stops the ones after it, and the message names it |
-| P-14 | In Proposals each item says whose price it is: brazzblood's, Studio's own (with "low confidence" where it is a guess) or typed | The owner approves there, so it has to be seen there |
+| P-15 | While new items of a category wait in Proposals, its other new items can't be chosen | Both proposals would change the same new file, so only one of the two could be approved |
+| P-14 | In Proposals "Why" says how many prices are brazzblood's, Studio's own or typed. In the list the ones that differ from most of them are marked, and every price with low confidence | The owner approves there, so it has to be seen there |
 | P-11 | "Low for its stats" is only pointed out: a gun with the same ammunition, damage and rate that costs at least twice as much | As in the approved picture |
 | P-12 | Money files (`IsExchange`) are not priced. An item that stands in two Market files is shown and locked | Studio cannot know which of the two the game uses |
 | P-13 | On Traders both prices only stand beside the item. They are worked out when the first category is opened | It takes about a second, and other questions to Studio wait for it |

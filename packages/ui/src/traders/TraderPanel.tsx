@@ -3,7 +3,7 @@
 import { memo, type ReactNode } from 'react';
 import type { MarketItemRow, TraderEntryRow, TraderFile } from '../api';
 import type { PriceRow } from '../prices/api';
-import { SuggestedCell, type SuggestedPrices } from '../prices/Suggested';
+import { Suggested, type SuggestedPrices } from '../prices/Suggested';
 import {
   backAmount, CURRENCY_TEXT, MARKET_LOCK_TEXT, MODE_VALUES, modeShort, modeText, modeValue, modOf, NO_NUMBER, offerKey, OFFER_BLOCKED,
   type OfferCheckState, type OfferPlanUi, offerNotes, parseOfferMode, priceJob, PRICE_TEXT, priceRange, removeOfferEdit, sellBack, undoRemoveOfferEdit,
@@ -92,7 +92,7 @@ export function TraderPanel(p: PanelProps) {
             locked={busy} onPrice={p.onPrice} extra={extra?.(i)} going={extra ? edits[offerKey(trader.path, 'item', trader.items.find((x) => x.name.toLowerCase() === i.className.toLowerCase())?.name ?? '')]?.[0] === 'remove' : false} preview={p.preview ? p.preview.get(i.className) ?? 'Not part of this trader' : undefined} />
         ))}
         {items.length > shown.length || items.length > SHOW_FIRST ? (
-          <tr className="subnote"><td colSpan={extra ? 8 : 6}>
+          <tr className="subnote"><td colSpan={extra ? 7 : 6}>
             Showing {shown.length} of {items.length}
             {items.length > shown.length ? <> · <button type="button" className="link" onClick={() => p.onShowAll(key)}>show all {items.length}</button></> : null}
           </td></tr>
@@ -230,13 +230,13 @@ export function TraderPanel(p: PanelProps) {
       {singlesOpen ? (
         <tr className="inner"><td colSpan={5}>
           <table className="items-table" aria-label={`Single items listed by ${trader.file}`}>
-            <thead><tr><th>Item</th><th>Mod</th><th>On file</th><th>Price</th><th>Players get back</th><th>Suggested</th><th>Players may</th><th /></tr></thead>
+            <thead><tr><th>Item</th><th>Mod</th><th>On file</th><th>Price, and suggested</th><th>Players get back</th><th>Players may</th><th /></tr></thead>
             <tbody>
               {itemRows(SINGLES, singleItems, (i) => singleExtra(i.className))}
               {noMarket.map((n) => (
                 <tr key={`none-${n}`} data-testid={`single-${n}`} className={edits[offerKey(trader.path, 'item', n)]?.[0] === 'remove' ? 'going' : undefined}>
                   <td><span className="mono">{n}</span><div className="itemnote warntext">No Market entry, so it has no price here (warning only).</div></td>
-                  <td>–</td><td>–</td><td>–</td><td>–</td><td>–</td>{singleExtra(n)}
+                  <td>–</td><td>–</td><td>–</td><td>–</td>{singleExtra(n)}
                 </tr>
               ))}
             </tbody>
@@ -316,10 +316,10 @@ const ItemRow = memo(function ItemRow({ item: i, text, proposals, back, locked, 
           onChange={(ev) => onPrice(i.className, ev.target.value)} />
         {job && !job.valid ? <div className="itemnote badtext">{PRICE_TEXT}</div> : null}
         {i.exchange && text?.trim() ? <div className="itemnote warntext">{CURRENCY_TEXT}</div> : null}
+        {extra ? <div className="prc-sug under"><Suggested row={suggested} /></div> : null}
       </td>
       <td><b className="mono">{backText}</b>{back ? <span className="sub"> {back.percent}% {back.level}</span> : null}</td>
-      <SuggestedCell row={suggested} />
-      {extra}
+      {extra ?? <td className="prc-sug"><Suggested row={suggested} /></td>}
     </tr>
   );
 });

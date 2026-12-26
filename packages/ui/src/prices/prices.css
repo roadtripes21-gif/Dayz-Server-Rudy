@@ -49,6 +49,10 @@
 .card.prc-warn{background:var(--warn-soft);border-color:var(--warn-line)}
 .card.prc-warn .lab{color:var(--warn)}
 
-/* the column "Suggested" on Traders */
+/* the column "Suggested" on Traders; among single items, which have two columns more, under the price box */
 .items-table .prc-sug{border-left:1px dashed var(--line2);color:var(--soft2);font-size:18px;line-height:1.35;white-space:nowrap}
+.items-table .prc-sug.under{border-left:0;margin-top:6px}
+.items-table td.mono{min-width:112px}
+.items-table td.mono,.items-table td .mono{overflow-wrap:normal} /* one more column: a price is never cut in two */
+.items-table td:first-child .mono{overflow-wrap:anywhere}
 .items-table .prc-sug .prc-f,.items-table .prc-sug .warntext span{font-size:16px}

@@ -36,11 +36,17 @@ export const wrongText = (c: PriceCategory, r: PriceRow, d: Draft): boolean => {
 export type Waiting = ReadonlyMap<string, string>;
 export const waitsIn = (w: Waiting | null, r: PriceRow): string | null => { if (w) for (const n of [r.name, ...r.colours]) { const id = w.get(n.toLowerCase()); if (id) return id; } return null; };
 
+/** The proposal this item waits for: its own, or one that adds other new items of its category. Two of those would change the same file, so he could approve only one. */
+export function heldBy(w: Waiting | null, c: PriceCategory, r: PriceRow): { id: string; own: boolean } | null {
+  const id = waitsIn(w, r); if (id) return { id, own: true }; if (!w?.size || !isNew(r)) return null;
+  for (const x of c.rows) { const other = isNew(x) ? waitsIn(w, x) : null; if (other) return { id: other, own: false }; } return null;
+}
+
 export interface Job { path: string; name: string; request: Record<string, unknown>; items: number; fresh: number }
 /** One proposal for each category in which something would change. */
 export function jobsOf(all: readonly PriceCategory[], d: Draft, waiting: Waiting | null): Job[] {
   return all.flatMap((c) => {
-    if (!isChosen(c, d)) return []; const rows = c.rows.flatMap((r) => { const u = waitsIn(waiting, r) ? null : useOf(c, r, d); return u && !unchanged(r, u) ? [{ name: r.name, price: u.price, from: u.from, ...(u.from === 'own' && r.own!.guess ? { guess: true } : {}), ...(r.now ? {} : { colours: r.colours }) }] : []; });
+    if (!isChosen(c, d)) return []; const rows = c.rows.flatMap((r) => { const u = heldBy(waiting, c, r) ? null : useOf(c, r, d); return u && !unchanged(r, u) ? [{ name: r.name, price: u.price, from: u.from, ...(u.from === 'own' && r.own!.guess ? { guess: true } : {}), ...(r.now ? {} : { colours: r.colours }) }] : []; });
     return rows.length ? [{ path: c.path, name: c.name, request: { kind: 'prices-chosen', file: c.path, rows }, items: rows.length, fresh: rows.filter((r) => 'colours' in r).length }] : [];
   });
 }

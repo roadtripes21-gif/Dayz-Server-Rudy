@@ -18,14 +18,11 @@ export function useSuggested(prices: PricesApi, wanted: boolean): SuggestedPrice
   return now;
 }
 
-/** One item's cell. `row` undefined: still being worked out; null: nothing is known. */
-export function SuggestedCell({ row: r }: { row: PriceRow | null | undefined }) {
-  if (r === undefined) return <td className="prc-sug">…</td>; const gap = r && gapOf(r);
-  if (!r || (!r.own && r.theirs === null)) return <td className="prc-sug">–</td>;
-  return (
-    <td className="prc-sug">
-      {r.own ? <div>{money(r.own.price)} <span className="prc-f">Studio's own</span></div> : null}
-      {r.theirs === null ? null : <div className={r.far ? 'warntext' : undefined} title={r.far && gap ? `${times(gap)} Studio's own` : undefined}>{money(r.theirs)} <span className={r.far ? undefined : 'prc-f'}>brazzblood</span></div>}
-    </td>
-  );
+/** Both prices of one item. `row` undefined: still being worked out; null: nothing is known. */
+export function Suggested({ row: r }: { row: PriceRow | null | undefined }) {
+  if (r === undefined) return <>…</>; const gap = r && gapOf(r); if (!r || (!r.own && r.theirs === null)) return <>–</>;
+  return <>
+    {r.own ? <div>{money(r.own.price)} <span className="prc-f">Studio's own</span></div> : null}
+    {r.theirs === null ? null : <div className={r.far ? 'warntext' : undefined} title={r.far && gap ? `${times(gap)} Studio's own` : undefined}>{money(r.theirs)} <span className={r.far ? undefined : 'prc-f'}>brazzblood</span></div>}
+  </>;
 }

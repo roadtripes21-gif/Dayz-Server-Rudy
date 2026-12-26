@@ -13,8 +13,8 @@ type Whose = 'own' | 'theirs' | 'typed';
 interface Wanted { name: string; price: number; from: Whose; /** Studio's own price is a guess. */ guess: boolean; /** Only for an item that is in no Market file: its other colours, which follow its price. */ colours: string[] | null }
 
 const SOURCE: Record<Whose, ProposedEntry['source']> = { own: 'arithmetic', theirs: 'rule', typed: 'manual' };
-/** Under each item in Proposals: whose price it is. */
-const whose = (r: Wanted): string => (r.from === 'theirs' ? "brazzblood's price" : r.from === 'typed' ? 'typed by you' : `Studio's own price${r.guess ? ', low confidence' : ''}`);
+/** Under an item in Proposals: whose price it is. */
+const whoseText = (r: Wanted): string => (r.from === 'theirs' ? "brazzblood's price" : r.from === 'typed' ? 'typed by you' : `Studio's own price${r.guess ? ', low confidence' : ''}`);
 const EMPTY = sha256Hex(new Uint8Array(0));
 const n = (v: number) => v.toLocaleString('en-GB');
 const count = (k: number, one: string, more = `${one}s`) => `${n(k)} ${k === 1 ? one : more}`;
@@ -42,6 +42,9 @@ async function readNow(ws: Workspace): Promise<Now> {
 const chosen: ProposalMaker = async (ws, req, from) => {
   const path = ws.path(req.file, 'market-category'); if (!Array.isArray(req.rows) || !req.rows.length) throw bad('Choose at least one price first.');
   const rows = req.rows.map(wantedOf); const twice = rows.flatMap((r) => [r.name, ...(r.colours ?? [])]).map((x) => x.toLowerCase()).find((x, i, all) => all.indexOf(x) !== i); if (twice) throw bad(`"${twice}" is listed twice.`);
+  // the text under "Why" says how many are whose; in the list only the ones that differ from most are marked, and every guess
+  const by = (from: Whose) => rows.filter((r) => r.from === from).length; const most = (['theirs', 'own', 'typed'] as const).reduce((a, b) => (by(b) > by(a) ? b : a));
+  const note = (r: Wanted, more: string): { note?: string } => { const parts = [r.from !== most || r.guess ? whoseText(r) : '', more].filter(Boolean); return parts.length ? { note: parts.join(', ') } : {}; };
   const { files, offered, known } = await nowOf(ws, from); const at = files.findIndex((f) => f.path === path); const home = files[at]; if (!home) throw notFound(`The file ${path} was not found in the working copy.`);
   if (!home.doc.ok) throw unprocessable('read-only-file', `${path} is read-only: ${home.doc.issues.map((i) => i.message).join(' ')}`);
   if (home.money) throw unprocessable('invalid', `${home.name} holds the money players pay with, so Studio suggests no prices for it.`);
@@ -56,7 +59,7 @@ const chosen: ProposalMaker = async (ws, req, from) => {
     if (it.status === 'unchanged') { same++; continue; }
     change.edits.push(...toStored(plan.edits[0]!.edits)); follow += plan.variants!.following; const { before: b, after: a } = it;
     if (b.min !== a.min) say(change, r.from, it.className, 'MinPriceThreshold', b.min, a.min); if (b.max !== a.max) say(change, r.from, it.className, 'MaxPriceThreshold', b.max, a.max);
-    list.push({ item: known.get(it.className.toLowerCase()) ?? it.className, note: `${whose(r)}${plan.variants!.following ? `, and ${count(plan.variants!.following, 'colour')} that follow it` : ''}`, before: b.min === b.max ? n(b.max) : `${n(b.min)} to ${n(b.max)}`, after: n(a.max) });
+    list.push({ item: known.get(it.className.toLowerCase()) ?? it.className, ...note(r, plan.variants!.following ? `and ${count(plan.variants!.following, 'colour')} that follow it` : ''), before: b.min === b.max ? n(b.max) : `${n(b.min)} to ${n(b.max)}`, after: n(a.max) });
   }
 
   const changes: FileChangeData[] = change.edits.length ? [change] : []; const fresh = rows.filter((r) => r.colours !== null); const notes: string[] = []; const warnings: string[] = [];
@@ -80,7 +83,7 @@ const chosen: ProposalMaker = async (ws, req, from) => {
     }
     for (const r of fresh) {
       say(file, r.from, r.name, 'MinPriceThreshold', null, r.price); say(file, r.from, r.name, 'MaxPriceThreshold', null, r.price); if (r.colours!.length) say(file, r.from, r.name, 'Variants', null, r.colours!.join(', '));
-      list.push({ item: r.name, note: `${whose(r)}${r.colours!.length ? `, and ${count(r.colours!.length, 'colour')} at the same price` : ''}`, before: null, after: n(r.price) });
+      list.push({ item: r.name, ...note(r, r.colours!.length ? `and ${count(r.colours!.length, 'colour')} at the same price` : ''), before: null, after: n(r.price) });
     }
     const traders = offered(into.name);
     notes.push(`${count(fresh.length, 'new item goes', 'new items go')} into ${into.there ? `${into.name}.json` : `a new Market file, ${into.name}.json`}. ${traders.length ? '' : 'No trader offers that file, so nothing in it is sold until you add it to a trader. '}A new item is sold without a magazine or other parts.`);
@@ -90,7 +93,7 @@ const chosen: ProposalMaker = async (ws, req, from) => {
   if (follow) notes.push(`${count(follow, 'colour')} without an entry of ${follow === 1 ? 'its' : 'their'} own ${follow === 1 ? 'follows' : 'follow'} the price of ${follow === 1 ? 'its' : 'their'} item.`);
   if (same) notes.push(`${count(same, 'item')} already ${same === 1 ? 'costs' : 'cost'} that.`);
   const what = `${count(list.length, 'price')}${fresh.length ? `, ${count(fresh.length, 'new item')}` : ''}`;
-  const by = (from: Whose) => rows.filter((r) => r.from === from).length; const parts = [by('theirs') ? `${n(by('theirs'))} from BRAZZ & BLOOD's list, as they ask it` : '', by('own') ? `${n(by('own'))} Studio's own, from your prices and the items' stats` : '', by('typed') ? `${n(by('typed'))} typed by you` : ''].filter(Boolean);
+  const parts = [by('theirs') ? `${n(by('theirs'))} from BRAZZ & BLOOD's list, as they ask it` : '', by('own') ? `${n(by('own'))} Studio's own, from your prices and the items' stats` : '', by('typed') ? `${n(by('typed'))} typed by you` : ''].filter(Boolean);
   const guesses = rows.filter((r) => r.guess).length; if (guesses) notes.push(`${count(guesses, 'price is', 'prices are')} marked low confidence: nothing you sell is much like ${guesses === 1 ? 'that item' : 'those items'}.`);
   const made = `You chose these on Suggestions, Trader prices: ${parts.join('; ')}. No AI was used.`; const writes = `Only the lowest and the highest price of the items above, which become the same.${fresh.length ? ' New items are added after the ones that are there.' : ''} Nothing else in the file changes.`;
   const preview: Preview = { fields, bytes: [], notes, warnings, list: { title: `Prices: ${home.name}`, change: what, suggested: rows.every((r) => r.from !== 'typed'), added: fresh.length, made, writes, rows: list } };
