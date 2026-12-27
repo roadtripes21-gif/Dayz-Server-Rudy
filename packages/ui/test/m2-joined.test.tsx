@@ -30,7 +30,7 @@ afterEach(() => { cleanup(); setLeaveGuard(null); vi.unstubAllGlobals(); });
 const text = (e: Element | null) => (e?.textContent ?? '').replace(/\s+/g, ' ').trim();
 const later = <T,>() => { let answer!: (v: T) => void, refuse!: (e: Error) => void; const promise = new Promise<T>((a, b) => { answer = a; refuse = b; }); return { promise, answer, refuse }; };
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 5)); });
-const file = (o: Partial<LootFile>): LootFile => ({ path: 'mods/Odd/types.xml', mod: 'Odd', status: 'look', items: 10, place: { folder: 'mod_loot/Odd', file: 'types.xml' }, maybe: [], inPlace: false, line: null, why: null, strange: [], twice: [], inMap: [], clashes: [], stopped: false, ...o });
+const file = (o: Partial<LootFile>): LootFile => ({ path: 'mods/Odd/types.xml', mod: 'Odd', status: 'look', items: 10, place: { folder: 'mod_loot/Odd', file: 'types.xml' }, maybe: [], inPlace: false, line: null, guess: false, why: null, strange: [], twice: [], inMap: [], clashes: [], stopped: false, ...o });
 
 describe('approving many proposals takes a while (F-390)', () => {
   async function saving() {

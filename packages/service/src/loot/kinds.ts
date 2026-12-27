@@ -2,7 +2,7 @@
 // Studio's own (loot-add).
 // They write nothing; approving and saving go the way of every proposal. A request says which files or items, never where they go: that is worked out here, each time it is looked at.
 import { posix } from 'node:path';
-import { applyEdits, lineKey, LOOT_FOLDER, OWN_PLACE, parseEconomyCore, parseTypes, planDrop, planEntries, planLines, sha256Hex, type LootFileNow, type LootLine, type NewEntry } from '@studio/core';
+import { applyEdits, isLootLine, lineKey, LOOT_FOLDER, OWN_PLACE, parseEconomyCore, parseTypes, planDrop, planEntries, planLines, sha256Hex, wantsOwnPlace, type LootFileNow, type LootLine, type NewEntry } from '@studio/core';
 import type { ProposalMaker } from '../api/features';
 import { bad, notFound, unprocessable } from '../api/errors';
 import { toStored, type FileChangeData, type PreviewField } from '../api/proposals';
@@ -30,10 +30,10 @@ function accepts(path: string, before: Uint8Array | null, after: Uint8Array): vo
 }
 /** What Studio cannot look into, so that an item may stand there as well without it knowing. */
 function unseen(r: LootRead): string[] {
-  const own = lineKey(OWN_PLACE.folder, OWN_PLACE.file); const lost = r.now.lines.filter((l) => l.path === null && (l.how === 'missing' || l.how === 'outside') && l.type.toLowerCase() === 'types' && lineKey(l.folder, l.file) !== own);
-  const known = new Set(r.now.files.map((f) => f.path)); const other = r.now.lines.filter((l) => l.type.toLowerCase() === 'types' && [...(l.path === null ? [] : [l.path]), ...l.could].some((p) => !known.has(p)));
-  const odd = r.core.doc!.odd.length; const half = odd ? [`${nameOf(r.core.path!)} has ${odd === 1 ? 'a line that names' : `${n(odd)} lines that name`} no folder, no file or no type: ${some(r.core.doc!.odd)}. Studio does not know what the game makes of ${odd === 1 ? 'it' : 'them'}.`] : [];
-  return [...half, ...(lost.length ? [`${nameOf(r.core.path!)} names ${lost.length === 1 ? 'a loot file that is' : 'loot files that are'} not in your working copy: ${some(lost.map(line))}. Studio does not know which items stand there.`] : []),
+  const own = lineKey(OWN_PLACE.folder, OWN_PLACE.file); const lost = r.now.lines.filter((l) => l.path === null && (l.how === 'missing' || l.how === 'outside') && isLootLine(l) && lineKey(l.folder, l.file) !== own);
+  const known = new Set(r.now.files.map((f) => f.path)); const other = r.now.lines.filter((l) => isLootLine(l) && [...(l.path === null ? [] : [l.path]), ...l.could].some((p) => !known.has(p)));
+  const { doubts } = r.core.doc!; const missing = doubts.filter((d) => d.missing), unclear = doubts.filter((d) => !d.missing); const odd = missing.length; const half = odd ? [`${nameOf(r.core.path!)} has ${odd === 1 ? 'a line that names' : `${n(odd)} lines that name`} no folder, no file or no type: ${some(missing.map((d) => d.text))}. Studio does not know what the game makes of ${odd === 1 ? 'it' : 'them'}.`] : [];
+  return [...half, ...(unclear.length ? [`${nameOf(r.core.path!)} has ${unclear.length === 1 ? 'a line' : `${n(unclear.length)} lines`} that Studio cannot make out: ${some(unclear.map((d) => d.text))}. It does not know which file ${unclear.length === 1 ? 'it names' : 'they name'}.`] : []), ...(lost.length ? [`${nameOf(r.core.path!)} names ${lost.length === 1 ? 'a loot file that is' : 'loot files that are'} not in your working copy: ${some(lost.map(line))}. Studio does not know which items stand there.`] : []),
     ...(other.length ? [`${nameOf(r.core.path!)} names ${some(other.map(line))} as ${other.length === 1 ? 'a loot file' : 'loot files'}. Studio knows a loot file by its name, such as types.xml or my_types.xml, so it does not look into ${other.length === 1 ? 'this one' : 'these'} and does not know which items stand there.`] : [])];
 }
 /** The change to cfgeconomycore.xml. Two proposals that add the same file, the same new folder, or two files with an item in common cannot be saved together: each says so with an entry of the same name. */
@@ -59,7 +59,7 @@ const load: ProposalMaker = async (ws, request, from) => {
   if (clash.length) {
     // one clear outcome, or no line: nobody who made the game says which of two extra files counts
     const c = clash[0]!; const two = c.paths.filter((p) => p !== r.base); const last = two.at(-1)!; const with_ = two.slice(0, -1);
-    throw unprocessable('same-item', `${some(clash.map((x) => x.name))} ${clash.length === 1 ? 'stands' : 'stand'} in ${called(r, last)} and in ${with_.map((p) => called(r, p)).join(' and ')}. It is not known for certain which of the two the game goes by, so Studio adds no line for both. ${with_.every((p) => wanted.includes(p)) ? 'Tick only one of them.' : `The game reads ${called(r, with_.at(-1)!)} now, and that stays as it is.`}`);
+    throw unprocessable('same-item', `${some(clash.map((x) => x.name))} ${clash.length === 1 ? 'stands' : 'stand'} in ${called(r, last)} and in ${with_.map((p) => called(r, p)).join(' and ')}. It is not known for certain which of the two the game goes by, so Studio adds no line for both. ${with_.every((p) => wanted.includes(p)) ? 'Tick only one of them.' : `The game ${of.get(with_.at(-1)!)!.guess ? 'may read' : 'reads'} ${called(r, with_.at(-1)!)} now, and that stays as it is.`}`);
   }
   // an item that stands in a file the game does not read as well: only one of the two can get a line, so two proposals for them must not be saved together
   const others = new Map<string, { name: string; paths: string[] }>(); for (const f of r.files) if (!f.base) for (const e of f.entries ?? []) { const k = e.name.toLowerCase(); const l = others.get(k) ?? others.set(k, { name: e.name, paths: [] }).get(k)!; if (!l.paths.includes(f.path)) l.paths.push(f.path); }
@@ -126,7 +126,8 @@ const add: ProposalMaker = async (ws, request, from) => {
   const entries = added.flatMap((a) => { const e = now(a.name); return [asEntry(a.name, 'entry', '', `like ${a.like}`), asEntry(a.name, 'nominal', '', '0'), asEntry(a.name, 'min', '', '0'), asEntry(a.name, 'category', '', e.category), asEntry(a.name, 'tiers', '', e.tiers)]; });
   const file: FileChangeData = { path: r.own.path, baseSha256: mine ? sha256Hex(mine.buf) : EMPTY_SHA256, edits: toStored(plan.edits), entries, ...(mine ? {} : { create: true as const }) };
   // the line can be there without the file: somebody took the file away. Then the new file is all it needs
-  const key = lineKey(OWN_PLACE.folder, OWN_PLACE.file); const named = core.doc.lines.some((l) => lineKey(l.folder, l.file) === key && l.type.toLowerCase() === 'types');
+  const key = lineKey(OWN_PLACE.folder, OWN_PLACE.file); const named = core.doc.lines.some((l) => lineKey(l.folder, l.file) === key && isLootLine(l));
+  const claims = named && !r.own.there ? r.files.filter(wantsOwnPlace).map((f) => f.path) : []; if (claims.length) throw unprocessable('invalid', `${nameOf(core.path)} has a line for ${line({ ...OWN_PLACE, type: '' })}. That is the place Studio keeps for its own loot file, but the line may be meant for ${claims.join(' and ')}. Take that line out on the Loot files screen first, and give the folder of that mod another name.`);
   const more = isRead || named ? null : lines(r, [{ folder: r.own.path.slice(r.mission.length + 1, r.own.path.lastIndexOf('/')), file: nameOf(r.own.path), type: 'types' }], []);
   if (more && mine) { const c = newlyShared(r, [r.own.path]).filter((s) => !s.sure); if (c.length) throw unprocessable('same-item', `${some(c.map((x) => x.name))} ${c.length === 1 ? 'stands' : 'stand'} in ${r.own.path} and in another file the game reads. It is not known for certain which of the two the game goes by, so Studio adds no line for both.`); }
   const broken = r.files.filter((f) => !f.entries); const own = rows.some((x) => x.own); const flags = [...new Set(rows.map((x) => x.like))].filter((name) => { return isMarked(map.buf, map.doc.entries.find((x) => x.name === name)!); });
@@ -157,6 +158,7 @@ const drop: ProposalMaker = async (ws, request, from) => {
   const gone = (request.lines as { folder: string; file: string }[]).map((w) => {
     const key = lineKey(w.folder, w.file); const l = r.now.lines.find((x) => lineKey(x.folder, x.file) === key); if (!l || key === null) throw notFound(`${nameOf(core.path)} has no line for ${w.folder}/${w.file}.`);
     if (!key.startsWith(`${LOOT_FOLDER}/`) && !mine(l)) throw unprocessable('invalid', `The line for ${line(l)} is not one of Studio's, so Studio leaves it alone.`);
+    const other = r.now.lines.find((x) => lineKey(x.folder, x.file) === key && !isLootLine(x)); if (other) throw unprocessable('invalid', `The line for ${line(other)} names it as "${other.type}", not as a loot file, so Studio leaves it alone. Take it out by hand if you do not want it.`);
     if (key === own && r.own.there) throw unprocessable('invalid', `${nameOf(r.own.path)} is Studio's own loot file and lies in its place, so its line stays.`);
     return { ...l, key };
   });
