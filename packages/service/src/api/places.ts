@@ -412,6 +412,7 @@ export function lineNow(entries: readonly MapEntry[], marks: readonly string[], 
   const same = entries.filter((e) => !e.locked && e.name === name && e.position.every((v, i) => v === position[i]) && (mark === undefined || marks[e.index] === mark));
   if (same.some((e) => !alike(marks, e.index, same[0]!.index))) throw conflict('trader-unclear', `There are ${same.length} traders ${name} at that place in traders.map, and they are not the same, so Studio cannot tell which one you meant. No proposal was made for it. Open Traders again and make the change there.`);
   const at = same.find((e) => e.index === index) ?? (same.length === 1 ? same[0] : undefined);
+  if (!at && mark !== undefined && marks.some((m) => m.split(':')[0] === mark.split(':')[0])) throw conflict('trader-moved', `A line exactly like the one of this ${name} was added to traders.map or taken out since you made this change, so Studio cannot tell which one you meant. No proposal was made for it. Open Traders again and make the change there.`);
   if (!at) throw conflict('trader-moved', `${name} is not in traders.map any more as it was when you made this change, so no proposal was made for it. Open Traders again to see how it is now, and make the change there.`);
   return at.index;
 }
@@ -442,7 +443,7 @@ export const zoneChanged = (name: string, what: string) => conflict('zone-change
 export const isPlaceNote = (note: string) => note.startsWith('It stands at ');
 
 /** A request that names a placed trader or a zone only by its line or its file. The screens always say which one they showed; a proposal of an older Studio does not (F-461, F-462). */
-export const saysNotWhich = (req: Req): boolean => ((req.kind === 'trader-remove' || req.kind === 'trader-position') && req.was === undefined) || (req.kind === 'zone-delete' && req.seen === undefined);
+export const saysNotWhich = (req: Req): boolean => ((req.kind === 'trader-remove' || req.kind === 'trader-position') && req.was === undefined) || (req.kind === 'zone-delete' && req.seen === undefined) || (req.kind === 'zone' && req.seen === undefined && req.was === undefined);
 
 export async function buildTraderRemove(ws: Workspace, req: Req): Promise<Built> {
   const path = ws.path(req.file, 'traders-map');

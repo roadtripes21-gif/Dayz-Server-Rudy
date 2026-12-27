@@ -513,11 +513,11 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
    * one he saw, so nothing is made (F-461, F-462). Such a request is known by the open proposal that it is taken from.
    */
   async function refuseUnclear(request: Record<string, unknown> & { kind: string }, rd: Reads): Promise<void> {
-    if (!saysNotWhich(request)) return; const text = JSON.stringify(request); const zone = request.kind === 'zone-delete';
+    if (!saysNotWhich(request)) return; const text = JSON.stringify(request); const zone = request.kind === 'zone-delete' || request.kind === 'zone';
     for (const p of store.list()) {
       if (p.kind !== request.kind || (p.status !== 'pending' && p.status !== 'approved') || JSON.stringify(p.request) !== text) continue; const f = (p.payload as Built).files[0]!;
       // "delete the zone and keep its traders" is about the zone alone; with its traders it is also about who stood there
-      if (zone && (request.removeTraders !== true || request.was !== undefined) ? (await rd.sha(f.path).catch(() => null)) === f.baseSha256 : (await currentStatus(p, rd)) !== 'stale') continue;
+      if (request.kind === 'zone-delete' && (request.removeTraders !== true || request.was !== undefined) ? (await rd.sha(f.path).catch(() => null)) === f.baseSha256 : (await currentStatus(p, rd)) !== 'stale') continue;
       throw conflict('unclear-which', `${p.id} was made by an older Studio, which did not write down which ${zone ? 'zone' : 'trader'} you saw, and the files have changed since. So Studio cannot tell whether this is still the same one, and no new proposal was made. Discard ${p.id}, open Traders and make the change there.`);
     }
   }

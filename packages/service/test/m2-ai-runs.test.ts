@@ -174,7 +174,7 @@ describe('during and after a run', () => {
   });
   it('an answer with a number that cannot be right is counted as the most it can have cost, never as nothing (F-464)', async () => {
     const good = { input_tokens: 1000, output_tokens: 1000 };
-    for (const usage of [{ input_tokens: -1, output_tokens: -1 }, { ...good, output_tokens: -5 }, { ...good, cache_read_input_tokens: -1 }, { ...good, cache_creation_input_tokens: Number.NaN }, { ...good, cache_creation: { ephemeral_5m_input_tokens: -1, ephemeral_1h_input_tokens: 0 } }, { ...good, server_tool_use: { web_search_requests: -1 } }]) {
+    for (const usage of [{ input_tokens: -1, output_tokens: -1 }, { ...good, output_tokens: -5 }, { ...good, cache_read_input_tokens: -1 }, { ...good, cache_creation_input_tokens: Number.NaN }, { ...good, cache_creation: { ephemeral_5m_input_tokens: -1, ephemeral_1h_input_tokens: 0 } }, { ...good, server_tool_use: { web_search_requests: -1 } }, { input_tokens: 0, output_tokens: 0 }, { ...good, cache_creation: { ephemeral_5m_input_tokens: 50_000, ephemeral_1h_input_tokens: 50_000 } }]) {
       const r = await rig({ works: [work({ count: 45 })] }); const asked: number[] = []; r.provider.usage = usage; r.provider.before = () => { asked.push(1); }; await r.start(); await r.run.idle(); const a = await state(r);
       expect(asked.length).toBe(2); expect(a.runs[0].state).toBe('done'); expect(a.spent, JSON.stringify(usage)).toBeGreaterThanOrEqual(pence(2 * mostCost('sort', '')));
     }

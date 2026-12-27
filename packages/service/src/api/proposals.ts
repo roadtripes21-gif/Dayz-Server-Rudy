@@ -359,6 +359,8 @@ async function buildZone(ws: Workspace, req: Req): Promise<Built> {
     if (saw.name !== look.name || wanted?.some((v, i) => v !== saw.position?.[i] && saw.position?.[i] !== now[i]) || (change.radius !== undefined && saw.radius !== look.radius)) throw zoneChanged(look.name ?? zone, 'change it');
     notes.push(`The file of this zone has changed since you saw it. You saw the zone ${zonePlace(saw)}. Now it stands ${zonePlace(look)}.`);
   }
+  // from pull request 60 until this check: only the place he saw goes along
+  if (!saw && wanted && seen && wanted.some((v, i) => v !== seen[i] && seen[i] !== now[i])) throw zoneChanged(look.name ?? zone, 'change it');
   if (wanted && seen) wanted = wanted.map((v, i) => (v === seen[i] ? now[i]! : v)) as [number, number, number];
   if (wanted) change.position = position(wanted, now);
   const plan = planZoneEdits(doc, change);

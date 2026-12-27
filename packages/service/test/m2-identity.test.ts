@@ -39,7 +39,7 @@ describe('two traders with one name at one place (F-460)', () => {
   });
   it('lines that are equal to the last letter: each is counted, and when one of them went nothing is guessed', async () => {
     const s = await studio({ [MAP]: FIRST + RED + RED + RED }); const two = await s.ask(await remove(s, 2, 3)); expect(new Set((await shown(s)).map((e: any) => e.mark)).size).toBe(4); await s.save(await remove(s, 0)); const again = await s.ask(two.request); expect(again.request.lines).toEqual([1, 2]);
-    const one = await s.ask(await remove(s, 0)); await s.approve(again); expect(s.text(MAP)).toBe(RED); expect(await s.refused(one.request)).toMatchObject({ code: 'trader-moved' }); expect(s.text(MAP)).toBe(RED);
+    const one = await s.ask(await remove(s, 0)); await s.approve(again); expect(s.text(MAP)).toBe(RED); expect(await s.refused(one.request)).toEqual({ code: 'trader-moved', message: 'A line exactly like the one of this Demo_Al.Boats was added to traders.map or taken out since you made this change, so Studio cannot tell which one you meant. No proposal was made for it. Open Traders again and make the change there.' }); expect(s.text(MAP)).toBe(RED);
   });
   it('a request that only says name and place, when two different ones stand there, is refused in words that fit', async () => {
     const s = await studio({ [MAP]: FIRST + RED + BLUE }); const spot = { name: 'Demo_Al.Boats', position: [200, 2, 300] };
@@ -102,6 +102,13 @@ describe('a proposal of an older Studio, which did not write down which one he s
     const s = await studio({ [PORT]: zone('Port', 100), [CITY]: zone('City', 900), [MAP]: NAMES }); const keep = await s.ask({ kind: 'zone-delete', path: PORT }); const both = await s.ask({ kind: 'zone-delete', path: PORT, removeTraders: true });
     await s.save(await move(s, 2, 120)); expect(await s.status(keep.id)).toBe('stale'); await s.post(`/api/proposals/${(await s.ask(keep.request)).id}/reject`); expect(await s.refused(both.request)).toMatchObject({ code: 'unclear-which', message: expect.stringContaining('which zone you saw') });
     await s.save(await edit(s, { radius: 20 })); expect(await s.refused(keep.request)).toMatchObject({ code: 'unclear-which' }); expect(existsSync(join(s.repo.root, PORT))).toBe(true);
+  });
+  it('a change to a zone: not once its file changed; what pull request 60 wrote down is enough when the number he changed is still there', async () => {
+    const s = await studio({ [PORT]: zone('Port', 100), [CITY]: zone('City', 900) }); const old = (o: object) => ({ kind: 'zone', file: PORT, ...o }); const was = { position: [100, 2, 300] };
+    const place = await s.ask(old({ position: [160, 2, 300] })), radius = await s.ask(old({ radius: 200 })), x = await s.ask(old({ position: [160, 2, 300], was })), z = await s.ask(old({ position: [100, 2, 350], was })); await s.post(`/api/proposals/${(await s.ask(radius.request)).id}/reject`);
+    for (const p of [place, radius, x, z]) await s.post(`/api/proposals/${p.id}/approve`, { revision: p.revision }); s.write(PORT, zone('Port', 2100, 35)); s.commit();
+    for (const p of [place, radius]) expect(await s.refused(p.request)).toEqual({ code: 'unclear-which', message: `${p.id} was made by an older Studio, which did not write down which zone you saw, and the files have changed since. So Studio cannot tell whether this is still the same one, and no new proposal was made. Discard ${p.id}, open Traders and make the change there.` });
+    expect(await s.refused(x.request)).toMatchObject({ code: 'zone-changed' }); expect((await s.ask(z.request)).preview.fields).toEqual([expect.objectContaining({ field: 'Position[2]', before: 300, after: 350 })]);
   });
   it('a zone to delete that waits since the older Studio does not go out of date because its notes did not say where it stands', async () => {
     const s = await studio({ [PORT]: zone('Port', 100), [CITY]: zone('City', 900) }); const p = await s.ask({ kind: 'zone-delete', path: PORT }); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(s.db);
