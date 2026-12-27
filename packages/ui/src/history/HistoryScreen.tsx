@@ -3,6 +3,7 @@ import type { HistoryData, RollbackPreview, RollbackResult, StudioApi, VerifyRes
 import { Shell } from '../shell/Shell';
 import { ModalDialog } from '../shell/ModalDialog';
 import { FixPanel, fixIdOf, plainOf } from '../shell/FixThisForMe';
+import { onChangeHere } from '../shell/otherWindows';
 import { batchRows, filesText, onlyRemembers, fieldHistory, fieldLabel, formatWhen, restoreSentence, shortCommit, snapshotsOf, timeline, type Tone } from './model';
 
 const Pill = ({ tone, children }: { tone: Tone; children: React.ReactNode }) => <span className={`pill ${tone}`}>{children}</span>;
@@ -28,10 +29,14 @@ export function HistoryScreen({ api, now }: { api: StudioApi; now?: () => Date }
   /** FR2 (X-6): which restore dialog a preview answer belongs to. Every opening, cancel and new preview takes a new number; an answer that carries an older one is ignored. */
   const dialogSeq = useRef(0);
 
+  const asked = useRef(0);
   const load = useCallback(async () => {
-    try { const h = await api.getHistory(); setData(h); setError(null); return h; } catch (e) { setError(msg(e)); return null; }
+    const mine = ++asked.current; // an answer that a newer one has overtaken tells of an older time
+    try { const h = await api.getHistory(); if (mine === asked.current) { setData(h); setError(null); } return h; } catch (e) { if (mine === asked.current) setError(msg(e)); return null; }
   }, [api]);
   useEffect(() => { void load(); }, [load]);
+  // a save that was still running when he came here (F-390), and what is left to put right if it failed. A restore from this screen reads both itself
+  useEffect(() => onChangeHere(() => { if (restoring.current) return; void load(); setFailures((n) => n + 1); }), [load]);
 
   const list = data ? timeline(data) : [];
   const newestBatch = list.find((t) => t.kind === 'batch')?.id ?? null;

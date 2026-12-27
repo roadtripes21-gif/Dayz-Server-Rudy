@@ -8,11 +8,16 @@ import { TradersScreen } from './traders/TradersScreen';
 import { ProposalsScreen } from './proposals/ProposalsScreen';
 import { getLeaveGuard } from './shell/leaveGuard';
 import { modalIsOpen } from './shell/ModalDialog';
+import { PartScreens, type PartScreen } from './shell/partScreens';
+import { SCREENS } from './screens';
 
-const route = () => (window.location.hash === '#/history' ? 'history' : window.location.hash === '#/economy' ? 'economy' : window.location.hash === '#/traders' ? 'traders' : window.location.hash === '#/export' ? 'export' : window.location.hash === '#/mods' ? 'mods' : 'proposals');
+const MAIN = { proposals: ProposalsScreen, economy: EconomyScreen, traders: TradersScreen, history: HistoryScreen, export: ExportScreen, mods: ModsScreen };
+type MainScreen = keyof typeof MAIN;
+const mainScreen = (): MainScreen => (Object.keys(MAIN) as MainScreen[]).find((s) => window.location.hash === `#/${s}`) ?? 'proposals';
 
-/** Six screens so far; the hash (#/mods, #/proposals, #/economy, #/traders, #/history, #/export) picks one. Unknown addresses open Proposals. */
-export function App({ api }: { api: StudioApi }) {
+/** Six screens so far, and those of milestone 2 (screens.ts); the hash (#/mods, #/proposals, #/economy, #/traders, #/history, #/export) picks one. Unknown addresses open Proposals. */
+export function App({ api, screens = SCREENS }: { api: StudioApi; screens?: readonly PartScreen[] }) {
+  const route = (): string => screens.find((s) => s.href === window.location.hash)?.href ?? mainScreen();
   const [screen, setScreen] = useState(route());
   // Every history entry the app lands on is numbered (history.state.studioIdx), so a Back or Forward that is refused can be undone
   // with history.go in the right direction. The stack is never rewritten (step 7c follow-up, F-003, M-16).
@@ -46,9 +51,6 @@ export function App({ api }: { api: StudioApi }) {
     window.addEventListener('hashchange', on);
     return () => window.removeEventListener('hashchange', on);
   }, [screen]);
-  if (screen === 'history') return <HistoryScreen api={api} />;
-  if (screen === 'export') return <ExportScreen api={api} />;
-  if (screen === 'mods') return <ModsScreen api={api} />;
-  if (screen === 'traders') return <TradersScreen api={api} />;
-  return screen === 'economy' ? <EconomyScreen api={api} /> : <ProposalsScreen api={api} />;
+  const Screen = screens.find((s) => s.href === screen)?.Screen ?? MAIN[screen as MainScreen];
+  return <PartScreens value={screens}><Screen api={api} /></PartScreens>;
 }

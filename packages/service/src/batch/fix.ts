@@ -9,7 +9,7 @@
 import { readFile, realpath, rm, writeFile, rename, mkdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { dirname, basename, join, sep } from 'node:path';
-import { git } from './git';
+import { git, noAnswer } from './git';
 import { BatchError } from './errors';
 import { gitBlobOid } from './verify';
 import { LEDGER_DIR } from './ledger';
@@ -44,7 +44,7 @@ export interface FixPreview {
   /** Proves the fix is for exactly what was previewed. */
   token: string;
 }
-export interface FixResult { id: string; uid: string; kind: 'batch' | 'rollback'; restored: string[]; removed: string[]; commitTakenBack: boolean; untracked: string[]; leftovers: string[]; staged: string[]; /** F-334: nothing was put back, because the run is complete. */ saved?: true; /** F-344: nothing was put back, because that was done already. */ putBack?: true }
+export interface FixResult { id: string; uid: string; kind: 'batch' | 'rollback'; restored: string[]; removed: string[]; commitTakenBack: boolean; untracked: string[]; leftovers: string[]; staged: string[]; /** F-334: nothing was put back, because the run is complete. */ saved?: true; /** F-344: nothing was put back, because that was done already. */ putBack?: true; /** Git's staging area could not be brought up to date after a later save yet, so it is not said that Studio can work again. */ waits?: true }
 
 const LEDGER_REL = /^studio\/ledger\/[BR]-\d{4,}\.json$/;
 const show = (list: string[]) => list.join(', '); // every name, none cut off (X-25)
@@ -160,8 +160,9 @@ async function finishLocks(o: FixOptions, rec: FailureRecord, token: string, wha
   const leftovers: string[] = [];
   for (const rel of l.locks) if (!(await clearListed(o.repoRoot, rel, l.ids))) leftovers.push(rel);
   if (leftovers.length) throw lockInTheWay(rec, leftovers, rec.saved ? `${rec.id} is saved, but Studio could not finish it in Git yet` : 'Studio could not get Git going again yet');
-  await healOrRefuse(o.repoRoot);
-  return { id: rec.id, uid: rec.uid, kind: rec.kind, restored: [], removed: [], commitTakenBack: false, untracked: [], leftovers: [], staged: [], ...what };
+  // of a run that was put back nothing more is left to do. When the staging area of a later save still waits, that is not this fix failing: the save has a box of its own, and the next one finishes it (F-483)
+  let waits = false; await healOrRefuse(o.repoRoot).catch((e) => { if (!rec.putBack || !(e instanceof BatchError)) throw e; waits = true; });
+  return { id: rec.id, uid: rec.uid, kind: rec.kind, restored: [], removed: [], commitTakenBack: false, untracked: [], leftovers: [], staged: [], ...what, ...(waits ? { waits: true as const } : {}) };
 }
 
 /** What "Fix this for me" would do. Changes nothing. */
@@ -196,13 +197,13 @@ export async function fixFromSnapshot(o: FixOptions, rec: FailureRecord, token: 
   if (rec.made) await clearPending(o.repoRoot, rec.made);
   const commitTakenBack = !!rec.made && l.head === rec.made;
   const moved = (): never => { throw new BatchError('history-moved', `Git history moved while ${label} was being fixed, so Studio stopped and changed nothing more. Check the Git history before applying anything else.`); };
-  const headNow = async () => (await git(o.repoRoot, ['rev-parse', 'HEAD'], { allowFail: true })).stdout.toString('utf8').trim();
+  const headNow = async (name = 'HEAD') => { const r = await git(o.repoRoot, ['rev-parse', name], { allowFail: true }); if (r.code !== 0) throw noAnswer(['rev-parse', name], r); return r.stdout.toString('utf8').trim(); }; // F-521: no answer is not "it moved"
 
   // 1. the branch: one compare-and-swap from Studio's own commit back to the snapshot commit; it fails if the branch is anything else
   if (commitTakenBack) {
     await o.testHooks?.beforeReset?.();
-    const up = await git(o.repoRoot, ['update-ref', '-m', `Studio: take back unfinished ${rec.id}`, rec.branch || 'HEAD', rec.preHead, rec.made], { allowFail: true });
-    if (up.code !== 0) moved();
+    const branch = rec.branch || 'HEAD'; const up = await git(o.repoRoot, ['update-ref', '-m', `Studio: take back unfinished ${rec.id}`, branch, rec.preHead, rec.made], { allowFail: true });
+    if (up.code !== 0) { if ((await headNow(branch)) === rec.made) throw noAnswer(['update-ref', branch], up); moved(); }
   }
   await o.testHooks?.afterReset?.();
   if ((await headNow()) !== rec.preHead) moved();

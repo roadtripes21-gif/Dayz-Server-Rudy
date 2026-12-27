@@ -1,11 +1,15 @@
 // X1: which server files differ from an earlier point, for copying by hand (D-026). Read only: it asks Git and the ledger, and writes nothing.
-import { git, gitText, managedChanges, STARTING_POINT } from './git';
+import { gitText, managedChanges, STARTING_POINT } from './git';
 import { PUT_BACK, readLedgerWithHistory, type BatchRecord } from './ledger';
 import { checkRoots } from './paths';
+import { savedPoint } from './commit';
 import { BatchError } from './errors';
 
 export interface ChangedFile {
+  /** Where it goes on the server, with the working copy's own folder in front. */
   path: string;
+  /** Where its bytes come from in the working copy, when that is another file (a mod's loot file, `Elsewhere`). */
+  source?: string;
   /** What to do with it on the server. */
   change: 'replace' | 'new' | 'delete';
   /** The Git object id of the bytes to copy; null for a file to delete. */
@@ -14,7 +18,7 @@ export interface ChangedFile {
   batches: string[] | null;
   /** Batches that were in effect at the point and have been rolled back since. */
   undone: string[] | null;
-  /** How many items those batches changed in this file. */
+  /** How many items those batches changed in this file. null: not known, or one of them sent the whole file to that place (`Elsewhere`), so a number would say too little. */
   items: number | null;
   /** On the list only because an export folder held it. `same`: it is as it was at the start (only with `every`). `unsure`: Studio knows of no change, but the owner did not say that all of that folder was copied. */
   again?: 'same' | 'unsure';
@@ -27,6 +31,17 @@ export const UNKNOWN = '?';
 export interface Version { oid: string | null; commit: string }
 /** For each file that was ever in an export folder: every state it may be in on the server now. More than one = the owner did not say. A file that is not in here is as it was at the start. */
 export type OnServer = ReadonlyMap<string, readonly Version[]>;
+/** Files that go to the server under another path than they have in the working copy. */
+export interface Elsewhere {
+  /** For the files of a commit: the path on the server -> the file in the working copy whose bytes go there. `had`: the paths of the files the server may have, for their capitals. */
+  of(files: ReadonlyMap<string, { oid: string }>, had: Iterable<string>): Promise<ReadonlyMap<string, string>>;
+  /** Does the server use this file where the working copy has it, also when it goes elsewhere too? */
+  stays(path: string): boolean;
+  /** Is this line of Studio's records the one that sent a file to that path, or took it away from there? */
+  by(entry: BatchRecord['entries'][number], path: string): boolean;
+  /** A line of the records that only keeps two proposals apart. It is no item of the file. */
+  marks(entry: BatchRecord['entries'][number]): boolean;
+}
 export interface ChangedFiles {
   /** The commit compared with; null when Studio has not changed anything yet. */
   since: string | null;
@@ -44,8 +59,10 @@ export interface ChangedFiles {
  * Every managed file whose bytes at HEAD are not surely the ones on the server. What the server has is known file by file (`onServer`); a file without an entry is
  * compared with `since` (default: the data folder's first save, else just before Studio's first change). One commit cannot stand for the whole server: a folder may
  * hold some files and not others (Codex X-1). Throws when the point cannot be found: that is never "nothing changed".
+ * A file that goes `elsewhere` is on the list under its path on the server only, unless it `stays` where it is as well: nothing uses a mod's loot file where the working copy has it.
+ * The files at the start are the ones the owner copied in, so none of them was put elsewhere by an export: only `onServer` knows of those.
  */
-export async function changedFilesSince(o: { repoRoot: string; managedRoots: string[]; since?: string; onServer?: OnServer; /** also what changed since `since`, and every file in `onServer` */ every?: boolean }): Promise<ChangedFiles> {
+export async function changedFilesSince(o: { repoRoot: string; managedRoots: string[]; since?: string; onServer?: OnServer; /** also what changed since `since`, and every file in `onServer` */ every?: boolean; elsewhere?: Elsewhere }): Promise<ChangedFiles> {
   const roots = checkRoots(o.managedRoots);
   const known = o.onServer ?? new Map<string, readonly Version[]>();
   const head = (await gitText(o.repoRoot, ['rev-parse', '--verify', 'HEAD^{commit}'])).trim();
@@ -57,29 +74,33 @@ export async function changedFilesSince(o: { repoRoot: string; managedRoots: str
     if (known.size) throw new BatchError('history-unavailable', 'Studio cannot list the changed files: it has a record of files copied to the server, but none of its own changes. Nothing was changed.');
     return { since: null, from: 'none', head, files: [], onServer: known, outside };
   }
-  const found = await git(o.repoRoot, ['rev-parse', '--verify', '--quiet', '--end-of-options', `${point}^{commit}`], { allowFail: true });
-  if (found.code !== 0) throw new BatchError('history-unavailable', `Studio cannot list the changed files: the saved point ${point} to compare with could not be found in Git history.`);
-  const since = found.stdout.toString('utf8').trim();
+  const found = await savedPoint(o.repoRoot, point);
+  if (found === null) throw new BatchError('history-unavailable', `Studio cannot list the changed files: the saved point ${point} to compare with could not be found in Git history.`);
+  const since = found;
 
   const [now, then] = [await filesAt(o.repoRoot, head, roots), await filesAt(o.repoRoot, since, roots)];
+  const source = (await o.elsewhere?.of(now, [...known].filter(([, may]) => may.some((v) => v.oid !== null)).map(([path]) => path))) ?? new Map<string, string>(); const away = new Set([...source.values()].filter((p) => !o.elsewhere!.stays(p)));
+  for (const [path, from] of source) now.set(path, now.get(from)!);
   const effect = new Map<string, ReturnType<typeof batchesBetween>>(); // by the commit a file is compared with
   const files: ChangedFile[] = []; const onServer = new Map(known);
   for (const path of [...new Set([...now.keys(), ...then.keys(), ...known.keys()])].sort((a, b) => (a < b ? -1 : 1))) {
-    const oid = now.get(path)?.oid ?? null;
+    if (away.has(path)) continue;
+    const oid = now.get(path)?.oid ?? null; const file = source.get(path) ?? path; const from = file === path ? {} : { source: file };
     const first: Version = { oid: then.get(path)?.oid ?? null, commit: since };
     const may = known.get(path) ?? [first];
     const differs = (o.every ? [first, ...may] : may).find((v) => v.oid !== oid);
     if (!differs && !(o.every && known.has(path))) continue;
-    if (oid !== null && !/^100(644|755)$/.test(now.get(path)!.mode)) throw new BatchError('external-change', `${path} is a link, not a file, so it cannot be copied to the server. Studio did not make it: replace it with the real file.`);
+    if (oid !== null && !/^100(644|755)$/.test(now.get(path)!.mode)) throw new BatchError('external-change', `${file} is a link, not a file, so it cannot be copied to the server. Studio did not make it: replace it with the real file.`);
     onServer.set(path, may);
     const change = oid === null ? 'delete' : may.every((v) => v.oid === null) ? 'new' : 'replace';
-    if (!differs || differs.oid === UNKNOWN) { files.push({ path, change, oid, batches: [], undone: [], items: 0, ...(!differs ? { again: 'same' } : { again: 'unsure', ...(oid === first.oid ? { asAtStart: true } : {}) }) }); continue; }
+    if (!differs || differs.oid === UNKNOWN) { files.push({ path, ...from, change, oid, batches: [], undone: [], items: 0, ...(!differs ? { again: 'same' } : { again: 'unsure', ...(oid === first.oid ? { asAtStart: true } : {}) }) }); continue; }
     if (!effect.has(differs.commit)) effect.set(differs.commit, batchesBetween(ledger.batches, () => [inEffectAt(differs.commit), inEffectAt(head)]));
     const between = effect.get(differs.commit);
-    if (!between) { files.push({ path, change, oid, batches: null, undone: null, items: null }); continue; }
-    const made = between.made.filter((b) => b.files.some((x) => x.path === path));
-    const names = new Set(made.flatMap((b) => b.entries.filter((e) => e.path === path).map((e) => e.item)));
-    files.push({ path, change, oid, batches: made.map((b) => b.batch), undone: between.undone.filter((b) => b.files.some((x) => x.path === path)).map((b) => b.batch), items: names.size });
+    if (!between) { files.push({ path, ...from, change, oid, batches: null, undone: null, items: null }); continue; }
+    const sent = (b: BatchRecord) => !!o.elsewhere && b.entries.some((e) => o.elsewhere!.by(e, path)); const touched = (b: BatchRecord) => b.files.some((x) => x.path === file) || sent(b);
+    const made = between.made.filter(touched);
+    const names = new Set(made.flatMap((b) => b.entries.filter((e) => e.path === file && !o.elsewhere?.marks(e)).map((e) => e.item)));
+    files.push({ path, ...from, change, oid, batches: made.map((b) => b.batch), undone: between.undone.filter(touched).map((b) => b.batch), items: made.some(sent) ? null : names.size });
   }
   return { since, from: o.since !== undefined ? 'asked' : start ? 'start' : 'first-batch', head, files, onServer, outside };
 }

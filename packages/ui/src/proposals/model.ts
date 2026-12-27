@@ -1,19 +1,28 @@
 // Pure logic for the Proposals screen (S-03): plain-language labels, row state and filters.
 import type { Proposal } from '../api';
 import { fieldLabel, formatValue, type Tone } from '../history/model';
+import { sortedOf, sortingOf, type SortedRow } from '../sorting/api';
+import { sameTiers } from '../sorting/model';
 
 export const OPEN: Proposal['status'][] = ['pending', 'approved', 'stale', 'unconfirmed'];
 export const openProposals = (all: Proposal[]) => all.filter((p) => OPEN.includes(p.status));
 
 export type Kind = 'Economy' | 'Pricing' | 'Traders';
 export function kindLabel(kind: string): Kind {
-  if (kind === 'types' || kind === 'types-percent') return 'Economy';
+  if (kind === 'types' || kind === 'types-percent' || /^(sorting|stock|loot)-/.test(kind)) return 'Economy'; // the kinds of milestone 2 start with the name of their part
   if (kind === 'zone' || kind === 'trader-position' || kind === 'trader-offer' || kind === 'zone-new' || kind === 'trader-place' || kind === 'zone-delete' || kind === 'trader-remove') return 'Traders';
   return 'Pricing';
 }
 
-/** M1 has no AI, so there is no confidence. The column says what the proposal rests on. */
-export const basisLabel = (p: Proposal): 'Arithmetic' | 'Manual' => (p.kind === 'types-percent' || (p.kind === 'types' && p.request.nominal !== undefined) ? 'Arithmetic' : 'Manual');
+/** A proposal about many items (service: api/proposals.ts, ProposalList): its own words for the title, the change and the reason, and one row for each item. */
+export interface ProposalList {
+  title: string; change: string; suggested: boolean; added: number; made: string; writes: string; columns?: { before: string; after: string };
+  rows: { item: string; note?: string; /** Null: the item is new in its file. */ before: string | null; after: string }[];
+}
+export const listOf = (p: Proposal): ProposalList | undefined => (p.preview as { list?: ProposalList }).list;
+
+/** The column says what the proposal rests on. What Claude suggested for the sorting is said beside it, under "Why". */
+export const basisLabel = (p: Proposal): 'Arithmetic' | 'Manual' | 'Suggested' => ((listOf(p) ?? sortingOf(p))?.suggested ? 'Suggested' : p.kind === 'types-percent' || (p.kind === 'types' && p.request.nominal !== undefined) ? 'Arithmetic' : 'Manual');
 
 export interface RowState { label: string; tone: Tone; selectable: boolean; attention: boolean; needsConfirm: boolean }
 export function rowState(p: Proposal): RowState {
@@ -28,7 +37,7 @@ export function rowState(p: Proposal): RowState {
 /** What the proposal is about: the item, or for a category percentage the category (E1). */
 export function titleOf(p: Proposal): string {
   const g = p.preview.group;
-  return g ? `${g.category ?? 'No category'}: ${g.percent}%` : p.preview.fields[0]?.item ?? p.id;
+  return listOf(p)?.title ?? sortingOf(p)?.title ?? (g ? `${g.category ?? 'No category'}${g.part ? `, ${g.part.name}` : ''}: ${g.percent}%` : p.preview.fields[0]?.item ?? p.id);
 }
 
 const n = (v: number) => v.toLocaleString('en-GB');
@@ -42,11 +51,35 @@ export function groupItems(p: Proposal): GroupItem[] {
   }
   return [...by.values()];
 }
+/** A sorting proposal's items that change in their file, one row each. What stays is `null`. */
+export interface SortedItem { item: string; category: string | null; tiers: string | null }
+export function sortedItems(p: Proposal): SortedItem[] {
+  const by = new Map<string, SortedItem>();
+  for (const f of p.preview.fields) {
+    const key = `${f.path} ${f.item}`; const row = by.get(key) ?? by.set(key, { item: f.item, category: null, tiers: null }).get(key)!;
+    if (f.field === 'category' || f.field === 'tiers') row[f.field] = `${f.before || '(none)'} → ${f.after}`;
+  }
+  return [...by.values()];
+}
+const WHY_IN_STUDIO: Record<NonNullable<SortedRow['only']>, string> = { 'no stock': 'No stock yet', 'not a place': 'Its tier in the file is no place on the map', layout: 'Its entry has an unusual layout', 'the same': 'Its file says this already' };
+/** What the owner decides for one item, in words. `group` null: nothing about its subcategory. `why`: what keeps it out of the file. */
+export interface Decided { item: string; path: string; category: string; group: string | null; tiers: string; why: string | null }
+/** Everything a sorting proposal decides, item by item: what goes into a file, and what only Studio remembers (Codex X-3 of 26 December 2026). Null: the proposal is not of that kind. */
+export function decidedItems(p: Proposal): { inFile: Decided[]; inStudio: Decided[] } | null {
+  const rows = sortedOf(p); if (!rows) return null;
+  const words = (before: string, after: string | null) => (after === null ? 'left as it is' : after === before ? `${after} (as now)` : `${before || 'none'} → ${after || 'none'}`); const out = { inFile: [] as Decided[], inStudio: [] as Decided[] };
+  for (const { path, names, category, group, tiers, only } of rows) {
+    const said = { path, category: words(category.before ?? '', category.after), group: category.after === null ? null : group.after === group.before ? group.after || 'none' : `${group.before || 'none'} → ${group.after || 'none'}`, tiers: words(tiers.after && sameTiers(tiers.after, tiers.before) ? tiers.after.join(' ') : tiers.before.join(' '), tiers.after && tiers.after.join(' ')), why: only && WHY_IN_STUDIO[only] };
+    (only ? out.inStudio : out.inFile).push(...names.map((item) => ({ item, ...said })));
+  }
+  return out;
+}
 /** E1: what the percentage leaves alone, one sentence each. */
 export function groupNotes(g: NonNullable<Proposal['preview']['group']>): string[] {
   const list = (names: string[]) => `${names.slice(0, 5).join(', ')}${names.length > 5 ? ` and ${n(names.length - 5)} more` : ''}`;
   const back = (g.follow ?? []).filter((x) => !g.stock?.some((s) => s.name === x)); // a typed stock amount says it already
   return [
+    ...(g.parts?.length ? [`It is for the whole category, so it takes the place of ${g.parts.length === 1 ? 'the percentage' : 'the percentages'} of ${list(g.parts.map((x) => `${x.name} (${x.was}%)`))}.`] : []),
     ...(g.stock?.length ? [`Stock amounts you typed: ${list(g.stock.map((s) => `${s.name} (${n(s.from)} → ${n(s.to)})`))}.`] : []),
     ...(back.length ? [`Back to stock, so the percentage decides again: ${list(back)}.`] : []),
     ...(g.own?.length ? [`Set by you before, so left alone: ${list(g.own)}.`] : []),
@@ -61,6 +94,7 @@ export function groupNotes(g: NonNullable<Proposal['preview']['group']>): string
 }
 
 export function changeText(p: Proposal): string {
+  const s = listOf(p) ?? sortingOf(p); if (s) return s.change;
   const g = p.preview.group;
   if (g && !g.items) return `No number changes now, only what Studio remembers${g.was === undefined ? '' : `: ${g.was}% → ${g.percent}%`}`;
   if (g) return `${g.was !== undefined && g.was !== g.percent ? `${g.was}% → ${g.percent}% of stock, ` : ''}${n(g.items)} item${g.items === 1 ? '' : 's'}, nominal total ${n(g.before)} → ${n(g.after)}`;

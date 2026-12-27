@@ -3,7 +3,7 @@
 // deleted only once the rest is verified to be back as it was, and when anything is left the error says exactly what (FR6: in plain words, no Git command).
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { git } from './git';
+import { NO_ANSWER, git } from './git';
 import { BatchError } from './errors';
 import { chunks, lit } from './fixstate';
 import { PrivateIndex } from './commit';
@@ -130,7 +130,7 @@ export function nothingChanged(e: unknown): BatchError {
 export async function checking<T>(what: string, then: string, check: () => Promise<T>): Promise<T> {
   try { return await check(); } catch (e) {
     if (e instanceof BatchError && e.code !== 'git-failed') throw e;
-    throw Object.assign(new BatchError('snapshot-verify-failed', `${what}, but Studio could not check it just now, so it is NOT reported as verified. ${then} The reason: ${(e instanceof Error ? e.message : String(e)).trim().replace(/\.$/, '')}.`), { cause: e });
+    throw Object.assign(new BatchError('snapshot-verify-failed', `${what}, but Studio could not check it just now, so it is NOT reported as verified. ${then} The reason: ${(e instanceof Error ? (e.message === NO_ANSWER ? 'Git gave no answer' : e.message) : String(e)).trim().replace(/\.$/, '')}.`), { cause: e });
   }
 }
 

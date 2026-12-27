@@ -153,7 +153,7 @@ describe('the screen (mock-ups 2 and 2b)', () => {
     await open(fakeTradersApi());
     const adv = screen.getByRole('complementary', { name: 'Advisor' }).textContent!;
     expect(adv).toMatch(/item's own percentage.*then the zone's.*then the global one/s);
-    expect(adv).toContain('Stock levels and price suggestions, and changing a zone\'s buy and sell percentages.');
+    expect(adv).toContain('Stock levels, and changing a zone\'s buy and sell percentages.');
     expect(adv).toMatch(/Delete zone deletes the zone file/); // T6
     expect(adv).toMatch(/variant with no price of its own follows its base item/);
   });
@@ -204,7 +204,7 @@ describe('sending proposals', () => {
     expect(api.sent).toEqual([
       { kind: 'market-global-sell', value: 65 },
       { kind: 'zone', file: zones()[0]!.path, radius: 200 },
-      { kind: 'trader-position', file: MAP, index: 0, position: [111, 2, 310] },
+      { kind: 'trader-position', file: MAP, index: 0, position: [111, 2, 310], was: { name: 'ExpansionTraderDemo.Armourer', position: [110.5, 2, 310] } },
     ]);
     expect(screen.getByTestId('sell-card').textContent).toContain('In Proposals: P-0');
   });

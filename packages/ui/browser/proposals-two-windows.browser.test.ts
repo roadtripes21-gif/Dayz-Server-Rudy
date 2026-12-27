@@ -25,8 +25,8 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))('Proposals in two windows
   const box = (page: any, n: string) => adv(page).getByLabel(n, { exact: true });
   const numbers = async (page: any) => [await box(page, 'Nominal').inputValue(), await box(page, 'Min').inputValue()];
   const tick = (id: string) => one.getByTestId(`proposal-${id}`).getByRole('checkbox');
-  /** Both windows look at Proposals as it is now. */
-  const openBoth = async (id: string) => { for (const page of [one, two]) { await page.goto(url('history')); await page.goto(url('proposals')); await page.getByTestId(`focus-${id}`).click(); } };
+  /** Both windows look at Proposals as it is now. History has to be there first: two changes of address in one moment are none to Studio, and it would not read the list again. */
+  const openBoth = async (id: string) => { for (const page of [one, two]) { await page.goto(url('history')); await page.getByRole('heading', { name: 'History and backups' }).waitFor(); await page.goto(url('proposals')); await page.getByTestId(`focus-${id}`).click(); } };
   const approve = async () => { await one.getByRole('button', { name: /^Approve 1 selected$/ }).click(); await one.getByTestId('batch-banner').waitFor({ timeout: 60000 }); };
   beforeAll(async () => {
     mkdirSync(shots, { recursive: true });

@@ -29,6 +29,8 @@ export interface LockWatch {
   from: string;
   /** Written once Studio's Git is no longer at work for this run: exactly the lock files that had come in the meantime (name, size and time). Nothing that comes later is claimed. */
   own?: string[];
+  /** Only these names are looked at any more: a later run looks after the others (stopped.ts, stillOwn, F-480). */
+  only?: string[];
 }
 export interface FailureRecord {
   /** X-16: this failure's own identity. Batch ids can be used again; this never is. The fix and the stored note are addressed by it. */

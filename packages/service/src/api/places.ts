@@ -5,7 +5,7 @@
 import { posix } from 'node:path';
 import { parseTraderZone, parseTradersMap, profileBytes, sha256Hex, tokenizeLines, zoneDisplayName } from '@studio/core';
 import { EMPTY_SHA256, checkNewFile, checkRemovable, checkResult } from '../batch/batch';
-import { bad, notFound, unprocessable } from './errors';
+import { bad, conflict, notFound, unprocessable } from './errors';
 import { classify, type Workspace } from './workspace';
 import type { Built, FileChangeData, Preview, PreviewField } from './proposals';
 
@@ -352,17 +352,23 @@ export async function buildZoneDelete(ws: Workspace, req: Req): Promise<Built> {
   if (!all.includes(path)) throw notFound(`The zone file ${path} was not found in the working copy.`);
   if (req.removeTraders !== undefined && typeof req.removeTraders !== 'boolean') throw bad('Say whether the traders in this zone are removed too (true or false).');
   const removeTraders = req.removeTraders === true;
-  const buf = await ws.read(path);
+  const buf = await ws.read(path); const look = zoneLook(buf, parseTraderZone(buf)); const saw = zoneSeen(req.seen);
   const name = zoneDisplayName(buf) ?? stemOf(path);
+  if (saw && saw.sha256 !== look.sha256) throw zoneChanged(name, 'delete it'); // another zone can have its file name by now (F-461)
   try { checkRemovable(path); } catch (e) { throw unprocessable('invalid', (e as Error).message); }
   const files: FileChangeData[] = [{ path, baseSha256: sha256Hex(buf), remove: true, edits: [],
     entries: [{ item: name, field: 'Zone file', oldValue: posix.basename(path), newValue: 'deleted', proposal: '', source: 'manual' }] }];
   const fields: PreviewField[] = [{ path, item: name, field: 'Zone file', before: posix.basename(path), after: 'deleted' }];
-  const notes = [`Deletes the zone file ${path}. Rollback in History brings it back.`];
+  const notes = [`Deletes the zone file ${path}. Rollback in History brings it back.`, ...(look.position && look.radius !== null ? [`It stands ${zonePlace(look)}.`] : [])];
   // the traders standing in this zone (it is the smallest zone around them): kept by default, removed only when the owner chose so
   const map = await theMap(ws, all);
   const zones = await tradingZones(ws, all);
-  const inZone = map ? map.doc.entries.filter((e) => !e.locked && zoneAt(e.position, zones) === path).map((e) => e.index) : [];
+  const standing = map ? map.doc.entries.filter((e) => !e.locked && zoneAt(e.position, zones) === path) : []; const inZone = standing.map((e) => e.index);
+  if (removeTraders && req.was !== undefined) { // "with its traders" is about the ones he saw in it: another can have come or gone in between (F-433)
+    if (!Array.isArray(req.was)) throw bad('Give the traders that stand in this zone.'); const saw = req.was.map(seenOn); const marks = lineMarks(map?.buf ?? new Uint8Array()); const marked = saw.length > 0 && saw.every((e) => e.mark !== undefined);
+    const spots = (all: SeenLine[]) => all.map((e) => (marked ? e.mark : `${e.name} ${e.position.join(' ')}`)).sort().join('\n');
+    if (spots(saw) !== spots(standing.map(({ name, position, index }) => ({ name, position, mark: marks[index]! })))) throw conflict('zone-traders', `The traders in zone ${name} are not the same any more as when you chose to delete it with its traders, so no proposal was made for it. Open Traders again to see who stands there now, and delete the zone there.`);
+  }
   if (map && inZone.length && removeTraders) {
     const r = removeMapLines(map.path, map.buf, map.doc, inZone);
     checkLinesGone(map.path, map.buf, map.doc, r.file, inZone);
@@ -379,6 +385,66 @@ export async function buildZoneDelete(ws: Workspace, req: Req): Promise<Built> {
     summary: `Delete zone ${name} (${posix.basename(path)})${removeTraders && inZone.length ? ` and its ${inZone.length === 1 ? 'trader' : `${inZone.length} traders`}` : ''}` };
 }
 
+type MapEntry = ReturnType<typeof parseTradersMap>['entries'][number];
+/**
+ * What tells one line of traders.map from every other: its content, and which one of the lines with exactly that content it is ("...:2/3"). Two traders can have one name and one place and still
+ * wear other clothes (F-460). When a line like it comes or goes, no mark of them fits any more: nobody can say which one is left. The marks are in the order of the lines.
+ */
+export function lineMarks(buf: Uint8Array): string[] {
+  const all = tokenizeLines(buf).lines.map((s) => sha256Hex(buf.subarray(s.start, s.end))); const of = new Map<string, number>(); for (const h of all) of.set(h, (of.get(h) ?? 0) + 1);
+  const nth = new Map<string, number>(); return all.map((h) => { const n = (nth.get(h) ?? 0) + 1; nth.set(h, n); return `${h}:${n}/${of.get(h)}`; });
+}
+const alike = (marks: readonly string[], a: number, b: number) => marks[a]!.split(':')[0] === marks[b]!.split(':')[0];
+interface SeenLine { name: string; position: [number, number, number]; mark?: string }
+/** What the screen showed on a line of traders.map. Its place can be anywhere, also where Studio would not put a trader (F-463). */
+function seenOn(v: unknown): SeenLine {
+  const { name, position, mark } = (v ?? {}) as { name?: unknown; position?: unknown; mark?: unknown }; if (typeof name !== 'string' || !name) throw bad('Give the name of the trader on that line.');
+  if (!Array.isArray(position) || position.length !== 3) throw bad('Its place needs three numbers.'); if (mark !== undefined && (typeof mark !== 'string' || !mark)) throw bad('Give the mark of that line as Studio gave it.');
+  return { name, position: position.map((n) => num(n, 'Its place')) as [number, number, number], ...(mark === undefined ? {} : { mark }) };
+}
+/**
+ * The number that a placed trader has in traders.map now. A line goes by its number, and a save in between can give that number to another trader: while a proposal waited for "Make it again", or while the
+ * screen still showed the lines from before. So the screen also sends what it showed there (`seen`), and the line is the one with that mark (`lineMarks`). When there is none, nothing is made. Without a mark it
+ * is the one with that name at that place, unless there are different ones. Without `seen` the number counts; "Make it again" of such a proposal is refused once the file has changed (`saysNotWhich`).
+ */
+export function lineNow(entries: readonly MapEntry[], marks: readonly string[], index: number, seen: unknown): number {
+  if (seen === undefined) return index; const { name, position, mark } = seenOn(seen);
+  const same = entries.filter((e) => !e.locked && e.name === name && e.position.every((v, i) => v === position[i]) && (mark === undefined || marks[e.index] === mark));
+  if (same.some((e) => !alike(marks, e.index, same[0]!.index))) throw conflict('trader-unclear', `There are ${same.length} traders ${name} at that place in traders.map, and they are not the same, so Studio cannot tell which one you meant. No proposal was made for it. Open Traders again and make the change there.`);
+  const at = same.find((e) => e.index === index) ?? (same.length === 1 ? same[0] : undefined);
+  if (!at && mark !== undefined && marks.some((m) => m.split(':')[0] === mark.split(':')[0])) throw conflict('trader-moved', `A line exactly like the one of this ${name} was added to traders.map or taken out since you made this change, so Studio cannot tell which one you meant. No proposal was made for it. Open Traders again and make the change there.`);
+  if (!at) throw conflict('trader-moved', `${name} is not in traders.map any more as it was when you made this change, so no proposal was made for it. Open Traders again to see how it is now, and make the change there.`);
+  return at.index;
+}
+
+/** For traders of which another one has the same name: where each stands and what it wears, so that he can see in Proposals which one it is about (F-460). */
+export function whichOnes(buf: Uint8Array, entries: readonly MapEntry[], lines: readonly number[]): string[] {
+  const at = tokenizeLines(buf).lines; const dec = new TextDecoder();
+  return lines.flatMap((i) => {
+    const e = entries[i]; if (!e || e.locked || !entries.some((o) => o.index !== i && !o.locked && o.name === e.name)) return [];
+    const [, place, , clothes] = dec.decode(buf.subarray(at[i]!.start, at[i]!.end)).split('|'); const worn = (clothes ?? '').split(',').map((c) => c.trim()).filter(Boolean);
+    return [`Another trader has this name too. This is the ${e.name} on line ${i + 1}, at ${place!.split(' ').join(', ')}, ${worn.length ? `wearing ${worn.join(', ')}` : 'with no clothes listed'}.`];
+  });
+}
+
+/** What the screen showed of a zone, and the fingerprint of its whole file. */
+export interface ZoneSeen { name: string | null; position: number[] | null; radius: number | null; sha256: string }
+export const zoneLook = (buf: Uint8Array, doc: ReturnType<typeof parseTraderZone>): ZoneSeen => ({ name: zoneDisplayName(buf), position: doc.position?.map((c) => c.value) ?? null, radius: doc.radius?.value ?? null, sha256: sha256Hex(buf) });
+export function zoneSeen(v: unknown): ZoneSeen | undefined {
+  if (v === undefined) return undefined; const { name, position, radius, sha256 } = (v ?? {}) as Record<string, unknown>; const no = () => bad('Give the zone as the screen showed it.');
+  if (typeof sha256 !== 'string' || !sha256 || (name !== null && typeof name !== 'string') || (radius !== null && typeof radius !== 'number')) throw no();
+  if (position !== null && (!Array.isArray(position) || position.length !== 3 || !position.every((n) => typeof n === 'number'))) throw no();
+  return { name, position: position as number[] | null, radius, sha256 };
+}
+/** "at 100, 2, 300, with a radius of 150". */
+export const zonePlace = (z: ZoneSeen): string => `at ${z.position?.join(', ')}, with a radius of ${z.radius}`;
+export const zoneChanged = (name: string, what: string) => conflict('zone-changed', `Zone ${name} is not the same any more as when you chose to ${what}, so no proposal was made for it. Open Traders again to see how it is now, and ${what} there.`);
+/** The note of a zone to delete that says where it stands. A proposal of an older Studio does not have it, and is no less true for that. */
+export const isPlaceNote = (note: string) => note.startsWith('It stands at ');
+
+/** A request that names a placed trader or a zone only by its line or its file. The screens always say which one they showed; a proposal of an older Studio does not (F-461, F-462). */
+export const saysNotWhich = (req: Req): boolean => ((req.kind === 'trader-remove' || req.kind === 'trader-position') && req.was === undefined) || (req.kind === 'zone-delete' && req.seen === undefined) || (req.kind === 'zone' && req.seen === undefined && req.was === undefined);
+
 export async function buildTraderRemove(ws: Workspace, req: Req): Promise<Built> {
   const path = ws.path(req.file, 'traders-map');
   const all = await ws.list();
@@ -386,12 +452,13 @@ export async function buildTraderRemove(ws: Workspace, req: Req): Promise<Built>
   if (!Array.isArray(req.lines) || !req.lines.length || !req.lines.every((n) => Number.isSafeInteger(n) && (n as number) >= 0)) throw bad('Give the traders.map lines to remove.');
   const map = await theMap(ws, all);
   if (!map || map.path !== path) throw notFound(`The file ${path} was not found in the working copy.`);
-  const lines = [...new Set(req.lines as number[])].sort((a, b) => a - b);
+  const { was } = req; if (was !== undefined && (!Array.isArray(was) || was.length !== req.lines.length)) throw bad('Give the trader on each of those lines.');
+  const marks = lineMarks(map.buf); const lines = [...new Set((req.lines as number[]).map((n, i) => lineNow(map.doc.entries, marks, n, was?.[i])))].sort((a, b) => a - b); const marked = !!was?.some((w) => (w as SeenLine).mark !== undefined);
   const r = removeMapLines(path, map.buf, map.doc, lines);
   checkLinesGone(path, map.buf, map.doc, r.file, lines);
   const fields: PreviewField[] = r.removed.map((n, k) => ({ path, item: n, field: `traders.map line ${lines[k]! + 1}`, before: n, after: 'removed' }));
   const notes = [r.deletesFile ? `These are the last trader lines in ${path}, so the file is deleted. Rollback in History brings it back.`
-    : `Takes ${lines.length === 1 ? 'this line' : `these ${lines.length} lines`} out of ${path}; the other lines are not changed. The trader files themselves are kept.`];
-  return { files: [r.file], preview: { fields, bytes: [], notes, warnings: [] }, requiresConfirmation: false,
+    : `Takes ${lines.length === 1 ? 'this line' : `these ${lines.length} lines`} out of ${path}; the other lines are not changed. The trader files themselves are kept.`, ...whichOnes(map.buf, map.doc.entries, lines)];
+  return { files: [r.file], preview: { fields, bytes: [], notes, warnings: [] }, requiresConfirmation: false, ...(was ? { request: { ...req, lines, was: lines.map((i) => map.doc.entries[i]!).map(({ name, position, index }) => ({ name, position, ...(marked ? { mark: marks[index]! } : {}) })) } } : {}),
     summary: `Remove placed ${lines.length === 1 ? 'trader' : `${lines.length} traders`}: ${r.removed.join(', ')}` };
 }

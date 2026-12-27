@@ -62,6 +62,8 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))('R1 Fix this for me in Ch
     const done = page.getByTestId('fix-result');
     await done.waitFor();
     expect(await done.textContent()).toMatch(/Fixed\. 1 file was put back as they were before B-0001/);
+    // the page says "Fixed" first and then asks for the list again: the button goes when that answer is in, a moment later on a slow machine
+    await page.getByRole('button', { name: 'Fix this for me' }).waitFor({ state: 'detached' });
     expect(await page.getByRole('button', { name: 'Fix this for me' }).count()).toBe(0);
     await page.screenshot({ path: join(shots, 'r1-3-fixed.png') });
   });

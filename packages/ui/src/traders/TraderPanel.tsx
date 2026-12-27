@@ -2,6 +2,8 @@
 // file or sends anything: every choice is an unsent edit in the screen's own store, sent from the bottom bar.
 import { memo, type ReactNode } from 'react';
 import type { MarketItemRow, TraderEntryRow, TraderFile } from '../api';
+import type { PriceRow } from '../prices/api';
+import { Suggested, type SuggestedPrices } from '../prices/Suggested';
 import {
   backAmount, CURRENCY_TEXT, MARKET_LOCK_TEXT, MODE_VALUES, modeShort, modeText, modeValue, modOf, NO_NUMBER, offerKey, OFFER_BLOCKED,
   type OfferCheckState, type OfferPlanUi, offerNotes, parseOfferMode, priceJob, PRICE_TEXT, priceRange, removeOfferEdit, sellBack, undoRemoveOfferEdit,
@@ -60,6 +62,8 @@ export interface PanelProps {
   addButton?: ReactNode;
   /** The percentage tool's result per class name, shown under each item while the preview is on; null when it is off. */
   preview: Map<string, string> | null;
+  /** Studio's own price and the other server's, side by side (Goal 5 of milestone 2). */
+  suggested: SuggestedPrices;
 }
 
 export function TraderPanel(p: PanelProps) {
@@ -78,16 +82,17 @@ export function TraderPanel(p: PanelProps) {
   };
   const title = trader.displayName && !trader.displayName.startsWith('#') ? trader.displayName : trader.file;
 
+  const suggestedOf = (i: MarketItemRow) => (p.suggested.rows ? p.suggested.rows.get(i.className.toLowerCase()) ?? null : p.suggested.failed ? null : undefined);
   const itemRows = (key: string, items: MarketItemRow[], extra?: (i: MarketItemRow) => ReactNode) => {
     const shown = p.showAll.has(key) ? items : items.slice(0, SHOW_FIRST);
     return (
       <>
         {shown.map((i) => (
-          <ItemRow key={i.className} item={i} text={edits[priceKey(i.className)]?.[0]} proposals={open[priceKey(i.className)]} back={back(i)}
+          <ItemRow key={i.className} item={i} text={edits[priceKey(i.className)]?.[0]} proposals={open[priceKey(i.className)]} back={back(i)} suggested={suggestedOf(i)}
             locked={busy} onPrice={p.onPrice} extra={extra?.(i)} going={extra ? edits[offerKey(trader.path, 'item', trader.items.find((x) => x.name.toLowerCase() === i.className.toLowerCase())?.name ?? '')]?.[0] === 'remove' : false} preview={p.preview ? p.preview.get(i.className) ?? 'Not part of this trader' : undefined} />
         ))}
         {items.length > shown.length || items.length > SHOW_FIRST ? (
-          <tr className="subnote"><td colSpan={extra ? 7 : 5}>
+          <tr className="subnote"><td colSpan={extra ? 7 : 6}>
             Showing {shown.length} of {items.length}
             {items.length > shown.length ? <> · <button type="button" className="link" onClick={() => p.onShowAll(key)}>show all {items.length}</button></> : null}
           </td></tr>
@@ -141,7 +146,7 @@ export function TraderPanel(p: PanelProps) {
         {isOpen ? (
           <tr className="inner"><td colSpan={5}>
             <table className="items-table" aria-label={`Items in ${r.name}`}>
-              <thead><tr><th>Item</th><th>Mod</th><th>On file</th><th>Price</th><th>Players get back</th></tr></thead>
+              <thead><tr><th>Item</th><th>Mod</th><th>On file</th><th>Price</th><th>Players get back</th><th>Suggested</th></tr></thead>
               <tbody>{itemRows(okey, items)}</tbody>
             </table>
           </td></tr>
@@ -225,7 +230,7 @@ export function TraderPanel(p: PanelProps) {
       {singlesOpen ? (
         <tr className="inner"><td colSpan={5}>
           <table className="items-table" aria-label={`Single items listed by ${trader.file}`}>
-            <thead><tr><th>Item</th><th>Mod</th><th>On file</th><th>Price</th><th>Players get back</th><th>Players may</th><th /></tr></thead>
+            <thead><tr><th>Item</th><th>Mod</th><th>On file</th><th>Price, and suggested</th><th>Players get back</th><th>Players may</th><th /></tr></thead>
             <tbody>
               {itemRows(SINGLES, singleItems, (i) => singleExtra(i.className))}
               {noMarket.map((n) => (
@@ -282,10 +287,10 @@ export function TraderPanel(p: PanelProps) {
 
 interface RowProps {
   item: MarketItemRow; text: string | undefined; proposals: string[] | undefined; back: { percent: number; level: string } | null; locked: boolean;
-  onPrice: (className: string, text: string) => void; extra?: ReactNode; preview?: string; going?: boolean;
+  onPrice: (className: string, text: string) => void; extra?: ReactNode; preview?: string; going?: boolean; suggested: PriceRow | null | undefined;
 }
 /** One market item on a trader. Memoised: typing redraws only the edited row. */
-const ItemRow = memo(function ItemRow({ item: i, text, proposals, back, locked, onPrice, extra, preview, going }: RowProps) {
+const ItemRow = memo(function ItemRow({ item: i, text, proposals, back, locked, onPrice, extra, preview, going, suggested }: RowProps) {
   const job = priceJob(i, text);
   const v = i.variants;
   const typed = job?.valid ? (job.request.price as number) : null;
@@ -311,9 +316,10 @@ const ItemRow = memo(function ItemRow({ item: i, text, proposals, back, locked, 
           onChange={(ev) => onPrice(i.className, ev.target.value)} />
         {job && !job.valid ? <div className="itemnote badtext">{PRICE_TEXT}</div> : null}
         {i.exchange && text?.trim() ? <div className="itemnote warntext">{CURRENCY_TEXT}</div> : null}
+        {extra ? <div className="prc-sug under"><Suggested row={suggested} /></div> : null}
       </td>
       <td><b className="mono">{backText}</b>{back ? <span className="sub"> {back.percent}% {back.level}</span> : null}</td>
-      {extra}
+      {extra ?? <td className="prc-sug"><Suggested row={suggested} /></td>}
     </tr>
   );
 });

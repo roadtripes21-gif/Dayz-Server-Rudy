@@ -123,7 +123,7 @@ export function AddItems({ places, emptyZones, categories, marketItems, offers, 
           })}
         </div>
         {q && !shownCats.length && !shownMods.length ? <div className="sub">No category or mod matches.</div> : null}
-        <div className="sub">Subcategories come with item classification, a later step. Only items that already have a Market entry can be added.</div>
+        <div className="sub">Subcategories are on the Sorting screen, not here. Only items that already have a Market entry can be added.</div>
       </section>
       <section className="card add-col wide" aria-label="3 Tick items">
         <div className="lab">3 Tick items{source ? `: ${source.name} (${items.length})` : ''}</div>

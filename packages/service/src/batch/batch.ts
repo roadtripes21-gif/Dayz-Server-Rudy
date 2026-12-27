@@ -1,10 +1,10 @@
 import { readFile, open, rename, rm, mkdir, lstat, rmdir } from 'node:fs/promises';
 import { join, dirname, basename, relative } from 'node:path';
-import { applyEdits, verifyEdits, profileBytes, detectFormat, tokenizeXml, parseJson, tokenizeLines, sha256Hex, parseTradersMap, parseTraderZone, type ByteEdit } from '@studio/core';
+import { applyEdits, verifyEdits, profileBytes, detectFormat, tokenizeXml, parseJson, tokenizeLines, sha256Hex, parseTradersMap, parseTraderZone, parseTypes, OWN_PLACE, type ByteEdit } from '@studio/core';
 import { BatchError } from './errors';
 import { git, gitText, assertRepo, assertNothingStaged, assertManagedClean, assertFullWorkingCopy, assertCaseMatches } from './git';
 import { checkManagedPath, checkRoots } from './paths';
-import { readLedgerRecords, nextId, writeLedgerFile, canonicalJson, type BatchRecord, type EconomyNote, type ProposedEntry } from './ledger';
+import { readLedgerRecords, nextId, writeLedgerFile, canonicalJson, type BatchRecord, type EconomyNote, type SortingNote, type ProposedEntry } from './ledger';
 import { verifySnapshotRestores, gitBlobOid } from './verify';
 import { withRecovery, ledgerPathOf } from './failure';
 import { checking, finishCleanup, nothingChanged, ownCommitIsNewest, headIsWhereRunLeftIt, withUntracked, withKept, withRetryAdvice, withEmptyFolders } from './recovery';
@@ -15,13 +15,13 @@ import { cutText, COMMIT_SUMMARY_MAX } from './summary';
 
 /**
  * `create` (T5): the batch makes this file; it must not exist yet. Its base is the empty file (baseSha256 = SHA-256 of no bytes) and its edits insert the whole content.
- * Only a JSON file or a traders.map-style lines file is created (a new trader zone file, or traders.map when the working copy has none).
+ * Only a JSON file or a traders.map-style lines file is created (a new trader zone file, or traders.map when the working copy has none), and Studio's own loot file.
  * `remove` (block 4, T6): the batch deletes this file; it must still hold exactly the bytes the proposal was made against (baseSha256), and there are no edits.
  * Only a trader zone file, or a traders.map whose last line is being taken out, is deleted.
  */
 export interface ProposedFileChange { path: string; baseSha256: string; edits: ByteEdit[]; entries: ProposedEntry[]; create?: boolean; remove?: boolean;
   /** Recorded with the batch. Such a change may have no edits: then the file stays as it is and only the note is saved. */
-  economy?: EconomyNote[] }
+  economy?: EconomyNote[]; sorting?: SortingNote[] }
 export interface ApplyBatchOptions {
   repoRoot: string; managedRoots: string[]; changes: ProposedFileChange[]; summary: string; now?: () => Date;
   /** Where the note of this run is kept until it is over (stopped.ts). */
@@ -81,13 +81,16 @@ async function missingFolders(repoRoot: string, rel: string): Promise<string[]> 
   for (let d = dirname(rel); d && d !== '.' && d !== '/'; d = dirname(d)) { if (await present(join(repoRoot, d))) break; out.push(join(repoRoot, d)); }
   return out;
 }
+/** The one XML file Studio makes: its own loot file, for items without an entry. Every entry in it can be read and changed. */
+const isOwnLoot = (path: string): boolean => path.toLowerCase().endsWith(`/${OWN_PLACE.folder}/${OWN_PLACE.file}`.toLowerCase());
+const wholeLoot = (after: Uint8Array): boolean => { const doc = parseTypes(after); return doc.ok && doc.entries.length > 0 && doc.entries.every((e) => !e.locked); };
 /** T5: the safety net for a NEW file: not empty, clean text, and it parses as JSON or as traders.map-style lines. */
 export function checkNewFile(path: string, after: Uint8Array): void {
   const bad = (m: string): never => { throw new BatchError('unsafe-result', `${path}: ${m}`); };
   if (!after.length) bad('the new file would be empty.');
   if (!profileBytes(after).encodingOk) bad('the new file would not be clean text.');
   const fmt = detectFormat(after);
-  const ok = fmt === 'json' ? parseJson(after).ok : fmt === 'pipe-lines' ? tokenizeLines(after).ok : false;
+  const ok = isOwnLoot(path) ? wholeLoot(after) : fmt === 'json' ? parseJson(after).ok : fmt === 'pipe-lines' ? tokenizeLines(after).ok : false;
   if (!ok) bad('the new file would not parse cleanly.');
   // Codex X-6 (block 3): the two kinds of file Studio makes are also read as what they are, not only as JSON or lines
   const name = basename(path).toLowerCase();
@@ -225,6 +228,7 @@ export async function applyBatch(o: ApplyBatchOptions): Promise<ApplyBatchResult
     files: planned.map((p) => ({ path: p.c.path, ...(p.c.create ? { created: true as const } : {}), ...(p.c.remove ? { deleted: true as const } : {}), sha256Before: sha256Hex(p.before), sha256After: sha256Hex(p.after) })),
     entries: planned.flatMap((p) => p.c.entries.map((e) => ({ batch: id, path: p.c.path, ...e }))),
     ...(planned.some((p) => p.c.economy?.length) ? { economy: planned.flatMap((p) => p.c.economy ?? []) } : {}),
+    ...(planned.some((p) => p.c.sorting?.length) ? { sorting: planned.flatMap((p) => p.c.sorting ?? []) } : {}),
     tags,
   };
   const recordText = canonicalJson(record); // the exact bytes writeLedgerFile writes

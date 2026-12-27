@@ -19,6 +19,16 @@ export function onTold(heard: (path: string, own: boolean) => void): () => void 
   } catch { return () => {}; }
 }
 
+// Within this window: a save goes on when he leaves the screen that started it, and the screen he is on by then shows what was there before (F-390).
+const HERE = 'studio-here';
+/** The request at `path` was answered, or its answer was lost. */
+export function tellHere(path: string): void { if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(HERE, { detail: path })); }
+/** `heard` runs when files were saved, restored or repaired from this window. Export is told in its own way (onTold). Returns how to stop. */
+export function onChangeHere(heard: () => void): () => void {
+  const on = (e: Event) => { if (['/api/batches', '/api/rollbacks', '/api/fixes'].includes((e as CustomEvent<string>).detail)) heard(); };
+  window.addEventListener(HERE, on); return () => window.removeEventListener(HERE, on);
+}
+
 /** Whether this window has the focus. `back` runs when the owner comes back to it or it is seen again: once, although the browser sends two events for one return. */
 export function useInFront(back: () => void): boolean {
   const [front, setFront] = useState(() => document.hasFocus());

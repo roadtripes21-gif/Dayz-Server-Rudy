@@ -43,9 +43,11 @@ export class Store {
     const r = this.db.prepare('SELECT MAX(seq) AS m FROM proposals').get() as { m: number | null };
     return `P-${String((r.m ?? 0) + 1).padStart(4, '0')}`;
   }
-  insert(p: Omit<StoredProposal, 'createdAt' | 'updatedAt' | 'batch' | 'confirmed'>, now: string): void {
-    this.db.prepare('INSERT INTO proposals (id, kind, status, request, payload, requires_confirmation, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)')
+  /** `instead`: the pending proposals it takes the place of are rejected in the same transaction, all of them, or it is not there either. */
+  insert(p: Omit<StoredProposal, 'createdAt' | 'updatedAt' | 'batch' | 'confirmed'>, now: string, instead: string[] = []): void {
+    const add = () => this.db.prepare('INSERT INTO proposals (id, kind, status, request, payload, requires_confirmation, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)')
       .run(p.id, p.kind, p.status, JSON.stringify(p.request), JSON.stringify(p.payload), p.requiresConfirmation ? 1 : 0, now, now);
+    if (instead.length) this.moveAll(instead, 'pending', 'rejected', now, add); else add();
   }
   get(id: string): StoredProposal | undefined {
     const r = this.db.prepare('SELECT * FROM proposals WHERE id = ?').get(id);
@@ -56,11 +58,12 @@ export class Store {
   reserve(ids: string[], now: string): void { this.moveAll(ids, 'approved', 'applying', now); }
   /** FR6: only after a failure that is proven to have changed nothing: 'applying' goes back to 'approved'. */
   release(ids: string[], now: string): void { this.moveAll(ids, 'applying', 'approved', now); }
-  private moveAll(ids: string[], from: ProposalStatus, to: ProposalStatus, now: string): void {
+  private moveAll(ids: string[], from: ProposalStatus, to: ProposalStatus, now: string, also?: () => void): void {
     const stmt = this.db.prepare('UPDATE proposals SET status=?, updated_at=? WHERE id=? AND status=?');
     this.db.exec('BEGIN IMMEDIATE');
     try {
       for (const id of ids) { const r = stmt.run(to, now, id, from); if (Number(r.changes) !== 1) throw new Error(`Proposal ${id} could not be moved from ${from} to ${to}.`); }
+      also?.();
       this.db.exec('COMMIT');
     } catch (e) { try { this.db.exec('ROLLBACK'); } catch { /* gone */ } throw e; }
   }

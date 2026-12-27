@@ -1,0 +1,76 @@
+# Goal 7 of milestone 2: the joined-up check
+
+Started 26 December 2026, 21:18 UTC, when the last building piece (pull request 56) was in. It rests on the owner's yes to milestone 2 and on his message of 26 December, 15:30 UTC ("whatever you can work through including fixes are all authorised until midnight"). "Done means": `docs/records/milestone-2.md`, section 5.
+
+## Line by line
+| # | Line | Where it stands |
+|---|---|---|
+| 1 | One run on a copy of the real files, and every file is back at the end | `packages/ui/browser/m2-joined.browser.test.ts`, through the real screens: the mods, every sorting Studio is sure of, the loot files, stock with each mod switched on, a price for every category that has one, all approved in one batch (he looks at another page while it saves), 120% for a category in Economy, Export, and a restore to before the first batch. The test itself reads back from the files each amount, category, tier, price and line that was asked for, each item's new number after the percentage, and that the export folder holds exactly the changed files, each in its place. At the end every file has the same bytes as at the start, and no new one is left |
+| 2 | That run on GitHub's Windows machine | It is part of `npm run clickthrough`, so of "Browser tests (Chromium, Windows)" on every pull request. Green in pull request 60 |
+| 3 | Type check, full tests and browser run green on Linux and Windows | Green for 45deab6 (pull request 56), and again for pull request 60 with the fixes |
+| 4 | A fresh Claude has reviewed the whole, and Codex too | Three fresh reviews of 45deab6 on 26 December, one each for the server files, the screens and what was agreed: "fix and check again" from all three, no blocker. Findings F-385 to F-398, and F-432 to F-438. A fourth fresh Claude reviewed the fixes: no blocker, seven things to put right, which are in (below). It looked again after each round, and passed the last. Codex reviews it in its daily run |
+| 5 | One page with pictures, a recorded walk-through, a list to try on the PC | Given to the owner in the project on 27 December. They show his own files, so they are not in this repository |
+
+## What the reviews did, besides reading
+- **Server files:** 19 batches on the real files, 20 random orders of saving, restoring and exporting (124 batches), 31 pairs of open proposals saved together, 7 dead stops in the middle, and 6 faults put into the code on purpose, each caught by a test.
+- **Screens:** every screen of milestone 2 at 2560 x 1440 with the owner's files and item facts, in the order in which he would use them.
+- **What was agreed:** each "Done means" line of goals 1 to 6, the owner's answers, and the rules on names in the code (D-016), private data, the key and the spending limit.
+
+## Decisions
+- **G7-1. The run names no mod, no item and no map.** It takes what the screens show, so it goes on working when the owner's files change. On GitHub there is no item facts file, so it runs without one there: Studio then compares fewer items.
+- **G7-2. What Studio wrote itself is no evidence** (F-386). That is so for the Market files it makes for new items. A Market file the owner fills is evidence, also when he took Studio's suggestion for it.
+- **G7-3. An item has one price** (F-385), as nominal and min are one amount: whatever writes one half of it conflicts with whatever writes the other.
+- **G7-4. A save tells the other pages of the same window** (F-390, `ui/src/shell/otherWindows.ts`). Before, only other windows were told, and only Export listened. Now every page that shows something of the server's files reads it again. Two things stay as they are until the page is opened again: the list of files to choose from in Economy, and the Mods page.
+- **G7-5. The goals keep their pages.** What was still open in them has its final number in `findings-log.md` (F-400 and on), with the old number beside it.
+
+## What the review of the fixes changed
+A fresh Claude checked the fixes on the owner's real files (24 batches, 755 pairs of proposals, 12 restores, 17 faults put in on purpose). It found no blocker. Put right after it:
+1. Leaving during a save with a typed number on the page now names that number. It was lost without a word.
+2. "Why?" on Suggestions says for how many of the items a tier is no place, not as if it were all of them.
+3. The joined run checks what its titles say: the exact content of the export folder, each item after a percentage, and that some sorting reached a file.
+4. Economy, Traders, Sorting, Loot files and Suggestions also read again when a save ends.
+5. Coming back to Proposals during a save shows that it runs, and does not offer to approve again.
+6. The words that send him to Sorting say for which items that helps, in Economy as well.
+7. A sentence in F-405 that was not true yet is gone.
+
+The same Claude looked at that once more and found two faults in point 4 and a sentence in point 6 that did not hold for every item. All put right:
+- **Loot files:** a tick he had set or taken off turned round when the save changed what Studio suggests for that file. His own tick stays now.
+- **Traders:** a placed trader he had marked could stand for another one after the save, because a line of `traders.map` goes by its number. A third look showed that this is an older fault of the service as well: "Make it again" did the same (F-432). Now the request says which trader it is about, and both the service and the page look that one up. Three older faults of the same kind were beside it, and are put right in the same way: a zone deleted with its traders (F-433), a zone's coordinates (F-434) and the mark "In Proposals" (F-435).
+- **Economy:** the sentence names items with an unusual entry too.
+
+Its last look passed. It ran random orders of new zones, moves, deletions, traders, restores and proposals made again on the owner's files, 180 saves and 18 restores, and compared every one with its own account: no fault. It also went through all 19 kinds of proposals for the same weakness and found two notes (F-437, F-438).
+
+## The hunt for faults, 27 December 2026
+Codex kept finding faults that the reviews here had missed, so the owner asked for a hunt, the way a developer would do one. It went over milestone-2 at c8f00e9, the code of milestone 1 in it included. The scripts were throwaway ones and are not in the repository. What was tried, always on a copy:
+- **Whole evenings of work on the owner's real files**, and 74 random ones on a made-up map (about 1,300 steps: loot files, sorting, stock, percentages, prices, zones, traders, restores, exports, changes by hand). A second reader worked out what each file should hold.
+- **Every step of a save and of a restore failing**, once or until the end (130 steps), and "Fix this for me" failing or stopped at half of its own steps, from seven broken states.
+- **23 questions that only read**, each with one file busy or one Git call without an answer.
+- **Files written in 45 unusual ways**: other encodings and line endings, comments in odd places, numbers with a point, fields twice or missing, cut off, empty. Each was changed, saved, exported and restored, and compared byte by byte.
+- **Whole jobs by hand on the real screens** (loot files, sorting, suggestions, economy, prices, a new zone with its trader, export, restore), with each number on the screen compared with the file.
+
+No server file was lost or half written in any of it. Found: F-520 to F-524 in `findings-log.md`.
+
+## What the owner said to it
+On 27 December, 11:17 UTC: "Yes all approved" (`cmsg_01XLuyjwBAS8aj7mNBQwd1zmPhDSav1QVrScS876c6NM4w`), to a numbered list. Four points of it are about this check:
+- the new sentences, DV-132 to DV-135 of the design register;
+- the smallest number of tests goes from 4,333 to milestone 2's 5,685 (F-500);
+- GitHub's public log may show the browser's own error code (F-396);
+- a button on Sorting that ticks every row that follows from his table of tiers by ammunition (F-404). A picture came first, and at 11:26 UTC he said yes to it: "Yes the tick box is authorised" (`cmsg_01XLuyjwBAS8aj7mNBQwd1zmNyv8Nc5uMe8rMScgLQZmH4`).
+
+## After Codex, 27 December: which trader and which zone
+Codex read the milestone at f601403 and found that the check of F-432 was not enough: a trader's name and place can fit two lines, a zone went by its file name alone, and an older proposal still went by its line number (its X-6, X-8 and X-9; F-460 to F-462). The rule now, for every request that names a line of `traders.map` or a zone that is there:
+- **G7-6. The service gives out what tells it from the others, and the screen sends that back.** For a line: a mark of its whole content, and which one of equal lines it is. For a zone: its name, place, radius and a fingerprint of its file. The old line number is never proof.
+- **G7-7. When it does not fit, nothing is made, and he chooses again on Traders.** Studio does not try to work out from an older proposal whom he meant.
+
+| Request | How it is known | When that does not fit |
+|---|---|---|
+| Remove or move a placed trader | the mark of its line | refused |
+| Delete a zone | the fingerprint of its file; with its traders, also their marks | refused |
+| Change a zone's place or radius | the numbers he changes are still those he saw, and so is the name | refused; if only something else changed, the proposal says so |
+| Add a zone, place a trader | makes something new: a file name that is taken is refused, a trader goes where the numbers say | - |
+| What a trader sells, prices | by the name of the trader file, category or item; Studio never deletes or makes trader files | - |
+
+The same review found that a made-up answer of the AI with numbers below zero counted as nothing spent (X-16; F-464). F-463 was found on the way. F-465 and F-466 are what is left, both notes.
+
+## Older tests that changed
+Two tests had a sentence in them that is no longer true (F-392): `t4-add-items` ("Subcategories come with item classification, a later step") and `m2-sorting-ammo-screen` (that no mod has guns, said when only the item facts were missing). They ask for the new sentences. The second one now also checks that the old sentence comes when the facts are there. Three more (`t6-remove-places`, `traders-screen`, `traders-model`) compare a whole request about a placed trader or a zone, which now also says what the screen showed there (F-432 to F-434). None of the five is looser.

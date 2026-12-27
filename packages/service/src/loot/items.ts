@@ -1,0 +1,27 @@
+// The items of the game and the mods that a player can carry, from the item facts file, for the ones that have no entry in any loot file. Read only.
+import type { ItemFact } from '@studio/core';
+import type { Workspace } from '../api/workspace';
+import { readFacts } from '../lookup/facts-file';
+import { knownItem, noFacts, type LookupFiles, type SourceState } from '../lookup/items';
+import { fileStamp, isThere } from '../lookup/stamp';
+
+export interface CarriedItem { name: string; /** The folder of the mod that made it (for a workshop mod its number), or of the game. */ from: string }
+export interface Carried { state: SourceState; /** By name in small letters. */ items: ReadonlyMap<string, CarriedItem> }
+
+const places = new WeakMap<Workspace, LookupFiles>();
+/** The routes say where the file is when Studio starts; a proposal is made with the working copy alone. */
+export const keepPlaces = (ws: Workspace, files: LookupFiles): void => { places.set(ws, files); };
+let last: { key: string; carried: Carried } | null = null;
+
+/** What fits in an inventory: the mods' files say it may be used (scope 2) and how much room it takes. That leaves out houses, vehicles, animals and the half-made classes a mod builds on. */
+const carried = (f: ItemFact): boolean => f.scope === 2 && !!f.itemSize?.length;
+
+export function carriedItems(ws: Workspace): Carried {
+  const files = places.get(ws) ?? {}; const none = new Map<string, CarriedItem>(); const stamp = `${files.factsPath}\0${fileStamp(files.factsPath)}`;
+  if (!isThere(files.factsPath)) return { state: { ok: false, message: noFacts(files, 'Studio does not know which items the mods have') }, items: none };
+  if (last?.key === stamp) return last.carried;
+  try {
+    const items = new Map(readFacts(files.factsPath!).filter(carried).map((f) => { return [f.classname.toLowerCase(), { name: f.classname, from: f.definedIn[0]?.mod ?? f.mod }] as const; }));
+    last = { key: stamp, carried: { state: { ok: true }, items } }; return last.carried;
+  } catch { const said = knownItem(files, '').sources.mods; return { state: said.ok ? { ok: false, message: 'The item facts file could not be read.' } : said, items: none }; }
+}

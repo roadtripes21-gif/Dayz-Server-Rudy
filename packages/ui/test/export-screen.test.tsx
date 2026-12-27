@@ -5,7 +5,7 @@ import { render, screen, within, fireEvent, waitFor, cleanup } from '@testing-li
 import './wait';
 import { App } from '../src/App';
 import type { ExportState, StudioApi } from '../src/api';
-import { checkText, listTitle, whatChanged } from '../src/export/model';
+import { checkText, listTitle, notListed, whatChanged } from '../src/export/model';
 import { fakeApi } from './fixtures';
 
 afterEach(cleanup);
@@ -94,6 +94,25 @@ describe('Export and Validate: the list', () => {
 });
 
 describe('Export and Validate: the folder and the copy', () => {
+  it('the heading does not call a mod\'s loot file changed, and an empty list does not say that nothing changed while a file was changed outside Studio', async () => {
+    const sent = file('a', { items: null }), out = [{ id: 'outside' as const, level: 'fix' as const, items: [{ path: 'server-copy/db/x.xml', detail: 'x' }] }];
+    expect(listTitle([file('b')], 'copied', false)).toBe('1 file changed since you last copied'); expect(listTitle([file('b'), sent, file('c', { change: 'delete', items: null })], 'copied', false)).toBe('2 files to copy, 1 to delete'); expect(listTitle([file('b', { batches: null, undone: null, items: null })], 'copied', false)).toBe('1 file changed since you last copied');
+    expect(notListed([])).toBe(false); expect(listTitle([], 'copied', false, undefined, true)).toBe('Nothing to copy yet'); for (const all of [false, true]) expect(listTitle([file('b')], 'copied', all, undefined, true)).toBe('1 file on the list');
+    show({ getExport: async () => state({ files: [], since: { kind: 'none' }, blocked: true, checks: out }) }); expect((await screen.findByTestId('no-files')).textContent).toBe('A file in the "Fix" line above was changed outside Studio, so it is not on this list yet. Put that line right first.'); expect(screen.getByText('Nothing to copy yet')).toBeTruthy(); expect(document.body.textContent).not.toMatch(/nothing changed yet|No server file/);
+  });
+  it('three lines look at the files on the list only: while a file was changed outside Studio they say so', () => {
+    const ok = (id: 'changed-readable' | 'min-above-nominal' | 'names', n: number, more?: boolean) => checkText({ id, level: 'ok', items: [] }, n, more).join(' '), look = (id: 'min-above-nominal' | 'names') => checkText({ id, level: 'look', items: [{ path: 'a', detail: 'b' }] }, 2, true).join(' ');
+    expect([ok('changed-readable', 0), ok('changed-readable', 0, true), ok('changed-readable', 2, true)]).toEqual(['Changed files can be read. There are none to copy.', 'Files on the list can be read. There are none to copy yet.', 'Files on the list can be read. All 2 open cleanly.']);
+    expect([ok('min-above-nominal', 2), ok('min-above-nominal', 2, true), ok('names', 2, true)]).toEqual(['Nominal and min. No min above its nominal in the changed files.', 'Nominal and min. No min above its nominal in the files on the list.', 'Names in the files on the list. Every category, usage and tier is one the server defines.']);
+    expect([look('min-above-nominal'), look('names')]).toEqual([expect.stringContaining('in the files on the list:'), expect.stringContaining('in the files on the list:')]);
+  });
+  it('says where the files in mod_loot go, whoever made them, and leaves the step as it was for every other list', async () => {
+    const at = 'mpmissions/demo.island/mod_loot', old = 'Copy each file to the same place you took it from.'; const more = (...places: string[]) => `${old} Only the files in a folder mod_loot are different: they go into ${places.join(' and ')}, as the list above shows. Make any folder your server does not have.`;
+    const loot = file(`${at}/Demo_Gear/g_types.xml`, { source: 'server-copy/mods/Demo Gear/g_types.xml', items: null }), unread = file('mods/Demo Cars/types.xml'), own = file(`${at}/Added_by_Studio/added_types.xml`, { items: 1 }), second = file('mpmissions/two.map/Mod_Loot/Demo_Gear/g_types.xml', { change: 'new' });
+    const step = async (...files: ExportState['files']) => { cleanup(); show({ getExport: async () => state({ files, latest: folder({ deletes: [] }) }) }); await screen.findByTestId('made'); return screen.getAllByRole('listitem').map((l) => l.textContent).slice(-2)[0]; };
+    expect(await step(unread, loot)).toBe(more(at)); expect(await step(own)).toBe(more(at)); expect(await step(loot, own, second)).toBe(more(at, 'mpmissions/two.map/Mod_Loot'));
+    expect(await step(unread)).toBe(old); expect(await step(file('mods/Odd/mod_loot/types.xml'), { ...loot, change: 'delete' })).toBe(old);
+  });
   it('makes the folder, then always shows the stop-the-server reminder and the steps: delete first, then copy (on Windows a new name that differs only in capitals is the same file)', async () => {
     show({ getExport: async () => state(), makeExport: async () => state({ latest: folder() }) });
     fireEvent.click(await screen.findByRole('button', { name: 'Make the export folder' }));
@@ -243,6 +262,8 @@ describe('the words', () => {
   });
   it('says where a change came from, also when it is not Studio or not known', () => {
     expect(whatChanged(file('a', { items: 1 }))).toBe('1 item (B-0007)');
+    expect(whatChanged(file('a', { items: null }))).toBe('the whole file (B-0007)'); expect(whatChanged(file('a', { change: 'new', items: null }))).toBe('the whole file (B-0007)'); expect(whatChanged(file('a', { change: 'delete', items: null }))).toBe('its line was taken out (B-0007)'); // a mod's loot file that a line sent along: Studio neither made nor deleted it
+    expect(whatChanged(file('a', { change: 'new' }))).toBe('made in B-0007'); expect(whatChanged(file('a', { change: 'delete' }))).toBe('deleted in B-0007'); // one of Studio's own
     expect(whatChanged(file('a', { batches: ['B-0001', 'B-0002', 'B-0003', 'B-0004'] }))).toBe('824 items (B-0001 to B-0004, 4 changes)');
     expect(whatChanged(file('a', { batches: [], undone: ['B-0002'] }))).toBe('put back by a restore (B-0002 undone)');
     expect(whatChanged(file('a', { batches: [] }))).toBe('not changed by Studio (saved in Git by hand)');

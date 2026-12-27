@@ -1,5 +1,5 @@
 // Types of the service API (see packages/service) and the real fetch-based client. Screens take a StudioApi so tests can fake it.
-import { tellWindows } from './shell/otherWindows';
+import { tellHere, tellWindows } from './shell/otherWindows';
 
 export interface LedgerEntryRow { batch: string; path: string; item: string; field: string; oldValue: string; newValue: string; proposal: string; source: string; status: string }
 export interface BatchRecord { batch: string; createdAt: string; summary: string; files: { path: string; sha256Before: string; sha256After: string }[]; entries: unknown[]; tags: { before: string; after: string } }
@@ -22,11 +22,15 @@ export interface ProposalPreview {
   fields: { path: string; item: string; field: string; before: number | string | null; after: number | string; overridden?: boolean }[];
   bytes: { path: string; start: number; end: number; before: string; after: string; contextBefore: string; contextAfter: string }[];
   notes: string[]; warnings: string[]; minInfo?: MinInfo;
-  /** E1: a whole category's percentage at a glance. */
-  group?: { category: string | null; percent: number; items: number; before: number; after: number; zeros: number; unchanged: number; locked: string[]; excepted: string[]; overLimit: { name: string; wouldBe: number }[];
+  /** E1: a whole category's percentage at a glance, or that of one subcategory (`part`). `parts`: the subcategories whose own percentages it takes the place of. */
+  group?: { category: string | null; part?: { id: string | null; name: string }; parts?: { name: string; was: number }[]; percent: number; items: number; before: number; after: number; zeros: number; unchanged: number; locked: string[]; excepted: string[]; overLimit: { name: string; wouldBe: number }[];
     /** Absent in proposals made before percentages were remembered. */
     was?: number; own?: string[]; outside?: string[]; follow?: string[]; keep?: string[]; stock?: { name: string; from: number; to: number }[] };
+  /** A change to the list of subcategories that gives items another percentage of their stock: from which to which, for how many, and what stays as it is and why. */
+  amounts?: { moves: { from: number; to: number; items: number }[]; stays: string[] };
 }
+/** What a proposal would be, when it was only asked about. */
+export interface CheckedProposal { preview: ProposalPreview; summary: string }
 export interface Proposal {
   id: string; kind: string; /** Identifies exactly what is shown; an approval names it (Codex X-5). */ revision: string; status: 'pending' | 'approved' | 'rejected' | 'applied' | 'stale' | 'unconfirmed'; summary: string;
   request: Record<string, unknown>; preview: ProposalPreview; requiresConfirmation: boolean; confirmed: boolean;
@@ -50,7 +54,14 @@ export interface NameWarning { entry: string; kind: 'category' | 'usage' | 'tier
 export interface TypesData {
   path: string; ok: boolean; issues: string[]; limits: TypesLimits | null; warnings: string[]; nameWarnings: NameWarning[]; entries: TypesEntryRow[];
   /** The percentages in use, by category (one that is not here is at 100). Not ok: Studio could not work out the stock amounts, and says why. */
-  remembered: { ok: boolean; message?: string; /** Something to know about it: the file may be an earlier one under a new name. */ note?: string; percents: { category: string | null; percent: number }[] };
+  remembered: { ok: boolean; message?: string; /** Something to know about it: the file may be an earlier one under a new name. */ note?: string; percents: { category: string | null; percent: number }[];
+    /** Subcategories with a percentage of their own (`group` null: the items in none of them). Absent when there are none. */ parts?: { category: string; group: string | null; percent: number }[] };
+}
+/** The owner's subcategories, as far as a types file needs them. They come from the Sorting screens. */
+export interface Subcategories {
+  groups: { id: string; category: string; name: string }[];
+  /** The subcategory of each item of the file, by its name; an item in none is not here. */ of: Record<string, string>;
+  /** The tiers that are places on the map. */ zones: string[];
 }
 export interface TypesFile { path: string; kind: string; ok: boolean | null; issues: string[] }
 export interface MinPreview { name: string; nominalBefore: number; minBefore: number; nominalAfter: number; minComputed: number; rule: string }
@@ -69,8 +80,9 @@ export interface TraderFile { path: string; file: string; ok: boolean; issues: s
 export interface TraderZoneRow {
   path: string; name: string | null; ok: boolean; issues: string[];
   position: number[] | null; radius: number | null; buyPercent: number | null; sellPercent: number | null;
+  /** This zone as it is in its file now. It goes along with a change to it, so that the service can tell whether it is still the same one. */ seen?: { name: string | null; position: number[] | null; radius: number | null; sha256: string };
 }
-export interface TradersMapData { path: string; ok: boolean; issues: string[]; entries: { index: number; name: string; position: [number, number, number]; locked: string | null; /** T5: the line's clothes list */ clothes?: string[] }[] }
+export interface TradersMapData { path: string; ok: boolean; issues: string[]; entries: { index: number; name: string; position: [number, number, number]; locked: string | null; /** T5: the line's clothes list */ clothes?: string[]; /** Tells this line from every other; made by the service. */ mark?: string }[] }
 /** T5: where a new zone file and a new traders.map would go, or why they cannot be made. */
 export interface NewPlaces { zoneFolder: string | null; zoneProblem: string | null; tradersMap: string | null; tradersMapNew: string | null; tradersMapProblem: string | null }
 
@@ -80,7 +92,7 @@ export interface FixPreview {
   id: string; uid: string; kind: 'batch' | 'rollback'; snapshot: string; restore: string[]; remove: string[]; takesBackCommit: string | null;
   conflicts: { path: string; why: string }[]; cleanup: string[]; willLeave: string[]; saved?: true; putBack?: true; token: string;
 }
-export interface FixResult { saved?: true; putBack?: true; /** Lock files of Git that are still in the way: of another program, so Studio left them (F-345). */ locked?: string[]; id: string; uid: string; kind: 'batch' | 'rollback'; restored: string[]; removed: string[]; commitTakenBack: boolean; untracked: string[]; leftovers: string[]; staged: string[]; /** the files are back but Studio could not clear its own note: pressing the button again finishes it */ noteKept?: boolean }
+export interface FixResult { saved?: true; putBack?: true; /** Lock files of Git that are still in the way: of another program, so Studio left them (F-345). */ locked?: string[]; /** Another run has a box of its own, still to be pressed (F-483). */ more?: true; /** Git is not up to date yet: it is not said that Studio can work again. */ waits?: true; id: string; uid: string; kind: 'batch' | 'rollback'; restored: string[]; removed: string[]; commitTakenBack: boolean; untracked: string[]; leftovers: string[]; staged: string[]; /** the files are back but Studio could not clear its own note: pressing the button again finishes it */ noteKept?: boolean }
 /** An error from the service. `fixId` is set when Studio kept a record of the failed run, so the "Fix this for me" button can be offered (R1). */
 export class ApiFailure extends Error {
   fixId?: string;
@@ -95,8 +107,8 @@ export interface OfferIssueRow { change: number | null; level: 'error' | 'warnin
 export interface OfferCheck { file: string; ok: boolean; issues: OfferIssueRow[]; lines: string[] }
 
 /** X1: what to copy to the server by hand, as the service's GET /api/export gives it. */
-export interface ExportCheck { id: string; level: 'ok' | 'look' | 'fix'; items: { path: string; detail: string }[]; /** How many of `items`, the last ones, are only of a kind Studio does not check. */ unchecked?: number }
-export interface ExportFile { path: string; name: string; change: 'replace' | 'new' | 'delete'; batches: string[] | null; undone: string[] | null; items: number | null; /** Listed only because an export folder held it: `same` = as it was at the start, `unsure` = no change Studio knows of. */ again?: 'same' | 'unsure' }
+export interface ExportCheck { id: string; level: 'ok' | 'look' | 'fix'; items: { path: string; detail: string; /** Other files it is about. */ also?: string[] }[]; /** How many of `items`, the last ones, are only of a kind Studio does not check. */ unchecked?: number }
+export interface ExportFile { path: string; name: string; /** The file in the working copy, when it goes to another place on the server: a mod's loot file. */ source?: string; change: 'replace' | 'new' | 'delete'; batches: string[] | null; undone: string[] | null; items: number | null; /** Listed only because an export folder held it: `same` = as it was at the start, `unsure` = no change Studio knows of. */ again?: 'same' | 'unsure' }
 export interface ExportState {
   since: { kind: 'none' | 'start' | 'first' } | { kind: 'copied'; id: string; at: string; after: string | null };
   files: ExportFile[]; checks: ExportCheck[]; blocked: boolean; token: string;
@@ -132,6 +144,12 @@ export interface StudioApi {
   applyBatch(proposalIds: string[]): Promise<BatchResult>;
   listTypesFiles(): Promise<TypesFile[]>;
   getTypes(file: string): Promise<TypesData>;
+  /** Takes a few seconds the first time: the items of every mod are sorted for it. Without it (a screen in a test) there are no subcategories. */
+  getSubcategories?(file: string): Promise<Subcategories>;
+  /** By subcategory, the percentages its items are at: more than one when files differ. */
+  getPercentages?(): Promise<{ groups: Record<string, number[]> }>;
+  /** What a request would change. Nothing is stored. */
+  checkProposal?(request: Record<string, unknown>): Promise<CheckedProposal>;
   previewMin(file: string, name: string, nominal: number): Promise<MinPreview>;
   getMarket(): Promise<MarketData>;
   getTraders(): Promise<TraderFile[]>;
@@ -149,7 +167,8 @@ export interface StudioApi {
   getModsHealth(): Promise<ModsHealth>;
 }
 
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+/** Asks the service. A part of milestone 2 asks for its own things from its own folder, with this and `save`. */
+export async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   let r: Response;
   try {
     r = await fetch(path, { method, headers: body === undefined ? {} : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -166,8 +185,8 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
  * A request that changes the server files or what is marked as copied: the other Studio windows are told once it is over (Codex X-1 of 24 Dec). Also when it failed: a lost
  * answer can still have saved, and a save that could not be put back is refused with the files changed. A window told for nothing only checks once more.
  */
-async function save<T>(path: string, body: unknown): Promise<T> {
-  try { return await call<T>('POST', path, body); } finally { tellWindows(path); }
+export async function save<T>(path: string, body: unknown): Promise<T> {
+  try { return await call<T>('POST', path, body); } finally { tellWindows(path); tellHere(path); }
 }
 
 export const httpApi: StudioApi = {
@@ -191,6 +210,9 @@ export const httpApi: StudioApi = {
   applyBatch: (proposalIds) => save('/api/batches', { proposalIds }),
   listTypesFiles: async () => (await call<{ files: TypesFile[] }>('GET', '/api/workspace')).files.filter((f) => f.kind === 'types'),
   getTypes: (file) => call('GET', `/api/types?file=${encodeURIComponent(file)}`),
+  getPercentages: () => call('GET', '/api/types/percentages'),
+  checkProposal: (request) => call('POST', '/api/proposals/check', request),
+  getSubcategories: (file) => call('GET', `/api/types/subcategories?file=${encodeURIComponent(file)}`),
   previewMin: (file, name, nominal) => call('POST', '/api/types/min-preview', { file, name, nominal }),
   getMarket: () => call('GET', '/api/market'),
   getTraders: async () => (await call<{ traders: TraderFile[] }>('GET', '/api/traders')).traders,

@@ -253,6 +253,9 @@ describe('R1 hardening: the button stays, the lists are complete, a retry is on 
     const r = await screen.findByTestId('fix-result'); expect(r.textContent).toBe('Fixed. What Git had left behind is gone, and none of your files was changed. Studio can work again.'); expect(`${box}${d.textContent}${r.textContent}`).not.toMatch(/snapshot|put back/);
   });
   it('another lock file is still in the way: it is named, with what to do, and it is not said that Studio can work again (F-345)', () => {
+    const next = fixedText({ ...FIXED, restored: [], putBack: true, more: true } as FixResult); expect(next).toEqual({ text: 'Fixed. What Git had left behind is gone, and none of your files was changed. There is one more thing to put right: press "Fix this for me" in the other box too.', warn: false });
+    expect(fixedText({ ...FIXED, restored: [], putBack: true, waits: true } as FixResult)).toEqual({ text: 'Fixed. What Git had left behind is gone, and none of your files was changed.', warn: false });
+    expect(fixedText({ ...FIXED, more: true, locked: ['/data/.git/index.lock'] } as FixResult).text).toMatch(/still in the way: .*There is one more thing to put right/);
     const t = fixedText({ ...FIXED, restored: [], putBack: true, locked: ['/data/.git/index.lock'] } as FixResult); expect(t.warn).toBe(true); expect(t.text).not.toContain('Studio can work again');
     expect(t.text).toContain('But a lock file of Git is still in the way: /data/.git/index.lock. Another program that uses Git is busy'); expect(t.text).toContain('close Studio, delete only that lock file, and start Studio again.');
     expect(fixedText({ ...FIXED, locked: ['/data/.git/index.lock', '/data/.git/HEAD.lock'] } as FixResult).text).toContain('lock files of Git are still in the way: /data/.git/index.lock, /data/.git/HEAD.lock.');

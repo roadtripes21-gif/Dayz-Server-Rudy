@@ -18,7 +18,7 @@ export interface LimitsDoc {
 }
 
 /** Collect the `name` of each element called `leaf`, by the section (parent element) it sits in. */
-function collect(buf: Uint8Array, root: string, sections: Record<string, { leaf: string; into: Set<string> }>, issues: Issue[], user = false): boolean {
+function collect(buf: Uint8Array, root: string, sections: Record<string, { leaf: string; into: { add(name: string): unknown } }>, issues: Issue[], user = false): boolean {
   const x = tokenizeXml(buf);
   issues.push(...x.issues);
   if (!x.ok) return false;
@@ -65,6 +65,15 @@ export function parseLimits(definition: Uint8Array, userFile?: Uint8Array): Limi
   doc.issues = issues;
   doc.ok = issues.length === 0;
   return doc;
+}
+
+/**
+ * The names of the map's zones (<valueflags>) in the order of the file, a name that stands there twice included: the k-th name is bit k of areaflags.map (tier-map.ts).
+ */
+export function zoneNames(definition: Uint8Array): { ok: boolean; issues: Issue[]; names: string[] } {
+  const names: string[] = []; const issues: Issue[] = [];
+  const ok = collect(definition, 'lists', { valueflags: { leaf: 'value', into: { add: (n) => names.push(n) } } }, issues) && !issues.length;
+  return { ok, issues, names: ok ? names : [] };
 }
 
 export interface NameWarning {

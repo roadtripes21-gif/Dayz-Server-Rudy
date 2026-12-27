@@ -4,7 +4,8 @@ import { Shell } from '../shell/Shell';
 import { errorText } from '../shell/unsent';
 import { onTold, useInFront } from '../shell/otherWindows';
 import { formatWhen } from '../history/model';
-import { asFarAsKnown, CHANGE, checkSaid, checkSummary, emptyText, LEVEL, listTitle, LOOK_FIRST, lookFirst, madeText, toPutRight, WAITING, whatChanged, type Trust } from './model';
+import { LOOT_FOLDER } from '@studio/core/src/loot/files';
+import { asFarAsKnown, CHANGE, checkSaid, checkSummary, emptyText, LEVEL, listTitle, LOOK_FIRST, lookFirst, lootPlaces, madeText, notListed, toPutRight, WAITING, whatChanged, type Trust } from './model';
 
 const Pill = ({ tone, children }: { tone: string; children: React.ReactNode }) => <span className={`pill ${tone}`}>{children}</span>;
 const files = (n: number) => `${n.toLocaleString('en-GB')} file${n === 1 ? '' : 's'}`;
@@ -86,7 +87,7 @@ export function ExportScreen({ api }: { api: StudioApi }) {
   const settled = busy === null;
   const trust: Trust = !settled ? 'checking' : front ? 'now' : 'away';
   const summary = state ? checkSummary(state.checks) : null;
-  const look1st = toPutRight(state?.checks ?? []);
+  const look1st = toPutRight(state?.checks ?? []); const places = lootPlaces(state?.files ?? []); const more = notListed(state?.checks ?? []);
   const onServer = (f: ExportState['files'][number]) => (!settled ? WAITING : look1st(f) ? LOOK_FIRST : CHANGE[f.change]);
   const open = !usable || showChecks || !!state?.blocked;
   const toCopy = state?.files.filter((f) => f.change !== 'delete').length ?? 0;
@@ -109,14 +110,14 @@ export function ExportScreen({ api }: { api: StudioApi }) {
                     <button type="button" className="btn small" disabled={!!busy} onClick={() => void check('check', all)}>{checking ? 'Checking…' : 'Check again'}</button>
                   </div>
                 </div>
-                {open ? <div>{state.checks.map((c) => <CheckRow key={c.id} c={c} toCopy={toCopy} trust={trust} seen={seen} />)}</div> : null}
+                {open ? <div>{state.checks.map((c) => <CheckRow key={c.id} c={c} toCopy={toCopy} trust={trust} seen={seen} more={more} />)}</div> : null}
               </section>
 
               <section className="card exp-card" aria-label="Changed files">
                 <div className="exp-head">
-                  <h2 className="h2"><span className="exp-n">2</span>{asFarAsKnown(listTitle(state.files, state.since.kind, all, look1st), trust, seen, 'Checking which files changed…')}</h2>
+                  <h2 className="h2"><span className="exp-n">2</span>{asFarAsKnown(listTitle(state.files, state.since.kind, all, look1st, more), trust, seen, 'Checking which files changed…')}</h2>
                   <div className="exp-acts">
-                    <span className="sub">{state.since.kind === 'copied' ? `last copied ${when(state.since.at)}${state.since.after ? ` (after ${state.since.after})` : ''}` : all ? '' : state.since.kind === 'none' ? (trust === 'now' ? 'nothing changed yet' : '') : trust === 'checking' ? '' : 'nothing marked as copied yet'}</span>
+                    <span className="sub">{state.since.kind === 'copied' ? `last copied ${when(state.since.at)}${state.since.after ? ` (after ${state.since.after})` : ''}` : all ? '' : state.since.kind === 'none' ? (trust === 'now' && !more ? 'nothing changed yet' : '') : trust === 'checking' ? '' : 'nothing marked as copied yet'}</span>
                     {state.since.kind === 'copied' || all ? <button type="button" className="link" disabled={locked} onClick={() => void check('check', !all)}>{all ? 'List only what changed since you last copied' : 'List everything since the start'}</button> : null}
                   </div>
                 </div>
@@ -125,11 +126,11 @@ export function ExportScreen({ api }: { api: StudioApi }) {
                     <table aria-label="Changed files">
                       <thead><tr><th>File</th><th>On the server</th><th>What changed</th></tr></thead>
                       <tbody>{state.files.map((f) => (
-                        <tr key={f.path}><td className="mono">{f.name}</td><td><Pill tone={onServer(f).tone}>{onServer(f).label}</Pill></td><td className="sub">{look1st(f) ? lookFirst(f) : whatChanged(f, trust)}</td></tr>
+                        <tr key={f.path}><td className="mono">{f.name}</td><td><Pill tone={onServer(f).tone}>{onServer(f).label}</Pill></td><td className="sub">{look1st(f) ? lookFirst(f, state?.checks ?? []) : whatChanged(f, trust)}</td></tr>
                       ))}</tbody>
                     </table>
                   </div>
-                ) : <div className="sub" data-testid="no-files">{emptyText(state.since.kind, trust)}</div>}
+                ) : <div className="sub" data-testid="no-files">{emptyText(state.since.kind, trust, more)}</div>}
                 {state.since.kind === 'first' || state.since.kind === 'none' ? <div className="sub exp-hand">Changes you saved in Git by hand before Studio's first change are not on this list.</div> : null}
               </section>
 
@@ -154,7 +155,7 @@ export function ExportScreen({ api }: { api: StudioApi }) {
                   ) : null}
                   {state.blocked ? <div className="itemnote badtext exp-note">Put the "Fix" lines above right first.</div> : null}
                   {made?.state === 'gone' ? <div className="itemnote warntext exp-note">The last folder, {made.id}, is no longer on the disk.</div> : null}
-                  {made?.state === 'changed' ? <div className="itemnote warntext exp-note">{`The last folder, ${made.id}, no longer holds what Studio put in it: ${made.problems.slice(0, 5).join('; ')}${made.problems.length > 5 ? `; and ${made.problems.length - 5} more` : ''}. Do not copy from it.`}</div> : null}
+                  {made?.state === 'changed' ? <div className="itemnote warntext exp-note">{`The last folder, ${made.id}, no longer holds what Studio put in it: ${made.problems.slice(0, 5).join('; ')}${made.problems.length > 5 ? `; and ${settled ? `${made.problems.length - 5} ` : ''}more` : ''}. Do not copy from it.`}</div> : null}
                   {made?.state === 'unknown' ? <div className="itemnote warntext exp-note">{`Studio could not look in the last folder, ${made.id} (${made.problems.join('; ')}). Close any program that is using it and press "Check again".`}</div> : null}
                   {made && !usable && asking !== made.id ? (
                     <>
@@ -181,7 +182,7 @@ export function ExportScreen({ api }: { api: StudioApi }) {
                                 <li>Stop the server.</li>
                                 {usable.deletes.length ? <li>Delete on the server: {usable.deletes.map((d, i) => <span key={d}>{i ? ', ' : ''}<span className="mono">{d}</span></span>)}</li> : null}
                                 {/* after the deletes: on Windows a new name that differs only in capitals is the same file */}
-                                {usable.files ? <li>Copy each file to the same place you took it from.</li> : null}
+                                {usable.files ? <li>Copy each file to the same place you took it from.{places.length ? <> Only the files in a folder <span className="mono">{LOOT_FOLDER}</span> are different: they go into {places.map((p, i) => <span key={p}>{i ? ' and ' : ''}<span className="mono">{p}</span></span>)}, as the list above shows. Make any folder your server does not have.</> : null}</li> : null}
                                 <li>Start the server.</li>
                               </ol>
                             </>
@@ -216,10 +217,10 @@ function Copied({ at, id, ticked, busy, onTick, onDone, children }: { at?: React
   );
 }
 
-function CheckRow({ c, toCopy, trust, seen }: { c: ExportCheck; toCopy: number; trust: Trust; seen: Date }) {
+function CheckRow({ c, toCopy, trust, seen, more }: { c: ExportCheck; toCopy: number; trust: Trust; seen: Date; more: boolean }) {
   const [chosen, setOpen] = useState<boolean | null>(null);
   const open = chosen ?? c.level === 'fix'; // what has to be fixed is listed straight away, also when a later check finds it
-  const [bold, rest] = checkSaid(c, toCopy, trust, seen); const level = trust === 'checking' && c.level === 'ok' ? WAITING : LEVEL[c.level];
+  const [bold, rest] = checkSaid(c, toCopy, trust, seen, more); const level = trust === 'checking' && c.level === 'ok' ? WAITING : LEVEL[c.level];
   return (
     <div className="exp-check" data-testid={`check-${c.id}`}>
       <Pill tone={level.tone}>{level.label}</Pill>
@@ -227,7 +228,7 @@ function CheckRow({ c, toCopy, trust, seen }: { c: ExportCheck; toCopy: number; 
         {open && c.items.length ? (
           <ul className="exp-items">
             {c.items.slice(0, SHOWN).map((i, k) => <li key={k}><span className="mono">{i.path}</span>: {i.detail}</li>)}
-            {c.items.length > SHOWN ? <li>and {(c.items.length - SHOWN).toLocaleString('en-GB')} more</li> : null}
+            {c.items.length > SHOWN ? <li>{trust === 'checking' ? 'and more' : `and ${(c.items.length - SHOWN).toLocaleString('en-GB')} more`}</li> : null}
           </ul>
         ) : null}
       </div>

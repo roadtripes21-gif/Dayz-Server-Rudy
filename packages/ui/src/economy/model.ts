@@ -1,5 +1,6 @@
 // Pure logic for the Economy screen (S-04): rows, groups, Tier and Usage filters. Every name comes from the data the
 // service read from the server's own files (D-016); nothing here knows any mod, item, category or map.
+import { OWN_PLACE } from '@studio/core/src/loot/files';
 import type { NameWarning, TypesData } from '../api';
 
 export const NONE = 'none';
@@ -80,7 +81,7 @@ export function buildGroups(rows: EcoRow[]): Group[] {
   const cats = [...new Map(rows.filter((r) => r.groupKey.startsWith('c:')).map((r) => [r.rank, r.category!])).entries()].sort((a, b) => a[0] - b[0]);
   for (const [, c] of cats) out.push({ key: `c:${c}`, label: c, kind: 'defined', count: count(`c:${c}`) });
   const none = count(NONE);
-  if (none) out.push({ key: NONE, label: NO_CATEGORY_LABEL, kind: 'none', count: none, warning: 'These items have no category in the file (or an empty category name). Studio does not set one in this version.' });
+  if (none) out.push({ key: NONE, label: NO_CATEGORY_LABEL, kind: 'none', count: none, warning: 'These items have no category in the file (or an empty category name). The Sorting screen can give them one. For an item without stock, or with an unusual entry, it leaves the file as it is.' });
   const undef = count(UNDEFINED);
   if (undef) {
     const names = [...new Set(rows.filter((r) => r.groupKey === UNDEFINED).map((r) => r.category!))].sort();
@@ -131,6 +132,8 @@ export const keptOnlyByEdit = (rows: EcoRow[], s: Selection, pinned: Set<number>
 
 /** The vanilla types file is the one in a db folder (the mission folder layout); every other types file belongs to a mod. */
 export const isVanillaFile = (path: string): boolean => /(^|\/)db\/types\.xml$/.test(path);
+/** The loot file Studio itself made in the mission folder, for items that had no entry anywhere. */
+export const isStudioFile = (path: string): boolean => path.endsWith(`/${OWN_PLACE.folder}/${OWN_PLACE.file}`);
 
 export interface Section { label: string; rows: EcoRow[] }
 export function sectionsOf(rows: EcoRow[]): Section[] {

@@ -158,7 +158,7 @@ export class Workspace {
   /** Every types entry name (lower case), the names listed twice, and (T3) the first types file, in listing order, that lists each name. */
   async allTypesNames(): Promise<{ names: Set<string>; duplicates: string[]; fileOf: Map<string, string> }> {
     const names = new Set<string>();
-    const duplicates = new Set<string>();
+    const duplicates = new Map<string, string>(); // one that is written in two ways is named once
     const fileOf = new Map<string, string>();
     for (const p of (await this.list()).filter((f) => classify(f) === 'types')) {
       const d = parseTypes(await this.read(p));
@@ -166,9 +166,9 @@ export class Workspace {
       for (const e of d.entries) {
         names.add(e.name.toLowerCase());
         if (!fileOf.has(e.name.toLowerCase())) fileOf.set(e.name.toLowerCase(), p);
-        if (e.locked === 'duplicate-name') duplicates.add(e.name);
+        if (e.locked === 'duplicate-name') duplicates.set(e.name.toLowerCase(), e.name);
       }
     }
-    return { names, duplicates: [...duplicates].sort(), fileOf };
+    return { names, duplicates: [...duplicates.values()].sort(), fileOf };
   }
 }
