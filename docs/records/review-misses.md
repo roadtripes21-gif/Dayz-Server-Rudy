@@ -2,6 +2,21 @@
 
 What reviews have missed, so later reviews look for the same kinds of thing. Add every new miss with the date, the step and what was missed. At the start of every review, check the new step against every kind below.
 
+## Hunts in force
+
+Extra checks that stay only until the fault is dealt with. How a line gets on and off this list: `review-guide.md`, "Hunts". "From" is the day of Codex's review and its numbers.
+
+| Kind of fault | How Codex found it | From |
+|---|---|---|
+| Two parts of Studio read the same line or file differently, so one says "loaded" while another copies or deletes something else | Wrote a line in another valid form, gave it another kind, or let it name a folder that is not there. Then compared the screen with Export | 27 Dec 2026, X-1, X-5, X-10 |
+| A mod can take a name or place that Studio keeps for itself | Gave a mod's folder the same name as Studio's own, then added Studio's own file | 27 Dec 2026, X-2 |
+| An edit changes more than it says | Put comments, extra details and loose text around the line, then compared every byte | 27 Dec 2026, X-3, X-4 |
+| Something is recognised by its line number or file name, and not by what is in it | Made two that look alike, changed the first or replaced one, then used an older choice or an older proposal | 27 Dec 2026, X-6, X-8, X-9 |
+| One failure, then ordinary use, leaves something that "Fix this for me" does not repair | Let Git fail once during a restore, saved something else, restarted and tried again | 27 Dec 2026, X-7 |
+| A sentence or an "OK" says more than was checked | Changed a file outside Studio, then compared every line on Export with the others | 27 Dec 2026, X-11, X-12, X-13 |
+
+## What was missed
+
 | # | Date | Step | What was missed | Kind to look for next time |
 |---|---|---|---|---|
 | M-01 | 10 Dec 2026 | 7b | The unsent-edits warning only covered the Types file drop-down. Sidebar links, reload and closing the tab lost edits silently. | Other ways to leave a screen. |
