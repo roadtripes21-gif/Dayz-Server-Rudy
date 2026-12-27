@@ -296,11 +296,12 @@ async function lastChange(repoRoot: string, commit: string): Promise<string | nu
 export async function makeExport(o: Where & { all?: boolean; token: string; notCopied?: string }): Promise<string> {
   const { state, since, head, onServer, newest, used } = await look(o);
   if (state.token !== o.token) throw new BatchError('plan-changed', 'The files changed after this list was made, so no folder was made. Look at the new list, then make the folder.');
-  if (!since || !state.files.length) throw new BatchError('nothing-to-export', 'There is nothing to copy: no server file has changed.');
   if (state.blocked) {
     const why = state.checks.filter((c) => c.level === 'fix').flatMap((c) => c.items);
     throw new BatchError('export-blocked', `No folder was made. Put this right first: ${why.slice(0, 5).map((i) => `${i.path} (${i.detail})`).join('; ')}${why.length > 5 ? `; and ${why.length - 5} more` : ''}`);
   }
+  // only now: while a "Fix" line stands, a file that was changed outside Studio is on no list, and an empty list does not mean that nothing changed (F-481)
+  if (!since || !state.files.length) throw new BatchError('nothing-to-export', 'There is nothing to copy: no server file has changed.');
   // once there is a newer folder, this one can no longer be marked: so the owner is asked first (Codex X-7)
   const open = waiting(newest);
   if (open && o.notCopied !== open.id) throw new BatchError('answer-needed', `Did you copy ${open.id} to your server? Studio has to know before it makes another folder. No folder was made.`);
