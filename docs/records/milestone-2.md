@@ -229,7 +229,7 @@ Only item names, numbers and categories are sent, never the key, folder names or
 
 From the screens: AI settings gets an entry in the menu (2).
 
-Settled with the owner on 25 December 2026: there is no such switch, every run waits for his click (`milestone-2/goal-6.md`). Line 2 says the cost is shown before each run, and the approved picture `4-ai-settings` has a switch "Ask me before every run. Off means small runs start by themselves".
+The approved picture `4-ai-settings` has a switch "Ask me before every run. Off means small runs start by themselves", while line 2 says the cost is shown before each run. Settled with the owner on 25 December 2026: the switch is left out, and every run waits for his click (`milestone-2/goal-6.md`).
 
 ### Goal 7. The joined-up check
 1. On a copy of the real files, one run goes from loading to sorting, stock, prices, approving, saving and restoring. At the end every file is back exactly as it was.
