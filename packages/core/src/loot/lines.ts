@@ -36,12 +36,16 @@ export const isLootLine = (l: Pick<LootLine, 'type'>): boolean => l.type.toLower
 /**
  * Can this line, or one Studio cannot make out, mean the file at this path in the mission folder? Only "no" is certain. For what must not go wrong when Studio is mistaken: a file is not to be deleted
  * while a line may name it. So a dot or a space at the end of a folder makes no difference here, and of a folder that is not known, or that leaves the mission folder, only the file's own name counts.
+ * Of a line whose file is not known nothing is certain, whatever its folder: a name can hold a way to another folder ("../Demo_Gear/gear_types.xml").
  */
 export function mayName(l: { folder: string | null; file: string | null }, path: string): boolean {
   const at = loose(path); const key = l.folder === null || l.file === null ? null : lineKey(l.folder, l.file); if (key !== null) return loose(key).join('/') === at.join('/');
-  if (l.file !== null) return loose(l.file).at(-1) === at.at(-1);
-  const folder = l.folder === null ? null : lineKey(l.folder, 'x'); return folder === null || `${at.join('/')}/`.startsWith(`${loose(folder).slice(0, -1).join('/')}/`);
+  return l.file === null || loose(l.file).at(-1) === at.at(-1);
 }
+
+/** The lines, as they stand in the file, of which nobody can say that they do not name the file at this path: the doubts, and the lines of which it is not clear where they lead. */
+export const mayNameToo = (doc: Pick<EconomyCore, 'lines' | 'doubts'>, path: string): string[] =>
+  [...doc.doubts.filter((d) => mayName(d, path)).map((d) => `${d.block}${d.text}`), ...doc.lines.filter((l) => { const key = lineKey(l.folder, l.file); return (key === null || key !== lineKey(path, '')) && mayName(l, path); }).map((l) => `${l.folder}/${l.file}`)];
 
 export const parseEconomyCore = (buf: Uint8Array): EconomyCore => { const { ok, issues, profile, lines, odd, doubts } = read(buf); return { ok, issues, profile, lines, odd, doubts }; };
 
@@ -91,7 +95,7 @@ export function planLines(buf: Uint8Array, add: readonly LootLine[]): LinesPlan 
     const key = lineKey(l.folder, l.file);
     if (key === null || !NAME.test(l.file) || !NAME.test(l.type) || !l.folder.split('/').every((p) => NAME.test(p))) return no(`"${l.folder}/${l.file}" is not a name that can stand in this file safely.`);
     if (has.has(key)) { const other = r.lines.find((h) => lineKey(h.folder, h.file) === key && !isLootLine(h)); return no(`${l.folder}/${l.file} is already in the file${other && isLootLine(l) ? `, as "${other.type}" and not as a loot file. Put type="types" in that line by hand if it is one, or take the line out by hand` : ''}.`); }
-    const doubt = r.doubts.find((d) => d.folder !== null && mayName(d, key)); if (doubt) return no(`it has a line for ${l.folder} already that Studio cannot make out: ${doubt.text}. Put that line right by hand, or take it out, first.`);
+    const doubt = r.doubts.find((d) => d.folder !== null && mayName({ folder: d.folder, file: d.file ?? l.file }, key)); if (doubt) return no(`it has a line for ${l.folder} already that Studio cannot make out: ${doubt.text}. Put that line right by hand, or take it out, first.`);
     const near = r.lines.find((h) => lineKey(h.folder, h.file) !== null && mayName(h, key)); if (near) return no(`it has a line for ${near.folder}/${near.file} already, and Windows takes that for the same file as ${l.folder}/${l.file}. Put that line right by hand, or take it out, first.`);
     if (asked.has(key)) return no(`${l.folder}/${l.file} was asked for twice.`);
     asked.add(key); const at = l.folder.toLowerCase(); const list = byFolder.get(at); if (list) list.push(l); else byFolder.set(at, [l]);

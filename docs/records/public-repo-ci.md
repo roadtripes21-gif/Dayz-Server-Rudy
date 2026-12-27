@@ -14,7 +14,7 @@ The test job checks the fixtures repo out with a read-only fine-grained access t
 ## What the public log shows (F-287, 24 Dec 2026)
 Anyone can read the logs, and the tests read private files. So on GitHub nothing that the test run prints is shown. The main tests run through `scripts/github-tests.mjs` and the browser tests through `npm run clickthrough`; both show only what `scripts/checks/public-log.mjs` lets through:
 - how many tests passed, failed and were skipped;
-- for a failed test: its file, its line, the kind of error or the system's error code, and its title when that stands word for word in the public test file;
+- for a failed test: its file, its line, the kind of error, or the system's error code, or the browser's own code for a page it could not open (such as `net::ERR_NETWORK_CHANGED`, without the address; owner's yes, 27 Dec 2026), and its title when that stands word for word in the public test file;
 - for an error outside every test: its kind, and its file when that is known;
 - for a run that stopped too early: the test files that were still busy;
 - what the checks around the run found, in fixed sentences with counts.

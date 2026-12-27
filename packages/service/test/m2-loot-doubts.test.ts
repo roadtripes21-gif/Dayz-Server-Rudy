@@ -36,6 +36,14 @@ describe('a file the server has is never a file to delete while a line may still
     const at = `${M}/${FOLDER}/${FILE}`; const s = await studio({ [CORE]: core(...ce(folder, FILE)), [at]: types(type('DG_Crowbar')) }); await s.save({ kind: 'types', file: `${M}/db/types.xml`, name: 'Log', nominal: 4 }); rmSync(s.full(at)); s.commit(); expect(await list(s)).toEqual([[`${AT}/db/types.xml`, 'replace'], [GEAR_AT, 'delete']]);
     expect((await stops(s)).map((i) => i.also)).toEqual([[`server-copy/${GEAR_AT}`]]);
   });
+  // the name is written so that nobody can tell what it is, and it may hold the whole way to the file (F-446)
+  const LOST: [string, string][] = [['the mission folder itself', `<ce folder="."><file Name="${FOLDER}/${FILE}" type="types"/></ce>`], ['an & on its own', `<ce folder="./"><file name="${FOLDER}/${FILE}&" type="types"/></ce>`], ['another folder', `<ce folder="mod_loot/Other"><file Name="../Demo_Gear/${FILE}" type="types"/></ce>`], ['a way round', `<ce folder="db/.."><file Name="${FOLDER}/${FILE}" type="types"/></ce>`]];
+  it.each(LOST)('also when the name itself leads there: %s', async (_n, xml) => {
+    const at = `${M}/${FOLDER}/${FILE}`; const s = await studio({ [CORE]: core(xml), [at]: types(type('DG_Crowbar')) }); await s.save({ kind: 'types', file: `${M}/db/types.xml`, name: 'Log', nominal: 4 }); rmSync(s.full(at)); s.commit(); expect((await stops(s)).map((i) => i.also)).toEqual([[`server-copy/${GEAR_AT}`]]);
+  });
+  it('the same outside mod_loot, with cfgeconomycore.xml itself on the list', async () => {
+    const at = `${M}/his_ce/his_types.xml`; const s = await studio({ [CORE]: core(...ce('his_ce', 'his_types.xml')), [at]: types(type('H_Hat')) }); await s.save({ kind: 'types', file: `${M}/db/types.xml`, name: 'Log', nominal: 4 }); rmSync(s.full(at)); s.write(CORE, core('<ce folder="."><file Name="his_ce/his_types.xml" type="types"/></ce>')); s.commit(); expect((await stops(s)).flatMap((i) => i.also ?? [])).toEqual([at]);
+  });
   it('a damaged file names a file of his own with letters beyond a to z', async () => {
     const at = `${M}/his_ce/Größe_types.xml`; const s = await studio({ [CORE]: core(...ce('his_ce', 'Größe_types.xml')), [at]: types(type('H_Hat')) }); await s.save({ kind: 'types', file: `${M}/db/types.xml`, name: 'Log', nominal: 4 }); rmSync(s.full(at)); s.write(CORE, s.text(CORE).replace('</classes>', '')); s.commit(); expect((await stops(s))[0]!.also).toEqual([at]);
   });
@@ -66,5 +74,21 @@ describe('taking a line out, through the service (X-3)', () => {
   });
   it.each(['\n', '\r\n'])('a further setting of the folder stays, and Restore brings the line back byte for byte (%j)', async (eol) => {
     const xml = core(`\t<ce folder="${FOLDER}" flag="keep">`, `\t\t<file name="${FILE}" type="types" />`, '\t</ce>').replaceAll('\n', eol); const s = await studio({ [CORE]: xml }); const batch = await s.save(drop([FOLDER, FILE])); expect(s.text(CORE)).toBe(core(`\t<ce folder="${FOLDER}" flag="keep">`, '\t</ce>').replaceAll('\n', eol)); await s.restore(batch); expect(s.text(CORE)).toBe(xml);
+  });
+});
+
+describe('a proposal never says for certain what a line leaves open (F-447)', () => {
+  it.each([
+    ['an & in the folder', `<ce folder="${FOLDER}&"><file name="${FILE}" type="types"/></ce>`], ['other capitals in the tag', `<CE folder="${FOLDER}"><file name="${FILE}" type="types"/></CE>`], ['other capitals in the setting', `<ce Folder="${FOLDER}"><file name="${FILE}" type="types"/></ce>`],
+    ['a slash in front', `<ce folder="/${FOLDER}"><file name="${FILE}" type="types"/></ce>`], ['the whole way in the name', `<ce folder="."><file Name="${FOLDER}/${FILE}" type="types"/></ce>`],
+  ])('"not read until now" is not said beside a line that may name the file: %s', async (_n, xml) => {
+    const s = await studio({ [CORE]: core(xml) }); const { list, warnings } = (await s.ask(load(GEAR))).preview; expect(list.change).toBe('1 loot file with 2 items'); expect(list.rows[0].before).toBe('not known'); expect(warnings.join(' ')).toMatch(/has a line that may name .*gear_types\.xml.* already/);
+  });
+  it('a line that surely names another file changes nothing about it', async () => {
+    const s = await studio({ [CORE]: core('<ce folder="his_ce"><file name="old.xml"/></ce>') }); const { list, warnings } = (await s.ask(load(GEAR))).preview; expect(list.change).toContain('not read until now'); expect(list.rows[0].before).toBe('not read'); expect(warnings.join(' ')).not.toContain('may name');
+  });
+  it('and "not read" is not said after taking out one of two lines for the same file', async () => {
+    const twice = (more: string) => core(`\t<ce folder="${FOLDER}">`, `\t\t<file name="${FILE}" type="types" />${more}`, '\t</ce>'); const row = async (xml: string) => { const { list, warnings } = (await (await studio({ [CORE]: xml })).ask(drop([FOLDER, FILE]))).preview; return [list.rows[0].after, warnings.some((w: string) => w.includes('keeps a line that may name'))]; };
+    expect(await row(twice(`<file name="${FILE}" type="types" Type="types"/>`))).toEqual(['not known', true]); expect(await row(twice(''))).toEqual(['not read', false]);
   });
 });

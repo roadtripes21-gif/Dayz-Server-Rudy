@@ -29,7 +29,7 @@ describe('a name means what XML says it means, however it is written', () => {
     ['a block inside another', '<ce folder="a"><ce folder="mod_loot/Demo_Gear"><file name="gear_types.xml" type="types"/></ce></ce>', { folder: null, file: 'gear_types.xml' }],
     ['a line outside any block', '<file name="mod_loot/Demo_Gear/gear_types.xml" type="types"/>', { folder: null, file: 'mod_loot/Demo_Gear/gear_types.xml' }],
   ])('what cannot be made out is no line, is never passed over, and may still name the file: %s', (_n, xml, about) => {
-    const d = read(core(xml)); expect(d.ok).toBe(true); expect(d.lines).toEqual([]); expect(d.odd).toHaveLength(1); expect(d.doubts).toEqual([expect.objectContaining(about)]); expect(d.doubts[0]!.text).toBe(d.odd[0]); expect(mayName(d.doubts[0]!, 'mod_loot/Demo_Gear/gear_types.xml')).toBe(true); expect(mayName(d.doubts[0]!, 'other/x_types.xml')).toBe(false);
+    const d = read(core(xml)); expect(d.ok).toBe(true); expect(d.lines).toEqual([]); expect(d.odd).toHaveLength(1); expect(d.doubts).toEqual([expect.objectContaining(about)]); expect(d.doubts[0]!.text).toBe(d.odd[0]); expect(mayName(d.doubts[0]!, 'mod_loot/Demo_Gear/gear_types.xml')).toBe(true); expect(mayName(d.doubts[0]!, 'other/x_types.xml'), 'surely another file, only when its name is known').toBe(about.file === null);
   });
   it('and no second line is written beside one that may name the same place', () => { expect(plan('add', core('<ce folder="mod_loot/Demo_Gear"><file name="gear_types.xml"/></ce>'))).toMatchObject({ edits: [], error: expect.stringContaining('cannot make out') }); });
   it('nor beside one that Windows takes for the same place, because it passes over a dot at the end of a folder', () => { expect(plan('add', core('<ce folder="mod_loot/Demo_Gear."><file name="gear_types.xml" type="types"/></ce>'))).toMatchObject({ edits: [], error: expect.stringContaining('the same file') }); expect(plan('add', core('<ce folder="../x"><file name="gear_types.xml" type="types"/></ce>')).error).toBeUndefined(); });
@@ -42,8 +42,8 @@ describe('two ways to write one place', () => {
   });
   it('a file is only surely not meant when no way of reading the line leads to it', () => {
     const at = 'mod_loot/Demo_Gear/gear_types.xml'; const may = (folder: string | null, file: string | null) => mayName({ folder, file }, at);
-    for (const [f, n] of [['mod_loot/Demo_Gear.', 'gear_types.xml'], ['mod_loot/Demo_Gear ', 'GEAR_types.xml. '], ['/mod_loot/Demo_Gear', 'gear_types.xml'], ['C:\\server\\mod_loot\\Demo_Gear', 'gear_types.xml'], [null, 'gear_types.xml'], ['mod_loot', null], [null, null]] as const) expect(may(f, n), `${f} ${n}`).toBe(true);
-    for (const [f, n] of [['mod_loot/Demo_Cars', 'gear_types.xml'], ['mod_loot/Demo_Gear', 'types.xml'], [null, 'types.xml'], ['db', null], ['../x', 'types.xml']] as const) expect(may(f, n), `${f} ${n}`).toBe(false);
+    for (const [f, n] of [['mod_loot/Demo_Gear.', 'gear_types.xml'], ['mod_loot/Demo_Gear ', 'GEAR_types.xml. '], ['/mod_loot/Demo_Gear', 'gear_types.xml'], ['C:\\server\\mod_loot\\Demo_Gear', 'gear_types.xml'], [null, 'gear_types.xml'], ['mod_loot', null], [null, null], ['.', null], ['db', null], ['mod_loot/Other', null]] as const) expect(may(f, n), `${f} ${n}`).toBe(true);
+    for (const [f, n] of [['mod_loot/Demo_Cars', 'gear_types.xml'], ['mod_loot/Demo_Gear', 'types.xml'], [null, 'types.xml'], ['../x', 'types.xml']] as const) expect(may(f, n), `${f} ${n}`).toBe(false);
   });
 });
 

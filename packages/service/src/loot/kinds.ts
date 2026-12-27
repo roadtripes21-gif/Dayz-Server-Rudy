@@ -2,7 +2,7 @@
 // Studio's own (loot-add).
 // They write nothing; approving and saving go the way of every proposal. A request says which files or items, never where they go: that is worked out here, each time it is looked at.
 import { posix } from 'node:path';
-import { applyEdits, isLootLine, lineKey, LOOT_FOLDER, OWN_PLACE, parseEconomyCore, parseTypes, planDrop, planEntries, planLines, sha256Hex, wantsOwnPlace, type LootFileNow, type LootLine, type NewEntry } from '@studio/core';
+import { applyEdits, isLootLine, lineKey, LOOT_FOLDER, mayNameToo, OWN_PLACE, parseEconomyCore, parseTypes, planDrop, planEntries, planLines, sha256Hex, wantsOwnPlace, type LootFileNow, type LootLine, type NewEntry } from '@studio/core';
 import type { ProposalMaker } from '../api/features';
 import { bad, notFound, unprocessable } from '../api/errors';
 import { toStored, type FileChangeData, type PreviewField } from '../api/proposals';
@@ -65,6 +65,8 @@ const load: ProposalMaker = async (ws, request, from) => {
   const others = new Map<string, { name: string; paths: string[] }>(); for (const f of r.files) if (!f.base) for (const e of f.entries ?? []) { const k = e.name.toLowerCase(); const l = others.get(k) ?? others.set(k, { name: e.name, paths: [] }).get(k)!; if (!l.paths.includes(f.path)) l.paths.push(f.path); }
   const base = new Set((r.files.find((f) => f.base)?.entries ?? []).map((e) => e.name.toLowerCase()));
   const only = [...others].flatMap(([k, o]) => { const path = o.paths.find((p) => wanted.includes(p)); return path && (base.has(k) || o.paths.length > 1) ? [asEntry(o.name, SHARED_FIELD, base.has(k) ? nameOf(r.base!) : 'none', nameOf(path))] : []; });
+  // a line that may name the very place this file gets, so that nobody knows whether the game reads it already
+  const hidden = new Map(files.map((f) => [f, mayNameToo(r.core.doc!, line({ ...f.place!, type: '' }))])); const unsure = (f: LootFileNow) => f.maybe.length > 0 || hidden.get(f)!.length > 0;
   const maybe = files.filter((f) => f.maybe.length), sick = r.now.files.filter((f) => f.status === 'loaded' && f.why !== null);
   // the same item in a file that the game may read already: only a line of which it is not clear which file it means tells of it
   const twins = clashesOf(r); const perhaps = files.flatMap((f) => (twins.get(f.path) ?? []).flatMap((c) => { const q = of.get(c.path)!; return q.maybe.length && !wanted.includes(q.path) ? [`${some(c.items)} ${c.items.length === 1 ? 'is' : 'are'} in ${called(r, q.path)} too, and the game may read that one already: ${nameOf(r.core.path!)} names ${q.maybe.map((m) => line({ ...m, type: '' })).join(' and ')}, and Studio cannot tell whose file that is. If it is that one, the game would read both, and it is not known for certain which of the two it goes by.`] : []; }));
@@ -76,6 +78,7 @@ const load: ProposalMaker = async (ws, request, from) => {
       fields: entries.map(asField(file.path)), bytes: [],
       warnings: [
         ...maybe.map((f) => `${nameOf(file.path)} has a line already for a file called ${nameOf(f.path)}, in ${f.maybe.map((m) => m.folder).join(' and ')}, and Studio cannot tell whose file that is. If it is the one of ${f.mod ?? nameOf(f.path)}, the game would read the same items twice.`),
+        ...files.filter((f) => hidden.get(f)!.length).map((f) => `${nameOf(file.path)} has a line that may name ${called(r, f.path)} already: ${some(hidden.get(f)!)}. Studio cannot make out for certain what it means, so it does not know whether the game reads this file now. Put that line right by hand, or take it out, first.`),
         ...sick.map((f) => `The game reads ${called(r, f.path)} already, and Studio cannot read it (${f.why}). So it does not know whether some of the same items stand there.`), ...perhaps, ...unseen(r),
         ...(strange.length ? [`${strange.length === 1 ? 'This file names' : 'These files name'} a category, a tier or a place that your map does not define. ${strange.map((f) => `${called(r, f.path)}: ${f.strange.map((x) => `${x.name} (${items(x.items)})`).join(', ')}`).join('; ')}. Server owners do not agree on what the game does then: it may leave those items out, or bring no loot back at all. Put them right on the Sorting screen first, where that is possible.`] : []),
       ],
@@ -85,10 +88,10 @@ const load: ProposalMaker = async (ws, request, from) => {
         ...(away.length ? [`On your server ${away.length === 1 ? 'the file has' : 'each file has'} to lie in the mission folder, mpmissions\\${nameOf(r.mission)}, where the list says. Export puts ${away.length === 1 ? 'it' : 'them'} there. In your working copy ${away.length === 1 ? 'it stays with its mod' : 'they stay with their mods'}, and ${away.length === 1 ? 'that is the one' : 'those are the ones'} you change.`] : []),
       ],
       list: {
-        title: 'Loot files the game reads', change: `${what} with ${items(total)}${maybe.length ? '' : ', not read until now'}`, suggested: true, added: 0,
+        title: 'Loot files the game reads', change: `${what} with ${items(total)}${files.some(unsure) ? '' : ', not read until now'}`, suggested: true, added: 0,
         made: 'You ticked these on the Loot files screen. The game reads the map\'s own loot file and the files that cfgeconomycore.xml names, and no others. No AI was used.',
         writes: `Only new lines in ${nameOf(file.path)}: one for each file, inside a block for its folder. Nothing that is there changes, and the loot files themselves stay as they are.`,
-        columns: { before: 'Now', after: 'After' }, rows: files.map((f) => ({ item: f.mod ?? nameOf(f.path), note: `${nameOf(f.path)}, ${items(f.items)}`, before: f.maybe.length ? 'not known' : 'not read', after: `read from ${line({ ...f.place!, type: '' })}` })),
+        columns: { before: 'Now', after: 'After' }, rows: files.map((f) => ({ item: f.mod ?? nameOf(f.path), note: `${nameOf(f.path)}, ${items(f.items)}`, before: unsure(f) ? 'not known' : 'not read', after: `read from ${line({ ...f.place!, type: '' })}` })),
       },
     },
     requiresConfirmation: false, summary: `Loot files: the game reads ${files.length === 1 ? called(r, files[0]!.path) : `${n(files.length)} more`}`,
@@ -167,17 +170,22 @@ const drop: ProposalMaker = async (ws, request, from) => {
   const left = new Set(parseEconomyCore(after).lines.map((l) => lineKey(l.folder, 'x')));
   const foreign = gone.filter((l) => !mine(l));
   const entries = [...gone.map((l) => asEntry(line(l), READ_FIELD, 'yes', 'no')), ...[...new Set(gone.map((l) => l.folder))].map((f) => asEntry(f, FOLDER_FIELD, 'named', left.has(lineKey(f, 'x')) ? 'named, with fewer files' : ''))];
+  // a second line for the same file that Studio cannot make out stays, and then nobody knows whether the game still reads it
+  const rest = parseEconomyCore(after); const still = new Map(gone.map((l) => [l, mayNameToo(rest, l.key)]));
   const what = gone.length === 1 ? '1 loot file' : `${n(gone.length)} loot files`;
   return {
     files: [{ path: core.path, baseSha256: sha256Hex(core.buf), edits: toStored(plan.edits), entries }],
     preview: {
       fields: entries.map(asField(core.path)), bytes: [],
-      warnings: foreign.map((l) => `Studio has no record of writing the line for ${line(l)}. If your server has that file, the game stops reading it.`),
+      warnings: [
+        ...foreign.map((l) => `Studio has no record of writing the line for ${line(l)}. If your server has that file, the game stops reading it.`),
+        ...gone.filter((l) => still.get(l)!.length).map((l) => `${nameOf(core.path)} keeps a line that may name ${line(l)} too: ${some(still.get(l)!)}. Studio cannot make out for certain what it means, so it does not know whether the game still reads this file. Take that line out by hand.`),
+      ],
       notes: gone.some((l) => l.path !== null) ? ['The files themselves stay as they are. While the game does not read them, what you change in them does nothing on your server.'] : [],
       list: {
         title: 'Loot files the game no longer reads', change: `${what} fewer`, suggested: false, added: 0, made: 'You chose this on the Loot files screen. No AI was used.',
         writes: `Only the lines of ${gone.length === 1 ? 'this file' : 'these files'} go out of ${nameOf(core.path)}. Nothing else in it changes.`, columns: { before: 'Now', after: 'After' },
-        rows: gone.map((l) => ({ item: r.now.files.find((f) => f.path === l.path)?.mod ?? line(l), note: l.file, before: l.how === 'unclear' ? 'named, but it is not clear which file it means' : l.path === null ? 'named, but the file is not in your working copy' : `read from ${line(l)}`, after: 'not read' })),
+        rows: gone.map((l) => ({ item: r.now.files.find((f) => f.path === l.path)?.mod ?? line(l), note: l.file, before: l.how === 'unclear' ? 'named, but it is not clear which file it means' : l.path === null ? 'named, but the file is not in your working copy' : `read from ${line(l)}`, after: still.get(l)!.length ? 'not known' : 'not read' })),
       },
     },
     requiresConfirmation: false, summary: `Loot files: the game no longer reads ${gone.length === 1 ? (r.files.some((f) => f.path === gone[0]!.path) ? called(r, gone[0]!.path!) : line(gone[0]!)) : n(gone.length)}`,
