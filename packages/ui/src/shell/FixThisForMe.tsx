@@ -30,7 +30,7 @@ export function fixedText(r: FixResult): { text: string; warn: boolean } {
   if (r.noteKept) parts.push('Studio could not clear its own note about this failure; press "Fix this for me" once more to finish');
   const last = r.more ? ' There is one more thing to put right: press "Fix this for me" in the other box too.' : ''; // F-483
   if (parts.length) return { text: `${text} But ${parts.join('. And ')}.${last}`, warn: true };
-  return { text: `${text}${last || ' Studio can work again.'}`, warn: false };
+  return { text: `${text}${last || (r.waits ? '' : ' Studio can work again.')}`, warn: false };
 }
 
 /**
