@@ -15,6 +15,15 @@ One line per item: `- [ ] <what in plain words> (<source>, <date>)`. The Session
   - In its program folder run `npm install` once, then `npm start`: the AI settings need a new library.
   - After the first-start page has saved your starting point, and not before, open Sorting. It names the exact place where a copy of your map's `areaflags.map` goes, for the little map beside "Why?". Copy `older-tiers.json` to the same folder: Claude gives you that file in the project. With it Studio suggests today's tiers for the Expansion items. Best before you approve anything of Expansion on Sorting. If you did that first: under "How sure" choose Approved, and look for "Studio would say something else now".
   - On AI settings save your real key, restart Studio and press Check. It is free, and the first real contact with Anthropic.
+- [ ] Look at the page about milestone 2, with its pictures and the short film, and try the short list on it on your PC (Goal 7, 26 Dec 2026)
+  - It is in the project, because it shows your own files. It holds the steps of the line above as well, so you can follow the page alone.
+  - Give milestone 2 a new data folder, as the page says. Never open that folder with the older program (F-405).
+  - The first real AI run is yours alone, after you saved your table of tiers by ammunition. Try one small mod. The web search is off; leave it off for that.
+- [ ] Say whether the new words since your last yes are fine (those of the last check are on the page about milestone 2, and there are pictures of the others in the project; nothing waits for it; Goal 7, 26 Dec 2026)
+  - The sorting words that `milestone-2/goal-2.md` calls not approved, what Claude suggests for the sorting (`milestone-2/goal-6.md`), the copy step of Export for the loot files (`loot-files.md`), hidden ticks on Suggestions (`goal-4.md`, G4-16), and the words of the last check (DV-132 to DV-135).
+- [ ] Optional: protect the branch `milestone-2` on GitHub as `main` is, until it is merged (Goal 1, 25 Dec 2026)
+- [ ] Say whether GitHub's public log may show the browser's bare error code when a browser test cannot open a page (such as net::ERR_NETWORK_CHANGED; a change in `scripts/checks`; one red run on 26 Dec could not be explained without it; 26 Dec 2026)
+- [ ] Typed yes to bring milestone 2 into `main`, after Codex has seen all of it and you have looked (`milestone-2.md`; Goal 7, 26 Dec 2026)
 - [ ] Delete the temporary branch `claude/project-thread-rap4bt` on GitHub, under Branches (left from the Windows tests of 24 Dec; no pull request uses it; GitHub refuses the deletion to Claude; approved by Ed, 25 Dec 2026, 04:59 UTC)
 - [ ] Do not use Export for the real server yet: the next Codex run has to agree with the fixes first (F-263, F-297, F-298, F-335, F-338, F-339, F-349 and F-350, found by the Codex runs of 23 to 26 Dec 2026; fixed since; ticked when Codex agrees)
 - [ ] Look at the pictures of the new words on Export, and say if something should read differently (they went in with the fixes for the Codex findings of 26 Dec and were shown afterwards; DV-129 to DV-131 of the design register; 26 Dec 2026)

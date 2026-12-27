@@ -229,7 +229,7 @@ Only item names, numbers and categories are sent, never the key, folder names or
 
 From the screens: AI settings gets an entry in the menu (2).
 
-To settle with the owner before this goal: line 2 says the cost is shown before each run, and the approved picture `4-ai-settings` has a switch "Ask me before every run. Off means small runs start by themselves".
+The approved picture `4-ai-settings` has a switch "Ask me before every run. Off means small runs start by themselves", while line 2 says the cost is shown before each run. Settled with the owner on 25 December 2026: the switch is left out, and every run waits for his click (`milestone-2/goal-6.md`).
 
 ### Goal 7. The joined-up check
 1. On a copy of the real files, one run goes from loading to sorting, stock, prices, approving, saving and restoring. At the end every file is back exactly as it was.
@@ -258,7 +258,7 @@ Two threads never change the same file at the same time. Each part has folders o
 
 No folder in this repository may be called `reference` or `server-copy`: those hold the private files, and a check refuses them.
 
-The parts are `sorting` (Goal 2), `stock` (Goal 4), `prices` (Goal 5) and `ai` (Goal 6, no folder in `core` yet). Goal 3 changes the Economy screen itself. `packages/service/src/lookup/` holds what several parts look things up in: `GET /api/tier-zones` and `GET /api/item?name=`.
+The parts are `sorting` (Goal 2), `stock` (Goal 4), `prices` (Goal 5), `ai` (Goal 6, no folder in `core`: its rules are in the service) and `loot` (the piece about the loot files, `milestone-2/loot-files.md`). Goal 3 changes the Economy screen itself. `packages/service/src/lookup/` holds what several parts look things up in: `GET /api/tier-zones` and `GET /api/item?name=`.
 
 ### Who may change what already exists
 | Files | Sorting, list and AI key side by side | Intermediate, stock and prices side by side |
