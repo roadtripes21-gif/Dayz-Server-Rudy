@@ -7,8 +7,6 @@ export interface KnownGun { input: KindInput; group: string }
 const SHORT = 0.75;
 const LONG_GUNS = new Set(['assault-rifles', 'carbines', 'sniper-rifles', 'hunting-rifles']);
 const HAND = new Set(['pistols', 'smgs']);
-/** Every kind of gun there is in the start list. */
-export const GUN_KINDS: ReadonlySet<string> = new Set([...LONG_GUNS, ...HAND, 'shotguns', 'launchers']);
 
 /** Reads the group of a gun from its measurements. `known` are guns with a known group; the gun itself is never one of them. */
 export function gunReader(known: readonly KnownGun[]): (i: KindInput) => Clue | null {

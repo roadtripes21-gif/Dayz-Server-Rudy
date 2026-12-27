@@ -300,6 +300,8 @@ describe('how sure', () => {
     const fires = (n: string, ...chain: string[]): ItemFact => ({ ...fact(n, ...chain), section: 'CfgWeapons', chamberableFrom: ['Ammo_7'], weight: 4000, itemSize: [9, 3] }); const kind = (...f: ItemFact[]) => { const x = one(input([type(f[0]!.classname)], [places, type('Game_Sniper', { c: 'weapons', v: ['Tier3'] })], facts(...f))); return [x.group, x.why.clues.map((c) => c.saw)]; };
     expect(kind(fires('X_Thing', 'BoltAction_ExternalMagazine_Base'))).toEqual([null, []]); expect(kind(fires('X_Scope_Thing'))).toEqual([null, []]); expect(kind(fires('X_Thing', 'BoltAction_ExternalMagazine_Base'), fires('Game_Sniper', 'BoltAction_ExternalMagazine_Base'))).toEqual(['sniper-rifles', ['built like Game_Sniper']]);
     expect(kind({ ...fact('X_Thing', 'Magazine_Base'), section: 'CfgMagazines', chamberableFrom: ['Ammo_7'] })[0]).toBe('magazines'); expect(kind(fact('X_Thing', 'BoltAction_ExternalMagazine_Base'))[0]).toBe('magazines');
+    // a rifle called after food or a tool, in its own name and in that of the class its mod made for it, is neither (F-522: the real SNAFUHoneyBadger was "food, Tinned", High)
+    for (const n of ['X_HoneyBadger', 'X_Hammer']) expect(kind(fires(n, `${n}_Base`, 'Rifle_Base'))).toEqual([null, []]);
     // the map's own guns too: they are what the guns of the mods are compared with
     const own = sortItems(input([], [type('GameGun', { c: 'weapons', v: ['Tier3'] })], facts(fires('GameGun', 'Shotgun_ExternalMagazine_Base')))).own; expect(own.map((o) => o.group)).toEqual(['shotguns']);
   });
