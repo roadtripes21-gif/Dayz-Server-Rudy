@@ -93,6 +93,7 @@ export function StockScreen({ api, stock = httpStockApi }: { api: StudioApi; sto
           {short ? <button type="button" className="link" onClick={() => setWhole((w) => { const n = new Set(w); if (!n.delete(mod)) n.add(mod); return n; })}>{all ? 'Show fewer' : `Show all ${count(list.length)}`}</button> : null}
           {under.length ? <span className="sub">Still here: {count(under.length)} you ticked, typed or sent</span> : null}
           {mod === VANILLA ? null : <span className="stk-give"><PercentBox key={mod} value={pct} of={mod} disabled={busy} onChange={(v) => choose({ percents: { ...choices.percents, [mod]: v } })} /></span>}</div></td></tr>
+        {shown.length ? <Heads /> : null}
         {shown.map((r) => <FamilyRow key={r.f.id} r={r} on={focused?.f.id === r.f.id} asking={asking.has(r.f.id)} wanted={draft.ticks[r.f.id] === true} looked={looked(r.f)} data={data!} locked={locked} onTick={onTick} onFocus={onFocus} onType={onType} />)}
       </tbody>
     );
@@ -116,8 +117,7 @@ export function StockScreen({ api, stock = httpStockApi }: { api: StudioApi; sto
               <div className="card grow table-card" ref={box}>
                 {on.length || own.open ? (
                   <table className="stk-table">
-                    <colgroup><col style={{ width: 48 }} /><col style={{ width: 260 }} /><col style={{ width: own.open ? 76 : 60 }} /><col /><col style={{ width: 236 }} /><col style={{ width: own.open ? 66 : 54 }} /><col style={{ width: 72 }} /><col style={{ width: 140 }} /></colgroup>
-                    <thead><tr><th><span className="sr">Tick</span></th><th>Family</th><th>Now</th><th>Closest vanilla item</th><th>Suggested each</th><th>Min</th><th>Total</th><th>How sure</th></tr></thead>
+                    <colgroup><col style={{ width: 48 }} /><col style={{ width: 256 }} /><col style={{ width: own.open ? 76 : 70 }} /><col /><col style={{ width: 236 }} /><col style={{ width: 96 }} /><col style={{ width: 94 }} /><col style={{ width: 126 }} /></colgroup>
                     {own.open ? own.families ? table(VANILLA, hits, SOME, others)
                       : <tbody><tr><td colSpan={8} className="sub">Reading the map's own items…</td></tr></tbody> : null}
                     {on.map((l) => table(l.mod, byMod.get(l.mod) ?? [], FEW))}
@@ -195,6 +195,10 @@ function PercentBox({ value, of, disabled, onChange }: { value: number; of: stri
     onChange={(e) => { const t = e.target.value; setText(t); if (/^\d+$/.test(t.trim()) && isPercent(Number(t))) onChange(Number(t)); }} onBlur={() => { if (bad) setText(String(value)); }} />% of the vanilla item's stock</>;
 }
 
+/** The names of the columns, directly above the rows they belong to: once for each mod (owner, 27 December 2026, picture 7). */
+const HEADS: readonly (readonly [string, string])[] = [['Item', 'and its colours'], ['Now', 'of each'], ['Based on', 'closest vanilla item'], ['New amount', 'of each'], ['Minimum', 'of each'], ['Together', 'all colours'], ['How sure', 'Studio is']];
+const Heads = () => <tr className="stk-heads"><th scope="col"><span className="sr">Tick</span></th>{HEADS.map(([name, more]) => <th key={name} scope="col">{name}<span>{more}</span></th>)}</tr>;
+
 /** The colours of one thing can have different amounts: "90–100" is a little smaller, so it stays in its column. */
 const numbers = (t: string) => (t.includes('–') ? 'stk-n stk-from' : 'stk-n');
 
@@ -216,7 +220,7 @@ const FamilyRow = memo(function FamilyRow({ r, on, asking, wanted, looked, data,
       <td>{asking ? <span className="sub">Looking…</span> : match ? <><Mono><Name of={match.to} /></Mono><div className="stk-f">stock {count(match.stock)}{match.by === 'middle' ? `, ${match.near.length === 1 ? 'not the closest' : match.near.length === 2 ? 'the higher of 2' : `middle of ${count(match.near.length)}`}` : ''}</div></> : f.differ === 'all' ? <>not alike<div className="stk-f">correct their tiers on Sorting first</div></> : !looked ? <span className="stk-f">not looked for yet</span> : <><Mono>nothing close</Mono>{r.waits || r.plan?.ends.length ? null : <div className="stk-f">{now === '0' ? 'stays at 0' : `keeps the ${now} it has`}</div>}</>}</td>
       <td><input className={`stk-inp${r.ticked ? ' ed' : ''}`} inputMode="numeric" aria-label={`Amount for each ${f.name}`} aria-invalid={r.typed && r.amount === null} disabled={locked || !!r.waits || r.state === 'hand' || f.differ === 'all' || shut === f.items.length} value={r.text} placeholder={r.text ? undefined : 'differs'} onFocus={() => onFocus(f)} onChange={(e) => onType(f, e.target.value, r.suggested)} /> {how ? <span className="stk-f stk-one">{how}</span> : null}
         {first ? <div className="stk-f">written as {count(first.is)}: {first.why}</div> : null}{r.plan?.over.length ? <div className="stk-f warntext">{items(r.plan.over.length)} would go above 999, so {r.plan.over.length === 1 ? 'it stays' : 'they stay'}</div> : null}</td>
-      <td className={numbers(map.min)}>{map.min}</td><td className="stk-n"><b>{count(map.next)}</b></td>
+      <td className={numbers(map.min)}>{map.min}</td><td className="stk-n">{f.items.length > 1 /* for one item it would say the new amount again */ ? <b>{count(map.next)}</b> : null}</td>
       <td>{r.state === 'waits' ? <span className="pill info" title={`It is in ${r.waits}. Approve or reject that first.`}>In Proposals</span> : r.state === 'hand' ? <span className="pill mute" title="You typed its amount in Economy, so it does not move.">Set by you</span> : r.state === 'yours' ? <span className="stk-f">yours</span> : r.state === 'approved' ? <span className="pill mute">Approved</span> : !looked ? null : <SurePill sure={match?.sure ?? 'unknown'} />}</td>
     </tr>
   );
