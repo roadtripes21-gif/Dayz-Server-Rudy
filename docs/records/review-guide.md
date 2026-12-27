@@ -17,9 +17,22 @@ The charter wins over this page. A review is there to find what would hurt the o
 | --- | --- |
 | Studio code that writes, deletes, restores or exports files, or says something is saved or verified | Everything on this page, then a second pass that looks only for faults. Keep looking until new checks stop finding anything |
 | Any other app code | Everything except "File writing", once |
-| Only documents, tests or tools | Read all of it, check it against the decisions, and check that no test was weakened |
+| Rule files, tests or tools | Read all of it, check it against the decisions, and check that no test was weakened |
+| Only words: other documents, or words on a screen | The quick check below, instead of "How to review" |
 
-The files in the change decide the row. If in doubt, use the stricter one.
+The files in the change decide the row, and for words on a screen the quick check does. If in doubt, use the stricter one.
+
+## The quick check, when only words change
+
+A fresh Claude who did not write the change does it. The app is not run and no code is broken on purpose. One "no" below, for any part of the pull request, and all of it gets the ordinary review of its row.
+
+1. **Only these files changed.** Compare with the branch it merges into (`git diff --name-status`). Allowed are documents, screen files in `packages/ui/src`, tests that quote the changed words, and new pictures. Not allowed is any file that needs the owner's typed yes (`build-block-rule.md`, section 4).
+2. **Only words changed in them.** For screen files and tests, list every change as a pair: old words, new words. A pair holds only text that the screen shows: no code, no name in braces, no condition, no link address, no new or changed number. Then put the old words back in a throwaway copy. `git diff` against the old version must be empty. That proves the list is complete.
+3. **Nothing else uses the words.** Search `packages/` for the old and the new words. No code may compare, save or send them.
+4. **The words promise nothing.** They do not say what Studio did, did not do, will do or has checked, such as "saved", "identical", "nothing changed" or "can be undone". No warning is taken away or made weaker. Words that do any of this get the ordinary review, as words from working code: every case the sentence covers is tested.
+5. **They are the agreed words.** On a screen, they match what the owner approved, or are a small change that keeps the meaning (GR-010), and they fit in the picture. In a document, every approval, decision or result it reports can be found where it says.
+
+The review gives the list of pairs and the answer to each point. The automatic checks on GitHub still run and must be green before the merge.
 
 ## How to review
 
