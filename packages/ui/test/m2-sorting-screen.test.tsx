@@ -161,6 +161,17 @@ describe('ticking and choosing', () => {
     expect((queue.sent[0] as unknown as { rows: { names: string[]; tiers: string[]; own: boolean }[] }).rows.map((r) => [r.names[0], r.tiers, r.own])).toEqual(Array.from({ length: 7 }, (_, k) => [`DG_T${k}`, ['Tier2'], false]));
     cleanup(); await open(); expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Tick all from my table' }).disabled).toBe(true);
   });
+  it('"Tick all from my table" keeps to the mod that is chosen, and leaves what Claude suggested alone', async () => {
+    const mine = (name: string, over: object = {}) => family(name, { how: 'ammo', based: null, note: '7x40mm', tiers: ['Tier2'], ...over }); const gear = mine('DV_Gun', { path: GEAR, mod: 'Demo Gear' }); const asked = mine('DG_Asked', { how: 'none' }); const says = { id: 1, category: 'weapons', group: 'rifles', tiers: ['Tier1'], kindSure: 'medium', tiersSure: 'medium', sure: 'medium', like: null, claude: 'Haiku 5.5' };
+    const d = sortingData(); d.families.push(mine('DG_One'), gear, asked); await open({ ...d, claude: { [asked.id]: says } } as unknown as SortingData); press(/^Demo Gear/); press('Tick all from my table'); press(/^All/); press('Show all 6'); const ticked = () => names().filter((n) => box(n!).checked).sort(); expect(text(line('DG_Asked'))).toContain('Claude, Haiku 5.5');
+    expect(ticked()).toEqual(['DV_Gun']); press('Tick all from my table'); expect(ticked()).toEqual(['DG_One', 'DV_Gun']);
+  });
+  it('"Tick all from my table" waits during a send, and while Studio cannot say what is in Proposals', async () => {
+    const d = () => { const x = sortingData(); x.families.push(family('DG_One', { how: 'ammo', based: null, note: '7x40mm', tiers: ['Tier2'] })); return x; }; const button = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Tick all from my table' });
+    const queue = fakeQueue(); const create = queue.createProposal; let go = () => {}; queue.createProposal = async (r) => { await new Promise<void>((ok) => { go = ok; }); return create(r); }; await open(d(), queue); fireEvent.click(box('DG_Carbine')); expect(button().disabled).toBe(false);
+    press('Send to Proposals'); expect(button().disabled).toBe(true); await act(async () => { go(); }); await waitFor(() => expect(button().disabled).toBe(false)); cleanup();
+    const unread = fakeQueue(); unread.listProposals = async () => { throw new Error('Proposals could not be read.'); }; await open(d(), unread); expect(button().disabled).toBe(true);
+  });
   it('the owner chooses another category, subcategory and tiers; that ticks it, and can be taken back', async () => {
     const { queue } = await open(); fireEvent.click(within(line('DG_Odd')).getByRole('button', { name: 'DG_Odd' })); const pick = (name: string, value: string) => fireEvent.change(within(panel()).getByRole('combobox', { name }), { target: { value } });
     pick('Category', 'clothes'); expect(within(panel()).getAllByRole('option').map(text)).toContain('Chest rigs'); expect(within(panel()).getAllByRole('option').map(text)).not.toContain('Rifles'); pick('Subcategory', 'hats');
