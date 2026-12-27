@@ -1,6 +1,7 @@
 // What is known about an item, and who says so: the owner's own mod files first (item-facts.sqlite), and where they do not say it, the list another server publishes
 // (core item-list.ts). Both can be missing: that is said, and nothing is guessed. Read only.
 import { existsSync, readFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { parseItemList, type ItemFact, type ItemList, type ListItem } from '@studio/core';
 import { FactsSchemaError } from '../facts/store';
 import { readFacts } from './facts-file';
@@ -20,8 +21,11 @@ const why = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 const factsProblem = (e: unknown): string => (e instanceof FactsSchemaError && e.found !== undefined ? `The item facts file could not be read: ${why(e)}`
   : 'The item facts file could not be read. If "npm run facts" is running, wait until it is done. If not, run it again, and if that fails too, delete the file studio/item-facts.sqlite first, and no other: it is made again from the mods.');
 
+/** The item facts file is not there. It has a folder of its own (the program's, not the data folder's, where the map and the older tiers go), so it is named (F-389). */
+export const noFacts = (files: LookupFiles, so: string): string => `There is no item facts file yet, so ${so}.${files.factsPath ? ` Copy item-facts.sqlite into the folder ${dirname(files.factsPath)}, and open this page again.` : ''}`;
+
 export function readItemList(path: string | undefined): { state: KnownItem['sources']['list']; list: ItemList | null } {
-  if (!path || !existsSync(path)) return { state: { ok: false, message: 'There is no list of items from another server yet.' }, list: null };
+  if (!path || !existsSync(path)) return { state: { ok: false, message: 'There is no list of items from another server yet. You can fetch one on Suggestions, Trader prices.' }, list: null };
   try {
     const list = parseItemList(readFileSync(path));
     return list.ok ? { state: { ok: true, madeBy: list.madeBy, date: list.date }, list } : { state: { ok: false, message: list.issues[0]!.message }, list: null };
@@ -30,7 +34,7 @@ export function readItemList(path: string | undefined): { state: KnownItem['sour
 
 export function knownItem(files: LookupFiles, className: string): KnownItem {
   let facts: ItemFact[] = []; let mods: SourceState = { ok: true };
-  if (!files.factsPath || !existsSync(files.factsPath)) mods = { ok: false, message: 'There is no item facts file yet, so nothing is known from the mods\' own files.' };
+  if (!files.factsPath || !existsSync(files.factsPath)) mods = { ok: false, message: noFacts(files, "nothing is known from the mods' own files") };
   else try { facts = readFacts(files.factsPath, className); } catch (e) { mods = { ok: false, message: factsProblem(e) }; }
 
   const { state, list } = readItemList(files.itemListPath);

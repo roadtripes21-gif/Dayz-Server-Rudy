@@ -1,12 +1,12 @@
 // Reads everything the sorting engine needs from the working copy and from the two sources of facts, runs it, and keeps the answer until one of them changes. Read only.
 import { readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
-import { compareSorting, listNow, OWN_PLACE, parseMarketCategory, parseOlderTiers, parseTypes, sha256Hex, sortItems, zonesOf, type ItemFact, type ItemList, type OlderTiers, type SortFile, type SortInput, type SortList, type Sorting } from '@studio/core';
+import { compareSorting, isForNew, listNow, OWN_PLACE, parseMarketCategory, parseOlderTiers, parseTypes, sha256Hex, sortItems, zonesOf, type ItemFact, type ItemList, type OlderTiers, type SortFile, type SortInput, type SortList, type Sorting } from '@studio/core';
 import { classify, type Workspace } from '../api/workspace';
 import { unprocessable } from '../api/errors';
 import { gitText } from '../batch/git';
 import { readFacts } from '../lookup/facts-file';
-import { knownItem, readItemList, type LookupFiles, type SourceState } from '../lookup/items';
+import { knownItem, noFacts, readItemList, type LookupFiles, type SourceState } from '../lookup/items';
 import { contentStamp, fileStamp, isThere } from '../lookup/stamp';
 import { decisions, sortingState, type Decision, type PastChange } from './state';
 
@@ -78,6 +78,7 @@ export class SortingReader {
         return;
       }
       const name = posix.basename(path).replace(/\.json$/i, '');
+      if (isForNew(name)) return; // Studio put its items there itself, by this very sorting: that is no second source for it (F-386)
       for (const it of parseMarketCategory(bufs[i]!).items) for (const n of [it.className, ...it.variants]) if (!market.has(n.toLowerCase())) market.set(n.toLowerCase(), name);
     });
     const state = await sortingState(ws.repoRoot); const list = listNow(state.changes.map((c) => c.change), names.categories); const decided = decisions(state, list);
@@ -99,7 +100,7 @@ export class SortingReader {
 }
 
 function readAllFacts(files: LookupFiles): { state: SourceState; by: Map<string, ItemFact[]> } {
-  const by = new Map<string, ItemFact[]>(); if (!isThere(files.factsPath)) return { state: { ok: false, message: "There is no item facts file yet, so nothing is known from the mods' own files." }, by };
+  const by = new Map<string, ItemFact[]>(); if (!isThere(files.factsPath)) return { state: { ok: false, message: noFacts(files, "nothing is known from the mods' own files") }, by };
   try { for (const f of readFacts(files.factsPath!)) { const k = f.classname.toLowerCase(); const l = by.get(k); if (l) l.push(f); else by.set(k, [f]); } return { state: { ok: true }, by }; }
   catch {
     // what is wrong with it, and what to do, in the words the rest of Studio uses for it

@@ -1,6 +1,6 @@
 // The loot files of the working copy and what cfgeconomycore.xml in the mission folder says about them. Read only.
 import { posix } from 'node:path';
-import { checkTypesNames, lootFiles, OWN_PLACE, parseEconomyCore, sharedItems, type EconomyCore, type LimitsDoc, type LootFileIn, type LootNow, type SharedItem, type TypesDoc, type TypesEntry } from '@studio/core';
+import { checkTypesNames, itemsNow, lootFiles, OWN_PLACE, parseEconomyCore, sharedItems, type EconomyCore, type LimitsDoc, type LootFileIn, type LootNow, type SharedItem, type TypesDoc, type TypesEntry } from '@studio/core';
 import { unprocessable } from '../api/errors';
 import type { TypesReads } from '../api/proposals';
 import { classify, type Workspace } from '../api/workspace';
@@ -22,10 +22,18 @@ export async function readLoot(ws: Workspace, from: Pick<TypesReads, 'types'> = 
   for (const path of all.filter((p) => classify(p) === 'types')) {
     let read: { buf: Uint8Array; doc: TypesDoc } | null = null; let message: string | undefined;
     try { read = await from.types(path); docs.set(path, read); if (!read.doc.ok) message = read.doc.issues[0]?.message; } catch (e) { message = (e as Error).message; }
-    const strange = new Map<string, number>(); if (read?.doc.ok) for (const w of checkTypesNames(read.doc, limits)) if (w.kind !== 'extra-category' && w.name) strange.set(w.name, (strange.get(w.name) ?? 0) + 1);
+    const strange = new Map<string, { items: number; idle: number; stuck: number }>();
+    if (read?.doc.ok) {
+      const odd = checkTypesNames(read.doc, limits).filter((w) => w.kind !== 'extra-category' && w.name);
+      const now = odd.length ? itemsNow(read.doc.entries, { path, mod: null }, limits.values, new Set()) : null; // as Sorting sees each of them: `stuck` it cannot change, `idle` only once it has a stock
+      for (const w of odd) {
+        const s = strange.get(w.name) ?? { items: 0, idle: 0, stuck: 0 }; strange.set(w.name, s); const i = now!.get(w.entry);
+        s.items++; if (w.kind === 'usage' || !i || i.aside === 'layout') s.stuck++; else if (!i.stock) s.idle++;
+      }
+    }
     files.push({
       ...whereItLies(path, mission),
-      entries: read?.doc.ok ? read.doc.entries : null, ...(message === undefined ? {} : { message }), strange: [...strange].map(([name, items]) => ({ name, items })),
+      entries: read?.doc.ok ? read.doc.entries : null, ...(message === undefined ? {} : { message }), strange: [...strange].map(([name, s]) => ({ name, ...s })),
     });
   }
   const cores = all.filter((p) => low(p) === low(`${mission}/cfgeconomycore.xml`)); const path = cores[0] ?? null; let buf: Uint8Array | null = null; let doc: EconomyCore | null = null;

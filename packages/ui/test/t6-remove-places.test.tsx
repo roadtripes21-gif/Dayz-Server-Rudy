@@ -66,7 +66,7 @@ describe('T6: delete a zone', () => {
     expect(within(tile('unsent')).getByText('2')).toBeTruthy();
     expect(sendBtn().textContent).toBe('Send 2 changes to Proposals');
     fireEvent.click(sendBtn());
-    await waitFor(() => expect(api.sent).toEqual([{ kind: 'zone-delete', path: ZONE, removeTraders: true }]));
+    await waitFor(() => expect(api.sent).toEqual([{ kind: 'zone-delete', path: ZONE, removeTraders: true, was: [{ name: 'ExpansionTraderDemo.Armourer', position: [110.5, 2, 310] }] }]));
   });
 
   it('Undo delete, and Undo last, put the zone back; an unsent zone edit is not sent with a delete', async () => {
@@ -115,7 +115,7 @@ describe('T6: remove a placed trader', () => {
     expect(btn('Undo remove ExpansionTraderDemo.Armourer, line 1')).toBeTruthy();
     expect(within(places()).getByText('Going')).toBeTruthy(); // the Armourer under Demo Harbour
     fireEvent.click(sendBtn());
-    await waitFor(() => expect(api.sent).toEqual([{ kind: 'trader-remove', file: MAP, lines: [0] }]));
+    await waitFor(() => expect(api.sent).toEqual([{ kind: 'trader-remove', file: MAP, lines: [0], was: [{ name: 'ExpansionTraderDemo.Armourer', position: [110.5, 2, 310] }] }]));
   });
 
   it('Undo remove takes the mark off; a position typed before Remove is not sent with it', async () => {
@@ -135,7 +135,7 @@ describe('T6: remove a placed trader', () => {
     click('Remove ExpansionTraderDemo.Medic, line 2');
     expect(within(tile('unsent')).getByText('2')).toBeTruthy();
     fireEvent.click(sendBtn());
-    await waitFor(() => expect(api.sent).toEqual([{ kind: 'trader-remove', file: MAP, lines: [0, 1] }]));
+    await waitFor(() => expect(api.sent).toEqual([{ kind: 'trader-remove', file: MAP, lines: [0, 1], was: [{ name: 'ExpansionTraderDemo.Armourer', position: [110.5, 2, 310] }, { name: 'ExpansionTraderDemo.Medic', position: [9000, 2, 9000] }] }]));
   });
 
   it('a line going with its zone has no Remove button of its own, and is sent once (with the zone)', async () => {
@@ -150,7 +150,7 @@ describe('T6: remove a placed trader', () => {
     expect(row.textContent).toMatch(/Going with its zone/);
     expect(within(tile('unsent')).getByText('2')).toBeTruthy();
     fireEvent.click(sendBtn());
-    await waitFor(() => expect(api.sent).toEqual([{ kind: 'zone-delete', path: ZONE, removeTraders: true }]));
+    await waitFor(() => expect(api.sent).toEqual([{ kind: 'zone-delete', path: ZONE, removeTraders: true, was: [{ name: 'ExpansionTraderDemo.Armourer', position: [110.5, 2, 310] }] }]));
     await tick();
     // the line's own mark went with the zone proposal: nothing is left to send
     expect(within(tile('unsent')).getByText('0')).toBeTruthy();

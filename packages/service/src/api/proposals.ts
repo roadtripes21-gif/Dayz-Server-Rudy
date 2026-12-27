@@ -8,7 +8,7 @@ import { economyHistory, partsOf, percentOf, remembered, type Remembered } from 
 import { bad, notFound, unprocessable } from './errors';
 import { NOT_SORTED, subcategories } from './subcategories';
 import type { Workspace } from './workspace';
-import { buildZoneNew, buildTraderPlace, buildZoneDelete, buildTraderRemove } from './places';
+import { buildZoneNew, buildTraderPlace, buildZoneDelete, buildTraderRemove, lineNow } from './places';
 
 export interface StoredEdit { start: number; end: number; text: string }
 /**
@@ -55,7 +55,7 @@ export function named(b: Built, id: string): Built {
   for (const f of b.files) { for (const e of f.entries) e.proposal = id; for (const n of [...(f.economy ?? []), ...(f.sorting ?? [])]) n.proposal = id; }
   return b;
 }
-export interface Built { files: FileChangeData[]; preview: Preview; requiresConfirmation: boolean; summary: string }
+export interface Built { files: FileChangeData[]; preview: Preview; requiresConfirmation: boolean; summary: string; /** The request as it was carried out, where that is kept in the place of what was asked: a placed trader can be on another line by now. */ request?: Req }
 
 const dec = new TextDecoder();
 const enc = new TextEncoder();
@@ -346,13 +346,16 @@ const triple = (v: unknown, what: string): [number, number, number] => {
 async function buildZone(ws: Workspace, req: Req): Promise<Built> {
   const path = ws.path(req.file, 'trader-zone');
   const change: { position?: [number, number, number]; radius?: number; buyPercent?: number } = {};
-  const wanted = req.position !== undefined ? triple(req.position, 'Position') : undefined; // the range is checked below, against the position the file has now (X-13)
+  let wanted = req.position !== undefined ? triple(req.position, 'Position') : undefined; // the range is checked below, against the position the file has now (X-13)
   if (req.radius !== undefined) change.radius = within(num(req.radius, 'Radius'), CAPS.radiusMin, CAPS.radiusMax, 'Radius');
   if (req.buyPercent !== undefined) change.buyPercent = within(num(req.buyPercent, 'Buy percentage'), 0, CAPS.buyMax, 'Buy percentage');
   if (!Object.keys(change).length && !wanted) throw bad('Give a position, radius or buy percentage.');
   const { buf, doc } = await ws.zone(path);
   if (!doc.ok) throw unprocessable('read-only-file', `${path} is read-only: ${doc.issues.map((i) => i.message).join(' ')}`);
-  if (wanted) change.position = position(wanted, doc.position?.map((c) => c.value));
+  // all three numbers come along when he changed one. `was`: what the screen showed. A number that is the same as that he did not touch, so it stays as the file has it now (F-434)
+  const now = doc.position!.map((c) => c.value) as [number, number, number]; const seen = wanted && req.was !== undefined ? triple((req.was as { position?: unknown } | null)?.position, 'The position the screen showed') : undefined;
+  if (wanted && seen) wanted = wanted.map((v, i) => (v === seen[i] ? now[i]! : v)) as [number, number, number];
+  if (wanted) change.position = position(wanted, now);
   const plan = planZoneEdits(doc, change);
   if (plan.errors.length) throw unprocessable('invalid', plan.errors.join(' '));
   if (!plan.edits.length) throw unprocessable('no-change', 'That would not change anything.');
@@ -365,15 +368,15 @@ async function buildZone(ws: Workspace, req: Req): Promise<Built> {
   return {
     files: [{ path, baseSha256: sha256Hex(buf), edits: toStored(plan.edits), entries: fields.map((f) => ({ item: zone, field: f.field, oldValue: String(f.before), newValue: String(f.after), proposal: '', source: 'manual' as const })) }],
     preview: { fields, bytes: previewBytes(path, buf, plan.edits), notes: [], warnings: [] },
-    requiresConfirmation: false, summary: `Zone ${zone}: ${fields.map((f) => f.field).join(', ')}`,
+    requiresConfirmation: false, summary: `Zone ${zone}: ${fields.map((f) => f.field).join(', ')}`, ...(seen ? { request: { ...req, position: wanted, was: { position: now } } } : {}),
   };
 }
 
 async function buildTraderPosition(ws: Workspace, req: Req): Promise<Built> {
   const path = ws.path(req.file, 'traders-map');
-  const index = whole(req.index, 'The trader line');
+  const asked = whole(req.index, 'The trader line');
   const wanted = triple(req.position, 'Position');
-  const { buf, doc } = await ws.tradersMap(path);
+  const { buf, doc } = await ws.tradersMap(path); const index = lineNow(doc.entries, asked, req.was);
   const pos = position(wanted, doc.entries[index]?.position); // X-13: a coordinate the file already has is not re-checked against the caps
   const plan = planTraderPosition(doc, index, pos);
   if (plan.errors.length) throw unprocessable('invalid', plan.errors.join(' '));
@@ -384,7 +387,7 @@ async function buildTraderPosition(ws: Workspace, req: Req): Promise<Built> {
   return {
     files: [{ path, baseSha256: sha256Hex(buf), edits: toStored(plan.edits), entries: fields.map((f) => ({ item: e.name, field: f.field, oldValue: String(f.before), newValue: String(f.after), proposal: '', source: 'manual' as const })) }],
     preview: { fields, bytes: previewBytes(path, buf, plan.edits), notes: [], warnings: [] },
-    requiresConfirmation: false, summary: `Trader ${e.name}: new position`,
+    requiresConfirmation: false, summary: `Trader ${e.name}: new position`, request: { ...req, index },
   };
 }
 

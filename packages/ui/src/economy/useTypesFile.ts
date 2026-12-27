@@ -21,6 +21,8 @@ export function useTypesFile(api: StudioApi) {
   /** "Check again" is reading: what would be sent may be about to change, so Send waits for it. */
   const [looking, setLooking] = useState(false);
   const lookSeq = useRef(0);
+  /** The newest question whose numbers are on the screen: an answer to an older one, which can come in later, is from before them. */
+  const readSeq = useRef(0);
   const fileRef = useRef<string | null>(null);
   fileRef.current = file;
 
@@ -57,10 +59,10 @@ export function useTypesFile(api: StudioApi) {
 
   /** Another file: everything of the one before goes (a message in `error` stays), and this one is read. Gives back what stops an answer that comes too late. */
   const read = useCallback((path: string) => {
-    let live = true;
-    lookSeq.current++; setLooking(false);
+    let live = true; const mine = ++lookSeq.current;
+    setLooking(false);
     setData(null); setOpen({}); setOpenGroups({}); setOpenUnknown(false);
-    api.getTypes(path).then((d) => live && setData(d)).catch((e) => live && setError(msg(e)));
+    api.getTypes(path).then((d) => { if (live && mine > readSeq.current) setData(d); }).catch((e) => live && setError(msg(e)));
     void loadOpen(path);
     return () => { live = false; };
   }, [api, loadOpen]);
@@ -75,7 +77,7 @@ export function useTypesFile(api: StudioApi) {
     try {
       await loadOpen(path); // first: a proposal that is not in this list any more is in the numbers that are read after it
       const d = await api.getTypes(path);
-      if (latest()) { setData(d); followNumbers(d); }
+      if (latest()) { readSeq.current = mine; setData(d); followNumbers(d); }
     } catch { if (latest()) setOpenUnknown(true); }
     finally { if (latest()) setLooking(false); }
   }

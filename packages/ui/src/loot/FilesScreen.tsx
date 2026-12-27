@@ -8,23 +8,23 @@ import { SORT_HREF } from '../sorting/SortScreen';
 import { Alerts, Mono } from '../sorting/parts';
 import '../sorting/sorting.css';
 import { httpLootApi, type LootApi, type LootData, type LootFile, type LootLine } from './api';
-import { blockedBy, callIt, couldBe, count, fileName, isOwn, items, lineWaits, list, nameOf, readRows, suggested, tickedFiles, twinsOf, unreadFiles, waitingFiles, type Clash, type Row } from './model';
+import { blockedBy, callIt, couldBe, count, fileName, isOwn, isTicked, items, lineWaits, list, nameOf, readRows, tickedFiles, twinsOf, unreadFiles, waitingFiles, type Clash, type Row, type Ticks } from './model';
 import { Card, Foot, Lit, Tile, Waits } from './parts';
 import { useLoot } from './useLoot';
 import './loot.css';
 
 export const FILES_HREF = '#/sorting/loot-files';
-const NO_FLIPS: ReadonlySet<string> = new Set();
+const NONE: Ticks = new Map();
 const sum = (files: readonly LootFile[]) => files.reduce((n, f) => n + f.items, 0);
 
 export function FilesScreen({ api, loot = httpLootApi }: { api: StudioApi; loot?: LootApi }) {
   const { data, open, failed, load } = useLoot(api, loot.files); const { busy, send } = useSender(api); const [error, setError] = useState<string | null>(null); const [sent, setSent] = useState<Proposal[] | null>(null);
-  /** What he changed about the ticks Studio set, and what of that he had changed when he last sent. */ const [flipped, setFlipped] = useState(NO_FLIPS); const [settled, setSettled] = useState(NO_FLIPS); const [focus, setFocus] = useState<string | null>(null);
-  const waits = useMemo(() => waitingFiles(open ?? []), [open]); const ticked = data ? tickedFiles(data, flipped, waits.files) : []; const read = data ? readRows(data) : []; const rest = data ? unreadFiles(data) : [];
-  const changed = rest.filter((f) => flipped.has(f.path) !== settled.has(f.path) && !waits.files.has(f.path)).length; const locked = busy || !open || !data || data.core.problem !== null;
+  /** The ticks he set or took off himself, and how those stood when he last sent. */ const [his, setHis] = useState(NONE); const [settled, setSettled] = useState(NONE); const [focus, setFocus] = useState<string | null>(null);
+  const waits = useMemo(() => waitingFiles(open ?? []), [open]); const ticked = data ? tickedFiles(data, his, waits.files) : []; const read = data ? readRows(data) : []; const rest = data ? unreadFiles(data) : [];
+  const changed = rest.filter((f) => isTicked(f, his) !== isTicked(f, settled) && !waits.files.has(f.path)).length; const locked = busy || !open || !data || data.core.problem !== null;
   const leaveDialog = useLeaveProtection({ unsent: changed, busy, what: `You changed ${count(changed)} tick${changed === 1 ? '' : 's'} and did not send that to Proposals. Leave and lose it? Nothing has been written or proposed.` });
   const hooks = { start: () => { setError(null); setSent(null); }, error: setError, refresh: load, done: (made: Proposal[]) => { if (made.length) setSent(made); } };
-  const flip = (f: LootFile) => { setFocus(f.path); setFlipped((o) => { const n = new Set(o); if (!n.delete(f.path)) n.add(f.path); return n; }); };
+  const flip = (f: LootFile) => { setFocus(f.path); setHis((o) => new Map(o).set(f.path, !isTicked(f, o))); };
   const stop = (l: LootLine) => void send([{ request: { kind: 'loot-drop', lines: [{ folder: l.folder, file: l.file }] }, onSent: () => {} }], hooks);
   const all: Row[] = [...read, ...rest.map((f) => ({ key: f.path, file: f, line: null, name: nameOf(f) }))]; const focused = all.find((r) => r.key === focus) ?? all.find((r) => r.file?.status === 'look') ?? all.find((r) => r.file?.status === 'ready') ?? all[0] ?? null;
 
@@ -63,7 +63,7 @@ export function FilesScreen({ api, loot = httpLootApi }: { api: StudioApi; loot?
                 </tbody> : null}
               </table>
             </div>
-            <Foot sent={sent} some={ticked.length > 0} locked={locked} busy={busy} onNone={() => setFlipped(new Set(rest.filter(suggested).map((f) => f.path)))} onSend={() => void send([{ request: { kind: 'loot-load', files: ticked.map((f) => f.path) }, onSent: () => setSettled(flipped) }], hooks)}
+            <Foot sent={sent} some={ticked.length > 0} locked={locked} busy={busy} onNone={() => setHis(new Map(rest.map((f) => [f.path, false])))} onSend={() => void send([{ request: { kind: 'loot-load', files: ticked.map((f) => f.path) }, onSent: () => setSettled(his) }], hooks)}
               line={ticked.length ? <><b>{count(ticked.length)} file{ticked.length === 1 ? '' : 's'} ticked, {items(sum(ticked))}.</b> Adds {ticked.length === 1 ? 'its line' : 'their lines'} to cfgeconomycore.xml. Nothing changes until you approve.</> : 'Tick the files the game should read. Nothing changes until you approve it in Proposals.'} />
           </> : failed ? null : <div className="empty sub">Reading the loot files…</div>}
         </div>
@@ -128,11 +128,21 @@ function Panel({ row, data }: { row: Row | null; data: LootData }) {
     {f ? null : <LostLine line={row.line!} data={data} />}
     {f?.stopped ? <Card lab="You had it stopped">Studio took its line out of cfgeconomycore.xml when you asked for that. So this file is not ticked for you.</Card> : null}
     {f?.maybe.length ? <Card lab="It may be read already" warn>cfgeconomycore.xml names {list(f.maybe.map((m) => `${m.folder}/${m.file}`))}, and Studio cannot tell whose that is. If it is this one, the game would read the same items twice.</Card> : null}
-    {f?.strange.length ? <Card lab="Names your map does not have" warn>{f.strange.map((x, i) => <span key={x.name}>{i ? ', ' : ''}<b>{x.name}</b> on {items(x.items)}</span>)}. Server owners do not agree on what the game does then: it may leave those items out, or bring no loot back at all. {f.status === 'look' ? 'So this file is not ticked for you. ' : ''}<a className="link" href={SORT_HREF}>Put them right in Sort items</a></Card> : null}
+    {f?.strange.length ? <Card lab="Names your map does not have" warn>{f.strange.map((x, i) => <span key={x.name}>{i ? ', ' : ''}<b>{x.name}</b> on {items(x.items)}</span>)}. Server owners do not agree on what the game does then: it may leave those items out, or bring no loot back at all. {f.status === 'look' ? 'So this file is not ticked for you. ' : ''}<PutRight strange={f.strange} /></Card> : null}
     {both.length ? <Card lab="In the map's file too"><Mono>{list(both)}</Mono>. By the guide of the game's makers the mod's {both.length === 1 ? 'entry then counts' : 'entries then count'}, not the map's.</Card> : null}
     {f?.twice.length ? <Card lab="In it twice"><Mono>{list(f.twice)}</Mono>. Nobody knows for certain which of the two entries the game uses.</Card> : null}
     {f && f.status !== 'base' && !unread(f) ? <Twins f={f} data={data} /> : null}
     {waits || f?.status === 'loaded' ? <Card lab="Not tried on a server yet">Studio writes these lines the way the game's makers describe. That the items really appear can only be seen on a server: try one small mod first.</Card> : null}
+  </>;
+}
+
+/** Where such names are put right. Sorting changes the file only for items with a stock and an ordinary entry, so for the others he is not sent round in a circle (F-388). */
+function PutRight({ strange }: { strange: LootFile['strange'] }) {
+  const sum = (of: 'items' | 'idle' | 'stuck') => strange.reduce((n, x) => n + (x[of] ?? 0), 0); const all = sum('items'), idle = sum('idle'), stuck = sum('stuck'); const now = all - idle - stuck;
+  return <>
+    {now ? <><a className="link" href={SORT_HREF}>Put them right in Sort items</a>{idle || stuck ? '. ' : ''}</> : null}
+    {idle ? <>{idle === all ? 'None of these has' : `${count(idle)} of them ${idle === 1 ? 'has' : 'have'} no`} stock{idle === all ? ' now' : ''}, and Studio changes the names in the file only of items that have some. Give {idle === 1 ? 'it' : 'them'} an amount in <a className="link" href="#/suggestions">Suggestions</a> first, then sort {idle === 1 ? 'it' : 'them'}.{stuck ? ' ' : ''}</> : null}
+    {stuck ? `Studio cannot change ${stuck === all ? (all === 1 ? 'it' : 'these') : `${count(stuck)} of them`}: put ${stuck === 1 ? 'it' : 'them'} right in the file yourself, or leave ${stuck === 1 ? 'it' : 'them'} as ${stuck === 1 ? 'it is' : 'they are'}.` : null}
   </>;
 }
 

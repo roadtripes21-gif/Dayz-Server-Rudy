@@ -5,7 +5,7 @@
 import { posix } from 'node:path';
 import { parseTraderZone, parseTradersMap, profileBytes, sha256Hex, tokenizeLines, zoneDisplayName } from '@studio/core';
 import { EMPTY_SHA256, checkNewFile, checkRemovable, checkResult } from '../batch/batch';
-import { bad, notFound, unprocessable } from './errors';
+import { bad, conflict, notFound, unprocessable } from './errors';
 import { classify, type Workspace } from './workspace';
 import type { Built, FileChangeData, Preview, PreviewField } from './proposals';
 
@@ -362,7 +362,11 @@ export async function buildZoneDelete(ws: Workspace, req: Req): Promise<Built> {
   // the traders standing in this zone (it is the smallest zone around them): kept by default, removed only when the owner chose so
   const map = await theMap(ws, all);
   const zones = await tradingZones(ws, all);
-  const inZone = map ? map.doc.entries.filter((e) => !e.locked && zoneAt(e.position, zones) === path).map((e) => e.index) : [];
+  const standing = map ? map.doc.entries.filter((e) => !e.locked && zoneAt(e.position, zones) === path) : []; const inZone = standing.map((e) => e.index);
+  if (removeTraders && req.was !== undefined) { // "with its traders" is about the ones he saw in it: another can have come or gone in between (F-433)
+    if (!Array.isArray(req.was)) throw bad('Give the traders that stand in this zone.'); const spots = (all: { name: string; position: readonly number[] }[]) => all.map((e) => `${e.name} ${e.position.join(' ')}`).sort().join('\n');
+    if (spots(req.was.map(seenOn)) !== spots(standing)) throw conflict('zone-traders', `The traders in zone ${name} are not the same any more as when you chose to delete it with its traders, so no proposal was made for it. Open Traders again to see who stands there now, and delete the zone there.`);
+  }
   if (map && inZone.length && removeTraders) {
     const r = removeMapLines(map.path, map.buf, map.doc, inZone);
     checkLinesGone(map.path, map.buf, map.doc, r.file, inZone);
@@ -379,6 +383,23 @@ export async function buildZoneDelete(ws: Workspace, req: Req): Promise<Built> {
     summary: `Delete zone ${name} (${posix.basename(path)})${removeTraders && inZone.length ? ` and its ${inZone.length === 1 ? 'trader' : `${inZone.length} traders`}` : ''}` };
 }
 
+/** What the screen showed on a line of traders.map. */
+function seenOn(v: unknown): { name: string; position: [number, number, number] } {
+  const { name, position } = (v ?? {}) as { name?: unknown; position?: unknown }; if (typeof name !== 'string' || !name) throw bad('Give the name of the trader on that line.');
+  return { name, position: triple(position, 'Its place') };
+}
+/**
+ * The number that a placed trader has in traders.map now. A line goes by its number, and a save in between can give that number to another trader: while a proposal waited for "Make it again", or while the
+ * screen still showed the lines from before. So the screen also sends what it showed there (`seen`), and the line is the one with that name at that place. When there is none, or it is not clear which, nothing
+ * is made. Without `seen`, as in a proposal of an older Studio, the number counts.
+ */
+export function lineNow(entries: ReturnType<typeof parseTradersMap>['entries'], index: number, seen: unknown): number {
+  if (seen === undefined) return index; const { name, position } = seenOn(seen);
+  const same = entries.filter((e) => !e.locked && e.name === name && e.position.every((v, i) => v === position[i])); const at = same.find((e) => e.index === index) ?? (same.length === 1 ? same[0] : undefined);
+  if (!at) throw conflict('trader-moved', `${name} is not in traders.map any more as it was when you made this change, so no proposal was made for it. Open Traders again to see how it is now, and make the change there.`);
+  return at.index;
+}
+
 export async function buildTraderRemove(ws: Workspace, req: Req): Promise<Built> {
   const path = ws.path(req.file, 'traders-map');
   const all = await ws.list();
@@ -386,12 +407,13 @@ export async function buildTraderRemove(ws: Workspace, req: Req): Promise<Built>
   if (!Array.isArray(req.lines) || !req.lines.length || !req.lines.every((n) => Number.isSafeInteger(n) && (n as number) >= 0)) throw bad('Give the traders.map lines to remove.');
   const map = await theMap(ws, all);
   if (!map || map.path !== path) throw notFound(`The file ${path} was not found in the working copy.`);
-  const lines = [...new Set(req.lines as number[])].sort((a, b) => a - b);
+  const { was } = req; if (was !== undefined && (!Array.isArray(was) || was.length !== req.lines.length)) throw bad('Give the trader on each of those lines.');
+  const lines = [...new Set((req.lines as number[]).map((n, i) => lineNow(map.doc.entries, n, was?.[i])))].sort((a, b) => a - b);
   const r = removeMapLines(path, map.buf, map.doc, lines);
   checkLinesGone(path, map.buf, map.doc, r.file, lines);
   const fields: PreviewField[] = r.removed.map((n, k) => ({ path, item: n, field: `traders.map line ${lines[k]! + 1}`, before: n, after: 'removed' }));
   const notes = [r.deletesFile ? `These are the last trader lines in ${path}, so the file is deleted. Rollback in History brings it back.`
     : `Takes ${lines.length === 1 ? 'this line' : `these ${lines.length} lines`} out of ${path}; the other lines are not changed. The trader files themselves are kept.`];
-  return { files: [r.file], preview: { fields, bytes: [], notes, warnings: [] }, requiresConfirmation: false,
+  return { files: [r.file], preview: { fields, bytes: [], notes, warnings: [] }, requiresConfirmation: false, ...(was ? { request: { ...req, lines, was: lines.map((i) => map.doc.entries[i]!).map(({ name, position }) => ({ name, position })) } } : {}),
     summary: `Remove placed ${lines.length === 1 ? 'trader' : `${lines.length} traders`}: ${r.removed.join(', ')}` };
 }

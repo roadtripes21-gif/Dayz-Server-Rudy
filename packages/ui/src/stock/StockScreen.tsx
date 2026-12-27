@@ -5,6 +5,7 @@
 //   memory.ts   his choices for each mod, kept in this browser
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Proposal, StudioApi } from '../api';
+import { onChangeHere } from '../shell/otherWindows';
 import { ScreenButtons } from '../shell/ScreenButtons';
 import { Shell } from '../shell/Shell';
 import { errorText, SEND_RUNNING, SentBanner, useLeaveProtection, useSender } from '../shell/unsent';
@@ -65,6 +66,7 @@ export function StockScreen({ api, stock = httpStockApi }: { api: StudioApi; sto
     try { const all = await stock.own(); setOwn((o) => ({ ...o, families: all })); } catch (e) { setError(errorText(e)); setOwn((o) => ({ ...o, open: false })); }
   };
   const again = async () => { await load(); if (own.families) { try { const all = await stock.own(); setOwn((o) => ({ ...o, families: all })); } catch (e) { setError(errorText(e)); } } };
+  const reread = useRef(again); reread.current = again; useEffect(() => onChangeHere(() => void reread.current()), []); // also when a save, restore or repair from this window ends: he may have come here while it ran (F-390)
   const send = () => {
     if (!data || locked || wrong.length || !ticked.length) return; const late = new Set<string>();
     const jobs = requestsOf(rows, proposals ?? []).map((q) => ({ request: { ...q.request, ...(q.instead.length ? { replaces: q.instead } : {}) }, onSent: () => { for (const { id } of q.instead) late.add(id); const ids = new Set(q.ids); setDraft((d) => ({ ...d, ticks: without(d.ticks, ids), typed: without(d.typed, ids) })); } }));

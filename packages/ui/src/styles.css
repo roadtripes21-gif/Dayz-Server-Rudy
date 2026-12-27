@@ -31,6 +31,7 @@ button{font:inherit;color:inherit}
 .h1{margin:0;font-size:38px;font-weight:700;letter-spacing:-.015em}
 .body{flex:1;display:flex;min-height:0}
 .list{width:620px;flex:none;padding:30px 28px;border-right:1px solid var(--line);overflow:auto}
+.detail td.mono,.detail td .old,.detail td .new{overflow-wrap:anywhere}
 .detail{flex:1;min-width:0;padding:30px 40px;display:flex;flex-direction:column;gap:20px;overflow:auto}
 .adv{width:560px;flex:none;background:#0f1316;border-left:1px solid var(--line);padding:30px 28px;display:flex;flex-direction:column;gap:18px;overflow:auto}
 .adv-title{font-size:26px;font-weight:700}

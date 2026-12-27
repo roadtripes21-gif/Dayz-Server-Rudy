@@ -69,7 +69,7 @@ export function AmmoScreen({ api, sorting = httpSortingApi }: { api: StudioApi; 
                   })}
                 </tbody>
               </table>
-              {rows.length ? null : <div className="empty sub">None of your mods has guns or magazines in the working copy, so there is nothing to choose yet.</div>}
+              {rows.length ? null : <div className="empty sub">{data.sources.facts.ok ? 'None of your mods has guns or magazines in the working copy, so there is nothing to choose yet.' : "Studio does not know yet which ammunition your mods' guns take, so there is nothing to choose."}</div>}
               {table.unused.length ? <div className="srt-f srt-kept">Also in your table, for ammunition that no mod item takes now: {table.unused.map(ammoName).join(', ')}. Studio keeps {table.unused.length === 1 ? 'that line' : 'those lines'}.</div> : null}
             </div>
             <div className="card foot ecofoot">

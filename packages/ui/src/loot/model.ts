@@ -44,8 +44,10 @@ export const lineWaits = (waits: ReturnType<typeof waitingFiles>, l: Place): str
 
 /** Ticked for him: what needs one line and nothing else. Of two that can never both be read, neither: that is his choice. Nor one he had Studio take out before. */
 export const suggested = (f: LootFile): boolean => f.status === 'ready' && !f.clashes.length && !f.stopped;
-/** The ticks, from what he changed about the ones Studio set. */
-export const tickedFiles = (d: LootData, flipped: ReadonlySet<string>, waits: ReadonlyMap<string, string>): LootFile[] => unreadFiles(d).filter((f) => (f.status === 'ready' || f.status === 'look') && !waits.has(f.path) && suggested(f) !== flipped.has(f.path));
+/** By file, what he made of its tick himself. It is the tick, not that it differs from Studio's: a save can change what Studio suggests, and his own tick must not turn round with it. */
+export type Ticks = ReadonlyMap<string, boolean>;
+export const isTicked = (f: LootFile, his: Ticks): boolean => his.get(f.path) ?? suggested(f);
+export const tickedFiles = (d: LootData, his: Ticks, waits: ReadonlyMap<string, string>): LootFile[] => unreadFiles(d).filter((f) => (f.status === 'ready' || f.status === 'look') && !waits.has(f.path) && isTicked(f, his));
 export interface Clash { file: LootFile; items: string[] }
 /** The files with some of the same items. */
 export const twinsOf = (d: LootData, f: LootFile): Clash[] => f.clashes.flatMap((c) => { const file = d.files.find((x) => x.path === c.path); return file ? [{ file, items: c.items }] : []; });

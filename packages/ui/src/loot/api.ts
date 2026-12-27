@@ -7,7 +7,7 @@ export type LootStatus = 'base' | 'loaded' | 'ready' | 'look' | 'unreadable' | '
 export interface LootFile {
   path: string; mod: string | null; status: LootStatus; items: number; /** Where a line says it lies, inside the mission folder. */ place: Place | null; /** Lines that may mean this file already. */ maybe: Place[];
   /** It lies in that place in the working copy as well. */ inPlace: boolean; /** Which line names it, from 0. */ line: number | null; why: string | null;
-  /** Categories, tiers and places the map does not define. */ strange: { name: string; items: number }[]; twice: string[]; /** Its items that the map's own file has too. */ inMap: string[]; /** Other files with some of the same items, read or not: Studio adds no line for both. */ clashes: { path: string; items: string[] }[];
+  /** Categories, tiers and places the map does not define. `idle`: how many of the items have no stock: sorting those changes nothing in the file. `stuck`: how many Studio cannot put right at all. */ strange: { name: string; items: number; idle?: number; stuck?: number }[]; twice: string[]; /** Its items that the map's own file has too. */ inMap: string[]; /** Other files with some of the same items, read or not: Studio adds no line for both. */ clashes: { path: string; items: string[] }[];
   /** He had Studio take its line out before. */ stopped: boolean;
 }
 export interface LootLine extends Place { type: string; path: string | null; /** `unclear`: the files it can mean. */ could: string[]; how: 'here' | 'planned' | 'by name' | 'unclear' | 'outside' | 'missing'; again: boolean; /** Studio takes it out when he asks. */ canStop: boolean }

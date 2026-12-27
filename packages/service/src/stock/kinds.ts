@@ -1,11 +1,12 @@
 // The proposal of the Suggestions screen: the amounts the owner ticked for items of one loot file, so one mod at a time. It writes nothing; approving and saving go the way of every proposal.
 // The request holds the amounts as he saw them. They are not worked out again: another vanilla item or a new file with item facts does not change what he ticked.
 import { posix } from 'node:path';
-import { AMOUNT_MAX, planStock, planTypesChanges, sha256Hex, type Counts } from '@studio/core';
+import { AMOUNT_MAX, planStock, planTypesChanges, sha256Hex, zonesOf, type Counts } from '@studio/core';
 import type { ProposalMaker } from '../api/features';
 import { bad, notFound, unprocessable } from '../api/errors';
-import { toStored } from '../api/proposals';
+import { toStored, type TypesReads } from '../api/proposals';
 import { subcategories } from '../api/subcategories';
+import { classify, type Workspace } from '../api/workspace';
 import type { EconomyNote } from '../batch/ledger';
 import { modOfFile, namesOf } from '../sorting/read';
 import { percentIn, stockItems } from './items';
@@ -23,6 +24,13 @@ const n = (v: number) => v.toLocaleString('en-GB');
 const items = (v: number) => `${n(v)} item${v === 1 ? '' : 's'}`;
 const some = (names: readonly string[]) => `${names.slice(0, 5).join(', ')}${names.length > 5 ? ` and ${n(names.length - 5)} more` : ''}`;
 const both = (c: Counts) => `${n(c.nominal)} (min ${n(c.min)})`;
+
+/** The tiers that are places on the map, as Sorting counts them: those that an item of the map's own with a stock has. */
+async function placesOf(ws: Workspace, from: TypesReads): Promise<ReadonlySet<string>> {
+  const names = await namesOf(ws); const mission = posix.dirname(names.path);
+  const own = await Promise.all((await ws.list()).filter((p) => classify(p) === 'types' && modOfFile(p, mission) === null).map((p) => from.types(p)));
+  return zonesOf(own.flatMap((o) => o.doc.entries), names.tiers);
+}
 
 const suggested: ProposalMaker = async (ws, request, from) => {
   const path = ws.path(request.file, 'types'); if (!Array.isArray(request.rows) || !request.rows.length) throw bad('Tick at least one item first.');
@@ -48,6 +56,9 @@ const suggested: ProposalMaker = async (ws, request, from) => {
     const mine = plan.ends.filter((e) => unit(e) === of); const { category, percent } = mine[0]!; const part = there.get(mine[0]!.name)!.part; const typed = mine.filter((e) => e.stock.nominal !== e.was.nominal || e.stock.min !== e.was.min);
     return { path, proposal: '', category, ...(part ? { group: { id: part.id, said: part.said } } : {}), percent, was: percent, follow: mine.map((e) => ({ name: e.name, ...e.next, ...(e.own ? { was: e.own } : {}) })), ...(typed.length ? { stock: typed.map((e) => ({ name: e.name, ...e.stock, was: e.was })) } : {}) };
   });
+  // F-387: with a stock, and still nowhere to be: every tier in its entry is one that is no place on the map
+  const zones = await placesOf(ws, from); const tiersOf = new Map(doc.entries.map((e) => [e.name, e.tiers])); const lost = !zones.size ? [] : plan.ends.filter((e) => e.next.nominal > 0 && tiersOf.get(e.name)!.length > 0 && !tiersOf.get(e.name)!.some((t) => zones.has(t)));
+  const lostIn = [...new Set(lost.flatMap((e) => tiersOf.get(e.name)!))]; const nowhere = lost.length ? [`${items(lost.length)} of these ${lost.length === 1 ? 'has' : 'have'} no tier that is a place on the map (${some(lostIn)}), so do not expect ${lost.length === 1 ? 'it' : 'them'} on the map yet. Give ${lost.length === 1 ? 'it' : 'them'} tiers on Sorting, Sort items.`] : [];
   const own = plan.ends.filter((e) => rowFor.get(e.name)!.typed).length; const total = (of: 'now' | 'next') => n(moved.reduce((sum, e) => sum + e[of].nominal, 0));
   const title = `Stock: ${modOfFile(path, posix.dirname((await namesOf(ws)).path)) ?? 'vanilla items'}`;
   return {
@@ -56,7 +67,7 @@ const suggested: ProposalMaker = async (ws, request, from) => {
       entries: planned.map((i) => ({ item: i.name, field: i.field, oldValue: String(i.before), newValue: String(i.after), proposal: '', source: rowFor.get(i.name)!.typed ? 'arithmetic' : 'rule' })) }],
     preview: {
       fields: planned.map((i) => ({ path, item: i.name, field: i.field, before: i.before, after: i.after! })), bytes: [], warnings: edits.warnings,
-      notes: [...left, ...(plan.same.length ? [`${items(plan.same.length)} already ${plan.same.length === 1 ? 'has' : 'have'} that amount.`] : [])],
+      notes: [...nowhere, ...left, ...(plan.same.length ? [`${items(plan.same.length)} already ${plan.same.length === 1 ? 'has' : 'have'} that amount.`] : [])],
       list: {
         title, added: 0, suggested: !own, change: moved.length ? `${items(plan.ends.length)}, ${total('now')} → ${total('next')} on the map` : `${items(plan.ends.length)}: no number changes now, only what 100% stands for`,
         made: `You ticked these on the Suggestions screen${own === plan.ends.length ? ' and typed the amounts yourself' : own ? `, and typed ${n(own)} of the amounts yourself` : ''}. ${own === plan.ends.length ? 'Each amount' : 'Studio takes an amount from the vanilla item each one is like. Each amount'} becomes the item's 100% in Economy, so the percentages count from there. No AI was used.`,

@@ -2,10 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiFailure, type BatchResult, type Proposal, type StudioApi } from '../api';
 import { Shell } from '../shell/Shell';
 import { FixPanel, fixIdOf, plainOf } from '../shell/FixThisForMe';
+import { runningSave, shown, startSave, type RunningSave } from './running';
 import { bytesLines, basisLabel, changedText, changeText, countsByFilter, decidedItems, drop, EMPTY_DESK, filterRows, groupItems, groupNotes, kindLabel, listArrived, listOf, openProposals, remade, rowState, ruleText, saved, savedNumbers, sortedItems, titleOf, typedWords, typeIn, unsavedNumbers, type Box, type Decided, type Desk, type Filter } from './model';
 import { fieldLabel } from '../history/model';
 import { sortingOf } from '../sorting/api';
 import { Name } from '../sorting/parts';
+import { onChangeHere } from '../shell/otherWindows';
 import { useLeaveProtection } from '../shell/unsent';
 
 const Pill = ({ tone, children }: { tone: string; children: React.ReactNode }) => <span className={`pill ${tone}`}>{children}</span>;
@@ -23,6 +25,8 @@ export function ProposalsScreen({ api }: { api: StudioApi }) {
   const [confirmed, setConfirmed] = useState<Record<string, string>>({}); // the revision the tick was given for: a changed proposal needs a new one
   const [focusId, setFocusId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Approving writes files, and many at once can take a minute: it is said, and leaving asks (F-390). */
+  const [saving, setSaving] = useState(0);
   const [done, setDone] = useState<{ result: BatchResult; count: number } | null>(null);
   const working = useRef(false);
   const notSaved = (p: Proposal) => Object.keys(unsavedNumbers(p, typed[p.id])).length > 0;
@@ -32,7 +36,20 @@ export function ProposalsScreen({ api }: { api: StudioApi }) {
     const mine = ++asked.current; // a list that something newer has overtaken tells of an older time, and would look like a change in another window
     try { const next = await api.listProposals(); if (mine === asked.current) setDesk((d) => listArrived(d, next)); } catch (e) { if (mine === asked.current) fail(e); }
   }, [api]);
-  useEffect(() => { void load(); }, [load]);
+  /** Shows a save that runs until it ends, and then how it ended. */
+  const follow = useCallback(async (save: RunningSave, here: () => boolean) => {
+    working.current = true; asked.current++; setBusy(true); setSaving(save.count); setError(null); setDone(null); // a list still under way would be from before this
+    const end = await save.end; if (!here()) return; shown(api, save);
+    setSaving(0); if ('error' in end) fail(end.error); else setDone(end);
+    await load(); working.current = false; setBusy(false);
+  }, [api, load]);
+  const mounted = useRef(true);
+  useEffect(() => {
+    let live = true; mounted.current = true; const save = runningSave(api);
+    if (save) void follow(save, () => live); // he started it here, left, and came back while it runs, or after it failed (F-390)
+    void load(); return () => { live = false; mounted.current = false; };
+  }, [api, load, follow]);
+  useEffect(() => onChangeHere(() => { if (!working.current) void load(); }), [load]);
 
   const open = useMemo(() => (all ? openProposals(all) : []), [all]);
   const rows = filterRows(open, filter);
@@ -49,22 +66,17 @@ export function ProposalsScreen({ api }: { api: StudioApi }) {
   const unsaved = open.filter((p) => tickedInSight(p) && notSaved(p)); // also of a row that only the filter keeps from being ticked: a typed number is never passed over without a word
   // ticked or not, on the list or hidden by the filter: leaving would lose what was typed (Codex X-2 of 23 Dec)
   const toLose = open.filter(notSaved).length;
-  const leaveDialog = useLeaveProtection({ unsent: toLose, busy: false, what: `You typed numbers for ${toLose === 1 ? 'a proposal' : `${toLose} proposals`} and did not save them. Leave and lose them? ${toLose === 1 ? 'The proposal stays' : 'The proposals stay'} as saved.` });
+  const leaveDialog = useLeaveProtection({ unsent: toLose, busy: false, saving: saving > 0, what: `You typed numbers for ${toLose === 1 ? 'a proposal' : `${toLose} proposals`} and did not save them. Leave and lose them? ${toLose === 1 ? 'The proposal stays' : 'The proposals stay'} as saved.` });
   const lookAgain = open.filter((p) => changed[p.id] && rowState(p).selectable);
   const openCount = all ? all.filter((p) => p.status === 'pending' || p.status === 'approved').length : undefined;
 
   async function approve() {
     if (working.current || !selected.length || unconfirmed.length || unsaved.length) return;
-    working.current = true; asked.current++; setBusy(true); setError(null); setDone(null); // a list still under way would be from before this
-    try {
-      for (const p of selected) {
-        if (p.status === 'pending') await api.approveProposal(p.id, p.requiresConfirmation && isConfirmed(p), p.revision);
-      }
-      const result = await api.applyBatch(selected.map((p) => p.id));
-      setDone({ result, count: selected.length });
-      await load();
-    } catch (e) { fail(e); await load(); }
-    finally { working.current = false; setBusy(false); }
+    const chosen = selected.map((p) => ({ p, sure: p.requiresConfirmation && isConfirmed(p) }));
+    await follow(startSave(api, chosen.length, async () => {
+      for (const { p, sure } of chosen) if (p.status === 'pending') await api.approveProposal(p.id, sure, p.revision);
+      return api.applyBatch(chosen.map(({ p }) => p.id));
+    }), () => mounted.current);
   }
   async function act(fn: () => Promise<unknown>) {
     if (working.current) return; // a second click must not send the same change again
@@ -129,7 +141,7 @@ export function ProposalsScreen({ api }: { api: StudioApi }) {
           ) : null}
           <div className="foot">
             <div className="selected-line" data-testid="selected-line">
-              <b>{selected.length}</b> selected. A backup is taken before anything is written.
+              {saving ? <span role="status">Saving {saving} {saving === 1 ? 'proposal' : 'proposals'}, with a backup before and after. Many at once can take a minute or more.</span> : <><b>{selected.length}</b> selected. A backup is taken before anything is written.</>}
               {unconfirmed.length ? <span className="badtext"> {unconfirmed.length} {unconfirmed.length === 1 ? 'needs' : 'need'} your confirmation first (tick it on the right).</span> : null}
               {unsaved.length ? <span className="badtext"> {titleOf(unsaved[0]!)} ({unsaved[0]!.id}) has a number you typed but did not save. Press "Save change" on the right, or put the old number back. <button type="button" className="btn" onClick={() => { setFilter('All'); setFocusId(unsaved[0]!.id); }}>Show it</button></span> : null}
               {lookAgain.length ? <span className="badtext" data-testid="look-again"> {titleOf(lookAgain[0]!)} ({lookAgain[0]!.id}){lookAgain.length > 1 ? ` and ${lookAgain.length - 1} more` : ''} changed after you looked, so {lookAgain.length > 1 ? 'they are' : 'it is'} not ticked. Look again, then tick {lookAgain.length > 1 ? 'them' : 'it'}. <button type="button" className="btn" onClick={() => { setFilter('All'); setFocusId(lookAgain[0]!.id); }}>Show it</button></span> : null}

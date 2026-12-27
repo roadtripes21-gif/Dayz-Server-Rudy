@@ -2,7 +2,7 @@
 import type { ItemFact } from '@studio/core';
 import type { Workspace } from '../api/workspace';
 import { readFacts } from '../lookup/facts-file';
-import { knownItem, type LookupFiles, type SourceState } from '../lookup/items';
+import { knownItem, noFacts, type LookupFiles, type SourceState } from '../lookup/items';
 import { fileStamp, isThere } from '../lookup/stamp';
 
 export interface CarriedItem { name: string; /** The folder of the mod that made it (for a workshop mod its number), or of the game. */ from: string }
@@ -18,7 +18,7 @@ const carried = (f: ItemFact): boolean => f.scope === 2 && !!f.itemSize?.length;
 
 export function carriedItems(ws: Workspace): Carried {
   const files = places.get(ws) ?? {}; const none = new Map<string, CarriedItem>(); const stamp = `${files.factsPath}\0${fileStamp(files.factsPath)}`;
-  if (!isThere(files.factsPath)) return { state: { ok: false, message: 'There is no item facts file yet, so Studio does not know which items the mods have.' }, items: none };
+  if (!isThere(files.factsPath)) return { state: { ok: false, message: noFacts(files, 'Studio does not know which items the mods have') }, items: none };
   if (last?.key === stamp) return last.carried;
   try {
     const items = new Map(readFacts(files.factsPath!).filter(carried).map((f) => { return [f.classname.toLowerCase(), { name: f.classname, from: f.definedIn[0]?.mod ?? f.mod }] as const; }));

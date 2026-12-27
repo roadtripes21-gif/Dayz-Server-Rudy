@@ -204,7 +204,7 @@ describe('sending proposals', () => {
     expect(api.sent).toEqual([
       { kind: 'market-global-sell', value: 65 },
       { kind: 'zone', file: zones()[0]!.path, radius: 200 },
-      { kind: 'trader-position', file: MAP, index: 0, position: [111, 2, 310] },
+      { kind: 'trader-position', file: MAP, index: 0, position: [111, 2, 310], was: { name: 'ExpansionTraderDemo.Armourer', position: [110.5, 2, 310] } },
     ]);
     expect(screen.getByTestId('sell-card').textContent).toContain('In Proposals: P-0');
   });
