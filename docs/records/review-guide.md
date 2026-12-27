@@ -17,7 +17,7 @@ The charter wins over this page. A review is there to find what would hurt the o
 | --- | --- |
 | Studio code that writes, deletes, restores or exports files, or says something is saved or verified | Everything on this page, then a second pass that looks only for faults. Keep looking until new checks stop finding anything |
 | Any other app code | Everything except "File writing", once |
-| Tests, the automatic checks or tools | Read all of it, check it against the decisions, and check that no test was weakened |
+| Tests, the automatic checks, settings or tools | Read all of it, check it against the decisions, and check that no test was weakened |
 | Documents, the written rules included | The sanity check below, instead of "How to review" |
 | Only words on a screen | The quick check below, instead of "How to review" |
 
@@ -27,7 +27,7 @@ The files in the change decide the row. A pull request with more than one kind g
 
 One fresh Claude reads the change once. After that, only the fixes are looked at again. The app is not run and no code is broken on purpose.
 
-1. Are only documents changed? Settings, tests and lists that a check reads are not documents.
+1. Is each file it covers a document? Settings, tests and lists that a check reads are not documents.
 2. Does it conflict with another rule, repeat one or leave a gap?
 3. Does it say what the owner agreed, and no more? Is anything agreed lost?
 4. Is what it reports true? Each approval, result, step to follow or statement about Studio is checked at its source.
@@ -37,9 +37,9 @@ What needs the owner's typed yes does not change (`build-block-rule.md`, section
 
 ## The quick check, for words on a screen
 
-One fresh Claude does it. The app is not run and no code is broken on purpose. One "no" and the words get the ordinary review, as app code.
+One fresh Claude does it. The app is not run and no code is broken on purpose. One "no" and the words are reviewed as app code, by the first or second row of the table.
 
-1. **Only words changed.** Only screen files in `packages/ui/src`, tests that quote the words, and new pictures are touched. List each change as old words, new words and when they are shown: no code, name in braces, condition, link address or changed number. A test changes in the same way as the screen. Then put the old words back in a throwaway copy: `git diff` against the old version must be empty.
+1. **Only words changed.** Apart from documents, only screen files in `packages/ui/src`, tests that quote the words, and new pictures are touched. List each change as old words, new words and when they are shown: no code, name in braces, condition, link address or changed number. A test changes in the same way as the screen. Then put the old words back in a throwaway copy: `git diff` against the old version must be empty.
 2. **Nothing else uses the words.** Search `packages/` for the old and the new ones. No code outside the tests compares, saves or sends them. Every test about this place on the screen that names the old words, or a part of them, is changed too, above all one that checks they are not there.
 3. **They promise nothing.** They do not say what Studio did, did not do, will do or has checked ("saved", "identical", "nothing changed"), or explain how Studio, the server or the game works. No warning is taken away or made weaker.
 4. **They are the agreed words,** or a small change that keeps the meaning (GR-010), and they fit in the picture.
