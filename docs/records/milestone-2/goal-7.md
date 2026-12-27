@@ -45,7 +45,7 @@ On 27 December, 11:17 UTC: "Yes all approved" (`cmsg_01XLuyjwBAS8aj7mNBQwd1zmPhD
 - the new sentences, DV-132 to DV-135 of the design register;
 - the smallest number of tests goes from 4,333 to milestone 2's 5,685 (F-500);
 - GitHub's public log may show the browser's own error code (F-396);
-- a button on Sorting that ticks every row that follows from his table of tiers by ammunition (F-404). He sees a picture before it is built.
+- a button on Sorting that ticks every row that follows from his table of tiers by ammunition (F-404). A picture came first, and at 11:26 UTC he said yes to it: "Yes the tick box is authorised" (`cmsg_01XLuyjwBAS8aj7mNBQwd1zmNyv8Nc5uMe8rMScgLQZmH4`).
 
 ## Older tests that changed
 Two tests had a sentence in them that is no longer true (F-392): `t4-add-items` ("Subcategories come with item classification, a later step") and `m2-sorting-ammo-screen` (that no mod has guns, said when only the item facts were missing). They ask for the new sentences. The second one now also checks that the old sentence comes when the facts are there. Three more (`t6-remove-places`, `traders-screen`, `traders-model`) compare a whole request about a placed trader or a zone, which now also says what the screen showed there (F-432 to F-434). None of the five is looser.

@@ -15,7 +15,7 @@ const CODES = new Set([...Object.keys(constants.errno), ...[...getSystemErrorMap
 const NAMES = new Set(['AssertionError', 'AggregateError', 'EvalError', 'RangeError', 'ReferenceError', 'SyntaxError', 'TypeError', 'TimeoutError', 'URIError']);
 const OWN_CODE = /(?:^|[\\/(])((?:packages|scripts)[\\/][\w.@\\/-]+\.(?:tsx?|mjs|js))$/;
 /** The browser's own code for a page it could not open. Only at the very start of the message, where Playwright puts it after the name of the step; the address behind it is never shown (owner's yes, 27 Dec 2026). */
-const BROWSER_CODE = /^page\.(?:goto|reload|goBack|goForward): (net::ERR_[A-Z0-9_]+)(?= at |\n|$)/;
+const BROWSER_CODE = /^page\.(?:goto|reload|goBack|goForward): (net::ERR_[A-Z0-9_]+)(?= at |; maybe frame was detached\?|\n|$)/;
 const slashes = (s) => s.replaceAll('\\', '/');
 /** Studio's own databases, each only where Studio keeps it: no other name in a throw-away folder is ever shown, because a private file can have any name (F-340). */
 const OWN_DATABASES = new Set(['pending.sqlite', 'studio/pending.sqlite', 'studio/item-facts.sqlite'].flatMap((f) => ['', '-wal', '-shm', '-journal'].map((end) => f + end)));
