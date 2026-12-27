@@ -17,22 +17,32 @@ The charter wins over this page. A review is there to find what would hurt the o
 | --- | --- |
 | Studio code that writes, deletes, restores or exports files, or says something is saved or verified | Everything on this page, then a second pass that looks only for faults. Keep looking until new checks stop finding anything |
 | Any other app code | Everything except "File writing", once |
-| Rule files, tests, tools, and any document that fails the quick check | Read all of it, check it against the decisions, and check that no test was weakened |
-| Only words: other documents, or words on a screen | The quick check below, instead of "How to review" |
+| Tests, the automatic checks or tools | Read all of it, check it against the decisions, and check that no test was weakened |
+| Documents, the written rules included | The sanity check below, instead of "How to review" |
+| Only words on a screen | The quick check below, instead of "How to review" |
 
-The files in the change decide the row, and for words on a screen the quick check does. If in doubt, use the stricter one.
+The files in the change decide the row. A pull request with more than one kind gets the check of each. If in doubt, use the stricter one.
 
-## The quick check, when only words change
+## The sanity check, for documents
 
-A fresh Claude who did not write the change does it. The app is not run and no code is broken on purpose. One "no" below, for any part of the pull request, and all of it gets the ordinary review of its row.
+One fresh Claude reads the change once. After that, only the fixes are looked at again. The app is not run and no code is broken on purpose.
 
-1. **Only these files changed.** Compare with the branch it merges into (`git diff --name-status`). Allowed are documents, screen files in `packages/ui/src`, tests that quote the changed words, and new pictures. Not allowed is anything that needs the owner's typed yes (`build-block-rule.md`, section 4), a file that is deleted or renamed, or a document in which a rule, a decision, a "Done means" line, a hunt, or steps or commands that someone follows are added, changed or removed.
-2. **Only words changed in them.** For screen files and tests, list every change as a pair: old words, new words, and when they are shown. A pair holds only text of the screen, hidden labels included: no code, no name in braces, no condition, no link address, no new or changed number. A pair in a test is the same as the pair on the screen. Then put the old words back in a throwaway copy. `git diff` against the old version must be empty. That proves the list is complete.
-3. **Nothing else uses the words.** Search `packages/` for the old and the new words. No code outside the tests may compare, save or send them. Every test about this place on the screen that names the old words, or a part of them, is changed too, above all one that checks they are not there.
-4. **On a screen, the words promise nothing.** They do not say what Studio did, did not do, will do or has checked, such as "saved", "identical", "nothing changed" or "can be undone". They do not explain how Studio, the server or the game works. No warning is taken away or made weaker. Words that do any of this get the ordinary review, as words from working code: every case the sentence covers is tested.
-5. **They are the agreed words, or true.** On a screen, they match what the owner approved, or are a small change that keeps the meaning (GR-010), and they fit in the picture. In a document, every approval, decision, result or statement about Studio can be found where it says, or in the code.
+1. Are only documents changed? Settings, tests and lists that a check reads are not documents.
+2. Does it conflict with another rule, repeat one or leave a gap?
+3. Does it say what the owner agreed, and no more? Is anything agreed lost?
+4. Is what it reports true? Each approval, result, step to follow or statement about Studio is checked at its source.
+5. Is it clear?
 
-The review gives the list of pairs and the answer to each point. The automatic checks on GitHub still run and must be green before the merge.
+What needs the owner's typed yes does not change (`build-block-rule.md`, section 4).
+
+## The quick check, for words on a screen
+
+One fresh Claude does it. The app is not run and no code is broken on purpose. One "no" and the words get the ordinary review, as app code.
+
+1. **Only words changed.** Only screen files in `packages/ui/src`, tests that quote the words, and new pictures are touched. List each change as old words, new words and when they are shown: no code, name in braces, condition, link address or changed number. A test changes in the same way as the screen. Then put the old words back in a throwaway copy: `git diff` against the old version must be empty.
+2. **Nothing else uses the words.** Search `packages/` for the old and the new ones. No code outside the tests compares, saves or sends them. Every test about this place on the screen that names the old words, or a part of them, is changed too, above all one that checks they are not there.
+3. **They promise nothing.** They do not say what Studio did, did not do, will do or has checked ("saved", "identical", "nothing changed"), or explain how Studio, the server or the game works. No warning is taken away or made weaker.
+4. **They are the agreed words,** or a small change that keeps the meaning (GR-010), and they fit in the picture.
 
 ## How to review
 
