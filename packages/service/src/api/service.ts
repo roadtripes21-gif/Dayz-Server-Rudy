@@ -39,6 +39,8 @@ const LOCK_REASON: Record<string, string> = {
   'duplicate-field': 'This entry has a repeated field.',
   'odd-structure': 'This entry has an unusual layout.',
 };
+/** F-521: said with a proposal that could not be worked out again. It is not out of date, as far as Studio knows. */
+const UNSURE = 'Studio could not work out just now whether this still fits, because Git gave no answer. Try again.';
 const BATCH_STATUS: Record<string, number> = {
   'bad-path': 400, 'bad-target': 400, 'empty-batch': 400, 'staged-changes': 409, 'external-change': 409, 'stale-proposal': 409, 'nothing-to-roll-back': 409, 'plan-changed': 409, 'unsafe-result': 422,
   // F-212: a clean-up that left something behind is a state the owner has to resolve with the printed commands (a conflict with the state of the working copy, 409);
@@ -289,7 +291,7 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
           && f.edits.every((e, k) => e.start === w.edits[k]!.start && e.end === w.edits[k]!.end && e.text === w.edits[k]!.text);
       });
     } catch (e) {
-      if ((p.kind === 'types-percent' || makers.has(p.kind)) && e instanceof BatchError && e.code === 'history-unavailable') { rd.unsure.set(p.id, e.message); return true; } // could not tell: said in the list, and refused on approve and apply
+      if ((p.kind === 'types-percent' || makers.has(p.kind)) && e instanceof BatchError && (e.code === 'history-unavailable' || e.code === 'git-failed')) { rd.unsure.set(p.id, e.code === 'git-failed' ? UNSURE : e.message); return true; } // could not tell (also when Git gave no answer, F-521): said in the list, and refused on approve and apply
       return false;
     }
   }
@@ -780,7 +782,7 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
     try { r = await atWork(() => retiring(rec, () => fixFromSnapshot(fixOpts, rec, body.token))); }
     catch (e) {
       if (e instanceof BatchError && e.recovery) try { e.recovery = { ...e.recovery, locks: store.getFailure(rec.uid)?.locks }; } catch { /* it keeps what was known when the button was pressed */ }
-      throw e instanceof BatchError && !e.message.includes('.lock') ? await wayOut(e, ['restore-failed', 'staged-changes']) : e; // F-345: also here the lock file that is in the way is named
+      throw e instanceof BatchError && !e.message.includes('.lock') ? await wayOut(e, ['restore-failed', 'staged-changes', 'git-failed']) : e; // F-345: also here the lock file that is in the way is named
     }
     finally { fixing = null; }
     // F-483: another run can have a box of its own, and its button takes its own lock files away: those are not called another program's

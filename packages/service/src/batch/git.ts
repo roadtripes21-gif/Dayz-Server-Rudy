@@ -111,13 +111,32 @@ export async function gitCatBlobs(repoRoot: string, oids: string[], onBlob: (oid
   }
 }
 
+export const NO_ANSWER = 'Git gave no answer just now, so Studio stopped here. Try again.';
+/** Where Git's words decide they are asked for in English, whatever language Git speaks on this PC. */
+export const ENGLISH = { LC_ALL: 'C', LANGUAGE: 'C' };
+/** Git could not start, or could not read something. That says nothing about the owner's files or backups, so nothing is concluded from it (F-521). Git's own words are for Studio's window. */
+export function noAnswer(args: string[], r: GitResult, said = NO_ANSWER): BatchError {
+  console.error(`Studio: git ${args.slice(0, 2).join(' ')} gave no answer: ${r.stderr.trim() || 'exit ' + r.code}`);
+  return new BatchError('git-failed', said);
+}
+/**
+ * What Git said to a yes or no question: exit 0 is yes, 1 is no, anything else is no answer. A 1 with an error beside it is no answer either: Git says that too about a file it
+ * cannot read. It can even say 1 without a word (X-96), so where that matters it is proven apart (`savedPoint` in commit.ts).
+ */
+export function saidYes(args: string[], r: GitResult): boolean {
+  if (r.code === 0) return true;
+  if (r.code !== 1 || /^(error|fatal):/m.test(r.stderr)) throw noAnswer(args, r);
+  return false;
+}
+export const askGit = async (repoRoot: string, args: string[]): Promise<boolean> => saidYes(args, await git(repoRoot, args, { allowFail: true, env: ENGLISH }));
+
 export const gitText = async (repoRoot: string, args: string[]) => (await git(repoRoot, args)).stdout.toString('utf8');
 
 export async function assertRepo(repoRoot: string): Promise<void> {
-  const r = await git(repoRoot, ['rev-parse', '--git-dir'], { allowFail: true });
-  if (r.code !== 0) throw new BatchError('not-a-repo', `${repoRoot} is not a Git repository.`);
-  const h = await git(repoRoot, ['rev-parse', '--verify', 'HEAD'], { allowFail: true });
-  if (h.code !== 0) throw new BatchError('not-a-repo', 'The repository has no commits yet.');
+  // here Git has one exit code (128) for "no repository" and for every fault of its own, so its words decide
+  const dir = ['rev-parse', '--git-dir']; const r = await git(repoRoot, dir, { allowFail: true, env: ENGLISH });
+  if (r.code !== 0) throw /not a git repository/i.test(r.stderr) ? new BatchError('not-a-repo', `${repoRoot} is not a Git repository.`) : noAnswer(dir, r);
+  if (!(await askGit(repoRoot, ['rev-parse', '--verify', '--quiet', 'HEAD']))) throw new BatchError('not-a-repo', 'The repository has no commits yet.');
 }
 
 /**
@@ -137,8 +156,7 @@ export async function assertCaseMatches(repoRoot: string, paths: string[], manag
 
 /** Refuse when anything at all is staged: the commit must contain only what Studio stages itself. */
 export async function assertNothingStaged(repoRoot: string): Promise<void> {
-  const r = await git(repoRoot, ['diff', '--cached', '--quiet'], { allowFail: true });
-  if (r.code !== 0) throw new BatchError('staged-changes', 'Something is already staged in Git. Commit or unstage it first; Studio commits only its own files.');
+  if (!(await askGit(repoRoot, ['diff', '--cached', '--quiet']))) throw new BatchError('staged-changes', 'Something is already staged in Git. Commit or unstage it first; Studio commits only its own files.');
 }
 
 /** The managed files that were changed, added or removed and not committed, by path. */

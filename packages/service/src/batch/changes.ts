@@ -1,7 +1,8 @@
 // X1: which server files differ from an earlier point, for copying by hand (D-026). Read only: it asks Git and the ledger, and writes nothing.
-import { git, gitText, managedChanges, STARTING_POINT } from './git';
+import { gitText, managedChanges, STARTING_POINT } from './git';
 import { PUT_BACK, readLedgerWithHistory, type BatchRecord } from './ledger';
 import { checkRoots } from './paths';
+import { savedPoint } from './commit';
 import { BatchError } from './errors';
 
 export interface ChangedFile {
@@ -73,9 +74,9 @@ export async function changedFilesSince(o: { repoRoot: string; managedRoots: str
     if (known.size) throw new BatchError('history-unavailable', 'Studio cannot list the changed files: it has a record of files copied to the server, but none of its own changes. Nothing was changed.');
     return { since: null, from: 'none', head, files: [], onServer: known, outside };
   }
-  const found = await git(o.repoRoot, ['rev-parse', '--verify', '--quiet', '--end-of-options', `${point}^{commit}`], { allowFail: true });
-  if (found.code !== 0) throw new BatchError('history-unavailable', `Studio cannot list the changed files: the saved point ${point} to compare with could not be found in Git history.`);
-  const since = found.stdout.toString('utf8').trim();
+  const found = await savedPoint(o.repoRoot, point);
+  if (found === null) throw new BatchError('history-unavailable', `Studio cannot list the changed files: the saved point ${point} to compare with could not be found in Git history.`);
+  const since = found;
 
   const [now, then] = [await filesAt(o.repoRoot, head, roots), await filesAt(o.repoRoot, since, roots)];
   const source = (await o.elsewhere?.of(now, [...known].filter(([, may]) => may.some((v) => v.oid !== null)).map(([path]) => path))) ?? new Map<string, string>(); const away = new Set([...source.values()].filter((p) => !o.elsewhere!.stays(p)));

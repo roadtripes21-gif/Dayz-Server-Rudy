@@ -9,7 +9,7 @@
 import { readFile, realpath, rm, writeFile, rename, mkdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { dirname, basename, join, sep } from 'node:path';
-import { git } from './git';
+import { git, noAnswer } from './git';
 import { BatchError } from './errors';
 import { gitBlobOid } from './verify';
 import { LEDGER_DIR } from './ledger';
@@ -197,13 +197,13 @@ export async function fixFromSnapshot(o: FixOptions, rec: FailureRecord, token: 
   if (rec.made) await clearPending(o.repoRoot, rec.made);
   const commitTakenBack = !!rec.made && l.head === rec.made;
   const moved = (): never => { throw new BatchError('history-moved', `Git history moved while ${label} was being fixed, so Studio stopped and changed nothing more. Check the Git history before applying anything else.`); };
-  const headNow = async () => (await git(o.repoRoot, ['rev-parse', 'HEAD'], { allowFail: true })).stdout.toString('utf8').trim();
+  const headNow = async (name = 'HEAD') => { const r = await git(o.repoRoot, ['rev-parse', name], { allowFail: true }); if (r.code !== 0) throw noAnswer(['rev-parse', name], r); return r.stdout.toString('utf8').trim(); }; // F-521: no answer is not "it moved"
 
   // 1. the branch: one compare-and-swap from Studio's own commit back to the snapshot commit; it fails if the branch is anything else
   if (commitTakenBack) {
     await o.testHooks?.beforeReset?.();
-    const up = await git(o.repoRoot, ['update-ref', '-m', `Studio: take back unfinished ${rec.id}`, rec.branch || 'HEAD', rec.preHead, rec.made], { allowFail: true });
-    if (up.code !== 0) moved();
+    const branch = rec.branch || 'HEAD'; const up = await git(o.repoRoot, ['update-ref', '-m', `Studio: take back unfinished ${rec.id}`, branch, rec.preHead, rec.made], { allowFail: true });
+    if (up.code !== 0) { if ((await headNow(branch)) === rec.made) throw noAnswer(['update-ref', branch], up); moved(); }
   }
   await o.testHooks?.afterReset?.();
   if ((await headNow()) !== rec.preHead) moved();
