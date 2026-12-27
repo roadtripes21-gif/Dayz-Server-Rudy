@@ -14,8 +14,8 @@
 .stk-one{white-space:nowrap}
 
 .stk-cols{flex:1;min-height:0;display:flex;gap:18px}
-.stk-cols>.table-card{min-width:0;padding-top:0} /* no rows in a strip above the header that stays */
-.stk-table thead th{padding-top:20px}
+.stk-cols>.table-card{min-width:0;padding-top:0} /* no rows in a strip above the two lines that stay */
+.stk-table [data-testid="family"] :is(input,button){scroll-margin-top:115px} /* a row he reaches with the keyboard is not under those lines. Not on the table itself: it would then move while he types in one of them */
 .card.stk-mods{width:440px;flex:none;padding:18px 0 0;overflow:hidden;display:flex;flex-direction:column}
 .stk-mods .lab{padding:0 20px 8px}
 .stk-list{flex:1;min-height:0;overflow:auto;scrollbar-width:thin}
@@ -27,13 +27,16 @@
 .stk-own .link{font-size:18px;flex:none}
 .stk-sel{field-sizing:content;font:inherit;font-size:17.5px;padding:6px 10px;border-radius:8px;border:1px solid var(--line2);background:#0a0d0f;color:var(--text);flex:none}
 
-.stk-table{table-layout:fixed}
-.stk-table th{position:sticky;top:0;z-index:1}
+.stk-table{table-layout:fixed;border-collapse:separate;border-spacing:0} /* each cell its own line: with shared lines one goes missing where rows stay in sight */
+.stk-table .stk-heads{position:sticky;top:52px;z-index:1;background:var(--surface)} /* a little under the line of its mod, so nothing shows between them; as one row, so a wider font is not cut off at the next name */
+.stk-table .stk-heads th{background:none;padding:8px 0 9px 12px;font-size:18.5px;line-height:23px;letter-spacing:0;text-transform:none;color:var(--text);vertical-align:bottom;white-space:nowrap}
+.stk-table .stk-heads th span:not(.sr){display:block;font-size:16px;line-height:20px;font-weight:400;color:var(--mute)}
 .stk-table td{padding:7px 12px;overflow-wrap:anywhere}
 .stk-table .mono{font-size:18.5px}
 .stk-table td:nth-child(2),.stk-table td:nth-child(4){padding-right:0}
-.stk-table .stk-sect td{background:var(--raise);padding:9px 16px;font-size:20px;border-bottom:1px solid var(--line2)}
-.stk-sect td>div{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.stk-table .stk-sect td{position:sticky;top:0;z-index:2;height:54px;background:var(--raise);padding:0 16px;font-size:20px;border-bottom:1px solid var(--line2)}
+.stk-sect td>div{display:flex;align-items:baseline;gap:12px;white-space:nowrap} /* always one line: the names of the columns stay right under it */
+.stk-sect b{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .stk-sect .link{font-size:18px}
 .stk-give{margin-left:auto;font-size:19px;color:var(--mute);white-space:nowrap}
 .stk-sect .stk-inp{width:70px;padding:4px 10px;font-size:19px;margin:0 6px;border-color:var(--acc)}
@@ -44,6 +47,7 @@
 .stk-inp[aria-invalid="true"]{border-color:var(--bad)}
 .stk-inp:disabled{opacity:.5}
 .stk-table .stk-n{font-variant-numeric:tabular-nums;padding-right:4px;white-space:nowrap}
+.stk-table .stk-state{font-size:16px;padding-inline:6px} /* the longest, "In Proposals", as wide as its column */
 .stk-table .stk-from{font-size:16.5px;padding-left:8px}
 .stk-inp::placeholder{font-size:14px;color:var(--mute)}.stk-inp:placeholder-shown{padding-inline:7px}
 .stk-name{display:block;background:none;border:0;padding:0;text-align:left;cursor:pointer;color:#dfe6e9;width:100%}
