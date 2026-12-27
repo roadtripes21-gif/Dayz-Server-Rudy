@@ -32,6 +32,7 @@ describe('a name means what XML says it means, however it is written', () => {
     const d = read(core(xml)); expect(d.ok).toBe(true); expect(d.lines).toEqual([]); expect(d.odd).toHaveLength(1); expect(d.doubts).toEqual([expect.objectContaining(about)]); expect(d.doubts[0]!.text).toBe(d.odd[0]); expect(mayName(d.doubts[0]!, 'mod_loot/Demo_Gear/gear_types.xml')).toBe(true); expect(mayName(d.doubts[0]!, 'other/x_types.xml')).toBe(false);
   });
   it('and no second line is written beside one that may name the same place', () => { expect(plan('add', core('<ce folder="mod_loot/Demo_Gear"><file name="gear_types.xml"/></ce>'))).toMatchObject({ edits: [], error: expect.stringContaining('cannot make out') }); });
+  it('nor beside one that Windows takes for the same place, because it passes over a dot at the end of a folder', () => { expect(plan('add', core('<ce folder="mod_loot/Demo_Gear."><file name="gear_types.xml" type="types"/></ce>'))).toMatchObject({ edits: [], error: expect.stringContaining('the same file') }); expect(plan('add', core('<ce folder="../x"><file name="gear_types.xml" type="types"/></ce>')).error).toBeUndefined(); });
 });
 
 describe('two ways to write one place', () => {

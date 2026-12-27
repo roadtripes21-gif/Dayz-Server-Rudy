@@ -36,6 +36,9 @@ describe('a file the server has is never a file to delete while a line may still
     const at = `${M}/${FOLDER}/${FILE}`; const s = await studio({ [CORE]: core(...ce(folder, FILE)), [at]: types(type('DG_Crowbar')) }); await s.save({ kind: 'types', file: `${M}/db/types.xml`, name: 'Log', nominal: 4 }); rmSync(s.full(at)); s.commit(); expect(await list(s)).toEqual([[`${AT}/db/types.xml`, 'replace'], [GEAR_AT, 'delete']]);
     expect((await stops(s)).map((i) => i.also)).toEqual([[`server-copy/${GEAR_AT}`]]);
   });
+  it('a damaged file names a file of his own with letters beyond a to z', async () => {
+    const at = `${M}/his_ce/Größe_types.xml`; const s = await studio({ [CORE]: core(...ce('his_ce', 'Größe_types.xml')), [at]: types(type('H_Hat')) }); await s.save({ kind: 'types', file: `${M}/db/types.xml`, name: 'Log', nominal: 4 }); rmSync(s.full(at)); s.write(CORE, s.text(CORE).replace('</classes>', '')); s.commit(); expect((await stops(s))[0]!.also).toEqual([at]);
+  });
   it('a line for another file, or one that cannot be made out for another file, does not stop it', async () => {
     const s = await onServer((x) => x.replace(/\t<ce [^]*<\/ce>\n/, `${ce('his_ce', 'his_types.xml').join('\n')}\n\t<ce folder="x"><file name="old.xml"/></ce>\n`)); expect((await state(s)).blocked).toBe(false); expect(await list(s)).toEqual([[CORE_AT, 'replace'], [GEAR_AT, 'delete']]);
   });

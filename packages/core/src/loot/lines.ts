@@ -92,6 +92,7 @@ export function planLines(buf: Uint8Array, add: readonly LootLine[]): LinesPlan 
     if (key === null || !NAME.test(l.file) || !NAME.test(l.type) || !l.folder.split('/').every((p) => NAME.test(p))) return no(`"${l.folder}/${l.file}" is not a name that can stand in this file safely.`);
     if (has.has(key)) { const other = r.lines.find((h) => lineKey(h.folder, h.file) === key && !isLootLine(h)); return no(`${l.folder}/${l.file} is already in the file${other && isLootLine(l) ? `, as "${other.type}" and not as a loot file. Put type="types" in that line by hand if it is one, or take the line out by hand` : ''}.`); }
     const doubt = r.doubts.find((d) => d.folder !== null && mayName(d, key)); if (doubt) return no(`it has a line for ${l.folder} already that Studio cannot make out: ${doubt.text}. Put that line right by hand, or take it out, first.`);
+    const near = r.lines.find((h) => lineKey(h.folder, h.file) !== null && mayName(h, key)); if (near) return no(`it has a line for ${near.folder}/${near.file} already, and Windows takes that for the same file as ${l.folder}/${l.file}. Put that line right by hand, or take it out, first.`);
     if (asked.has(key)) return no(`${l.folder}/${l.file} was asked for twice.`);
     asked.add(key); const at = l.folder.toLowerCase(); const list = byFolder.get(at); if (list) list.push(l); else byFolder.set(at, [l]);
   }

@@ -34,7 +34,7 @@ export async function linesWithoutFile(ws: Workspace, repoRoot: string, listed: 
     const buf = await ws.read(path); const doc = parseEconomyCore(evenEndings(buf));
     if (!doc.ok) {
       // "could not check" is never "OK" (review R-4), but a file that says nothing about any of this is no reason to stop. Old Windows programs save two bytes for each letter
-      const text = meaning(Buffer.from(buf).toString('latin1').replaceAll('\0', '')).text.toLowerCase(); const blind = OWN_NAMES.test(text); const named = lost.filter(([low]) => blind || text.includes(posix.basename(low))).map(([, was]) => was);
+      const text = (['latin1', 'utf8'] as const).map((as) => meaning(Buffer.from(buf).toString(as).replaceAll('\0', '')).text.toLowerCase()).join('\n'); const blind = OWN_NAMES.test(text); const named = lost.filter(([low]) => blind || text.includes(posix.basename(low))).map(([, was]) => was);
       if ((copied && (blind || text.includes(LOOT_FOLDER))) || named.length) out.push({ path, detail: `Studio cannot read it safely (${doc.issues[0]?.message ?? 'it is damaged'}), so it is not known whether the files it names are there. Put cfgeconomycore.xml right by hand, or go back in History to before it was damaged.`, ...(named.length ? { also: named } : {}) });
       continue;
     }

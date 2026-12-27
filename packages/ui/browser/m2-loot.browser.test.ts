@@ -19,8 +19,8 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))('The loot files, in Chrom
   const fits = async () => expect(await page.evaluate(() => ({ w: document.documentElement.scrollWidth, h: document.documentElement.scrollHeight, wide: [...document.querySelectorAll('.table-card')].filter((e) => e.scrollWidth > e.clientWidth).length }))).toEqual({ w: 2560, h: 1440, wide: 0 });
   const shot = (n: string) => page.screenshot({ path: join(shots, `m2-loot-${n}.png`) }); const menu = (name: string) => page.getByRole('link', { name, exact: true }).first().click(); const tab = (name: RegExp) => page.getByRole('link', { name }).or(page.getByRole('button', { name })).first().click();
   const row = (kind: 'file' | 'family', name: string) => page.getByTestId(kind).filter({ has: page.getByRole('button', { name, exact: true }) }); const box = (kind: 'file' | 'family', name: string) => row(kind, name).getByRole('checkbox');
-  async function start() {
-    const s = await studio({}, { staticDir: dist }); page = await browser.newPage({ viewport: { width: 2560, height: 1440 }, deviceScaleFactor: 1 }); page.setDefaultTimeout(30000); page.on('pageerror', (e: Error) => problems.push(`pageerror: ${e.message}`)); page.on('console', (m: any) => { if (m.type() === 'error') problems.push(m.text()); });
+  async function start(files: Record<string, string> = {}) {
+    const s = await studio(files, { staticDir: dist }); page = await browser.newPage({ viewport: { width: 2560, height: 1440 }, deviceScaleFactor: 1 }); page.setDefaultTimeout(30000); page.on('pageerror', (e: Error) => problems.push(`pageerror: ${e.message}`)); page.on('console', (m: any) => { if (m.type() === 'error') problems.push(m.text()); });
     await page.goto(`http://127.0.0.1:${s.port}/#/proposals`); await menu('Sorting'); return s;
   }
   const send = async () => { await page.getByRole('button', { name: 'Send to Proposals' }).click(); await page.getByTestId('sent-banner').waitFor(); };
@@ -47,6 +47,11 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))('The loot files, in Chrom
     await send(); await row('family', 'TW_Hacksaw').getByText('In Proposals').waitFor(); await fits(); expect(existsSync(s.full(MADE))).toBe(false); await menu('Proposals'); await page.getByTestId('listed-items').waitFor(); await fits(); expect(await page.locator('.exfield').evaluateAll((all: Element[]) => all.filter((e) => e.scrollWidth > e.clientWidth).length)).toBe(0); await shot('6-proposals'); await approve();
     const made = s.text(MADE); for (const n of ['TW_Crowbar_Red', 'TW_Crowbar_Blue']) expect(made).toContain(type(n)); expect(made).toMatch(/<type name="TW_Hacksaw">[^]*?<nominal>0<[^]*?<value name="Tier1"\/>\s*<value name="Tier2"\/>/); expect(made.length).toBeGreaterThan(types().length); expect(s.text(CORE)).toBe(core(...ce('mod_loot/Added_by_Studio', 'added_types.xml')));
     await tab(/^Items without an entry/); await page.getByText('Everything a player can carry has an entry in a loot file.').waitFor(); await tab(/^Loot files/); await page.getByTestId('read').getByText("Studio's own file").waitFor();
+  });
+  it('a file that only has the name a line says, and a place that a line names as something else, say so and fit', async () => {
+    const s = await start({ [CORE]: core(...ce('Extra', 'gear_types.xml'), '\t<ce folder="mod_loot/Demo_Cars">', '\t\t<file name="types.xml" type="events" />', '\t</ce>') }); await tab(/^Loot files/); await row('file', 'Demo Gear').getByText('only the same name').waitFor(); expect(await row('file', 'Demo Cars').innerText()).toContain('its line says it is no loot'); expect(await box('file', 'Demo Cars').isDisabled()).toBe(true);
+    await page.getByRole('button', { name: 'Demo Gear', exact: true }).click(); await page.getByText('Only the name is the same').waitFor(); await fits(); await shot('8-same-name'); await page.getByRole('button', { name: 'Demo Cars', exact: true }).click(); await page.getByText('Its line says it is no loot file').waitFor(); await fits(); await shot('9-other-kind');
+    await s.save({ kind: 'types', file: 'server-copy/mods/Demo Cars/types.xml', name: 'DC_Wheel', nominal: 4 }); await menu('Export and Validate'); await page.getByText(/a line for it says "events"/).waitFor(); expect(await page.getByRole('button', { name: 'Make the export folder' }).isDisabled()).toBe(true); await fits(); await shot('10-export-waits');
   });
   it('nothing went wrong on any page', () => expect(problems).toEqual([]));
 });
