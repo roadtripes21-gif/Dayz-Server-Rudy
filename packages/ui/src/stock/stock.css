@@ -14,7 +14,8 @@
 .stk-one{white-space:nowrap}
 
 .stk-cols{flex:1;min-height:0;display:flex;gap:18px}
-.stk-cols>.table-card{min-width:0;padding-top:0;scroll-padding-top:115px} /* no rows in a strip above the two lines that stay, and none under them when he goes up with the keyboard */
+.stk-cols>.table-card{min-width:0;padding-top:0} /* no rows in a strip above the two lines that stay */
+.stk-table [data-testid="family"] :is(input,button){scroll-margin-top:115px} /* a row he reaches with the keyboard is not under those lines. Not on the table itself: it would then move while he types in one of them */
 .card.stk-mods{width:440px;flex:none;padding:18px 0 0;overflow:hidden;display:flex;flex-direction:column}
 .stk-mods .lab{padding:0 20px 8px}
 .stk-list{flex:1;min-height:0;overflow:auto;scrollbar-width:thin}
@@ -46,6 +47,7 @@
 .stk-inp[aria-invalid="true"]{border-color:var(--bad)}
 .stk-inp:disabled{opacity:.5}
 .stk-table .stk-n{font-variant-numeric:tabular-nums;padding-right:4px;white-space:nowrap}
+.stk-table .stk-state{font-size:16px;padding-inline:6px} /* the longest, "In Proposals", as wide as its column */
 .stk-table .stk-from{font-size:16.5px;padding-left:8px}
 .stk-inp::placeholder{font-size:14px;color:var(--mute)}.stk-inp:placeholder-shown{padding-inline:7px}
 .stk-name{display:block;background:none;border:0;padding:0;text-align:left;cursor:pointer;color:#dfe6e9;width:100%}
