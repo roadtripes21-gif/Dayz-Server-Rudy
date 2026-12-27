@@ -24,7 +24,7 @@ import { economyHistory, partsOf, remembered } from '../batch/economy';
 import { BatchError } from '../batch/errors';
 import { previewFix, fixFromSnapshot } from '../batch/fix';
 import { FIX_TAIL, NO_FIX_TAIL, type FailureRecord } from '../batch/failure';
-import { asPutBack, asSaved, closeLocks, failedText, lockReplaced, locksInTheWay, locksOf, stoppedState, stoppedText, watchLocks, type Complete, type KeepNote, type StoppedState } from '../batch/stopped';
+import { asPutBack, asSaved, closeLocks, failedText, lockReplaced, locksInTheWay, locksOf, stillOwn, stoppedState, stoppedText, watchLocks, type Complete, type KeepNote, type StoppedState } from '../batch/stopped';
 import { git, gitText } from '../batch/git';
 
 export interface ServiceOptions extends LookupFiles { repoRoot: string; workDir: string; dbPath?: string; port?: number; host?: string; now?: () => Date; /** Folder with the built screens to serve at / (same origin as the API). */ staticDir?: string }
@@ -84,8 +84,8 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
       const n = note.locks ? { ...note, locks: { ...note.locks, there: note.locks.there.filter((f) => !locks.has(f)), from: [began, note.locks.from, ...from].sort()[0]! } } : note;
       try { going = n.uid; store.saveFailure(n); last.note = n; } catch { return; /* an earlier note of this run still says which run it was */ }
       // F-343: one note at a time. What an earlier run was still waiting for was finished at the start of this one, and the lock files it left are looked for from this note on. Left behind,
-      // that note would be judged by files that a later run has written
-      for (const uid of earlier.splice(0)) try { store.deleteFailure(uid); } catch { /* two notes: each still says what is true of its own run */ }
+      // that note would be judged by files that a later run has written. Only a lock file at a snapshot of that run itself is not looked for from here: for that alone its note stays (F-480)
+      for (const { note: was, own } of earlier.splice(0)) try { const rest = stillOwn(was, own, n); if (rest) store.saveFailure(rest); else store.deleteFailure(was.uid); } catch { /* two notes: each still says what is true of its own run */ }
     };
     // F-334: the run is complete, and Git's staging area still has to follow. The note says so until that is done too: from here on nothing takes the run back, but a stop can still leave a lock file
     const complete: Complete = () => { last.complete = true; if (!last.note) return; last.note = asSaved(last.note); try { store.saveFailure(last.note); } catch { /* Git says the same (stoppedState), and below it is tried once more */ } };
@@ -139,10 +139,10 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
   /** Every lock file that would stop a save now, with its whole path: he may have to find it himself. */
   const lockPaths = async (): Promise<string[]> => (await locksInTheWay(opts.repoRoot).catch(() => [])).map((f) => join(opts.repoRoot, f));
   /** The notes that are kept although nothing is offered for them (`later`, `ending`: any other is refused or dropped before a run starts), with the lock files that are theirs, and since when those count (F-334). */
-  async function earlierNotes(): Promise<{ earlier: string[]; locks: Set<string>; from: string[] }> {
-    const notes = store.listFailures().filter((r) => r.running); const locks = new Set<string>(); const from: string[] = [];
-    for (const r of notes) { const own = await locksOf(opts.repoRoot, r, Infinity).catch(() => []); for (const f of own) locks.add(f); if (own.length) from.push(r.locks!.from); }
-    return { earlier: notes.map((r) => r.uid), locks, from };
+  async function earlierNotes(): Promise<{ earlier: { note: FailureRecord; own: string[] }[]; locks: Set<string>; from: string[] }> {
+    const notes = store.listFailures().filter((r) => r.running); const locks = new Set<string>(); const from: string[] = []; const earlier: { note: FailureRecord; own: string[] }[] = [];
+    for (const r of notes) { const own = await locksOf(opts.repoRoot, r, Infinity).catch(() => []); for (const f of own) locks.add(f); if (own.length) from.push(r.locks!.from); earlier.push({ note: r, own }); }
+    return { earlier, locks, from };
   }
   /** F-349: writes down what is seen now of Git's lock files, in every note that is kept. A note that cannot be written keeps what it said (F-359, point 3). */
   async function eachNote(look: typeof watchLocks): Promise<void> {

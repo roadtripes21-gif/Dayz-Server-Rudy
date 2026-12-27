@@ -137,3 +137,53 @@ describe('what Studio\'s own Git left is still found, so one press is still enou
     expect((await rollBack(rig.post, 'studio/B-0002-before')).status).toBe(201); await later(); await rig.restart(); const [f, ...more] = await offered(rig); expect(more).toEqual([]); expect(f).toMatchObject({ saved: true }); expect((await press(rig, f!.uid)).status).toBe(200); expect(existsSync(file)).toBe(false);
   });
 });
+
+// F-480 (Codex X-7 of 27 Dec 2026; F-360): the names of a run's own two snapshots are the only ones that the next save or restore does not write under. Its lock file was forgotten there.
+describe('Git died alone at a snapshot of its own, and he works on: one press is still enough', SLOW, () => {
+  /** Git leaves `file` and refuses, as it does when it is killed there. */
+  const dies = (at: string, tag: string) => { let file = ''; step.at = (n) => { if (n === `before git tag ${at}` && !file) file = own(rig!.repo.root, `refs/tags/${tag}`); }; return () => { step.at = null; expect(file).not.toBe(''); return file; }; };
+  const only = async (s: Rig | Studio, id: string, tag: string) => { const all = await offered(s); expect(all).toHaveLength(1); expect(all[0]).toMatchObject({ id, putBack: true }); expect((await s.post('/api/fixes/preview', { uid: all[0]!.uid })).body.cleanup).toEqual([`.git/refs/tags/${tag}.lock`]); return all[0]!; };
+  const FIRST = 'studio/B-0001-before';
+
+  it.each([['before', 1], ['before', 3], ['after', 1]] as const)('the "%s" snapshot of a restore, and then %s saves', async (which, saves) => {
+    rig = await makeRig(); const start = Buffer.from(rig.repo.read(TYPES)).toString('utf8'); expect((await save(rig, nominal(20))).status).toBe(201); const tag = `studio/R-0001-${which}`;
+    const dead = dies(tag, tag); const failed = await rollBack(rig.post, FIRST); const file = dead(); expect(failed.status).toBe(500); expect(failed.body.error.message).toContain('it then offers "Fix this for me" for it');
+    for (let i = 0; i < saves; i++) expect((await save(rig, nominal(40 + i))).status).toBe(201);
+    // while Studio runs it cannot tell whether a program is using the file: a restore says what to do, and it is not forgotten by that either
+    expect(await offered(rig)).toEqual([]); const again = await rollBack(rig.post, FIRST); expect(again.status).toBe(500); expect(again.body.error.message).toContain('it then offers "Fix this for me" for it');
+    await later(); await rig.restart(); const f = await only(rig, 'R-0001', tag); const now = Buffer.from(rig.repo.read(TYPES)).toString('utf8');
+    expect((await press(rig, f.uid)).body).toMatchObject({ putBack: true, restored: [], removed: [] }); expect(existsSync(file)).toBe(false); expect(Buffer.from(rig.repo.read(TYPES)).toString('utf8')).toBe(now); expect(await offered(rig)).toEqual([]);
+    expect((await rollBack(rig.post, FIRST)).status).toBe(201); expect(Buffer.from(rig.repo.read(TYPES)).toString('utf8')).toBe(start); expect(status(rig.repo)).toBe('');
+  });
+  it('a restart right after the save, without another try: what the box says is true although the files were changed since', async () => {
+    rig = await makeRig(); expect((await save(rig, nominal(20))).status).toBe(201); const dead = dies('studio/R-0001-before', 'studio/R-0001-before'); await rollBack(rig.post, FIRST); dead(); expect((await save(rig, nominal(40))).status).toBe(201);
+    await later(); await rig.restart(); const f = await only(rig, 'R-0001', 'studio/R-0001-before'); expect(f.plain).not.toContain('your files are as they were before it'); expect(f.plain).toBe('Restoring an earlier state (R-0001) failed, and everything of it was put back. What you saved or restored after that stays. But Git left a lock file behind. Until that is gone, Studio cannot save or restore anything.');
+  });
+  it('the first snapshot of a save, and then a restore: without the button no save would ever work again', async () => {
+    rig = await makeRig(); expect((await save(rig, nominal(20))).status).toBe(201); const id = await ready(rig, nominal(40)); const tag = 'studio/B-0002-before'; const dead = dies(tag, tag); expect((await rig.post('/api/batches', { proposalIds: [id] })).status).toBe(500); const file = dead();
+    expect((await rollBack(rig.post, FIRST)).status).toBe(201); await later(); await rig.restart(); const f = await only(rig, 'B-0002', tag); expect(f.plain).toContain('Saving B-0002 failed, and everything of it was put back. What you saved or restored after that stays.');
+    expect((await press(rig, f.uid)).status).toBe(200); expect(existsSync(file)).toBe(false); expect((await save(rig, nominal(41, 'Big'))).status).toBe(201); expect(status(rig.repo)).toBe('');
+  });
+  it('Studio is stopped dead in the save after it: both are put right, whichever is pressed first', async () => {
+    rig = await makeRig(); expect((await save(rig, nominal(20))).status).toBe(201); const before = Buffer.from(rig.repo.read(TYPES)).toString('utf8'); const dead = dies('studio/R-0001-before', 'studio/R-0001-before'); await rollBack(rig.post, FIRST); dead();
+    const id = await ready(rig, nominal(40)); let dir = ''; step.at = (n) => { if (!dir && n === 'before git update-ref -m') dir = photograph(rig!); }; await rig.post('/api/batches', { proposalIds: [id] }); step.at = null; own(join(dir, 'data'), 'HEAD'); const two = photographOf({ root: join(dir, 'data') } as Studio);
+    for (const [d, turn] of [[dir, false], [two, true]] as const) {
+      const s = await startOn(d); const all = await offered(s); expect(all.map((f) => f.id).sort()).toEqual(['B-0002', 'R-0001']); if (turn) all.reverse();
+      for (const f of all) expect((await press(s, f.uid)).status, f.id).toBe(200); expect(await offered(s)).toEqual([]); expect(s.read(TYPES)).toBe(before); expect((await rollBack(s.post, FIRST)).status).toBe(201); expect(status(s)).toBe('');
+    }
+  });
+  it('what another program left under the name of that snapshot is still never Studio\'s own, with a save in between as well', async () => {
+    rig = await makeRig(); expect((await save(rig, nominal(20))).status).toBe(201); const file = theirs(rig.repo.root, 'refs/tags/studio/R-0001-before'); expect((await rollBack(rig.post, FIRST)).status).toBe(500); expect((await save(rig, nominal(40))).status).toBe(201);
+    await later(); await rig.restart(); expect(await pressAll(rig)).toEqual([]); expect(existsSync(file)).toBe(true); const r = await rollBack(rig.post, FIRST); expect(r.status).toBe(500); expect(r.body.error.message).toContain(file); expect(r.body.error.message).toContain('Studio does not do that itself');
+  });
+  it('nor is one that comes later, under another name or under the same one after he took Studio\'s own away by hand', async () => {
+    rig = await makeRig(); expect((await save(rig, nominal(20))).status).toBe(201); const dead = dies('studio/R-0001-before', 'studio/R-0001-before'); await rollBack(rig.post, FIRST); const file = dead(); expect((await save(rig, nominal(40))).status).toBe(201); await later();
+    const other = theirs(rig.repo.root, 'HEAD'); await later(); await rig.restart(); await only(rig, 'R-0001', 'studio/R-0001-before'); rmSync(file); await later(); theirs(rig.repo.root, 'refs/tags/studio/R-0001-before'); await later();
+    await rig.restart(); expect(await pressAll(rig)).toEqual([]); expect([existsSync(file), existsSync(other)]).toEqual([true, true]);
+  });
+  it('one that another program leaves while Export looks is not taken for that restore\'s', async () => {
+    rig = await makeRig(); expect((await save(rig, nominal(20))).status).toBe(201); const dead = dies('studio/R-0001-before', 'studio/R-0001-before'); await rollBack(rig.post, FIRST); dead(); expect((await save(rig, nominal(40))).status).toBe(201);
+    let file = ''; step.at = (n) => { if (!file && n.startsWith('before git ')) file = theirs(rig!.repo.root, 'index'); }; await rig.get('/api/export'); step.at = null; expect(file).not.toBe('');
+    await later(); await rig.restart(); await only(rig, 'R-0001', 'studio/R-0001-before'); expect(await pressAll(rig)).toEqual(['.git/refs/tags/studio/R-0001-before.lock']); expect(existsSync(file)).toBe(true);
+  });
+});
