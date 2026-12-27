@@ -141,9 +141,10 @@ export function parseTypes(buf: Uint8Array): TypesDoc {
     entries.push(entry);
     i = endIdx;
   }
+  // without looking at capitals: it is not known whether the game does, so SomeGun and SOMEGUN may be one item to it, as they are on the Loot files tab (F-520)
   const counts = new Map<string, number>();
-  for (const e of entries) counts.set(e.name, (counts.get(e.name) ?? 0) + 1);
-  for (const e of entries) if ((counts.get(e.name) ?? 0) > 1) e.locked = 'duplicate-name';
+  for (const e of entries) counts.set(e.name.toLowerCase(), (counts.get(e.name.toLowerCase()) ?? 0) + 1);
+  for (const e of entries) if (counts.get(e.name.toLowerCase())! > 1) e.locked = 'duplicate-name';
   doc.entries = entries;
   doc.ok = issues.length === 0;
   return doc;

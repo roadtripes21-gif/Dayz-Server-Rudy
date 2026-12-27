@@ -33,6 +33,10 @@ describe('parseTypes (synthetic)', () => {
     expect(by('Odd')[0]!.locked).toBe('unparseable-value');
     expect(by('Fine')[0]!.locked).toBeUndefined();
   });
+  it('two names that differ by capitals only may be one item to the game, so both entries are locked (F-520)', () => {
+    const d = parseTypes(doc(entry('Some_Gun', 1, 1), entry('Fine', 5, 3), entry('Some_GUN', 1, 1)));
+    expect(d.ok).toBe(true); expect(d.entries.map((e) => [e.name, e.locked])).toEqual([['Some_Gun', 'duplicate-name'], ['Fine', undefined], ['Some_GUN', 'duplicate-name']]);
+  });
   it('ignores <type> inside comments', () => {
     const buf = enc('<types>\n<!-- <type name="ghost"><nominal>9</nominal><min>1</min></type> -->\n<type name="real"><nominal>1</nominal><min>0</min></type>\n</types>');
     expect(parseTypes(buf).entries.map((x) => x.name)).toEqual(['real']);
