@@ -18,7 +18,7 @@ For the build process only, not for the app. The charter and its decision regist
 A check that waits for the owner's PC is not a reason to stop. It goes on `owner-actions.md`, and only accepting the milestone waits for it (D-047).
 
 ## 3. The review
-- Every pull request is reviewed by a fresh Claude who did not build it, following `review-guide.md`. Codex's daily review never replaces this (D-049).
+- Every pull request is reviewed by a fresh Claude who did not build it, following `review-guide.md`. Codex's daily review never replaces this (D-049). For documents and for words on a screen, that review is the short check in the guide, and it counts as the review in section 4.
 - Check that each finding is real, then fix what you would recommend fixing, without asking the owner. A finding that does not hold up is listed in the pull request with the evidence. None is dropped.
 - The first review covers the whole change. Each re-check covers the fixes and whatever they touch, and the last fix is always checked.
 - If a blocker is still open after 3 rounds, or the same finding comes back twice, stop patching, rethink the approach and tell the owner in plain words. A blocker is never let through because the limit was reached.
