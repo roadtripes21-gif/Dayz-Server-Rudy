@@ -88,14 +88,16 @@ const spellingOf = (names: Iterable<string>) => new Map([...names].map((t) => [t
 export const zonesOf = (own: readonly TypesEntry[], defined: ReadonlySet<string>): Set<string> => new Set(own.flatMap((e) => ((e.nominal?.value ?? 0) > 0 ? e.tiers.filter((t) => defined.has(t)) : [])));
 /** What a loot file says about each of its items now, by name. */
 export function itemsNow(entries: readonly TypesEntry[], file: Pick<SortFile, 'path' | 'mod'>, defined: ReadonlySet<string>, zones: ReadonlySet<string>): Map<string, ItemNow> {
-  const spelling = spellingOf(defined); return new Map([...byNameOf(entries)].map(([n, copies]) => [n, nowOf(copies, file, defined, zones, spelling)]));
+  const spelling = spellingOf(defined); const alike = byNameOf(entries, (n) => n.toLowerCase());
+  return new Map([...byNameOf(entries)].map(([n, copies]) => [n, nowOf(copies, alike.get(n.toLowerCase())!, file, defined, zones, spelling)]));
 }
-const byNameOf = (entries: readonly TypesEntry[]) => { const by = new Map<string, TypesEntry[]>(); for (const e of entries) if (e.name) { const l = by.get(e.name); if (l) l.push(e); else by.set(e.name, [e]); } return by; };
-function nowOf(copies: readonly TypesEntry[], f: Pick<SortFile, 'path' | 'mod'>, defined: ReadonlySet<string>, zones: ReadonlySet<string>, spelling: ReadonlyMap<string, string>): ItemNow {
+const byNameOf = (entries: readonly TypesEntry[], as = (name: string) => name) => { const by = new Map<string, TypesEntry[]>(); for (const e of entries) if (e.name) { const l = by.get(as(e.name)); if (l) l.push(e); else by.set(as(e.name), [e]); } return by; };
+/** `copies`: the entries with this name. `alike`: those, and the ones where it is written with other capitals. */
+function nowOf(copies: readonly TypesEntry[], alike: readonly TypesEntry[], f: Pick<SortFile, 'path' | 'mod'>, defined: ReadonlySet<string>, zones: ReadonlySet<string>, spelling: ReadonlyMap<string, string>): ItemNow {
   const e = copies[0]!; const stocks = copies.map((c) => c.nominal?.value); const stock = stocks.some((s) => s === undefined) ? null : Math.max(...(stocks as number[]));
   const undefinedTiers = e.tiers.filter((t) => !defined.has(t)); const respelt: Record<string, string> = {}; for (const t of undefinedTiers) { const s = spelling.get(t.toLowerCase()); if (s) respelt[t] = s; }
-  // copies of one entry can be changed when they say the same: then it does not matter which the game uses
-  const twins = copies.length > 1 && copies.every((c) => c.category === e.category && sameTiers(c.tiers, e.tiers) && ((c.nominal?.value ?? 0) > 0) === ((e.nominal?.value ?? 0) > 0));
+  // entries for one item can be changed when they say the same: then it does not matter which the game uses. With other capitals too (F-520): the owner's row has both, as one family
+  const twins = alike.length > 1 && alike.every((c) => c.category === e.category && sameTiers(c.tiers, e.tiers) && ((c.nominal?.value ?? 0) > 0) === ((e.nominal?.value ?? 0) > 0));
   const odd = (e.locked !== undefined && !(e.locked === 'duplicate-name' && twins)) || copies.some((c) => c.oddNames || c.name.includes('&'));
   const aside: Aside | null = odd || stock === null ? 'layout' : e.tiers.map((t) => respelt[t] ?? t).some((t) => defined.has(t) && !zones.has(t)) ? 'not a place' : stock === 0 ? 'no stock' : null;
   return { name: e.name, path: f.path, mod: f.mod, category: e.category, tiers: e.tiers, usages: e.usages, stock, copies: copies.length, aside, undefinedTiers, respelt };

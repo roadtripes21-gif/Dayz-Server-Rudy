@@ -1,7 +1,7 @@
 // What an item is: its category and subcategory. Every source is asked, each answer is a clue with a weight, and the clues are kept for "Why?".
 // The category a mod's own loot file gives is one clue among them, because those are often wrong (vests filed under weapons).
 import { findWord, isColour, isLook, pieces, saysMore } from './words';
-import { GUN_KINDS, WITH_GUNS, type StartGroup } from './start-list';
+import { GUN_KINDS, type StartGroup } from './start-list';
 import type { Traits } from './traits';
 
 export type Sureness = 'high' | 'medium' | 'low' | 'unknown';
@@ -58,9 +58,8 @@ export interface KindInput {
 
 export function kindOf(i: KindInput, v: Vocabulary, gunGroup: (i: KindInput) => Clue | null = () => null): Kind {
   const t = i.traits; const within = i.within ?? null;
-  // a rifle made from "..._ExternalMagazine_Base" is no magazine, and one that is called after an animal, food or a tool is still a gun: only the category that has the guns is open to it (F-522)
-  const arms = t.gun && within === null ? new Set(v.filter((g) => GUN_KINDS.has(g.id)).map((g) => g.category)) : null;
-  const only = within === null && !t.gun ? undefined : (g: Known) => (within === null || g.category === within) && !(t.gun && WITH_GUNS.has(g.id)) && (!arms?.size || arms.has(g.category));
+  // what fires is a gun, whatever its name or its base class says: no magazine ("..._ExternalMagazine_Base"), no food ("HoneyBadger"), no tool and no melee weapon (F-522)
+  const only = within === null && !t.gun ? undefined : (g: Known) => (within === null || g.category === within) && (!t.gun || GUN_KINDS.has(g.id));
   const clues: Clue[] = [];
   const add = (from: Exclude<ClueSource, 'stats'>, group: string | null | undefined, weight: number, saw: string) => { if (group && !clues.some((c) => c.from === from && c.group === group && c.saw === saw)) clues.push({ from, group, weight, saw, basis: from === 'mod name' ? 'name' : from }); };
   // the first slot is the one it is made for ("Radio Slot, Chemlight Slot"). Seven slots for a magazine say once that it is a magazine: the game's ammunition has them all from its base class

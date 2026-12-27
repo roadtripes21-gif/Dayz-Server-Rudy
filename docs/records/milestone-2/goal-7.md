@@ -48,7 +48,7 @@ Codex kept finding faults that the reviews here had missed, so the owner asked f
 - **Files written in 45 unusual ways**: other encodings and line endings, comments in odd places, numbers with a point, fields twice or missing, cut off, empty. Each was changed, saved, exported and restored, and compared byte by byte.
 - **Whole jobs by hand on the real screens** (loot files, sorting, suggestions, economy, prices, a new zone with its trader, export, restore), with each number on the screen compared with the file.
 
-Nothing was lost or half written in any of it. Found: F-520 to F-524 in `findings-log.md`.
+No server file was lost or half written in any of it. Found: F-520 to F-524 in `findings-log.md`.
 
 ## What the owner said to it
 On 27 December, 11:17 UTC: "Yes all approved" (`cmsg_01XLuyjwBAS8aj7mNBQwd1zmPhDSav1QVrScS876c6NM4w`), to a numbered list. Four points of it are about this check:
