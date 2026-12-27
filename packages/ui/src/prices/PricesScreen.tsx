@@ -6,7 +6,7 @@
 //   useList.ts      BRAZZ & BLOOD's list, and fetching it
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Proposal, StudioApi } from '../api';
-import { useInFront } from '../shell/otherWindows';
+import { onChangeHere, useInFront } from '../shell/otherWindows';
 import { ScreenButtons } from '../shell/ScreenButtons';
 import { Shell } from '../shell/Shell';
 import { errorText, SEND_RUNNING, SentBanner, useLeaveProtection, useSender } from '../shell/unsent';
@@ -104,6 +104,7 @@ function withoutNew(d: PricesData): PricesData { const categories = d.categories
 function usePrices(api: StudioApi, prices: PricesApi, version: string | null) {
   const [data, setData] = useState<PricesData | null>(null); const [waiting, setWaiting] = useState<Waiting | null>(null); const [failed, setFailed] = useState<string | null>(null);
   const again = useRef<() => unknown>(() => {}); useInFront(useCallback(() => { again.current(); }, [])); // another window or another program can have changed the files
+  useEffect(() => onChangeHere(() => { again.current(); }), []); // also when a save, restore or repair from this window ends: he may have come here while it ran (F-390)
   const asked = useRef(0); const live = useRef(true); useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   /** Only the newest answer counts. Until it is known what waits in Proposals nothing can be sent. */
   const load = useCallback(async (): Promise<void> => {

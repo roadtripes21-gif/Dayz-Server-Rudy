@@ -5,43 +5,40 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { httpPrices, waitingPrices, type PricesApi } from '../prices/api';
 import { useSuggested } from '../prices/Suggested';
 import type { MarketData, MarketItemRow, NewPlaces, Proposal, StudioApi, TraderFile, TradersMapData, TraderZoneRow } from '../api';
+import { onChangeHere } from '../shell/otherWindows';
 import { Shell } from '../shell/Shell';
 import { errorText, SentBanner, useLeaveProtection, useSender, type SendJob } from '../shell/unsent';
 import {
   ABOVE_100_TEXT, bulkAdjust, RADIUS_MAX, RADIUS_MIN, SELL_MAX, categoryName, globalSellJob, isWorldZone, needsOfferCheck, offerFileKey, offerJob, offerKey, offerPlanFor,
-  parsePercentOfPrice, parseSellPercent, percentNote, placeTraders, positionJob, priceJob, todayLines, traderFileOf, zoneJob, zoneOf,
+  parsePercentOfPrice, parseSellPercent, percentNote, placeTraders, positionJob, priceJob, seen, todayLines, traderFileOf, zoneJob, zoneOf,
   type Job, type OfferCheckState, type OfferPlanUi,
 } from './model';
 import { AddItems } from './AddItems';
+import { carryOver, lineDelKey, lineNow, posKey, zoneDelKey, zoneKey, zoneTexts, type Edits } from './carryOver';
 import { priceKey, SINGLES, TraderPanel } from './TraderPanel';
 import { AddZoneForm, PlaceTraderForm } from './PlaceForms';
 import { checkNewTrader, checkNewZone, isNewTraderKey, isNewZoneKey, lineText, newZoneRow, NEW_TRADER, NEW_ZONE, placeJob, zoneFileStem, type NewTraderTexts, type NewZoneTexts } from './places';
 
 interface Data { market: MarketData; traders: TraderFile[]; zones: TraderZoneRow[]; maps: TradersMapData[] }
-type Edits = Record<string, string[]>;
 type View = { kind: 'trader' } | { kind: 'zone'; path: string } | { kind: 'positions'; trader: string | null } | { kind: 'sell' }
   | { kind: 'add-zone' } | { kind: 'add-trader'; zone: string } | { kind: 'new-zone'; key: string }; // T5
 /** T5: new zones and traders are numbered in the order they were added, so Places lists them in that order. */
 const keyNumber = (k: string) => Number(k.slice(k.indexOf('|') + 1)) || 0;
 
-const zoneKey = (path: string) => `zone|${path}`;
-const posKey = (map: string, index: number) => `pos|${map}|${index}`;
-// T6 (owner-approved mock-ups 7 and 8): a zone marked for deletion ([keep|remove] its traders) and a traders.map line marked for removal
-const zoneDelKey = (path: string) => `zdel|${path}`;
-const lineDelKey = (map: string, index: number) => `tdel|${map}|${index}`;
 const SELL = 'sell';
-const zoneTexts = (z: TraderZoneRow) => [...(z.position ?? []), z.radius].map((n) => String(n ?? ''));
 
 /** The screen keys an open proposal puts a marker on. A trader-offer proposal marks its file and each existing row it changes. */
-function openKeys(p: Proposal): string[] {
+function openKeys(p: Proposal, maps: TradersMapData[]): string[] {
   const r = p.request;
+  /** A placed trader is marked where it stands now; a proposal of an older Studio only says the number of the line (F-435). */
+  const line = (index: unknown, was: Parameters<typeof lineNow>[3] | undefined) => { const at = was ? lineNow(maps, String(r.file), Number(index), was) : Number(index); return at === undefined ? [] : [posKey(String(r.file), at)]; };
   if (p.kind === 'market-price') return [priceKey(String(r.className))];
   if (p.kind === 'prices-chosen') return [...waitingPrices([p]).keys()].map(priceKey); // chosen on Suggestions
   if (p.kind === 'market-global-sell') return [SELL];
   if (p.kind === 'zone') return [zoneKey(String(r.file))];
-  if (p.kind === 'trader-position') return [posKey(String(r.file), Number(r.index))];
+  if (p.kind === 'trader-position') return line(r.index, r.was as Parameters<typeof lineNow>[3] | undefined);
   if (p.kind === 'zone-delete') return [zoneKey(String(r.path))];
-  if (p.kind === 'trader-remove') return (Array.isArray(r.lines) ? r.lines : []).map((i) => posKey(String(r.file), Number(i)));
+  if (p.kind === 'trader-remove') return (Array.isArray(r.lines) ? r.lines : []).flatMap((i, k) => line(i, Array.isArray(r.was) ? r.was[k] : undefined));
   if (p.kind === 'trader-offer') {
     const file = String(r.file);
     const rows = (Array.isArray(r.changes) ? r.changes : []).flatMap((c: { op?: string; name?: string }) => {
@@ -72,7 +69,7 @@ export function TradersScreen({ api, prices = httpPrices }: { api: StudioApi; pr
   /** "Preview" pressed for this trader: each item shows what the percentage would do; the boxes are filled only on request. */
   const [previewFor, setPreviewFor] = useState<string | null>(null);
   const [edits, setEdits] = useState<Edits>({});
-  const [open, setOpen] = useState<Record<string, string[]>>({});
+  const [waiting, setWaiting] = useState<Proposal[]>([]); const open = useMemo(() => { const map: Record<string, string[]> = {}; for (const p of waiting) for (const k of openKeys(p, data?.maps ?? [])) (map[k] ??= []).push(p.id); return map; }, [waiting, data]);
   /** Trader files that a pending or approved proposal already holds: a second proposal on one is refused. */
   const [blocking, setBlocking] = useState<Record<string, string[]>>({});
   const [checks, setChecks] = useState<Record<string, OfferCheckState>>({});
@@ -100,32 +97,31 @@ export function TradersScreen({ api, prices = httpPrices }: { api: StudioApi; pr
 
   const loadOpen = useCallback(async () => {
     try {
-      const map: Record<string, string[]> = {};
-      const held: Record<string, string[]> = {};
-      for (const p of await api.listProposals()) {
-        if (!['pending', 'approved', 'stale', 'unconfirmed'].includes(p.status)) continue;
-        for (const k of openKeys(p)) (map[k] ??= []).push(p.id);
+      const held: Record<string, string[]> = {}; const all = (await api.listProposals()).filter((p) => ['pending', 'approved', 'stale', 'unconfirmed'].includes(p.status));
+      for (const p of all) {
         if (p.kind === 'trader-offer' && (p.status === 'pending' || p.status === 'approved')) (held[String(p.request.file)] ??= []).push(p.id);
       }
-      setOpen(map);
+      setWaiting(all);
       setBlocking(held);
     } catch { /* the list is only a hint */ }
   }, [api]);
 
-  useEffect(() => {
+  /** Reads the files, and what waits in Proposals. `come` gets what is in them; `more` is said when they could not be read. Gives back what stops an answer that comes too late. */
+  const readAll = useCallback((come: (d: Data) => void, more = '') => {
     let live = true;
     (async () => {
       const [market, traders, zones, mapPaths] = await Promise.all([api.getMarket(), api.getTraders(), api.getZones(), api.listTradersMaps()]);
       const maps = await Promise.all(mapPaths.map((p) => api.getTradersMap(p)));
-      if (live) setData({ market, traders, zones, maps });
-    })().catch((e) => live && setError(errorText(e)));
+      if (live) come({ market, traders, zones, maps });
+    })().catch((e) => live && setError(`${errorText(e)}${more}`));
     void loadOpen();
     api.getNewPlaces().then((p) => live && setPlaces(p), () => { /* only a hint: the service checks again when the proposal is made */ });
     return () => { live = false; };
   }, [api, loadOpen]);
+  useEffect(() => readAll(setData), [readAll]);
 
   const editsNow = useRef(edits);
-  editsNow.current = edits;
+  editsNow.current = edits; const dataNow = useRef(data); dataNow.current = data;
   const remember = useCallback((key: string | null) => {
     const h = history.current;
     if (key !== null && h.length && h[h.length - 1]!.key === key) return; // still typing in the same box
@@ -261,16 +257,28 @@ export function TradersScreen({ api, prices = httpPrices }: { api: StudioApi; pr
       const choice = edits[zoneDelKey(z.path)]?.[0];
       if (!choice) continue;
       const lines = choice === 'remove' ? linesIn(z) : [];
-      out.push({ key: zoneDelKey(z.path), keys: [zoneDelKey(z.path), ...lines.map(({ map, e }) => lineDelKey(map, e.index)).filter((k) => edits[k])], job: { valid: true, request: { kind: 'zone-delete', path: z.path, removeTraders: choice === 'remove' } }, count: 1 + lines.length });
+      out.push({ key: zoneDelKey(z.path), keys: [zoneDelKey(z.path), ...lines.map(({ map, e }) => lineDelKey(map, e.index)).filter((k) => edits[k])], job: { valid: true, request: { kind: 'zone-delete', path: z.path, removeTraders: choice === 'remove', ...(choice === 'remove' ? { was: lines.map(({ e }) => seen(e)) } : {}) } }, count: 1 + lines.length });
     }
     for (const m of data.maps) {
       const own = m.entries.filter((e) => edits[lineDelKey(m.path, e.index)] && going(m.path, e.index) === 'own');
-      if (own.length) out.push({ key: `tdel|${m.path}`, keys: own.map((e) => lineDelKey(m.path, e.index)), job: { valid: true, request: { kind: 'trader-remove', file: m.path, lines: own.map((e) => e.index) } }, count: own.length });
+      if (own.length) out.push({ key: `tdel|${m.path}`, keys: own.map((e) => lineDelKey(m.path, e.index)), job: { valid: true, request: { kind: 'trader-remove', file: m.path, lines: own.map((e) => e.index), was: own.map(seen) } }, count: own.length });
     }
     return out;
   }, [data, edits, byPrice, offerPlans, checks, blocking, newZoneKeys, newTraderKeys, newZones, takenBy, sentZones, going, linesIn]);
   const unsent = jobs.reduce((n, j) => n + j.count, 0);
-  const canSend = !busy && jobs.length > 0 && jobs.every((j) => j.job.valid);
+  /** A save, restore or repair from this window ended: he may have come here while it ran (F-390). The files are read again and what he typed stays; `gone`: whose change could not go along. */
+  const [late, setLate] = useState<object | null>(null); const [gone, setGone] = useState<string[]>([]); useEffect(() => onChangeHere(() => setLate({})), []);
+  const unsentNow = useRef(unsent); unsentNow.current = unsent; const first = data === null;
+  useEffect(() => {
+    if (!late || first || busy) return;
+    return readAll((next) => {
+      const was = dataNow.current!; const cur = editsNow.current; const moved = JSON.stringify([was.zones, was.maps]) !== JSON.stringify([next.zones, next.maps]);
+      const his = !unsentNow.current ? { edits: {}, gone: [] } : moved ? carryOver(cur, was, next) : { edits: cur, gone: [] };
+      if (his.edits !== cur) { history.current = []; setUndoCount(0); setEdits(his.edits); } // an earlier step can hold a line that is another trader's now
+      setGone((g) => [...new Set([...g, ...his.gone])]); asked.current.clear(); setChecks({}); setData(next); setLate(null);
+    }, ' Files were saved after this page was read, so open it again before you send anything.');
+  }, [late, first, busy, readAll]);
+  const canSend = !busy && !late && jobs.length > 0 && jobs.every((j) => j.job.valid);
   const leaveDialog = useLeaveProtection({ unsent, busy });
 
   async function send() {
@@ -294,7 +302,7 @@ export function TradersScreen({ api, prices = httpPrices }: { api: StudioApi; pr
     });
     history.current = []; setUndoCount(0); setBulkDone(null); setAdded(null); // what was sent cannot be undone here: reject it in Proposals
     await sendJobs(list, {
-      start: () => { setError(null); setSent(null); },
+      start: () => { setError(null); setSent(null); setGone([]); },
       error: setError,
       refresh: loadOpen,
       done: (made) => { if (made.length) setSent(made); },
@@ -785,7 +793,7 @@ export function TradersScreen({ api, prices = httpPrices }: { api: StudioApi; pr
         </div>
       ) : data ? (
         <div className="trd-foot">
-          {sent ? <SentBanner made={sent} /> : <span className="selected-line">{unsent ? `${unsent} change${unsent === 1 ? '' : 's'} ready.` : 'No changes yet.'}</span>}
+          {sent && !gone.length ? <SentBanner made={sent} /> : <span className="selected-line">{unsent ? `${unsent} change${unsent === 1 ? '' : 's'} ready.` : 'No changes yet.'}{gone.length ? ` ${gone.join(', ')} ${gone.length === 1 ? 'is' : 'are'} not in the files any more as you saw ${gone.length === 1 ? 'it' : 'them'} here, so what you changed about ${gone.length === 1 ? 'it' : 'them'} was taken out.` : ''}</span>}
           <button type="button" className="chp static" disabled={busy || undoCount === 0} onClick={undo}>Undo last</button>
           <button type="button" className="btn pri" disabled={!canSend} onClick={() => void send()}>{unsent ? `Send ${unsent} change${unsent === 1 ? '' : 's'} to Proposals` : 'Send changes to Proposals'}</button>
         </div>

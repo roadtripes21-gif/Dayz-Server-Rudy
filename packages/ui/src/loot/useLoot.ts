@@ -1,6 +1,7 @@
 // What both loot screens stand on: their data as the service has it now, and the proposals that still wait.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Proposal, StudioApi } from '../api';
+import { onChangeHere } from '../shell/otherWindows';
 import { errorText } from '../shell/unsent';
 
 const OPEN: readonly Proposal['status'][] = ['pending', 'approved', 'stale', 'unconfirmed'];
@@ -14,6 +15,6 @@ export function useLoot<T>(api: StudioApi, read: () => Promise<T>) {
     if (d.status === 'fulfilled') setData(d.value); setOpen(p.status === 'fulfilled' ? p.value.filter((x) => OPEN.includes(x.status)) : null);
     const wrong = [d, p].find((x) => x.status === 'rejected') as PromiseRejectedResult | undefined; setFailed(wrong ? errorText(wrong.reason) : null);
   }, [api, read]);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void load(); return onChangeHere(() => void load()); }, [load]); // also when a save, restore or repair from this window ends: he may have come here while it ran (F-390)
   return { data, open, failed, load };
 }

@@ -33,13 +33,13 @@ export interface LootFileIn {
   path: string; mod: string | null; /** Its path from the mission folder, when it lies in there. */ inMission: string | null; /** The folders between the mod's own folder and the file. */ inside: string[];
   /** The map's own loot file, which the game reads without a line. */ base: boolean;
   /** Null: it could not be read, and `message` says why. */ entries: readonly Pick<TypesEntry, 'name'>[] | null; message?: string;
-  /** Categories and tiers in it that the map does not define. */ strange: { name: string; items: number }[];
+  /** Categories and tiers in it that the map does not define. `idle`: how many of the items have no stock, so that sorting them changes nothing in the file. `stuck`: how many Studio cannot put right at all, because their entry has an unusual layout, or because it is the name of a usage. */ strange: { name: string; items: number; idle?: number; stuck?: number }[];
 }
 export type LootStatus = /** The map's own file. */ 'base' | 'loaded' | /** One line and the game reads it. */ 'ready' | /** The same, but there is something to look at first: `strange` or `maybe`. */ 'look' | 'unreadable' | /** There is no place Studio can name for it. */ 'no place' | /** cfgeconomycore.xml cannot be read, so nobody knows. */ 'unknown';
 export interface LootFileNow {
   path: string; mod: string | null; status: LootStatus; items: number; /** Where a line says it lies on the server. Null: the game reads it without a line, or there is no such place. */ place: Place | null;
   /** Lines that can mean this file, where it is not clear which file is meant: the game may read this one already. */ maybe: Place[];
-  /** It lies in that place in the working copy as well. */ inPlace: boolean; /** Which line names it, from 0. */ line: number | null; why: string | null; strange: { name: string; items: number }[]; /** Items that stand in it more than once. */ twice: string[];
+  /** It lies in that place in the working copy as well. */ inPlace: boolean; /** Which line names it, from 0. */ line: number | null; why: string | null; strange: LootFileIn['strange']; /** Items that stand in it more than once. */ twice: string[];
 }
 export interface LootLineNow extends LootLine {
   /** The file of the working copy it means. */ path: string | null; /** `unclear`: the files it can mean. Those of its name, or for a line in Studio's folder those that would get that place. */ could: string[];

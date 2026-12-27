@@ -30,7 +30,7 @@ export function SidePanel({ data, percents, focusRow }: { data: TypesData | null
         {data && !data.limits?.ok ? <div className="what">{data.warnings[0] ?? 'Names were not checked.'}</div> : null}
         {data?.limits?.ok && warnings.length === 0 ? <div className="what">Every category, tier and usage in this file is defined.</div> : null}
         {warnings.length ? <ul className="notes">{warnings.map((w) => <li key={w.key}>{w.text}</li>)}</ul> : null}
-        {warnings.length ? <div className="sub">These are warnings only. Studio does not change names in this version.</div> : null}
+        {warnings.length ? <div className="sub">These are warnings only. The Sorting screen can put categories and tiers right. For an item without stock, or with an unusual entry, it leaves the file as it is.</div> : null}
       </div>
       <div className="card tight dark">
         <div className="lab">What stock means</div>

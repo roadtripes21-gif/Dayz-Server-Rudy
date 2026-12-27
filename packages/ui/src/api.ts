@@ -1,5 +1,5 @@
 // Types of the service API (see packages/service) and the real fetch-based client. Screens take a StudioApi so tests can fake it.
-import { tellWindows } from './shell/otherWindows';
+import { tellHere, tellWindows } from './shell/otherWindows';
 
 export interface LedgerEntryRow { batch: string; path: string; item: string; field: string; oldValue: string; newValue: string; proposal: string; source: string; status: string }
 export interface BatchRecord { batch: string; createdAt: string; summary: string; files: { path: string; sha256Before: string; sha256After: string }[]; entries: unknown[]; tags: { before: string; after: string } }
@@ -185,7 +185,7 @@ export async function call<T>(method: string, path: string, body?: unknown): Pro
  * answer can still have saved, and a save that could not be put back is refused with the files changed. A window told for nothing only checks once more.
  */
 export async function save<T>(path: string, body: unknown): Promise<T> {
-  try { return await call<T>('POST', path, body); } finally { tellWindows(path); }
+  try { return await call<T>('POST', path, body); } finally { tellWindows(path); tellHere(path); }
 }
 
 export const httpApi: StudioApi = {

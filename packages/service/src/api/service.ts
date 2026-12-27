@@ -189,6 +189,10 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
 
   // ---- proposals as shown to the client
   const isAmount = (e: { field: string }) => e.field === 'nominal' || e.field === 'min';
+  /** The lowest and the highest price of an item are one price (they are written as the same), as `nominal` and `min` are one amount (F-385). */
+  const isPrice = (path: string, e: { field: string }) => classify(path) === 'market-category' && (e.field === 'MinPriceThreshold' || e.field === 'MaxPriceThreshold');
+  /** Items that no Market file had, and their colours: two proposals that both add one conflict, also when they add it to different files. It would stand in both, and nobody knows which of the two the game uses (F-391). */
+  const newInMarket = (f: Built['files'][number]): string[] => classify(f.path) !== 'market-category' ? [] : [...new Set(f.entries.filter((e) => e.oldValue === '' && ((isPrice(f.path, e) && e.item) || e.field === 'Variants')).flatMap((e) => (e.field === 'Variants' ? e.newValue.split(', ') : [e.item])).map((name) => `\0${name.toLowerCase()}\0the new Market item`))];
   const percentKey = (n: Pick<EconomyNote, 'path' | 'category' | 'group'>) => `${n.path}\0${n.category ?? 'no category'}\0percentage${n.group ? ` of ${n.group.said}` : ''}`;
   const byGroup = (path: string) => `${path}\0\0amounts by subcategory`;
   const theGroup = (id: string | null) => `\0${id ?? ''}\0the subcategory`; const anyGroup = '\0\0any subcategory'; // null: "Not sorted yet"
@@ -198,11 +202,12 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
   // T6: so do two that delete the same file. Two that take traders.map lines out can go together: the batch takes out all their lines at once (see POST /api/batches)
   // Review R-3 (block 5): the nominal and the min of one item belong together (min is never above nominal), so two proposals for the same item in a types file conflict,
   // also when one changes only its nominal and the other only its min
+  // So do the lowest and the highest price of one item (F-385): one that writes only the lowest and one that writes only the highest would leave it with a lowest price above its highest
   // A percentage is remembered for its category also when it changes no number, so two for one category always conflict; so do an item put back to stock (or kept) and a hand edit of it
   // Sorting: two that decide the same item, or that both change the list of subcategories, always conflict, also when one of them changes nothing in a file
   // A subcategory's percentage is a value of its own, so two subcategories go together; what it does not go together with is in `under`
   const keys = (b: Built) => b.files.flatMap((f) => [...(f.sorting ?? []).flatMap((n) => [...(n.list?.length ? [`${f.path}\0\0the list of subcategories`, ...n.list.flatMap((c) => (c.do === 'merge' ? [theGroup(c.group), theGroup(c.into)] : c.do === 'remove' || c.do === 'undo' ? [anyGroup] : []))] : []), ...(n.items ?? []).flatMap((i) => i.names.map((name) => `${f.path}\0${name}\0sorting`))]), ...(f.economy ?? []).flatMap((n) => [...(n.percent === undefined ? [] : [percentKey(n)]), ...[...(n.follow ?? []), ...(n.keep ?? [])].map((x) => `${f.path}\0${x.name}\0nominal and min`)]),
-    ...new Set(f.entries.map((e) => (classify(f.path) === 'types' && isAmount(e) ? `${f.path}\0${e.item}\0nominal and min` : `${f.path}\0${e.item}\0${e.field}`))), ...(classify(f.path) === 'trader' ? [`${f.path}\0\0the whole trader file`] : []),
+    ...new Set(f.entries.map((e) => (classify(f.path) === 'types' && isAmount(e) ? `${f.path}\0${e.item}\0nominal and min` : isPrice(f.path, e) ? `${f.path}\0${e.item}\0price` : `${f.path}\0${e.item}\0${e.field}`))), ...newInMarket(f), ...(classify(f.path) === 'trader' ? [`${f.path}\0\0the whole trader file`] : []),
     ...(f.entries.some(isAmount) && b.files.some((x) => x.sorting?.some((n) => n.list?.length)) ? [byGroup(f.path)] : []),
     ...(f.create ? [`${f.path.toLowerCase()}\0\0the new file (Windows file names ignore case)`] : []), ...(f.remove ? [`${f.path.toLowerCase()}\0\0the file it deletes`] : []), ...(classify(f.path) === 'traders-map' && f.edits.some((e) => e.start === e.end && e.text.length) ? [`${f.path}\0\0new lines at the end`] : []),
 ]);
@@ -508,11 +513,11 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
     return exclusive(async () => {
       const rd = reads();
       const old = await toReplace(replaces, rd);
-      const built = await make(request, rd.from);
+      const { request: found = request, ...built } = await make(request, rd.from); // where a placed trader was looked up, its line as it is now
       await assertTraderFileFree(built, undefined, rd);
       const id = store.nextId();
       named(built, id);
-      store.insert({ id, kind: request.kind, status: 'pending', request, payload: built, requiresConfirmation: built.requiresConfirmation }, now(), old);
+      store.insert({ id, kind: request.kind, status: 'pending', request: found, payload: built, requiresConfirmation: built.requiresConfirmation }, now(), old);
       return { status: 201, body: await viewOne(id, rd) };
     });
   });
@@ -536,10 +541,10 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
     if (revision !== (await viewOne(p.id, rd)).revision) throw conflict('proposal-changed', `${p.id} was changed after you looked at it, so this change was not made. Look at it as it is now, then change it.`);
     const req = { ...(p.request as Record<string, unknown>), ...changes };
     if ('nominal' in changes && !('min' in changes)) delete req.min; // a new nominal gets a freshly computed min
-    const built = await make(req, rd.from);
+    const { request: found = req, ...built } = await make(req, rd.from);
     await assertTraderFileFree(built, p.id, rd);
     named(built, p.id);
-    store.update(p.id, { request: req, payload: built, requiresConfirmation: built.requiresConfirmation, confirmed: false }, now());
+    store.update(p.id, { request: found, payload: built, requiresConfirmation: built.requiresConfirmation, confirmed: false }, now());
     return { body: await viewOne(p.id, reads()) };
   }));
   route('POST', '/api/proposals/:id/approve', async ({ params, body }) => exclusive(async () => {

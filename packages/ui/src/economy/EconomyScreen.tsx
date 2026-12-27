@@ -13,11 +13,12 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Proposal, StudioApi } from '../api';
 import { ModalDialog } from '../shell/ModalDialog';
 import { Shell } from '../shell/Shell';
+import { onChangeHere } from '../shell/otherWindows';
 import { SEND_RUNNING, useLeaveProtection, useSender } from '../shell/unsent';
 import { AdvancedView } from './AdvancedView';
 import { IntermediateView } from './IntermediateView';
 import { sendJobs } from './jobs';
-import { buildRows, isVanillaFile } from './model';
+import { buildRows, isStudioFile, isVanillaFile } from './model';
 import { loadMode, saveMode, type EconomyMode } from './percent';
 import { SendBar } from './SendBar';
 import { SidePanel } from './SidePanel';
@@ -63,6 +64,9 @@ export function EconomyScreen({ api }: { api: StudioApi }) {
       done: (made) => { if (fileRef.current === sendFile && made.length) setSent(made); },
     });
   }
+  // a save, restore or repair from this window ended: he may have come here while it ran (F-390). A send of his own is waited for
+  const [late, setLate] = useState(false); useEffect(() => onChangeHere(() => setLate(true)), []);
+  useEffect(() => { if (late && !busy && file) { setLate(false); void lookAgain(file, changes.followNumbers); } }, [late, busy, file]); // eslint-disable-line react-hooks/exhaustive-deps
   const checkAgain = <button type="button" className="link" disabled={busy} onClick={() => { if (file) void lookAgain(file, changes.followNumbers); }}>Check again</button>;
 
   return (
@@ -87,7 +91,9 @@ export function EconomyScreen({ api }: { api: StudioApi }) {
                 </label>
               </div>
               {mode === 'advanced' ? <div className="eco-intro"><b>Nominal</b> is how many of an item the economy aims to keep on the map and <b>min</b> is when it spawns more. Change a number and send it as a proposal. Nothing is written until you approve it.</div> : null}
-              {!isVanillaFile(file) ? (
+              {isStudioFile(file) ? (
+                <div role="note" className="eco-intro" data-testid="own-file-notice"><b>This is Studio's own loot file,</b> with the items you gave an entry on Sorting, Items without an entry. No mod update changes it.</div>
+              ) : !isVanillaFile(file) ? (
                 <div role="note" aria-label="Mod file" className="note warn" data-testid="mod-notice">
                   <b>This is a mod file.</b> A mod update may overwrite edits made here. Studio's plan after a mod update (D-018) is to re-read the mod config and report what changed before suggesting anything; that part is not built yet. You can still edit and send changes.
                 </div>

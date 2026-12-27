@@ -117,14 +117,14 @@ describe('what each edit would send', () => {
     const z = zoneRow();
     expect(zoneJob(z, ['100', '2', '300', '150'])).toBeNull();
     expect(zoneJob(z, ['100', '2', '300', '200'])).toEqual({ valid: true, request: { kind: 'zone', file: z.path, radius: 200 } });
-    expect(zoneJob(z, ['101', '2', '300', '150'])).toEqual({ valid: true, request: { kind: 'zone', file: z.path, position: [101, 2, 300] } });
+    expect(zoneJob(z, ['101', '2', '300', '150'])).toEqual({ valid: true, request: { kind: 'zone', file: z.path, position: [101, 2, 300], was: { position: [100, 2, 300] } } });
     expect(zoneJob(z, ['100', '2', '300', '-1'])!.valid).toBe(false);
     expect(zoneJob(z, ['', '2', '300', '150'])!.valid).toBe(false);
   });
   it('a trader position sends all three numbers for its line', () => {
     expect(positionJob('m.map', { index: 3, name: 'X.Y', position: [1, 2, 3], locked: null }, ['1', '2', '3'])).toBeNull();
     expect(positionJob('m.map', { index: 3, name: 'X.Y', position: [1, 2, 3], locked: null }, ['1', '2', '4'])).toEqual({
-      valid: true, request: { kind: 'trader-position', file: 'm.map', index: 3, position: [1, 2, 4] },
+      valid: true, request: { kind: 'trader-position', file: 'm.map', index: 3, position: [1, 2, 4], was: { name: 'X.Y', position: [1, 2, 3] } },
     });
   });
 });

@@ -2,6 +2,7 @@ import { useContext, useEffect, useState, type ReactNode } from 'react';
 import type { AiSpend, StudioApi } from '../api';
 import { getLeaveGuard } from './leaveGuard';
 import { modalIsOpen } from './ModalDialog';
+import { onChangeHere } from './otherWindows';
 import { PartScreens, type PartScreen } from './partScreens';
 
 const NAV = ['Home', 'Mods', 'Mod settings', 'Sorting', 'Suggestions', 'Proposals', 'Economy', 'Traders', 'History and backups', 'Export and Validate', 'AI settings'] as const;
@@ -24,10 +25,11 @@ export function Shell({ api, title, children, current = 'history', openCount }: 
   const [open, setOpen] = useState<number | null>(null);
   const [spend, setSpend] = useState<AiSpend | null>(null);
   useEffect(() => {
-    let live = true;
-    api.getOpenProposalCount().then((n) => live && setOpen(n)).catch(() => {});
+    let live = true, asked = 0;
+    const count = () => { const mine = ++asked; api.getOpenProposalCount().then((n) => live && mine === asked && setOpen(n)).catch(() => {}); };
+    count(); const stop = onChangeHere(count); // F-390: also after a save that was still running when he came to this page
     api.getAiSpend().then((s) => live && setSpend(s)).catch(() => {});
-    return () => { live = false; };
+    return () => { live = false; stop(); };
   }, [api]);
   return (
     <div className="app">

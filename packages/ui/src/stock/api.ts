@@ -6,6 +6,7 @@ export type { Start, StockItem, StockMatch };
 export interface StockFamily {
   id: string; path: string; /** Null: one of the map's own. */ mod: string | null; name: string; differ: 'colours' | 'designs' | 'all' | null;
   /** Where the Sorting screen puts it. The category in the file is with each item. */ category: string | null; group: string | null; items: StockItem[]; match: StockMatch | null;
+  /** How many of its items have only tiers that are no place on the map, and which tiers those are. */ nowhere?: { items: number; tiers: string[] };
 }
 export interface Total { category: string | null; /** On the map now, all loot files together. */ now: number; /** How much of that is the map's own. */ own: number }
 export interface StockData {

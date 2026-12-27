@@ -135,7 +135,7 @@ export function zoneJob(z: TraderZoneRow, texts: string[] | undefined): Job | nu
   const nums = texts.map(parseCoordinate);
   if (nums.some((n) => n === null) || (nums[3] !== z.radius && (nums[3]! < RADIUS_MIN || nums[3]! > RADIUS_MAX))) return BAD; // F-177 caps (X-11)
   const request: Record<string, unknown> = { kind: 'zone', file: z.path };
-  if (z.position.some((v, i) => nums[i] !== v)) request.position = nums.slice(0, 3);
+  if (z.position.some((v, i) => nums[i] !== v)) { request.position = nums.slice(0, 3); request.was = { position: z.position }; } // so that a number he did not touch stays as the file has it
   if (nums[3] !== z.radius) request.radius = nums[3];
   return Object.keys(request).length > 2 ? { valid: true, request } : null;
 }
@@ -143,8 +143,10 @@ export function positionJob(file: string, e: TradersMapData['entries'][number], 
   if (!texts || e.locked) return null;
   const nums = texts.map(parseCoordinate);
   if (nums.some((n) => n === null)) return BAD;
-  return e.position.some((v, i) => nums[i] !== v) ? { valid: true, request: { kind: 'trader-position', file, index: e.index, position: nums } } : null;
+  return e.position.some((v, i) => nums[i] !== v) ? { valid: true, request: { kind: 'trader-position', file, index: e.index, position: nums, was: seen(e) } } : null;
 }
+/** What the screen shows on a line of traders.map. It goes along with the number of the line, which can be another trader's after a save. */
+export const seen = ({ name, position }: TradersMapData['entries'][number]) => ({ name, position });
 
 // ---- what a trader sells (step 8b). An offer edit lives in the same edits store as every other edit on the screen, so the busy lock,
 // the leave warnings and the send snapshot work on it unchanged. The planner itself runs in the service; the screen only asks it.

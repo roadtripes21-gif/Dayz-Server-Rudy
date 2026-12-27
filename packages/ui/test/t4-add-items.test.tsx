@@ -59,7 +59,7 @@ describe('the four steps', () => {
     fireEvent.change(within(s2).getByLabelText('Search categories or mods'), { target: { value: 'rif' } });
     expect(within(within(s2).getByRole('group', { name: 'Market categories' })).getAllByRole('button').map((b) => b.textContent)).toEqual(['Demo_Rifles3']);
     expect(within(within(s2).getByRole('group', { name: 'Mods' })).queryAllByRole('button')).toEqual([]);
-    expect(s2.textContent).toContain('Subcategories come with item classification, a later step.');
+    expect(s2.textContent).toContain('Subcategories are on the Sorting screen, not here.');
   });
   it('step 3 shows for each item what would happen: Will add, Not ticked, Also at, Already on, Protected', async () => {
     await open(fakeTradersApi(), 'Medic');

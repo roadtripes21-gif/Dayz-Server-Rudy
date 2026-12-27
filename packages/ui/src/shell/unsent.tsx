@@ -49,13 +49,13 @@ export function useSender(api: StudioApi) {
  * Leaving with unsent work: the sidebar and the browser's Back button ask first; reload and closing the tab get the
  * browser's own prompt. A send that is still running counts as unsent work. Returns the dialog to draw (or null).
  */
-export function useLeaveProtection({ unsent, busy, otherDialogOpen = false, what }: { unsent: number; busy: boolean; otherDialogOpen?: boolean; /** What would be lost, when it is not a change waiting to be sent */ what?: string }) {
-  const [leaveTo, setLeaveTo] = useState<{ target: string; how: LeaveHow } | null>(null);
-  const hasWork = unsent > 0 || busy;
-  const state = useRef({ hasWork, dialog: false });
-  state.current = { hasWork, dialog: otherDialogOpen || !!leaveTo };
+export function useLeaveProtection({ unsent, busy, saving = false, otherDialogOpen = false, what }: { unsent: number; busy: boolean; /** What runs is a save of approved proposals, not a send */ saving?: boolean; otherDialogOpen?: boolean; /** What would be lost, when it is not a change waiting to be sent */ what?: string }) {
+  const [leaveTo, setLeaveTo] = useState<{ target: string; how: LeaveHow; /** It was asked because a save ran */ saving: boolean } | null>(null);
+  const hasWork = unsent > 0 || busy || saving;
+  const state = useRef({ hasWork, saving, dialog: false });
+  state.current = { hasWork, saving, dialog: otherDialogOpen || !!leaveTo };
   useEffect(() => {
-    setLeaveGuard({ dirty: () => state.current.hasWork, ask: (target, how) => { if (!state.current.dialog) setLeaveTo({ target, how }); } });
+    setLeaveGuard({ dirty: () => state.current.hasWork, ask: (target, how) => { if (!state.current.dialog) setLeaveTo({ target, how, saving: state.current.saving }); } });
     return () => setLeaveGuard(null);
   }, []);
   useEffect(() => {
@@ -67,15 +67,25 @@ export function useLeaveProtection({ unsent, busy, otherDialogOpen = false, what
 
   if (!leaveTo) return null;
   const leave = () => { setLeaveTo(null); leaveNow(leaveTo); };
-  return busy ? (
+  const lost = unsent && what ? what : unsent
+    ? <>You have {unsent} unsent change{unsent === 1 ? '' : 's'}. Leave and lose {unsent === 1 ? 'it' : 'them'}? {unsent === 1 ? 'It has' : 'They have'} not been written or proposed.</>
+    : null;
+  return saving ? (
+    <ModalDialog title="A save is still running" confirmLabel={lost ? 'Leave and discard the edits' : 'Leave anyway'} onCancel={() => setLeaveTo(null)} onConfirm={leave}>
+      <p>Leaving does not stop it. History shows the batch as soon as it is saved. If it could not be saved, the proposals are still in Proposals, and it says there why.</p>
+      {lost ? <p>{lost}</p> : null}
+    </ModalDialog>
+  ) : leaveTo.saving && !lost ? (
+    <ModalDialog title="The save has ended" confirmLabel="Leave" onCancel={() => setLeaveTo(null)} onConfirm={leave}>
+      It ended while this question was open, and nothing is left to lose. Press Cancel to see on this page how it went.
+    </ModalDialog>
+  ) : busy ? (
     <ModalDialog title="A send is still running" confirmLabel="Leave anyway" onCancel={() => setLeaveTo(null)} onConfirm={leave}>
       {SEND_RUNNING} Leaving does not stop it. The rest are still made. Check Proposals afterwards.
     </ModalDialog>
   ) : (
     <ModalDialog title="Leave this screen and lose your edits?" confirmLabel="Leave and discard the edits" onCancel={() => setLeaveTo(null)} onConfirm={leave}>
-      {unsent && what ? what : unsent
-        ? <>You have {unsent} unsent change{unsent === 1 ? '' : 's'}. Leave and lose {unsent === 1 ? 'it' : 'them'}? {unsent === 1 ? 'It has' : 'They have'} not been written or proposed.</>
-        : <>The send has finished and nothing is left to lose.</>}
+      {lost ?? <>The send has finished and nothing is left to lose.</>}
     </ModalDialog>
   );
 }

@@ -46,6 +46,7 @@ function Family({ row, data, choices, asking, looked }: { row: Row; data: StockD
         {each.among > 1 ? line(`${amount(each.of)} shared by ${count(each.among)}`, `${amount(each.of / each.among)}${Number.isInteger(each.of / each.among) ? '' : `, rounded up to ${count(each.each)}`} each`) : Number.isInteger(each.of) ? null : line('Rounded up', count(each.each))}
       </tbody></table> : null}
       {says ? <div className="stk-f" style={{ marginTop: match ? 10 : 0 }}>{says}</div> : null}
+      {f.nowhere ? <div className="stk-f warntext" style={{ marginTop: 10 }}>{f.nowhere.items < f.items.length ? `For ${count(f.nowhere.items)} of its ${count(f.items.length)} items, ` : ''}{f.nowhere.tiers.join(', ')} in the file is no place on the map. Give {f.nowhere.items === 1 ? 'it' : 'them'} tiers in <a className="link" href="#/sorting">Sort items</a> too, or do not expect {f.nowhere.items === 1 ? 'it' : 'them'} on the map.</div> : null}
     </div>
   );
 }

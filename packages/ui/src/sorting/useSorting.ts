@@ -1,6 +1,7 @@
 // What both Sorting screens stand on: the sorting as the service works it out now, and which items already wait in Proposals.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Proposal, StudioApi } from '../api';
+import { onChangeHere } from '../shell/otherWindows';
 import { errorText } from '../shell/unsent';
 import type { SortingApi, SortingData } from './api';
 
@@ -33,6 +34,6 @@ export function useSorting(api: StudioApi, sorting: SortingApi) {
     if (d.status === 'fulfilled') setData(d.value); setWaiting(p.status === 'fulfilled' ? waitingIn(p.value) : null); setTable(p.status === 'fulfilled' ? tableIn(p.value) : null);
     const wrong = [d, p].find((x) => x.status === 'rejected') as PromiseRejectedResult | undefined; setFailed(wrong ? errorText(wrong.reason) : null);
   }, [api, sorting]);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void load(); return onChangeHere(() => void load()); }, [load]); // also when a save, restore or repair from this window ends: he may have come here while it ran (F-390)
   return { data, waiting, table, failed, load };
 }
