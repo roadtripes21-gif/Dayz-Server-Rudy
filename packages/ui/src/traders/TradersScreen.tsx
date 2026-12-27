@@ -14,7 +14,7 @@ import {
   type Job, type OfferCheckState, type OfferPlanUi,
 } from './model';
 import { AddItems } from './AddItems';
-import { carryOver, lineDelKey, lineNow, posKey, zoneDelKey, zoneKey, zoneTexts, type Edits } from './carryOver';
+import { carryOver, lineDelKey, lineNow, posKey, sameZone, zoneDelKey, zoneKey, zoneTexts, type Edits } from './carryOver';
 import { priceKey, SINGLES, TraderPanel } from './TraderPanel';
 import { AddZoneForm, PlaceTraderForm } from './PlaceForms';
 import { checkNewTrader, checkNewZone, isNewTraderKey, isNewZoneKey, lineText, newZoneRow, NEW_TRADER, NEW_ZONE, placeJob, zoneFileStem, type NewTraderTexts, type NewZoneTexts } from './places';
@@ -257,7 +257,7 @@ export function TradersScreen({ api, prices = httpPrices }: { api: StudioApi; pr
       const choice = edits[zoneDelKey(z.path)]?.[0];
       if (!choice) continue;
       const lines = choice === 'remove' ? linesIn(z) : [];
-      out.push({ key: zoneDelKey(z.path), keys: [zoneDelKey(z.path), ...lines.map(({ map, e }) => lineDelKey(map, e.index)).filter((k) => edits[k])], job: { valid: true, request: { kind: 'zone-delete', path: z.path, removeTraders: choice === 'remove', ...(choice === 'remove' ? { was: lines.map(({ e }) => seen(e)) } : {}) } }, count: 1 + lines.length });
+      out.push({ key: zoneDelKey(z.path), keys: [zoneDelKey(z.path), ...lines.map(({ map, e }) => lineDelKey(map, e.index)).filter((k) => edits[k])], job: { valid: true, request: { kind: 'zone-delete', path: z.path, removeTraders: choice === 'remove', ...(z.seen ? { seen: z.seen } : {}), ...(choice === 'remove' ? { was: lines.map(({ e }) => seen(e)) } : {}) } }, count: 1 + lines.length });
     }
     for (const m of data.maps) {
       const own = m.entries.filter((e) => edits[lineDelKey(m.path, e.index)] && going(m.path, e.index) === 'own');
@@ -275,6 +275,7 @@ export function TradersScreen({ api, prices = httpPrices }: { api: StudioApi; pr
       const was = dataNow.current!; const cur = editsNow.current; const moved = JSON.stringify([was.zones, was.maps]) !== JSON.stringify([next.zones, next.maps]);
       const his = !unsentNow.current ? { edits: {}, gone: [] } : moved ? carryOver(cur, was, next) : { edits: cur, gone: [] };
       if (his.edits !== cur) { history.current = []; setUndoCount(0); setEdits(his.edits); } // an earlier step can hold a line that is another trader's now
+      setConfirmDel((c) => { const a = was.zones.find((z) => z.path === c?.path), b = next.zones.find((z) => z.path === c?.path); return a && b && sameZone(a, b) ? c : null; }); // the question is about the zone it was asked for
       setGone((g) => [...new Set([...g, ...his.gone])]); asked.current.clear(); setChecks({}); setData(next); setLate(null);
     }, ' Files were saved after this page was read, so open it again before you send anything.');
   }, [late, first, busy, readAll]);

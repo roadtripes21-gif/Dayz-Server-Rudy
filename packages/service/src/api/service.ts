@@ -9,7 +9,7 @@ import { Workspace, classify } from './workspace';
 import { build, fromStored, named, previewMin, planOffer, type Built, type TypesReads } from './proposals';
 import { exportState, makeExport, markCopied } from './export';
 import { modsHealth } from './mods';
-import { newPlaces, removeMapLines } from './places';
+import { isPlaceNote, lineMarks, newPlaces, removeMapLines, saysNotWhich, zoneLook } from './places';
 import { groupPercents, subcategories } from './subcategories';
 import { FEATURES, proposalMakers, type Feature, type Handler } from './features';
 import type { LookupFiles } from '../lookup/items';
@@ -273,13 +273,14 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
     if ((p.kind === 'types-percent' || makers.has(p.kind)) && !(await rd.once(`rebuild|${p.id}|${p.updatedAt}`, () => stillBuildsTheSame(p, rd)))) return 'stale';
     return p.status;
   }
+  const said = (b: Built) => JSON.stringify((b.preview.notes ?? []).filter((n) => !isPlaceNote(n)));
   async function stillBuildsTheSame(p: StoredProposal, rd: Reads): Promise<boolean> {
     try {
       const now = named(await make(p.request as Record<string, unknown>, rd.from), p.id);
       const was = (p.payload as Built).files;
       if (p.kind === 'types-percent' && JSON.stringify(now.preview.group) !== JSON.stringify((p.payload as Built).preview.group)) return false;
       // Codex X-7: what a zone delete says about the traders standing in it must still be true (another batch may have moved or removed them)
-      if (p.kind === 'zone-delete' && (now.summary !== (p.payload as Built).summary || JSON.stringify(now.preview.notes ?? []) !== JSON.stringify((p.payload as Built).preview.notes ?? []))) return false;
+      if (p.kind === 'zone-delete' && (now.summary !== (p.payload as Built).summary || said(now) !== said(p.payload as Built))) return false;
       // everything a feature's proposal says must still be true, not only what it writes
       if (makers.has(p.kind) && (now.summary !== (p.payload as Built).summary || JSON.stringify(now.preview) !== JSON.stringify((p.payload as Built).preview))) return false;
       return now.files.length === was.length && now.files.every((f, i) => {
@@ -458,7 +459,7 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
     const out = [];
     for (const p of (await ws.list()).filter((f) => classify(f) === 'trader-zone')) {
       const { buf, doc } = await ws.zone(p);
-      out.push({ path: p, name: zoneDisplayName(buf), ok: doc.ok, issues: doc.issues.map((i) => i.message), position: doc.position?.map((x) => x.value) ?? null, radius: doc.radius?.value ?? null, buyPercent: doc.buyPercent?.value ?? null, sellPercent: doc.sellPercent?.value ?? null });
+      out.push({ path: p, name: zoneDisplayName(buf), seen: zoneLook(buf, doc), ok: doc.ok, issues: doc.issues.map((i) => i.message), position: doc.position?.map((x) => x.value) ?? null, radius: doc.radius?.value ?? null, buyPercent: doc.buyPercent?.value ?? null, sellPercent: doc.sellPercent?.value ?? null });
     }
     return { body: { zones: out } };
   });
@@ -468,9 +469,9 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
     const path = ws.path(q.get('file'), 'traders-map');
     const { buf, doc } = await ws.tradersMap(path);
     // T5: each line's clothes list (its fourth field), so "Place trader" can copy it; the lines are the same ones, in the same order, the parser read
-    const spans = doc.ok ? tokenizeLines(buf).lines : [];
+    const spans = doc.ok ? tokenizeLines(buf).lines : []; const marks = doc.ok ? lineMarks(buf) : [];
     const clothesOf = (i: number) => { const sp = spans[i]; if (!sp) return []; const f = new TextDecoder().decode(buf.subarray(sp.start, sp.end)).split('|'); return (f[3] ?? '').split(',').map((c) => c.trim()).filter(Boolean); };
-    return { body: { path, ok: doc.ok, issues: doc.issues.map((i) => i.message), entries: doc.entries.map((e) => ({ index: e.index, name: e.name, position: e.position, locked: e.locked ?? null, clothes: e.locked ? [] : clothesOf(e.index) })) } };
+    return { body: { path, ok: doc.ok, issues: doc.issues.map((i) => i.message), entries: doc.entries.map((e) => ({ index: e.index, name: e.name, position: e.position, locked: e.locked ?? null, mark: marks[e.index], clothes: e.locked ? [] : clothesOf(e.index) })) } };
   });
 
   // What a set of offer changes would do, said plainly per change, without making a proposal (the screen shows it under each row).
@@ -507,12 +508,26 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
     }
     return all.map((r) => r!.id as string);
   }
+  /**
+   * "Make it again" of a proposal that only says a line or a file (an older Studio made it), when that file has changed since: another trader can have the line now, and another zone the file name. Nothing says which
+   * one he saw, so nothing is made (F-461, F-462). Such a request is known by the open proposal that it is taken from.
+   */
+  async function refuseUnclear(request: Record<string, unknown> & { kind: string }, rd: Reads): Promise<void> {
+    if (!saysNotWhich(request)) return; const text = JSON.stringify(request); const zone = request.kind === 'zone-delete';
+    for (const p of store.list()) {
+      if (p.kind !== request.kind || (p.status !== 'pending' && p.status !== 'approved') || JSON.stringify(p.request) !== text) continue; const f = (p.payload as Built).files[0]!;
+      // "delete the zone and keep its traders" is about the zone alone; with its traders it is also about who stood there
+      if (zone && (request.removeTraders !== true || request.was !== undefined) ? (await rd.sha(f.path).catch(() => null)) === f.baseSha256 : (await currentStatus(p, rd)) !== 'stale') continue;
+      throw conflict('unclear-which', `${p.id} was made by an older Studio, which did not write down which ${zone ? 'zone' : 'trader'} you saw, and the files have changed since. So Studio cannot tell whether this is still the same one, and no new proposal was made. Discard ${p.id}, open Traders and make the change there.`);
+    }
+  }
   route('POST', '/api/proposals', async ({ body }) => {
     if (!body || typeof body !== 'object') throw bad('A proposal request is needed.');
     const { replaces, ...request } = body as Record<string, unknown> & { kind: string }; // not part of the proposal: "Make it again" would name them once more
     return exclusive(async () => {
       const rd = reads();
       const old = await toReplace(replaces, rd);
+      await refuseUnclear(request, rd);
       const { request: found = request, ...built } = await make(request, rd.from); // where a placed trader was looked up, its line as it is now
       await assertTraderFileFree(built, undefined, rd);
       const id = store.nextId();
