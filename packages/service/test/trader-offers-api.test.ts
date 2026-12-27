@@ -388,7 +388,7 @@ describe.skipIf(!haveReal)('on copies of the real working-copy files', () => {
       for (const [p, b] of Object.entries(conv)) expect(sha(rig.repo.read(p)), p).toBe(sha(b));
       await rig.svc.close(); svcs = svcs.filter((s) => s !== rig.svc);
     }
-  });
+  }, 240_000); // 17 files, twice: about 8 s on Linux, once over 60 on GitHub's Windows machine (F-525; the owner's yes, 27 Dec 2026)
 });
 
 describe('the existing kinds are untouched', () => {
