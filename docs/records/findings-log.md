@@ -571,4 +571,4 @@ The goals kept their own numbers while they were built side by side. Everything 
 | F-430 | L-N12, L-N13 | A new line counts as two changes or more in History, and Export names the place on the server without the mod's own file beside it. |
 | F-431 | L-N14, L-N15 | On Export: a virus scanner that holds a new file means "try again", and "Files match History" can stand beside a "Fix" line for a file Git was told to pass over. |
 
-F-368, F-369, F-373 to F-379 and F-399 were never used. F-439 is a finding of 27 December (pull request 64). The numbers from F-440 are set aside for the fixes of the Codex findings of 27 December, and F-500 is above.
+F-368, F-369, F-373 to F-379 and F-399 were never used. The next free number is F-439.

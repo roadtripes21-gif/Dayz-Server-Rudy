@@ -25,7 +25,6 @@ One line per item: `- [ ] <what in plain words> (<source>, <date>)`. The Session
 - [ ] Typed yes to bring milestone 2 into `main`, after Codex has seen all of it and you have looked (`milestone-2.md`; Goal 7, 26 Dec 2026)
 - [ ] Delete the temporary branch `claude/project-thread-rap4bt` on GitHub, under Branches (left from the Windows tests of 24 Dec; no pull request uses it; GitHub refuses the deletion to Claude; approved by Ed, 25 Dec 2026, 04:59 UTC)
 - [ ] Do not use Export for the real server yet: the next Codex run has to agree with the fixes first (F-263, F-297, F-298, F-335, F-338, F-339, F-349 and F-350, found by the Codex runs of 23 to 26 Dec 2026; fixed since; ticked when Codex agrees)
-- [ ] Look at the pictures of the new words on Export, and say if something should read differently (they went in with the fixes for the Codex findings of 26 Dec and were shown afterwards; DV-129 to DV-131 of the design register; 26 Dec 2026)
 - [ ] Decide on accepting milestone 1, after the next Codex run and the look on your PC (GR-008; section 1 of `compliance-register-m1.md`; from block 6, 22 Dec 2026)
 
 ## Done or superseded
@@ -33,6 +32,7 @@ One line per item: `- [ ] <what in plain words> (<source>, <date>)`. The Session
 - [x] Say whether GitHub's public log may show the browser's bare error code when a browser test cannot open a page (such as net::ERR_NETWORK_CHANGED; a change in `scripts/checks`; 26 Dec 2026) — approved by Ed, 27 Dec 2026, 11:17 UTC ("Yes all approved")
 - [x] Say whether the smallest number of tests may go up to milestone 2's own number (from 4,333 to 5,685; `test-baseline.json`; Codex, 27 Dec 2026) — approved by Ed, 27 Dec 2026, 11:17 UTC ("Yes all approved")
 - [x] Say whether the new sentences of the last check of milestone 2 are fine (on the page about milestone 2; DV-132 to DV-135; 27 Dec 2026) — approved by Ed, 27 Dec 2026, 11:17 UTC ("Yes all approved")
+- [x] Look at the pictures of the new words on Export, and say if something should read differently (they went in with the fixes for the Codex findings of 26 Dec and were shown afterwards; DV-129 to DV-131 of the design register; 26 Dec 2026) — approved by Ed, 27 Dec 2026, 11:17 UTC ("Yes all approved", to six questions; this was number 6); the few small things that none of the ten pictures showed stand apart in DV-129 and DV-130
 - [x] Say whether one message on Export is fine: "something went wrong inside Studio. Press Check again." (number 5 in the picture of 26 Dec; DV-128 of the design register; 26 Dec 2026) — approved by Ed, 26 Dec 2026, 15:27 UTC ("Yes, keep them", chosen on a card)
 - [x] Say whether some new messages are fine: about lock files, a damaged backup record and an Export list that could not be made (they came with pull request 32 and were not in its pictures; DV-125 to DV-128 of the design register; 26 Dec 2026) — approved by Ed, 26 Dec 2026, 12:03 UTC ("7. Yes", to nine pictures); what no picture had shown stands apart in DV-127 and DV-128
 - [x] Typed yes to merge the new rule on small buttons (D-050; `decisions-2026-12-25.md`, 25 Dec 2026) — the owner, 26 Dec 2026, 00:03 UTC ("Yes you can merge")
