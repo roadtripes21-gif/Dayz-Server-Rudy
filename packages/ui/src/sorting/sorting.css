@@ -97,3 +97,5 @@ button.srt-t:focus-visible,.srt-sel:focus-visible,.srt-inp:focus-visible,.srt-ro
 .srt-more summary{cursor:pointer}
 .srt-more summary:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 .srt-code{font-size:16px;line-height:1.45;color:var(--soft);white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto;margin-top:10px}
+/* He ticks again after sending: what was sent gets a line of its own above the buttons, or it is squeezed between them. */
+.srt-sent{flex-wrap:wrap;row-gap:12px}.srt-sent>.banner{flex:1 1 100%}.srt-sent>.selected-line{flex:1 1 0}
