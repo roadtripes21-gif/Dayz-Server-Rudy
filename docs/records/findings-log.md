@@ -571,4 +571,15 @@ The goals kept their own numbers while they were built side by side. Everything 
 | F-430 | L-N12, L-N13 | A new line counts as two changes or more in History, and Export names the place on the server without the mod's own file beside it. |
 | F-431 | L-N14, L-N15 | On Export: a virus scanner that holds a new file means "try again", and "Files match History" can stand beside a "Fix" line for a file Git was told to pass over. |
 
-F-368, F-369, F-373 to F-379 and F-399 were never used. The next free number is F-439.
+## Hunting for faults before Codex does, 27 Dec 2026 (milestone-2 c8f00e9)
+
+The owner asked for it on 27 December, 11:28 UTC ("go proper hunting for issues now that we have had so many"). What was tried is in `milestone-2/goal-7.md`. F-521 is repaired with the restore recovery.
+
+| # | Date | Step | Severity | Finding | Reproduce | Status |
+|---|---|---|---|---|---|---|
+| F-520 | 27 Dec 2026 | Economy, Suggestions, Export, Traders | Should fix | An item that stands twice in a loot file, once with other capitals, was one item to the Loot files tab ("not known which counts") and two to the rest: both could be changed, with no warning, and Export and Traders did not count it. SNAFU Weapons has one, `SNAFU_AWM_Gun` and `SNAFU_AWM_GUN`. On `main` too. | Open the file in Economy and give one of the two another nominal. | Fixed on `milestone-2`: both entries are locked, as for a name that stands twice in the same capitals, and it is counted once (`m2-same-names.test.ts`, `types-doc.test.ts`). |
+| F-522 | 27 Dec 2026 | Sorting | Should fix | A gun whose name has a word for food or a tool in it was sorted as that. Its own name and that of the class its mod made for it counted as two sources, so it was High: "Tick every High" would have put the rifle `SNAFUHoneyBadger` under food, Tinned, in the loot file. | Open Sorting with the item facts and SNAFU Weapons, How sure: High. | Fixed: what fires only gets a subcategory of the category that has the guns (`m2-sorting-rules.test.ts`). In the owner's files no other family changes. |
+| F-523 | 27 Dec 2026 | Sorting | Note | The other way round, three magazines of SNAFU Weapons have the name of a gun in theirs (`SN_Auto_Shotgun_Mag`, `SNAFU_PDW_9mm_Mag`, `SNAFU_PDW_45ACP_Mag`) and are suggested under Shotguns and SMGs. The category is right, and nothing ticks them beforehand. | The same screen, How sure: Unknown. | Open, as a note. |
+| F-524 | 27 Dec 2026 | Traders | Note | With two files called `MarketSettings.json` in the working copy Studio uses the first and does not say that there is another. The owner's copy has one. | Put a second one in the mission folder and change the global sell-back. | Open, as a note: the proposal names the file. |
+
+F-368, F-369, F-373 to F-379 and F-399 were never used. F-440 to F-519 are kept for the fixes of that day's Codex review. The next free number is F-525.
