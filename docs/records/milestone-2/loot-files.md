@@ -65,7 +65,7 @@ Codex found on 27 December that reading, matching, placing, deleting and checkin
 - **R-4. A line sends a loot file only when it says `types`.** Where a line names the place of a mod's loot file as something else, also beside one that says `types`, nothing goes there, the file cannot be ticked, and Export stops as soon as that file, its place or `cfgeconomycore.xml` is on the list. Studio takes no such line out.
 - **R-5. Taking a line out keeps everything else, or is refused.** A line that holds more than its name and type stays, and the answer says to do it by hand. A folder with a further setting stays, empty. Adding a line copies white space only. After both, everything in the file but the white space between the tags is compared with what was there.
 - **R-6. A file that only has the name a line says is a guess.** Studio still counts it as read where that is the careful side: no second line for it, none for another mod with the same item. But the screen says "only the same name", counts it as "not known", and says that Export copies nothing to that folder (E-3 stays).
-- **New words, shown to the owner afterwards:** DV-136.
+- **New words, approved by the owner from pictures, 27 December, 22:34 UTC:** DV-136, which also says which of them were in no picture.
 
 ## Notes
 | # | For | What |

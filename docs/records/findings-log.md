@@ -636,10 +636,11 @@ The owner asked for it on 27 December, 11:28 UTC ("go proper hunting for issues 
 | F-523 | 27 Dec 2026 | Sorting | Note | The other way round, three magazines of SNAFU Weapons have the name of a gun in theirs (`SN_Auto_Shotgun_Mag`, `SNAFU_PDW_9mm_Mag`, `SNAFU_PDW_45ACP_Mag`) and are suggested under Shotguns and SMGs. The category is right, and nothing ticks them beforehand. | The same screen, How sure: Unknown. | Open, as a note. |
 | F-524 | 27 Dec 2026 | Traders | Note | With two files called `MarketSettings.json` in the working copy Studio uses the first and does not say that there is another. The owner's copy has one. | Put a second one in the mission folder and change the global sell-back. | Open, as a note: the proposal names the file. |
 
-## A slow trader test on GitHub's Windows machine, 27 Dec 2026
+## Slow tests on GitHub's Windows machine, 27 Dec 2026
 
 | # | Date | Step | Severity | Finding | Reproduce | Status |
 |---|---|---|---|---|---|---|
 | F-525 | 27 Dec 2026 | `trader-offers-api.test.ts` (tests only) | Note | "the first and last entries of every real trader file can be removed through the real write path and rolled back" ran out of its 60 seconds once on GitHub's Windows machine. It uses Git a lot, for 17 files, twice. | GitHub, the Windows checks (part 1) of pull request 64 on d0f6979. The same test was in time on pull request 65, 9 minutes later. | Fixed 27 Dec 2026, on the owner's yes of 21:23 UTC ("Yes everything above is approved"): this one test may take 4 minutes, as other slow tests do (F-295 was the same kind). What it checks is the same. |
+| F-526 | 27 Dec 2026 | `stopped-more.test.ts` (tests only) | Note | "a database that cannot keep it stops no save and no restore" ran out of its 60 seconds once on GitHub's Windows machine. It does three saves and three restores, and starts Git 364 times (about 10 seconds on Linux). | GitHub, the Windows checks (part 2) of pull request 76 on 57fe11e: that part took 33 minutes; the last finished one before it, on another pull request, took 23. It passes on Linux. | Open. Not changed: more time for a test needs the owner's yes. Slower tests in the same file have 5 minutes already. |
 
-The next free number is F-526.
+The next free number is F-527.
