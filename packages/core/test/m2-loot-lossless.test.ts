@@ -31,7 +31,7 @@ describe('a name means what XML says it means, however it is written', () => {
   ])('what cannot be made out is no line, is never passed over, and may still name the file: %s', (_n, xml, about) => {
     const d = read(core(xml)); expect(d.ok).toBe(true); expect(d.lines).toEqual([]); expect(d.odd).toHaveLength(1); expect(d.doubts).toEqual([expect.objectContaining(about)]); expect(d.doubts[0]!.text).toBe(d.odd[0]); expect(mayName(d.doubts[0]!, 'mod_loot/Demo_Gear/gear_types.xml')).toBe(true); expect(mayName(d.doubts[0]!, 'other/x_types.xml'), 'surely another file, only when its name is known').toBe(about.file === null);
   });
-  it('and no second line is written beside one that may name the same place', () => { expect(plan('add', core('<ce folder="mod_loot/Demo_Gear"><file name="gear_types.xml"/></ce>'))).toMatchObject({ edits: [], error: expect.stringContaining('cannot make out') }); });
+  it.each(['name="gear_types.xml"', 'Name="gear_types.xml" type="types"', 'name="gear_types.xml&" type="types"'])('and no second line is written beside one that may name the same place: %s', (l) => { expect(plan('add', core(`<ce folder="mod_loot/Demo_Gear"><file ${l}/></ce>`))).toMatchObject({ edits: [], error: expect.stringContaining('cannot make out') }); });
   it('nor beside one that Windows takes for the same place, because it passes over a dot at the end of a folder', () => { expect(plan('add', core('<ce folder="mod_loot/Demo_Gear."><file name="gear_types.xml" type="types"/></ce>'))).toMatchObject({ edits: [], error: expect.stringContaining('the same file') }); expect(plan('add', core('<ce folder="../x"><file name="gear_types.xml" type="types"/></ce>')).error).toBeUndefined(); });
 });
 

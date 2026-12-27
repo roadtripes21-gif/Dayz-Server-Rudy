@@ -88,7 +88,7 @@ describe('a proposal never says for certain what a line leaves open (F-447)', ()
     const s = await studio({ [CORE]: core('<ce folder="his_ce"><file name="old.xml"/></ce>') }); const { list, warnings } = (await s.ask(load(GEAR))).preview; expect(list.change).toContain('not read until now'); expect(list.rows[0].before).toBe('not read'); expect(warnings.join(' ')).not.toContain('may name');
   });
   it('and "not read" is not said after taking out one of two lines for the same file', async () => {
-    const twice = (more: string) => core(`\t<ce folder="${FOLDER}">`, `\t\t<file name="${FILE}" type="types" />${more}`, '\t</ce>'); const row = async (xml: string) => { const { list, warnings } = (await (await studio({ [CORE]: xml })).ask(drop([FOLDER, FILE]))).preview; return [list.rows[0].after, warnings.some((w: string) => w.includes('keeps a line that may name'))]; };
-    expect(await row(twice(`<file name="${FILE}" type="types" Type="types"/>`))).toEqual(['not known', true]); expect(await row(twice(''))).toEqual(['not read', false]);
+    const twice = (more: string) => core(`\t<ce folder="${FOLDER}">`, `\t\t<file name="${FILE}" type="types" />${more}`, '\t</ce>'); const row = async (xml: string) => { const p = await (await studio({ [CORE]: xml })).ask(drop([FOLDER, FILE])); const { list, warnings } = p.preview; return [list.rows[0].after, warnings.some((w: string) => w.includes('keeps a line that may name')), /no longer reads|stops reading|fewer loot|loot file fewer/.test(JSON.stringify(p))]; };
+    expect(await row(twice(`<file name="${FILE}" type="types" Type="types"/>`))).toEqual(['not known', true, false]); expect(await row(twice(''))).toEqual(['not read', false, true]);
   });
 });

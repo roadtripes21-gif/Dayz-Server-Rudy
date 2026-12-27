@@ -1,6 +1,6 @@
 // Milestone 2, goal 6, lines 2 and 3: a run shows its cost and exactly what is sent, starts only as it was shown, and never goes over the limit. All answers are made up (line 7).
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { JOBS, mostCost, neededFor, pence } from '../src/ai/cost';
+import { costOf, JOBS, mostCost, neededFor, pence } from '../src/ai/cost';
 import { ApiError } from '../src/api/errors';
 import { itemText, NotCharged } from '../src/ai/runs';
 import { AiStore } from '../src/ai/store';
@@ -171,6 +171,15 @@ describe('during and after a run', () => {
     r.provider.usage = { input_tokens: 5 } as never; r.works[0] = web(1); await r.start(); await r.run.idle(); expect((await state(r)).spent).toBeGreaterThan(a.spent + 80); a.spent = (await state(r)).spent; // half of what it used is not enough
     r.provider.usage = { input_tokens: 100_000, output_tokens: 0 }; r.works[0] = { ...web(2), take: () => { throw new Error('not what was asked for'); } };
     await r.start(); await r.run.idle(); const b = await state(r); expect(b.runs[0]).toMatchObject({ state: 'stopped', done: 0, message: 'Studio could not use the answer, so it stopped.' }); expect(b.spent).toBe(a.spent + 20);
+  });
+  it('an answer with a number that cannot be right is counted as the most it can have cost, never as nothing (F-464)', async () => {
+    const good = { input_tokens: 1000, output_tokens: 1000 };
+    for (const usage of [{ input_tokens: -1, output_tokens: -1 }, { ...good, output_tokens: -5 }, { ...good, cache_read_input_tokens: -1 }, { ...good, cache_creation_input_tokens: Number.NaN }, { ...good, cache_creation: { ephemeral_5m_input_tokens: -1, ephemeral_1h_input_tokens: 0 } }, { ...good, server_tool_use: { web_search_requests: -1 } }, { input_tokens: 0, output_tokens: 0 }, { ...good, cache_creation: { ephemeral_5m_input_tokens: 50_000, ephemeral_1h_input_tokens: 50_000 } }]) {
+      const r = await rig({ works: [work({ count: 45 })] }); const asked: number[] = []; r.provider.usage = usage; r.provider.before = () => { asked.push(1); }; await r.start(); await r.run.idle(); const a = await state(r);
+      expect(asked.length).toBe(2); expect(a.runs[0].state).toBe('done'); expect(a.spent, JSON.stringify(usage)).toBeGreaterThanOrEqual(pence(2 * mostCost('sort', '')));
+    }
+    const r = await rig({ works: [work({ count: 45 })] }); r.provider.usage = { ...good, cache_read_input_tokens: null, cache_creation_input_tokens: null, cache_creation: null, server_tool_use: null }; await r.start(); await r.run.idle(); expect((await state(r)).spent).toBe(pence(2 * costOf('claude-haiku-5-5', good)));
+    const kept = { input_tokens: 0, output_tokens: 900, cache_read_input_tokens: 5_000 }, k = await rig({ works: [work({ count: 45 })] }); k.provider.usage = kept; await k.start(); await k.run.idle(); expect((await state(k)).spent).toBe(pence(2 * costOf('claude-haiku-5-5', kept))); // a question that came wholly from the cache is a real one. Above, null is Anthropic's way to say none
   });
   it('Studio closed in the middle: the run is shown as cut off, its last request is counted, and a new one can start', async () => {
     const r = await rig({ works: [web(3)] });

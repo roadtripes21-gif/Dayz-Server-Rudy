@@ -171,24 +171,24 @@ const drop: ProposalMaker = async (ws, request, from) => {
   const foreign = gone.filter((l) => !mine(l));
   const entries = [...gone.map((l) => asEntry(line(l), READ_FIELD, 'yes', 'no')), ...[...new Set(gone.map((l) => l.folder))].map((f) => asEntry(f, FOLDER_FIELD, 'named', left.has(lineKey(f, 'x')) ? 'named, with fewer files' : ''))];
   // a second line for the same file that Studio cannot make out stays, and then nobody knows whether the game still reads it
-  const rest = parseEconomyCore(after); const still = new Map(gone.map((l) => [l, mayNameToo(rest, l.key)]));
+  const rest = parseEconomyCore(after); const still = new Map(gone.map((l) => [l, mayNameToo(rest, l.key)])); const open = gone.some((l) => still.get(l)!.length);
   const what = gone.length === 1 ? '1 loot file' : `${n(gone.length)} loot files`;
   return {
     files: [{ path: core.path, baseSha256: sha256Hex(core.buf), edits: toStored(plan.edits), entries }],
     preview: {
       fields: entries.map(asField(core.path)), bytes: [],
       warnings: [
-        ...foreign.map((l) => `Studio has no record of writing the line for ${line(l)}. If your server has that file, the game stops reading it.`),
+        ...foreign.map((l) => `Studio has no record of writing the line for ${line(l)}.${still.get(l)!.length ? '' : ' If your server has that file, the game stops reading it.'}`),
         ...gone.filter((l) => still.get(l)!.length).map((l) => `${nameOf(core.path)} keeps a line that may name ${line(l)} too: ${some(still.get(l)!)}. Studio cannot make out for certain what it means, so it does not know whether the game still reads this file. Take that line out by hand.`),
       ],
-      notes: gone.some((l) => l.path !== null) ? ['The files themselves stay as they are. While the game does not read them, what you change in them does nothing on your server.'] : [],
+      notes: gone.some((l) => l.path !== null && !still.get(l)!.length) ? ['The files themselves stay as they are. While the game does not read them, what you change in them does nothing on your server.'] : [],
       list: {
-        title: 'Loot files the game no longer reads', change: `${what} fewer`, suggested: false, added: 0, made: 'You chose this on the Loot files screen. No AI was used.',
+        title: open ? 'Lines for loot files taken out' : 'Loot files the game no longer reads', change: open ? `${gone.length === 1 ? '1 line' : `${n(gone.length)} lines`} fewer` : `${what} fewer`, suggested: false, added: 0, made: 'You chose this on the Loot files screen. No AI was used.',
         writes: `Only the lines of ${gone.length === 1 ? 'this file' : 'these files'} go out of ${nameOf(core.path)}. Nothing else in it changes.`, columns: { before: 'Now', after: 'After' },
         rows: gone.map((l) => ({ item: r.now.files.find((f) => f.path === l.path)?.mod ?? line(l), note: l.file, before: l.how === 'unclear' ? 'named, but it is not clear which file it means' : l.path === null ? 'named, but the file is not in your working copy' : `read from ${line(l)}`, after: still.get(l)!.length ? 'not known' : 'not read' })),
       },
     },
-    requiresConfirmation: false, summary: `Loot files: the game no longer reads ${gone.length === 1 ? (r.files.some((f) => f.path === gone[0]!.path) ? called(r, gone[0]!.path!) : line(gone[0]!)) : n(gone.length)}`,
+    requiresConfirmation: false, summary: `Loot files: ${open ? (gone.length === 1 ? 'a line taken out for' : 'lines taken out for') : 'the game no longer reads'} ${gone.length === 1 ? (r.files.some((f) => f.path === gone[0]!.path) ? called(r, gone[0]!.path!) : line(gone[0]!)) : n(gone.length)}`,
   };
 };
 

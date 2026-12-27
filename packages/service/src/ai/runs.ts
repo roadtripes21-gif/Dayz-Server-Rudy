@@ -6,7 +6,7 @@
 // estimate, because Anthropic sets no limit to it: how much a web search brings in. A request that costs more than the most is counted as it is, and ends the run.
 import { sha256Hex } from '@studio/core';
 import { ApiError, conflict } from '../api/errors';
-import { costOf, expectedCost, JOBS, MODELS, mostCost, neededFor, pence, type JobId, type ModelId, type Usage } from './cost';
+import { costOf, expectedCost, JOBS, MODELS, mostCost, neededFor, pence, saysUsage, type JobId, type ModelId, type Usage } from './cost';
 import { AiStore, type RunRow } from './store';
 
 /** What is said about one item: names, numbers and categories only. */
@@ -134,8 +134,8 @@ export function runner(o: { folder: string | undefined; works: () => Promise<rea
           break;
         }
         const u = answer.usage as Usage | undefined; let dearer = false;
-        // an answer that does not say what it used stays counted as the most it can have cost
-        if (u && Number.isFinite(u.input_tokens) && Number.isFinite(u.output_tokens)) { const cost = costOf(req.model, u); dearer = cost > most; use('write', (s) => s.settle(request, cost)); }
+        // an answer that does not say what it used, or says something impossible, stays counted as the most it can have cost
+        if (saysUsage(u)) { const cost = costOf(req.model, u); dearer = cost > most; use('write', (s) => s.settle(request, cost)); }
         try { await w.take(part, answer.text, { run, texts: said, found: answer.found ?? [], whole: answer.whole ?? true }); } catch { message = 'Studio could not use the answer, so it stopped.'; break; }
         done += part.length; const n = done; use('write', (s) => s.progress(run, n));
         if (dearer && done < items.length) message = 'Studio stopped it: one request cost more than Studio thought possible. Tell Claude.';
