@@ -40,6 +40,13 @@ The same Claude looked at that once more and found two faults in point 4 and a s
 
 Its last look passed. It ran random orders of new zones, moves, deletions, traders, restores and proposals made again on the owner's files, 180 saves and 18 restores, and compared every one with its own account: no fault. It also went through all 19 kinds of proposals for the same weakness and found two notes (F-437, F-438).
 
+## What the owner said to it
+On 27 December, 11:17 UTC: "Yes all approved" (`cmsg_01XLuyjwBAS8aj7mNBQwd1zmPhDSav1QVrScS876c6NM4w`), to a numbered list. Four points of it are about this check:
+- the new sentences, DV-132 to DV-135 of the design register;
+- the smallest number of tests goes from 4,333 to milestone 2's 5,685 (F-500);
+- GitHub's public log may show the browser's own error code (F-396);
+- a button on Sorting that ticks every row that follows from his table of tiers by ammunition (F-404). A picture came first, and at 11:26 UTC he said yes to it: "Yes the tick box is authorised" (`cmsg_01XLuyjwBAS8aj7mNBQwd1zmNyv8Nc5uMe8rMScgLQZmH4`).
+
 ## After Codex, 27 December: which trader and which zone
 Codex read the milestone at f601403 and found that the check of F-432 was not enough: a trader's name and place can fit two lines, a zone went by its file name alone, and an older proposal still went by its line number (its X-6, X-8 and X-9; F-460 to F-462). The rule now, for every request that names a line of `traders.map` or a zone that is there:
 - **G7-6. The service gives out what tells it from the others, and the screen sends that back.** For a line: a mark of its whole content, and which one of equal lines it is. For a zone: its name, place, radius and a fingerprint of its file. The old line number is never proof.
