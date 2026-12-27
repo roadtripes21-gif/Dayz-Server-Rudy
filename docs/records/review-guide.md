@@ -15,7 +15,7 @@ The charter wins over this page. A review is there to find what would hurt the o
 
 | The change | The review |
 | --- | --- |
-| Writes, restores or exports server files, or says something is saved or verified | Everything on this page, then a second pass that looks only for faults. Keep looking until new checks stop finding anything |
+| Studio code that writes, deletes, restores or exports files, or says something is saved or verified | Everything on this page, then a second pass that looks only for faults. Keep looking until new checks stop finding anything |
 | Any other app code | Everything except "File writing", once |
 | Only documents, tests or tools | Read all of it, check it against the decisions, and check that no test was weakened |
 
@@ -34,7 +34,12 @@ The reviewer works in its own throwaway copy of the exact version under review.
 7. Check each claim yourself. A claim without evidence is "not checked".
 8. When you find a fault, name the kind of fault and look for every other case of it.
 
-**File writing.** Change a real file and compare the bytes, with both kinds of line ending. Restore it and compare again. Feed it damaged and random files. For Export, the percentages and Proposals, also play new random orders with a number of your own (`project-conventions` skill, "Random orders"). Make each step fail halfway, and make the recovery itself fail. Nothing may be left half done without saying so.
+**File writing: try to break it.** This is done before the change may merge. Change a real file and compare the bytes, with both kinds of line ending. Restore it and compare again. Feed it damaged and random files. For Export, the percentages and Proposals, also play new random orders with a number of your own (`project-conventions` skill, "Random orders"). Make each step fail halfway, and make the recovery itself fail. Nothing may be left half done without saying so. Then, only on throwaway copies of the real files and of files you make up, look for faults the way Codex does:
+- **Awkward files:** an unusual but valid layout, comments and extra details in a line, the same name twice or in other capitals, a name Studio uses itself, a line of another kind.
+- **The parts against each other:** what each screen, Proposals, Export and the file itself say about the same thing must agree.
+- **Ordinary use after one failure:** let one step fail, carry on working, and restart Studio later.
+
+List in the review what you tried and what happened.
 
 ## What has broken before
 
@@ -52,6 +57,17 @@ The reviewer works in its own throwaway copy of the exact version under review.
 - **Approvals.** Find the words in which the owner said yes to that exact thing.
 
 The full list is in `review-misses.md`. Add each new miss there.
+
+## Hunts: extra checks for as long as they are needed
+
+When Codex finds a blocker or a "should fix" in Studio, fixing that one case is not enough.
+
+1. **Start.** Claude adds a line to "Hunts in force" in `review-misses.md`, at the latest in the pull request with the fix: the kind of fault, and how Codex found it. One line can cover several findings of the same kind.
+2. **Hunt.** One reviewer, normally the reviewer of the first fix, looks for that kind of fault in the whole program, the way Codex found it, on the branch where the fix is made. The review says what was tried and found. What turns up elsewhere goes in `findings-log.md` and gets its own fix, with a test. It does not hold up the first one.
+3. **Meanwhile.** Every other review checks the hunts in force too, but only where the change could have that kind of fault.
+4. **End.** Claude puts each hunt on the re-check list of the next daily Codex prompt. Claude takes the line out when the fixes are merged into the branch they were made for, the hunt leaves no blocker or "should fix" open, and Codex finds no more of that kind.
+
+The whole program is searched once for each hunt. After that, only new fixes and what they touch are checked again, also when Codex finds one more. D-033, D-034 and the limit of three rounds apply as always. So after two re-checks a narrower version of the same fault is a note and does not keep a hunt open, unless it could silently lose or damage server files, or says "saved" or "verified" when that is not true. That stays a blocker.
 
 ## What a finding needs
 

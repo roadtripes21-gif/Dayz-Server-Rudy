@@ -24,6 +24,7 @@ A check that waits for the owner's PC is not a reason to stop. It goes on `owner
 - If a blocker is still open after 3 rounds, or the same finding comes back twice, stop patching, rethink the approach and tell the owner in plain words. A blocker is never let through because the limit was reached.
 - Findings go in `findings-log.md`. A note under D-033 or D-034 goes there too, and the owner is not asked about it: the owner sees the list before accepting a milestone (D-049).
 - Codex reviews once a day everything built since its last review (`codex-review.md`). Merging does not wait for it. A blocker it finds in merged code is fixed before new work starts, and Claude tells the owner when the fresh Claude review had missed it. The fix is checked again in the next daily run; there is no extra Codex run in between.
+- Each blocker or "should fix" that Codex finds in Studio also starts a hunt for the same kind of fault in the rest of the program (`review-guide.md`, "Hunts").
 
 ## 4. Merging
 This section is the one full copy of the merge rule outside the charter. Other files point here.
