@@ -1,5 +1,5 @@
 // What the two loot screens show. Read only: every change is a proposal (kinds.ts).
-import { lineKey, LOOT_FOLDER, OWN_PLACE, sharedItems, sortItems, type Place, type TypesEntry } from '@studio/core';
+import { isLootLine, lineKey, LOOT_FOLDER, OWN_PLACE, sharedItems, sortItems, type Place, type TypesEntry } from '@studio/core';
 import type { FeatureTools } from '../api/features';
 import { OWN_MOD, sharedReader } from '../sorting/read';
 import { carriedItems, keepPlaces } from './items';
@@ -13,10 +13,10 @@ const bare = (name: string): TypesEntry => ({ name, start: 0, end: 0, category: 
 /** How long the game keeps an item, in seconds, from the text of its entry: nothing else in Studio needs it. */
 const lifetime = (buf: Uint8Array, e: TypesEntry): number | null => { const m = /<lifetime>\s*(\d+)\s*<\/lifetime>/.exec(new TextDecoder().decode(buf.subarray(e.start, e.end))); return m ? Number(m[1]) : null; };
 
-/** `canStop`: the lines Studio takes out when he asks: its own, and those for its folder. Not the line of its own loot file while that is there. With damaged records only its folder is certain. */
+/** `canStop`: the lines Studio takes out when he asks: its own, and those for its folder. Not the line of its own loot file while that is there, nor one for a file that is named as something else than loot. With damaged records only its folder is certain. */
 async function known(r: LootRead, repoRoot: string): Promise<{ canStop: boolean[]; tookOut: (l: Place) => boolean }> {
   const { wrote, tookOut } = await recordOfLines(repoRoot).catch(() => ({ wrote: () => false, tookOut: () => false })); const own = lineKey(OWN_PLACE.folder, OWN_PLACE.file);
-  return { tookOut, canStop: r.now.lines.map((l) => { const key = lineKey(l.folder, l.file); return key !== null && !(key === own && r.own.there) && (key.startsWith(`${LOOT_FOLDER}/`) || wrote(l)); }) };
+  return { tookOut, canStop: r.now.lines.map((l) => { const key = lineKey(l.folder, l.file); return key !== null && !r.now.lines.some((x) => !isLootLine(x) && lineKey(x.folder, x.file) === key) && !(key === own && r.own.there) && (key.startsWith(`${LOOT_FOLDER}/`) || wrote(l)); }) };
 }
 
 export function routes({ route, ws, files, exclusive }: FeatureTools): void {

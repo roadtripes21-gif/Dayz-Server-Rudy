@@ -1,13 +1,13 @@
 // Where the mods' loot files go on the server. In the working copy each lies with its mod; the game reads it from the place in the mission folder that a line in cfgeconomycore.xml names, and
 // Export puts it there. That is worked out from the files of one commit, because Export copies what Git holds, never what lies on the disk beside it. Read only.
 import { posix } from 'node:path';
-import { lineKey, LOOT_FOLDER, lootFiles, OWN_PLACE, parseEconomyCore, placeOfMod, type LootFileIn } from '@studio/core';
+import { lineKey, LOOT_FOLDER, lootFiles, OWN_PLACE, parseEconomyCore, placeOfMod, wantsOwnPlace, type LootFileIn } from '@studio/core';
 import { classify } from '../api/workspace';
 import type { Elsewhere } from '../batch/changes';
 import { gitCatBlobs } from '../batch/git';
 import { modOfFile } from '../sorting/read';
 
-const low = (s: string) => s.toLowerCase();
+const low = (s: string) => s.toLowerCase(); const OWN_KEY = lineKey(OWN_PLACE.folder, OWN_PLACE.file);
 /** A path below a folder, with the spelling of the folders that are there already: Windows does not see capitals, and Git must not get one folder under two names. */
 export function spelled(all: readonly string[], base: string, rel: string): string {
   let at = base; for (const part of rel.split('/')) { const next = `${at}/${part}`; const seen = all.find((f) => low(f) === low(next) || low(f).startsWith(`${low(next)}/`)); at = seen ? seen.slice(0, next.length) : next; } return at;
@@ -32,26 +32,30 @@ export function missionCores(listed: readonly string[], workDir: string): string
 
 export interface PlacedLoot {
   /** Its path on the server -> the mod's file in the working copy whose bytes go there. */ from: ReadonlyMap<string, string>;
-  /** A place that a line names and more than one mod's file would get, in small letters -> those files. Nobody knows which one is meant, so none goes there. */ torn: ReadonlyMap<string, string[]>;
+  /** A place that a line names and more than one mod's file would get, in small letters -> those files. Nobody knows which one is meant, so none goes there. The place of Studio's own loot file is one as soon as one mod's file would get it. */ torn: ReadonlyMap<string, string[]>;
+  /** A place that a line names as something else than loot, in small letters -> the mod's loot file that would go there. It stays away: the game would take the one for the other. */ other: ReadonlyMap<string, string>;
 }
-export const NOTHING_PLACED: PlacedLoot = { from: new Map(), torn: new Map() };
+export const NOTHING_PLACED: PlacedLoot = { from: new Map(), torn: new Map(), other: new Map() };
 
 /** For the files of one commit: which of the mods' loot files a line names by the place Studio gives them, and that place. `had`: paths the server may have already. A cfgeconomycore.xml that cannot be read names none: Export stops for it (unplaced.ts). */
 export async function placedLoot(repoRoot: string, workDir: string, files: ReadonlyMap<string, { oid: string }>, had: Iterable<string> = []): Promise<PlacedLoot> {
   const root = `${workDir}/`; const listed = [...files.keys()].filter((p) => p.startsWith(root)).sort(); const cores = missionCores(listed, workDir);
-  const from = new Map<string, string>(), torn = new Map<string, string[]>(); const text: Buffer[] = []; const seen = [...had, ...listed];
+  const from = new Map<string, string>(), torn = new Map<string, string[]>(), other = new Map<string, string>(); const text: Buffer[] = []; const seen = [...had, ...listed];
   await gitCatBlobs(repoRoot, cores.map((p) => files.get(p)!.oid), async (_oid, i, data) => { text[i] = Buffer.from(data); });
   for (const [i, core] of cores.entries()) {
     const doc = parseEconomyCore(evenEndings(text[i]!)); if (!doc.ok || !doc.lines.length) continue; const mission = posix.dirname(core);
     const loot = listed.filter((p) => classify(p) === 'types').map((p): LootFileIn => ({ ...whereItLies(p, mission), entries: null, strange: [] })); const of = new Map(loot.map((f) => [f.path, f]));
     for (const l of lootFiles(doc, loot, listed.map((p) => ({ path: p, inMission: of.get(p)?.inMission ?? (p.startsWith(`${mission}/`) ? p.slice(mission.length + 1) : null) }))).lines) {
       const key = lineKey(l.folder, l.file); if (l.how === 'unclear' && key?.startsWith(`${LOOT_FOLDER}/`)) torn.set(low(`${mission}/${key}`), l.could);
+      if (l.how === 'other kind') other.set(low(`${mission}/${key}`), l.could[0]!);
+      // Studio's own file is there, and a mod's would get its place too: which of the two the server has there, nobody can tell
+      const claims = l.how === 'here' && key === OWN_KEY ? loot.filter(wantsOwnPlace).map((f) => f.path) : []; if (claims.length) torn.set(low(`${mission}/${key}`), claims);
       if (l.how !== 'planned') continue;
       // the name Studio gives it, not the way the line is written, in the capitals the server has already: other capitals must not look like another file, to delete and to copy
       const p = placeOfMod(of.get(l.path!)!); from.set(spelled([...seen, ...from.keys()], mission, `${p.folder}/${p.file}`), l.path!);
     }
   }
-  return { from, torn };
+  return { from, torn, other };
 }
 
 /** A loot file in the folder of a map is used where it lies, also when a line of another map names it. One that lies with its mod is not. */

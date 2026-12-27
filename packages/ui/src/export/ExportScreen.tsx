@@ -155,7 +155,7 @@ export function ExportScreen({ api }: { api: StudioApi }) {
                   ) : null}
                   {state.blocked ? <div className="itemnote badtext exp-note">Put the "Fix" lines above right first.</div> : null}
                   {made?.state === 'gone' ? <div className="itemnote warntext exp-note">The last folder, {made.id}, is no longer on the disk.</div> : null}
-                  {made?.state === 'changed' ? <div className="itemnote warntext exp-note">{`The last folder, ${made.id}, no longer holds what Studio put in it: ${made.problems.slice(0, 5).join('; ')}${made.problems.length > 5 ? `; and ${made.problems.length - 5} more` : ''}. Do not copy from it.`}</div> : null}
+                  {made?.state === 'changed' ? <div className="itemnote warntext exp-note">{`The last folder, ${made.id}, no longer holds what Studio put in it: ${made.problems.slice(0, 5).join('; ')}${made.problems.length > 5 ? `; and ${settled ? `${made.problems.length - 5} ` : ''}more` : ''}. Do not copy from it.`}</div> : null}
                   {made?.state === 'unknown' ? <div className="itemnote warntext exp-note">{`Studio could not look in the last folder, ${made.id} (${made.problems.join('; ')}). Close any program that is using it and press "Check again".`}</div> : null}
                   {made && !usable && asking !== made.id ? (
                     <>
@@ -228,7 +228,7 @@ function CheckRow({ c, toCopy, trust, seen, more }: { c: ExportCheck; toCopy: nu
         {open && c.items.length ? (
           <ul className="exp-items">
             {c.items.slice(0, SHOWN).map((i, k) => <li key={k}><span className="mono">{i.path}</span>: {i.detail}</li>)}
-            {c.items.length > SHOWN ? <li>and {(c.items.length - SHOWN).toLocaleString('en-GB')} more</li> : null}
+            {c.items.length > SHOWN ? <li>{trust === 'checking' ? 'and more' : `and ${(c.items.length - SHOWN).toLocaleString('en-GB')} more`}</li> : null}
           </ul>
         ) : null}
       </div>
