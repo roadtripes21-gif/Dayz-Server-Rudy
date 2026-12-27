@@ -1,6 +1,6 @@
 // X-5 (Codex, 24 Dec 2026): what GitHub's public log may say about a test run. The tests read the owner's private server files, so nothing a test prints, and no error message, may reach that log.
 // scripts/github-tests.mjs and scripts/clickthrough.mjs throw away everything the test run prints there, and show only what the functions below let through:
-// counts, the names and lines of the project's own public files, titles that stand word for word in such a file, the system's own error codes, and a few fixed sentences.
+// counts, the names and lines of the project's own public files, titles that stand word for word in such a file, the system's and the browser's own error codes, and a few fixed sentences.
 // WHAT THIS DOES NOT DO: stop code that is written to get round it. Anyone who can push a branch to this repository can run code beside the private files (docs/records/public-repo-ci.md).
 import { constants } from 'node:os';
 import { getSystemErrorMap } from 'node:util';
@@ -14,20 +14,23 @@ export const privateEnv = (env = process.env) => Object.fromEntries(Object.entri
 const CODES = new Set([...Object.keys(constants.errno), ...[...getSystemErrorMap().values()].map(([code]) => code)]); // Windows also gives UNKNOWN, which is only in the second list
 const NAMES = new Set(['AssertionError', 'AggregateError', 'EvalError', 'RangeError', 'ReferenceError', 'SyntaxError', 'TypeError', 'TimeoutError', 'URIError']);
 const OWN_CODE = /(?:^|[\\/(])((?:packages|scripts)[\\/][\w.@\\/-]+\.(?:tsx?|mjs|js))$/;
+/** The browser's own code for a page it could not open. Only at the very start of the message, where Playwright puts it after the name of the step; the address behind it is never shown (owner's yes, 27 Dec 2026). */
+const BROWSER_CODE = /^page\.(?:goto|reload|goBack|goForward): (net::ERR_[A-Z0-9_]+)(?= at |\n|$)/;
 const slashes = (s) => s.replaceAll('\\', '/');
 /** Studio's own databases, each only where Studio keeps it: no other name in a throw-away folder is ever shown, because a private file can have any name (F-340). */
 const OWN_DATABASES = new Set(['pending.sqlite', 'studio/pending.sqlite', 'studio/item-facts.sqlite'].flatMap((f) => ['', '-wal', '-shm', '-journal'].map((end) => f + end)));
 
-/** Why a test, or its set-up or clean-up, failed: the system's error code, the time limit or the kind of error, and the line in the project's own code. Never the message, which can quote a server file. */
+/** Why a test, or its set-up or clean-up, failed: the system's or the browser's error code, the time limit or the kind of error, and the line in the project's own code. Never the message, which can quote a server file. */
 export function safeReason(e) {
   const code = String(e?.code ?? ''); const known = CODES.has(code) || /^ERR_[A-Z0-9_]+$/.test(code);
+  const browser = BROWSER_CODE.exec(String(e?.message ?? ''))?.[1];
   const timeout = /\btimed out in \d+ ?ms/.exec(String(e?.message ?? ''))?.[0];
   const place = /[\\/](studio-[a-z0-9]+)-[^\\/]+(?:[\\/](.*))?$/.exec(String(e?.path ?? '')); // Studio's throw-away folders
   const inside = place?.[2] === undefined ? 'the folder itself' : OWN_DATABASES.has(slashes(place[2])) ? slashes(place[2]).replace('studio/', '') : 'a file';
   const own = (file) => { const f = OWN_CODE.exec(String(file ?? ''))?.[1]; return f && slashes(f); };
   const frame = (Array.isArray(e?.stacks) ? e.stacks : []).map((s) => own(s?.file) && `at ${own(s.file)}:${Number(s.line)}`).find(Boolean)
     ?? String(e?.stack ?? '').replace(String(e?.message ?? ''), () => '').split('\n').map((l) => own(/^\s+at (?:.*\()?(.*?):\d+:\d+\)?\s*$/.exec(l)?.[1])).filter(Boolean).map((f) => `in ${f}`)[0]; // an error outside every test has no worked-out lines; its stack starts with the message, which is cut off first
-  return [known ? code : timeout || (NAMES.has(e?.name) ? e.name : 'Error'), known && /^[a-z]+$/.test(String(e?.syscall ?? '')) ? `(${e.syscall})` : '', place ? `on ${inside} in ${place[1]}` : '', frame ?? ''].filter(Boolean).join(' ');
+  return [known ? code : browser || timeout || (NAMES.has(e?.name) ? e.name : 'Error'), known && /^[a-z]+$/.test(String(e?.syscall ?? '')) ? `(${e.syscall})` : '', place ? `on ${inside} in ${place[1]}` : '', frame ?? ''].filter(Boolean).join(' ');
 }
 
 /** A test's title when it stands word for word in its public test file. A title made while the test runs can hold a name from a server file, so then only the line is given. */

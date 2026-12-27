@@ -33,6 +33,12 @@ describe('what a public log may say', () => {
       { name: 'Error', stacks: [{ file: '/srv/PRIVATE/packages/PRIVATE.xml', line: 3 }] }, { name: 'Error', stack: 'Error: PRIVATE\n    at PRIVATE (/srv/PRIVATE.ts:1:1)' },
     ]) expect(safeReason(e), JSON.stringify(e)).not.toMatch(/PRIVATE/);
   });
+  it('a page the browser could not open is named with the browser\'s own code, without the address and only where the browser said it (F-396)', () => {
+    const at = 'page.goto: net::ERR_NETWORK_CHANGED at http://127.0.0.1:4180/#/PRIVATE\nCall log:\n\u001b[2m  - navigating to "http://127.0.0.1:4180/#/PRIVATE", waiting until "load"\u001b[22m\n'; // as Playwright 1.63 writes it
+    expect(safeReason({ name: 'Error', message: at, stacks: [{ file: '/a/packages/ui/browser/f013.browser.test.ts', line: 47 }] })).toBe('net::ERR_NETWORK_CHANGED at packages/ui/browser/f013.browser.test.ts:47');
+    expect(safeReason({ name: 'Error', message: 'page.reload: net::ERR_INTERNET_DISCONNECTED\nCall log:\n  - waiting for navigation until "load"\n' })).toBe('net::ERR_INTERNET_DISCONNECTED');
+    for (const message of ['PRIVATE page.goto: net::ERR_PRIVATE at x', 'x\npage.goto: net::ERR_PRIVATE at x', 'expected "page.goto: net::ERR_PRIVATE at x" to be 1', 'page.goto: net::ERR_X-PRIVATE', 'page.goto: net::ERR_X PRIVATE', 'page.goto: PRIVATE', 'locator.click: net::ERR_PRIVATE']) expect(safeReason({ name: 'Error', message }), message).toBe('Error');
+  });
   it('a database that is not Studio\'s own is "a file", whatever it is called and wherever it is (Codex X-7 of 25 Dec)', () => {
     for (const path of ['server-copy/example-private.sqlite', 'example-private.sqlite', 'studio/example-private.sqlite-wal', 'server-copy/pending.sqlite', 'server-copy/studio/item-facts.sqlite', 'pending.sqlite/example-private', 'studio/example-private/pending.sqlite', 'x-pending.sqlite'])
       for (const p of [`/tmp/studio-test-x/${path}`, `C:\\Temp\\studio-test-x\\${path.replaceAll('/', '\\')}`]) expect(safeReason({ ...busy, path: p, stacks: [] }), p).toBe('EBUSY (rmdir) on a file in studio-test');
