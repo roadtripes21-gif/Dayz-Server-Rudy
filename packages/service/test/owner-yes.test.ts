@@ -11,7 +11,7 @@ const root = fileURLToPath(new URL('../../../', import.meta.url));
 const script = join(root, 'scripts', 'checks', 'owner-yes.mjs');
 type Change = { status: string; path: string };
 type Reason = { why: string; files: string[] };
-type Group = { why: string; paths: string[]; when?: string; except?: string[]; whyNot?: string };
+type Group = { why: string; paths: string[]; when?: string };
 const load = async () => (await import(pathToFileURL(script).href)) as { ownerYes: (c: Change[], groups: Group[], writeSites: string[]) => Reason[]; readList: (r: string) => { groups: Group[]; writeSites: string[] } };
 const real = async (...changes: Change[]) => { const m = await load(); const l = m.readList(root); return m.ownerYes(changes, l.groups, l.writeSites); };
 const M = (path: string): Change => ({ status: 'M', path });
@@ -23,24 +23,6 @@ describe("owner-yes: which pull requests always need the owner's typed yes", () 
     for (const p of ['packages/core/src/edit.ts', 'packages/core/src/new-file.ts', 'packages/service/src/batch/rollback.ts', 'packages/service/src/setup/look.ts', 'packages/service/src/api/export.ts', 'packages/service/src/api/xml-strict.ts', 'packages/service/src/api/a-new-file.ts', '.gitattributes']) {
       const r = await real(M(p)); expect(r.length, p).toBe(1); expect(r[0]?.files).toEqual([p]); expect(r[0]?.why, p).toMatch(/server files/i);
     }
-  });
-  it('of the code behind the screens, only the files named one by one are left to the review (owner, 27 Dec 2026)', async () => {
-    const m = await load(); const { groups, writeSites } = m.readList(root); const free = groups.flatMap((g) => g.except ?? []);
-    expect(free).toEqual(['packages/service/src/api/static.ts', 'packages/service/src/index.ts']); // one more needs the owner's yes, like every change of the list
-    for (const p of free) {
-      expect(await real(M(p)), p).toEqual([]); expect(writeSites, p).not.toContain(p); expect(existsSync(join(root, p)), p).toBe(true);
-      expect((await real(M(p), M('packages/service/src/api/places.ts')))[0]?.files, p).toEqual(['packages/service/src/api/places.ts']); // it takes nothing else with it
-      expect((await real({ status: 'R', path: p.replace(/\w+\.ts$/, 'moved.ts') }, { status: 'D', path: p })).length, p).toBe(1); // under a new name it counts again
-    }
-    // what decides what is written, or says whether files are safe, stays on the list
-    for (const p of ['places', 'proposals', 'service', 'store', 'workspace', 'checks', 'xml-strict', 'mods', 'errors', 'export']) expect((await real(M(`packages/service/src/api/${p}.ts`))).length, p).toBe(1);
-    for (const p of ['launch.ts', 'batch/summary.ts', 'setup/look.ts', 'facts/scan.ts']) expect((await real(M(`packages/service/src/${p}`))).length, p).toBe(1);
-  });
-  it('a free file that starts to write files counts again; a whole folder, or the same name in other capitals, is never free', async () => {
-    expect((await real({ status: 'A', path: 'packages/service/src/Index.ts' })).length).toBe(1);
-    const m = await load(); const p = 'packages/service/src/api/static.ts';
-    expect(m.ownerYes([M(p)], m.readList(root).groups, [p])[0]?.files).toEqual([p]);
-    expect(m.ownerYes([M('a/b.ts')], [{ why: 'x', paths: ['a/'], except: ['a/'] }], []).length).toBe(1);
   });
   it('every file on the approved list of places that write files, also one that was added to that list later', async () => {
     const sites = Object.keys(JSON.parse(readFileSync(join(root, 'scripts/checks/approved-write-sites.json'), 'utf8'))).filter((k) => k !== 'note');

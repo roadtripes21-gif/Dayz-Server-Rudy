@@ -29,8 +29,7 @@ const applies = (when, status) => (when === 'removed' ? status === 'D' : when ==
 export function ownerYes(changes, groups, writeSites) {
   const out = [];
   for (const g of groups) {
-    const free = (path) => (g.except ?? []).includes(path); // named one by one, letter for letter, and never a folder: what is new or moved stays on the list
-    const files = [...new Set(changes.filter((c) => applies(g.when, c.status) && g.paths.some((p) => covers(p, c.path)) && !free(c.path)).map((c) => c.path))];
+    const files = [...new Set(changes.filter((c) => applies(g.when, c.status) && g.paths.some((p) => covers(p, c.path))).map((c) => c.path))];
     if (files.length) out.push({ why: g.why, files });
   }
   const named = new Set(out.flatMap((r) => r.files));
