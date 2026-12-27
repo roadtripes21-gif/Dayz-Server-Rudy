@@ -6,10 +6,10 @@ Started 26 December 2026, 21:18 UTC, when the last building piece (pull request 
 | # | Line | Where it stands |
 |---|---|---|
 | 1 | One run on a copy of the real files, and every file is back at the end | `packages/ui/browser/m2-joined.browser.test.ts`, through the real screens: the mods, every sorting Studio is sure of, the loot files, stock with each mod switched on, a price for every category that has one, all approved in one batch (he looks at another page while it saves), 120% for a category in Economy, Export, and a restore to before the first batch. The test itself reads back from the files each amount, category, tier, price and line that was asked for, each item's new number after the percentage, and that the export folder holds exactly the changed files, each in its place. At the end every file has the same bytes as at the start, and no new one is left |
-| 2 | That run on GitHub's Windows machine | It is part of `npm run clickthrough`, so of "Browser tests (Chromium, Windows)" on every pull request |
-| 3 | Type check, full tests and browser run green on Linux and Windows | Green for 45deab6 (pull request 56), and again on each pull request of this goal |
+| 2 | That run on GitHub's Windows machine | It is part of `npm run clickthrough`, so of "Browser tests (Chromium, Windows)" on every pull request. Green in pull request 60 |
+| 3 | Type check, full tests and browser run green on Linux and Windows | Green for 45deab6 (pull request 56), and again for pull request 60 with the fixes |
 | 4 | A fresh Claude has reviewed the whole, and Codex too | Three fresh reviews of 45deab6 on 26 December, one each for the server files, the screens and what was agreed: "fix and check again" from all three, no blocker. Findings F-385 to F-398, and F-432 to F-438. A fourth fresh Claude reviewed the fixes: no blocker, seven things to put right, which are in (below). It looked again after each round, and passed the last. Codex reviews it in its daily run |
-| 5 | One page with pictures, a recorded walk-through, a list to try on the PC | Given to the owner in the project. They show his own files, so they are not in this repository |
+| 5 | One page with pictures, a recorded walk-through, a list to try on the PC | Given to the owner in the project on 27 December. They show his own files, so they are not in this repository |
 
 ## What the reviews did, besides reading
 - **Server files:** 19 batches on the real files, 20 random orders of saving, restoring and exporting (124 batches), 31 pairs of open proposals saved together, 7 dead stops in the middle, and 6 faults put into the code on purpose, each caught by a test.
