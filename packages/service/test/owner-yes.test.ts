@@ -36,7 +36,8 @@ describe("owner-yes: which pull requests always need the owner's typed yes", () 
     for (const p of ['places', 'proposals', 'service', 'store', 'workspace', 'checks', 'xml-strict', 'mods', 'errors', 'export']) expect((await real(M(`packages/service/src/api/${p}.ts`))).length, p).toBe(1);
     for (const p of ['launch.ts', 'batch/summary.ts', 'setup/look.ts', 'facts/scan.ts']) expect((await real(M(`packages/service/src/${p}`))).length, p).toBe(1);
   });
-  it('a free file that starts to write files counts again, and a whole folder can never be free', async () => {
+  it('a free file that starts to write files counts again; a whole folder, or the same name in other capitals, is never free', async () => {
+    expect((await real({ status: 'A', path: 'packages/service/src/Index.ts' })).length).toBe(1);
     const m = await load(); const p = 'packages/service/src/api/static.ts';
     expect(m.ownerYes([M(p)], m.readList(root).groups, [p])[0]?.files).toEqual([p]);
     expect(m.ownerYes([M('a/b.ts')], [{ why: 'x', paths: ['a/'], except: ['a/'] }], []).length).toBe(1);

@@ -33,6 +33,9 @@ describe('which pull requests make the short run', () => {
     expect(documentsOnly(row('docs/a.md', 'renamed', 'packages/core/src/edit.ts'), 1).yes).toBe(false);
     expect(documentsOnly(row('packages/ui/src/a.ts', 'renamed', 'docs/a.md'), 1).yes).toBe(false);
   });
+  it('a line that is not laid out as GitHub does: everything runs', () => {
+    for (const line of ['renamed\tdocs/a.md\t\n', 'copied\tdocs/a.md\tpackages/core/src/a.ts\n', 'unchanged\tdocs/a.md\t\n', 'docs/a.md\n', 'modified\tdocs/a.md\n', 'modified\tdocs/a.md\tpackage.json\n']) expect(documentsOnly(line, 1).yes, line).toBe(false);
+  });
   it('no list, half a list or an unknown number of files: everything runs', () => {
     for (const [text, n] of [['', 0], ['', 3], [row('docs/a.md'), 2], [row('docs/a.md'), 0], [row('docs/a.md'), Number.NaN], [row('docs/a.md') + row('docs/b.md'), 1]] as const) expect(documentsOnly(text, n).yes, `${n}`).toBe(false);
   });
@@ -40,7 +43,13 @@ describe('which pull requests make the short run', () => {
 
 describe('the tests that read documents', () => {
   /** A line that reads one of the project's own pages. A list (.json) is not a page: a pull request that changes one runs everything. */
-  const reads = (source: string) => source.split('\n').some((l) => (/\broot\b.*(['"`]docs['"`/]|\b(CLAUDE|AGENTS|README)\.md)/.test(l) && !/\.json['"`]/.test(l)) || /checkRecords\(root/.test(l));
+  // README.md counts only next to `root`: many tests make one in a throwaway folder
+  const PAGE = /(\broot\b|new URL\().*(['"`/]docs['"`/]|\b(CLAUDE|AGENTS|README)\.md)|(\brepo\b.*|(read|exists|stat|open)\w*\()['"`](docs['"`/]|(CLAUDE|AGENTS)\.md)/;
+  const reads = (source: string) => source.split('\n').some((l) => (PAGE.test(l) && !/\.json['"`]/.test(l)) || /checkRecords\(root/.test(l));
+  it('the usual ways of reading one are known', () => {
+    for (const l of ["readFileSync(join(root, 'docs', 'records', 'x.md'))", "read(join(repo, 'docs', 'x.md'))", "readFileSync(new URL('../../../docs/charter.md', import.meta.url))", "readFileSync('docs/charter.md', 'utf8')", 'existsSync(`${root}/CLAUDE.md`)', 'm.checkRecords(root)']) expect(reads(l), l).toBe(true);
+    for (const l of ["json('docs/records/test-baseline.json')", "'git add docs/x.md'", "join(root, 'docs/records/test-baseline.json')"]) expect(reads(l), l).toBe(false);
+  });
   it('every test that reads one is in the short run, and every one in the short run is there', () => {
     const found = testSourceFiles(root).filter(([f, source]) => f !== 'packages/service/test/documents-only.test.ts' && reads(source)).map(([f]) => f);
     expect(found.length).toBeGreaterThan(2); for (const f of found) expect(DOCUMENT_TESTS, `${f} reads a document: add it to DOCUMENT_TESTS in scripts/checks/documents-only.mjs`).toContain(f);
@@ -66,7 +75,17 @@ describe('what GitHub is told', () => {
   it('the workflow asks the script on main, and no required check can be left out for it', () => {
     const lines = readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8').split(/\r?\n/).filter((l) => l.trim() && !/^\s*#/.test(l));
     const jobs = new Map(lines.slice(lines.indexOf('jobs:') + 1).join('\n').split(/\n(?=  [\w-]+:$)/m).map((j) => [/^\s*([\w-]+):/.exec(j)![1]!, j]));
-    expect(jobs.get('changes')).toContain('| node .base/scripts/checks/documents-only.mjs --stdin'); expect(jobs.get('changes')).not.toMatch(/node scripts\/checks\/documents-only/);
+    // compared whole: one slip here would leave the tests out of every pull request while its checks are green
+    const changes = jobs.get('changes')!;
+    expect(changes.split('\n').filter((l) => /documents|suffix/i.test(l) && /^ {6}\w/.test(l))).toEqual(['      documents_only: ${{ steps.documents.outputs.documents_only }}', '      suffix: ${{ steps.documents.outputs.suffix }}']);
+    const steps = changes.split(/\n(?=      - )/).filter((s) => /documents|suffix/i.test(s) && s.startsWith('      - '));
+    expect(steps).toEqual([[
+      '      - name: Only documents', '        id: documents', '        if: ${{ !cancelled() }}', '        env:', '          GH_TOKEN: ${{ github.token }}', '          REPO: ${{ github.repository }}', '          PR: ${{ github.event.pull_request.number }}',
+      '          CHANGED_FILES: ${{ github.event.pull_request.changed_files }}', '          TARGET: ${{ github.event.pull_request.base.ref }}', '        run: |', '          set -euo pipefail',
+      '          if [ ! -f .base/scripts/checks/documents-only.mjs ]; then echo "FULL RUN: main cannot tell yet."; exit 0; fi',
+      `          gh api "repos/$REPO/pulls/$PR/files" --paginate --jq '.[] | [.status, .filename, (.previous_filename // "")] | @tsv' | node .base/scripts/checks/documents-only.mjs --stdin`,
+    ].join('\n')]);
+    expect(changes).toMatch(/ref: main\n\s+path: \.base/);
     // GitHub counts a skipped required check as passed: no job may start or not start because of this answer
     for (const [name, job] of jobs) for (const l of job.split('\n').filter((x) => /^ {4}if:/.test(x))) expect(l, name).not.toMatch(/documents|suffix/i);
     for (const name of ['test', 'browser']) expect(jobs.get(name), name).toContain('\n    env:\n      STUDIO_DOCUMENTS_ONLY: ${{ needs.changes.outputs.documents_only }}\n');

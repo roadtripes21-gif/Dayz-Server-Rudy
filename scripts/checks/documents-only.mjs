@@ -10,7 +10,7 @@ import { appendFileSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parsePullFiles } from './approved-screenshots.mjs';
 
-/** The tests that read the project's own documents. documents-only.test.ts fails when a test starts to read one and is not here. */
+/** The tests that read the project's own documents. documents-only.test.ts looks for others in the usual ways of reading one; a new way it does not know has to be added by hand. */
 export const DOCUMENT_TESTS = [
   'packages/service/test/automatic-checks.test.ts',
   'packages/service/test/documents-only.test.ts',
@@ -23,9 +23,10 @@ export const isDocument = (path) => /^docs\/(?:[^/\\]+\/)*[^/\\]+\.md$/.test(pat
 
 /** text: the list as above. expected: how many files GitHub says are changed. Returns { yes, why }. */
 export function documentsOnly(text, expected) {
-  const rows = text.split(/\r?\n/).filter(Boolean).length;
+  const lines = text.split(/\r?\n/).filter(Boolean); const rows = lines.length;
   if (!rows) return { yes: false, why: 'no list of changed files came in' };
   if (rows !== expected) return { yes: false, why: `GitHub listed ${rows} changed files and says there are ${expected || 'an unknown number'}` };
+  if (!lines.every((l) => /^(added|modified|changed|removed)\t[^\t]+\t$|^renamed\t[^\t]+\t[^\t]+$/.test(l))) return { yes: false, why: 'GitHub said something about a file that is not known here' };
   const other = parsePullFiles(text).map((c) => c.path).filter((p) => !isDocument(p)); // a file that was moved counts under both its names
   if (other.length) return { yes: false, why: `not a document: ${other.slice(0, 5).join(', ')}${other.length > 5 ? `, and ${other.length - 5} more` : ''}` };
   return { yes: true, why: `only documents are changed (${rows})` };
