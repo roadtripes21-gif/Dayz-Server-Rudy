@@ -57,5 +57,20 @@ On 27 December, 11:17 UTC: "Yes all approved" (`cmsg_01XLuyjwBAS8aj7mNBQwd1zmPhD
 - GitHub's public log may show the browser's own error code (F-396);
 - a button on Sorting that ticks every row that follows from his table of tiers by ammunition (F-404). A picture came first, and at 11:26 UTC he said yes to it: "Yes the tick box is authorised" (`cmsg_01XLuyjwBAS8aj7mNBQwd1zmNyv8Nc5uMe8rMScgLQZmH4`).
 
+## After Codex, 27 December: which trader and which zone
+Codex read the milestone at f601403 and found that the check of F-432 was not enough: a trader's name and place can fit two lines, a zone went by its file name alone, and an older proposal still went by its line number (its X-6, X-8 and X-9; F-460 to F-462). The rule now, for every request that names a line of `traders.map` or a zone that is there:
+- **G7-6. The service gives out what tells it from the others, and the screen sends that back.** For a line: a mark of its whole content, and which one of equal lines it is. For a zone: its name, place, radius and a fingerprint of its file. The old line number is never proof.
+- **G7-7. When it does not fit, nothing is made, and he chooses again on Traders.** Studio does not try to work out from an older proposal whom he meant.
+
+| Request | How it is known | When that does not fit |
+|---|---|---|
+| Remove or move a placed trader | the mark of its line | refused |
+| Delete a zone | the fingerprint of its file; with its traders, also their marks | refused |
+| Change a zone's place or radius | the numbers he changes are still those he saw, and so is the name | refused; if only something else changed, the proposal says so |
+| Add a zone, place a trader | makes something new: a file name that is taken is refused, a trader goes where the numbers say | - |
+| What a trader sells, prices | by the name of the trader file, category or item; Studio never deletes or makes trader files | - |
+
+The same review found that a made-up answer of the AI with numbers below zero counted as nothing spent (X-16; F-464). F-463 was found on the way. F-465 and F-466 are what is left, both notes.
+
 ## Older tests that changed
 Two tests had a sentence in them that is no longer true (F-392): `t4-add-items` ("Subcategories come with item classification, a later step") and `m2-sorting-ammo-screen` (that no mod has guns, said when only the item facts were missing). They ask for the new sentences. The second one now also checks that the old sentence comes when the facts are there. Three more (`t6-remove-places`, `traders-screen`, `traders-model`) compare a whole request about a placed trader or a zone, which now also says what the screen showed there (F-432 to F-434). None of the five is looser.
