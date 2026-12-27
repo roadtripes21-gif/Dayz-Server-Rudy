@@ -2,7 +2,7 @@
 // themselves (D-016): two rounds one gun takes are one ammunition. The draft follows the map's own guns; where the map has none, those for the nearest ammunition in damage and speed.
 import type { ItemFact } from '../facts';
 import type { ItemList } from '../item-list';
-import { GUN_KINDS } from './guns';
+import { GUN_KINDS } from './start-list';
 import type { AmmoLine } from './list';
 import type { Traits } from './traits';
 
