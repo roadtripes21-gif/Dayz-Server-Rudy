@@ -139,9 +139,9 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
   /** Every lock file that would stop a save now, with its whole path: he may have to find it himself. */
   const lockPaths = async (): Promise<string[]> => (await locksInTheWay(opts.repoRoot).catch(() => [])).map((f) => join(opts.repoRoot, f));
   /** The notes that are kept although nothing is offered for them (`later`, `ending`: any other is refused or dropped before a run starts), with the lock files that are theirs, and since when those count (F-334). */
-  async function earlierNotes(): Promise<{ earlier: { note: FailureRecord; own: string[] }[]; locks: Set<string>; from: string[] }> {
-    const notes = store.listFailures().filter((r) => r.running); const locks = new Set<string>(); const from: string[] = []; const earlier: { note: FailureRecord; own: string[] }[] = [];
-    for (const r of notes) { const own = await locksOf(opts.repoRoot, r, Infinity).catch(() => []); for (const f of own) locks.add(f); if (own.length) from.push(r.locks!.from); earlier.push({ note: r, own }); }
+  async function earlierNotes(): Promise<{ earlier: { note: FailureRecord; own: string[] | null }[]; locks: Set<string>; from: string[] }> {
+    const notes = store.listFailures().filter((r) => r.running); const locks = new Set<string>(); const from: string[] = []; const earlier: { note: FailureRecord; own: string[] | null }[] = [];
+    for (const r of notes) { const own = await locksOf(opts.repoRoot, r, Infinity).catch(() => null); for (const f of own ?? []) locks.add(f); if (own?.length) from.push(r.locks!.from); earlier.push({ note: r, own }); }
     return { earlier, locks, from };
   }
   /** F-349: writes down what is seen now of Git's lock files, in every note that is kept. A note that cannot be written keeps what it said (F-359, point 3). */
@@ -768,9 +768,12 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
       throw e instanceof BatchError && !e.message.includes('.lock') ? await wayOut(e, ['restore-failed', 'staged-changes']) : e; // F-345: also here the lock file that is in the way is named
     }
     finally { fixing = null; }
-    const locked = await lockPaths(); // one of another program, or newer than this start: left alone, so it is not said that Studio can work again
+    // F-483: another run can have a box of its own, and its button takes its own lock files away: those are not called another program's
+    const others = (await openFailures().catch(() => [])).filter((f) => f.running && f.uid !== rec.uid); const theirs = new Set<string>();
+    for (const f of others) for (const l of await locksOf(opts.repoRoot, f, since).catch(() => [])) theirs.add(join(opts.repoRoot, l));
+    const locked = (await lockPaths()).filter((l) => !theirs.has(l)); // one of another program, or newer than this start: left alone, so it is not said that Studio can work again
     // X-23: the files are back; if only Studio's own note cannot be cleared, say so (pressing the button again finishes it: nothing is left to change)
-    const done = { ...r, ...(locked.length ? { locked } : {}) };
+    const done = { ...r, ...(locked.length ? { locked } : {}), ...(others.length ? { more: true } : {}) };
     try { store.deleteFailure(rec.uid); } catch { return { body: { ...done, noteKept: true } }; }
     return { body: done };
   }));

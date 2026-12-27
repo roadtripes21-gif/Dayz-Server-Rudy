@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { makeRig, rollBack, MARKET, TYPES, ZONE, type Rig } from '../../service/test/api-helpers';
-import { cleanUp, nominal, photograph, save, startOn, type Studio } from '../../service/test/stopping';
+import { cleanUp, nominal, photograph, ready, save, startOn, type Studio } from '../../service/test/stopping';
 import { step } from '../../service/test/step-mocks';
 
 vi.mock('node:child_process', async (original) => (await import('../../service/test/step-mocks')).childProcessWithSteps(original));
@@ -40,6 +40,14 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))('a failed restore, and Ex
     await box.getByRole('button', { name: 'Fix this for me' }).click(); const dlg = page.getByRole('dialog', { name: 'Delete the lock file that Git left?' }); await dlg.getByText(LOCK).waitFor(); await shot('27dec-2-delete-the-lock-file.png');
     await dlg.getByRole('button', { name: 'Fix now' }).click(); await page.getByTestId('fix-result').waitFor(); expect(await page.getByTestId('fix-result').textContent()).toContain('none of your files was changed');
     expect(existsSync(join(s.root, LOCK))).toBe(false); expect(s.read(TYPES)).toContain('<nominal>40</nominal>'); expect((await rollBack(s.post, 'studio/B-0001-before')).status).toBe(201);
+  });
+  it('two boxes at once: the answer to the first press points to the other box, and the last one says that Studio can work again', async () => {
+    const file = join(rig.repo.root, LOCK); const id = await ready(rig, nominal(41)); let dir = ''; step.at = (n) => { if (!dir && n === 'before git update-ref -m') dir = photograph(rig); }; await rig.post('/api/batches', { proposalIds: [id] }); step.at = null; expect(existsSync(file)).toBe(true);
+    writeFileSync(join(dir, 'data', '.git', 'HEAD.lock'), ''); const t = await startOn(dir, dist); await page.goto(`${t.url}/#/history`); const said = page.getByTestId('fix-result');
+    await page.getByTestId('failure-R-0001').getByRole('button', { name: 'Fix this for me' }).click(); await page.getByRole('dialog').getByText(LOCK).waitFor(); await page.getByRole('button', { name: 'Fix now' }).click(); await said.waitFor();
+    expect(await said.textContent()).toBe('Fixed. What Git had left behind is gone, and none of your files was changed. There is one more thing to put right: press "Fix this for me" in the other box too.'); await page.getByTestId('failure-R-0001').waitFor({ state: 'detached' }); await shot('27dec-5-one-more-box.png');
+    await page.getByTestId('failure-B-0003').getByRole('button', { name: 'Fix this for me' }).click(); await page.getByRole('dialog').getByText('.git/HEAD.lock').waitFor(); await page.getByRole('button', { name: 'Fix now' }).click(); await said.nth(1).waitFor();
+    expect(await said.nth(1).textContent()).toMatch(/ Studio can work again\.$/); expect(t.read(TYPES)).toContain('<nominal>40</nominal>');
   });
   it('X-15: while Export checks again, a "Fix" line stays without its number, and nothing under it moves', async () => {
     writeFileSync(join(s.root, MARKET), '{}'); writeFileSync(join(s.root, ZONE), '{}'); await page.goto(`${s.url}/#/export`); const line = page.getByTestId('check-outside'); await line.getByText('2 files were changed outside Studio.').waitFor(); await shot('27dec-3-export-answered.png');

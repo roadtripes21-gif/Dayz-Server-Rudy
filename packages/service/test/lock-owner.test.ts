@@ -8,7 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { makeRig, rollBack, TYPES, type Rig } from './api-helpers';
 import { cleanUp, nominal, offered, photograph, press, ready, save, startOn, status, type Studio } from './stopping';
 import { step } from './step-mocks';
-import { closeLocks, locksOf, startNote } from '../src/batch/stopped';
+import { closeLocks, locksOf, startNote, stillOwn } from '../src/batch/stopped';
 import { DONE_REF, PENDING_REF } from '../src/batch/commit';
 
 vi.mock('node:child_process', async (original) => (await import('./step-mocks')).childProcessWithSteps(original));
@@ -180,6 +180,32 @@ describe('Git died alone at a snapshot of its own, and he works on: one press is
     rig = await makeRig(); expect((await save(rig, nominal(20))).status).toBe(201); const dead = dies('studio/R-0001-before', 'studio/R-0001-before'); await rollBack(rig.post, FIRST); const file = dead(); expect((await save(rig, nominal(40))).status).toBe(201); await later();
     const other = theirs(rig.repo.root, 'HEAD'); await later(); await rig.restart(); await only(rig, 'R-0001', 'studio/R-0001-before'); rmSync(file); await later(); theirs(rig.repo.root, 'refs/tags/studio/R-0001-before'); await later();
     await rig.restart(); expect(await pressAll(rig)).toEqual([]); expect([existsSync(file), existsSync(other)]).toEqual([true, true]);
+  });
+  it('the lock file cannot be looked at just while the next save begins, because another program holds it: it is not forgotten by that', async () => {
+    rig = await makeRig(); expect((await save(rig, nominal(20))).status).toBe(201); const tag = 'studio/R-0001-before'; const dead = dies(tag, tag); await rollBack(rig.post, FIRST); const file = dead(); const id = await ready(rig, nominal(40));
+    for (const held of [`${tag}.lock`, '/index.lock']) {
+      const next = held === '/index.lock' ? await ready(rig, nominal(41)) : id; let looked = 0; step.look = (p) => { if (p.endsWith(held)) { looked++; throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' }); } };
+      const r = await rig.post('/api/batches', { proposalIds: [next] }); step.look = null; expect(r.status, JSON.stringify(r.body)).toBe(201); expect(looked).toBeGreaterThan(0);
+    }
+    await later(); await rig.restart(); const f = await only(rig, 'R-0001', tag); expect((await press(rig, f.uid)).status).toBe(200); expect(existsSync(file)).toBe(false); expect((await rollBack(rig.post, FIRST)).status).toBe(201);
+  });
+  it.each([['HEAD', 'before git update-ref -m'], ['index', 'before git update-index --add']] as const)('two boxes, the other one about %s.lock: the first press never blames another program for what the second one takes away, in either order', async (name, at) => {
+    rig = await makeRig(); expect((await save(rig, nominal(20))).status).toBe(201); const dead = dies('studio/R-0001-before', 'studio/R-0001-before'); await rollBack(rig.post, FIRST); dead();
+    const id = await ready(rig, nominal(40)); let dir = ''; let due = name === 'HEAD'; step.at = (n) => { if (n === 'after git tag studio/B-0002-after') due = true; if (due && !dir && n === at) dir = photograph(rig!); }; await rig.post('/api/batches', { proposalIds: [id] }); step.at = null; own(join(dir, 'data'), name); const two = photographOf({ root: join(dir, 'data') } as Studio);
+    for (const [d, first] of [[dir, 'R-0001'], [two, 'B-0002']] as const) {
+      const s = await startOn(d); const all = (await offered(s)).sort((a) => (a.id === first ? -1 : 1)); expect(all).toHaveLength(2);
+      const one = await press(s, all[0]!.uid); expect(one.status, JSON.stringify(one.body)).toBe(200); expect(one.body).toMatchObject({ more: true }); expect(one.body.locked).toBeUndefined();
+      const last = await press(s, all[1]!.uid); expect(last.status, JSON.stringify(last.body)).toBe(200); expect([last.body.more, last.body.locked]).toEqual([undefined, undefined]); expect((await save(s, nominal(61, 'Big'))).status).toBe(201); expect(status(s)).toBe('');
+    }
+  });
+  it('two boxes and a lock file of another program: that one is still named', async () => {
+    rig = await makeRig(); expect((await save(rig, nominal(20))).status).toBe(201); const dead = dies('studio/R-0001-before', 'studio/R-0001-before'); await rollBack(rig.post, FIRST); dead(); const id = await ready(rig, nominal(40)); let dir = ''; step.at = (n) => { if (!dir && n === 'before git update-ref -m') dir = photograph(rig!); }; await rig.post('/api/batches', { proposalIds: [id] }); step.at = null;
+    own(join(dir, 'data'), 'HEAD'); const s = await startOn(dir); const r = (await offered(s)).find((f) => f.id === 'R-0001')!; const file = theirs(s.root, 'packed-refs'); const x = await press(s, r.uid); expect(x.status, JSON.stringify(x.body)).toBe(200); expect(x.body).toMatchObject({ more: true, locked: [file] }); expect(existsSync(file)).toBe(true);
+  });
+  it('the note that stays is one of a run that was put back, also when the database could not write that down before; one of a run that is complete does not stay', async () => {
+    rig = await makeRig(); const was = await aNote(rig.repo.root); const next = { ...was, tags: { before: 'studio/R-0001-before', after: 'studio/R-0001-after' } }; const names = ['.git/HEAD.lock', '.git/refs/tags/studio/B-0001-after.lock'];
+    expect(stillOwn(was, names, next)).toMatchObject({ uid: was.uid, putBack: true, locks: { only: [names[1]] } }); expect(stillOwn(was, null, next)!.locks!.only).toEqual(['.git/refs/tags/studio/B-0001-before.lock', names[1]]);
+    expect(stillOwn(was, [names[0]!], next)).toBeNull(); expect(stillOwn(was, names, was)).toBeNull(); expect(stillOwn({ ...was, saved: true }, names, next)).toBeNull();
   });
   it('one that another program leaves while Export looks is not taken for that restore\'s', async () => {
     rig = await makeRig(); expect((await save(rig, nominal(20))).status).toBe(201); const dead = dies('studio/R-0001-before', 'studio/R-0001-before'); await rollBack(rig.post, FIRST); dead(); expect((await save(rig, nominal(40))).status).toBe(201);

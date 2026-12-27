@@ -52,10 +52,11 @@ export const asPutBack = (note: FailureRecord): FailureRecord => ({ ...note, put
 /**
  * F-480 (Codex X-7 of 27 Dec 2026): the next run's note takes the place of this one, and looks for the lock files under the names that run writes under. The names of this run's own two
  * snapshots are not among them. So when it is one of those that Git left (`own`: the lock files that are this run's), this note stays, for exactly those files and nothing else. `null`: nothing is left for it.
+ * When they cannot be looked at just now (`own` is null) the note stays for both those names: if nothing is there after all, it is dropped at the next look.
  * Not of a run that is complete: both its snapshots are made then, so Git has let go of their names.
  */
-export function stillOwn(rec: FailureRecord, own: string[], next: FailureRecord): FailureRecord | null {
-  const covered = new Set(watched(next)); const only = own.filter((f) => !covered.has(f));
+export function stillOwn(rec: FailureRecord, own: string[] | null, next: FailureRecord): FailureRecord | null {
+  const covered = new Set(watched(next)); const only = (own ?? watched(rec)).filter((f) => !covered.has(f));
   return !only.length || !rec.locks || rec.saved ? null : { ...rec, putBack: true, plain: lockSinceText(rec.kind, rec.id), locks: { ...rec.locks, only } };
 }
 /** The same note, once the run's commit exists and before the branch moves to it. */

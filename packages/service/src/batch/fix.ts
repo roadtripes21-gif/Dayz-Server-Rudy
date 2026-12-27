@@ -160,7 +160,8 @@ async function finishLocks(o: FixOptions, rec: FailureRecord, token: string, wha
   const leftovers: string[] = [];
   for (const rel of l.locks) if (!(await clearListed(o.repoRoot, rel, l.ids))) leftovers.push(rel);
   if (leftovers.length) throw lockInTheWay(rec, leftovers, rec.saved ? `${rec.id} is saved, but Studio could not finish it in Git yet` : 'Studio could not get Git going again yet');
-  await healOrRefuse(o.repoRoot);
+  // of a run that was put back nothing more is left to do. When the staging area of a later save still waits, that is not this fix failing: the save has a box of its own, and the next one finishes it (F-483)
+  await healOrRefuse(o.repoRoot).catch((e) => { if (!rec.putBack || !(e instanceof BatchError)) throw e; });
   return { id: rec.id, uid: rec.uid, kind: rec.kind, restored: [], removed: [], commitTakenBack: false, untracked: [], leftovers: [], staged: [], ...what };
 }
 

@@ -28,8 +28,9 @@ export function fixedText(r: FixResult): { text: string; warn: boolean } {
   const locked = r.locked ?? []; const one = locked.length === 1;
   if (locked.length) parts.push(`${one ? 'a lock file of Git is' : 'lock files of Git are'} still in the way: ${list(locked)}. Another program that uses Git is busy, or it stopped and left ${one ? 'that' : 'those'} behind. Close every program that uses Git (GitHub Desktop, an editor). If ${one ? 'it is' : 'they are'} still there then, close Studio, delete only ${one ? 'that lock file' : 'those lock files'}, and start Studio again`);
   if (r.noteKept) parts.push('Studio could not clear its own note about this failure; press "Fix this for me" once more to finish');
-  if (parts.length) return { text: `${text} But ${parts.join('. And ')}.`, warn: true };
-  return { text: `${text} Studio can work again.`, warn: false };
+  const last = r.more ? ' There is one more thing to put right: press "Fix this for me" in the other box too.' : ''; // F-483
+  if (parts.length) return { text: `${text} But ${parts.join('. And ')}.${last}`, warn: true };
+  return { text: `${text}${last || ' Studio can work again.'}`, warn: false };
 }
 
 /**
