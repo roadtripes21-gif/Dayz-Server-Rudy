@@ -8,7 +8,7 @@ import { existsSync } from 'node:fs';
 import { rm, readdir, stat, readFile, lstat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { git } from './git';
+import { ENGLISH, git, noAnswer, saidYes } from './git';
 import { BatchError } from './errors';
 import { chunks, lit } from './fixstate';
 
@@ -79,13 +79,20 @@ async function refAbsent(repoRoot: string, ref: string): Promise<boolean> {
   const reftable = await present(join(dir, 'reftable'));
   if (reftable === null) return false;
   if (reftable) {
-    const l = await git(repoRoot, ['for-each-ref', '--format=%(refname)', 'refs/studio/'], { allowFail: true });
+    const l = await git(repoRoot, ['for-each-ref', '--format=%(refname)', ref], { allowFail: true });
     return l.code === 0 && !l.stderr.trim() && !l.stdout.toString('utf8').split(/\r?\n/).includes(ref);
   }
   if ((await present(join(dir, ...ref.split('/')))) !== false) return false; // a loose ref file is there (whatever Git could read of it), or it could not be looked at
   let packed: string;
   try { packed = await readFile(join(dir, 'packed-refs'), 'utf8'); } catch (e) { return (e as NodeJS.ErrnoException).code === 'ENOENT'; }
   return !packed.split(/\r?\n/).some((line) => line.endsWith(` ${ref}`));
+}
+/** The commit of a saved point, or null when there is no such point. One of Studio's own snapshots is called missing only when that is proven (F-521). */
+export async function savedPoint(repoRoot: string, name: string): Promise<string | null> {
+  const args = ['rev-parse', '--verify', '--quiet', '--end-of-options', `${name}^{commit}`]; const r = await git(repoRoot, args, { allowFail: true, env: ENGLISH });
+  if (saidYes(args, r)) return r.stdout.toString('utf8').trim();
+  if (/^studio\/[\w-]+$/.test(name) && !(await refAbsent(repoRoot, `refs/tags/${name}`))) throw noAnswer(args, r, `Git could not read the snapshot ${name} just now. Try again; if it keeps failing, ask for help.`);
+  return null;
 }
 
 /**

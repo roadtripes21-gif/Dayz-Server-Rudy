@@ -5,6 +5,7 @@ import { git, gitCatBlobs, gitText } from './git';
 import { LEDGER_DIR, PUT_BACK, STRANGE, undoneBatches, type BatchRecord, type EconomyNote, type NamedCounts, type RollbackRecord } from './ledger';
 import { startingPoint, wholeRecords } from './changes';
 import { endedGroups } from './sorting-rows';
+import { savedPoint } from './commit';
 import { BatchError } from './errors';
 
 type Counts = { nominal: number; min: number };
@@ -60,9 +61,9 @@ export async function economyHistory(repoRoot: string, task = TASK): Promise<Eco
   const at = `${repoRoot}\0${head}`; let begin = starts.get(at);
   if (begin === undefined) begin = keepIn(starts, at, await startingPoint(repoRoot, head), 20);
   const point = begin ?? ledger.batches[0]?.tags.before ?? head;
-  const found = await git(repoRoot, ['rev-parse', '--verify', '--quiet', '--end-of-options', `${point}^{commit}`], { allowFail: true });
-  if (found.code !== 0) throw new BatchError('history-unavailable', `Studio cannot ${task}: the saved point ${point} could not be found in Git history.`);
-  return { head, base: found.stdout.toString('utf8').trim(), batches, rollbacks: ledger.rollbacks };
+  const found = await savedPoint(repoRoot, point);
+  if (found === null) throw new BatchError('history-unavailable', `Studio cannot ${task}: the saved point ${point} could not be found in Git history.`);
+  return { head, base: found, batches, rollbacks: ledger.rollbacks };
 }
 
 /** Could Studio have written this? A record can be damaged and still be readable (Codex X-9 of 23 Dec). */

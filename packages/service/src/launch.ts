@@ -5,6 +5,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startService, type RunningService, type ServiceOptions } from './api/service';
+import { BatchError } from './batch/errors';
 import { assertRepo, git } from './batch/git';
 import { ITEM_LIST_URL } from './prices/item-list';
 import { folderState, readSettings } from './setup/data-folder';
@@ -45,7 +46,10 @@ export async function startStudio(opts: LaunchOptions): Promise<RunningService> 
     throw new Error('The screens have not been built yet. Run "npm start" (it builds them first) instead of starting the service on its own.');
   }
   try { await assertRepo(opts.repoRoot); }
-  catch { throw new Error(`${opts.repoRoot} is not a Git working copy with at least one commit, so Studio cannot keep history there. Check that this is the right folder, or ask for help.`); }
+  catch (e) {
+    if (e instanceof BatchError && e.code === 'git-failed' && existsSync(opts.repoRoot)) throw new Error('Git gave no answer. Try again. Is Git for Windows installed?');
+    throw new Error(`${opts.repoRoot} is not a Git working copy with at least one commit, so Studio cannot keep history there. Check that this is the right folder, or ask for help.`);
+  }
   try { return await startService(opts); }
   catch (e) {
     if ((e as NodeJS.ErrnoException).code === 'EADDRINUSE') {

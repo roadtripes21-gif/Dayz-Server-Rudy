@@ -1,5 +1,5 @@
 import { BatchError } from './errors';
-import { git, gitText, assertRepo, assertNothingStaged, assertManagedClean, assertFullWorkingCopy } from './git';
+import { askGit, git, gitText, saidYes, assertRepo, assertNothingStaged, assertManagedClean, assertFullWorkingCopy } from './git';
 import { checkRoots } from './paths';
 import { open, rm } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
@@ -8,7 +8,7 @@ import { readLedgerWithHistory, nextId, writeLedgerFile, canonicalJson, type Led
 import { verifySnapshotRestores, gitBlobOid } from './verify';
 import { withRecovery, rollbackFiles, ledgerPathOf, type FailedFile } from './failure';
 import { checking, finishCleanup, nothingChanged, headIsWhereRunLeftIt, withUntracked, withKept, untrackedPart, withRetryAdvice } from './recovery';
-import { PrivateIndex, commitFromPrivate, finishStaging, healOrRefuse, clearPending, STAGING_PENDING_NOTE } from './commit';
+import { PrivateIndex, commitFromPrivate, finishStaging, healOrRefuse, clearPending, savedPoint, STAGING_PENDING_NOTE } from './commit';
 import { workingOid, want, lit, chunks } from './fixstate';
 import { halfWritten, startNote, withCommit, type Complete, type KeepNote } from './stopped';
 import { atomicWrite } from './batch';
@@ -54,11 +54,9 @@ async function plan(o: { repoRoot: string; managedRoots: string[]; target: strin
   const roots = checkRoots(o.managedRoots);
   await assertRepo(o.repoRoot);
   const head = await headOf(o.repoRoot);
-  const rev = await git(o.repoRoot, ['rev-parse', '--verify', '--quiet', `${o.target}^{commit}`], { allowFail: true });
-  if (rev.code !== 0) throw new BatchError('bad-target', `"${o.target}" is not a known snapshot.`);
-  const commit = rev.stdout.toString().trim();
-  const anc = await git(o.repoRoot, ['merge-base', '--is-ancestor', commit, head], { allowFail: true });
-  if (anc.code !== 0) throw new BatchError('bad-target', `"${o.target}" is not in this branch's history.`);
+  const commit = await savedPoint(o.repoRoot, o.target);
+  if (commit === null) throw new BatchError('bad-target', `"${o.target}" is not a known snapshot.`);
+  if (!(await askGit(o.repoRoot, ['merge-base', '--is-ancestor', commit, head]))) throw new BatchError('bad-target', `"${o.target}" is not in this branch's history.`);
   // F-198: the ledger and the Git ancestry are read once for the whole plan; HEAD and the target are answered from the same reading
   const { ledger, inEffectAt } = readLedgerWithHistory(o.repoRoot, head);
   // F-169: what a rollback undoes is what is in effect now and is not in effect at the target, worked out from Git history, not from earlier records' lists
@@ -66,7 +64,7 @@ async function plan(o: { repoRoot: string; managedRoots: string[]; target: strin
   const atTarget = inEffectAt(commit);
   if (!nowIn || !atTarget) throw new BatchError('git-failed', 'Studio could not read the Git history to work out which batches a rollback would undo.');
   const undone = ledger.batches.map((b) => b.batch).filter((id) => nowIn.has(id) && !atTarget.has(id));
-  const differs = (await git(o.repoRoot, ['diff', '--quiet', commit, head, '--', ...roots], { allowFail: true })).code !== 0;
+  const differs = !(await askGit(o.repoRoot, ['diff', '--quiet', commit, head, '--', ...roots]));
   // a percentage that changed no number leaves no difference in the files: it can be the only thing that goes back, or that comes back (review B-2)
   const other = ledger.batches.filter((b) => nowIn.has(b.batch) !== atTarget.has(b.batch));
   const economy = other.some((b) => b.economy?.some((n) => n.percent !== undefined))
@@ -253,7 +251,7 @@ export async function rollbackTo(o: RollbackOptions): Promise<RollbackResult> {
   }
   const v = await check(() => verifySnapshotRestores({ repoRoot: o.repoRoot, ref: tags.after, managedRoots: roots }));
   // F-202: "verified" means the new commit's managed tree is the chosen point's tree (not the snapshot compared with itself), and the commit holds nothing else but its own ledger record (checked again here, through the tag)
-  const exact = await commitIsExact(o.repoRoot, commit, preHead, tags.after, roots, ledgerRel!, ledgerText);
+  const exact = await check(() => commitIsExact(o.repoRoot, commit, preHead, tags.after, roots, ledgerRel!, ledgerText));
   // FR8 (X-91): the record file is read once more at the very end (the staging update and the read-backs take time); another program's version is left alone and the restore is not reported as verified
   if ((await workingOid(o.repoRoot, ledgerRel!)) !== gitBlobOid(Buffer.from(ledgerText))) throw ledgerChanged(id, tags, ledgerRel!);
   // F-337: everything reads back as it should, and is saved in Git: that stands. But the disk did not confirm a file, so it is not called verified
@@ -307,8 +305,8 @@ async function workingCopyDifferences(repoRoot: string, commit: string, roots: s
 async function assertStagedIsExact(pi: PrivateIndex, preHead: string, commit: string, roots: string[], ledgerRel: string): Promise<void> {
   const refuse = (why: string): never => { throw new BatchError('snapshot-verify-failed', `The rollback was stopped before anything was committed: ${why}`); };
   const repoRoot = pi.repoRoot;
-  const managed = await pi.git(['diff', '--cached', '--quiet', commit, '--', ...roots], { allowFail: true });
-  if (managed.code !== 0) refuse('the files staged for it are not exactly the files of the chosen point.');
+  const managed = ['diff', '--cached', '--quiet', commit, '--', ...roots];
+  if (!saidYes(managed, await pi.git(managed, { allowFail: true }))) refuse('the files staged for it are not exactly the files of the chosen point.');
   const staged = await pi.changed(preHead);
   const other = staged.filter((p) => !underRoots(p, roots) && p !== ledgerRel);
   if (other.length) refuse(`Studio's own staging area holds something else: ${other.slice(0, 5).join(', ')}.`);
@@ -316,16 +314,13 @@ async function assertStagedIsExact(pi: PrivateIndex, preHead: string, commit: st
   { const d = await workingCopyDifferences(repoRoot, commit, roots, pi); if (d.length) refuse(`the working copy no longer matches the chosen point (${d.slice(0, 5).join(', ')}).${d.untracked.length ? ' ' + untrackedPart(d.untracked) + '.' : ''}`); }
 }
 
-/** F-202: the new commit's managed tree equals the chosen point's, and it changed nothing outside the managed folders except its own ledger record. */
+/** F-202: the new commit's managed tree equals the chosen point's, and it changed nothing outside the managed folders except its own ledger record. A Git that gives no answer is an error, never "it is not" (F-521). */
 async function commitIsExact(repoRoot: string, target: string, preHead: string, after: string, roots: string[], ledgerRel: string, ledgerText: string): Promise<boolean> {
-  const tree = await git(repoRoot, ['diff', '--quiet', target, after, '--', ...roots], { allowFail: true });
-  if (tree.code !== 0) return false;
-  const changed = await git(repoRoot, ['diff', '--name-only', '-z', preHead, after], { allowFail: true });
-  if (changed.code !== 0) return false;
-  if (!pathList(changed.stdout).every((p) => underRoots(p, roots) || p === ledgerRel)) return false;
+  if (!(await askGit(repoRoot, ['diff', '--quiet', target, after, '--', ...roots]))) return false;
+  const changed = pathList((await git(repoRoot, ['diff', '--name-only', '-z', preHead, after])).stdout);
+  if (!changed.includes(ledgerRel) || !changed.every((p) => underRoots(p, roots) || p === ledgerRel)) return false; // the record is new in this commit, so it is among what changed
   // F-214: the ledger record is in the commit, with the bytes that were written
-  const blob = await git(repoRoot, ['cat-file', 'blob', `${after}:${ledgerRel}`], { allowFail: true });
-  return blob.code === 0 && blob.stdout.equals(Buffer.from(ledgerText));
+  return (await git(repoRoot, ['cat-file', 'blob', `${after}:${ledgerRel}`])).stdout.equals(Buffer.from(ledgerText));
 }
 
 /** What went wrong with a restore, and that it was put back. Only after the clean-up has seen that. A finished restore that could not be checked can have the same code (F-328), and Git's own words say nothing about it. */

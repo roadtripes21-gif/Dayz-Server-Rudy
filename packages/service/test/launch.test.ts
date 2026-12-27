@@ -62,6 +62,10 @@ describe('startStudio', () => {
     await expect(startStudio({ ...launchOptions(plain), staticDir: r.ui, dbPath: r.db, port: 0 }))
       .rejects.toThrow(/not a Git working copy/i);
   });
+  it('does not say so when Git only gave no answer (F-521)', async () => {
+    const r = rig(); const path = process.env.PATH; process.env.PATH = ''; // Git cannot start
+    try { await expect(startStudio({ ...launchOptions(r.repo.root), staticDir: r.ui, dbPath: r.db, port: 0 })).rejects.toThrow(/^Git gave no answer\. Try again\. Is Git for Windows installed\?$/); } finally { process.env.PATH = path; }
+  });
   it('says plainly when the port is already in use, and names the port', async () => {
     const r = rig();
     const blocker = createServer();
