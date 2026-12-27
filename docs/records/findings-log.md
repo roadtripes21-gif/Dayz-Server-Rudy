@@ -542,7 +542,7 @@ The goals kept their own numbers while they were built side by side. Everything 
 | F-401 | G1-4 | The program that makes the item facts file cannot save while Studio reads that file, and stops. The old file stays. |
 | F-402 | G1-7, G3-15 | A red message on Economy stays when he goes to another loot file. |
 | F-403 | G2-10, G3-18 | When a mod's folder or loot file gets another name, what he chose for its items on Sorting does not go along. Its percentages do. |
-| F-404 | G2-12 | An idea, not a fault: one button that ticks every row that follows from his table of tiers by ammunition. The owner said yes to the idea on 27 Dec 2026, and to its picture at 11:26 UTC ("Yes the tick box is authorised"). It is being built, in a pull request of its own. |
+| F-404 | G2-12 | An idea, not a fault: one button that ticks every row that follows from his table of tiers by ammunition. The owner said yes to the idea on 27 Dec 2026, and to its picture at 11:26 UTC ("Yes the tick box is authorised"). Built: "Tick all from my table" on Sort items (DV-148). |
 | F-405 | G3-13 | A data folder that milestone 2 has saved in must not be opened with milestone 1's program: that one takes the percentage of a subcategory for that of the whole category. |
 | F-406 | G3-14 | Two loot files that swap names outside Studio also swap their percentages. |
 | F-407 | G3-17, G5-9 | While another program holds a loot, Market or Trader file, open proposals look out of date. The next look is right again. |

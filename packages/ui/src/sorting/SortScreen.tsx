@@ -44,6 +44,7 @@ export function SortScreen({ api, sorting = httpSortingApi }: { api: StudioApi; 
   const onTick = useCallback((f: Family, on: boolean) => { setDraft((d) => tick(d, [f], on)); setFocus(f.id); setOff(0); }, []); const onFocus = useCallback((f: Family) => { setFocus(f.id); setLost(null); }, []);
   const onTiers = useCallback((f: Family, tiers: string[]) => { setDraft((d) => choose(d, f, { ...choiceOf(f, d), tiers })); setOff(0); onFocus(f); }, [onFocus]);
   const free = (f: Family) => inProposals(f) === null; const high = visible.filter((f) => f.sure === 'high' && free(f) && canTick(f, draft));
+  /** The rows that say "Your table", without those he chose for himself. */ const mine = visible.filter((f) => f.how === 'ammo' && !draft.picks[f.id] && !draft.ticked.has(f.id) && free(f) && canTick(f, draft));
   const hooks = { start: () => { setError(null); setSent(null); setOff(0); }, error: setError, refresh: load, done: (made: Proposal[]) => { if (made.length) setSent(made); } };
   const send = () => data && !locked && run(requestsOf(data, draft).map(({ ids, request }) => ({ request, onSent: () => setDraft((d) => drop(d, (id) => ids.includes(id))) })), hooks);
   const flip = (path: string, key: string) => setFlips((o) => { const keys = new Set(o[path]?.keys); if (!keys.delete(key)) keys.add(key); return { ...o, [path]: { keys, sent: false } }; });
@@ -81,7 +82,7 @@ export function SortScreen({ api, sorting = httpSortingApi }: { api: StudioApi; 
               </table>
               {shown.length ? null : <div className="empty sub">{data.families.length ? 'No item fits what you chose above.' : 'There are no mod loot files in the working copy yet, so there is nothing to sort.'}</div>}
             </div>
-            <div className="card foot ecofoot">
+            <div className={`card foot ecofoot${sent && totals.families ? ' srt-sent' : ''}`}>
               {sent ? <SentBanner made={sent} /> : null}
               {sent && !totals.families ? null : (
                 <span className="selected-line" data-testid="ticked-line">
@@ -91,6 +92,7 @@ export function SortScreen({ api, sorting = httpSortingApi }: { api: StudioApi; 
               )}
               <span style={{ display: 'flex', gap: 14, flex: 'none' }}>
                 <button type="button" className="btn" disabled={locked || !high.length} title={high.length ? undefined : 'Nothing that is shown is High and still to be ticked'} onClick={() => { setDraft((d) => tick(d, high, true)); setOff(0); }}>Tick every High</button>
+                <button type="button" className="btn" disabled={locked || !mine.length} title={mine.length ? undefined : 'Nothing that is shown follows from your table of tiers by ammunition and is still to be ticked'} onClick={() => { setDraft((d) => tick(d, mine, true)); setOff(0); }}>Tick all from my table</button>
                 <button type="button" className="btn pri" disabled={locked || !totals.families} onClick={() => void send()}>{busy ? 'Sending…' : 'Send to Proposals'}</button>
               </span>
             </div>
