@@ -1,5 +1,5 @@
 // Sorting, third tab: the owner's own table of tiers by ammunition (approved picture tiers-by-ammunition). It is Studio's alone: saving it changes no server file. It says where the guns of mods go when no file of a mod proves it.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Proposal, StudioApi } from '../api';
 import { ScreenButtons } from '../shell/ScreenButtons';
 import { Shell } from '../shell/Shell';
@@ -24,8 +24,8 @@ export function AmmoScreen({ api, sorting = httpSortingApi }: { api: StudioApi; 
   const leaveDialog = useLeaveProtection({ unsent: changed, busy, what: `You changed ${count(changed)} line${changed === 1 ? '' : 's'} of the table and did not save ${changed === 1 ? 'it' : 'them'}. Leave and lose that?` });
 
   const aside = useRef<HTMLElement>(null); useKeyboardBack(busy, aside);
-  // it may have been decided in another window
-  useEffect(() => { if (waits === null) return; const again = () => void load(); window.addEventListener('focus', again); return () => window.removeEventListener('focus', again); }, [waits, load]);
+  // it may have been decided in another window; it listens from the very moment the screen says that something waits
+  useLayoutEffect(() => { if (waits === null) return; const again = () => void load(); window.addEventListener('focus', again); return () => window.removeEventListener('focus', again); }, [waits, load]);
   // and then what was said about it here ("nothing is changed yet") is no longer true: gone at the same moment as the lock
   useLayoutEffect(() => (waits === null ? undefined : () => { setLeft(null); setError(null); }), [waits]);
   const pick = (r: AmmoRow, part: keyof AmmoTiers, tiers: string[]) => { setPicks((p) => ({ ...p, [r.ammo]: { ...lit(r, p), [part]: tiers } })); setFocus(r.ammo); setDone(null); };
