@@ -27,7 +27,8 @@
 .stk-sel{field-sizing:content;font:inherit;font-size:17.5px;padding:6px 10px;border-radius:8px;border:1px solid var(--line2);background:#0a0d0f;color:var(--text);flex:none}
 
 .stk-table{table-layout:fixed;border-collapse:separate;border-spacing:0} /* each cell its own line: with shared lines one goes missing where rows stay in sight */
-.stk-table .stk-heads th{position:sticky;top:52px; /* a little under the line of its mod, so nothing shows between them */z-index:1;padding:8px 0 9px 12px;font-size:18.5px;line-height:23px;letter-spacing:0;text-transform:none;color:var(--text);vertical-align:bottom;white-space:nowrap}
+.stk-table .stk-heads{position:sticky;top:52px;z-index:1;background:var(--surface)} /* a little under the line of its mod, so nothing shows between them; as one row, so a wider font is not cut off at the next name */
+.stk-table .stk-heads th{background:none;padding:8px 0 9px 12px;font-size:18.5px;line-height:23px;letter-spacing:0;text-transform:none;color:var(--text);vertical-align:bottom;white-space:nowrap}
 .stk-table .stk-heads th span:not(.sr){display:block;font-size:16px;line-height:20px;font-weight:400;color:var(--mute)}
 .stk-table td{padding:7px 12px;overflow-wrap:anywhere}
 .stk-table .mono{font-size:18.5px}
