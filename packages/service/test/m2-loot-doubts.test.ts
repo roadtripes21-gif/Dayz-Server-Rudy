@@ -91,4 +91,9 @@ describe('a proposal never says for certain what a line leaves open (F-447)', ()
     const twice = (more: string) => core(`\t<ce folder="${FOLDER}">`, `\t\t<file name="${FILE}" type="types" />${more}`, '\t</ce>'); const row = async (xml: string) => { const p = await (await studio({ [CORE]: xml })).ask(drop([FOLDER, FILE])); const { list, warnings } = p.preview; return [list.rows[0].after, warnings.some((w: string) => w.includes('keeps a line that may name')), /no longer reads|stops reading|fewer loot|loot file fewer/.test(JSON.stringify(p))]; };
     expect(await row(twice(`<file name="${FILE}" type="types" Type="types"/>`))).toEqual(['not known', true, false]); expect(await row(twice(''))).toEqual(['not read', false, true]);
   });
+  it('of two lines taken out, only the one that is left open is said to be open, and the words above the list follow it', async () => {
+    const clear = `<file name="${FILE}" type="types" />`; const unclear = `<file name="${FILE}" type="types" Type="types"/>`; const xml = (gear: string) => core(`\t<ce folder="${FOLDER}">`, `\t\t${gear}`, '\t</ce>', ...ce('mod_loot/Demo_Cars', 'types.xml')); const both = drop([FOLDER, FILE], ['mod_loot/Demo_Cars', 'types.xml']);
+    const { list, notes } = (await (await studio({ [CORE]: xml(clear + unclear) })).ask(both)).preview; expect(list.rows.map((r: any) => r.after)).toEqual(['not known', 'not read']); expect(list.title).toBe('Lines for loot files taken out'); expect(list.change).toBe('2 lines fewer'); expect(notes).toHaveLength(1);
+    expect((await (await studio({ [CORE]: xml(clear) })).ask(both)).preview.list.title).toBe('Loot files the game no longer reads'); expect((await (await studio({ [CORE]: xml(clear + unclear) })).ask(drop([FOLDER, FILE]))).preview.notes).toEqual([]);
+  });
 });

@@ -60,6 +60,9 @@ async function forFile(now: Now, path: string, rows: readonly WantedRow[], list:
       const at = JSON.stringify(shown); const line = sorted.get(at) ?? shown; line.names.push(name); sorted.set(at, line);
     }
   }
+  // F-520: an item that is listed twice, once with other capitals, gets the same in both entries or in none. The two can stand in two rows ("RifleTan" is a colour, "RIFLETAN" is not)
+  const alike = new Map<string, string[]>(); for (const n of there.keys()) { const l = alike.get(n.toLowerCase()); if (l) l.push(n); else alike.set(n.toLowerCase(), [n]); }
+  for (const [name, { change }] of wanted) for (const other of change ? alike.get(name.toLowerCase())! : []) { const too = wanted.get(other)?.change; if (!too || too.category !== change!.category || !sameTiers(too.tiers ?? [], change!.tiers ?? [])) throw unprocessable('invalid', `"${name}" is in this file a second time, as "${other}", and it is not known which of the two the game uses. Give both the same category and tiers, or tick neither.`); }
   const plan = planNames(buf, [...wanted].flatMap(([name, w]) => (w.change ? [{ name, ...w.change }] : [])), now.names); if (plan.errors.length) throw unprocessable('invalid', plan.errors.join(' '));
   const planned = plan.items.filter((i, k) => plan.items.findIndex((x) => x.name === i.name && x.field === i.field) === k); // two entries with one name say the same
   const entries: ProposedEntry[] = planned.map((i) => ({ item: i.name, field: i.field, oldValue: i.before, newValue: i.after, proposal: '', source: wanted.get(i.name)!.row.own ? 'manual' : wanted.get(i.name)!.row.ai ? 'ai' : 'rule' }));
