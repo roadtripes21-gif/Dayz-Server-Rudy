@@ -337,6 +337,9 @@ tr.going .name,tr.going td:first-child .mono{text-decoration:line-through;opacit
 .del-confirm input{width:22px;height:22px;margin-top:4px;accent-color:#46c28f}
 .del-acts{display:flex;gap:14px;margin-top:14px;justify-content:flex-end}
 .pos-table .rowbtn{margin-top:8px}
+.pos-table tr.worn td:not(:first-child){border-bottom:0;padding-bottom:2px;vertical-align:bottom}
+.pos-table tr.wears td{padding-left:14px;vertical-align:top}
+.pos-table tr.wears .itemnote{max-width:none;margin-top:4px}
 .pos-table tr.going{background:rgba(70,194,143,.06);box-shadow:inset 4px 0 0 #46c28f}
 .place-trader .pill,.place-zone-head .pill{margin-left:10px}
 /* Block 4 D1 (mock-up 9): the first-start page */

@@ -21,7 +21,6 @@ One line per item: `- [ ] <what in plain words> (<source>, <date>)`. The Session
   - The first real AI run is yours alone, after you saved your table of tiers by ammunition. Try one small mod. The web search is off; leave it off for that.
 - [ ] Say whether the new words since your last yes are fine (there are pictures of them in the project; nothing waits for it; Goal 7, 26 Dec 2026)
   - The sorting words that `milestone-2/goal-2.md` calls not approved, what Claude suggests for the sorting (`milestone-2/goal-6.md`), the copy step of Export for the loot files (`loot-files.md`), and hidden ticks on Suggestions (`goal-4.md`, G4-16). The words of the last check (DV-132 to DV-135) are approved, 27 Dec 2026.
-- [ ] Say whether the new sentences about which trader or zone is meant are fine (they came with the fixes for the Codex findings of 27 Dec, pictures in the project; DV-140 of the design register; nothing waits for it; 27 Dec 2026)
 - [ ] Optional: protect the branch `milestone-2` on GitHub as `main` is, until it is merged (Goal 1, 25 Dec 2026)
 - [ ] Typed yes to bring milestone 2 into `main`, after Codex has seen all of it and you have looked (`milestone-2.md`; Goal 7, 26 Dec 2026)
 - [ ] Delete the temporary branch `claude/project-thread-rap4bt` on GitHub, under Branches (left from the Windows tests of 24 Dec; no pull request uses it; GitHub refuses the deletion to Claude; approved by Ed, 25 Dec 2026, 04:59 UTC)
@@ -30,6 +29,7 @@ One line per item: `- [ ] <what in plain words> (<source>, <date>)`. The Session
 - [ ] Decide on accepting milestone 1, after the next Codex run and the look on your PC (GR-008; section 1 of `compliance-register-m1.md`; from block 6, 22 Dec 2026)
 
 ## Done or superseded
+- [x] Say whether the new sentences about which trader or zone is meant are fine (they came with the fixes for the Codex findings of 27 Dec, pictures in the project; DV-140 of the design register; nothing waits for it; 27 Dec 2026) — approved by Ed, 27 Dec 2026, 22:34 and 22:41 UTC, one of them in clearer words
 - [x] Look at the picture of the button that ticks every row from your ammunition table, and say whether it may be built like that (F-404; 27 Dec 2026) — approved by Ed, 27 Dec 2026, 11:26 UTC ("Yes the tick box is authorised")
 - [x] Say whether GitHub's public log may show the browser's bare error code when a browser test cannot open a page (such as net::ERR_NETWORK_CHANGED; a change in `scripts/checks`; 26 Dec 2026) — approved by Ed, 27 Dec 2026, 11:17 UTC ("Yes all approved")
 - [x] Say whether the smallest number of tests may go up to milestone 2's own number (from 4,333 to 5,685; `test-baseline.json`; Codex, 27 Dec 2026) — approved by Ed, 27 Dec 2026, 11:17 UTC ("Yes all approved")

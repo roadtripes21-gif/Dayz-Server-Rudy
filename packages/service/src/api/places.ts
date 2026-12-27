@@ -359,7 +359,7 @@ export async function buildZoneDelete(ws: Workspace, req: Req): Promise<Built> {
   const files: FileChangeData[] = [{ path, baseSha256: sha256Hex(buf), remove: true, edits: [],
     entries: [{ item: name, field: 'Zone file', oldValue: posix.basename(path), newValue: 'deleted', proposal: '', source: 'manual' }] }];
   const fields: PreviewField[] = [{ path, item: name, field: 'Zone file', before: posix.basename(path), after: 'deleted' }];
-  const notes = [`Deletes the zone file ${path}. Rollback in History brings it back.`, ...(look.position && look.radius !== null ? [`It stands ${zonePlace(look)}.`] : [])];
+  const notes = [`Deletes the zone file ${path}. Rollback in History brings it back.`, ...(look.position && look.radius !== null ? [`The zone being deleted stands ${zonePlace(look)}.`] : [])];
   // the traders standing in this zone (it is the smallest zone around them): kept by default, removed only when the owner chose so
   const map = await theMap(ws, all);
   const zones = await tradingZones(ws, all);
@@ -439,8 +439,8 @@ export function zoneSeen(v: unknown): ZoneSeen | undefined {
 /** "at 100, 2, 300, with a radius of 150". */
 export const zonePlace = (z: ZoneSeen): string => `at ${z.position?.join(', ')}, with a radius of ${z.radius}`;
 export const zoneChanged = (name: string, what: string) => conflict('zone-changed', `Zone ${name} is not the same any more as when you chose to ${what}, so no proposal was made for it. Open Traders again to see how it is now, and ${what} there.`);
-/** The note of a zone to delete that says where it stands. A proposal of an older Studio does not have it, and is no less true for that. */
-export const isPlaceNote = (note: string) => note.startsWith('It stands at ');
+/** The note of a zone to delete that says where it stands. A proposal of an older Studio does not have it, or has it in its first words ("It stands at"), and is no less true for that. */
+export const isPlaceNote = (note: string) => /^(The zone being deleted|It) stands at /.test(note);
 
 /** A request that names a placed trader or a zone only by its line or its file. The screens always say which one they showed; a proposal of an older Studio does not (F-461, F-462). */
 export const saysNotWhich = (req: Req): boolean => ((req.kind === 'trader-remove' || req.kind === 'trader-position') && req.was === undefined) || (req.kind === 'zone-delete' && req.seen === undefined) || (req.kind === 'zone' && req.seen === undefined && req.was === undefined);

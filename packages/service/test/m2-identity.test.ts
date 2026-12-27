@@ -71,7 +71,7 @@ describe('a zone that took the file name of another one (F-461)', () => {
     expect(existsSync(join(s.repo.root, PORT))).toBe(true); await s.save(await del(s)); expect(existsSync(join(s.repo.root, PORT))).toBe(false);
   });
   it('the proposal to delete a zone says where that zone stands', async () => {
-    const s = await studio(files); expect((await s.ask(await del(s))).preview.notes).toContain('It stands at 100, 2, 300, with a radius of 150.');
+    const s = await studio(files); expect((await s.ask(await del(s))).preview.notes).toContain('The zone being deleted stands at 100, 2, 300, with a radius of 150.');
   });
   it('is not changed by the older edit, when the number he changed is another one now', async () => {
     const s = await studio(files); const x = await edit(s, { x: 120 }), r = await edit(s, { radius: 200 }); await replace(s); for (const q of [x, r]) expect(await s.refused(q)).toMatchObject({ code: 'zone-changed', message: expect.stringContaining('as when you chose to change it') });
@@ -110,9 +110,9 @@ describe('a proposal of an older Studio, which did not write down which one he s
     for (const p of [place, radius]) expect(await s.refused(p.request)).toEqual({ code: 'unclear-which', message: `${p.id} was made by an older Studio, which did not write down which zone you saw, and the files have changed since. So Studio cannot tell whether this is still the same one, and no new proposal was made. Discard ${p.id}, open Traders and make the change there.` });
     expect(await s.refused(x.request)).toMatchObject({ code: 'zone-changed' }); expect((await s.ask(z.request)).preview.fields).toEqual([expect.objectContaining({ field: 'Position[2]', before: 300, after: 350 })]);
   });
-  it('a zone to delete that waits since the older Studio does not go out of date because its notes did not say where it stands', async () => {
+  it.each([['did not say where it stands', []], ['said it in its first words', ['It stands at 100, 2, 300, with a radius of 150.']]])('a zone to delete that waits since the older Studio does not go out of date because its notes %s', async (_, place) => {
     const s = await studio({ [PORT]: zone('Port', 100), [CITY]: zone('City', 900) }); const p = await s.ask({ kind: 'zone-delete', path: PORT }); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(s.db);
-    try { const { payload } = db.prepare('SELECT payload FROM proposals WHERE id = ?').get(p.id) as { payload: string }; const b = JSON.parse(payload); b.preview.notes = b.preview.notes.slice(0, 1); expect(b.preview.notes[0]).toContain('Deletes the zone file'); db.prepare('UPDATE proposals SET payload = ? WHERE id = ?').run(JSON.stringify(b), p.id); } finally { db.close(); }
-    const now = (await s.get(`/api/proposals/${p.id}`)).body; expect(now.preview.notes.length).toBe(1); expect(now.status).toBe('pending'); await s.approve(now); expect(existsSync(join(s.repo.root, PORT))).toBe(false);
+    try { const { payload } = db.prepare('SELECT payload FROM proposals WHERE id = ?').get(p.id) as { payload: string }; const b = JSON.parse(payload); b.preview.notes = [b.preview.notes[0], ...place]; expect(b.preview.notes[0]).toContain('Deletes the zone file'); db.prepare('UPDATE proposals SET payload = ? WHERE id = ?').run(JSON.stringify(b), p.id); } finally { db.close(); }
+    const now = (await s.get(`/api/proposals/${p.id}`)).body; expect(now.preview.notes.slice(1)).toEqual(place); expect(now.status).toBe('pending'); await s.approve(now); expect(existsSync(join(s.repo.root, PORT))).toBe(false);
   });
 });

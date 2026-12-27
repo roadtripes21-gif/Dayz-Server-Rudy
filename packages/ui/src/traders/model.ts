@@ -146,6 +146,12 @@ export function positionJob(file: string, e: TradersMapData['entries'][number], 
   if (nums.some((n) => n === null)) return BAD;
   return e.position.some((v, i) => nums[i] !== v) ? { valid: true, request: { kind: 'trader-position', file, index: e.index, position: nums, was: seen(e) } } : null;
 }
+/** Two placed traders with the same name at the same place look the same in the list; then what each one wears tells them apart (F-468). Null = no other one like it. */
+export function wears(e: TradersMapData['entries'][number], all: TradersMapData['entries']): string | null {
+  if (e.locked || !e.clothes || !all.some((o) => o.index !== e.index && !o.locked && o.name === e.name && o.position.every((v, i) => v === e.position[i]))) return null;
+  return e.clothes.length ? `Wearing ${e.clothes.join(', ')}` : 'With no clothes listed';
+}
+
 /** What the screen shows on a line of traders.map. It goes along with the number of the line, which can be another trader's after a save. */
 export const seen = ({ name, position, mark }: TradersMapData['entries'][number]) => ({ name, position, ...(mark ? { mark } : {}) });
 
