@@ -40,6 +40,16 @@ The same Claude looked at that once more and found two faults in point 4 and a s
 
 Its last look passed. It ran random orders of new zones, moves, deletions, traders, restores and proposals made again on the owner's files, 180 saves and 18 restores, and compared every one with its own account: no fault. It also went through all 19 kinds of proposals for the same weakness and found two notes (F-437, F-438).
 
+## The hunt for faults, 27 December 2026
+Codex kept finding faults that the reviews here had missed, so the owner asked for a hunt, the way a developer would do one. It went over milestone-2 at c8f00e9, the code of milestone 1 in it included. The scripts were throwaway ones and are not in the repository. What was tried, always on a copy:
+- **Whole evenings of work on the owner's real files**, and 74 random ones on a made-up map (about 1,300 steps: loot files, sorting, stock, percentages, prices, zones, traders, restores, exports, changes by hand). A second reader worked out what each file should hold.
+- **Every step of a save and of a restore failing**, once or until the end (130 steps), and "Fix this for me" failing or stopped at half of its own steps, from seven broken states.
+- **23 questions that only read**, each with one file busy or one Git call without an answer.
+- **Files written in 45 unusual ways**: other encodings and line endings, comments in odd places, numbers with a point, fields twice or missing, cut off, empty. Each was changed, saved, exported and restored, and compared byte by byte.
+- **Whole jobs by hand on the real screens** (loot files, sorting, suggestions, economy, prices, a new zone with its trader, export, restore), with each number on the screen compared with the file.
+
+No server file was lost or half written in any of it. Found: F-520 to F-524 in `findings-log.md`.
+
 ## What the owner said to it
 On 27 December, 11:17 UTC: "Yes all approved" (`cmsg_01XLuyjwBAS8aj7mNBQwd1zmPhDSav1QVrScS876c6NM4w`), to a numbered list. Four points of it are about this check:
 - the new sentences, DV-132 to DV-135 of the design register;

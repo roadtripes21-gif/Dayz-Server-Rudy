@@ -55,7 +55,7 @@ export async function checkWorkingCopy(o: { repoRoot: string; workDir: string; f
     names.push(...[...said].map((detail) => ({ path, detail })));
   }
 
-  const duplicates = types.flatMap(({ path, doc }) => [...new Set(doc.entries.filter((e) => e.locked === 'duplicate-name').map((e) => e.name))].map((detail) => ({ path, detail })));
+  const duplicates = types.flatMap(({ path, doc }) => [...new Map(doc.entries.filter((e) => e.locked === 'duplicate-name').map((e) => [e.name.toLowerCase(), e.name])).values()].map((detail) => ({ path, detail })));
   const limitsFiles = o.files.filter((f) => f.again !== 'same' && !f.asAtStart && /^cfglimitsdefinition(user)?\.xml$/i.test(posix.basename(f.path)))
     .map((f): CheckItem => ({ path: f.path, detail: f.change === 'delete' ? 'This file was deleted.' : 'This file was changed. Studio never changes it.' }));
   // one that was changed outside Studio is not on the list, and it is not untouched either
