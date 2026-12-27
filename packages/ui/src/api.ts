@@ -80,8 +80,9 @@ export interface TraderFile { path: string; file: string; ok: boolean; issues: s
 export interface TraderZoneRow {
   path: string; name: string | null; ok: boolean; issues: string[];
   position: number[] | null; radius: number | null; buyPercent: number | null; sellPercent: number | null;
+  /** This zone as it is in its file now. It goes along with a change to it, so that the service can tell whether it is still the same one. */ seen?: { name: string | null; position: number[] | null; radius: number | null; sha256: string };
 }
-export interface TradersMapData { path: string; ok: boolean; issues: string[]; entries: { index: number; name: string; position: [number, number, number]; locked: string | null; /** T5: the line's clothes list */ clothes?: string[] }[] }
+export interface TradersMapData { path: string; ok: boolean; issues: string[]; entries: { index: number; name: string; position: [number, number, number]; locked: string | null; /** T5: the line's clothes list */ clothes?: string[]; /** Tells this line from every other; made by the service. */ mark?: string }[] }
 /** T5: where a new zone file and a new traders.map would go, or why they cannot be made. */
 export interface NewPlaces { zoneFolder: string | null; zoneProblem: string | null; tradersMap: string | null; tradersMapNew: string | null; tradersMapProblem: string | null }
 
@@ -91,7 +92,7 @@ export interface FixPreview {
   id: string; uid: string; kind: 'batch' | 'rollback'; snapshot: string; restore: string[]; remove: string[]; takesBackCommit: string | null;
   conflicts: { path: string; why: string }[]; cleanup: string[]; willLeave: string[]; saved?: true; putBack?: true; token: string;
 }
-export interface FixResult { saved?: true; putBack?: true; /** Lock files of Git that are still in the way: of another program, so Studio left them (F-345). */ locked?: string[]; id: string; uid: string; kind: 'batch' | 'rollback'; restored: string[]; removed: string[]; commitTakenBack: boolean; untracked: string[]; leftovers: string[]; staged: string[]; /** the files are back but Studio could not clear its own note: pressing the button again finishes it */ noteKept?: boolean }
+export interface FixResult { saved?: true; putBack?: true; /** Lock files of Git that are still in the way: of another program, so Studio left them (F-345). */ locked?: string[]; /** Another run has a box of its own, still to be pressed (F-483). */ more?: true; /** Git is not up to date yet: it is not said that Studio can work again. */ waits?: true; id: string; uid: string; kind: 'batch' | 'rollback'; restored: string[]; removed: string[]; commitTakenBack: boolean; untracked: string[]; leftovers: string[]; staged: string[]; /** the files are back but Studio could not clear its own note: pressing the button again finishes it */ noteKept?: boolean }
 /** An error from the service. `fixId` is set when Studio kept a record of the failed run, so the "Fix this for me" button can be offered (R1). */
 export class ApiFailure extends Error {
   fixId?: string;

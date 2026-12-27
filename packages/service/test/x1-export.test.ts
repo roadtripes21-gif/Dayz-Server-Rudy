@@ -109,6 +109,14 @@ describe('POST /api/export', () => {
     expect(r.body.error.message).toContain(MARKET);
     expect(existsSync(exportDir())).toBe(false);
   });
+  it.each(['before the first change', 'after everything was copied'])('F-481: also when nothing is on the list, %s: then it does not say that no server file has changed', async (when) => {
+    rig = await makeRig(); if (when.startsWith('after')) { await nominal(30); await copied((await make()).body.latest.id); }
+    rig.repo.write(MARKET, '{}');
+    const s = await state(); expect(s).toMatchObject({ files: [], blocked: true });
+    const r = await rig.post('/api/export', { token: s.token });
+    expect([r.status, r.body.error.code]).toEqual([409, 'export-blocked']);
+    expect(r.body.error.message).toContain(MARKET); expect(r.body.error.message).not.toContain('nothing to copy');
+  });
   it('refuses a changed file that cannot be read (committed by hand)', async () => {
     rig = await makeRig(); await nominal(30);
     rig.repo.write('server-copy/mods/broken.json', '{ "a": ');

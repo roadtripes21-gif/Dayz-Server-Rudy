@@ -33,6 +33,10 @@ export const savedText = (kind: 'batch' | 'rollback', id: string): string =>
 export const lockText = (kind: 'batch' | 'rollback', id: string): string =>
   `${kind === 'batch' ? `Saving ${id}` : `Restoring an earlier state (${id})`} failed, and your files are as they were before it. But Git left a lock file behind. Until that is gone, Studio cannot save or restore anything.`;
 
+/** The same box once he has saved or restored something else since: then his files are not "as they were before it" any more (F-480). */
+export const lockSinceText = (kind: 'batch' | 'rollback', id: string): string =>
+  `${kind === 'batch' ? `Saving ${id}` : `Restoring an earlier state (${id})`} failed, and everything of it was put back. What you saved or restored after that stays. But Git left a lock file behind. Until that is gone, Studio cannot save or restore anything.`;
+
 /** The note of a run that is about to start. The very last thing it does is look which lock names are taken: right after that Studio's own Git starts. */
 export async function startNote(repoRoot: string, r: { id: string; kind: 'batch' | 'rollback'; preHead: string; tags: { before: string; after: string }; ledgerText: string; files: FailedFile[]; at: Date }): Promise<FailureRecord> {
   const branch = await currentBranch(repoRoot); const createdAt = r.at.toISOString();
@@ -45,6 +49,16 @@ export async function startNote(repoRoot: string, r: { id: string; kind: 'batch'
 export const asSaved = (note: FailureRecord): FailureRecord => ({ ...note, saved: true, plain: savedText(note.kind, note.id) });
 /** The same note, once the run failed and everything of it was put back, while a lock file is still there. */
 export const asPutBack = (note: FailureRecord): FailureRecord => ({ ...note, putBack: true, plain: lockText(note.kind, note.id) });
+/**
+ * F-480 (Codex X-7 of 27 Dec 2026): the next run's note takes the place of this one, and looks for the lock files under the names that run writes under. The names of this run's own two
+ * snapshots are not among them. So when it is one of those that Git left (`own`: the lock files that are this run's), this note stays, for exactly those files and nothing else. `null`: nothing is left for it.
+ * When they cannot be looked at just now (`own` is null) the note stays for both those names: if nothing is there after all, it is dropped at the next look.
+ * Not of a run that is complete: both its snapshots are made then, so Git has let go of their names.
+ */
+export function stillOwn(rec: FailureRecord, own: string[] | null, next: FailureRecord): FailureRecord | null {
+  const covered = new Set(watched(next)); const only = (own ?? watched(rec)).filter((f) => !covered.has(f));
+  return !only.length || !rec.locks || rec.saved ? null : { ...rec, putBack: true, plain: lockSinceText(rec.kind, rec.id), locks: { ...rec.locks, only } };
+}
 /** The same note, once the run's commit exists and before the branch moves to it. */
 export const withCommit = (note: FailureRecord, made: string): FailureRecord => ({ ...note, made, tagOids: { ...note.tagOids, after: made } });
 export const storedEdits = (edits: ByteEdit[]): FailedFile['edits'] => edits.map((e) => ({ start: e.start, end: e.end, text: Buffer.from(e.replacement).toString('base64') }));
@@ -102,7 +116,7 @@ export const tmpOf = (path: string): string => join(dirname(path), `.${basename(
 export async function locksOf(repoRoot: string, rec: FailureRecord, since: number): Promise<string[]> {
   const w = rec.locks; if (!rec.running || !w) return [];
   const there = new Set(w.there); const from = Date.parse(w.from);
-  const mine = (await locksAmong(repoRoot, lockNames(rec.branch, rec.tags).filter((n) => !there.has(n)))).filter((l) => l.at >= from && l.at < since);
+  const mine = (await locksAmong(repoRoot, watched(rec).filter((n) => !there.has(n)))).filter((l) => l.at >= from && l.at < since);
   if (!w.own) return mine.map((l) => l.rel);
   const own = new Set(w.own); return mine.filter((l) => own.has(lockId(l))).map((l) => l.rel);
 }
@@ -110,7 +124,7 @@ export async function locksOf(repoRoot: string, rec: FailureRecord, since: numbe
 export async function watchLocks(repoRoot: string, rec: FailureRecord): Promise<FailureRecord> {
   if (!rec.running || !rec.locks) return rec;
   const mine = new Set(await locksOf(repoRoot, rec, Infinity));
-  return { ...rec, locks: { there: (await taken(repoRoot, lockNames(rec.branch, rec.tags))).filter((n) => !mine.has(n)), from: rec.locks.from } };
+  return { ...rec, locks: { there: (await taken(repoRoot, watched(rec))).filter((n) => !mine.has(n)), from: rec.locks.from, ...(rec.locks.only ? { only: rec.locks.only } : {}) } };
 }
 /** Studio's Git has stopped working for this run: exactly the lock files that came meanwhile are its own. When they cannot be looked at, none is. */
 export async function closeLocks(repoRoot: string, rec: FailureRecord): Promise<FailureRecord> {
@@ -130,6 +144,8 @@ export async function locksInTheWay(repoRoot: string): Promise<string[]> {
   return (await locksAmong(repoRoot, [...lockNames(await currentBranch(repoRoot)), ...tags])).map((l) => l.rel);
 }
 const lockNames = (branch: string, tags?: FailureRecord['tags']): string[] => ['index', 'HEAD', 'packed-refs', ...(branch ? [branch] : []), PENDING_REF, DONE_REF, ...(tags ? [`refs/tags/${tags.before}`, `refs/tags/${tags.after}`] : [])].map((n) => `.git/${n}.lock`);
+/** The names this note looks for lock files under. */
+const watched = (rec: FailureRecord): string[] => rec.locks?.only ?? lockNames(rec.branch, rec.tags);
 interface Lock { rel: string; at: number; size: number }
 const NOT_THERE = ['ENOENT', 'ENOTDIR'];
 async function locksAmong(repoRoot: string, list: string[]): Promise<Lock[]> {
@@ -167,11 +183,13 @@ export type StoppedState = 'over' | 'unfinished' | 'staging' | 'ending' | 'locke
  * `later`: the same, or a run that had not changed anything yet, with a lock file that a program may be using. The note is kept.
  */
 export async function stoppedState(repoRoot: string, rec: FailureRecord, since = Date.now()): Promise<StoppedState> {
+  const look = async () => { const here = await locksOf(repoRoot, rec, Infinity); return { here, left: here.length ? await locksOf(repoRoot, rec, since) : [] }; };
+  // before anything is asked about Git's history: that can have moved on since, and the lock file is still there (F-480)
+  if (rec.putBack) { const { here, left } = await look(); return left.length ? 'locked' : here.length ? 'later' : 'over'; }
   const head = (await git(repoRoot, ['rev-parse', 'HEAD'])).stdout.toString('utf8').trim();
   const committed = !!rec.made && head === rec.made;
   if ((head !== rec.preHead && !committed) || (rec.saved && !committed) || (await currentBranch(repoRoot)) !== rec.branch) return 'over';
-  const here = await locksOf(repoRoot, rec, Infinity); const left = here.length ? await locksOf(repoRoot, rec, since) : [];
-  if (rec.putBack) return left.length ? 'locked' : here.length ? 'later' : 'over';
+  const { here, left } = await look();
   // F-334: known from the note, or, when the note could not be kept up to date, from Git and the files. What the files hold after that is the owner's business
   if (rec.saved || (committed && (await tagTarget(repoRoot, rec.tags.after)) === rec.made && !(await filesLeft(repoRoot, rec, true)))) {
     return left.length ? 'staging' : here.length || (await pendingStaging(repoRoot)) === rec.made ? 'ending' : 'over';

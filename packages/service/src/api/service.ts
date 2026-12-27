@@ -9,7 +9,7 @@ import { Workspace, classify } from './workspace';
 import { build, fromStored, named, previewMin, planOffer, type Built, type TypesReads } from './proposals';
 import { exportState, makeExport, markCopied } from './export';
 import { modsHealth } from './mods';
-import { newPlaces, removeMapLines } from './places';
+import { isPlaceNote, lineMarks, newPlaces, removeMapLines, saysNotWhich, zoneLook } from './places';
 import { groupPercents, subcategories } from './subcategories';
 import { FEATURES, proposalMakers, type Feature, type Handler } from './features';
 import type { LookupFiles } from '../lookup/items';
@@ -24,7 +24,7 @@ import { economyHistory, partsOf, remembered } from '../batch/economy';
 import { BatchError } from '../batch/errors';
 import { previewFix, fixFromSnapshot } from '../batch/fix';
 import { FIX_TAIL, NO_FIX_TAIL, type FailureRecord } from '../batch/failure';
-import { asPutBack, asSaved, closeLocks, failedText, lockReplaced, locksInTheWay, locksOf, stoppedState, stoppedText, watchLocks, type Complete, type KeepNote, type StoppedState } from '../batch/stopped';
+import { asPutBack, asSaved, closeLocks, failedText, lockReplaced, locksInTheWay, locksOf, stillOwn, stoppedState, stoppedText, watchLocks, type Complete, type KeepNote, type StoppedState } from '../batch/stopped';
 import { git, gitText } from '../batch/git';
 
 export interface ServiceOptions extends LookupFiles { repoRoot: string; workDir: string; dbPath?: string; port?: number; host?: string; now?: () => Date; /** Folder with the built screens to serve at / (same origin as the API). */ staticDir?: string }
@@ -84,8 +84,8 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
       const n = note.locks ? { ...note, locks: { ...note.locks, there: note.locks.there.filter((f) => !locks.has(f)), from: [began, note.locks.from, ...from].sort()[0]! } } : note;
       try { going = n.uid; store.saveFailure(n); last.note = n; } catch { return; /* an earlier note of this run still says which run it was */ }
       // F-343: one note at a time. What an earlier run was still waiting for was finished at the start of this one, and the lock files it left are looked for from this note on. Left behind,
-      // that note would be judged by files that a later run has written
-      for (const uid of earlier.splice(0)) try { store.deleteFailure(uid); } catch { /* two notes: each still says what is true of its own run */ }
+      // that note would be judged by files that a later run has written. Only a lock file at a snapshot of that run itself is not looked for from here: for that alone its note stays (F-480)
+      for (const { note: was, own } of earlier.splice(0)) try { const rest = stillOwn(was, own, n); if (rest) store.saveFailure(rest); else store.deleteFailure(was.uid); } catch { /* two notes: each still says what is true of its own run */ }
     };
     // F-334: the run is complete, and Git's staging area still has to follow. The note says so until that is done too: from here on nothing takes the run back, but a stop can still leave a lock file
     const complete: Complete = () => { last.complete = true; if (!last.note) return; last.note = asSaved(last.note); try { store.saveFailure(last.note); } catch { /* Git says the same (stoppedState), and below it is tried once more */ } };
@@ -139,10 +139,10 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
   /** Every lock file that would stop a save now, with its whole path: he may have to find it himself. */
   const lockPaths = async (): Promise<string[]> => (await locksInTheWay(opts.repoRoot).catch(() => [])).map((f) => join(opts.repoRoot, f));
   /** The notes that are kept although nothing is offered for them (`later`, `ending`: any other is refused or dropped before a run starts), with the lock files that are theirs, and since when those count (F-334). */
-  async function earlierNotes(): Promise<{ earlier: string[]; locks: Set<string>; from: string[] }> {
-    const notes = store.listFailures().filter((r) => r.running); const locks = new Set<string>(); const from: string[] = [];
-    for (const r of notes) { const own = await locksOf(opts.repoRoot, r, Infinity).catch(() => []); for (const f of own) locks.add(f); if (own.length) from.push(r.locks!.from); }
-    return { earlier: notes.map((r) => r.uid), locks, from };
+  async function earlierNotes(): Promise<{ earlier: { note: FailureRecord; own: string[] | null }[]; locks: Set<string>; from: string[] }> {
+    const notes = store.listFailures().filter((r) => r.running); const locks = new Set<string>(); const from: string[] = []; const earlier: { note: FailureRecord; own: string[] | null }[] = [];
+    for (const r of notes) { const own = await locksOf(opts.repoRoot, r, Infinity).catch(() => null); for (const f of own ?? []) locks.add(f); if (own?.length) from.push(r.locks!.from); earlier.push({ note: r, own }); }
+    return { earlier, locks, from };
   }
   /** F-349: writes down what is seen now of Git's lock files, in every note that is kept. A note that cannot be written keeps what it said (F-359, point 3). */
   async function eachNote(look: typeof watchLocks): Promise<void> {
@@ -273,13 +273,14 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
     if ((p.kind === 'types-percent' || makers.has(p.kind)) && !(await rd.once(`rebuild|${p.id}|${p.updatedAt}`, () => stillBuildsTheSame(p, rd)))) return 'stale';
     return p.status;
   }
+  const said = (b: Built) => JSON.stringify((b.preview.notes ?? []).filter((n) => !isPlaceNote(n)));
   async function stillBuildsTheSame(p: StoredProposal, rd: Reads): Promise<boolean> {
     try {
       const now = named(await make(p.request as Record<string, unknown>, rd.from), p.id);
       const was = (p.payload as Built).files;
       if (p.kind === 'types-percent' && JSON.stringify(now.preview.group) !== JSON.stringify((p.payload as Built).preview.group)) return false;
       // Codex X-7: what a zone delete says about the traders standing in it must still be true (another batch may have moved or removed them)
-      if (p.kind === 'zone-delete' && (now.summary !== (p.payload as Built).summary || JSON.stringify(now.preview.notes ?? []) !== JSON.stringify((p.payload as Built).preview.notes ?? []))) return false;
+      if (p.kind === 'zone-delete' && (now.summary !== (p.payload as Built).summary || said(now) !== said(p.payload as Built))) return false;
       // everything a feature's proposal says must still be true, not only what it writes
       if (makers.has(p.kind) && (now.summary !== (p.payload as Built).summary || JSON.stringify(now.preview) !== JSON.stringify((p.payload as Built).preview))) return false;
       return now.files.length === was.length && now.files.every((f, i) => {
@@ -458,7 +459,7 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
     const out = [];
     for (const p of (await ws.list()).filter((f) => classify(f) === 'trader-zone')) {
       const { buf, doc } = await ws.zone(p);
-      out.push({ path: p, name: zoneDisplayName(buf), ok: doc.ok, issues: doc.issues.map((i) => i.message), position: doc.position?.map((x) => x.value) ?? null, radius: doc.radius?.value ?? null, buyPercent: doc.buyPercent?.value ?? null, sellPercent: doc.sellPercent?.value ?? null });
+      out.push({ path: p, name: zoneDisplayName(buf), seen: zoneLook(buf, doc), ok: doc.ok, issues: doc.issues.map((i) => i.message), position: doc.position?.map((x) => x.value) ?? null, radius: doc.radius?.value ?? null, buyPercent: doc.buyPercent?.value ?? null, sellPercent: doc.sellPercent?.value ?? null });
     }
     return { body: { zones: out } };
   });
@@ -468,9 +469,9 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
     const path = ws.path(q.get('file'), 'traders-map');
     const { buf, doc } = await ws.tradersMap(path);
     // T5: each line's clothes list (its fourth field), so "Place trader" can copy it; the lines are the same ones, in the same order, the parser read
-    const spans = doc.ok ? tokenizeLines(buf).lines : [];
+    const spans = doc.ok ? tokenizeLines(buf).lines : []; const marks = doc.ok ? lineMarks(buf) : [];
     const clothesOf = (i: number) => { const sp = spans[i]; if (!sp) return []; const f = new TextDecoder().decode(buf.subarray(sp.start, sp.end)).split('|'); return (f[3] ?? '').split(',').map((c) => c.trim()).filter(Boolean); };
-    return { body: { path, ok: doc.ok, issues: doc.issues.map((i) => i.message), entries: doc.entries.map((e) => ({ index: e.index, name: e.name, position: e.position, locked: e.locked ?? null, clothes: e.locked ? [] : clothesOf(e.index) })) } };
+    return { body: { path, ok: doc.ok, issues: doc.issues.map((i) => i.message), entries: doc.entries.map((e) => ({ index: e.index, name: e.name, position: e.position, locked: e.locked ?? null, mark: marks[e.index], clothes: e.locked ? [] : clothesOf(e.index) })) } };
   });
 
   // What a set of offer changes would do, said plainly per change, without making a proposal (the screen shows it under each row).
@@ -507,12 +508,26 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
     }
     return all.map((r) => r!.id as string);
   }
+  /**
+   * "Make it again" of a proposal that only says a line or a file (an older Studio made it), when that file has changed since: another trader can have the line now, and another zone the file name. Nothing says which
+   * one he saw, so nothing is made (F-461, F-462). Such a request is known by the open proposal that it is taken from.
+   */
+  async function refuseUnclear(request: Record<string, unknown> & { kind: string }, rd: Reads): Promise<void> {
+    if (!saysNotWhich(request)) return; const text = JSON.stringify(request); const zone = request.kind === 'zone-delete' || request.kind === 'zone';
+    for (const p of store.list()) {
+      if (p.kind !== request.kind || (p.status !== 'pending' && p.status !== 'approved') || JSON.stringify(p.request) !== text) continue; const f = (p.payload as Built).files[0]!;
+      // "delete the zone and keep its traders" is about the zone alone; with its traders it is also about who stood there
+      if (request.kind === 'zone-delete' && (request.removeTraders !== true || request.was !== undefined) ? (await rd.sha(f.path).catch(() => null)) === f.baseSha256 : (await currentStatus(p, rd)) !== 'stale') continue;
+      throw conflict('unclear-which', `${p.id} was made by an older Studio, which did not write down which ${zone ? 'zone' : 'trader'} you saw, and the files have changed since. So Studio cannot tell whether this is still the same one, and no new proposal was made. Discard ${p.id}, open Traders and make the change there.`);
+    }
+  }
   route('POST', '/api/proposals', async ({ body }) => {
     if (!body || typeof body !== 'object') throw bad('A proposal request is needed.');
     const { replaces, ...request } = body as Record<string, unknown> & { kind: string }; // not part of the proposal: "Make it again" would name them once more
     return exclusive(async () => {
       const rd = reads();
       const old = await toReplace(replaces, rd);
+      await refuseUnclear(request, rd);
       const { request: found = request, ...built } = await make(request, rd.from); // where a placed trader was looked up, its line as it is now
       await assertTraderFileFree(built, undefined, rd);
       const id = store.nextId();
@@ -768,9 +783,12 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
       throw e instanceof BatchError && !e.message.includes('.lock') ? await wayOut(e, ['restore-failed', 'staged-changes']) : e; // F-345: also here the lock file that is in the way is named
     }
     finally { fixing = null; }
-    const locked = await lockPaths(); // one of another program, or newer than this start: left alone, so it is not said that Studio can work again
+    // F-483: another run can have a box of its own, and its button takes its own lock files away: those are not called another program's
+    const others = (await openFailures().catch(() => [])).filter((f) => f.running && f.uid !== rec.uid); const theirs = new Set<string>();
+    for (const f of others) for (const l of await locksOf(opts.repoRoot, f, since).catch(() => [])) theirs.add(join(opts.repoRoot, l));
+    const locked = (await lockPaths()).filter((l) => !theirs.has(l)); // one of another program, or newer than this start: left alone, so it is not said that Studio can work again
     // X-23: the files are back; if only Studio's own note cannot be cleared, say so (pressing the button again finishes it: nothing is left to change)
-    const done = { ...r, ...(locked.length ? { locked } : {}) };
+    const done = { ...r, ...(locked.length ? { locked } : {}), ...(others.length ? { more: true } : {}) };
     try { store.deleteFailure(rec.uid); } catch { return { body: { ...done, noteKept: true } }; }
     return { body: done };
   }));

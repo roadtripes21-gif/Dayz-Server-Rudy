@@ -8,7 +8,7 @@ import { SORT_HREF } from '../sorting/SortScreen';
 import { Alerts, Mono } from '../sorting/parts';
 import '../sorting/sorting.css';
 import { httpLootApi, type LootApi, type LootData, type LootFile, type LootLine } from './api';
-import { blockedBy, callIt, couldBe, count, fileName, isOwn, isTicked, items, lineWaits, list, nameOf, readRows, tickedFiles, twinsOf, unreadFiles, waitingFiles, type Clash, type Row, type Ticks } from './model';
+import { blockedBy, callIt, couldBe, count, fileName, isOwn, isTicked, items, lineWaits, list, namedOtherwise, nameOf, readRows, tickedFiles, twinsOf, unreadFiles, waitingFiles, type Clash, type Row, type Ticks } from './model';
 import { Card, Foot, Lit, Tile, Waits } from './parts';
 import { useLoot } from './useLoot';
 import './loot.css';
@@ -48,7 +48,7 @@ export function FilesScreen({ api, loot = httpLootApi }: { api: StudioApi; loot?
                   <tr className="sect"><td colSpan={5}><b>The game reads these</b> <span className="sub">named in cfgeconomycore.xml</span></td></tr>
                   {read.map((r) => { const waiting = r.line ? lineWaits(waits, r.line) : null; const base = r.file?.status === 'base';
                     return <FileRow key={r.key} row={r} on={focused?.key === r.key} onFocus={() => setFocus(r.key)}>
-                      {r.file && !base ? <><Look f={r.file} /><Also f={r.file} among={twinsOf(data, r.file)} all={twinsOf(data, r.file).filter((c) => c.file.status === 'loaded')} /></> : null}
+                      {r.file && !base ? <><Look f={r.file} data={data} /><Also f={r.file} among={twinsOf(data, r.file)} all={twinsOf(data, r.file).filter((c) => c.file.status === 'loaded')} /></> : null}
                       {base ? <span className="srt-f">always read</span> : waiting ? <Waits id={waiting} /> : r.line?.canStop ? <button type="button" className="link" disabled={locked} onClick={() => { setFocus(r.key); stop(r.line!); }}>Stop reading it</button>
                         : <span className="srt-f">{r.file && isOwn(data, r.file) ? "Studio's own file" : 'not a line of Studio'}</span>}
                     </FileRow>; })}
@@ -58,7 +58,7 @@ export function FilesScreen({ api, loot = httpLootApi }: { api: StudioApi; loot?
                   {rest.map((f) => { const waiting = waits.files.get(f.path); const on = ticked.includes(f); const other = on ? null : blockedBy(data, f, ticked, waits.files); const can = f.status === 'ready' || f.status === 'look';
                     return <FileRow key={f.path} row={{ key: f.path, file: f, line: null, name: nameOf(f) }} on={focused?.key === f.path} pick={on} onFocus={() => setFocus(f.path)}
                       tick={<input type="checkbox" className="chk" aria-label={`Tick ${nameOf(f)}, ${fileName(f.path)}`} checked={on} disabled={locked || !can || !!waiting || !!other} title={other ? `Studio adds no line for this one and ${callIt(other.file, [f, ...twinsOf(data, f).map((c) => c.file)])}: they have some of the same items` : undefined} onChange={() => flip(f)} />}>
-                      {waiting ? <Waits id={waiting} /> : <><Look f={f} /><Also f={f} among={twinsOf(data, f)} all={other ? [other] : twinsOf(data, f)} /></>}
+                      {waiting ? <Waits id={waiting} /> : <><Look f={f} data={data} /><Also f={f} among={twinsOf(data, f)} all={other ? [other] : twinsOf(data, f)} /></>}
                     </FileRow>; })}
                 </tbody> : null}
               </table>
@@ -76,7 +76,7 @@ export function FilesScreen({ api, loot = httpLootApi }: { api: StudioApi; loot?
 }
 
 function Tiles({ data, ticked }: { data: LootData; ticked: LootFile[] }) {
-  const read = data.files.filter((f) => f.status === 'loaded'); const rest = unreadFiles(data); const mods = new Set(read.flatMap((f) => (f.mod && !isOwn(data, f) ? [f.mod] : []))).size; const others = read.filter((f) => !f.mod).length; const lost = readRows(data).filter((r) => !r.file).length;
+  const all = data.files.filter((f) => f.status === 'loaded'), read = all.filter((f) => !f.guess); const rest = unreadFiles(data); const mods = new Set(read.flatMap((f) => (f.mod && !isOwn(data, f) ? [f.mod] : []))).size; const others = read.filter((f) => !f.mod).length; const lost = readRows(data).filter((r) => !r.file).length + all.length - read.length;
   const look = rest.filter((f) => f.status !== 'ready' || f.clashes.length); const what = ['the map', ...(mods ? [`${count(mods)} mod${mods === 1 ? '' : 's'}`] : []), ...(others ? [`${count(others)} other${others === 1 ? '' : 's'}`] : []), ...(read.some((f) => isOwn(data, f)) ? ["Studio's own"] : []), ...(lost ? [`${count(lost)} not known`] : [])];
   return (
     <div className="tiles" data-testid="tiles">
@@ -106,10 +106,10 @@ const unread = (f: LootFile): boolean => !!f.why && f.status !== 'no place';
 /** Items that another file has too. */
 const Also = ({ f, among, all }: { f: LootFile; /** What it has to be told apart from. */ among: readonly Clash[]; all: readonly Clash[] }) => (all.length ? <span className="srt-f"><span className="warntext">{items(all[0]!.items.length)}</span> also in {callIt(all[0]!.file, [f, ...among.map((c) => c.file)])}{all.length > 1 ? ` and ${count(all.length - 1)} more` : ''} </span> : null);
 /** What there is to look at first, in a few words. The panel says the rest. */
-function Look({ f }: { f: LootFile }) {
-  if (f.why) return <span className="warntext">{f.status === 'no place' ? 'needs another name' : 'Studio cannot read it'} </span>;
+function Look({ f, data }: { f: LootFile; data: LootData }) {
+  if (f.why) return <span className="warntext">{namedOtherwise(data, f) ? 'its line says it is no loot' : f.status === 'no place' ? 'needs another name' : 'Studio cannot read it'} </span>;
   return <>
-    {f.stopped ? <span className="srt-f">you had it stopped </span> : null}{f.maybe.length ? <span className="warntext">may be read already </span> : null}
+    {f.guess ? <span className="warntext">only the same name </span> : null}{f.stopped ? <span className="srt-f">you had it stopped </span> : null}{f.maybe.length ? <span className="warntext">may be read already </span> : null}
     {f.strange.length ? <span className="srt-f"><span className="warntext" style={{ fontSize: 20 }}>{f.strange.slice(0, 3).map((x) => x.name).join(', ')}{f.strange.length > 3 ? ` and ${count(f.strange.length - 3)} more` : ''}</span> not on your map </span> : f.twice.length ? <span className="srt-f">{f.twice.length === 1 ? '1 item is' : `${count(f.twice.length)} items are`} in it twice </span> : null}
   </>;
 }
@@ -124,8 +124,9 @@ function Panel({ row, data }: { row: Row | null; data: LootData }) {
       <div className="sub">{row.name}{f && !unread(f) ? `, ${items(f.items)}` : ''}</div>
       {f?.status === 'base' ? <div className="what" style={{ marginTop: 10 }}>The game always reads this one. It needs no line.</div> : null}
     </div>
-    {f?.why ? <Card lab={f.status === 'no place' ? 'It needs another name' : 'Studio cannot read it'} warn>{f.why}</Card> : null}
+    {f?.why ? <Card lab={namedOtherwise(data, f) ? 'Its line says it is no loot file' : f.status === 'no place' ? 'It needs another name' : 'Studio cannot read it'} warn>{f.why}</Card> : null}
     {f ? null : <LostLine line={row.line!} data={data} />}
+    {f?.guess ? <Card lab="Only the name is the same" warn>cfgeconomycore.xml names {f.place!.folder}/{f.place!.file}. Your working copy has no such file there, and this is the only one with that name, so Studio takes it for this one. That is not proved, and Export copies nothing to {f.place!.folder}. If it is this file, take that line out by hand and tick the file here: then Export puts it where its new line says.</Card> : null}
     {f?.stopped ? <Card lab="You had it stopped">Studio took its line out of cfgeconomycore.xml when you asked for that. So this file is not ticked for you.</Card> : null}
     {f?.maybe.length ? <Card lab="It may be read already" warn>cfgeconomycore.xml names {list(f.maybe.map((m) => `${m.folder}/${m.file}`))}, and Studio cannot tell whose that is. If it is this one, the game would read the same items twice.</Card> : null}
     {f?.strange.length ? <Card lab="Names your map does not have" warn>{f.strange.map((x, i) => <span key={x.name}>{i ? ', ' : ''}<b>{x.name}</b> on {items(x.items)}</span>)}. Server owners do not agree on what the game does then: it may leave those items out, or bring no loot back at all. {f.status === 'look' ? 'So this file is not ticked for you. ' : ''}<PutRight strange={f.strange} /></Card> : null}
@@ -151,6 +152,7 @@ function LostLine({ line, data }: { line: LootLine; data: LootData }) {
   const files = couldBe(data, line); const could = files.map((f) => callIt(f, files)); const alone = 'Studio did not write that line, so it leaves it alone.';
   if (line.how === 'outside') return <Card lab="Not a place in the mission folder" warn>The game looks for its loot files inside the mission folder, and this line leaves it. {alone}</Card>;
   if (line.how === 'unclear') return <Card lab="Not clear whose file it is" warn>{could.length ? `It can be ${could.slice(0, 4).join(' or ')}${could.length > 4 ? ' or another one' : ''}` : `It can be ${line.could.slice(0, 4).join(' or ')}${line.could.length > 4 ? ' or another one' : ''}`}, so Studio does not know which items the game reads there. {!line.canStop ? alone : files.some((f) => f.status === 'no place') ? 'Give one of them another name, as their own rows say. Then it is clear again.' : 'Stop reading it here, and tick the right one.'}</Card>;
+  if (line.how === 'other kind') return <Card lab="Named as two kinds of file" warn>One line for this place says that it is a loot file, and another one that it is something else, so Export copies nothing there. Put the wrong line right by hand, or take it out.</Card>;
   if (line.path !== null) return <Card lab="Studio does not look into it" warn>Studio knows a loot file by its name, such as types.xml or my_types.xml. This one has another name, so Studio does not know which items are in it. {line.canStop ? 'Give the file such a name, stop reading the old one here and tick the new one.' : `${alone} Give the file such a name, in the line too, and Studio looks into it.`}</Card>;
   return <Card lab="The file is not there" warn>cfgeconomycore.xml names it, and your working copy has no such file. {line.canStop ? 'If a mod gave its file another name, stop reading the old one here and tick the new one.' : `${alone} If the file is on your server, all is well there, but Studio does not know which items are in it.`}</Card>;
 }

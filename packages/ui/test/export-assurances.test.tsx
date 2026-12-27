@@ -7,7 +7,7 @@ import { render, screen, fireEvent, cleanup, act } from '@testing-library/react'
 import './wait';
 import { App } from '../src/App';
 import type { ExportState } from '../src/api';
-import { checkText, listTitle, notListed } from '../src/export/model';
+import { checkSaid, checkText, listTitle, notListed } from '../src/export/model';
 import { fakeApi } from './fixtures';
 
 class Channel { static open: Channel[] = []; onmessage: ((e: { data: unknown }) => void) | null = null; constructor() { Channel.open.push(this); } postMessage() {} close() { Channel.open = Channel.open.filter((c) => c !== this); } }
@@ -44,9 +44,10 @@ const MAY_STAY: (string | RegExp)[] = [
   'Check again', 'Show checks', 'Hide checks', 'Show', 'Hide', 'Make a new folder', 'Make the export folder', "I've copied them", 'List everything since the start', 'List only what changed since you last copied', 'Yes, all of it', 'No, or only part of it', 'Go back',
   /^(db|zones)\/\w+\.(xml|json)$/, /^mpmissions\/demo\.island\/[\w/]+\.xml$/, /^the whole file \(B-\d+\)$/, /^its line was taken out \(B-\d+\)$/, /^\d+ items? \(B-\d+\)$/, /^(made|deleted) in B-\d+$/, /^listed because /, /^put back by a restore \(/, 'Look first', /see the "Fix" line above$/,
   /^last copied .*\(after B-0007\)$/, /^Changes you saved in Git by hand before /, 'Put the "Fix" lines above right first.', /^The last folder, E-0001, (is no longer on the disk|no longer holds what Studio put in it)/, /^If (you have not copied its files|you had already copied)/,
-  /^(I had already |The server was stopped, and I )/, /^Did you copy E-0001 to your server\?$/, /^It was made .* Choose Yes only if /, 'Fix', 'Look', ': a detail', 'server-copy/zones/x.json',
+  /^(I had already |The server was stopped, and I )/, /^Did you copy E-0001 to your server\?$/, /^It was made .* Choose Yes only if /, 'Fix', 'Look', ': a detail', 'server-copy/zones/x.json', 'and more',
 ];
-const mayStay = (l: string, s: ExportState) => MAY_STAY.some((m) => (typeof m === 'string' ? m === l : m.test(l))) || s.checks.filter((c) => c.level !== 'ok').some((c) => checkText(c, 3, notListed(s.checks)).some((t) => t.trim() === l));
+/** `counted`: he is in another program. While a request runs, a line about something wrong stays as well, but not how many (F-482). */
+const mayStay = (l: string, s: ExportState, counted = false) => MAY_STAY.some((m) => (typeof m === 'string' ? m === l : m.test(l))) || s.checks.filter((c) => c.level !== 'ok').some((c) => (counted ? checkText(c, 3, notListed(s.checks)) : checkSaid(c, 3, 'checking', new Date(), notListed(s.checks))).some((t) => t.trim() === l));
 
 function open(first: ExportState) {
   const asked: { answer: (s: ExportState) => Promise<void> }[] = []; const ask = () => new Promise<ExportState>((ok) => { asked.push({ answer: (s) => act(async () => { ok(s); }) }); });
@@ -100,7 +101,7 @@ describe('a file changed outside Studio', () => {
 describe('while he is in another program, what was right is said with its time', () => {
   it.each(Object.keys(STATES))('%s', async (name) => {
     const s = STATES[name]!; const { first } = open(s); await first(); await press('Show checks'); const now = lines(); act(() => { window.dispatchEvent(new Event('blur')); }); const away = lines();
-    expect(away.filter((l) => !mayStay(l, s) && !/checked at 14:03|^Checked at 14:03: |^OK when Studio checked, at 14:03\.$/.test(l) && !COPYING.some((m) => (typeof m === 'string' ? m === l : m.test(l)))), 'these lines call something right without a time').toEqual([]);
+    expect(away.filter((l) => !mayStay(l, s, true) && !/checked at 14:03|^Checked at 14:03: |^OK when Studio checked, at 14:03\.$/.test(l) && !COPYING.some((m) => (typeof m === 'string' ? m === l : m.test(l)))), 'these lines call something right without a time').toEqual([]);
     expect(said(away, /^OK when Studio checked/)).toHaveLength(said(away, /^OK$/).length);
     expect(said(away, /to fix, \d+ to look at/)).toEqual([expect.stringMatching(/ \(checked at 14:03\)$/)]);
     expect(away).toContain(`${listTitle(s.files, s.since.kind, false, undefined, notListed(s.checks))} (checked at 14:03)`);
@@ -108,6 +109,27 @@ describe('while he is in another program, what was right is said with its time',
     for (const l of said(away, /each identical|, identical|only files to delete/)) expect(l).toMatch(/^Checked at 14:03: /);
     expect(away).not.toContain('nothing changed yet');
     act(() => { window.dispatchEvent(new Event('focus')); }); expect(lines().filter((l) => !mayStay(l, s))).toEqual([]); expect(now.length).toBeGreaterThan(10);
+  });
+});
+
+describe('while Studio looks again it does not say how many things are wrong either (F-482, Codex X-15 of 27 Dec)', () => {
+  const many = (id: Check['id'], level: Check['level'], n: number, o: Partial<Check> = {}): Check => ({ id, level, items: Array.from({ length: n }, () => ({ path: 'server-copy/zones/x.json', detail: 'a detail' })), ...o });
+  /** Every line that can say that something is wrong, for one thing and for several. */
+  const WRONG = [1, 2, 7].flatMap((n) => [many('outside', 'fix', n), many('not-gone', 'fix', n), many('other-bytes', 'fix', n), { ...many('other-bytes', 'fix', n), items: many('outside', 'fix', n).items.map((i) => ({ ...i, detail: 'Not compared: x' })) }, many('changed-readable', 'fix', n), many('changed-readable', 'look', n), many('changed-readable', 'look', n, { unchecked: n }), many('changed-readable', 'look', n + 2, { unchecked: n }),
+    many('min-above-nominal', 'look', n), many('names', 'look', n), many('limits-untouched', 'look', n), many('duplicates', 'look', n), { ...many('duplicates', 'look', n), items: many('names', 'look', n).items.map((i) => ({ ...i, detail: 'not checked' })) }, many('market-no-types', 'look', n), many('other-unreadable', 'look', n), many('loot-lines', 'fix', n)]);
+  it('no line of a check has a number in it, or one word for one thing and another for more; it still says what is wrong', () => {
+    for (const more of [false, true]) for (const c of WRONG) {
+      const said = checkSaid(c, 3, 'checking', new Date(), more).join(' '); const which = `${c.id}, ${c.items.length}: ${said}`;
+      expect(said, which).not.toMatch(/\d|\bOne\b|\bone\b/); expect(said.length, which).toBeGreaterThan(25); expect(said, which).toBe(checkSaid({ ...c, items: [...c.items, ...c.items], ...(c.unchecked ? { unchecked: c.unchecked + (c.unchecked === c.items.length ? c.items.length : 1) } : {}) }, 3, 'checking', new Date(), more).join(' '));
+      expect(checkSaid(c, 3, 'now', new Date(), more)).toEqual(checkText(c, 3, more)); expect(checkSaid(c, 3, 'away', new Date(), more)).toEqual(checkText(c, 3, more));
+    }
+  });
+  it('on the screen: a long list ends in "and more", and so does what is wrong with an older folder; the answer brings the numbers back', async () => {
+    const s = state({ blocked: true, checks: [many('outside', 'fix', 1234), ...checks().slice(1)], latest: folder({ state: 'changed', current: false, problems: Array.from({ length: 9 }, (_, i) => `${'abcdefghi'[i]}.xml is missing`) }) });
+    const { asked, first } = open(s); await first(); const now = lines(); expect(now).toContain('and 1,034 more'); expect(now).toContain('1,234 files were changed outside Studio.'); expect(now.join('\n')).toContain('e.xml is missing; and 4 more. Do not copy from it.');
+    act(() => { window.dispatchEvent(new Event('blur')); }); act(() => { window.dispatchEvent(new Event('focus')); }); const during = lines(); expect(asked).toHaveLength(2);
+    expect(during).toContain('Some files were changed outside Studio.'); expect(during).toContain('and more'); expect(during.join('\n')).toContain('e.xml is missing; and more. Do not copy from it.'); expect(during.join('\n')).not.toMatch(/1,034|1,234|and 4 more/);
+    await asked[1]!.answer(s); expect(lines()).toEqual(now);
   });
 });
 
