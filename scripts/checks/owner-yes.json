@@ -1,12 +1,17 @@
 {
-  "note": "Which files make a pull request need the owner's typed yes, whatever else is true (D-044, owner, 24 Dec 2026). Read by scripts/checks/owner-yes.mjs. A path that ends in / means everything under it. 'when' narrows a group: 'changed' = changed, renamed or removed, but not new; 'removed' = removed or renamed. Every file in approved-write-sites.json counts as well, without being repeated here. The full merge rule, with the points no list of files can decide, is docs/records/build-block-rule.md, section 4. Changing this list needs the owner's yes too: scripts/ is on it.",
+  "note": "Which files make a pull request need the owner's typed yes, whatever else is true (D-044, owner, 24 Dec 2026). Read by scripts/checks/owner-yes.mjs. A path that ends in / means everything under it. 'when' narrows a group: 'changed' = changed, renamed or removed, but not new; 'removed' = removed or renamed. 'except' names single files that do not count, with the reason in 'whyNot'. Every file in approved-write-sites.json counts as well, without being repeated here. The full merge rule, with the points no list of files can decide, is docs/records/build-block-rule.md, section 4. Changing this list needs the owner's yes too: scripts/ is on it.",
   "groups": [
     {
-      "why": "Code that writes, restores, exports or deletes server files, that keeps the record of them, or that decides what is written. All of Studio's code except the screens, so that code moved to a new file cannot drop off this list",
+      "why": "Code that writes, restores, exports or deletes server files, that decides what goes in them, that keeps the record of them, or that tells the owner whether they are safe or saved. All of Studio's code except the screens and the files under 'except', so that new or moved code cannot drop off this list",
       "paths": [
         "packages/core/",
         "packages/service/src/",
         ".gitattributes"
+      ],
+      "whyNot": "Sorted file by file (owner, 27 Dec 2026). api/static.ts hands the built screens to the browser; index.ts is only a list of names for the tests. Neither touches a server file or says anything to the owner. A file that is unclear stays on the list",
+      "except": [
+        "packages/service/src/api/static.ts",
+        "packages/service/src/index.ts"
       ]
     },
     {
