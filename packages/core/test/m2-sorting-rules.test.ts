@@ -303,7 +303,7 @@ describe('how sure', () => {
     // a rifle called after food or a tool, in its own name and in that of the class its mod made for it, is neither (F-522: the real SNAFUHoneyBadger was "food, Tinned", High)
     for (const n of ['X_HoneyBadger', 'X_Hammer', 'X_Katana']) expect(kind(fires(n, `${n}_Base`, 'Rifle_Base'))).toEqual([null, []]);
     // nor when its mod files it under that category, and each kind of gun is still found by its word
-    const filed = one(input([type('X_Hammer', { c: 'tools' })], [places, type('Game_Hammer', { c: 'tools', v: ['Tier1'] })], facts(fires('X_Hammer', 'X_Hammer_Base')))); expect([filed.group, filed.sure]).toEqual([null, 'unknown']);
+    const filed = one(input([type('X_Hammer', { c: 'tools' })], [places, type('Game_Hammer', { c: 'tools', v: ['Tier1'] }), type('Game_Sniper', { c: 'weapons', v: ['Tier3'] })], facts(fires('X_Hammer', 'X_Hammer_Base'), { ...fires('Game_Sniper', 'BoltAction_ExternalMagazine_Base'), weight: 4500, itemSize: [8, 3] }))); expect([filed.group, filed.sure]).toEqual([null, 'unknown']);
     for (const [word, group] of [['BattleRifle', 'assault-rifles'], ['Carbine', 'carbines'], ['Sniper', 'sniper-rifles'], ['Crossbow', 'hunting-rifles'], ['Pistol', 'pistols'], ['SMG', 'smgs'], ['Shotgun', 'shotguns'], ['Launcher', 'launchers']]) expect(kind(fires(`X_${word}`))[0]).toBe(group);
     // the map's own guns too: they are what the guns of the mods are compared with
     const own = sortItems(input([], [type('GameGun', { c: 'weapons', v: ['Tier3'] })], facts(fires('GameGun', 'Shotgun_ExternalMagazine_Base')))).own; expect(own.map((o) => o.group)).toEqual(['shotguns']);
