@@ -570,4 +570,10 @@ The goals kept their own numbers while they were built side by side. Everything 
 | F-430 | L-N12, L-N13 | A new line counts as two changes or more in History, and Export names the place on the server without the mod's own file beside it. |
 | F-431 | L-N14, L-N15 | On Export: a virus scanner that holds a new file means "try again", and "Files match History" can stand beside a "Fix" line for a file Git was told to pass over. |
 
-F-368, F-369, F-373 to F-379 and F-399 were never used. The next free number is F-439.
+F-368, F-369, F-373 to F-379 and F-399 were never used. F-439 is below. The numbers from F-440 are set aside for the fixes of the Codex findings of 27 December.
+
+## A test that failed on a slow machine, 27 Dec 2026
+
+| # | What | Fix |
+| --- | --- | --- |
+| F-439 | Sorting, "Tiers by ammunition" (pull request 54): the tab said that a change waits in Proposals a moment before it began to listen for coming back to its window. On a slow machine a window that got the focus in that moment was not noticed, so the old sentence stayed until the next time. Found by a test that turned the Linux run of pull request 63 red once; it could hardly happen to a person. | Fixed. The tab now listens from the moment it says so. The test is unchanged. With React slowed down on purpose it failed in 4 of 8 runs before, and in 0 of 16 after. |
