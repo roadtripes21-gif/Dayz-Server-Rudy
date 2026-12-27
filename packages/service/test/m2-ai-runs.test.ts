@@ -178,7 +178,8 @@ describe('during and after a run', () => {
       const r = await rig({ works: [work({ count: 45 })] }); const asked: number[] = []; r.provider.usage = usage; r.provider.before = () => { asked.push(1); }; await r.start(); await r.run.idle(); const a = await state(r);
       expect(asked.length).toBe(2); expect(a.runs[0].state).toBe('done'); expect(a.spent, JSON.stringify(usage)).toBeGreaterThanOrEqual(pence(2 * mostCost('sort', '')));
     }
-    const r = await rig({ works: [work({ count: 45 })] }); r.provider.usage = { ...good, cache_read_input_tokens: null, cache_creation_input_tokens: null, cache_creation: null, server_tool_use: null }; await r.start(); await r.run.idle(); expect((await state(r)).spent).toBe(pence(2 * costOf('claude-haiku-5-5', good))); // null is Anthropic's way to say none
+    const r = await rig({ works: [work({ count: 45 })] }); r.provider.usage = { ...good, cache_read_input_tokens: null, cache_creation_input_tokens: null, cache_creation: null, server_tool_use: null }; await r.start(); await r.run.idle(); expect((await state(r)).spent).toBe(pence(2 * costOf('claude-haiku-5-5', good)));
+    const kept = { input_tokens: 0, output_tokens: 900, cache_read_input_tokens: 5_000 }, k = await rig({ works: [work({ count: 45 })] }); k.provider.usage = kept; await k.start(); await k.run.idle(); expect((await state(k)).spent).toBe(pence(2 * costOf('claude-haiku-5-5', kept))); // a question that came wholly from the cache is a real one. Above, null is Anthropic's way to say none
   });
   it('Studio closed in the middle: the run is shown as cut off, its last request is counted, and a new one can start', async () => {
     const r = await rig({ works: [web(3)] });
