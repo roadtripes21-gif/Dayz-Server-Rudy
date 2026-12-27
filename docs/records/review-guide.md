@@ -17,7 +17,7 @@ The charter wins over this page. A review is there to find what would hurt the o
 | --- | --- |
 | Studio code that writes, deletes, restores or exports files, or says something is saved or verified | Everything on this page, then a second pass that looks only for faults. Keep looking until new checks stop finding anything |
 | Any other app code | Everything except "File writing", once |
-| Rule files, tests or tools | Read all of it, check it against the decisions, and check that no test was weakened |
+| Rule files, tests, tools, and any document that fails the quick check | Read all of it, check it against the decisions, and check that no test was weakened |
 | Only words: other documents, or words on a screen | The quick check below, instead of "How to review" |
 
 The files in the change decide the row, and for words on a screen the quick check does. If in doubt, use the stricter one.
