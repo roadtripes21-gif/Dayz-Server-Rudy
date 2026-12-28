@@ -6,7 +6,7 @@ import type { PriceRow } from '../prices/api';
 import { Suggested, type SuggestedPrices } from '../prices/Suggested';
 import {
   backAmount, CURRENCY_TEXT, MARKET_LOCK_TEXT, MODE_VALUES, modeShort, modeText, modeValue, modOf, NO_NUMBER, offerKey, OFFER_BLOCKED,
-  type OfferCheckState, type OfferPlanUi, offerNotes, parseOfferMode, priceJob, PRICE_TEXT, priceRange, removeOfferEdit, sellBack, undoRemoveOfferEdit,
+  type OfferCheckState, type OfferPlanUi, offerNotes, SAME_NAME, parseOfferMode, priceJob, PRICE_TEXT, priceRange, removeOfferEdit, sellBack, undoRemoveOfferEdit,
 } from './model';
 
 export const SHOW_FIRST = 25;
@@ -29,7 +29,7 @@ export function ModeSelect({ label, value, allowNone, disabled, onChange }: { la
 }
 
 export interface PanelProps {
-  trader: TraderFile;
+  trader: TraderFile; /** The other trader files with the same name. */ sameName: string[];
   /** The zone the trader stands in, for its title line and the zone level of "Players get back"; null when it is in no zone. */
   zone: { name: string; sellPercent: number | null } | null;
   positions: number; /** Somebody stands in traders.map where Studio cannot read it. */ linesUnread: boolean;
@@ -260,6 +260,7 @@ export function TraderPanel(p: PanelProps) {
         {p.addButton}
       </div>
       <div className="what">A trader file is one shared list: a change here applies wherever that trader stands.</div>
+      {p.sameName.length ? <div role="note" className="note warn" data-testid="same-name">{SAME_NAME(trader.path, p.sameName)}</div> : null}
       {!trader.ok ? <div role="note" className="note warn">{trader.issues.join(' ')} Nothing on this trader can be changed.</div> : null}
       {open[`offerfile|${trader.path}`] ? <div className="itemnote"><Pill tone="info">In Proposals: {open[`offerfile|${trader.path}`]!.join(', ')}</Pill></div> : null}
       {p.plan.changes.length && p.blocking?.length ? <div role="note" className="note warn" data-testid="offer-blocked">{OFFER_BLOCKED(p.blocking)}</div> : null}
