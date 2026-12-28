@@ -1,6 +1,6 @@
 // The whole test suite as GitHub runs it: the same tests and the same judgement as "npx vitest run", but the log is public and the tests read the owner's private server files.
 // So nothing the run prints is shown (X-5). What failed, where and what kind of error is shown, in the words that scripts/checks/public-log.mjs allows. To see a full message, run the test on a PC or in a thread.
-// With STUDIO_TEST_PART=1/2 or 2/2 (the Windows jobs in ci.yml) it runs that part of the tests, and proves that the parts together hold every test (scripts/checks/test-parts.mjs).
+// With STUDIO_TEST_PART=1/8 to 8/8 (the Windows jobs in ci.yml) it runs that part of the tests, and proves that the parts together hold every test (scripts/checks/test-parts.mjs). It also prints how long the slow files took, for docs/records/test-times.json.
 // With STUDIO_BEFORE=<folder> (the Linux job) it also counts the tests of the branch the pull request goes into, which ci.yml has put there, and is red when one of them is not here (goneTests in scripts/checks/test-baseline.mjs).
 // With STUDIO_DOCUMENTS_ONLY=true (ci.yml, when a pull request changes only documents) it runs only the tests that read documents, and says so.
 import { spawnSync } from 'node:child_process';
@@ -17,7 +17,7 @@ import { DOCUMENT_TESTS } from './checks/documents-only.mjs';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const out = mkdtempSync(join(tmpdir(), 'github-tests-')); const faults = join(out, 'faults.json'), guards = join(out, 'guards.json');
 const read = (file) => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return undefined; } };
-const LIMIT = 60; // minutes (owner's yes, 25 Dec 2026); Windows needed 29 to 57 in one run, and each of its two parts needs about half. The job itself is stopped after 65, and then nothing could be reported
+const LIMIT = 60; // minutes (owner's yes, 25 Dec 2026); Windows needed 29 to 57 in one run, and each of its parts far less. The job itself is stopped after 65, and then nothing could be reported
 
 const only = process.env.STUDIO_DOCUMENTS_ONLY === 'true' ? DOCUMENT_TESTS : [];
 const part = only.length ? undefined : readPart(process.env.STUDIO_TEST_PART); const started = Date.now(); // the few tests that read documents are not divided: each Windows job runs them all
@@ -58,6 +58,8 @@ const lost = before && goneTests(there, here, lines(root), lines(before), (file,
 const ok = verdict.ok && !checks.problems.length && (!part || together.ok) && (!before || lost?.ok);
 console.log(`\n${ok ? (only.length ? 'THE TESTS THAT READ DOCUMENTS PASSED, the others were not run' : part ? `ALL TESTS OF PART ${part.index} OF ${part.count} PASSED` : 'ALL TESTS PASSED') : 'NOT PASSED'}: ${verdict.passed} passed, ${verdict.failed} failed, ${verdict.skipped} skipped, in ${summary?.files.length ?? 0} files.`);
 if (together?.ok) console.log(`Together the ${part.count} parts hold ${together.tests} tests in ${together.files} files: every test file, each in one part only.`);
+const slow = part ? (summary?.files ?? []).filter((f) => f.seconds >= 5).sort((a, b) => b.seconds - a.seconds).map((f) => [f.file, f.seconds]) : [];
+if (slow.length) console.log(`Seconds for each test file that took 5 or more, to divide the parts evenly (docs/records/test-times.json): ${JSON.stringify(Object.fromEntries(slow))}`);
 if (lost?.ok) console.log(`The branch this goes into has ${lost.tests} tests in ${lost.files} files, with the browser tests: all of them are here too, except where a line below says so.`);
 for (const p of [...verdict.problems, ...checks.problems, ...(together?.problems ?? []), ...(lost?.problems ?? [])]) console.log(`  - ${p}`);
 for (const n of [...checks.notes, ...(together?.notes ?? []), ...(lost?.notes ?? [])]) console.log(`  note: ${n}`);
