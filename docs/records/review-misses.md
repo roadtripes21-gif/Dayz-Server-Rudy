@@ -4,7 +4,7 @@ What reviews have missed, so later reviews look for the same kinds of thing. Add
 
 ## Hunts in force
 
-Extra checks that stay only until the fault is dealt with. How a line gets on and off this list: `review-guide.md`, "Hunts". "From" is the day of Codex's review and its numbers. Codex reviewed twice on 28 December; "28 Dec, afternoon" is the second one. The hunt for every line below was finished that evening, on the version with all the fixes in it (`milestone-2/goal-7.md`, "The third hunt"). Off since then, because they were fixed and hunted, and Codex found no more of them: a failed restore (27 December, X-7), and in the afternoon also a mod that takes a name or place that Studio keeps for itself, an edit that changes more than it says, and one item that is two to Studio.
+Extra checks that stay only until the fault is dealt with. How a line gets on and off this list: `review-guide.md`, "Hunts". "From" is the day of Codex's review and its numbers. Codex reviewed twice on 28 December; "28 Dec, afternoon" is the second one. The hunt for every line below was finished that evening, on the version with all the fixes in it (`milestone-2/goal-7.md`, "The third hunt"). Off since then, because they were fixed and hunted, and Codex found no more of them: a failed restore (27 December, X-7), and in the afternoon also a mod that takes a name or place that Studio keeps for itself, an edit that changes more than it says, and one item that is two to Studio. A mod's folder called `battleye` (28 December, afternoon, X-3) also had a special name, but there the fault was that Git passed over it, so it stands with that line.
 
 | Kind of fault | How Codex found it | From |
 |---|---|---|
