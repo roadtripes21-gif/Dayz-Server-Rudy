@@ -7,13 +7,18 @@ import { traderFileOf } from '../../../core/src/trader-line';
 /** The same limit as the core market patcher (a test keeps the two equal; core's market.ts cannot go in the browser bundle). */
 export const MAX_PRICE = 2_147_483_647;
 export const PRICE_TEXT = `Use a whole number from 0 to ${MAX_PRICE.toLocaleString('en-GB')}.`;
-/** Under a zone, while a line of traders.map cannot be read: somebody may stand there (F-574). */
 /** Nobody knows whether what was found is the server's own MarketSettings.json (F-623). */
 export const SETTINGS_UNSURE = (paths: readonly string[]): string => (paths.length === 1
-  ? `The only MarketSettings.json in your working copy is ${paths[0]}. A server keeps its own in the settings folder beside the traders and traderzones folders, so this one can be an example that came with a mod. Studio does not show or change the global sell percentage. Put your server's own file in that folder.`
-  : `MarketSettings.json is in your working copy ${paths.length === 2 ? 'twice' : `${paths.length} times`}: ${paths.join(', ')}. Studio does not know which one your server reads, so it does not show or change the global sell percentage. Take the one that is only an example out of your working copy.`);
+  ? `The only MarketSettings.json in your working copy is ${paths[0]}. A server keeps its own in the settings folder beside the traders and traderzones folders, so this one can be an example that came with a mod. Studio does not show or change the global sell percentage. Put your server's own file in that folder. Studio saves again once that change is in Git.`
+  : `MarketSettings.json is in your working copy ${paths.length === 2 ? 'twice' : `${paths.length} times`}: ${paths.join(', ')}. Studio does not know which one your server reads, so it does not show or change the global sell percentage. Take the one that is only an example out of your working copy. Studio saves again once that change is in Git.`);
+/** What a trader is called in a list: by its file, and by its folder too where another one has that name (F-605). */
+export function traderNames(traders: readonly TraderFile[]): (t: TraderFile) => string {
+  const times = new Map<string, number>(); for (const t of traders) times.set(t.file.toLowerCase(), (times.get(t.file.toLowerCase()) ?? 0) + 1);
+  return (t) => (times.get(t.file.toLowerCase())! > 1 ? `${t.file} (${t.path.split('/').slice(1, -1).join('/')})` : t.file);
+}
 /** Two trader files with one name: a line of traders.map gives only the name (F-605). */
 export const SAME_NAME = (path: string, others: readonly string[]): string => `This is ${path}. ${others.length === 1 ? 'Another trader file has' : 'Other trader files have'} the same name: ${others.join(', ')}. Studio does not know which of them your server reads, so check that this is the right one before you change it.`;
+/** Under a zone, while a line of traders.map cannot be read: somebody may stand there (F-574). */
 export const NOBODY_SEEN = 'No trader that Studio can read';
 
 /** price x percent / 100, exact, rounded up (1.2 x 5 is 6). */

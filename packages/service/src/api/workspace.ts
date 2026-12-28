@@ -35,6 +35,9 @@ export function classify(rel: string): FileKind {
   return 'other';
 }
 
+/** Expansion reads every .map file in its folder for traders, whatever the name; Studio reads only traders.map. While there is another, nobody can say that a trader stands nowhere (F-629). */
+export const otherTraderMap = (rel: string): boolean => /(^|\/)traders\/[^/]+\.map$/i.test(rel) && classify(rel) !== 'traders-map';
+
 const msgs = (issues: Issue[]) => issues.map((i) => i.message);
 async function walk(abs: string, rel: string, out: string[]): Promise<void> {
   for (const e of await readdir(abs, { withFileTypes: true })) {
@@ -158,8 +161,8 @@ export class Workspace {
     return index;
   }
   private indexMemo: { sig: string; key: string; settled: boolean; index: MarketIndex } | null = null;
-  /** Every traders.map in the working copy. */
-  async tradersMaps(): Promise<TradersMapDoc[]> { return Promise.all((await this.list()).filter((f) => classify(f) === 'traders-map').map(async (f) => (await this.tradersMap(f)).doc)); }
+  /** Every traders.map in the working copy; null while another file can place traders too. */
+  async tradersMaps(): Promise<TradersMapDoc[] | null> { const listed = await this.list(); return listed.some(otherTraderMap) ? null : Promise.all(listed.filter((f) => classify(f) === 'traders-map').map(async (f) => (await this.tradersMap(f)).doc)); }
   /** Every trader file, read only. */
   async traderDocs(): Promise<{ path: string; doc: TraderDoc }[]> {
     const paths = (await this.list()).filter((f) => classify(f) === 'trader');

@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import type { NewPlaces, TraderFile, TradersMapData, TraderZoneRow } from '../api';
 import { characterNames, checkNewTrader, checkNewZone, clothesSources, lineText, PLACE, zoneDistance, type NewTraderTexts, type NewZoneTexts } from './places';
-import { parseCoordinate } from './model';
+import { parseCoordinate, traderNames } from './model';
 
 const fieldLabel = (text: string) => <span className="lab">{text}</span>;
 const box = (label: string, value: string, set: (v: string) => void, o: { placeholder?: string; wide?: boolean; busy: boolean; list?: string; numeric?: boolean }) => (
@@ -57,6 +57,7 @@ export function PlaceTraderForm({ zone, traders, maps, places, busy, onCancel, o
 }) {
   const names = useMemo(() => characterNames(maps), [maps]);
   const sources = useMemo(() => clothesSources(maps), [maps]);
+  const called = useMemo(() => traderNames(traders), [traders]);
   const zoneRef = zone.key ?? zone.path;
   const [t, setT] = useState<NewTraderTexts>([traders[0]?.path ?? '', names[0] ?? '', '', '', '', '0', '', zoneRef]);
   const [from, setFrom] = useState('');
@@ -77,7 +78,7 @@ export function PlaceTraderForm({ zone, traders, maps, places, busy, onCancel, o
       <div className="zonefields">
         <label className="place-name">{fieldLabel('Trader file')}
           <select className="place-select" aria-label="Trader file" disabled={busy} value={t[0]} onChange={(ev) => set(0)(ev.target.value)}>
-            {traders.map((x) => <option key={x.path} value={x.path}>{x.file}.json</option>)}
+            {traders.map((x) => <option key={x.path} value={x.path}>{called(x) === x.file ? `${x.file}.json` : called(x)}</option>)}
           </select>
           <span className="itemnote">Any of the {traders.length} trader files. One file can stand in several places.</span></label>
         <label className="place-name">{fieldLabel('Character')}{box('Character', t[1], set(1), { wide: true, busy, numeric: false, list: 'trader-characters', placeholder: 'e.g. ExpansionTraderMirek' })}

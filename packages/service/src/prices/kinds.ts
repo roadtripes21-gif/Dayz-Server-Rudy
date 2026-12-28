@@ -4,7 +4,7 @@ import { type Way, newMarketFile, parseTrader, parseTradersMap, parseTypes, plan
 import type { ProposalMaker } from '../api/features';
 import { bad, notFound, unprocessable } from '../api/errors';
 import { followUnsure, toStored, type FileChangeData, type Preview, type PreviewField, type ProposalList, type TypesReads } from '../api/proposals';
-import { classify, type Workspace } from '../api/workspace';
+import { classify, otherTraderMap, type Workspace } from '../api/workspace';
 import type { ProposedEntry } from '../batch/ledger';
 import { fileForNew, marketFile, nameOf, onTraders, type MarketFile, type OnTraders } from './shelves';
 
@@ -32,11 +32,11 @@ function nowOf(ws: Workspace, from: TypesReads): Promise<Now> { let r = asked.ge
 /** What the files said last time. They are read each time, and taken apart again only when a byte of them changed: with sixty categories open that is most of the work. */
 const parsed = new WeakMap<Workspace, { key: string; now: Now }>();
 async function readNow(ws: Workspace): Promise<Now> {
-  const paths = (await ws.list()).filter((p) => ['types', 'market-category', 'trader', 'traders-map'].includes(classify(p))); const bufs = await Promise.all(paths.map((p) => ws.read(p))); const key = JSON.stringify(paths.map((p, i) => [p, sha256Hex(bufs[i]!)]));
+  const listed = await ws.list(); const other = listed.some(otherTraderMap); const paths = listed.filter((p) => ['types', 'market-category', 'trader', 'traders-map'].includes(classify(p))); const bufs = await Promise.all(paths.map((p) => ws.read(p))); const key = JSON.stringify([other, ...paths.map((p, i) => [p, sha256Hex(bufs[i]!)])]);
   const last = parsed.get(ws); if (last?.key === key) return last.now;
   const of = (kind: string) => paths.flatMap((path, i) => (classify(path) === kind ? [{ path, buf: bufs[i]! }] : [])); const known = new Map<string, string>(); const unreadLoot: string[] = [];
   for (const { path, buf } of of('types')) { const doc = parseTypes(buf); if (!doc.ok) unreadLoot.push(path); else for (const e of doc.entries) if (!known.has(e.name.toLowerCase())) known.set(e.name.toLowerCase(), e.name); }
-  const now: Now = { files: of('market-category').map(({ path, buf }) => marketFile(path, buf)), traders: onTraders(of('trader').map(({ path, buf }) => ({ path, doc: parseTrader(buf) })), of('traders-map').map(({ buf }) => parseTradersMap(buf))), known, unreadLoot }; parsed.set(ws, { key, now }); return now;
+  const now: Now = { files: of('market-category').map(({ path, buf }) => marketFile(path, buf)), traders: onTraders(of('trader').map(({ path, buf }) => ({ path, doc: parseTrader(buf) })), other ? null : of('traders-map').map(({ buf }) => parseTradersMap(buf))), known, unreadLoot }; parsed.set(ws, { key, now }); return now;
 }
 
 const chosen: ProposalMaker = async (ws, req, from) => {

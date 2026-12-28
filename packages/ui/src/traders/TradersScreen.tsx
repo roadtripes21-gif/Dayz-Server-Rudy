@@ -10,7 +10,7 @@ import { Shell } from '../shell/Shell';
 import { errorText, SentBanner, useLeaveProtection, useSender, type SendJob } from '../shell/unsent';
 import {
   NOBODY_SEEN,
-  ABOVE_100_TEXT, SETTINGS_UNSURE, bulkAdjust, RADIUS_MAX, RADIUS_MIN, SELL_MAX, categoryName, globalSellJob, isWorldZone, needsOfferCheck, offerFileKey, offerJob, offerKey, offerPlanFor,
+  ABOVE_100_TEXT, SETTINGS_UNSURE, traderNames, bulkAdjust, RADIUS_MAX, RADIUS_MIN, SELL_MAX, categoryName, globalSellJob, isWorldZone, needsOfferCheck, offerFileKey, offerJob, offerKey, offerPlanFor,
   parsePercentOfPrice, parseSellPercent, percentNote, placeTraders, positionJob, priceJob, seen, todayLines, traderFileOf, wears, zoneJob, zoneOf,
   type Job, type OfferCheckState, type OfferPlanUi,
 } from './model';
@@ -634,6 +634,7 @@ export function TradersScreen({ api, prices = httpPrices }: { api: StudioApi; pr
     );
   };
 
+  const called = traderNames(data?.traders ?? []);
   const traderButton = (zone: string | null) => (path: string) => {
     const t = data!.traders.find((x) => x.path === path);
     if (!t) return null;
@@ -643,7 +644,7 @@ export function TradersScreen({ api, prices = httpPrices }: { api: StudioApi; pr
     const gone = mine.length > 0 && mine.every(({ map, e }) => going(map, e.index));
     return (
       <button key={`${path}`} type="button" className={`place-trader${on ? ' sel' : ''}`} aria-pressed={on} onClick={() => pickTrader(t.path, zone)}>
-        <span className={gone ? 'struck' : undefined}>{t.file}</span>{gone ? <Pill tone="mute">Going</Pill> : null}<span className="cnt">{t.ok ? itemCount(t) : 'read-only'}</span>
+        <span className={gone ? 'struck' : undefined}>{called(t)}</span>{gone ? <Pill tone="mute">Going</Pill> : null}<span className="cnt">{t.ok ? itemCount(t) : 'read-only'}</span>
       </button>
     );
   };
