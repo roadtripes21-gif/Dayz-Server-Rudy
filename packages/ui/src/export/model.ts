@@ -34,6 +34,7 @@ export function checkText(c: ExportCheck, toCopy: number, more = false, counted 
     case 'market-no-types': return ok ? ['Market items.', 'Every one is in a types file.'] : [`${s(k, 'Market item')} to look at:`, 'not in any types file, so never spawned (or it could not be checked).'];
     case 'other-unreadable': return ok ? ['Other files.', 'No fault found in the kinds of file Studio checks.'] : [`${s(k, 'file')} Studio cannot read or edit, or with a fault.`, 'This does not stop you: the server may still read them.'];
     case 'loot-lines': return ['Loot files that cfgeconomycore.xml names.', `${!counted ? 'Some' : k === 1 ? 'One' : n(k)} would be missing on your server, or Studio cannot tell. Unless it says something else below, take ${k === 1 ? 'its line' : 'their lines'} out on the Loot files screen, or go back in History to before ${k === 1 ? 'it was' : 'they were'} added.`];
+    case 'loot-folder': return [`${s(k, 'file lies', 'files lie')} in the folder mod_loot of your working copy.`, `Export puts the files of your mods there by itself, so it cannot tell whether ${k === 1 ? 'this one is' : 'these are'} to go to your server. What to do stands below. Then check again.`];
     default: return [String(c.id), ''];
   }
 }

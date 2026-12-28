@@ -9,6 +9,42 @@
       "gone": 5,
       "tests": "e3ead18f",
       "reason": "Pull request 85 (F-610): whether a pull request makes the short run is decided from the commit under test, in Git, and no longer from GitHub's list. Four tests on that list became tests on Git's answer and on real copies (\"only documents: changed, new or removed\", \"one file of code, also one that was moved into docs...\", \"an answer that is not laid out as Git does, half an answer or none\", \"another commit than the one under test...\"); the fifth, on what the command says, has the same name under another heading."
+    },
+    {
+      "file": "packages/core/test/m2-loot-lines.test.ts",
+      "gone": 1,
+      "tests": "0a54ff39",
+      "reason": "Owner's yes, 28 Dec 2026, 18:21 UTC (\"1 is also approved\", to the list of twelve). X-1 of Codex's second run that day (F-580): each mod's loot file has a folder of its own, a file put into mod_loot by hand stops Export, and Studio notes which file was approved. Two mods whose names look alike have a place each now; only names that differ in nothing but capitals are still told to change: \"names that only look alike once they are made safe never get in each other's way...\" and \"a line of Studio's own that two mods could be meant by is unclear...\"."
+    },
+    {
+      "file": "packages/core/test/m2-loot-lossless.test.ts",
+      "gone": 1,
+      "tests": "3bd9ba6c",
+      "reason": "Owner's yes, 28 Dec 2026, 18:21 UTC (\"1 is also approved\", to the list of twelve). X-1 of Codex's second run that day (F-580): each mod's loot file has a folder of its own, a file put into mod_loot by hand stops Export, and Studio notes which file was approved. A line for Studio's own loot file is always Studio's own now, because no mod can get that place; the test beside it says so."
+    },
+    {
+      "file": "packages/service/test/m2-loot-certain.test.ts",
+      "gone": 5,
+      "tests": "a0f09ae4",
+      "reason": "Owner's yes, 28 Dec 2026, 18:21 UTC (\"1 is also approved\", to the list of twelve). X-1 of Codex's second run that day (F-580): each mod's loot file has a folder of its own, a file put into mod_loot by hand stops Export, and Studio notes which file was approved. The same five situations, with the new answer: a mod swapped for another whose name looks the same; a file that lies in the place itself, before and after the first Export; other capitals and a line that came before its file; a restore whose saved point is gone, now inside \"a restore brings back what a line was for as well\"; a second mod that Git passes over."
+    },
+    {
+      "file": "packages/service/test/m2-loot-export.test.ts",
+      "gone": 1,
+      "tests": "96c9df90",
+      "reason": "Owner's yes, 28 Dec 2026, 18:21 UTC (\"1 is also approved\", to the list of twelve). X-1 of Codex's second run that day (F-580): each mod's loot file has a folder of its own, a file put into mod_loot by hand stops Export, and Studio notes which file was approved. A file that lies in the place itself stops Export, saved in Git or not, and never goes to the server."
+    },
+    {
+      "file": "packages/service/test/m2-loot-reserved.test.ts",
+      "gone": 3,
+      "tests": "aab90c67",
+      "reason": "Owner's yes, 28 Dec 2026, 18:21 UTC (\"1 is also approved\", to the list of twelve). X-1 of Codex's second run that day (F-580): each mod's loot file has a folder of its own, a file put into mod_loot by hand stops Export, and Studio notes which file was approved. A mod with the name of Studio's own folder gets a folder with a code, before and after Studio's file is there, and a line for Studio's place is Studio's own: the tests in the same file say so."
+    },
+    {
+      "file": "packages/ui/test/m2-loot-screens.test.tsx",
+      "gone": 1,
+      "tests": "de35ae99",
+      "reason": "Owner's yes, 28 Dec 2026, 18:21 UTC (\"1 is also approved\", to the list of twelve). X-1 of Codex's second run that day (F-580): each mod's loot file has a folder of its own, a file put into mod_loot by hand stops Export, and Studio notes which file was approved. The words \"this line was for another file\" are gone from the screen; the test on a line without a note of the owner's yes took its place."
     }
   ],
   "allowedSkips": [

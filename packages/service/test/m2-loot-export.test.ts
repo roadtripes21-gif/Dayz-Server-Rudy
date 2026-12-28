@@ -8,7 +8,7 @@ import { add, CARS, ce, CORE, core, drop, FILES, GEAR, like, load, M, MADE, stud
 
 type S = Awaited<ReturnType<typeof withFacts>>;
 const studio = (files: Record<string, string> = {}) => withFacts(files, { facts: false }); // only a new entry needs to know the items
-const AT = 'mpmissions/demo.island'; const CORE_AT = `${AT}/cfgeconomycore.xml`, GEAR_AT = `${AT}/mod_loot/Demo_Gear/gear_types.xml`, CARS_AT = `${AT}/mod_loot/Demo_Cars/types.xml`;
+const AT = 'mpmissions/demo.island'; const CORE_AT = `${AT}/cfgeconomycore.xml`, GEAR_AT = `${AT}/mod_loot/Demo_Gear_xdc002a93/gear_types.xml`, CARS_AT = `${AT}/mod_loot/Demo_Cars_x61bd6bd7/types.xml`;
 const state = async (s: S, q = '') => { const r = await s.get(`/api/export${q}`); expect(r.status, JSON.stringify(r.body)).toBe(200); return r.body; };
 const list = async (s: S, q = '') => (await state(s, q)).files.map((f: any) => [f.name, f.change]);
 const filesIn = (dir: string, at = dir): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? filesIn(join(dir, e.name), at) : [relative(at, join(dir, e.name)).split('\\').join('/')])).sort();
@@ -21,6 +21,8 @@ const take = (s: S, path: string) => { const text = s.text(path), gone = { recur
 const move = (s: S, from: string, to: string) => { const text = take(s, from); s.write(to, text); };
 /** The same file under other capitals, in Git too: Git on Windows only learns the new ones when it has seen the file go. */
 const respell = (s: S, from: string, to: string) => { const text = take(s, from); s.commit(); s.write(to, text); s.commit(); };
+/** What is said of a file that lies at the place of a mod's in the working copy. */
+const inTheWay = (mod: string) => `This is the place of ${mod}, and Export puts that file there by itself. Delete this one from your working copy. If you changed something in it, make that change in the mod's file first.`;
 const fixes = async (s: S) => { const now = await state(s); expect(now.blocked).toBe(true); expect((await s.post('/api/export', { token: now.token })).status).toBe(409); return now.checks.filter((c: any) => c.level === 'fix'); };
 
 describe("a mod's loot file goes to the place its line names", () => {
@@ -39,7 +41,7 @@ describe("a mod's loot file goes to the place its line names", () => {
     await s.save(load(GEAR)); expect(await list(s)).toEqual([['mods/Demo Cars/types.xml', 'replace'], [CORE_AT, 'replace'], [GEAR_AT, 'new']]); expect((await state(s)).files[2]).toMatchObject({ batches: ['B-0001', 'B-0003'], items: null }); const f = await make(s); expect(f.files).toEqual(['mods/Demo Cars/types.xml', CORE_AT, GEAR_AT]); expect(f.read(GEAR_AT)).toBe(s.text(GEAR));
   });
   it('a line taken out: its place is a file to delete, and the file of the mod is listed again when the server does not have it as it is', async () => {
-    const s = await studio(); await s.save(load(GEAR, CARS)); await exported(s); await s.save(stock(GEAR, 'DG_Crowbar', 7)); await exported(s); const batch = await s.save(drop(['mod_loot/Demo_Gear', 'gear_types.xml'], ['mod_loot/Demo_Cars', 'types.xml']));
+    const s = await studio(); await s.save(load(GEAR, CARS)); await exported(s); await s.save(stock(GEAR, 'DG_Crowbar', 7)); await exported(s); const batch = await s.save(drop(['mod_loot/Demo_Gear_xdc002a93', 'gear_types.xml'], ['mod_loot/Demo_Cars_x61bd6bd7', 'types.xml']));
     const now = await state(s); expect(now.blocked).toBe(false); expect(now.files.map((f: any) => [f.name, f.change])).toEqual([['mods/Demo Gear/gear_types.xml', 'replace'], [CORE_AT, 'replace'], [CARS_AT, 'delete'], [GEAR_AT, 'delete']]); expect(now.files[3]).toMatchObject({ oid: null, batches: [batch] });
     const f = await exported(s); expect(f.files).toEqual(['mods/Demo Gear/gear_types.xml', CORE_AT]); expect(await list(s)).toEqual([]);
   });
@@ -49,18 +51,18 @@ describe("a mod's loot file goes to the place its line names", () => {
   });
   it('a folder that was not copied, or only in part: the file stays on the list until he says so', async () => {
     const s = await studio(); await s.save(load(GEAR)); await make(s); const waits = (await state(s)).files; expect(waits.map((f: any) => [f.name, f.change, f.batches, f.items])).toEqual([[CORE_AT, 'replace', ['B-0001'], 1], [GEAR_AT, 'replace', ['B-0001'], null]]); await s.save(stock(GEAR, 'DG_Crowbar', 7)); const second = await make(s); expect(second.files).toEqual([CORE_AT, GEAR_AT]); expect(second.read(GEAR_AT)).toContain('<nominal>7</nominal>');
-    const back = await s.save(drop(['mod_loot/Demo_Gear', 'gear_types.xml'])); expect((await list(s)).slice(-1)).toEqual([[GEAR_AT, 'delete']]); await s.restore(back); await copied(s, second.id); expect(await list(s)).toEqual([]);
+    const back = await s.save(drop(['mod_loot/Demo_Gear_xdc002a93', 'gear_types.xml'])); expect((await list(s)).slice(-1)).toEqual([[GEAR_AT, 'delete']]); await s.restore(back); await copied(s, second.id); expect(await list(s)).toEqual([]);
   });
   it('a mod that got another name: Export stops until the old line is out, then the old place goes and the new one comes', async () => {
-    const s = await studio(); await s.save(load(CARS)); await exported(s); const NEW = 'server-copy/mods/New Cars/types.xml'; move(s, CARS, NEW); s.commit(); const NEW_AT = `${AT}/mod_loot/New_Cars/types.xml`;
-    const [stop, ...more] = await fixes(s); expect(more).toEqual([]); expect(stop).toEqual({ id: 'loot-lines', level: 'fix', items: [{ path: CORE, detail: 'It makes the game read mod_loot/Demo_Cars/types.xml, and that file is gone from your working copy.', also: [`server-copy/${CARS_AT}`] }] });
-    await s.save(drop(['mod_loot/Demo_Cars', 'types.xml'])); await s.save(load(NEW)); expect((await list(s)).filter(([p]: string[]) => p!.startsWith(AT))).toEqual([[CORE_AT, 'replace'], [CARS_AT, 'delete'], [NEW_AT, 'new']]); expect((await exported(s)).files).toContain(NEW_AT);
+    const s = await studio(); await s.save(load(CARS)); await exported(s); const NEW = 'server-copy/mods/New Cars/types.xml'; move(s, CARS, NEW); s.commit(); const NEW_AT = `${AT}/mod_loot/New_Cars_xd1d75288/types.xml`;
+    const [stop, ...more] = await fixes(s); expect(more).toEqual([]); expect(stop).toEqual({ id: 'loot-lines', level: 'fix', items: [{ path: CORE, detail: 'It makes the game read mod_loot/Demo_Cars_x61bd6bd7/types.xml, and that file is gone from your working copy.', also: [`server-copy/${CARS_AT}`] }] });
+    await s.save(drop(['mod_loot/Demo_Cars_x61bd6bd7', 'types.xml'])); await s.save(load(NEW)); expect((await list(s)).filter(([p]: string[]) => p!.startsWith(AT))).toEqual([[CORE_AT, 'replace'], [CARS_AT, 'delete'], [NEW_AT, 'new']]); expect((await exported(s)).files).toContain(NEW_AT);
   });
   it('everything since the start holds each file in its place, and nothing twice', async () => {
     const s = await studio(); await s.save(load(GEAR)); await s.save(stock(GEAR, 'DG_Crowbar', 7)); await exported(s); expect(await list(s)).toEqual([]); expect(await list(s, '?from=start')).toEqual([[CORE_AT, 'replace'], [GEAR_AT, 'replace']]); expect((await make(s, '?from=start')).files).toEqual([CORE_AT, GEAR_AT]);
   });
   it('a line taken out and put back, with a change by hand in between: the whole file came, and no number is said', async () => {
-    const s = await studio(); await s.save(load(CARS)); await exported(s); await s.save(drop(['mod_loot/Demo_Cars', 'types.xml'])); s.write(CARS, s.text(CARS).replace('</types>', `${type('DC_New')}</types>`)); s.commit(); await s.save(load(CARS)); expect((await state(s)).files.find((f: any) => f.name === CARS_AT)).toMatchObject({ change: 'replace', batches: ['B-0002', 'B-0003'], items: null });
+    const s = await studio(); await s.save(load(CARS)); await exported(s); await s.save(drop(['mod_loot/Demo_Cars_x61bd6bd7', 'types.xml'])); s.write(CARS, s.text(CARS).replace('</types>', `${type('DC_New')}</types>`)); s.commit(); await s.save(load(CARS)); expect((await state(s)).files.find((f: any) => f.name === CARS_AT)).toMatchObject({ change: 'replace', batches: ['B-0002', 'B-0003'], items: null });
   });
   it('a mod folder that comes back with other capitals is the same file at the same place: nothing to delete there and nothing to copy', async () => {
     const s = await studio(); await s.save(load(GEAR)); await exported(s); const small = GEAR.replace('Demo Gear', 'demo gear'); respell(s, GEAR, small);
@@ -72,14 +74,14 @@ describe("a mod's loot file goes to the place its line names", () => {
     move(s, GEAR, small); commit(); expect(await there()).toEqual([]); s.write(small, s.text(small).replace('<nominal>', '<nominal>1')); commit(); expect(await there()).toEqual([[GEAR_AT, 'replace']]); expect((await exported(s)).read(GEAR_AT)).toBe(s.text(small));
   });
   it('a place the server does not have any more gets the capitals of the new line', async () => {
-    const s = await studio(); await s.save(load(GEAR)); await exported(s); await s.save(drop(['mod_loot/Demo_Gear', 'gear_types.xml'])); await exported(s); const small = GEAR.replace('Demo Gear', 'demo gear'); respell(s, GEAR, small); await s.save(load(small));
+    const s = await studio(); await s.save(load(GEAR)); await exported(s); await s.save(drop(['mod_loot/Demo_Gear_xdc002a93', 'gear_types.xml'])); await exported(s); const small = GEAR.replace('Demo Gear', 'demo gear'); respell(s, GEAR, small); await s.save(load(small));
     expect((await list(s)).filter(([p]: string[]) => p!.startsWith(AT))).toEqual([[CORE_AT, 'replace'], [GEAR_AT.replace('Demo_Gear', 'demo_gear'), 'new']]);
   });
   it('a loot file of another map is used where it lies too, so it is listed at both places', async () => {
     const two = 'server-copy/mpmissions/other.map/db/types.xml'; const s = await studio({ [two]: types(type('O_One')) }); const files = (await s.get('/api/loot')).body.files.map((f: any) => f.path); expect(files).toContain(two); await s.save(load(two)); await s.save(stock(two, 'O_One', 9)); const at = (await list(s)).map(([p]: string[]) => p!); expect(at).toContain('mpmissions/other.map/db/types.xml'); expect(at.filter((p: string) => p.startsWith(`${AT}/mod_loot/`))).toHaveLength(1); expect(at).toHaveLength(3);
   });
   it("what an export of an earlier Studio held stays known: the mod's own file is not a file to delete when a line takes over", async () => {
-    const s = await studio(); await s.save(stock(GEAR, 'DG_Crowbar', 7)); expect((await exported(s)).files).toEqual(['mods/Demo Gear/gear_types.xml']); await s.save(load(GEAR)); expect(await list(s)).toEqual([[CORE_AT, 'replace'], [GEAR_AT, 'new']]); await exported(s); await s.save(drop(['mod_loot/Demo_Gear', 'gear_types.xml'])); expect(await list(s)).toEqual([[CORE_AT, 'replace'], [GEAR_AT, 'delete']]);
+    const s = await studio(); await s.save(stock(GEAR, 'DG_Crowbar', 7)); expect((await exported(s)).files).toEqual(['mods/Demo Gear/gear_types.xml']); await s.save(load(GEAR)); expect(await list(s)).toEqual([[CORE_AT, 'replace'], [GEAR_AT, 'new']]); await exported(s); await s.save(drop(['mod_loot/Demo_Gear_xdc002a93', 'gear_types.xml'])); expect(await list(s)).toEqual([[CORE_AT, 'replace'], [GEAR_AT, 'delete']]);
   });
 });
 
@@ -95,7 +97,7 @@ describe('what stands in the way is said, and then no folder is made', () => {
   it("the mod's file is there but Git was told to pass over it: the line says that, and never that the file is gone", async () => {
     const NEW = 'server-copy/mods/storage_1/new_types.xml'; const words = `It makes the game read mod_loot/storage_1/new_types.xml, and the file that goes there, ${NEW}, is not saved in Git, so it would not be copied. Git was probably told not to look at it. Save it in Git all the same, or take the line out.`;
     const s = await studio(); s.write('.gitignore', '**/storage_*/\n'); s.commit(); s.write(NEW, types(type('N_One'))); await s.save(stock(GEAR, 'DG_Crowbar', 4)); s.write(CORE, core(...ce('mod_loot/storage_1', 'new_types.xml'))); s.commit(); /* a line by hand: since F-576 Studio adds none for a file that Git does not hold */ expect((await fixes(s)).map((c: any) => [c.id, c.items.map((i: any) => i.detail)])).toEqual([['loot-lines', [words]]]);
-    s.repo.git('add', '-f', '--', NEW); s.repo.git('commit', '-q', '-m', 'saved'); expect((await state(s)).blocked).toBe(false); expect((await exported(s)).files).toContain(`${AT}/mod_loot/storage_1/new_types.xml`);
+    s.repo.git('add', '-f', '--', NEW); s.repo.git('commit', '-q', '-m', 'saved'); await s.save(drop(['mod_loot/storage_1', 'new_types.xml'])); await s.save(load(NEW)); expect((await state(s)).blocked).toBe(false); expect((await exported(s)).files).toContain(`${AT}/mod_loot/storage_1/new_types.xml`);
     s.repo.git('rm', '-q', '--cached', '--', NEW); s.repo.git('commit', '-q', '-m', 'lost'); const said = (await fixes(s)).flatMap((c: any) => c.items.map((i: any) => i.detail)); expect(said).toContain(words); expect(said.join(' ')).not.toContain('gone from your working copy');
   });
   it('a folder that has other capitals on the disk than in Git, as Windows keeps them, is not a missing file', async () => {
@@ -105,7 +107,7 @@ describe('what stands in the way is said, and then no folder is made', () => {
   });
   it('another file at the very place, which Git was told to pass over, stops a stock change of the mod\'s file too', async () => {
     const s = await studio(); s.write('.gitignore', '**/mod_loot/\n'); s.commit(); await s.save(load(GEAR)); await exported(s); s.write(`server-copy/${GEAR_AT}`, types(type('DG_Crowbar', 9, 9))); expect((await state(s)).blocked).toBe(true); // also when nothing goes there now: Export never says "nothing has changed" beside it (Codex X-2, and the owner's yes, 28 December)
-    await s.save(stock(GEAR, 'DG_Crowbar', 7)); expect((await fixes(s)).map((c: any) => [c.id, c.items])).toEqual([['loot-lines', [{ path: CORE, detail: 'It makes the game read mod_loot/Demo_Gear/gear_types.xml, and that file is not saved in Git, so it would not be copied. Delete it from your working copy if you do not need it, and Export puts the mod\'s own file there. Or save it in Git, and it goes to the server instead of the mod\'s file.', also: [`server-copy/${GEAR_AT}`] }]]]); // the list says "Look first" of it, not "Replace"
+    await s.save(stock(GEAR, 'DG_Crowbar', 7)); expect((await fixes(s)).map((c: any) => [c.id, c.items])).toEqual([['loot-folder', [{ path: `server-copy/${GEAR_AT}`, detail: inTheWay(GEAR) }]]]); // the list says "Look first" of it, not "Replace"
     rmSync(s.full(`server-copy/${GEAR_AT}`)); const f = await make(s); expect(f.files).toEqual([GEAR_AT]); expect(f.read(GEAR_AT)).toBe(s.text(GEAR));
   });
   it("a mod that brings a list of tiers and categories of its own: the names are looked for in the map's list", async () => {
@@ -114,7 +116,7 @@ describe('what stands in the way is said, and then no folder is made', () => {
   });
   it('a file that goes to two maps: a tier that one of them lacks is named', async () => {
     const s = await studio(); const other = 'server-copy/mpmissions/other.island'; s.write(`${other}/cfglimitsdefinition.xml`, s.text(`${M}/cfglimitsdefinition.xml`).replaceAll('Tier1', 'Tier9')); s.write(GEAR, types(type('DG_Crowbar', 2, 1, 'tools', 'Tier9')));
-    const names = async (...to: string[]) => (await checkWorkingCopy({ repoRoot: s.repo.root, workDir: 'server-copy', files: to.map((m) => ({ path: `${m}/mod_loot/Demo_Gear/gear_types.xml`, source: GEAR, change: 'new' as const })), outside: [] })).find((c) => c.id === 'names')!.items;
+    const names = async (...to: string[]) => (await checkWorkingCopy({ repoRoot: s.repo.root, workDir: 'server-copy', files: to.map((m) => ({ path: `${m}/mod_loot/Demo_Gear_xdc002a93/gear_types.xml`, source: GEAR, change: 'new' as const })), outside: [] })).find((c) => c.id === 'names')!.items;
     expect(await names(other)).toEqual([]); for (const both of [[M], [M, other], [other, M], [M, M]]) expect(await names(...both)).toEqual([{ path: GEAR, detail: expect.stringContaining('Tier9') }]);
   });
   it('a list of tiers and categories that was changed outside Studio is never called untouched', async () => {
@@ -123,14 +125,19 @@ describe('what stands in the way is said, and then no folder is made', () => {
   it("a min above its nominal and a tier the map lacks are looked for in the mod's file", async () => {
     const s = await studio({ [GEAR]: types(type('DG_Crowbar', 2, 5, 'tools', 'Tier9')) }); await s.save(load(GEAR)); const { checks, blocked } = await state(s); expect(blocked).toBe(false); expect(checks.find((c: any) => c.id === 'min-above-nominal').items).toEqual([{ path: GEAR, detail: 'DG_Crowbar: min 5, nominal 2' }]); expect(checks.find((c: any) => c.id === 'names').items).toEqual([expect.objectContaining({ path: GEAR, detail: expect.stringContaining('Tier9') })]);
   });
-  it('two files that would get one place: neither goes, and it says which two', async () => {
-    const s = await studio(); await s.save(load(CARS)); await exported(s); const two = 'server-copy/mods/Demo-Cars/types.xml'; s.write(two, types(type('X_Two'))); s.commit(); const [stop] = await fixes(s);
-    expect(stop.items).toEqual([{ path: CORE, detail: `It makes the game read mod_loot/Demo_Cars/types.xml, and that is the place of more than one file: ${CARS} and ${two}. Give one of them another name, as the Loot files screen says.`, also: [`server-copy/${CARS_AT}`, CARS, two] }]); // the list says of none of them what to do on the server
-    move(s, two, two.replace('types.xml', 'two_types.xml')); s.commit(); expect((await state(s)).blocked).toBe(false); expect((await list(s)).map(([p]: string[]) => p)).toEqual(['mods/Demo-Cars/two_types.xml']);
+  it('two files that would get one place: neither goes, and it says which two', async () => { // in Git, with names that differ in capitals only
+    const s = await studio(); await s.save(load(TWIN)); await exported(s); const two = 'server-copy/mods/TWIN/types.xml'; s.write('studio/two.xml', types(type('X_Two'))); s.repo.git('-c', 'core.ignorecase=false', 'update-index', '--add', '--cacheinfo', `100644,${s.repo.git('hash-object', '-w', '--no-filters', s.full('studio/two.xml')).trim()},${two}`); s.repo.git('commit', '-q', '-m', 'two');
+    const [stop] = (await fixes(s)).filter((c: any) => c.id === 'loot-lines'); expect(stop.items).toEqual([{ path: CORE, detail: `It makes the game read mod_loot/Twin/types.xml, and that is the place of more than one file: ${two} and ${TWIN}. Give one of them another name, as the Loot files screen says.`, also: [`${M}/mod_loot/Twin/types.xml`, two, TWIN] }]); // the list says of none of them what to do on the server
+    const named = 'server-copy/mods/Twin_Two/types.xml'; s.repo.git('-c', 'core.ignorecase=false', 'update-index', '--force-remove', two); s.write(named, types(type('X_Two'))); s.repo.git('add', '--', named); s.repo.git('commit', '-q', '-m', 'renamed'); expect((await state(s)).blocked).toBe(false); expect((await list(s)).map(([p]: string[]) => p)).toContain('mods/Twin_Two/types.xml');
   });
-  it('a file that lies in the place itself goes before the one of the mod, and one that is not saved in Git stops it', async () => {
-    const s = await studio(); await s.save(load(CARS)); const his = types(type('DC_Wheel', 9, 9)); s.write('.gitignore', '**/mod_loot/\n'); s.commit(); s.write(`server-copy/${CARS_AT}`, his); expect((await fixes(s))[0].items[0].detail).toBe('It makes the game read mod_loot/Demo_Cars/types.xml, and that file is not saved in Git, so it would not be copied. Delete it from your working copy if you do not need it, and Export puts the mod\'s own file there. Or save it in Git, and it goes to the server instead of the mod\'s file.');
-    rmSync(s.full('.gitignore')); s.commit(); const f = await make(s); expect(f.files).toEqual([CORE_AT, CARS_AT]); expect(f.read(CARS_AT)).toBe(his);
+  it('two mods whose names only look alike are never in each other\'s way, and neither file takes the place of the other', async () => {
+    const s = await studio(); await s.save(load(CARS)); await exported(s); const two = 'server-copy/mods/Demo-Cars/types.xml'; s.write(two, types(type('X_Two'))); s.commit(); expect((await state(s)).blocked).toBe(false); expect(await list(s)).toEqual([['mods/Demo-Cars/types.xml', 'new']]);
+    await s.save(load(two)); const f = await exported(s); const at = f.files.filter((p) => p.includes('/mod_loot/')); expect(at).toEqual([expect.stringMatching(/\/mod_loot\/Demo_Cars_x[0-9a-f]{8}\/types\.xml$/)]); expect(at).not.toEqual([CARS_AT]); expect(f.read(at[0]!)).toBe(s.text(two)); await s.save(stock(CARS, 'DC_Wheel', 6)); const next = await exported(s); expect(next.files).toEqual([CARS_AT]); expect(next.read(CARS_AT)).toBe(s.text(CARS));
+  });
+  it("a file that lies in the place itself stops it, saved in Git or not, and its own bytes never go to the server; a true copy of the mod's file is no better", async () => {
+    const s = await studio(); await s.save(load(CARS)); const his = types(type('DC_Wheel', 9, 9)); s.write('.gitignore', '**/mod_loot/\n'); s.commit(); s.write(`server-copy/${CARS_AT}`, his); const said = [{ id: 'loot-folder', level: 'fix', items: [{ path: `server-copy/${CARS_AT}`, detail: inTheWay(CARS) }] }]; expect(await fixes(s)).toEqual(said);
+    rmSync(s.full('.gitignore')); s.commit(); expect(await fixes(s)).toEqual(said); s.write(`server-copy/${CARS_AT}`, s.text(CARS)); s.commit(); expect(await fixes(s)).toEqual(said);
+    rmSync(s.full(`server-copy/${CARS_AT}`)); s.commit(); const f = await make(s); expect(f.files).toEqual([CORE_AT, CARS_AT]); expect(f.read(CARS_AT)).toBe(s.text(CARS)); // the way out that the words name
   });
   it('a damaged cfgeconomycore.xml: its files are not called files to delete', async () => {
     const s = await studio(); await s.save(load(GEAR)); await exported(s); s.write(CORE, s.text(CORE).replace('</classes>', '')); s.commit(); const found = await fixes(s); expect(found.find((c: any) => c.id === 'loot-lines').items).toEqual([{ path: CORE, detail: expect.stringContaining('so it is not known whether the files it names are there'), also: [`server-copy/${GEAR_AT}`] }]);
@@ -143,18 +150,19 @@ describe('what stands in the way is said, and then no folder is made', () => {
 describe('where each file goes, worked out from the files of one commit', () => {
   const placed = async (s: S) => { const files = new Map(s.repo.git('ls-tree', '-r', 'HEAD', '--', 'server-copy').split('\n').filter(Boolean).map((l) => { const [info, path] = l.split('\t'); return [path!, { oid: info!.split(' ')[2]! }] as const; })); const { from, torn } = await placedLoot(s.repo.root, 'server-copy', files); return { from: Object.fromEntries(from), torn: Object.fromEntries(torn) }; };
   it('follows a line however it is written, keeps the name Studio gives, and takes folders with the capitals they have', async () => {
-    const s = await studio({ [CORE]: core(...ce('.\\MOD_LOOT\\demo_gear\\', 'Gear_Types.XML'), ...ce('mod_loot/Demo_Cars', 'types.xml')).replace('<classes>\n', '<classes>\r\n') }); expect((await placed(s)).from).toEqual({ [`server-copy/${GEAR_AT}`]: GEAR, [`server-copy/${CARS_AT}`]: CARS });
-    s.write(`${M}/Mod_Loot/Old/old_types.xml`, types(type('Old'))); s.commit(); expect((await placed(s)).from).toEqual({ [`${M}/Mod_Loot/Demo_Gear/gear_types.xml`]: GEAR, [`${M}/Mod_Loot/Demo_Cars/types.xml`]: CARS });
+    const s = await studio(); await s.save(load(GEAR, CARS)); s.write(CORE, core(...ce('.\\MOD_LOOT\\demo_gear_XDC002A93\\', 'Gear_Types.XML'), ...ce('mod_loot/Demo_Cars_x61bd6bd7', 'types.xml')).replace('<classes>\n', '<classes>\r\n')); s.commit(); expect((await placed(s)).from).toEqual({ [`server-copy/${GEAR_AT}`]: GEAR, [`server-copy/${CARS_AT}`]: CARS });
+    s.write(`${M}/Mod_Loot/Old/old_types.xml`, types(type('Old'))); s.commit(); expect((await placed(s)).from).toEqual({ [`${M}/Mod_Loot/Demo_Gear_xdc002a93/gear_types.xml`]: GEAR, [`${M}/Mod_Loot/Demo_Cars_x61bd6bd7/types.xml`]: CARS });
   });
   it('two mods whose names differ in capitals only share one folder on Windows', async () => {
-    const a = 'server-copy/mods/PACK/a_types.xml', b = 'server-copy/mods/Pack x/b_types.xml', c = 'server-copy/mods/pack_X/c_types.xml'; const s = await studio({ [a]: types(type('A')), [b]: types(type('B')), [c]: types(type('C')), [CORE]: core(...ce('mod_loot/PACK', 'a_types.xml'), ...ce('mod_loot/Pack_x', 'b_types.xml'), ...ce('mod_loot/pack_X', 'c_types.xml')) });
+    const a = 'server-copy/mods/PACK/a_types.xml', b = 'server-copy/mods/Pack_x/b_types.xml', third = 'server-copy/mods/pack_X/c_types.xml'; const s = await studio({ [a]: types(type('A')), [b]: types(type('B')), [third]: types(type('C')) });
+    const c = s.repo.git('ls-files').split('\n').find((p) => p.toLowerCase() === third.toLowerCase())!; await s.save(load(a, b, c)); /* on Windows it lies in Pack_x, the folder that was there first */ s.write(CORE, core(...ce('mod_loot/PACK', 'a_types.xml'), ...ce('mod_loot/Pack_x', 'b_types.xml'), ...ce('mod_loot/pack_X', 'c_types.xml'))); s.commit();
     const { from } = await placed(s); expect(Object.values(from)).toEqual([a, b, c]); expect(Object.keys(from).map((p) => p.split('/')[4])).toEqual(['PACK', 'Pack_x', 'Pack_x']);
   });
   it('a line for a folder of his own, for Studio\'s own file, outside the mission folder or for nothing sends nothing; nor does the example a mod brings', async () => {
-    const s = await studio({ [CORE]: core(...ce('his_ce', 'gear_types.xml'), ...ce('mod_loot/Added_by_Studio', 'added_types.xml'), ...ce('../mod_loot/Demo_Cars', 'types.xml'), ...ce('mod_loot/Gone', 'types.xml')), [MADE]: types(type('Mine')), 'server-copy/mods/Twin/cfgeconomycore.xml': core(...ce('mod_loot/Twin', 'types.xml')), 'server-copy/mods/Twin/cfglimitsdefinition.xml': 'x' }); expect(await placed(s)).toEqual({ from: {}, torn: {} });
+    const s = await studio({ [CORE]: core(...ce('his_ce', 'gear_types.xml'), ...ce('mod_loot/Added_by_Studio', 'added_types.xml'), ...ce('../mod_loot/Demo_Cars_x61bd6bd7', 'types.xml'), ...ce('mod_loot/Gone', 'types.xml')), [MADE]: types(type('Mine')), 'server-copy/mods/Twin/cfgeconomycore.xml': core(...ce('mod_loot/Twin', 'types.xml')), 'server-copy/mods/Twin/cfglimitsdefinition.xml': 'x' }); expect(await placed(s)).toEqual({ from: {}, torn: {} });
   });
   it('for each map that names it, and none when the file cannot be read', async () => {
-    const two = 'server-copy/mpmissions/other.map/cfgeconomycore.xml'; const line = core(...ce('mod_loot/Twin', 'types.xml')); const s = await studio({ [CORE]: line, [two]: line }); expect((await placed(s)).from).toEqual({ [`${M}/mod_loot/Twin/types.xml`]: TWIN, 'server-copy/mpmissions/other.map/mod_loot/Twin/types.xml': TWIN }); s.write(two, line.slice(0, -9)); s.commit(); expect(Object.keys((await placed(s)).from)).toEqual([`${M}/mod_loot/Twin/types.xml`]);
+    const two = 'server-copy/mpmissions/other.map/cfgeconomycore.xml'; const line = core(...ce('mod_loot/Twin', 'types.xml')); const s = await studio(); await s.save(load(TWIN)); s.write(two, s.text(CORE)); s.commit(); /* a second map that was made from the first: its lines are the same */ expect((await placed(s)).from).toEqual({ [`${M}/mod_loot/Twin/types.xml`]: TWIN, 'server-copy/mpmissions/other.map/mod_loot/Twin/types.xml': TWIN }); s.write(two, line.slice(0, -9)); s.commit(); expect(Object.keys((await placed(s)).from)).toEqual([`${M}/mod_loot/Twin/types.xml`]);
   });
 });
 

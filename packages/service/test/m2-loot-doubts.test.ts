@@ -5,7 +5,7 @@ import { ce, CORE, core, drop, GEAR, load, M, studio as withFacts, type, types }
 
 type S = Awaited<ReturnType<typeof withFacts>>;
 const studio = (files: Record<string, string> = {}) => withFacts(files, { facts: false });
-const AT = 'mpmissions/demo.island', CORE_AT = `${AT}/cfgeconomycore.xml`, GEAR_AT = `${AT}/mod_loot/Demo_Gear/gear_types.xml`, FOLDER = 'mod_loot/Demo_Gear', FILE = 'gear_types.xml';
+const AT = 'mpmissions/demo.island', CORE_AT = `${AT}/cfgeconomycore.xml`, GEAR_AT = `${AT}/mod_loot/Demo_Gear_xdc002a93/gear_types.xml`, FOLDER = 'mod_loot/Demo_Gear_xdc002a93', FILE = 'gear_types.xml';
 const state = async (s: S) => { const r = await s.get('/api/export'); expect(r.status, JSON.stringify(r.body)).toBe(200); return r.body; };
 const list = async (s: S) => (await state(s)).files.map((f: any) => [f.name, f.change]);
 const exported = async (s: S) => { const r = await s.post('/api/export', { token: (await state(s)).token }); expect(r.status, JSON.stringify(r.body)).toBe(201); const c = await s.post('/api/export/copied', { id: r.body.latest.id }); expect(c.status).toBe(200); };
@@ -15,7 +15,7 @@ const onServer = async (rewrite: (xml: string) => string) => { const s = await s
 const stock = (nominal: number) => ({ kind: 'types', file: GEAR, name: 'DG_Crowbar', nominal });
 
 describe('a file the server has is never a file to delete while a line may still name it (X-1)', () => {
-  it.each([['a figure', 'mod&#95;loot/Demo_Gear'], ['a hexadecimal figure', 'mod&#x5F;loot/Demo_Gear'], ['a way round', 'mod_loot/Demo_Gear/../Demo_Gear']])('the same folder written with %s is the same folder', async (_n, folder) => {
+  it.each([['a figure', 'mod&#95;loot/Demo_Gear_xdc002a93'], ['a hexadecimal figure', 'mod&#x5F;loot/Demo_Gear_xdc002a93'], ['a way round', 'mod_loot/Demo_Gear_xdc002a93/../Demo_Gear_xdc002a93']])('the same folder written with %s is the same folder', async (_n, folder) => {
     const s = await onServer((x) => x.replace(FOLDER, folder)); expect(await list(s)).toEqual([[CORE_AT, 'replace']]); expect((await state(s)).blocked).toBe(false); await exported(s); expect(await list(s)).toEqual([]);
     await s.save(stock(7)); expect(await list(s)).toEqual([[GEAR_AT, 'replace']]); await s.save(drop([FOLDER, FILE])); expect(s.text(CORE)).toBe(core());
   });
@@ -27,7 +27,7 @@ describe('a file the server has is never a file to delete while a line may still
     ['with a slash in front', (x: string) => x.replace(FOLDER, `/${FOLDER}`)],
     ['with a dot behind the folder', (x: string) => x.replace(FOLDER, `${FOLDER}.`)],
     ['as events', (x: string) => x.replace('type="types"', 'type="events"')],
-    ['in a file with names of its own for things', (x: string) => x.replace('<economycore>', '<!DOCTYPE economycore [<!ENTITY where "mod_loot/Demo_Gear"><!ENTITY what "gear">]>\n<economycore>').replace(FOLDER, '&where;').replace(FILE, '&what;_types.xml')],
+    ['in a file with names of its own for things', (x: string) => x.replace('<economycore>', '<!DOCTYPE economycore [<!ENTITY where "mod_loot/Demo_Gear_xdc002a93"><!ENTITY what "gear">]>\n<economycore>').replace(FOLDER, '&where;').replace(FILE, '&what;_types.xml')],
     ['in a damaged file, with a figure in its name', (x: string) => x.replace(FILE, 'gear&#95;types.xml').replace('</classes>', '')],
   ])('a line %s stops the Export, and the list does not say what to do with the file', async (_n, rewrite) => {
     const s = await onServer(rewrite); const found = await stops(s); expect(found.flatMap((i) => i.also ?? [])).toContain(`server-copy/${GEAR_AT}`); expect(found.every((i) => i.path === CORE)).toBe(true);
@@ -37,7 +37,7 @@ describe('a file the server has is never a file to delete while a line may still
     expect((await stops(s)).map((i) => i.also)).toEqual([[`server-copy/${GEAR_AT}`]]);
   });
   // the name is written so that nobody can tell what it is, and it may hold the whole way to the file (F-446)
-  const LOST: [string, string][] = [['the mission folder itself', `<ce folder="."><file Name="${FOLDER}/${FILE}" type="types"/></ce>`], ['an & on its own', `<ce folder="./"><file name="${FOLDER}/${FILE}&" type="types"/></ce>`], ['another folder', `<ce folder="mod_loot/Other"><file Name="../Demo_Gear/${FILE}" type="types"/></ce>`], ['a way round', `<ce folder="db/.."><file Name="${FOLDER}/${FILE}" type="types"/></ce>`]];
+  const LOST: [string, string][] = [['the mission folder itself', `<ce folder="."><file Name="${FOLDER}/${FILE}" type="types"/></ce>`], ['an & on its own', `<ce folder="./"><file name="${FOLDER}/${FILE}&" type="types"/></ce>`], ['another folder', `<ce folder="mod_loot/Other"><file Name="../Demo_Gear_xdc002a93/${FILE}" type="types"/></ce>`], ['a way round', `<ce folder="db/.."><file Name="${FOLDER}/${FILE}" type="types"/></ce>`]];
   it.each(LOST)('also when the name itself leads there: %s', async (_n, xml) => {
     const at = `${M}/${FOLDER}/${FILE}`; const s = await studio({ [CORE]: core(xml), [at]: types(type('DG_Crowbar')) }); await s.save({ kind: 'types', file: `${M}/db/types.xml`, name: 'Log', nominal: 4 }); rmSync(s.full(at)); s.commit(); expect((await stops(s)).map((i) => i.also)).toEqual([[`server-copy/${GEAR_AT}`]]);
   });
@@ -57,7 +57,7 @@ describe('a line that names the place of a loot file as something else (X-5)', (
   it.each([[`<file name="${FILE}" type="events"/>`], [`<file name="${FILE}" type="types"/><file name="${FILE}" type="events"/>`]])('nothing goes to that place, and Export says why: %s', async (files) => {
     const s = await studio({ [CORE]: core(`\t<ce folder="${FOLDER}">${files}</ce>`) }); expect((await state(s)).blocked).toBe(true); /* also when nothing goes there yet (the owner's yes, 28 December) */ await s.save(stock(7)); expect(await list(s)).toEqual([['mods/Demo Gear/gear_types.xml', 'replace']]);
     const [stop, ...more] = await stops(s); expect(more).toEqual([]); expect(stop!.detail).toContain('"events"'); expect(stop!.detail).toContain(GEAR); expect(stop!.also).toContain(GEAR);
-    s.write(CORE, core(...ce(FOLDER, FILE))); s.commit(); expect((await state(s)).blocked).toBe(false); expect(await list(s)).toEqual([[CORE_AT, 'replace'], [GEAR_AT, 'new']]);
+    s.write(CORE, core(...ce(FOLDER, FILE))); s.commit(); expect((await stops(s))[0]!.detail).toContain('Studio has no note that you approved a file for that line'); await s.save(drop([FOLDER, FILE])); await s.save(load(GEAR)); expect((await state(s)).blocked).toBe(false); expect(await list(s)).toEqual([[CORE_AT, 'replace'], [GEAR_AT, 'new']]);
   });
   it('also when the server had the loot file there', async () => {
     const s = await onServer((x) => x.replace('type="types"', 'type="events"')); await s.save(stock(9)); const found = await stops(s); expect(found[0]!.detail).toContain('"events"'); expect(found[0]!.also).toEqual(expect.arrayContaining([GEAR, `server-copy/${GEAR_AT}`]));
@@ -92,7 +92,7 @@ describe('a proposal never says for certain what a line leaves open (F-447)', ()
     expect(await row(twice(`<file name="${FILE}" type="types" Type="types"/>`))).toEqual(['not known', true, false]); expect(await row(twice(''))).toEqual(['not read', false, true]);
   });
   it('of two lines taken out, only the one that is left open is said to be open, and the words above the list follow it', async () => {
-    const clear = `<file name="${FILE}" type="types" />`; const unclear = `<file name="${FILE}" type="types" Type="types"/>`; const xml = (gear: string) => core(`\t<ce folder="${FOLDER}">`, `\t\t${gear}`, '\t</ce>', ...ce('mod_loot/Demo_Cars', 'types.xml')); const both = drop([FOLDER, FILE], ['mod_loot/Demo_Cars', 'types.xml']);
+    const clear = `<file name="${FILE}" type="types" />`; const unclear = `<file name="${FILE}" type="types" Type="types"/>`; const xml = (gear: string) => core(`\t<ce folder="${FOLDER}">`, `\t\t${gear}`, '\t</ce>', ...ce('mod_loot/Demo_Cars_x61bd6bd7', 'types.xml')); const both = drop([FOLDER, FILE], ['mod_loot/Demo_Cars_x61bd6bd7', 'types.xml']);
     const { list, notes } = (await (await studio({ [CORE]: xml(clear + unclear) })).ask(both)).preview; expect(list.rows.map((r: any) => r.after)).toEqual(['not known', 'not read']); expect(list.title).toBe('Lines for loot files taken out'); expect(list.change).toBe('2 lines fewer'); expect(notes).toHaveLength(1);
     expect((await (await studio({ [CORE]: xml(clear) })).ask(both)).preview.list.title).toBe('Loot files the game no longer reads'); expect((await (await studio({ [CORE]: xml(clear + unclear) })).ask(drop([FOLDER, FILE]))).preview.notes).toEqual([]);
   });

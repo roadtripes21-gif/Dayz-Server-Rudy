@@ -13,7 +13,7 @@ const placeKey = (p: Place): string => `${p.folder}/${p.file}`.replaceAll('\\', 
 export interface Row { key: string; file: LootFile | null; line: LootLine | null; name: string }
 export const isOwn = (d: LootData, f: LootFile): boolean => f.path === d.own.path;
 export const nameOf = (f: LootFile): string => (f.status === 'base' ? 'The map itself' : f.mod ?? fileName(f.path));
-const LOST: Partial<Record<LootLine['how'], string>> = { unclear: 'Not clear whose file', outside: 'Outside the mission folder', 'other kind': 'Named as two kinds of file' };
+const LOST: Partial<Record<LootLine['how'], string>> = { unclear: 'Not clear whose file', unapproved: 'Not approved by you', 'no records': 'Not known just now', outside: 'Outside the mission folder', 'other kind': 'Named as two kinds of file' };
 /** What to call a file in a sentence about these: its mod, and which file of that mod where the mod alone does not tell them apart. */
 export function callIt(f: LootFile, among: readonly LootFile[]): string {
   const same = among.filter((x) => x.path !== f.path && nameOf(x) === nameOf(f)); if (!same.length) return nameOf(f);
@@ -40,8 +40,16 @@ export function waitingFiles(open: readonly Proposal[]): { files: ReadonlyMap<st
 }
 /** A line names its place as something else than a loot file: that is why it has none, and another name is not what it needs. */
 export const namedOtherwise = (d: LootData, f: LootFile): boolean => f.status === 'no place' && d.lines.some((l) => l.type.toLowerCase() !== 'types' && ((l.how === 'other kind' && l.could.includes(f.path)) || (l.how === 'here' && l.path === f.path)));
-/** Its place has a line already, and that line was for another file. */
-export const placeOfAnother = (d: LootData, f: LootFile): boolean => f.status === 'no place' && d.lines.some((l) => l.was !== undefined && l.could.includes(f.path));
+/** It lies in the folder that Export fills with the mods' files, and it is not Studio's own. */
+export const inStudio = (d: LootData, f: LootFile): boolean => f.inPlace && !isOwn(d, f) && f.path.toLowerCase().startsWith(d.own.path.split('/').slice(0, -2).join('/').toLowerCase() + '/');
+/** Its place has a line already, and Studio has no note that he approved this file for it. */
+export const noYes = (d: LootData, f: LootFile): boolean => f.status === 'no place' && d.lines.some((l) => l.how === 'unapproved' && l.could.includes(f.path));
+/** The same, but Studio's own records cannot be read now, so nobody knows. */
+export const notKnown = (d: LootData, f: LootFile): boolean => f.status === 'no place' && d.lines.some((l) => l.how === 'no records' && l.could.includes(f.path));
+/** It came with a mod, in the example of a map. */
+export const isExample = (f: LootFile): boolean => !!f.otherMap && !f.inPlace && /\/mods\//i.test(f.path);
+/** A file that somebody put there lies at the very place of this one. */
+export const placeTaken = (d: LootData, f: LootFile): boolean => f.status === 'no place' && !!f.why?.startsWith('Its place on the server is taken');
 /** The files a line can mean, when it is not clear which. */
 export const couldBe = (d: LootData, l: LootLine): LootFile[] => d.files.filter((f) => l.could.includes(f.path));
 export const lineWaits = (waits: ReturnType<typeof waitingFiles>, l: Place): string | null => waits.lines.get(placeKey(l)) ?? null;

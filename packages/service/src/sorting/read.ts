@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { compareSorting, isForNew, listNow, OWN_PLACE, parseMarketCategory, parseOlderTiers, parseTypes, sha256Hex, sortItems, zonesOf, type ItemFact, type ItemList, type OlderTiers, type SortFile, type SortInput, type SortList, type Sorting } from '@studio/core';
+import { exampleLimits, missionLimits, otherMap } from '../api/missions';
 import { classify, type Workspace } from '../api/workspace';
 import { unprocessable } from '../api/errors';
 import { gitText } from '../batch/git';
@@ -21,17 +22,18 @@ export interface SortingNow {
 
 /** What Studio's own loot file, for items that have no entry in any other, is called beside the mods. */
 export const OWN_MOD = 'Added by Studio';
-/** The mod a loot file belongs to: its folder under mods/, or the name of the file. Null for the files of the map itself, which lie in the folder of its limits file, as Studio's own one does. */
+/** The mod a loot file belongs to: its folder under mods/, or the name of the file; for a file of another map the name of that map. Null for the files of the map itself, which lie in the folder of its limits file, as Studio's own one does. */
 export function modOfFile(path: string, mission: string): string | null {
   if (path.startsWith(`${mission}/`)) return path.slice(mission.length + 1).toLowerCase() === `${OWN_PLACE.folder}/${OWN_PLACE.file}`.toLowerCase() ? OWN_MOD : null;
+  const map = otherMap(path, mission); if (map !== null) return map;
   const parts = path.split('/'); const at = parts.findIndex((p) => p.toLowerCase() === 'mods');
   return at >= 0 && parts.length > at + 2 ? parts[at + 1]! : posix.basename(path).replace(/\.xml$/i, '');
 }
 
 /** The names the map defines. Without them nothing can be suggested: Studio never makes one up. */
 export async function namesOf(ws: Workspace): Promise<Names> {
-  const files = (await ws.list()).filter((f) => posix.basename(f).toLowerCase() === 'cfglimitsdefinition.xml');
-  if (files.length !== 1) throw unprocessable('no-limits', files.length ? `The working copy has more than one cfglimitsdefinition.xml (${files.join(', ')}), so Studio does not know which map to sort for.` : 'The working copy has no cfglimitsdefinition.xml, so Studio does not know which categories and tiers the map has.');
+  const all = await ws.list(); const files = missionLimits(all, ws.workDir), examples = exampleLimits(all, ws.workDir);
+  if (files.length !== 1) throw unprocessable('no-limits', files.length ? `The working copy has more than one cfglimitsdefinition.xml (${files.join(', ')}), so Studio does not know which map to sort for.` : `The working copy has no cfglimitsdefinition.xml${examples.length ? ' of a map' : ''}, so Studio does not know which categories and tiers the map has.${examples.length ? ` The one in ${posix.dirname(examples[0]!)} came with a mod, and the game does not read it. Copy the one from the folder of your map on the server.` : ''}`);
   const found = await ws.limitsFor(files[0]!);
   if (!found?.doc.categories.size || !found.doc.values.size) throw unprocessable('no-limits', `${files[0]} could not be read, so Studio does not know which categories and tiers the map has: ${found?.doc.issues[0]?.message ?? 'it names none'}`);
   return { path: files[0]!, categories: found.doc.categories, tiers: found.doc.values };

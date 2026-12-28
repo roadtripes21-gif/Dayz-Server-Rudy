@@ -2,15 +2,15 @@
 // Studio's own (loot-add).
 // They write nothing; approving and saving go the way of every proposal. A request says which files or items, never where they go: that is worked out here, each time it is looked at.
 import { posix } from 'node:path';
-import { applyEdits, isLootLine, lineKey, LOOT_FOLDER, mayNameToo, OWN_PLACE, parseEconomyCore, parseTypes, planDrop, planEntries, planLines, sha256Hex, wantsOwnPlace, type LootFileNow, type LootLine, type NewEntry } from '@studio/core';
+import { applyEdits, isLootLine, lineKey, LOOT_FOLDER, mayNameToo, OWN_PLACE, parseEconomyCore, parseTypes, planDrop, planEntries, planLines, sha256Hex, type LootFileNow, type LootLine, type NewEntry } from '@studio/core';
 import type { ProposalMaker } from '../api/features';
 import { bad, notFound, unprocessable } from '../api/errors';
 import { toStored, type FileChangeData, type PreviewField } from '../api/proposals';
 import { checkNewFile, checkResult, EMPTY_SHA256 } from '../batch/batch';
 import type { ProposedEntry } from '../batch/ledger';
 import { carriedItems } from './items';
-import { FOLDER_FIELD, READ_FIELD, SHARED_FIELD } from './placed';
-import { writtenByStudio } from './unplaced';
+import { FOLDER_FIELD, SHARED_FIELD } from './placed';
+import { READ_FIELD, writtenByStudio } from './record';
 import { clashesOf, entriesBy, newlyShared, openCore, isMarked, readLoot, type LootRead } from './read';
 
 const n = (v: number) => v.toLocaleString('en-GB');
@@ -37,17 +37,17 @@ function unseen(r: LootRead): string[] {
     ...(other.length ? [`${nameOf(r.core.path!)} names ${some(other.map(line))} as ${other.length === 1 ? 'a loot file' : 'loot files'}. Studio knows a loot file by its name, such as types.xml or my_types.xml, so it does not look into ${other.length === 1 ? 'this one' : 'these'} and does not know which items stand there.`] : [])];
 }
 /** The change to cfgeconomycore.xml. Two proposals that add the same file, the same new folder, or two files with an item in common cannot be saved together: each says so with an entry of the same name. */
-function lines(r: LootRead, add: readonly LootLine[], shared: readonly ProposedEntry[]): { file: FileChangeData; entries: ProposedEntry[] } {
+function lines(r: LootRead, add: readonly (LootLine & { /** The mod's loot file it is for. */ of?: string })[], shared: readonly ProposedEntry[]): { file: FileChangeData; entries: ProposedEntry[] } {
   const core = openCore(r); const plan = planLines(core.buf, add); if (plan.error) throw unprocessable('invalid', `${core.path}: ${plan.error}`);
   accepts(core.path, core.buf, applyEdits(core.buf, plan.edits)); const has = new Set(core.doc.lines.map((l) => lineKey(l.folder, 'x')));
-  const entries = [...add.map((l) => asEntry(line(l), READ_FIELD, 'no', 'yes')), ...[...new Set(add.map((l) => l.folder))].map((f) => (has.has(lineKey(f, 'x')) ? asEntry(f, FOLDER_FIELD, 'named', 'named, with more files') : asEntry(f, FOLDER_FIELD, '', 'named'))), ...shared];
+  const entries = [...add.map((l) => ({ ...asEntry(line(l), READ_FIELD, 'no', 'yes'), ...(l.of === undefined ? {} : { file: l.of }) })), ...[...new Set(add.map((l) => l.folder))].map((f) => (has.has(lineKey(f, 'x')) ? asEntry(f, FOLDER_FIELD, 'named', 'named, with more files') : asEntry(f, FOLDER_FIELD, '', 'named'))), ...shared];
   return { file: { path: core.path, baseSha256: sha256Hex(core.buf), edits: toStored(plan.edits), entries }, entries };
 }
 
 const load: ProposalMaker = async (ws, request, from) => {
   if (!Array.isArray(request.files) || !request.files.length) throw bad('Tick at least one file first.');
   const wanted = request.files.map((f) => ws.path(f, 'types')); if (new Set(wanted).size !== wanted.length) throw bad('A file is listed twice.');
-  const r = await readLoot(ws, from); openCore(r); const of = new Map(r.now.files.map((f) => [f.path, f]));
+  const r = await readLoot(ws, from, 'stop'); openCore(r); const of = new Map(r.now.files.map((f) => [f.path, f]));
   const files = wanted.map((path): LootFileNow => {
     const f = of.get(path); if (!f) throw notFound(`The file ${path} was not found in the working copy.`);
     const l = f.line === null ? null : r.now.lines[f.line]!; if (l?.how === 'by name') throw unprocessable('no-change', `${nameOf(r.core.path!)} names a file called ${nameOf(path)} already, in ${l.folder}, and Studio takes that for the one of ${called(r, path)}. If it is another one, change that line by hand first.`);
@@ -70,7 +70,7 @@ const load: ProposalMaker = async (ws, request, from) => {
   const maybe = files.filter((f) => f.maybe.length), sick = r.now.files.filter((f) => f.status === 'loaded' && f.why !== null);
   // the same item in a file that the game may read already: only a line of which it is not clear which file it means tells of it
   const twins = clashesOf(r); const perhaps = files.flatMap((f) => (twins.get(f.path) ?? []).flatMap((c) => { const q = of.get(c.path)!; return q.maybe.length && !wanted.includes(q.path) ? [`${some(c.items)} ${c.items.length === 1 ? 'is' : 'are'} in ${called(r, q.path)} too, and the game may read that one already: ${nameOf(r.core.path!)} names ${q.maybe.map((m) => line({ ...m, type: '' })).join(' and ')}, and Studio cannot tell whose file that is. If it is that one, the game would read both, and it is not known for certain which of the two it goes by.`] : []; }));
-  const add = files.map((f) => ({ ...f.place!, type: 'types' })); const { file, entries } = lines(r, add, only); const both = shared.map((s) => s.name);
+  const add = files.map((f) => ({ ...f.place!, type: 'types', ...(f.inPlace ? {} : { of: f.path }) })); const { file, entries } = lines(r, add, only); const both = shared.map((s) => s.name);
   const total = files.reduce((sum, f) => sum + f.items, 0); const what = `${files.length === 1 ? '1 loot file' : `${n(files.length)} loot files`}`; const away = files.filter((f) => !f.inPlace); const strange = files.filter((f) => f.strange.length), twice = files.filter((f) => f.twice.length);
   return {
     files: [file],
@@ -110,7 +110,7 @@ function rowOf(v: any): AddRow {
 
 const add: ProposalMaker = async (ws, request, from) => {
   if (!Array.isArray(request.rows) || !request.rows.length) throw bad('Tick at least one item first.');
-  const rows = request.rows.map(rowOf); const r = await readLoot(ws, from); const core = openCore(r);
+  const rows = request.rows.map(rowOf); const r = await readLoot(ws, from, 'stop'); const core = openCore(r);
   if (!r.base) throw unprocessable('invalid', `The mission folder ${r.mission} has no db/types.xml, so there is no entry to write a new one like.`);
   const map = r.docs.get(r.base); if (!map?.doc.ok) throw unprocessable('read-only-file', `${r.base} is read-only: ${map?.doc.issues.map((i) => i.message).join(' ') ?? 'it could not be read'}`);
   const mine = r.own.there ? r.docs.get(r.own.path) : null; if (mine === undefined || (mine && !mine.doc.ok)) throw unprocessable('read-only-file', `${r.own.path}, Studio's own loot file, is read-only: ${mine?.doc.issues.map((i) => i.message).join(' ') ?? 'it could not be read'}`);
@@ -131,7 +131,6 @@ const add: ProposalMaker = async (ws, request, from) => {
   // the line can be there without the file: somebody took the file away. Then the new file is all it needs
   const key = lineKey(OWN_PLACE.folder, OWN_PLACE.file); const named = core.doc.lines.some((l) => lineKey(l.folder, l.file) === key && isLootLine(l));
   const kind = core.doc.lines.find((l) => lineKey(l.folder, l.file) === key && !isLootLine(l)); if (kind) throw unprocessable('invalid', `${nameOf(core.path)} names ${line({ ...OWN_PLACE, type: '' })}, the place of Studio's own loot file, as "${kind.type}". The game would take the new entries for something else than loot. Take that line out by hand first.`);
-  const claims = named && !r.own.there ? r.files.filter(wantsOwnPlace).map((f) => f.path) : []; if (claims.length) throw unprocessable('invalid', `${nameOf(core.path)} has a line for ${line({ ...OWN_PLACE, type: '' })}. That is the place Studio keeps for its own loot file, but the line may be meant for ${claims.join(' and ')}. Take that line out on the Loot files screen first, and give the folder of that mod another name.`);
   const more = isRead || named ? null : lines(r, [{ folder: r.own.path.slice(r.mission.length + 1, r.own.path.lastIndexOf('/')), file: nameOf(r.own.path), type: 'types' }], []);
   if (more && mine) { const c = newlyShared(r, [r.own.path]).filter((s) => !s.sure); if (c.length) throw unprocessable('same-item', `${some(c.map((x) => x.name))} ${c.length === 1 ? 'stands' : 'stand'} in ${r.own.path} and in another file the game reads. It is not known for certain which of the two the game goes by, so Studio adds no line for both.`); }
   const broken = r.files.filter((f) => !f.entries); const own = rows.some((x) => x.own); const flags = [...new Set(rows.map((x) => x.like))].filter((name) => { return isMarked(map.buf, map.doc.entries.find((x) => x.name === name)!); });
@@ -158,7 +157,7 @@ const add: ProposalMaker = async (ws, request, from) => {
 /** Takes out lines Studio put there: for a mod he no longer wants the game to read, or one whose file has another name now. The folder mod_loot is Studio's, so a line for it counts too, with a word of warning when Studio has no record of it. Other lines are left alone. */
 const drop: ProposalMaker = async (ws, request, from) => {
   if (!Array.isArray(request.lines) || !request.lines.length || !request.lines.every((l: any) => l && text(l.folder) && text(l.file))) throw bad('Say which lines.');
-  const r = await readLoot(ws, from); const core = openCore(r); const own = lineKey(OWN_PLACE.folder, OWN_PLACE.file); const mine = await writtenByStudio(ws.repoRoot);
+  const r = await readLoot(ws, from, 'stop'); const core = openCore(r); const own = lineKey(OWN_PLACE.folder, OWN_PLACE.file); const mine = await writtenByStudio(ws.repoRoot);
   const gone = (request.lines as { folder: string; file: string }[]).map((w) => {
     const key = lineKey(w.folder, w.file); const l = r.now.lines.find((x) => lineKey(x.folder, x.file) === key); if (!l || key === null) throw notFound(`${nameOf(core.path)} has no line for ${w.folder}/${w.file}.`);
     if (!key.startsWith(`${LOOT_FOLDER}/`) && !mine(l)) throw unprocessable('invalid', `The line for ${line(l)} is not one of Studio's, so Studio leaves it alone.`);
@@ -182,11 +181,11 @@ const drop: ProposalMaker = async (ws, request, from) => {
         ...foreign.map((l) => `Studio has no record of writing the line for ${line(l)}.${still.get(l)!.length ? '' : ' If your server has that file, the game stops reading it.'}`),
         ...gone.filter((l) => still.get(l)!.length).map((l) => `${nameOf(core.path)} keeps a line that may name ${line(l)} too: ${some(still.get(l)!)}. Studio cannot make out for certain what it means, so it does not know whether the game still reads this file. Take that line out by hand.`),
       ],
-      notes: gone.some((l) => l.path !== null && !still.get(l)!.length) ? ['The files themselves stay as they are. While the game does not read them, what you change in them does nothing on your server.'] : [],
+      notes: gone.some((l) => (l.path !== null || l.how === 'unapproved') && !still.get(l)!.length) ? ['The files themselves stay as they are. While the game does not read them, what you change in them does nothing on your server.'] : [],
       list: {
         title: open ? 'Lines for loot files taken out' : 'Loot files the game no longer reads', change: open ? `${lines === 1 ? '1 line' : `${n(lines)} lines`} fewer` : `${what} fewer${lines > gone.length ? `, ${n(lines)} lines` : ''}`, suggested: false, added: 0, made: 'You chose this on the Loot files screen. No AI was used.',
         writes: `Only the lines of ${gone.length === 1 ? 'this file' : 'these files'} go out of ${nameOf(core.path)}. Nothing else in it changes.`, columns: { before: 'Now', after: 'After' },
-        rows: gone.map((l) => ({ item: r.now.files.find((f) => f.path === l.path)?.mod ?? line(l), note: l.file, before: l.how === 'unclear' ? 'named, but it is not clear which file it means' : l.path === null ? 'named, but the file is not in your working copy' : `read from ${line(l)}`, after: still.get(l)!.length ? 'not known' : 'not read' })),
+        rows: gone.map((l) => ({ item: r.now.files.find((f) => f.path === l.path)?.mod ?? line(l), note: l.file, before: l.how === 'unclear' ? 'named, but it is not clear which file it means' : l.how === 'unapproved' ? 'named, but without your yes' : l.path === null ? 'named, but the file is not in your working copy' : `read from ${line(l)}`, after: still.get(l)!.length ? 'not known' : 'not read' })),
       },
     },
     requiresConfirmation: false, summary: `Loot files: ${open ? (gone.length === 1 ? 'a line taken out for' : 'lines taken out for') : 'the game no longer reads'} ${gone.length === 1 ? (r.files.some((f) => f.path === gone[0]!.path) ? called(r, gone[0]!.path!) : line(gone[0]!)) : n(gone.length)}`,
