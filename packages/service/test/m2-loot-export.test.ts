@@ -154,7 +154,8 @@ describe('where each file goes, worked out from the files of one commit', () => 
     s.write(`${M}/Mod_Loot/Old/old_types.xml`, types(type('Old'))); s.commit(); expect((await placed(s)).from).toEqual({ [`${M}/Mod_Loot/Demo_Gear_xdc002a93/gear_types.xml`]: GEAR, [`${M}/Mod_Loot/Demo_Cars_x61bd6bd7/types.xml`]: CARS });
   });
   it('two mods whose names differ in capitals only share one folder on Windows', async () => {
-    const a = 'server-copy/mods/PACK/a_types.xml', b = 'server-copy/mods/Pack_x/b_types.xml', c = 'server-copy/mods/pack_X/c_types.xml'; const s = await studio({ [a]: types(type('A')), [b]: types(type('B')), [c]: types(type('C')) }); await s.save(load(a, b, c)); s.write(CORE, core(...ce('mod_loot/PACK', 'a_types.xml'), ...ce('mod_loot/Pack_x', 'b_types.xml'), ...ce('mod_loot/pack_X', 'c_types.xml'))); s.commit();
+    const a = 'server-copy/mods/PACK/a_types.xml', b = 'server-copy/mods/Pack_x/b_types.xml', third = 'server-copy/mods/pack_X/c_types.xml'; const s = await studio({ [a]: types(type('A')), [b]: types(type('B')), [third]: types(type('C')) });
+    const c = s.repo.git('ls-files').split('\n').find((p) => p.toLowerCase() === third.toLowerCase())!; await s.save(load(a, b, c)); /* on Windows it lies in Pack_x, the folder that was there first */ s.write(CORE, core(...ce('mod_loot/PACK', 'a_types.xml'), ...ce('mod_loot/Pack_x', 'b_types.xml'), ...ce('mod_loot/pack_X', 'c_types.xml'))); s.commit();
     const { from } = await placed(s); expect(Object.values(from)).toEqual([a, b, c]); expect(Object.keys(from).map((p) => p.split('/')[4])).toEqual(['PACK', 'Pack_x', 'Pack_x']);
   });
   it('a line for a folder of his own, for Studio\'s own file, outside the mission folder or for nothing sends nothing; nor does the example a mod brings', async () => {
