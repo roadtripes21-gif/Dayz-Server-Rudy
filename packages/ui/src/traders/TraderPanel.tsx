@@ -41,7 +41,7 @@ export interface PanelProps {
   onTakeOutNew: (key: string, className: string) => void;
   /** Market category files by lower-case name. */
   categories: Map<string, { path: string; name: string; items: MarketItemRow[] }>;
-  marketItems: Map<string, MarketItemRow>;
+  marketItems: Map<string, MarketItemRow>; /** Market files, or loot files, that cannot be read: what is in none of the others can be in there. */ unread?: { market: string[]; types: string[] };
   edits: Record<string, string[]>;
   setEdit: (key: string, texts: string[] | null) => void;
   onPrice: (className: string, text: string) => void;
@@ -88,7 +88,7 @@ export function TraderPanel(p: PanelProps) {
     return (
       <>
         {shown.map((i) => (
-          <ItemRow key={i.className} item={i} text={edits[priceKey(i.className)]?.[0]} proposals={open[priceKey(i.className)]} back={back(i)} suggested={suggestedOf(i)}
+          <ItemRow key={i.className} item={i} typesUnread={!!p.unread?.types.length} text={edits[priceKey(i.className)]?.[0]} proposals={open[priceKey(i.className)]} back={back(i)} suggested={suggestedOf(i)}
             locked={busy} onPrice={p.onPrice} extra={extra?.(i)} going={extra ? edits[offerKey(trader.path, 'item', trader.items.find((x) => x.name.toLowerCase() === i.className.toLowerCase())?.name ?? '')]?.[0] === 'remove' : false} preview={p.preview ? p.preview.get(i.className) ?? 'Not part of this trader' : undefined} />
         ))}
         {items.length > shown.length || items.length > SHOW_FIRST ? (
@@ -235,7 +235,7 @@ export function TraderPanel(p: PanelProps) {
               {itemRows(SINGLES, singleItems, (i) => singleExtra(i.className))}
               {noMarket.map((n) => (
                 <tr key={`none-${n}`} data-testid={`single-${n}`} className={edits[offerKey(trader.path, 'item', n)]?.[0] === 'remove' ? 'going' : undefined}>
-                  <td><span className="mono">{n}</span><div className="itemnote warntext">No Market entry, so it has no price here (warning only).</div></td>
+                  <td><span className="mono">{n}</span><div className="itemnote warntext">{p.unread?.market.length ? 'In no Market file that Studio can read, so it does not know the price' : 'No Market entry, so it has no price here'} (warning only).</div></td>
                   <td>–</td><td>–</td><td>–</td><td>–</td>{singleExtra(n)}
                 </tr>
               ))}
@@ -287,10 +287,10 @@ export function TraderPanel(p: PanelProps) {
 
 interface RowProps {
   item: MarketItemRow; text: string | undefined; proposals: string[] | undefined; back: { percent: number; level: string } | null; locked: boolean;
-  onPrice: (className: string, text: string) => void; extra?: ReactNode; preview?: string; going?: boolean; suggested: PriceRow | null | undefined;
+  typesUnread: boolean; onPrice: (className: string, text: string) => void; extra?: ReactNode; preview?: string; going?: boolean; suggested: PriceRow | null | undefined;
 }
 /** One market item on a trader. Memoised: typing redraws only the edited row. */
-const ItemRow = memo(function ItemRow({ item: i, text, proposals, back, locked, onPrice, extra, preview, going, suggested }: RowProps) {
+const ItemRow = memo(function ItemRow({ item: i, text, proposals, back, locked, typesUnread, onPrice, extra, preview, going, suggested }: RowProps) {
   const job = priceJob(i, text);
   const v = i.variants;
   const typed = job?.valid ? (job.request.price as number) : null;
@@ -305,7 +305,7 @@ const ItemRow = memo(function ItemRow({ item: i, text, proposals, back, locked, 
         {v.following ? <span className="sub variants"> +{v.following} variant{v.following === 1 ? '' : 's'}</span> : null}
         {v.following || v.own ? <div className="itemnote">Variants: {v.following} follow{v.following === 1 ? 's' : ''} this price, {v.own} {v.own === 1 ? 'has its' : 'have their'} own entry.</div> : null}
         {i.locked ? <div className="itemnote"><Pill tone="mute">Locked</Pill> {MARKET_LOCK_TEXT[i.locked] ?? 'This entry is not edited.'}</div> : null}
-        {!i.typesMatch ? <div className="itemnote warntext">No entry in any types file (warning only).</div> : null}
+        {!i.typesMatch ? <div className="itemnote warntext">No entry in {typesUnread ? 'a types file that Studio can read' : 'any types file'} (warning only).</div> : null}
         {proposals ? <div className="itemnote"><Pill tone="info">In Proposals: {proposals.join(', ')}</Pill></div> : null}
         {preview !== undefined ? <div className="itemnote preview" data-testid={`preview-${i.className}`}>{preview}</div> : null}
       </td>

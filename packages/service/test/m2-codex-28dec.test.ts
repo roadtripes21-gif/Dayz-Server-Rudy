@@ -18,6 +18,10 @@ describe('an old request for a trader line that was sent again (F-550)', () => {
     expect(await s.refused(old(0))).toMatchObject(unclear); // it was saved: that line is Weapons now
     expect(s.text(MAP)).toBe(NAMES.split('\r\n').slice(1).join('\r\n')); expect((await s.get('/api/proposals')).body.proposals.filter((p: any) => p.status === 'pending')).toEqual([]);
   });
+  it('the message names the proposal that is still open, when an older one asked for the same', async () => {
+    const s = await studio({ [MAP]: NAMES }, { facts: false }); const first = await s.ask(old(1)); await reject(s, first.id); const second = await s.ask(old(1)); await s.save(old(0));
+    expect((await s.refused(second.request)).message).toMatch(new RegExp(`^${second.id} was made .* Discard ${second.id}, open Traders`));
+  });
   it('can still be sent while the file is as it was, and again after a restore', async () => {
     const s = await studio({ [MAP]: NAMES }, { facts: false }); const p = await s.ask(old(1)); await reject(s, p.id); const again = await s.ask(p.request); expect(again.preview.fields[0].item).toBe('Demo_Al.Weapons');
     const batch = await s.approve(again); expect(await s.refused(p.request)).toMatchObject(unclear); await s.restore(batch); expect((await s.ask(p.request)).preview.fields[0].item).toBe('Demo_Al.Weapons');

@@ -13,6 +13,12 @@ describe('a name written with a number for a sign', () => {
   });
   it('is the same item as the plain spelling, so the file has it twice', () => { const d = parseTypes(types(type('a&#97;'), type('AA'))); expect(new Set(d.entries.map((e) => e.name.toLowerCase())).size).toBe(1); expect(d.entries.every((e) => e.locked)).toBe(true); });
   it('that Studio cannot tell the meaning of is odd, and keeps its item as it is', () => { const [e] = parseTypes(types(type('a&nosuch;b'))).entries; expect(e!.oddNames).toBe(true); expect(e!.locked).toBeTruthy(); });
+  it('in a tier or category that Studio cannot tell the meaning of keeps that one item as it is', () => {
+    const [a, b, c] = parseTypes(types(type('one', '<value name="Tier&nosuch;"/>'), type('two').replace('weapons', 'weap&nosuch;ons'), type('three', '<usage name="Town&nosuch;"/>'))).entries; expect([a!.oddNames, b!.oddNames, c!.oddNames]).toEqual([true, true, undefined]);
+  });
+  it('is not written to when it is the name of the item itself: the writer refuses that too', () => {
+    const plan = planNames(types(type('a&#97;', '<value name="Tier1"/>')), [{ name: 'aa', tiers: ['Tier2'] }], { categories: new Set(['weapons']), tiers: new Set(['Tier1', 'Tier2']) }); expect(plan.edits).toEqual([]); expect(plan.errors).toHaveLength(1);
+  });
   it("stands for the same name in the map's own lists", () => {
     const l = parseLimits(enc('<lists><categories><category name="t&#111;ols"/></categories><usageflags/><valueflags><value name="Tier&#49;"/></valueflags></lists>')); expect([...l.categories, ...l.values]).toEqual(['tools', 'Tier1']);
   });

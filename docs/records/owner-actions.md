@@ -23,7 +23,7 @@ One line per item: `- [ ] <what in plain words> (<source>, <date>)`. The Session
   - The sorting words that `milestone-2/goal-2.md` calls not approved, what Claude suggests for the sorting (`milestone-2/goal-6.md`), the copy step of Export for the loot files (`loot-files.md`), and hidden ticks on Suggestions (`goal-4.md`, G4-16). The words of the last check (DV-132 to DV-135) are approved, 27 Dec 2026.
 - [ ] Say whether one more slow test may take up to 5 minutes on GitHub's Windows machine, as others in its file do (F-526; what it checks stays the same; 27 Dec 2026)
 - [ ] Say whether the other new sentences of DV-140 are fine, which were in no picture: one when a zone's file changed since you saw it, and three when Studio cannot tell which zone or trader you meant (nothing waits for it; 27 Dec 2026)
-- [ ] Say whether the new sentences of DV-170 to DV-173 are fine: which trader sells a new item already, and an item that stands twice in a loot file (pictures in the project; nothing waits for it; 28 Dec 2026)
+- [ ] Say whether the new sentences of DV-170 to DV-174 are fine: which trader sells a new item already, an item that stands twice in a loot file, and what Studio says while it cannot read a file (pictures in the project; nothing waits for it; 28 Dec 2026)
 - [ ] Optional: protect the branch `milestone-2` on GitHub as `main` is, until it is merged (Goal 1, 25 Dec 2026)
 - [ ] Typed yes to bring milestone 2 into `main`, after Codex has seen all of it and you have looked (`milestone-2.md`; Goal 7, 26 Dec 2026)
 - [ ] Delete the temporary branch `claude/project-thread-rap4bt` on GitHub, under Branches (left from the Windows tests of 24 Dec; no pull request uses it; GitHub refuses the deletion to Claude; approved by Ed, 25 Dec 2026, 04:59 UTC)

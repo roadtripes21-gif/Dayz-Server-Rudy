@@ -3,7 +3,7 @@
 import { newMarketFile, parseTrader, parseTypes, planFixedPrice, planNewItems, sha256Hex, type NewItem } from '@studio/core';
 import type { ProposalMaker } from '../api/features';
 import { bad, notFound, unprocessable } from '../api/errors';
-import { toStored, type FileChangeData, type Preview, type PreviewField, type ProposalList, type TypesReads } from '../api/proposals';
+import { followUnsure, toStored, type FileChangeData, type Preview, type PreviewField, type ProposalList, type TypesReads } from '../api/proposals';
 import { classify, type Workspace } from '../api/workspace';
 import type { ProposedEntry } from '../batch/ledger';
 import { fileForNew, marketFile, nameOf, onTraders, type MarketFile, type OnTraders } from './shelves';
@@ -25,7 +25,7 @@ function wantedOf(v: any): Wanted {
   return { name: v.name, price: v.price, from: v.from, guess: v.from === 'own' && v.guess === true, colours: v.colours ?? null };
 }
 
-interface Now { files: MarketFile[]; traders: OnTraders; /** The names in the loot files, by their small letters. */ known: Map<string, string> }
+interface Now { files: MarketFile[]; traders: OnTraders; /** The names in the loot files, by their small letters. */ known: Map<string, string>; /** The loot files that cannot be read: what is not in `known` can be in one of them. */ unreadLoot: string[] }
 /** Read once for each request: every open proposal is made again for the list. */
 const asked = new WeakMap<TypesReads, Promise<Now>>();
 function nowOf(ws: Workspace, from: TypesReads): Promise<Now> { let r = asked.get(from); if (!r) asked.set(from, r = readNow(ws)); return r; }
@@ -34,9 +34,9 @@ const parsed = new WeakMap<Workspace, { key: string; now: Now }>();
 async function readNow(ws: Workspace): Promise<Now> {
   const paths = (await ws.list()).filter((p) => ['types', 'market-category', 'trader'].includes(classify(p))); const bufs = await Promise.all(paths.map((p) => ws.read(p))); const key = JSON.stringify(paths.map((p, i) => [p, sha256Hex(bufs[i]!)]));
   const last = parsed.get(ws); if (last?.key === key) return last.now;
-  const of = (kind: string) => paths.flatMap((path, i) => (classify(path) === kind ? [{ path, buf: bufs[i]! }] : [])); const known = new Map<string, string>();
-  for (const { buf } of of('types')) { const doc = parseTypes(buf); if (doc.ok) for (const e of doc.entries) if (!known.has(e.name.toLowerCase())) known.set(e.name.toLowerCase(), e.name); }
-  const now: Now = { files: of('market-category').map(({ path, buf }) => marketFile(path, buf)), traders: onTraders(of('trader').map(({ path, buf }) => ({ path, doc: parseTrader(buf) }))), known }; parsed.set(ws, { key, now }); return now;
+  const of = (kind: string) => paths.flatMap((path, i) => (classify(path) === kind ? [{ path, buf: bufs[i]! }] : [])); const known = new Map<string, string>(); const unreadLoot: string[] = [];
+  for (const { path, buf } of of('types')) { const doc = parseTypes(buf); if (!doc.ok) unreadLoot.push(path); else for (const e of doc.entries) if (!known.has(e.name.toLowerCase())) known.set(e.name.toLowerCase(), e.name); }
+  const now: Now = { files: of('market-category').map(({ path, buf }) => marketFile(path, buf)), traders: onTraders(of('trader').map(({ path, buf }) => ({ path, doc: parseTrader(buf) }))), known, unreadLoot }; parsed.set(ws, { key, now }); return now;
 }
 
 const chosen: ProposalMaker = async (ws, req, from) => {
@@ -45,7 +45,7 @@ const chosen: ProposalMaker = async (ws, req, from) => {
   // the text under "Why" says how many are whose; in the list only the ones that differ from most are marked, and every guess
   const by = (from: Whose) => rows.filter((r) => r.from === from).length; const most = (['theirs', 'own', 'typed'] as const).reduce((a, b) => (by(b) > by(a) ? b : a));
   const note = (r: Wanted, more: string): { note?: string } => { const parts = [r.from !== most || r.guess ? whoseText(r) : '', more].filter(Boolean); return parts.length ? { note: parts.join(', ') } : {}; };
-  const { files, traders, known } = await nowOf(ws, from); const at = files.findIndex((f) => f.path === path); const home = files[at]; if (!home) throw notFound(`The file ${path} was not found in the working copy.`);
+  const { files, traders, known, unreadLoot } = await nowOf(ws, from); const at = files.findIndex((f) => f.path === path); const home = files[at]; if (!home) throw notFound(`The file ${path} was not found in the working copy.`);
   if (!home.doc.ok) throw unprocessable('read-only-file', `${path} is read-only: ${home.doc.issues.map((i) => i.message).join(' ')}`);
   if (home.money) throw unprocessable('invalid', `${home.name} holds the money players pay with, so Studio suggests no prices for it.`);
 
@@ -67,7 +67,7 @@ const chosen: ProposalMaker = async (ws, req, from) => {
     const have = new Set(files.flatMap((f) => f.doc.items.flatMap((i) => [i.className, ...i.variants])).map((x) => x.toLowerCase()));
     for (const name of fresh.flatMap((r) => [r.name, ...r.colours!])) {
       if (have.has(name.toLowerCase())) throw unprocessable('invalid', `"${name}" is in a Market file already.`);
-      if (!known.has(name.toLowerCase())) throw notFound(`"${name}" is in no loot file, so Studio does not know that it exists.`);
+      if (!known.has(name.toLowerCase())) throw notFound(unreadLoot.length ? `"${name}" is in no loot file that Studio can read, so it does not know that it exists. Studio cannot read ${unreadLoot.join(', ')}.` : `"${name}" is in no loot file, so Studio does not know that it exists.`);
     }
     const unread = files.find((f) => !f.doc.ok); if (unread) throw unprocessable('read-only-file', `${unread.path} cannot be read, so Studio does not know whether the new items are in it already. Nothing is added until it can.`);
     const into = fileForNew(files, home); if (into.there?.money) throw unprocessable('invalid', `${into.name} holds the money players pay with, so nothing is added to it.`);
@@ -96,6 +96,7 @@ const chosen: ProposalMaker = async (ws, req, from) => {
   }
   if (!changes.length) throw unprocessable('no-change', 'That would not change anything.');
   if (follow) notes.push(`${count(follow, 'colour')} without an entry of ${follow === 1 ? 'its' : 'their'} own ${follow === 1 ? 'follows' : 'follow'} the price of ${follow === 1 ? 'its' : 'their'} item.`);
+  warnings.push(...followUnsure(follow, files.filter((f) => !f.doc.ok).map((f) => f.path)));
   if (same) notes.push(`${count(same, 'item')} already ${same === 1 ? 'costs' : 'cost'} that.`);
   const what = `${count(list.length, 'price')}${fresh.length ? `, ${count(fresh.length, 'new item')}` : ''}`;
   const parts = [by('theirs') ? `${n(by('theirs'))} from BRAZZ & BLOOD's list, as they ask it` : '', by('own') ? `${n(by('own'))} Studio's own, from your prices and the items' stats` : '', by('typed') ? `${n(by('typed'))} typed by you` : ''].filter(Boolean);

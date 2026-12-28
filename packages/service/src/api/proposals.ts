@@ -276,6 +276,10 @@ async function marketPlanFiles(ws: Workspace, plan: { edits: { docIndex: number;
   return plan.edits.map((d) => ({ path: m.paths[d.docIndex]!, buf: m.bufs[d.docIndex]!, edits: d.edits, sha: sha256Hex(m.bufs[d.docIndex]!) }));
 }
 
+/** A variant follows the price of its item unless it has an entry of its own, and that can be in a Market file that cannot be read (F-574). */
+export const followUnsure = (following: number, unread: readonly string[]): string[] =>
+  (following && unread.length ? [`Studio cannot read ${unread.map((p) => p.split('/').pop()).join(', ')}. If a variant or colour has its own entry there, it keeps its own price.`] : []);
+
 async function buildPrice(ws: Workspace, req: Req): Promise<Built> {
   const className = str(req.className, 'The class name');
   const price = whole(req.price, 'The price');
@@ -296,9 +300,10 @@ async function buildPrice(ws: Workspace, req: Req): Promise<Built> {
   const v = plan.variants!;
   const notes = [`${v.following} variant${v.following === 1 ? '' : 's'} without an entry of their own follow this price; ${v.own} ${v.own === 1 ? 'has its' : 'have their'} own entry and ${v.own === 1 ? 'does' : 'do'} not.`];
   if (files.some((x) => isExchangeCategory(x.buf))) notes.push(CURRENCY_NOTE);
+  const warnings = followUnsure(v.following, m.paths.filter((_, i) => !m.docs[i]!.ok));
   return {
     files: files.map((x) => ({ path: x.path, baseSha256: x.sha, edits: toStored(x.edits), entries })),
-    preview: { fields, bytes: files.flatMap((x) => previewBytes(x.path, x.buf, x.edits)), notes, warnings: [] },
+    preview: { fields, bytes: files.flatMap((x) => previewBytes(x.path, x.buf, x.edits)), notes, warnings },
     requiresConfirmation: false, summary: `${it.className}: fixed price ${price}`,
   };
 }

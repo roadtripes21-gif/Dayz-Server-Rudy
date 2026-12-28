@@ -381,7 +381,9 @@ export async function buildZoneDelete(ws: Workspace, req: Req): Promise<Built> {
     notes.push(inZone.length === 1 ? `The trader standing in this zone stays in ${map!.path} and shows under another zone it stands in, or under "Not in a zone".`
       : `The ${inZone.length} traders standing in this zone stay in ${map!.path} and show under another zone they stand in, or under "Not in a zone".`);
   }
-  return { files, preview: { fields, bytes: [], notes, warnings: [] }, requiresConfirmation: false,
+  const odd = map ? map.doc.entries.filter((e) => e.locked).length : 0; // nobody can say where those stand (F-574)
+  const warnings = odd ? [`Studio cannot read ${odd === 1 ? '1 line' : `${odd} lines`} of ${map!.path}, so it does not know whether a trader on ${odd === 1 ? 'it' : 'them'} stands in this zone. ${odd === 1 ? 'That line stays as it is' : 'Those lines stay as they are'}.`] : [];
+  return { files, preview: { fields, bytes: [], notes, warnings }, requiresConfirmation: false,
     summary: `Delete zone ${name} (${posix.basename(path)})${removeTraders && inZone.length ? ` and its ${inZone.length === 1 ? 'trader' : `${inZone.length} traders`}` : ''}` };
 }
 

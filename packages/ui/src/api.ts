@@ -72,7 +72,7 @@ export interface MarketItemRow {
   /** T3: the first types file that lists the item (the screen's "Mod" column comes from its folder), or null. */
   typesFile: string | null;
 }
-export interface MarketData { globalSellPercent: number | null; settingsOk: boolean | null; items: MarketItemRow[]; warnings: string[]; typesDuplicates: string[]; categoryFiles: string[] }
+export interface MarketData { globalSellPercent: number | null; settingsOk: boolean | null; items: MarketItemRow[]; warnings: string[]; typesDuplicates: string[]; categoryFiles: string[]; /** Files that cannot be read: what is found nowhere can be in one of them. */ unread?: { market: string[]; types: string[] } }
 export interface TraderEntryRow { raw: string; name: string; mode: number | null; locked: boolean; reason: string | null }
 /** T3: what a trader file asks of players, read only; null where the file does not say (or says it in an unexpected form). */
 export interface TraderToday { currencies: string[] | null; minReputation: number | null; maxReputation: number | null; faction: string | null; questId: number | null }
