@@ -96,6 +96,7 @@ describe('the workflow', () => {
     const test = jobs.find((j) => j.startsWith('  test:\n'))!; expect(test).toContain('include: ${{ fromJSON(needs.changes.outputs.runs) }}'); expect(test).toContain('\n    env:\n      STUDIO_DOCUMENTS_ONLY: ${{ needs.changes.outputs.documents_only }}\n      STUDIO_TEST_PART: ${{ matrix.part }}'); expect(test).toContain('fail-fast: false');
   });
   const bare = (job: string) => job.split('\n').filter((l) => l.trim() && !/^\s*#/.test(l)); // without comments and empty lines
+  const plain = (l: string) => l.replace(/(uses: [\w/.-]+)@[0-9a-f]{40}(?= |$)/, '$1@<commit>').replace(/ # .*$/, ''); // the fingerprint of an action, and a comment behind a line
   const joins = jobs.filter((j) => j.startsWith('  windows:\n'));
   it('the check that GitHub requires for Windows keeps its name, always runs, and is green only when every part is', () => {
     // compared whole: one word more ("|| true", a second "if:", a step after it) could turn a red part green
@@ -112,7 +113,7 @@ describe('the workflow', () => {
       '          [ "$RESULT" = success ]',
     ]);
     // no other check may have its name: GitHub could take that one for it
-    expect(runs.map((r) => r.name)).not.toContain('windows-latest'); expect(jobs.filter((j) => bare(j).some((l) => l.includes('(windows-latest)')))).toEqual(joins);
+    expect(runs.map((r) => r.name)).not.toContain('windows-latest'); expect(jobs.flatMap(bare).filter((l) => /^ {4}name:/.test(l))).toEqual(['    name: Which systems to test', `    name: Owner's yes needed`, '    name: Type check and tests (${{ matrix.name }})${{ needs.changes.outputs.suffix }}', '    name: Type check and tests (windows-latest)${{ needs.changes.outputs.suffix }}', '    name: ${{ matrix.name }}${{ needs.changes.outputs.suffix }}', '    name: gitleaks (full history)']);
     for (const f of readdirSync(join(root, '.github/workflows')).filter((n) => n !== 'ci.yml')) expect(readFileSync(join(root, '.github/workflows', f), 'utf8'), f).not.toContain('Type check and tests');
   });
   it('its command, run for real, is red for every answer but "success"', () => {
@@ -126,10 +127,65 @@ describe('the workflow', () => {
   it('a part cannot be left out, and its own red cannot be hidden', () => {
     const text = bare(jobs.join('\n')); const test = bare(jobs.find((j) => j.startsWith('  test:\n'))!);
     // the list of parts is written in one place, whole, and used as it is
-    expect(text.filter((l) => /\bruns=/.test(l))).toEqual([`          echo 'runs=[{"name":"ubuntu-latest","os":"ubuntu-latest"},{"name":"Windows, part 1 of 2","os":"windows-latest","part":"1/2"},{"name":"Windows, part 2 of 2","os":"windows-latest","part":"2/2"}]' >> "$GITHUB_OUTPUT"`]);
-    expect(text.filter((l) => /^ {6}runs:/.test(l))).toEqual(['      runs: ${{ steps.pick.outputs.runs }}']);
-    const at = test.indexOf('    strategy:'); expect(test.slice(at, at + 5).map((l) => l.replace(/ #.*$/, ''))).toEqual(['    strategy:', '      fail-fast: false', '      matrix:', '        include: ${{ fromJSON(needs.changes.outputs.runs) }}', '    runs-on: ${{ matrix.os }}']);
-    expect(test.filter((l) => /^ {4}(if|continue-on-error):|^ {6}(- | {2})(if|continue-on-error):/.test(l))).toEqual([]);
-    expect(test.at(-1)).toBe('      - run: node scripts/github-tests.mjs'); // and nothing after it (public-log.test.ts looks at the steps before it too)
+    expect(text.map(plain).filter((l) => /\bruns\b(?!-on:)/.test(l))).toEqual([
+      '      runs: ${{ steps.pick.outputs.runs }}',
+      `          echo 'runs=[{"name":"ubuntu-latest","os":"ubuntu-latest"},{"name":"Windows, part 1 of 2","os":"windows-latest","part":"1/2"},{"name":"Windows, part 2 of 2","os":"windows-latest","part":"2/2"}]' >> "$GITHUB_OUTPUT"`,
+      '        include: ${{ fromJSON(needs.changes.outputs.runs) }}',
+    ]);
+    // the job that runs a part is compared whole: a check taken out, a "|| true", another shell, or a step that changes what the next one gets would come out green. Only the fingerprints of the actions may change
+    expect(test.map(plain)).toEqual([
+      '  test:',
+      '    name: Type check and tests (${{ matrix.name }})${{ needs.changes.outputs.suffix }}',
+      '    needs: changes',
+      '    strategy:',
+      '      fail-fast: false',
+      '      matrix:',
+      '        include: ${{ fromJSON(needs.changes.outputs.runs) }}',
+      '    runs-on: ${{ matrix.os }}',
+      '    timeout-minutes: 65',
+      '    env:',
+      '      STUDIO_DOCUMENTS_ONLY: ${{ needs.changes.outputs.documents_only }}',
+      '      STUDIO_TEST_PART: ${{ matrix.part }}',
+      '    steps:',
+      '      - uses: actions/checkout@<commit>',
+      '        with:',
+      '          persist-credentials: false',
+      '      - uses: actions/setup-node@<commit>',
+      '        with:',
+      '          node-version: 22',
+      '          cache: npm',
+      '      - run: npm ci',
+      '      - run: npx tsc --noEmit -p .',
+      '      - run: node scripts/checks/records.mjs',
+      '      - run: node scripts/checks/no-third-party.mjs',
+      '      - name: Fetch private fixtures',
+      '        uses: actions/checkout@<commit>',
+      '        with:',
+      '          repository: roadtripes21-gif/Dayz-Server-Fixtures',
+      '          token: ${{ secrets.FIXTURES_TOKEN }}',
+      '          path: .fixtures',
+      '          persist-credentials: false',
+      '      - name: Place fixtures',
+      '        shell: bash',
+      '        run: |',
+      '          cp -R .fixtures/server-copy ./server-copy',
+      '          cp -R .fixtures/reference ./reference',
+      '          mkdir -p packages/core/test/golden/inputs',
+      '          cp -R .fixtures/golden-inputs/. packages/core/test/golden/inputs/',
+      '          rm -rf .fixtures',
+      '      - run: node scripts/github-tests.mjs',
+    ]);
+    // what stands above the jobs counts for all of them: a "defaults:" there could give every command a shell that is always green
+    expect(bare(jobs.join('\n').split('\njobs:\n')[0]!).map(plain)).toEqual([
+      'name: CI',
+      'on:',
+      '  pull_request:',
+      '    types: [opened, synchronize, reopened, ready_for_review]',
+      'permissions:',
+      '  contents: read',
+      'concurrency:',
+      '  group: ${{ github.workflow }}-${{ github.ref }}',
+      '  cancel-in-progress: true',
+    ]);
   });
 });
