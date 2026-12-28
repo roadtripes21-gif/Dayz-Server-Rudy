@@ -2,11 +2,11 @@
 // entry to Studio's own loot file, and back. Screenshots go to $STUDIO_SHOTS. Run `npx vite build` in packages/ui first.
 import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
 import { createRequire } from 'node:module';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ce, core, CORE, FILES, MADE, studio, type, types } from '../../service/test/m2-loot-rig';
+import { ce, core, CORE, FILES, load, MADE, studio, type, types } from '../../service/test/m2-loot-rig';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const dist = fileURLToPath(new URL('../dist', import.meta.url)); const shots = process.env.STUDIO_SHOTS ?? join(tmpdir(), 'studio-shots');
@@ -52,6 +52,16 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))('The loot files, in Chrom
     const s = await start({ [CORE]: core(...ce('Extra', 'gear_types.xml'), '\t<ce folder="mod_loot/Demo_Cars">', '\t\t<file name="types.xml" type="events" />', '\t</ce>') }); await tab(/^Loot files/); await row('file', 'Demo Gear').getByText('only the same name').waitFor(); expect(await row('file', 'Demo Cars').innerText()).toContain('its line says it is no loot'); expect(await box('file', 'Demo Cars').isDisabled()).toBe(true);
     await page.getByRole('button', { name: 'Demo Gear', exact: true }).click(); await page.getByText('Only the name is the same').waitFor(); await fits(); await shot('8-same-name'); await page.getByRole('button', { name: 'Demo Cars', exact: true }).click(); await page.getByText('Its line says it is no loot file').waitFor(); await fits(); await shot('9-other-kind');
     await s.save({ kind: 'types', file: 'server-copy/mods/Demo Cars/types.xml', name: 'DC_Wheel', nominal: 4 }); await menu('Export and Validate'); await page.getByText(/It has a line for mod_loot\/Demo_Cars\/types\.xml that says "events"/).waitFor(); expect(await page.getByRole('button', { name: 'Make the export folder' }).isDisabled()).toBe(true); await fits(); await shot('10-export-waits');
+  });
+  it('a mod is swapped for another that would slip into its place: Export stops, and the way out on the screens leads to the new file', async () => {
+    const s = await start(); const old = 'server-copy/mods/Demo Gear', now = 'server-copy/mods/Demo-Gear/gear_types.xml'; await s.save(load(`${old}/gear_types.xml`)); rmSync(s.full(old), { recursive: true, maxRetries: 10, retryDelay: 100 }); s.write(now, types(type('Unrelated'))); s.write('.gitignore', '**/storage_*/\n'); s.commit(); const stops = page.getByRole('button', { name: 'Make the export folder' });
+    await menu('Export and Validate'); await page.getByText(/that line was for server-copy\/mods\/Demo Gear\/gear_types\.xml\. Another file would take its place now: server-copy\/mods\/Demo-Gear/).waitFor(); expect(await stops.isDisabled()).toBe(true); await fits(); await shot('11-export-another-file');
+    await menu('Sorting'); await tab(/^Loot files/); await row('file', 'Demo-Gear').getByText('its line was for another file').waitFor(); expect(await box('file', 'Demo-Gear').isDisabled()).toBe(true); await page.getByRole('button', { name: 'Not clear whose file' }).click(); await page.getByText('This line was for another file').waitFor(); await fits(); await shot('12-another-file');
+    await row('file', 'Not clear whose file').getByRole('button', { name: 'Stop reading it' }).click(); await row('file', 'Not clear whose file').getByText('In Proposals').waitFor(); await menu('Proposals'); await approve(); await tab(/^Loot files/); await page.getByRole('button', { name: 'Untick all' }).click(); await box('file', 'Demo-Gear').check(); await send(); await menu('Proposals'); await approve();
+    expect(s.text(CORE)).toBe(core(...GEAR)); await menu('Export and Validate'); await page.getByRole('table', { name: 'Changed files' }).getByText('mpmissions/demo.island/mod_loot/Demo_Gear/gear_types.xml').waitFor(); expect(await stops.isEnabled()).toBe(true);
+    // a file that Git was told to ignore: no tick, and Export names it
+    s.write('server-copy/mods/storage_box/types.xml', types(type('Box'))); await page.getByRole('button', { name: 'Check again' }).click(); await page.getByText('1 file is not in Git.').waitFor(); expect(await stops.isDisabled()).toBe(true); await fits(); await shot('13-export-ignored');
+    await menu('Sorting'); await tab(/^Loot files/); await row('file', 'storage_box').getByText('cannot be copied').waitFor(); await page.getByRole('button', { name: 'storage_box', exact: true }).click(); await page.getByText('Export cannot copy it').waitFor(); expect(await box('file', 'storage_box').isDisabled()).toBe(true); await fits(); await shot('14-ignored');
   });
   it('nothing went wrong on any page', () => expect(problems).toEqual([]));
 });
