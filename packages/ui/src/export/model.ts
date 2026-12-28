@@ -11,6 +11,9 @@ const s = count;
 
 export const LEVEL: Record<ExportCheck['level'], { label: string; tone: Tone }> = { ok: { label: 'OK', tone: 'ok' }, look: { label: 'Look', tone: 'warn' }, fix: { label: 'Fix', tone: 'bad' } };
 
+/** Not changed by anybody: Git was told to ignore it (`PASSED` in the service). */
+const ignored = (i: ExportCheck['items'][number]): boolean => i.detail.startsWith('Git was told to ignore');
+
 /**
  * The bold start and the rest of a check's line. `toCopy` = how many files there are to copy (not to delete).
  * `more`: a file was changed outside Studio (`notListed`). Three lines look at the files on the list only, so then they say that.
@@ -19,7 +22,8 @@ export const LEVEL: Record<ExportCheck['level'], { label: string; tone: Tone }> 
 export function checkText(c: ExportCheck, toCopy: number, more = false, counted = true): [string, string] {
   const k = counted ? c.items.length : 2; const s = counted ? count : some; const ok = c.level === 'ok'; const these = more ? 'files on the list' : 'changed files';
   switch (c.id) {
-    case 'outside': return ok ? ['Files match History.', 'Nothing was changed outside Studio.'] : [`${s(k, 'file was', 'files were')} changed outside Studio.`, k === 1 ? 'Put it back, delete it if it is a leftover copy, or save it in Git yourself. Then check again.' : 'Put them back, delete any leftover copies, or save them in Git yourself. Then check again.'];
+    case 'outside': if (!ok && c.items.length && c.items.every(ignored)) return [`${s(k, 'file is', 'files are')} not in Git.`, 'What to do stands below. Then check again.'];
+      return ok ? ['Files match History.', 'Nothing was changed outside Studio.'] : [`${s(k, 'file was', 'files were')} changed outside Studio${c.items.some(ignored) ? ', or not in Git' : ''}.`, k === 1 ? 'Put it back, delete it if it is a leftover copy, or save it in Git yourself. Then check again.' : 'Put them back, delete any leftover copies, or save them in Git yourself. Then check again.'];
     case 'not-gone': return [`${s(k, 'file')} to delete may still be there.`, 'Studio does not ask you to delete a file on the server while it may still be in your working copy. Close any program that has it open and check again. If this line stays, ask for help.'];
     case 'other-bytes': return c.items.every((i) => i.detail.startsWith('Not compared')) ? [`${s(k, 'changed file')} could not be compared with Git.`, 'Another program may have it open. Wait a moment, then check again.'] : [`${s(k, 'changed file is', 'changed files are')} not the same in Git.`, 'The export folder is made from Git, so its copy would not be identical to your working copy. Ask for help to put this right.'];
     case 'changed-readable': return ok ? [`${more ? 'Files on the list' : 'Changed files'} can be read.`, toCopy === 0 ? `There are none to copy${more ? ' yet' : ''}.` : toCopy === 1 ? 'It opens cleanly.' : `All ${n(toCopy)} open cleanly.`] : c.level === 'look' ? changedToLookAt(c.items.length, c.unchecked ?? 0, counted) : [`${s(k, 'changed file')} cannot be read.`, 'Do not copy these: put them right, or restore an earlier state in History.'];
@@ -98,10 +102,13 @@ export function listTitle(files: ExportFile[], since: string, all: boolean, firs
 }
 /** That heading, or any other line that sums up the last answer, as far as it can be said now. */
 export const asFarAsKnown = (text: string, trust: Trust, seen: Date, checking = 'Checking…'): string => (trust === 'checking' ? checking : trust === 'away' ? `${text} (checked at ${clock(seen)})` : text);
+/** Why an empty list does not mean that nothing has to go to the server: a file that was changed outside Studio, or anything else that stops Export (which can be about a file on no list). */
+export const whyEmpty = (checks: ExportCheck[]): false | 'changed' | 'first' => (checks.some((c) => c.id === 'outside' && c.level === 'fix' && !c.items.every(ignored)) ? 'changed' : checks.some((c) => c.level === 'fix') ? 'first' : false);
 /** What stands in the place of an empty list. */
-export function emptyText(since: string, trust: Trust, more = false): string {
+export function emptyText(since: string, trust: Trust, why: ReturnType<typeof whyEmpty> = false): string {
   if (trust === 'checking') return 'Checking again whether a server file has changed…';
-  if (more) return 'A file in the "Fix" line above was changed outside Studio, so it is not on this list yet. Put that line right first.';
+  if (why === 'first') return 'Something in your working copy has to be put right first: see the "Fix" line above. Until then Studio cannot say whether anything has to go to your server.';
+  if (why) return 'A file in the "Fix" line above was changed outside Studio, so it is not on this list yet. Put that line right first.';
   const copied = since === 'copied' ? ' since you last copied' : '';
   if (trust === 'away') return `No server file had changed${copied}. ${AGAIN}`;
   return `No server file has changed${copied}.${copied ? '' : ' Approved changes show here.'}`;

@@ -5,7 +5,7 @@ import { errorText } from '../shell/unsent';
 import { onTold, useInFront } from '../shell/otherWindows';
 import { formatWhen } from '../history/model';
 import { LOOT_FOLDER } from '@studio/core/src/loot/files';
-import { asFarAsKnown, CHANGE, checkSaid, checkSummary, emptyText, LEVEL, listTitle, LOOK_FIRST, lookFirst, lootPlaces, madeText, notListed, toPutRight, WAITING, whatChanged, type Trust } from './model';
+import { asFarAsKnown, CHANGE, checkSaid, checkSummary, emptyText, LEVEL, listTitle, LOOK_FIRST, lookFirst, lootPlaces, madeText, notListed, toPutRight, WAITING, whatChanged, whyEmpty, type Trust } from './model';
 
 const Pill = ({ tone, children }: { tone: string; children: React.ReactNode }) => <span className={`pill ${tone}`}>{children}</span>;
 const files = (n: number) => `${n.toLocaleString('en-GB')} file${n === 1 ? '' : 's'}`;
@@ -87,7 +87,7 @@ export function ExportScreen({ api }: { api: StudioApi }) {
   const settled = busy === null;
   const trust: Trust = !settled ? 'checking' : front ? 'now' : 'away';
   const summary = state ? checkSummary(state.checks) : null;
-  const look1st = toPutRight(state?.checks ?? []); const places = lootPlaces(state?.files ?? []); const more = notListed(state?.checks ?? []);
+  const look1st = toPutRight(state?.checks ?? []); const places = lootPlaces(state?.files ?? []); const more = notListed(state?.checks ?? []); const why = whyEmpty(state?.checks ?? []); const unsaid = state?.files.length ? more : !!why;
   const onServer = (f: ExportState['files'][number]) => (!settled ? WAITING : look1st(f) ? LOOK_FIRST : CHANGE[f.change]);
   const open = !usable || showChecks || !!state?.blocked;
   const toCopy = state?.files.filter((f) => f.change !== 'delete').length ?? 0;
@@ -115,9 +115,9 @@ export function ExportScreen({ api }: { api: StudioApi }) {
 
               <section className="card exp-card" aria-label="Changed files">
                 <div className="exp-head">
-                  <h2 className="h2"><span className="exp-n">2</span>{asFarAsKnown(listTitle(state.files, state.since.kind, all, look1st, more), trust, seen, 'Checking which files changed…')}</h2>
+                  <h2 className="h2"><span className="exp-n">2</span>{asFarAsKnown(listTitle(state.files, state.since.kind, all, look1st, unsaid), trust, seen, 'Checking which files changed…')}</h2>
                   <div className="exp-acts">
-                    <span className="sub">{state.since.kind === 'copied' ? `last copied ${when(state.since.at)}${state.since.after ? ` (after ${state.since.after})` : ''}` : all ? '' : state.since.kind === 'none' ? (trust === 'now' && !more ? 'nothing changed yet' : '') : trust === 'checking' ? '' : 'nothing marked as copied yet'}</span>
+                    <span className="sub">{state.since.kind === 'copied' ? `last copied ${when(state.since.at)}${state.since.after ? ` (after ${state.since.after})` : ''}` : all ? '' : state.since.kind === 'none' ? (trust === 'now' && !unsaid ? 'nothing changed yet' : '') : trust === 'checking' ? '' : 'nothing marked as copied yet'}</span>
                     {state.since.kind === 'copied' || all ? <button type="button" className="link" disabled={locked} onClick={() => void check('check', !all)}>{all ? 'List only what changed since you last copied' : 'List everything since the start'}</button> : null}
                   </div>
                 </div>
@@ -130,7 +130,7 @@ export function ExportScreen({ api }: { api: StudioApi }) {
                       ))}</tbody>
                     </table>
                   </div>
-                ) : <div className="sub" data-testid="no-files">{emptyText(state.since.kind, trust, more)}</div>}
+                ) : <div className="sub" data-testid="no-files">{emptyText(state.since.kind, trust, why)}</div>}
                 {state.since.kind === 'first' || state.since.kind === 'none' ? <div className="sub exp-hand">Changes you saved in Git by hand before Studio's first change are not on this list.</div> : null}
               </section>
 

@@ -8,9 +8,9 @@ export interface LootFile {
   path: string; mod: string | null; status: LootStatus; items: number; /** Where a line says it lies, inside the mission folder. */ place: Place | null; /** Lines that may mean this file already. */ maybe: Place[];
   /** It lies in that place in the working copy as well. */ inPlace: boolean; /** Which line names it, from 0. */ line: number | null; /** That line is for a folder the working copy does not have, and only the name of the file is the same: not proved. */ guess: boolean; why: string | null;
   /** Categories, tiers and places the map does not define. `idle`: how many of the items have no stock: sorting those changes nothing in the file. `stuck`: how many Studio cannot put right at all. */ strange: { name: string; items: number; idle?: number; stuck?: number }[]; twice: string[]; /** Its items that the map's own file has too. */ inMap: string[]; /** Other files with some of the same items, read or not: Studio adds no line for both. */ clashes: { path: string; items: string[] }[];
-  /** He had Studio take its line out before. */ stopped: boolean;
+  /** He had Studio take its line out before. */ stopped: boolean; /** Git was told to pass over it, so Studio can neither save it nor copy it. */ passed?: boolean;
 }
-export interface LootLine extends Place { type: string; path: string | null; /** `unclear`: the files it can mean. */ could: string[]; how: 'here' | 'planned' | 'by name' | 'unclear' | /** The place of a mod's loot file, named as something else than loot. */ 'other kind' | 'outside' | 'missing'; again: boolean; /** Studio takes it out when he asks. */ canStop: boolean }
+export interface LootLine extends Place { type: string; path: string | null; /** `unclear`: the files it can mean. */ could: string[]; how: 'here' | 'planned' | 'by name' | 'unclear' | /** The place of a mod's loot file, named as something else than loot. */ 'other kind' | 'outside' | 'missing'; again: boolean; /** Studio takes it out when he asks. */ canStop: boolean; /** The file this line was for. The one in `could` is another, that would slip into its place. */ was?: string }
 export interface LootData { core: { path: string | null; problem: string | null }; lines: LootLine[]; own: { path: string; there: boolean }; files: LootFile[] }
 
 export type Sure = 'high' | 'medium' | 'low' | 'unknown';

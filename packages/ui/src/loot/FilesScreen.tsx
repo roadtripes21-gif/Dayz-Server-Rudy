@@ -8,7 +8,7 @@ import { SORT_HREF } from '../sorting/SortScreen';
 import { Alerts, Mono } from '../sorting/parts';
 import '../sorting/sorting.css';
 import { httpLootApi, type LootApi, type LootData, type LootFile, type LootLine } from './api';
-import { blockedBy, callIt, couldBe, count, fileName, isOwn, isTicked, items, lineWaits, list, namedOtherwise, nameOf, readRows, tickedFiles, twinsOf, unreadFiles, waitingFiles, type Clash, type Row, type Ticks } from './model';
+import { blockedBy, callIt, couldBe, count, fileName, isOwn, isTicked, items, lineWaits, list, namedOtherwise, nameOf, placeOfAnother, readRows, tickedFiles, twinsOf, unreadFiles, waitingFiles, type Clash, type Row, type Ticks } from './model';
 import { Card, Foot, Lit, Tile, Waits } from './parts';
 import { useLoot } from './useLoot';
 import './loot.css';
@@ -107,9 +107,9 @@ const unread = (f: LootFile): boolean => !!f.why && f.status !== 'no place';
 const Also = ({ f, among, all }: { f: LootFile; /** What it has to be told apart from. */ among: readonly Clash[]; all: readonly Clash[] }) => (all.length ? <span className="srt-f"><span className="warntext">{items(all[0]!.items.length)}</span> also in {callIt(all[0]!.file, [f, ...among.map((c) => c.file)])}{all.length > 1 ? ` and ${count(all.length - 1)} more` : ''} </span> : null);
 /** What there is to look at first, in a few words. The panel says the rest. */
 function Look({ f, data }: { f: LootFile; data: LootData }) {
-  if (f.why) return <span className="warntext">{namedOtherwise(data, f) ? 'its line says it is no loot' : f.status === 'no place' ? 'needs another name' : 'Studio cannot read it'} </span>;
+  if (f.why) return <span className="warntext">{namedOtherwise(data, f) ? 'its line says it is no loot' : placeOfAnother(data, f) ? 'its line was for another file' : f.status === 'no place' ? 'needs another name' : 'Studio cannot read it'} </span>;
   return <>
-    {f.guess ? <span className="warntext">only the same name </span> : null}{f.stopped ? <span className="srt-f">you had it stopped </span> : null}{f.maybe.length ? <span className="warntext">may be read already </span> : null}
+    {f.passed ? <span className="warntext">cannot be copied </span> : null}{f.guess ? <span className="warntext">only the same name </span> : null}{f.stopped ? <span className="srt-f">you had it stopped </span> : null}{f.maybe.length ? <span className="warntext">may be read already </span> : null}
     {f.strange.length ? <span className="srt-f"><span className="warntext" style={{ fontSize: 20 }}>{f.strange.slice(0, 3).map((x) => x.name).join(', ')}{f.strange.length > 3 ? ` and ${count(f.strange.length - 3)} more` : ''}</span> not on your map </span> : f.twice.length ? <span className="srt-f">{f.twice.length === 1 ? '1 item is' : `${count(f.twice.length)} items are`} in it twice </span> : null}
   </>;
 }
@@ -124,7 +124,8 @@ function Panel({ row, data }: { row: Row | null; data: LootData }) {
       <div className="sub">{row.name}{f && !unread(f) ? `, ${items(f.items)}` : ''}</div>
       {f?.status === 'base' ? <div className="what" style={{ marginTop: 10 }}>The game always reads this one. It needs no line.</div> : null}
     </div>
-    {f?.why ? <Card lab={namedOtherwise(data, f) ? 'Its line says it is no loot file' : f.status === 'no place' ? 'It needs another name' : 'Studio cannot read it'} warn>{f.why}</Card> : null}
+    {f?.why ? <Card lab={namedOtherwise(data, f) ? 'Its line says it is no loot file' : placeOfAnother(data, f) ? 'Its line was for another file' : f.status === 'no place' ? 'It needs another name' : 'Studio cannot read it'} warn>{f.why}</Card> : null}
+    {f?.passed ? <Card lab="Export cannot copy it" warn>Git, which keeps your backups, was told to ignore this file, so Studio cannot save or copy it. Usually that is because a folder it lies in has a name that begins with storage_. Give that folder another name.</Card> : null}
     {f ? null : <LostLine line={row.line!} data={data} />}
     {f?.guess ? <Card lab="Only the name is the same" warn>cfgeconomycore.xml names {f.place!.folder}/{f.place!.file}. Your working copy has no such file there, and this is the only one with that name, so Studio takes it for this one. That is not proved, and Export copies nothing to {f.place!.folder}. If it is this file, take that line out by hand and tick the file here: then Export puts it where its new line says.</Card> : null}
     {f?.stopped ? <Card lab="You had it stopped">Studio took its line out of cfgeconomycore.xml when you asked for that. So this file is not ticked for you.</Card> : null}
@@ -151,8 +152,9 @@ function PutRight({ strange }: { strange: LootFile['strange'] }) {
 function LostLine({ line, data }: { line: LootLine; data: LootData }) {
   const files = couldBe(data, line); const could = files.map((f) => callIt(f, files)); const alone = 'Studio did not write that line, so it leaves it alone.';
   if (line.how === 'outside') return <Card lab="Not a place in the mission folder" warn>The game looks for its loot files inside the mission folder, and this line leaves it. {alone}</Card>;
+  if (line.was !== undefined) return <Card lab="This line was for another file" warn>It was for <Mono>{line.was}</Mono>. Another file would take its place now: <Mono>{line.could[0]}</Mono>. Studio does not decide that for you, so Export stops. If you want the new one, press "Stop reading it" here, approve and save that, and then tick the new one. If not, put the first file back.</Card>;
   if (line.how === 'unclear') return <Card lab="Not clear whose file it is" warn>{could.length ? `It can be ${could.slice(0, 4).join(' or ')}${could.length > 4 ? ' or another one' : ''}` : `It can be ${line.could.slice(0, 4).join(' or ')}${line.could.length > 4 ? ' or another one' : ''}`}, so Studio does not know which items the game reads there. {!line.canStop ? alone : files.some((f) => f.status === 'no place') ? 'Give one of them another name, as their own rows say. Then it is clear again.' : 'Stop reading it here, and tick the right one.'}</Card>;
-  if (line.how === 'other kind') return <Card lab="Named as two kinds of file" warn>One line for this place says that it is a loot file, and another one that it is something else, so Export copies nothing there. Put the wrong line right by hand, or take it out.</Card>;
+  if (line.how === 'other kind') return <Card lab="Named as two kinds of file" warn>One line for this place says that it is a loot file, and another one that it is something else, so Export copies nothing there. Put the wrong line right by hand, or take it out. Until then Export stops.</Card>;
   if (line.path !== null) return <Card lab="Studio does not look into it" warn>Studio knows a loot file by its name, such as types.xml or my_types.xml. This one has another name, so Studio does not know which items are in it. {line.canStop ? 'Give the file such a name, stop reading the old one here and tick the new one.' : `${alone} Give the file such a name, in the line too, and Studio looks into it.`}</Card>;
   return <Card lab="The file is not there" warn>cfgeconomycore.xml names it, and your working copy has no such file. {line.canStop ? 'If a mod gave its file another name, stop reading the old one here and tick the new one.' : `${alone} If the file is on your server, all is well there, but Studio does not know which items are in it.`}</Card>;
 }
@@ -161,6 +163,7 @@ function LostLine({ line, data }: { line: LootLine; data: LootData }) {
 function Twins({ f, data }: { f: LootFile; data: LootData }) {
   const all = twinsOf(data, f); const read = f.status === 'loaded' ? all.filter((c) => c.file.status === 'loaded') : []; const blind = data.files.some(unread) || readRows(data).some((r) => !r.file);
   const says = (some: readonly Clash[]) => some.map((c) => <span key={c.file.path}><Mono>{list(c.items)}</Mono> {c.items.length === 1 ? 'is' : 'are'} in {callIt(c.file, [f, ...all.map((x) => x.file)])} too. </span>); const lab = all.length && all.every((c) => c.file.mod === f.mod) ? 'Two files with the same item' : 'Two mods with the same item';
-  if (read.length) return <Card lab={lab} warn>The game reads both files, and nobody knows for certain which one counts. {says(read)}Let it read only one of them.</Card>;
-  return <Card lab={lab} warn={all.length > 0}>{all.length && [f, ...all.map((c) => c.file)].some((x) => x.maybe.length) ? 'The game may read one of them already. If it reads both, nobody knows for certain which one counts.' : 'Studio never lets the game read both files, because nobody knows for certain which one counts.'} {all.length ? says(all) : blind ? 'This file has no such item, as far as Studio can read your files.' : data.files.some((x) => x.clashes.length) ? 'This file has no such item.' : 'Your mods have no such item today.'}</Card>;
+  const sure = !f.guess && read.every((c) => !c.file.guess); // of a file that only has the name a line says, nobody knows that the game reads it (X-6)
+  if (read.length) return <Card lab={lab} warn>{sure ? 'The game reads both files, and nobody knows for certain which one counts.' : 'The game may read both files. Of one of them only the name is the same as in its line, so that is not proved. If it reads both, nobody knows for certain which one counts.'} {says(read)}Let it read only one of them.</Card>;
+  return <Card lab={lab} warn={all.length > 0}>{all.length && [f, ...all.map((c) => c.file)].some((x) => x.maybe.length || x.guess) ? 'The game may read one of them already. If it reads both, nobody knows for certain which one counts.' : 'Studio never lets the game read both files, because nobody knows for certain which one counts.'} {all.length ? says(all) : blind ? 'This file has no such item, as far as Studio can read your files.' : data.files.some((x) => x.clashes.length) ? 'This file has no such item.' : 'Your mods have no such item today.'}</Card>;
 }
