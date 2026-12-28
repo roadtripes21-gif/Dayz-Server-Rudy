@@ -1,5 +1,5 @@
-// The Windows tests on GitHub run in two parts (owner's yes, 26 Dec 2026). Together they must be exactly the tests of one run, so every way of losing one is tried here:
-// first the comparison by itself (scripts/checks/test-parts.mjs), then the real scripts in a small scratch project, then the workflow file.
+// The Windows tests on GitHub run in parts (owner's yes, 26 Dec 2026; six since 28 Dec 2026). Together they must be exactly the tests of one run, so every way of losing one is tried here:
+// first how the files are divided and the comparison by itself (scripts/checks/test-parts.mjs), then the real scripts in a small scratch project, then the workflow file.
 import { describe, it, expect, afterEach } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -7,9 +7,25 @@ import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { judgeParts, readPart } from '../../../scripts/checks/test-parts.mjs';
+import { testSourceFiles } from '../../../scripts/checks/test-baseline.mjs';
+import { divide, judgeParts, readPart } from '../../../scripts/checks/test-parts.mjs';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
+
+describe('dividing the test files', () => {
+  it('the slow ones are spread, each into the part with the least to do, and the slowest comes first', () => {
+    expect(divide(['a', 'b', 'c', 'd', 'e'], { a: 30, b: 90, c: 40, d: 60, e: 20 }, 2)).toEqual([['b', 'a'], ['d', 'c', 'e']]);
+    expect(divide(['b', 'a', 'c'], { a: 30, b: 90, c: 40 }, 2)).toEqual(divide(['c', 'b', 'a'], { c: 40, b: 90, a: 30 }, 2)); // every machine gets the same answer, in whatever order it finds the files
+  });
+  it.each<[string, unknown]>([['no list of times', undefined], ['a list that is no list', 'x'], ['wrong times', { a: -1, b: 'long', c: NaN, d: null, e: Infinity, toString: 3 }], ['a file that is gone, and one that is new', { z: 900, a: 30 }]])('with %s every file is still in one part, and no part is empty', (_what, times) => {
+    const files = ['a', 'b', 'c', 'd', 'e', 'toString', 'f']; const parts = divide(files, times, 3); expect(parts).toHaveLength(3); expect(parts.flat().sort()).toEqual([...files].sort()); for (const p of parts) expect(p.length).toBeGreaterThan(0);
+  });
+  it('the real files with the real times: every file in one of the six parts, and the parts about equally long', () => {
+    const { seconds } = JSON.parse(readFileSync(join(root, 'docs/records/test-times.json'), 'utf8')) as { seconds: Record<string, number> }; const files = testSourceFiles(root).map(([f]) => f);
+    const parts = divide(files, seconds, 6); expect(parts.flat().sort()).toEqual([...files].sort());
+    const long = parts.map((p) => p.reduce((n, f) => n + (seconds[f] ?? 5), 0)); expect(Math.max(...long) - Math.min(...long)).toBeLessThan(60); // added up over the files that run beside each other
+  });
+});
 
 describe('comparing the parts', () => {
   const baseline = { testFiles: 3, tests: 6, allowedSkips: [{ file: 'c', name: 'x', reason: 'r' }] };
@@ -59,14 +75,19 @@ describe('the real scripts in a scratch project with four test files', () => {
     const r = spawnSync(process.execPath, [join(dir, 'scripts/github-tests.mjs')], { cwd: dir, encoding: 'utf8', env, timeout: 100000 }); return { code: r.status, out: `${r.stdout}\n${r.stderr}` };
   }
   const passed = (out: string) => Number(/PASSED: (\d+) passed/.exec(out)?.[1]);
-  /** Which of the files are in part 1 depends on their names only. */
   const partOf = (dir: string, name: string) => { const out = join(dir, 'count.json'); expect(spawnSync(process.execPath, [join(dir, 'scripts/count-tests.mjs'), '1/2', out], { cwd: dir, encoding: 'utf8', timeout: 100000 }).status).toBe(0); return JSON.parse(readFileSync(out, 'utf8')).files.some((f: { file: string }) => f.file.endsWith(`/${name}.test.ts`)) ? '1/2' : '2/2'; };
   const otherPart = (part: string) => (part === '1/2' ? '2/2' : '1/2');
 
   it('both parts are green, run each test once between them, and each says that nothing is missing', () => {
     const dir = scratch(); const one = run(dir, '1/2'), two = run(dir, '2/2');
     for (const [r, n] of [[one, 1], [two, 2]] as const) { expect(r.code, r.out).toBe(0); expect(r.out).toContain(`ALL TESTS OF PART ${n} OF 2 PASSED`); expect(r.out).toMatch(/in 2 files\./); expect(r.out).toContain('Together the 2 parts hold 10 tests in 4 files'); }
-    expect(passed(one.out) + passed(two.out)).toBe(10);
+    expect(passed(one.out) + passed(two.out)).toBe(10); expect(one.out).not.toContain('Seconds for each test file'); // none took that long
+  }, 240000);
+  it('the times on record decide which file goes where, in the run and in the count; a slow file is named with its seconds', () => {
+    const slow = `import { it } from 'vitest';\nit('one', async () => { await new Promise((r) => setTimeout(r, 6000)); });\nit('two', () => {});\n`; const dir = scratch({ b: slow });
+    writeFileSync(join(dir, 'docs/records/test-times.json'), JSON.stringify({ seconds: { 'packages/service/test/b.test.ts': 100, 'packages/service/test/a.test.ts': 1, 'packages/service/test/c.test.ts': 1, 'packages/service/test/d.test.ts': 1 } }));
+    const one = run(dir, '1/2'); expect(one.code, one.out).toBe(0); expect(one.out).toMatch(/PASSED: 2 passed, 0 failed, 0 skipped, in 1 files/); expect(one.out).toContain('Together the 2 parts hold 10 tests in 4 files'); expect(one.out).toMatch(/Seconds for each test file that took 5 or more[^\n]*: \{"packages\/service\/test\/b\.test\.ts":\d+\}\n/);
+    const two = run(dir, '2/2'); expect(two.code, two.out).toBe(0); expect(two.out).toMatch(/PASSED: 8 passed, 0 failed, 0 skipped, in 3 files/);
   }, 240000);
   it('a lost test makes both parts red, whichever part it was in; a skipped one, also a listed one, counts as there', () => {
     const lost = scratch({ d: file(1) }); for (const part of ['1/2', '2/2']) { const r = run(lost, part); expect(r.code, r.out).not.toBe(0); expect(r.out).toMatch(/NOT PASSED[\s\S]*Only 9 tests were registered; the baseline has 10/); }
@@ -92,7 +113,7 @@ describe('the workflow', () => {
   const runs = JSON.parse(/echo 'runs=(\[.*\])'/.exec(jobs.join('\n'))![1]!) as { name: string; os: string; part?: string }[];
   it('Linux runs everything; Windows runs every part, each once', () => {
     expect(runs.filter((r) => r.os === 'ubuntu-latest')).toEqual([{ name: 'ubuntu-latest', os: 'ubuntu-latest' }]);
-    const parts = runs.filter((r) => r.os === 'windows-latest').map((r) => r.part); expect(parts).toEqual(['1/2', '2/2']); expect(runs).toHaveLength(3);
+    const parts = runs.filter((r) => r.os === 'windows-latest').map((r) => r.part); expect(parts).toEqual(['1/6', '2/6', '3/6', '4/6', '5/6', '6/6']); expect(runs).toHaveLength(7);
     const test = jobs.find((j) => j.startsWith('  test:\n'))!; expect(test).toContain('include: ${{ fromJSON(needs.changes.outputs.runs) }}'); expect(test).toContain('\n    env:\n      STUDIO_DOCUMENTS_ONLY: ${{ needs.changes.outputs.documents_only }}\n      STUDIO_TEST_PART: ${{ matrix.part }}'); expect(test).toContain('fail-fast: false');
   });
   const bare = (job: string) => job.split('\n').filter((l) => l.trim() && !/^\s*#/.test(l)); // without comments and empty lines
@@ -109,7 +130,7 @@ describe('the workflow', () => {
       '    runs-on: ubuntu-latest', '    timeout-minutes: 5', '    permissions: {}', '    steps:', '      - env:',
       '          RESULT: ${{ needs.test.result }}',
       '        run: |',
-      `          echo "The two Windows parts and the Linux run together: $RESULT. If this is not 'success', look at the 'Type check and tests' that is red."`,
+      `          echo "The Windows parts and the Linux run together: $RESULT. If this is not 'success', look at the 'Type check and tests' that is red."`,
       '          [ "$RESULT" = success ]',
     ]);
     // no other check may have its name: GitHub could take that one for it
@@ -121,7 +142,7 @@ describe('the workflow', () => {
     const lines = bare(joins[0]!); const command = lines.slice(lines.indexOf('        run: |') + 1).map((l) => l.slice(10)).join('\n');
     // GitHub runs it with "bash -e". On Windows this is the bash that comes with Git, because the one on the PATH can be another system's.
     const bash = process.platform === 'win32' ? join(spawnSync('git', ['--exec-path'], { encoding: 'utf8' }).stdout.trim(), '../../../bin/bash.exe') : 'bash';
-    const code = (RESULT?: string) => { const env: NodeJS.ProcessEnv = { ...process.env, RESULT }; if (RESULT === undefined) delete env.RESULT; const r = spawnSync(bash, ['-e', '-c', command], { encoding: 'utf8', env }); expect(r.error).toBeUndefined(); expect(r.stdout).toContain('The two Windows parts and the Linux run together'); return r.status; };
+    const code = (RESULT?: string) => { const env: NodeJS.ProcessEnv = { ...process.env, RESULT }; if (RESULT === undefined) delete env.RESULT; const r = spawnSync(bash, ['-e', '-c', command], { encoding: 'utf8', env }); expect(r.error).toBeUndefined(); expect(r.stdout).toContain('The Windows parts and the Linux run together'); return r.status; };
     expect(code('success')).toBe(0);
     for (const red of ['failure', 'cancelled', 'skipped', '', undefined, 'Success', 'success failure', 'null']) expect(code(red), String(red)).toBe(1);
   });
@@ -130,7 +151,7 @@ describe('the workflow', () => {
     // the list of parts is written in one place, whole, and used as it is
     expect(text.map(plain).filter((l) => /\bruns\b(?!-on:)/.test(l))).toEqual([
       '      runs: ${{ steps.pick.outputs.runs }}',
-      `          echo 'runs=[{"name":"ubuntu-latest","os":"ubuntu-latest"},{"name":"Windows, part 1 of 2","os":"windows-latest","part":"1/2"},{"name":"Windows, part 2 of 2","os":"windows-latest","part":"2/2"}]' >> "$GITHUB_OUTPUT"`,
+      `          echo 'runs=[{"name":"ubuntu-latest","os":"ubuntu-latest"},{"name":"Windows, part 1 of 6","os":"windows-latest","part":"1/6"},{"name":"Windows, part 2 of 6","os":"windows-latest","part":"2/6"},{"name":"Windows, part 3 of 6","os":"windows-latest","part":"3/6"},{"name":"Windows, part 4 of 6","os":"windows-latest","part":"4/6"},{"name":"Windows, part 5 of 6","os":"windows-latest","part":"5/6"},{"name":"Windows, part 6 of 6","os":"windows-latest","part":"6/6"}]' >> "$GITHUB_OUTPUT"`,
       '        include: ${{ fromJSON(needs.changes.outputs.runs) }}',
     ]);
     // the job that runs a part is compared whole: a check taken out, a "|| true", another shell, or a step that changes what the next one gets would come out green. Only the fingerprints of the actions may change

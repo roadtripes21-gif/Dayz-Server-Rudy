@@ -49,7 +49,7 @@ jobs:
           files=$(gh api "repos/$REPO/pulls/$PR/files" --paginate --jq '.[].filename')
           echo "$files"
           # Both systems every time: the ruleset requires both checks to report on every pull request.
-          # Windows in two parts, side by side (owner's yes, 26 Dec 2026: one run took 57 of its 60 minutes). The job "windows" below puts them together again.
+          # Windows in parts, side by side (owner's yes, 26 Dec 2026: one run took 57 of its 60 minutes; six parts since 28 Dec 2026, because each of two took up to 44). More would not help: the slowest test file alone takes as long as one of the six. The job "windows" below puts them together again.
           echo 'runs=[{"name":"ubuntu-latest","os":"ubuntu-latest"},{"name":"Windows, part 1 of 6","os":"windows-latest","part":"1/6"},{"name":"Windows, part 2 of 6","os":"windows-latest","part":"2/6"},{"name":"Windows, part 3 of 6","os":"windows-latest","part":"3/6"},{"name":"Windows, part 4 of 6","os":"windows-latest","part":"4/6"},{"name":"Windows, part 5 of 6","os":"windows-latest","part":"5/6"},{"name":"Windows, part 6 of 6","os":"windows-latest","part":"6/6"}]' >> "$GITHUB_OUTPUT"
       # Step P2, automatic check 4: approved screenshots (docs/reports/screenshots/) must not change unless the pull request has the label "restyle" (add the label, then push again).
       # Reads the pull request's own file list from GitHub, so it needs no history. Every pull request, docs-only ones included, reaches this workflow.
@@ -179,7 +179,7 @@ jobs:
           cp -R .fixtures/golden-inputs/. packages/core/test/golden/inputs/
           rm -rf .fixtures
       # Every test, as in `npx vitest run`, or only the ones that read documents (STUDIO_DOCUMENTS_ONLY). Step P2: the no-write check and the test-count baseline run inside it (packages/service/test/global-setup.ts) and fail it.
-      # With STUDIO_TEST_PART it runs one part, and counts the other part's tests to prove that none got lost between them. The tests that read documents are not divided: each part runs them all.
+      # With STUDIO_TEST_PART it runs one part, and counts the other parts' tests to prove that none got lost between them. The tests that read documents are not divided: each part runs them all.
       - run: node scripts/github-tests.mjs
 
   # The check that the "Protect main" ruleset requires for Windows keeps exactly this name (with the ending of a short run into another branch behind it, as on the other checks). Green only when every part, and the Linux run beside them, is green.
@@ -196,7 +196,7 @@ jobs:
       - env:
           RESULT: ${{ needs.test.result }}
         run: |
-          echo "The two Windows parts and the Linux run together: $RESULT. If this is not 'success', look at the 'Type check and tests' that is red."
+          echo "The Windows parts and the Linux run together: $RESULT. If this is not 'success', look at the 'Type check and tests' that is red."
           [ "$RESULT" = success ]
 
   # Every screen, driven in real Chromium on throwaway copies of the server files (the same as `npm run clickthrough` on a PC).
