@@ -51,6 +51,8 @@ On GitHub the check "Owner's yes needed" runs when a pull request touches a list
 
 A pull request that changes only documents may also merge without a yes, even outside a goal, when nothing in the list above applies, its review has passed with no blocker or "should fix" left open, and every required check is green (owner, 16 December 2026; D-041).
 
+**A pull request that changes only documents makes a short run on GitHub** (D-051), whether or not it needs the owner's yes. The long tests and the browser tests are left out; their checks report green and say so in their log, and that counts as green on this page. What a document is, and what still runs: `public-repo-ci.md`.
+
 A red browser run is looked into and explained to the owner before anything merges.
 
 ## 5. After a merge
