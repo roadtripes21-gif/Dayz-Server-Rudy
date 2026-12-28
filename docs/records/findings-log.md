@@ -731,7 +731,7 @@ Codex's X-1 to X-3 and X-7 to X-9, and what stood beside them. All were real: ea
 | F-630 | 28 Dec 2026 | Loot files (found by the hunt on this repair) | Note | The whole `db/types.xml` of a map, in the example of a map that a mod brought, was ticked beforehand on Loot files, and an item that stands only there counted as having an entry. Nothing is written without his yes. | Put a `types.xml` in `mods/Example/mpmissions/dayz.example/db`. | Fixed for Loot files and Items without an entry: it counts as the file of another map (R-11). What Sorting, stock and prices still count of it: L-N32. |
 | F-631 | 28 Dec 2026 | Loot files (found by the hunt on this repair) | Should fix | Came in with the note of F-580. When one of Studio's own records could not be read for a moment, for example because antivirus held it, Loot files said of an approved line "Not approved by you", and told him to press "Stop reading it". Export did say that it could not read. | Approve a mod's file, damage a record in `studio/ledger`, open Loot files. | Fixed: a third answer, "not known just now", without a way to take the line out. No proposal for a loot file is made in that state either, while there is a line for a mod's file. |
 
-F-590 to F-599 were not used.
+F-590 to F-599 were not used. F-620 and F-622, from the hunt, were other forms of F-580, F-582 and F-587 and have no row of their own; F-626 has none either.
 
 ## Codex daily review, 28 Dec 2026, afternoon: the checks on GitHub (main bba3370, milestone-2 9685beb)
 

@@ -95,5 +95,23 @@ Found: F-570 to F-576 in `findings-log.md`, and F-542 at the same time as a fres
 
 After both repairs (pull requests 81 and 83) everything was run once more on the two together (060b594, the same files as the merge be184e7): no blocker and no "should fix". What was not tried: real Windows with the owner's own programs open, a real DayZ server, and two programs that change the files at the same moment (D-033).
 
+## The third hunt for faults, 28 December 2026, evening
+Codex said no a third time on the afternoon of 28 December (its X-1 to X-9), on the version that the second hunt had called clean. Why the hunt missed them is M-72 in `review-misses.md`. Codex's cases for Export and Loot files (X-1, X-2, X-3, X-8 and X-9) were first run on the version before the repairs, and went wrong there as Codex had said. This hunt only searched; the threads that own the files did the repairs.
+
+What was new in it, always on a copy:
+- **An approved line made unclear and put right again**, in 144 ways: damaged, named as something else, in another folder, said twice, with the mod swapped in the meantime. No file of another mod went out in any of them.
+- **A mod's example of every file that a map or Expansion has**, with the map's own file there, missing and damaged. The same for two whole maps side by side.
+- **Every kind of file that Git passes over**: 448 cases. Export named each settings file that Studio reads. It said nothing in 66 cases, all of kinds that Studio does not read, such as `init.c`.
+- **102 pairs of file and folder names** that are nearly the same. The only pair that went wrong is two files in one folder that differ in capitals only, which Windows cannot hold.
+- **`MarketSettings.json` in 245 forms and moments**, between looking, sending, approving and saving. A wrong file was shown and written in one of them, a known note: the server's own file is gone, and a mod has a whole second set with traders in it.
+- **What Studio says about selling**, held against an answer worked out from the numbers of the traders, in 540 mixes.
+- **The new alarm for missing tests** (pull requests 87 and 90): tests taken out, renamed, swapped, switched off or not loaded. Each turned it red.
+
+The parts of the second hunt were run again as well: 100 random evenings, every read of the disk and every Git call failing once, each file unreadable or written another valid way, and the owner's real files, where the 127 answers differ only in one new detail, where `MarketSettings.json` lies.
+
+Found: F-621, F-623 to F-625 and F-627 to F-631 in `findings-log.md`, and more forms of F-580, F-582 and F-587. Every "should fix" is repaired. F-624, F-627, one part of F-629 (Traders does not show a trader file with another name) and what is left of F-630 (L-N32 in `loot-files.md`) stay open as notes.
+
+After all the repairs (pull requests 86, 87, 88, 90 and 92) everything was run once more on the version that holds them (6dfbc3e; what went in as pull request 92 differs from it in one test and two record files): no blocker, no "should fix" and no new note. What was not tried: real Windows, a real DayZ server, two programs that change the files at the same moment (D-033), and Studio on `main`.
+
 ## Older tests that changed
 Two tests had a sentence in them that is no longer true (F-392): `t4-add-items` ("Subcategories come with item classification, a later step") and `m2-sorting-ammo-screen` (that no mod has guns, said when only the item facts were missing). They ask for the new sentences. The second one now also checks that the old sentence comes when the facts are there. Three more (`t6-remove-places`, `traders-screen`, `traders-model`) compare a whole request about a placed trader or a zone, which now also says what the screen showed there (F-432 to F-434). None of the five is looser.
