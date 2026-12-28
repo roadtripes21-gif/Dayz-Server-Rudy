@@ -39,36 +39,46 @@ export async function whereLootLies(repoRoot: string, workDir: string, core: str
   const was = await othersBefore(repoRoot, workDir, core, open); return was.size ? lootFiles(doc, loot, all, was) : now;
 }
 
-/** One saved step back: what a commit changed, by path. Null = no such file on that side. */
+/** What one commit changed, by path. Null = no such file on that side. */
 type Step = { path: string; before: string | null; after: string | null }[];
-interface Past { head: string; now: ReadonlyMap<string, string>; /** The newest first, without what a restore undid. */ steps: Step[] }
+interface Past {
+  head: string; now: ReadonlyMap<string, string>; /** Every commit, each before its parents. */ commits: ReadonlyMap<string, { parents: string[] }>; /** Of the commits with one parent or none. */ steps: ReadonlyMap<string, Step>;
+  /** A restore -> the point it went back to; more than one where that cannot be told any more. */ restored: ReadonlyMap<string, readonly string[]>; /** From one parent of a commit that joins two histories, asked when it is needed. */ joined(parent: string, at: string): Promise<Step>;
+}
+/** An answer of Git that cannot be the whole one. Nothing is concluded from it: with a part of the history gone a line could count as new, and as approved for the file that is there now. */
+const notWhole = (what: string) => noAnswer(['log'], { code: 0, stdout: Buffer.alloc(0), stderr: what });
 /** Commits never change, so what was read of them stays true as long as the newest one is the same. Only the last working copy asked about is kept. */
 let kept: { key: string; past: Past } | null = null;
 async function pastOf(repoRoot: string, workDir: string): Promise<Past> {
   const head = (await gitText(repoRoot, ['rev-parse', '--verify', 'HEAD^{commit}'])).trim(); const key = `${repoRoot}\0${workDir}`; if (kept?.key === key && kept.past.head === head) return kept.past;
-  const now = new Map([...(await filesAt(repoRoot, head, [workDir]))].map(([p, f]) => [p, f.oid])); const place = `:(literal)${workDir}`; const raw = ['--raw', '--no-abbrev', '--no-renames', '-z'];
-  const commits = new Map((await gitText(repoRoot, ['log', '-z', '--format=%H %P%n%s', head])).split('\0').filter(Boolean).map((c) => { const [line = '', to = ''] = c.split('\n'); const [oid = '', ...parents] = line.trim().split(' '); return [oid, { parents, to: /^Studio R-\d+: rolled back to (\S+)$/.exec(to)?.[1] }]; }));
-  const changed = new Map((await gitText(repoRoot, ['-c', 'log.showRoot=true', 'log', '--no-merges', ...raw, '--format=%x01%H', head, '--', place])).split('\x01').filter(Boolean).map((c) => { const [oid = '', ...rest] = c.split('\0'); return [oid, stepOf(rest)]; }));
-  const tags = new Map((await gitText(repoRoot, ['for-each-ref', '--format=%(refname:short) %(objectname) %(*objectname)', 'refs/tags'])).split('\n').map((l) => l.trim().split(' ')).map(([name, oid, of]) => [name!, of ?? oid!]));
-  const files = async (oid: string) => (await git(repoRoot, ['rev-parse', '--verify', '--quiet', `${oid}:${workDir}`], { allowFail: true })).stdout.toString('utf8').trim();
-  const cores = async (oid: string) => JSON.stringify([...(await filesAt(repoRoot, oid, [workDir]))].filter(([p]) => low(posix.basename(p)) === CORE_FILE).map(([p, f]) => [p, f.oid]).sort());
-  const steps: Step[] = []; const seen = new Set<string>();
-  for (let at: string | undefined = head; at !== undefined && !seen.has(at);) {
-    seen.add(at); const commit = commits.get(at); if (!commit) throw noAnswer(['log'], { code: 0, stdout: Buffer.alloc(0), stderr: `no commit ${at} in the answer` });
-    // a restore brings back everything as it was at a point, so also what each line was for: the history goes on there (F-575). Only where the files of the two are really the same
-    const point: string | undefined = commit.to === undefined ? undefined : tags.get(commit.to) ?? commit.to; if (point !== undefined && commits.has(point) && !seen.has(point) && (await files(at)) === (await files(point))) { at = point; continue; }
-    if (commit.parents.length < 2) { steps.push(changed.get(at) ?? []); at = commit.parents[0]; continue; }
-    // two histories that were joined by hand: the one that cfgeconomycore.xml came from says what its lines were for
-    const mine = await cores(at); let from = commit.parents[0]!; for (const p of commit.parents) if ((await cores(p)) === mine) { from = p; break; }
-    steps.push(stepOf((await gitText(repoRoot, ['diff-tree', '-r', ...raw, from, at, '--', place])).split('\0'))); at = from;
+  const now = new Map([...(await filesAt(repoRoot, head, [workDir]))].map(([p, f]) => [p, f.oid])); const place = `:(literal)${workDir}`; const raw = ['--raw', '--no-abbrev', '--no-renames', '-z']; const log = ['log', '--no-show-signature', '-z'];
+  const all = (await gitText(repoRoot, [...log, '--topo-order', '--format=%H %P%n%s', head])).split('\0').filter(Boolean).map((c, order) => { const [line = '', name = ''] = c.split('\n'); const [oid = '', ...parents] = line.trim().split(' '); return { oid, parents, order, to: /^Studio R-\d+: rolled back to (\S+)$/.exec(name)?.[1] }; });
+  const commits = new Map(all.map((c) => [c.oid, c])); if (!commits.has(head) || all.some((c) => c.parents.some((p) => !commits.has(p)))) throw notWhole('a commit is missing from the answer');
+  const steps = new Map((await gitText(repoRoot, ['-c', 'log.showRoot=true', ...log, '--topo-order', '--full-history', '--sparse', '--no-merges', ...raw, '--format=%x01%H', head, '--', place])).split('\x01').filter(Boolean).map((c) => { const [oid = '', ...rest] = c.split('\0'); return [oid, stepOf(rest)]; })); if (all.some((c) => c.parents.length < 2 && !steps.has(c.oid))) throw notWhole('the changes of a commit are missing from the answer');
+  // a restore brings back everything as it was at a point, so also what each line was for: looking back, the history goes on there (F-575). Only where the files of the two are really the same
+  const restored = new Map<string, string[]>(); const back = all.filter((c) => c.to !== undefined);
+  if (back.length) {
+    const tags = new Map((await gitText(repoRoot, ['for-each-ref', '--format=%(refname:short) %(objectname) %(*objectname)', 'refs/tags'])).split('\n').map((l) => l.trim().split(' ')).map(([name, oid, of]) => [name!, of ?? oid!]));
+    const said = (await git(repoRoot, ['cat-file', '--batch-check'], { input: all.map((c) => `${c.oid}:${workDir}\n`).join('') })).stdout.toString('utf8').split('\n').filter(Boolean); if (said.length !== all.length) throw notWhole('the folders of some commits are missing from the answer');
+    const files = all.map((_, i) => /^([0-9a-f]{40,64}) tree \d+$/.exec(said[i]!)?.[1] ?? null);
+    for (const c of back) {
+      const mine = files[c.order]; if (mine === null || mine === undefined) throw notWhole(`no folder for ${c.oid}`); const point = commits.get(tags.get(c.to!) ?? c.to!);
+      // with its saved point gone it can be each earlier moment with the very same files; with none, something else was changed by hand in that commit, and it counts as an ordinary one
+      const to = point && point.order > c.order && files[point.order] === mine ? [point] : all.filter((o) => o.order > c.order && files[o.order] === mine); if (to.length) restored.set(c.oid, to.map((o) => o.oid));
+    }
   }
-  const past = { head, now, steps }; kept = { key, past }; return past;
+  const asked = new Map<string, Step>(); const joined = async (parent: string, at: string) => { const k = `${parent} ${at}`; const step = asked.get(k) ?? stepOf((await gitText(repoRoot, ['diff-tree', '-r', ...raw, parent, at, '--', place])).split('\0')); asked.set(k, step); return step; };
+  const past: Past = { head, now, commits, steps, restored, joined }; kept = { key, past }; return past;
 }
-/** What one commit changed, as Git lists it: a line that begins with a colon, then the path. */
+/** As Git lists it: a line that begins with a colon, then the path. */
 function stepOf(t: string[]): Step {
   const step: Step = []; const oid = (o: string) => (/^0+$/.test(o) ? null : o); const all = t.filter((x) => x.trim());
-  for (let i = 0; i < all.length; i += 2) { const m = /^\s*:\d+ \d+ ([0-9a-f]+) ([0-9a-f]+) [A-Z]\d*$/.exec(all[i]!); if (!m || all[i + 1] === undefined) throw noAnswer(['log'], { code: 0, stdout: Buffer.alloc(0), stderr: 'the answer was cut short' }); step.push({ path: all[i + 1]!, before: oid(m[1]!), after: oid(m[2]!) }); }
+  for (let i = 0; i < all.length; i += 2) { const m = /^\s*:\d+ \d+ ([0-9a-f]+) ([0-9a-f]+) [A-Z]\d*$/.exec(all[i]!); if (!m || all[i + 1] === undefined) throw notWhole('a change was cut short'); step.push({ path: all[i + 1]!, before: oid(m[1]!), after: oid(m[2]!) }); }
   return step;
+}
+/** The files as they were before a step. Each must be as the step left it: if not, a step is missing. */
+function takeBack(at: Map<string, string>, step: Step): void {
+  for (const f of step) { if ((at.get(f.path) ?? null) !== f.after) throw notWhole(`a change of ${f.path} is missing`); if (f.before === null) at.delete(f.path); else at.set(f.path, f.before); }
 }
 
 /**
@@ -76,26 +86,54 @@ function stepOf(t: string[]): Step {
  * the mod's when it goes. So for each line that now means a mod's file (`open`: its key and that file) Studio looks back through its own history, for as long as that line has been there without a break. The line
  * is for the first file that was at its place then, and from the moment somebody put a file in the place itself for that one. The answer holds the lines that are for another file than the one there now. Taking
  * the line out and putting it back makes a new line, for the file that is there then. Other capitals make no other file.
- * A mission folder that got another name, or that was copied, keeps what its lines were for: where cfgeconomycore.xml is not there yet, Studio goes on with the one that has those lines.
+ * A mission folder that got another name, or that was copied, keeps what its lines were for: where its cfgeconomycore.xml is not there yet, Studio goes on with one that has those lines, or further back until there
+ * is one. Where two histories were joined by hand it goes on, for each line, in the first of them that has the line. Where it cannot be told which point a restore went back to, it looks from each: one that says
+ * another file is enough.
  */
 async function othersBefore(repoRoot: string, workDir: string, core: string, open: ReadonlyMap<string, string>): Promise<Map<string, string>> {
-  if (!open.size) return new Map(); const owner = new Map<string, string>(); const left = new Set(open.keys()); const { now, steps } = await pastOf(repoRoot, workDir); let mission = posix.dirname(core); /** The mission folder can have had other capitals. */ const inNow = (p: string) => (low(p).startsWith(low(`${mission}/`)) ? mission + p.slice(mission.length) : p); const isCore = (p: string) => low(posix.basename(p)) === CORE_FILE;
-  const oids = [...new Set([...[...now].filter(([p]) => isCore(p)).map(([, oid]) => oid), ...steps.flatMap((s) => s.filter((f) => isCore(f.path)).flatMap((f) => [f.before, f.after]))].filter((o): o is string => o !== null))];
-  const docs = new Map<string, EconomyCore>(); await gitCatBlobs(repoRoot, oids, async (oid, _i, data) => { docs.set(oid, parseEconomyCore(evenEndings(data))); });
-  const at = new Map(now);
-  const look = () => {
-    const same = (p: string) => isCore(p) && low(posix.dirname(p)) === low(mission); const all = [...at.keys()].some(same) ? [...at.keys()].filter(same) : missionCores([...at.keys()], workDir); if (!all.length) return; // a moment between two names
-    const holds = (p: string) => { const doc = docs.get(at.get(p)!)!; const keys = new Set(doc.lines.map((l) => lineKey(l.folder, l.file))); return [...left].filter((k) => keys.has(k)).length; };
-    const path = all.length > 1 ? all.sort((a, b) => holds(b) - holds(a))[0]! : all[0]!; mission = posix.dirname(path);
-    const doc = docs.get(at.get(path)!)!; if (!doc.ok) return; // it was damaged for a while: that says nothing about the line
-    const there = new Set(doc.lines.map((l) => lineKey(l.folder, l.file))); for (const key of left) if (!there.has(key)) left.delete(key); if (!left.size) return;
-    const listed = [...at.keys()].map(inNow).sort(); const then = lootFiles(doc, lootAmong(listed, mission), listed.map((p) => ({ path: p, inMission: p.startsWith(`${mission}/`) ? p.slice(mission.length + 1) : null })));
-    for (const l of then.lines) { const key = lineKey(l.folder, l.file); if (key === null || !left.has(key) || l.path === null || (l.how !== 'here' && l.how !== 'planned')) continue; owner.set(key, l.path); if (l.how === 'here') left.delete(key); } // the oldest one is set last
+  try { return await lookBack(repoRoot, workDir, core, open); } catch (e) { kept = null; throw e; } // what was read can be the reason: the next time Git is asked again
+}
+async function lookBack(repoRoot: string, workDir: string, core: string, open: ReadonlyMap<string, string>): Promise<Map<string, string>> {
+  if (!open.size) return new Map(); const other = new Map<string, string>(); const past = await pastOf(repoRoot, workDir); const isCore = (p: string) => low(posix.basename(p)) === CORE_FILE;
+  const docs = new Map<string, EconomyCore>(); const read = async (oids: (string | null)[]) => { const more = [...new Set(oids)].filter((o): o is string => o !== null && !docs.has(o)); if (more.length) await gitCatBlobs(repoRoot, more, async (oid, _i, data) => { docs.set(oid, parseEconomyCore(evenEndings(data))); }); };
+  const coresOf = (step: Step) => step.filter((f) => isCore(f.path)).flatMap((f) => [f.before, f.after]);
+  await read([...[...past.now].filter(([p]) => isCore(p)).map(([, oid]) => oid), ...[...past.steps.values()].flatMap(coresOf)]);
+  type Then = { at: Map<string, string>; mission: string; left: Set<string>; /** Line -> the file it is for, as far as is known. */ owner: Map<string, string> };
+  const copyOf = (t: Then, keys: Iterable<string>): Then => { const left = new Set(keys); return { at: new Map(t.at), mission: t.mission, left, owner: new Map([...t.owner].filter(([key]) => left.has(key))) }; };
+  /** The cfgeconomycore.xml to go by, and the lines it has. Null: it says nothing about them, because it was away or damaged for a while. */
+  const named = ({ at, mission, left }: Then): { mission: string; doc: EconomyCore; keys: Set<string | null> } | null => {
+    const paths = [...at.keys()].filter(isCore); const same = paths.find((p) => low(posix.dirname(p)) === low(mission));
+    const all = (same === undefined ? missionCores([...at.keys()], workDir) : [same]).map((p) => { const doc = docs.get(at.get(p)!)!; const keys = new Set(doc.lines.map((l) => lineKey(l.folder, l.file))); return { mission: posix.dirname(p), doc, keys, holds: [...left].filter((k) => keys.has(k)).length }; });
+    const best = all.filter((c) => c.doc.ok && (same !== undefined || c.holds > 0)).sort((a, b) => b.holds - a.holds)[0]; return best ?? null;
   };
-  look();
-  for (const step of steps) {
-    if (!left.size) break; for (const f of step) if (f.before === null) at.delete(f.path); else at.set(f.path, f.before);
-    if (step.some((f) => isCore(f.path) || ((f.before === null || f.after === null) && (classify(f.path) === 'types' || low(f.path).startsWith(low(`${mission}/${LOOT_FOLDER}/`)))))) look();
+  /** Who is at the place of each line. */
+  const look = (then: Then): void => {
+    const { at, left, owner } = then; const c = named(then); if (!c) return; const mission = (then.mission = c.mission); for (const key of left) if (!c.keys.has(key)) left.delete(key); if (!left.size) return;
+    const listed = [...at.keys()].map((p) => (low(p).startsWith(low(`${mission}/`)) ? mission + p.slice(mission.length) : p)).sort(); // the folder can have had other capitals
+    const was = lootFiles(c.doc, lootAmong(listed, mission), listed.map((p) => ({ path: p, inMission: p.startsWith(`${mission}/`) ? p.slice(mission.length + 1) : null })));
+    for (const l of was.lines) { const key = lineKey(l.folder, l.file); if (key === null || !left.has(key) || l.path === null || (l.how !== 'here' && l.how !== 'planned')) continue; owner.set(key, l.path); if (l.how === 'here') left.delete(key); } // the oldest one is set last
+  };
+  const matters = (step: Step, mission: string) => step.some((f) => isCore(f.path) || ((f.before === null || f.after === null) && (classify(f.path) === 'types' || low(f.path).startsWith(low(`${mission}/${LOOT_FOLDER}/`)))));
+  const todo: { oid: string; then: Then }[] = [{ oid: past.head, then: { at: new Map(past.now), mission: posix.dirname(core), left: new Set(open.keys()), owner: new Map() } }]; look(todo[0]!.then); const been = new Set<string>();
+  for (let one = todo.pop(); one; one = todo.pop()) {
+    let { oid } = one; const { then } = one;
+    while (then.left.size) {
+      const points = past.restored.get(oid); const { parents } = past.commits.get(oid)!;
+      if (points || parents.length > 1) { const same = JSON.stringify([oid, then.mission, [...then.left].sort(), [...then.owner].sort()]); if (been.has(same)) break; been.add(same); } // looked at already, with the very same question
+      if (points) { for (const point of points.slice(1)) todo.push({ oid: point, then: copyOf(then, then.left) }); oid = points[0]!; continue; }
+      if (parents.length > 1) {
+        const silent: [string, Then][] = []; const goOn = (parent: string, before: Then, keys: string[]) => { if (!keys.length) return; const next = copyOf(before, keys); look(next); todo.push({ oid: parent, then: next }); };
+        for (const parent of parents) {
+          const step = await past.joined(parent, oid); await read(coresOf(step)); const before = copyOf(then, then.left); takeBack(before.at, step); const c = named(before); if (!c) { silent.push([parent, before]); continue; }
+          const keys = [...then.left].filter((key) => c.keys.has(key)); goOn(parent, before, keys); for (const key of keys) { then.left.delete(key); then.owner.delete(key); }
+        }
+        for (const [parent, before] of silent) goOn(parent, before, [...then.left]); // its cfgeconomycore.xml was away just then: further back there can be one
+        break; // a line that none of them has is new here
+      }
+      const step = past.steps.get(oid)!; takeBack(then.at, step); if (!parents.length) { if (then.at.size) throw notWhole('the first changes are missing'); break; }
+      if (matters(step, then.mission)) look(then); oid = parents[0]!;
+    }
+    for (const [key, path] of then.owner) if (low(path) !== low(open.get(key)!)) other.set(key, path);
   }
-  return new Map([...owner].filter(([key, path]) => low(path) !== low(open.get(key)!)));
+  return other;
 }

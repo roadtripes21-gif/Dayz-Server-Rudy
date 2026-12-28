@@ -55,9 +55,27 @@ describe('a place stays with the file its line was approved for', () => {
   ])('the folder of the map %s: its lines are still for the same files (fresh review of 28 December)', async (_, move) => {
     for (const first of [true, false]) { const s = await studio(); await s.save(load(GEAR)); const swap = () => { gone(s, GEAR); s.write(SWAP, types(type('Unrelated'))); s.commit(); }; if (first) swap(); move(s); if (!first) swap(); const said = await stops(s); expect(said.length).toBeGreaterThan(0); for (const [id, text] of said) expect([id, text]).toEqual(['loot-lines', expect.stringContaining(`that line was for ${GEAR}. Another file would take its place now: ${SWAP}`)]); }
   });
-  it('the line and the swap were made in another branch, and joined by hand', async () => {
+  it.each<[string, (s: S) => void]>([
+    ['with nothing else in the other one', () => {}], ['also when cfgeconomycore.xml changed in both', (s) => s.write(CORE, s.text(CORE).replace('<economycore>', '<economycore>\n\t<!-- his -->'))], ['also when an example that a mod brings changed', (s) => s.write('server-copy/mods/Demo Cars/cfgeconomycore.xml', '<economycore/>')],
+  ])('the line and the swap were made in another branch, and joined by hand, %s', async (_, meanwhile) => {
     const s = await studio(); await s.save({ kind: 'types', file: CARS, name: 'DC_Wheel', nominal: 5 }); const main = s.repo.git('rev-parse', '--abbrev-ref', 'HEAD').trim(); s.repo.git('checkout', '-q', '-b', 'side'); s.write(CORE, core(...ce(FOLDER, FILE))); s.commit(); gone(s, GEAR); s.write(SWAP, types(type('Unrelated'))); s.commit();
-    s.repo.git('checkout', '-q', main); s.write('note.txt', 'x'); s.commit(); s.repo.git('merge', '-q', '--no-ff', '-m', 'joined', 'side'); expect(await oneLine(s)).toEqual([['unclear', null, [SWAP], GEAR]]); await stops(s);
+    s.repo.git('checkout', '-q', main); s.write('note.txt', 'x'); meanwhile(s); s.commit(); s.repo.git('merge', '-q', '--no-ff', '-m', 'joined', 'side'); expect(await oneLine(s)).toEqual([['unclear', null, [SWAP], GEAR]]); await stops(s);
+  });
+  it('joined by hand while the folder of the map was away in the first of the two branches', async () => {
+    const s = await studio(); await s.save(load(GEAR)); const main = s.repo.git('rev-parse', '--abbrev-ref', 'HEAD').trim(); s.repo.git('checkout', '-q', '-b', 'side'); gone(s, GEAR); s.write(SWAP, types(type('Unrelated'))); s.commit();
+    s.repo.git('checkout', '-q', main); s.repo.git('rm', '-r', '-q', M); s.commit(); try { s.repo.git('merge', '-q', '--no-ff', '-m', 'joined', 'side'); } catch { /* both sides changed something */ } s.repo.git('checkout', 'side', '--', M); s.commit(); expect(await oneLine(s)).toEqual([['unclear', null, [SWAP], GEAR]]); await stops(s);
+  });
+  it('joined by hand, and everything taken from the other branch: what this one did is still followed', async () => {
+    const s = await studio(); await s.save(load(GEAR)); const main = s.repo.git('rev-parse', '--abbrev-ref', 'HEAD').trim(); s.repo.git('checkout', '-q', '-b', 'side'); gone(s, GEAR); s.write(SWAP, types(type('Unrelated'))); s.commit();
+    s.repo.git('checkout', '-q', main); s.write('server-copy/his.txt', 'x'); s.commit(); s.repo.git('merge', '-q', '--no-ff', '--no-commit', '-s', 'ours', 'side'); s.repo.git('rm', '-q', '-r', 'server-copy'); s.repo.git('checkout', 'side', '--', '.'); s.repo.git('commit', '-q', '-m', 'joined'); expect(await oneLine(s)).toEqual([['unclear', null, [SWAP], GEAR]]); await stops(s);
+  });
+  it('two maps, and the folder of one is away for a moment while the mod is swapped', async () => {
+    const s = await studio(); const other = 'server-copy/mpmissions/other.island'; s.write(`${other}/cfgeconomycore.xml`, core()); s.commit(); await s.save({ kind: 'types', file: CARS, name: 'DC_Wheel', nominal: 5 }); s.write(CORE, core(...ce(FOLDER, FILE))); s.commit();
+    renameSync(s.full(M), join(s.repo.root, 'aside')); s.commit(); renameSync(join(s.repo.root, 'aside'), s.full(NEW)); gone(s, GEAR); s.write(SWAP, types(type('Unrelated'))); s.commit(); expect(JSON.stringify(await stops(s))).toContain(`that line was for ${GEAR}.`);
+  });
+  it('the saved point that a restore went back to is gone from Git: Studio looks from each moment it can have been', async () => {
+    const s = await studio(); await s.save(load(GEAR)); gone(s, GEAR); s.write(SWAP, types(type('Unrelated'))); s.commit(); const before = await oneLine(s); const stop = await s.save(drop([FOLDER, FILE])); await s.save(load(SWAP)); await s.restore(stop); expect(await oneLine(s)).toEqual(before);
+    s.repo.git('tag', '-d', `studio/${stop}-before`); s.write('note.txt', 'x'); s.commit(); expect(await oneLine(s)).toEqual(before); await stops(s);
   });
   it('a restore brings back what a line was for as well (F-575)', async () => {
     const s = await studio(); await s.save(load(GEAR)); await copied(s); gone(s, GEAR); s.write(SWAP, types(type('Unrelated'))); s.commit(); const before = await oneLine(s); expect(before).toEqual([['unclear', null, [SWAP], GEAR]]); await stops(s);

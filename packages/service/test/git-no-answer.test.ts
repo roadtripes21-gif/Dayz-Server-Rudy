@@ -10,7 +10,7 @@ import { savedPoint } from '../src/batch/commit';
 import { assertNothingStaged, assertRepo, git, saidYes } from '../src/batch/git';
 import { step } from './step-mocks';
 import { cleanUp } from './stopping';
-import { OWN, studio } from './m2-loot-rig';
+import { drop, GEAR, load, OWN, studio, type, types } from './m2-loot-rig';
 
 const empty = mkdtempSync(join(tmpdir(), 'studio-no-answer-'));
 afterAll(async () => { step.at = null; await cleanUp(); await rm(empty, { recursive: true, force: true, maxRetries: 5 }); });
@@ -52,6 +52,21 @@ describe('a question Git did not answer is not a "no" (F-521)', () => {
     }
     expect((await s.post('/api/batches', { proposalIds: [id] })).status).toBe(201);
   }, 120_000);
+
+  it('the history of a loot line: whatever part of an answer is missing, Export never goes on, and nothing wrong is remembered (fresh review of 28 December, F-542)', async () => {
+    const s = await studio({}, { facts: false }); const swap = 'server-copy/mods/Demo-Gear/gear_types.xml'; await s.save(load(GEAR)); rmSync(s.full(GEAR)); s.write(swap, types(type('Unrelated'))); s.commit();
+    const stop = await s.save(drop(['mod_loot/Demo_Gear', 'gear_types.xml'])); await s.save(load(swap)); await s.restore(stop); const main = s.repo.git('rev-parse', '--abbrev-ref', 'HEAD').trim();
+    s.repo.git('checkout', '-q', '-b', 'side'); s.write('a.txt', 'a'); s.commit(); s.repo.git('checkout', '-q', main); s.write('b.txt', 'b'); s.commit(); s.repo.git('merge', '-q', '--no-ff', '-m', 'joined', 'side');
+    // each time a new commit, so that nothing is remembered from the time before. Then the same commit once more, with every answer whole
+    let n = 0; const ask = async (what: string) => { const r = await s.get('/api/export'); step.at = null; step.answer = null; if (r.status === 200) expect(r.body.blocked, what).toBe(true); const after = await s.get('/api/export'); expect(after.status, what + JSON.stringify(after.body)).toBe(200); expect([after.status, after.body.checks.filter((c: any) => c.level === 'fix').map((c: any) => c.id)], what).toEqual([200, ['loot-lines']]); };
+    const fresh = () => { s.write('note.txt', String(++n)); s.commit(); };
+    fresh(); const names: [string, Buffer][] = []; step.answer = (name, out) => { names.push([name, out]); return out; }; await ask('whole'); const about = names.map(([name, out], k) => ({ name, k, ends: [...out].flatMap((b, i) => (b === 0 || b === 10 || b === 1 ? [i, i + 1] : [])) })).filter((x) => /^git (log|cat-file --batch-check|for-each-ref|diff-tree|-c)/.test(x.name));
+    expect(about.map((x) => x.name)).toEqual(expect.arrayContaining(['git log --no-show-signature', 'git cat-file --batch-check', 'git diff-tree -r']));
+    for (const { name, k, ends } of about) {
+      fresh(); let i = 0; step.at = (q) => { if (q.startsWith('before git') && q === `before ${name}` && i++ === about.filter((x) => x.name === name && x.k < k).length) throw new Error('no answer'); }; await ask(`${name}: none`);
+      for (const at of [0, 0.2, 0.4, 0.6, 0.8, 0.99].map((x) => ends[Math.floor(x * ends.length)] ?? 0)) { fresh(); let j = 0; step.answer = (q, out) => (q === name && j++ === about.filter((x) => x.name === name && x.k < k).length ? out.subarray(0, at) : out); await ask(`${name}: ${at} bytes`); }
+    }
+  }, 400_000);
 
   /** From the moment `from` was asked, the questions that `fails` picks get no answer. */
   const failing = (fails: (n: string, seen: string[]) => boolean) => { const seen: string[] = []; const failed: string[] = []; step.at = (n) => { const no = n.startsWith('before git') && fails(n, seen); seen.push(n); if (no) { failed.push(n); throw new Error('no answer'); } }; return failed; };
