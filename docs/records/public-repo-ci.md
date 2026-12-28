@@ -43,7 +43,14 @@ The browser tests need all of `server-copy/`. They also get all of `reference/`.
 | Which systems to test | No, but the tests wait for it | Approved pictures unchanged; whether a listed file is touched |
 | Owner's yes needed | No, a mark only (D-044) | Runs when the pull request touches a file in `scripts/checks/owner-yes.json`; skipped when it does not |
 
-The last one reads the list on main, not the one in the pull request, and always runs for a pull request that goes into another branch. It cannot see what a change does, so the rest of the merge rule (`build-block-rule.md`, section 4) still needs a look.
+**Only documents changed? Then the run is short** (D-051, owner, 27 Dec 2026). A document cannot break Studio, and the full Windows run takes about 40 minutes.
+- **What counts:** Markdown pages under `docs/`, and `README.md`, `CLAUDE.md` and `AGENTS.md`. Nothing else: not a picture, a list that a check reads (`.json`), a skill or a setting. `scripts/checks/documents-only.mjs` decides from GitHub's own list of changed files, with the copy on main. One other file, a list that is not complete, or no answer: everything runs.
+- **What still runs:** the type check, the records check, the public-repo check, the tests that read documents, gitleaks, the approved-pictures check and "Owner's yes needed".
+- **What does not:** every other test, and the browser tests. Those checks still report green, because GitHub requires them, and their log says plainly what was not run.
+- **On a pull request into another branch** the short checks have "- documents only" behind their names. GitHub points such a pull request at main by itself when its branch is merged. Main asks for the plain names, so it then waits for a run of its own.
+- A new test that reads a document has to be added to `DOCUMENT_TESTS` in that script. `documents-only.test.ts` finds the usual ways of reading one, not every way. One that is missed shows up in the next full run.
+
+"Owner's yes needed" reads the list on main, not the one in the pull request, and always runs for a pull request that goes into another branch. It cannot see what a change does, so the rest of the merge rule (`build-block-rule.md`, section 4) still needs a look.
 
 ## Windows in two parts (26 Dec 2026)
 The Windows tests ran on one machine and needed up to 57 of the 60 minutes allowed. Since 26 December (the owner's yes, 12:03 UTC) they run in two parts, side by side on two machines.
@@ -51,6 +58,7 @@ The Windows tests ran on one machine and needed up to 57 of the 60 minutes allow
 - **What goes where.** The test runner divides the test files itself, by a fingerprint of their names (`--shard`). Nobody keeps a list, so a new test file is always in one of the two.
 - **No test is lost.** Each part runs its own files and also counts the tests of the other part, by loading them without running them. The two together must hold every test file on disk exactly once, and no fewer files and tests than `test-baseline.json`. If not, that part is red (`scripts/checks/test-parts.mjs`). A failed test, a skipped test that is not listed, `.only(` and a changed server file make a part red as before.
 - **The required check** "Type check and tests (windows-latest)" keeps its name, so nothing changes in GitHub's settings. It is now a small job that waits for the parts. It also runs, and is red, when a part was stopped or never started, and on a draft pull request, because GitHub counts a skipped check as passed. It is red too when only the Linux run is red: look at the one that failed.
+- **When only documents changed,** the few tests that read documents are not divided: each part runs all of them. The names of the parts and of the required check then get the same ending as the other short checks (see above).
 - **To run one part yourself:** `npx vitest run --shard=1/2`.
 
 ## Rules

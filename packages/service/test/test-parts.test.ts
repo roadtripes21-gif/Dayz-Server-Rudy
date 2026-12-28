@@ -93,11 +93,12 @@ describe('the workflow', () => {
   it('Linux runs everything; Windows runs every part, each once', () => {
     expect(runs.filter((r) => r.os === 'ubuntu-latest')).toEqual([{ name: 'ubuntu-latest', os: 'ubuntu-latest' }]);
     const parts = runs.filter((r) => r.os === 'windows-latest').map((r) => r.part); expect(parts).toEqual(['1/2', '2/2']); expect(runs).toHaveLength(3);
-    const test = jobs.find((j) => j.startsWith('  test:\n'))!; expect(test).toContain('include: ${{ fromJSON(needs.changes.outputs.runs) }}'); expect(test).toMatch(/\n    env:\n      STUDIO_TEST_PART: \$\{\{ matrix\.part \}\}/); expect(test).toContain('fail-fast: false');
+    const test = jobs.find((j) => j.startsWith('  test:\n'))!; expect(test).toContain('include: ${{ fromJSON(needs.changes.outputs.runs) }}'); expect(test).toContain('\n    env:\n      STUDIO_DOCUMENTS_ONLY: ${{ needs.changes.outputs.documents_only }}\n      STUDIO_TEST_PART: ${{ matrix.part }}'); expect(test).toContain('fail-fast: false');
   });
   it('the check that GitHub requires for Windows keeps its name, always runs, and is green only when every part is', () => {
-    const w = jobs.filter((j) => j.includes('name: Type check and tests (windows-latest)\n')); expect(w).toHaveLength(1);
-    expect(w[0]).toContain('needs: test\n'); expect(w[0]).toContain('\n    if: always()\n'); /* also on a draft: a skipped check counts as passed */ expect(w[0]).toContain('RESULT: ${{ needs.test.result }}'); expect(w[0]!.split('\n').filter((l) => l.trim() && !/^\s*#/.test(l)).join('\n')).toMatch(/\n          \[ "\$RESULT" = success \]$/);
+    const w = jobs.filter((j) => j.includes('name: Type check and tests (windows-latest)')); expect(w).toHaveLength(1);
+    // the ending is empty, except on a pull request that changes only documents and goes into another branch than main (documents-only.test.ts)
+    expect(w[0]).toContain('\n    name: Type check and tests (windows-latest)${{ needs.changes.outputs.suffix }}\n    needs: [changes, test]\n'); expect(w[0]).toContain('\n    if: always()\n'); /* also on a draft: a skipped check counts as passed */ expect(w[0]).toContain('RESULT: ${{ needs.test.result }}'); expect(w[0]!.split('\n').filter((l) => l.trim() && !/^\s*#/.test(l)).join('\n')).toMatch(/\n          \[ "\$RESULT" = success \]$/);
     expect(runs.map((r) => r.name)).not.toContain('windows-latest'); // a part with that name would take the place of the check
   });
 });
