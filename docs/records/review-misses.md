@@ -4,7 +4,7 @@ What reviews have missed, so later reviews look for the same kinds of thing. Add
 
 ## Hunts in force
 
-Extra checks that stay only until the fault is dealt with. How a line gets on and off this list: `review-guide.md`, "Hunts". "From" is the day of Codex's review and its numbers. The hunt for every line below was finished on 28 December, on the version with all the fixes in it (`milestone-2/goal-7.md`). The hunt after a failed restore (27 December, X-7) went off that way on 28 December.
+Extra checks that stay only until the fault is dealt with. How a line gets on and off this list: `review-guide.md`, "Hunts". "From" is the day of Codex's review and its numbers. The hunt for every line below was finished on 28 December, on the version with all the fixes in it (`milestone-2/goal-7.md`). The line about a failed restore (27 December, X-7) went off on 28 December: fixed, hunted, and Codex found no more of it.
 
 | Kind of fault | How Codex found it | From |
 |---|---|---|
