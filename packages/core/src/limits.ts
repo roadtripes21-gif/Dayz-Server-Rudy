@@ -2,7 +2,7 @@
 // Nothing is built in (D-016): every name comes from the files given. Used only to warn, never to block or invent.
 import { tokenizeXml } from './xml';
 import type { Issue } from './types';
-import type { TypesDoc } from './types-doc';
+import { nameIn, type TypesDoc } from './types-doc';
 
 export interface LimitsDoc {
   ok: boolean;
@@ -22,7 +22,6 @@ function collect(buf: Uint8Array, root: string, sections: Record<string, { leaf:
   const x = tokenizeXml(buf);
   issues.push(...x.issues);
   if (!x.ok) return false;
-  const dec = new TextDecoder('utf-8');
   const stack: string[] = [];
   let seenRoot = false;
   for (const t of x.tokens) {
@@ -36,11 +35,11 @@ function collect(buf: Uint8Array, root: string, sections: Record<string, { leaf:
     const sec = stack.length === 2 ? sections[stack[1]!] : undefined;
     if (!user && sec && t.name === sec.leaf) {
       const a = t.attrs?.find((q) => q.name === 'name');
-      if (a) sec.into.add(dec.decode(buf.subarray(a.valueStart, a.valueEnd)));
+      if (a) sec.into.add(nameIn(buf, a).text);
     }
     if (user && sec && t.name === 'user') {
       const a = t.attrs?.find((q) => q.name === 'name');
-      if (a) sec.into.add(dec.decode(buf.subarray(a.valueStart, a.valueEnd)));
+      if (a) sec.into.add(nameIn(buf, a).text);
     }
     if (!t.selfClosing) stack.push(t.name!);
   }

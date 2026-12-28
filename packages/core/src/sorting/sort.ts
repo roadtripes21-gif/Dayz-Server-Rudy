@@ -25,10 +25,13 @@ export interface SortInput {
   published: ItemList | null;
   factsOf: (name: string) => readonly ItemFact[];
   /** For an item's name in small letters, the name of the owner's Market file it is in. */ market: ReadonlyMap<string, string>;
-  /** By file and item (itemKey). */ chosen: ReadonlyMap<string, Chosen>;
+  /** By file and item, in any capitals (itemKey): one item has one answer, however often and in which capitals it stands in the file (F-553). */ chosen: ReadonlyMap<string, Chosen>;
   /** What an older version of the map called its tiers, for the items whose mod still uses those. */ older?: OlderTiers | null;
 }
-export const itemKey = (path: string, name: string): string => `${path}\0${name}`;
+/** One item of one loot file. Capitals make no difference: it is not known whether they do to the game, so SomeGun and SOMEGUN are one item to every part of Studio (F-520, F-553). */
+export const itemKey = (path: string, name: string): string => entryKey(path, name).toLowerCase();
+/** One spelling of it. */
+const entryKey = (path: string, name: string): string => `${path}\0${name}`;
 
 /** Why an item is sorted inside Studio only, and its entry in the file left alone. */
 export type Aside = 'no stock' | 'not a place' | 'layout';
@@ -98,7 +101,7 @@ function nowOf(copies: readonly TypesEntry[], alike: readonly TypesEntry[], f: P
   const undefinedTiers = e.tiers.filter((t) => !defined.has(t)); const respelt: Record<string, string> = {}; for (const t of undefinedTiers) { const s = spelling.get(t.toLowerCase()); if (s) respelt[t] = s; }
   // entries for one item can be changed when they say the same: then it does not matter which the game uses. With other capitals too (F-520)
   const twins = alike.length > 1 && alike.every((c) => c.category === e.category && sameTiers(c.tiers, e.tiers) && ((c.nominal?.value ?? 0) > 0) === ((e.nominal?.value ?? 0) > 0));
-  const odd = (e.locked !== undefined && !(e.locked === 'duplicate-name' && twins)) || alike.some((c) => c.oddNames || c.name.includes('&'));
+  const odd = (e.locked !== undefined && !(e.locked === 'duplicate-name' && twins)) || alike.some((c) => c.oddNames);
   const aside: Aside | null = odd || stock === null ? 'layout' : e.tiers.map((t) => respelt[t] ?? t).some((t) => defined.has(t) && !zones.has(t)) ? 'not a place' : stock === 0 ? 'no stock' : null;
   return { name: e.name, path: f.path, mod: f.mod, category: e.category, tiers: e.tiers, usages: e.usages, stock, copies: copies.length, aside, undefinedTiers, respelt };
 }
@@ -112,6 +115,7 @@ export function sortItems(input: SortInput): Sorting {
   const own = input.files.filter((f) => f.mod === null); const mods = input.files.filter((f) => f.mod !== null);
   const zones = input.zones ?? zonesOf(own.flatMap((f) => f.entries), defined);
 
+  const chosen = new Map([...input.chosen].map(([k, c]) => [k.toLowerCase(), c]));
   const inputs = new Map<string, KindInput>();
   const asInput = (e: Pick<TypesEntry, 'name' | 'category' | 'usages'>, mod: string | null, within?: string | null): KindInput => {
     const m = market.get(e.name.toLowerCase());
@@ -127,7 +131,7 @@ export function sortItems(input: SortInput): Sorting {
   const ownKind = new Map<string, string | null>(); const examples: (Candidate & { /** The owner's subcategory it is in now. */ place: string | null })[] = [];
   /** The subcategory of one of the map's own items now: the owner's choice, else the owner's words, else what it is. It stays in the category of its file. */
   const placeOf = (e: TypesEntry, path: string): string | null => {
-    const pick = input.chosen.get(itemKey(path, e.name)); const rule = pick ? null : ruleFor(list, e.name);
+    const pick = chosen.get(itemKey(path, e.name)); const rule = pick ? null : ruleFor(list, e.name);
     const at = pick ? list.now(pick.group) : rule && rule.group.category === e.category ? rule.group.id : list.now(ownKind.get(e.name.toLowerCase()) ?? null);
     return at !== null && list.groups.find((g) => g.id === at)!.category === e.category ? at : null;
   };
@@ -185,7 +189,7 @@ export function sortItems(input: SortInput): Sorting {
   const ruleOf = (names: readonly string[], mark: string) => { const first = ruleFor(list, names[0]!, mark); return first && names.every((n) => ruleFor(list, n, mark)?.group === first.group) ? first : null; };
 
   /** While the file says what the owner approved, the mod's own word is what it said before; anything else in the file is the mod's word of today, also after an update. */
-  const givenBy = (i: ItemNow): readonly string[] => { const his = input.chosen.get(itemKey(i.path, i.name)); return his?.tiers && his.given && sameTiers(his.tiers, i.tiers) ? his.given : i.tiers; };
+  const givenBy = (i: ItemNow): readonly string[] => { const his = chosen.get(itemKey(i.path, i.name)); return his?.tiers && his.given && sameTiers(his.tiers, i.tiers) ? his.given : i.tiers; };
   const todayFor = (i: ItemNow) => (older ? todayOf(older, i.name, givenBy(i), defined, zones) : null);
   const spelling = spellingOf(defined); const noPlaces = (i: ItemNow) => givenBy(i).map((t) => (defined.has(t) ? t : spelling.get(t.toLowerCase()) ?? t)).filter((t) => defined.has(t) && !zones.has(t));
 
@@ -193,9 +197,9 @@ export function sortItems(input: SortInput): Sorting {
   const read = mods.map((f) => {
     const byName = byNameOf(f.entries); const items = itemsNow(f.entries, f, defined, zones);
     const names = [...byName.keys()]; const mark = markOf(names); const label = `${f.mod} ${f.path.split('/').pop()!.replace(/\.xml$/i, '')}`;
-    const mine = new Map(names.map((n) => { const i = asInput(byName.get(n)![0]!, label); inputs.set(itemKey(f.path, n), i); return [n, i]; }));
+    const mine = new Map(names.map((n) => { const i = asInput(byName.get(n)![0]!, label); inputs.set(entryKey(f.path, n), i); return [n, i]; }));
     const first = new Map<string, number>(); let had = 0; for (const n of names) { const k = kindOf(mine.get(n)!, vocabulary, guns); if (k.group) { had++; first.set(k.group, (first.get(k.group) ?? 0) + 1); } }
-    const mostly = [...first].find(([, n]) => had >= 5 && n * 5 >= had * 3)?.[0]; if (mostly) for (const [n, i] of mine) { const j = { ...i, mostly }; mine.set(n, j); inputs.set(itemKey(f.path, n), j); }
+    const mostly = [...first].find(([, n]) => had >= 5 && n * 5 >= had * 3)?.[0]; if (mostly) for (const [n, i] of mine) { const j = { ...i, mostly }; mine.set(n, j); inputs.set(entryKey(f.path, n), j); }
     return { f, items, names, mark, mine, kind: new Map(names.map((n) => [n, kindFor(mine.get(n)!)])) };
   });
   const ammunition = ammunitionOf([
@@ -288,7 +292,7 @@ export function sortItems(input: SortInput): Sorting {
 
       if (row.special) { tiers = null; tiersSure = 'unknown'; how = 'special'; based = null; note = [...new Set(members.flatMap(noPlaces))].join(', '); }
 
-      const said = { category, group: place, tiers }; let translated = how === 'older'; const picks = members.map((m) => { const p = input.chosen.get(itemKey(f.path, m.name)); return p && (p.category === null || categories.has(p.category)) ? p : undefined; }); // a category the map no longer has counts for nothing
+      const said = { category, group: place, tiers }; let translated = how === 'older'; const picks = members.map((m) => { const p = chosen.get(itemKey(f.path, m.name)); return p && (p.category === null || categories.has(p.category)) ? p : undefined; }); // a category the map no longer has counts for nothing
       const given = picks.filter((p) => p !== undefined); const same = given.length > 0 && given.every((p) => p.category === given[0]!.category && list.now(p.group) === list.now(given[0]!.group) && (p.tiers === null ? given[0]!.tiers === null : given[0]!.tiers !== null && sameTiers(p.tiers, given[0]!.tiers)));
       let instead: FamilySort['instead'] = null;
       if (same) {
@@ -308,7 +312,7 @@ export function sortItems(input: SortInput): Sorting {
 
   function why(id: string): Why | null {
     const a = about.get(id); const f = families.find((x) => x.id === id); if (!a || !f) return null;
-    const i = inputs.get(itemKey(f.path, a.lead))!; const parent = parentOf(i, a.kin); const m = a.among ? closest(i, a.mark, a.among) : null; const rule = f.how === 'spelling' ? null : ruleOf(f.items.map((x) => x.name), a.mark);
+    const i = inputs.get(entryKey(f.path, a.lead))!; const parent = parentOf(i, a.kin); const m = a.among ? closest(i, a.mark, a.among) : null; const rule = f.how === 'spelling' ? null : ruleOf(f.items.map((x) => x.name), a.mark);
     return {
       item: a.lead, shown: i.traits.shown, clues: a.kind.clues, parent: { name: parent.name, used: f.how === 'parent', note: parent.note },
       match: m ? { to: m.to.name, toShown: m.to.traits.shown, tiers: m.to.tiers, mine: i.traits.rounds, theirs: m.to.traits.rounds, likeness: m.likeness, names: m.names, sure: m.sure, next: m.next, used: f.how === 'match' } : null,
@@ -332,9 +336,9 @@ export function sortItems(input: SortInput): Sorting {
 /** What another run says about the same items, when its evidence is different (the item facts arrived): only the ones whose answer changed. */
 export function compareSorting(before: Sorting, after: Sorting): { name: string; path: string; from: Pick<FamilySort, 'category' | 'group' | 'tiers' | 'sure' | 'based'>; to: Pick<FamilySort, 'category' | 'group' | 'tiers' | 'sure' | 'based'> }[] {
   const pick = ({ category, group, tiers, sure, based }: FamilySort) => ({ category, group, tiers, sure, based });
-  const was = new Map(before.families.flatMap((f) => f.items.map((i) => [itemKey(i.path, i.name), f] as const)));
+  const was = new Map(before.families.flatMap((f) => f.items.map((i) => [entryKey(i.path, i.name), f] as const)));
   return after.families.flatMap((f) => f.items.flatMap((i) => {
-    const b = was.get(itemKey(i.path, i.name)); if (!b) return [];
+    const b = was.get(entryKey(i.path, i.name)); if (!b) return [];
     const same = b.category === f.category && b.group === f.group && b.sure === f.sure && (b.tiers === null ? f.tiers === null : f.tiers !== null && sameTiers(b.tiers, f.tiers));
     return same ? [] : [{ name: i.name, path: i.path, from: pick(b), to: pick(f) }];
   }));

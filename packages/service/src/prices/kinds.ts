@@ -6,7 +6,7 @@ import { bad, notFound, unprocessable } from '../api/errors';
 import { toStored, type FileChangeData, type Preview, type PreviewField, type ProposalList, type TypesReads } from '../api/proposals';
 import { classify, type Workspace } from '../api/workspace';
 import type { ProposedEntry } from '../batch/ledger';
-import { fileForNew, marketFile, offeredBy, type MarketFile } from './shelves';
+import { fileForNew, marketFile, nameOf, onTraders, type MarketFile, type OnTraders } from './shelves';
 
 /** Which of the two prices it is, or one the owner typed. */
 type Whose = 'own' | 'theirs' | 'typed';
@@ -25,7 +25,7 @@ function wantedOf(v: any): Wanted {
   return { name: v.name, price: v.price, from: v.from, guess: v.from === 'own' && v.guess === true, colours: v.colours ?? null };
 }
 
-interface Now { files: MarketFile[]; offered: (name: string) => string[]; /** The names in the loot files, by their small letters. */ known: Map<string, string> }
+interface Now { files: MarketFile[]; traders: OnTraders; /** The names in the loot files, by their small letters. */ known: Map<string, string> }
 /** Read once for each request: every open proposal is made again for the list. */
 const asked = new WeakMap<TypesReads, Promise<Now>>();
 function nowOf(ws: Workspace, from: TypesReads): Promise<Now> { let r = asked.get(from); if (!r) asked.set(from, r = readNow(ws)); return r; }
@@ -36,7 +36,7 @@ async function readNow(ws: Workspace): Promise<Now> {
   const last = parsed.get(ws); if (last?.key === key) return last.now;
   const of = (kind: string) => paths.flatMap((path, i) => (classify(path) === kind ? [{ path, buf: bufs[i]! }] : [])); const known = new Map<string, string>();
   for (const { buf } of of('types')) { const doc = parseTypes(buf); if (doc.ok) for (const e of doc.entries) if (!known.has(e.name.toLowerCase())) known.set(e.name.toLowerCase(), e.name); }
-  const now: Now = { files: of('market-category').map(({ path, buf }) => marketFile(path, buf)), offered: offeredBy(of('trader').map(({ path, buf }) => ({ path, doc: parseTrader(buf) }))), known }; parsed.set(ws, { key, now }); return now;
+  const now: Now = { files: of('market-category').map(({ path, buf }) => marketFile(path, buf)), traders: onTraders(of('trader').map(({ path, buf }) => ({ path, doc: parseTrader(buf) }))), known }; parsed.set(ws, { key, now }); return now;
 }
 
 const chosen: ProposalMaker = async (ws, req, from) => {
@@ -45,7 +45,7 @@ const chosen: ProposalMaker = async (ws, req, from) => {
   // the text under "Why" says how many are whose; in the list only the ones that differ from most are marked, and every guess
   const by = (from: Whose) => rows.filter((r) => r.from === from).length; const most = (['theirs', 'own', 'typed'] as const).reduce((a, b) => (by(b) > by(a) ? b : a));
   const note = (r: Wanted, more: string): { note?: string } => { const parts = [r.from !== most || r.guess ? whoseText(r) : '', more].filter(Boolean); return parts.length ? { note: parts.join(', ') } : {}; };
-  const { files, offered, known } = await nowOf(ws, from); const at = files.findIndex((f) => f.path === path); const home = files[at]; if (!home) throw notFound(`The file ${path} was not found in the working copy.`);
+  const { files, traders, known } = await nowOf(ws, from); const at = files.findIndex((f) => f.path === path); const home = files[at]; if (!home) throw notFound(`The file ${path} was not found in the working copy.`);
   if (!home.doc.ok) throw unprocessable('read-only-file', `${path} is read-only: ${home.doc.issues.map((i) => i.message).join(' ')}`);
   if (home.money) throw unprocessable('invalid', `${home.name} holds the money players pay with, so Studio suggests no prices for it.`);
 
@@ -85,9 +85,14 @@ const chosen: ProposalMaker = async (ws, req, from) => {
       say(file, r.from, r.name, 'MinPriceThreshold', null, r.price); say(file, r.from, r.name, 'MaxPriceThreshold', null, r.price); if (r.colours!.length) say(file, r.from, r.name, 'Variants', null, r.colours!.join(', '));
       list.push({ item: r.name, ...note(r, r.colours!.length ? `and ${count(r.colours!.length, 'colour')} at the same price` : ''), before: null, after: n(r.price) });
     }
-    const traders = offered(into.name);
-    notes.push(`${count(fresh.length, 'new item goes', 'new items go')} into ${into.there ? `${into.name}.json` : `a new Market file, ${into.name}.json`}. ${traders.length ? '' : 'No trader offers that file, so nothing in it is sold until you add it to a trader. '}A new item is sold without a magazine or other parts.`);
-    if (traders.length) warnings.push(`${fresh.length === 1 ? 'The new item is' : 'The new items are'} on sale at once: ${traders.join(', ')} ${traders.length === 1 ? 'offers' : 'offer'} everything in ${into.name}.json.`);
+    // what is said about selling rests on the whole files a trader offers and on the items it lists by itself; a trader file that cannot be read can hold both
+    const whole = traders.file(into.name); const alone = fresh.flatMap((r) => [r.name, ...r.colours!]).flatMap((name) => { const on = traders.item(name); return on.length ? [{ name, on }] : []; });
+    const old = (into.there?.doc.items ?? []).some((i) => traders.item(i.className, ...i.variants).length); const one = fresh.length === 1;
+    const until = whole.length || traders.unread.length ? '' : alone.length ? 'No trader offers that whole file. ' : `No trader offers that file, so ${old ? `the new ${one ? 'item is' : 'items are'} not` : 'nothing in it is'} sold until you add ${old && !one ? 'them' : 'it'} to a trader. `;
+    notes.push(`${count(fresh.length, 'new item goes', 'new items go')} into ${into.there ? `${into.name}.json` : `a new Market file, ${into.name}.json`}. ${until}A new item is sold without a magazine or other parts.`);
+    if (whole.length) warnings.push(`${one ? 'The new item is' : 'The new items are'} on sale at once: ${whole.join(', ')} ${whole.length === 1 ? 'offers' : 'offer'} everything in ${into.name}.json.`);
+    if (alone.length) warnings.push(`On a trader's own list already, so ${alone.length === 1 ? 'its price counts' : 'their prices count'} there at once: ${alone.map((a) => `${a.name} (${a.on.join(', ')})`).join('; ')}.`);
+    if (traders.unread.length) warnings.push(`Studio cannot read ${traders.unread.map((p) => `${nameOf(p)}.json`).join(', ')}, so it does not know whether ${traders.unread.length === 1 ? 'that trader sells' : 'those traders sell'} the new ${one ? 'item' : 'items'} at once.`);
   }
   if (!changes.length) throw unprocessable('no-change', 'That would not change anything.');
   if (follow) notes.push(`${count(follow, 'colour')} without an entry of ${follow === 1 ? 'its' : 'their'} own ${follow === 1 ? 'follows' : 'follow'} the price of ${follow === 1 ? 'its' : 'their'} item.`);

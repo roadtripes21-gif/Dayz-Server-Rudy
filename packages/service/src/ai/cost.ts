@@ -24,9 +24,9 @@ export interface Usage {
   server_tool_use?: { web_search_requests: number } | null;
 }
 const NUMBERS = (u: Usage): unknown[] => [u.input_tokens, u.output_tokens, u.cache_read_input_tokens ?? 0, u.cache_creation_input_tokens ?? 0, u.cache_creation?.ephemeral_5m_input_tokens ?? 0, u.cache_creation?.ephemeral_1h_input_tokens ?? 0, u.server_tool_use?.web_search_requests ?? 0];
-/** Whether an answer says what it used. Numbers that cannot be right say nothing, and must not count as nothing spent (F-464): one below zero, no question at all, or more put in the cache for a time than in all. */
+/** Whether an answer says what it used. Numbers that cannot be right say nothing, and must not count as nothing spent (F-464, F-555): one below zero or with a fraction (tokens and searches are counted one by one), no question at all, or more put in the cache for a time than in all. */
 export function saysUsage(u: Usage | null | undefined): u is Usage {
-  if (!u || !NUMBERS(u).every((n) => typeof n === 'number' && Number.isFinite(n) && n >= 0)) return false;
+  if (!u || !NUMBERS(u).every((n) => Number.isSafeInteger(n) && (n as number) >= 0)) return false;
   const [input, , read, written, short, long] = NUMBERS(u) as number[]; return input! + read! + written! > 0 && short! + long! <= written!;
 }
 const count = (n: number | null | undefined): number => (typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : 0);

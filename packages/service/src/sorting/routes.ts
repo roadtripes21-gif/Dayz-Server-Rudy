@@ -1,6 +1,6 @@
 // What the Sorting and Categories screens show. Read only: every change is a proposal (kinds.ts).
 import { posix } from 'node:path';
-import { changeFor, markOf, pieces, sameTiers, wordsFor, type FamilySort, type ItemNow, type Named } from '@studio/core';
+import { changeFor, itemKey, markOf, pieces, sameTiers, wordsFor, type FamilySort, type ItemNow, type Named } from '@studio/core';
 import type { FeatureTools } from '../api/features';
 import { sortingAi } from '../ai/sorting';
 import { bad, notFound } from '../api/errors';
@@ -21,7 +21,7 @@ function lost(now: SortingNow) {
   type Row = { names: string[]; category: string | null; group: string | null; tiers: string[] | null; now: { category: string | null; tiers: string[] }; was: { category: string | null; tiers: string[] } };
   const files = new Map<string, { path: string; mod: string | null; back: Row[]; ready: Row[]; both: Row[] }>();
   for (const f of now.sorting.families) for (const i of f.items) {
-    const d = now.decided.get(`${i.path}\0${i.name}`); if (!d || !changeFor(i, { ...d, own: true })) continue;
+    const d = now.decided.get(itemKey(i.path, i.name)); if (!d || !changeFor(i, { ...d, own: true })) continue;
     const same = (w: { category: string | null; tiers: string[] }) => w.category === i.category && sameTiers(w.tiers, i.tiers);
     const was = d.before[d.before.length - 1]!; const kind = !d.before.some(same) ? 'both' : d.wrote ? 'back' : 'ready';
     const file = files.get(i.path) ?? { path: i.path, mod: i.mod, back: [], ready: [], both: [] }; files.set(i.path, file);
@@ -37,7 +37,7 @@ export function routes({ route, ws, files, exclusive }: FeatureTools): void {
     const now = await read(); const { sorting, list } = now; const mods = sorting.families; const zone = new Set(sorting.zones);
     const entries = now.files.filter((f) => f.mod !== null).flatMap((f) => f.entries); const spawning = entries.filter((e) => (e.nominal?.value ?? 0) > 0);
     const right = new Set(sorting.zones.map((t) => t.toLowerCase())); const without = spawning.filter((e) => !e.tiers.some((t) => zone.has(t)));
-    const changed = now.fromFacts?.filter((c) => !now.decided.has(`${c.path}\0${c.name}`)) ?? null;
+    const changed = now.fromFacts?.filter((c) => !now.decided.has(itemKey(c.path, c.name))) ?? null;
     return { body: {
       counts: { items: entries.length, files: now.files.filter((f) => f.mod !== null).length, spawning: spawning.length, noTier: without.length, misspelt: without.filter((e) => e.tiers.some((t) => right.has(t.toLowerCase()))).length, own: now.files.filter((f) => f.mod === null).reduce((n, f) => n + f.entries.length, 0) },
       mission: posix.dirname(now.names.path), zones: sorting.zones, tiers: [...now.names.tiers], categories: [...now.names.categories],
