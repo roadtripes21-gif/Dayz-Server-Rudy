@@ -3,7 +3,7 @@
 import { posix } from 'node:path';
 import { lootFiles, type EconomyCore, type LootFileIn, type LootNow } from '@studio/core';
 import { classify } from '../api/workspace';
-import { otherMap } from '../api/missions';
+import { exampleOfMap, otherMap } from '../api/missions';
 import { modOfFile } from '../sorting/read';
 import type { Approved } from './record';
 
@@ -16,7 +16,8 @@ export function whereItLies(path: string, mission: string, workDir: string): Pic
   const inMission = path.startsWith(`${mission}/`) ? path.slice(mission.length + 1) : null; const parts = path.split('/'); const at = parts.findIndex((p) => low(p) === 'mods'); const inMod = at >= 0 && parts.length > at + 2;
   // the first folder "mods" on the way can be one of the server's profile, and a file can lie loose in mods/: neither lies in the folder of a mod
   const away = inMission === null && !(inMod && low(parts.slice(0, at).join('/')) === low(workDir));
-  return { path, mod: modOfFile(path, mission), inMission, inside: inMission === null && inMod ? parts.slice(at + 2, -1) : [], ...(away ? { away: true as const } : {}), ...(otherMap(path, mission) === null ? {} : { otherMap: true as const }), base: inMission !== null && low(inMission) === 'db/types.xml' };
+  const inside = inMission === null && inMod ? parts.slice(at + 2, -1) : [];
+  return { path, mod: modOfFile(path, mission), inMission, inside, ...(away ? { away: true as const } : {}), ...(otherMap(path, mission) !== null || (!away && exampleOfMap(inside, parts.at(-1)!)) ? { otherMap: true as const } : {}), base: inMission !== null && low(inMission) === 'db/types.xml' };
 }
 /** The loot files among these paths, as far as their paths tell. */
 export const lootAmong = (listed: readonly string[], mission: string, workDir: string): LootFileIn[] => listed.filter((p) => classify(p) === 'types').map((p) => ({ ...whereItLies(p, mission, workDir), entries: null, strange: [] }));

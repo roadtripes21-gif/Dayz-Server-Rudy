@@ -47,7 +47,7 @@ function lines(r: LootRead, add: readonly (LootLine & { /** The mod's loot file 
 const load: ProposalMaker = async (ws, request, from) => {
   if (!Array.isArray(request.files) || !request.files.length) throw bad('Tick at least one file first.');
   const wanted = request.files.map((f) => ws.path(f, 'types')); if (new Set(wanted).size !== wanted.length) throw bad('A file is listed twice.');
-  const r = await readLoot(ws, from); openCore(r); const of = new Map(r.now.files.map((f) => [f.path, f]));
+  const r = await readLoot(ws, from, 'stop'); openCore(r); const of = new Map(r.now.files.map((f) => [f.path, f]));
   const files = wanted.map((path): LootFileNow => {
     const f = of.get(path); if (!f) throw notFound(`The file ${path} was not found in the working copy.`);
     const l = f.line === null ? null : r.now.lines[f.line]!; if (l?.how === 'by name') throw unprocessable('no-change', `${nameOf(r.core.path!)} names a file called ${nameOf(path)} already, in ${l.folder}, and Studio takes that for the one of ${called(r, path)}. If it is another one, change that line by hand first.`);
@@ -110,7 +110,7 @@ function rowOf(v: any): AddRow {
 
 const add: ProposalMaker = async (ws, request, from) => {
   if (!Array.isArray(request.rows) || !request.rows.length) throw bad('Tick at least one item first.');
-  const rows = request.rows.map(rowOf); const r = await readLoot(ws, from); const core = openCore(r);
+  const rows = request.rows.map(rowOf); const r = await readLoot(ws, from, 'stop'); const core = openCore(r);
   if (!r.base) throw unprocessable('invalid', `The mission folder ${r.mission} has no db/types.xml, so there is no entry to write a new one like.`);
   const map = r.docs.get(r.base); if (!map?.doc.ok) throw unprocessable('read-only-file', `${r.base} is read-only: ${map?.doc.issues.map((i) => i.message).join(' ') ?? 'it could not be read'}`);
   const mine = r.own.there ? r.docs.get(r.own.path) : null; if (mine === undefined || (mine && !mine.doc.ok)) throw unprocessable('read-only-file', `${r.own.path}, Studio's own loot file, is read-only: ${mine?.doc.issues.map((i) => i.message).join(' ') ?? 'it could not be read'}`);
@@ -157,7 +157,7 @@ const add: ProposalMaker = async (ws, request, from) => {
 /** Takes out lines Studio put there: for a mod he no longer wants the game to read, or one whose file has another name now. The folder mod_loot is Studio's, so a line for it counts too, with a word of warning when Studio has no record of it. Other lines are left alone. */
 const drop: ProposalMaker = async (ws, request, from) => {
   if (!Array.isArray(request.lines) || !request.lines.length || !request.lines.every((l: any) => l && text(l.folder) && text(l.file))) throw bad('Say which lines.');
-  const r = await readLoot(ws, from); const core = openCore(r); const own = lineKey(OWN_PLACE.folder, OWN_PLACE.file); const mine = await writtenByStudio(ws.repoRoot);
+  const r = await readLoot(ws, from, 'stop'); const core = openCore(r); const own = lineKey(OWN_PLACE.folder, OWN_PLACE.file); const mine = await writtenByStudio(ws.repoRoot);
   const gone = (request.lines as { folder: string; file: string }[]).map((w) => {
     const key = lineKey(w.folder, w.file); const l = r.now.lines.find((x) => lineKey(x.folder, x.file) === key); if (!l || key === null) throw notFound(`${nameOf(core.path)} has no line for ${w.folder}/${w.file}.`);
     if (!key.startsWith(`${LOOT_FOLDER}/`) && !mine(l)) throw unprocessable('invalid', `The line for ${line(l)} is not one of Studio's, so Studio leaves it alone.`);

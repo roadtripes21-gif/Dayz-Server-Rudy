@@ -90,6 +90,14 @@ describe('the tab Loot files', () => {
     const why = 'Git was told to ignore this file, and what to do.'; await openFiles(lootData([MAP, file('storage_box', 'no place', { passed: true, place: null, why })])); expect(cells('storage_box')[3]).toBe('cannot be copied'); expect(box('storage_box').disabled).toBe(true); press('storage_box'); expect(text(panel())).toContain(`Export cannot copy it${why}`); expect(text(panel())).not.toContain('It needs another name'); cleanup();
     await openFiles(lootData([MAP, { ...READ, passed: true }], [lineFor(READ)])); expect(cells('Read Mod')[3]).toBe('cannot be copied Stop reading it'); press('Read Mod'); expect(text(panel())).toContain('Export cannot copy itGit was told to ignore this file'); expect(text(panel())).toContain('give that folder another name');
   });
+  it("a mod's example of a map says so and is not ticked for him", async () => {
+    await openFiles(lootData([MAP, file('Example', 'look', { otherMap: true, path: 'server-copy/mods/Example/mpmissions/dayz.example/db/types.xml' })])); expect(cells('Example')[3]).toBe('of another map'); expect(box('Example').checked).toBe(false); press('Example'); expect(text(panel())).toContain('It belongs to another mapIt is the whole loot file of a map, and it came with a mod as an example. The game reads it for this map only when a line names it. So this file is not ticked for you.');
+  });
+  it("Studio's own records cannot be read just now: it says that it does not know, and gives no button to take the line out", async () => {
+    const f = file('Late', 'no place', { place: null, why: 'Studio cannot read its own records just now.' }); const l: LootLine = { folder: 'mod_loot/Late', file: 'types.xml', type: 'types', path: null, could: [f.path], how: 'no records', again: false, canStop: false };
+    await openFiles(lootData([MAP, f], [l])); expect(cells('Late')[3]).toBe('not known just now'); expect(box('Late').disabled).toBe(true); expect(cells('Not known just now').join(' ')).not.toContain('Stop reading it');
+    press('Not known just now'); const said = text(panel()); expect(said).toContain('Studio cannot read its records'); expect(said).toContain('so it does not know whether you approved that file for this line. Leave the line as it is'); expect(said).not.toMatch(/no note|Stop reading/); press('Late'); expect(text(panel())).toContain('Studio cannot read its records');
+  });
   it('a file of another map says so and is not ticked for him', async () => {
     await openFiles(lootData([MAP, file('other.island', 'look', { otherMap: true })])); expect(cells('other.island')[3]).toBe('of another map'); expect(box('other.island').checked).toBe(false); expect(box('other.island').disabled).toBe(false); press('other.island'); expect(text(panel())).toContain('It belongs to another mapIt lies in the folder of the map other.island. The game reads it for this map only when a line names it. So this file is not ticked for you.');
   });

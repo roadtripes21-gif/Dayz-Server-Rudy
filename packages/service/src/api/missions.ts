@@ -25,6 +25,9 @@ export function otherMap(path: string, mission: string): string | null {
   const [name, ...rest] = path.slice(all.length + 1).split('/'); return rest.length && low(name!) !== low(posix.basename(mission)) ? name! : null;
 }
 
+/** The whole loot file of a map, in the example of a map that a mod brought: `inside` are the folders between the mod's own and the file. A file such an example has beside it, of the mod's own items, is one like any other of that mod. */
+export const exampleOfMap = (inside: readonly string[], file: string): boolean => low(file) === 'types.xml' && low(inside.at(-1) ?? '') === 'db' && inside.length > 1 && (low(inside.at(-3) ?? '') === 'mpmissions' || /.\../.test(inside.at(-2)!)); // a map's folder is called name.map
+
 /**
  * What the running server keeps for itself: storage_1 and the like straight in the folder of a map, and the folder battleye of the server or its profile. Studio reads nothing there, and so says nothing about it.
  * A folder of one of these names anywhere else, with a mod or deeper in a map, is one like any other: Studio reads it, so Export has to name what Git passes over there.

@@ -1,7 +1,7 @@
 // Which loot file belongs at a place on the server, and whether that is certain: one answer for the Loot files screen, the proposals, Export and the files to delete (docs/records/milestone-2/loot-files.md, R-7 to R-10;
 // Codex, 28 December, X-1 to X-4, X-10, X-12 and X-14). Where it is not certain Export stops and names the file (the owner's yes of 28 December). Made-up files, through the real service.
 import { describe, it, expect } from 'vitest';
-import { cpSync, renameSync, rmSync } from 'node:fs';
+import { cpSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { WHY_IGNORED } from '@studio/core';
 import { GITIGNORE } from '../src/setup/data-folder';
@@ -197,6 +197,18 @@ describe('one answer to what counts as a map, and to which files Studio reads (C
     const two = 'server-copy/mpmissions/other.island/db/types.xml'; const s = await withFacts({ [two]: types(type('TW_Crowbar_Red')) }); const row = async () => (await s.loot()).files.find((f: any) => f.path === two); expect(await row()).toMatchObject({ mod: 'other.island', status: 'look', otherMap: true });
     const red = async () => (await s.get('/api/loot/items')).body.from.flatMap((f: any) => f.families.flatMap((x: any) => x.names)).includes('TW_Crowbar_Red'); expect(await red()).toBe(true); expect((await s.ask(add(like(['TW_Crowbar_Red'])))).preview.list.added).toBe(1);
     await s.save(load(two)); expect((await row()).status).toBe('loaded'); expect(await red()).toBe(false); expect((await s.refused(add(like(['TW_Crowbar_Red'])))).message).toContain('has an entry already'); // the game reads it now
+  });
+  it("Studio's own records cannot be read for a moment: Loot files says that it does not know, never that he approved nothing, and gives no way to take the line out (F-631)", async () => {
+    const s = await studio(); await s.save(load(GEAR)); const [name] = readdirSync(s.full('studio/ledger')).filter((f) => f.endsWith('.json')); const record = `studio/ledger/${name}`, was = s.text(record); const see = async () => { const l = await s.loot(); return [l.lines.map((x: any) => [x.how, x.could, x.canStop]), l.files.find((f: any) => f.path === GEAR)]; };
+    expect((await see())[0]).toEqual([['planned', [], true]]); s.write(record, '{'); const [lines, f] = await see(); expect(lines).toEqual([['no records', [GEAR], false]]); expect(f).toMatchObject({ status: 'no place', line: null }); expect(f.why).toContain('Studio cannot read its own records just now, so it does not know whether you approved this file'); expect(f.why).not.toMatch(/no note|Stop reading/);
+    expect((await s.refused(load(CARS))).code).toBe('history-unavailable'); expect((await s.get('/api/export')).status).toBe(503); // nothing is added or copied while nobody knows what is read
+    s.write(record, was); expect((await see())[0]).toEqual([['planned', [], true]]); expect((await state(s)).blocked).toBe(false);
+  });
+  it("the whole loot file of a map in a mod's example is never ticked for him, and its items count as without an entry; a file of the mod's own beside it is like any other (F-630)", async () => {
+    const map = 'server-copy/mods/Example/mpmissions/dayz.example/db/types.xml', loose = 'server-copy/mods/Example/dayz.example/db/types.xml', own = 'server-copy/mods/Example/mpmissions/dayz.example/ce/example_types.xml', plain = 'server-copy/mods/Plain/db/types.xml';
+    const s = await withFacts({ [map]: types(type('TW_Crowbar_Red')), [loose]: types(type('E_Two')), [own]: types(type('E_Own')), [plain]: types(type('P_One')) }); const of = new Map((await s.loot()).files.map((f: any) => [f.path, [f.mod, f.status, f.otherMap ?? false]]));
+    expect([map, loose, own, plain].map((p) => of.get(p))).toEqual([['Example', 'look', true], ['Example', 'look', true], ['Example', 'ready', false], ['Plain', 'ready', false]]);
+    const without = async () => (await s.get('/api/loot/items')).body.from.flatMap((x: any) => x.families.flatMap((y: any) => y.names)); expect(await without()).toContain('TW_Crowbar_Red'); await s.save(load(map)); expect(await without()).not.toContain('TW_Crowbar_Red');
   });
   it('a damaged cfgeconomycore.xml of another map that can name a file of this one: that file is not asked to be deleted (X-7)', async () => {
     const other = 'server-copy/mpmissions/other.island/cfgeconomycore.xml'; const bad = (...l: string[]) => core(...l).replace('</classes>', '');

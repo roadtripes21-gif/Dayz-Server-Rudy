@@ -18,7 +18,8 @@ export interface LootRead {
 }
 const low = (s: string) => s.toLowerCase();
 
-export async function readLoot(ws: Workspace, from: Pick<TypesReads, 'types'> = { types: (p) => ws.types(p) }): Promise<LootRead> {
+/** `records`: what to do when Studio's own records cannot be read (approvedFor). A proposal stops then: it would not know what the game reads already. */
+export async function readLoot(ws: Workspace, from: Pick<TypesReads, 'types'> = { types: (p) => ws.types(p) }, records: 'not known' | 'stop' = 'not known'): Promise<LootRead> {
   const names = await namesOf(ws); const mission = posix.dirname(names.path); const all = await ws.list(); const limits = (await ws.limitsFor(names.path))!.doc;
   const docs: LootRead['docs'] = new Map(); const files: LootFileIn[] = [];
   for (const path of all.filter((p) => classify(p) === 'types')) {
@@ -44,7 +45,7 @@ export async function readLoot(ws: Workspace, from: Pick<TypesReads, 'types'> = 
   const own = spelled(all, mission, `${OWN_PLACE.folder}/${OWN_PLACE.file}`);
   return {
     mission, names, limits, core: { path, buf, doc, problem }, files, docs, base: files.find((f) => f.base)?.path ?? null, own: { path: own, there: all.includes(own) },
-    now: whereLootLies(ws.workDir, path ?? `${mission}/cfgeconomycore.xml`, doc, { listed: all, passed: new Set(await passedOver(ws.repoRoot, ws.workDir)) }, await approvedFor(ws.repoRoot, [doc], 'no notes'), files),
+    now: whereLootLies(ws.workDir, path ?? `${mission}/cfgeconomycore.xml`, doc, { listed: all, passed: new Set(await passedOver(ws.repoRoot, ws.workDir)) }, await approvedFor(ws.repoRoot, [doc], records), files),
   };
 }
 

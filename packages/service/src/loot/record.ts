@@ -15,8 +15,8 @@ const OWN_KEY = lineKey(OWN_PLACE.folder, OWN_PLACE.file);
 /** A line for the place of a mod's file: only of these it matters which file was approved. */
 export const isForMod = (key: string | null): key is string => !!key?.startsWith(`${LOOT_FOLDER}/`) && key !== OWN_KEY;
 
-/** The file he approved for the line with this key in this cfgeconomycore.xml. Null: there is no note of that. */
-export type Approved = (core: string, key: string) => string | null;
+/** The file he approved for the line with this key in this cfgeconomycore.xml. Null: there is no note of that. Undefined: the notes cannot be read now, so nobody knows; that is never said as "no note" (F-631). */
+export type Approved = (core: string, key: string) => string | null | undefined;
 export interface LineRecords { /** Did Studio write this line, now or in a change that was undone since? */ wrote: (l: Line) => boolean; /** Was taking it out the last thing Studio did with it? */ tookOut: (l: Line) => boolean; approved: Approved }
 
 /** Stops when the records are damaged or held: then nobody knows. */
@@ -33,9 +33,9 @@ export async function recordOfLines(repoRoot: string): Promise<LineRecords> {
 }
 export const writtenByStudio = async (repoRoot: string): Promise<(l: Line) => boolean> => (await recordOfLines(repoRoot)).wrote;
 
-const NONE: Approved = () => null;
-/** The notes, where one of these files has a line that needs one. `damaged`: what to say when Studio's records cannot be read; an answer that Git did not give is never taken for "no note". */
-export async function approvedFor(repoRoot: string, docs: readonly (Pick<EconomyCore, 'lines'> | null)[], damaged: 'no notes' | 'stop' = 'stop'): Promise<Approved> {
+const NONE: Approved = () => null; const NOT_KNOWN: Approved = () => undefined;
+/** The notes, where one of these files has a line that needs one. `unread`: what to do when Studio's records cannot be read. A screen says that it does not know; everything that writes or copies stops. */
+export async function approvedFor(repoRoot: string, docs: readonly (Pick<EconomyCore, 'lines'> | null)[], unread: 'not known' | 'stop' = 'stop'): Promise<Approved> {
   if (!docs.some((d) => d?.lines.some((l) => isForMod(lineKey(l.folder, l.file))))) return NONE;
-  try { return (await recordOfLines(repoRoot)).approved; } catch (e) { if (damaged === 'no notes' && e instanceof BatchError && e.code === 'history-unavailable') return NONE; throw e; }
+  try { return (await recordOfLines(repoRoot)).approved; } catch (e) { if (unread === 'not known' && e instanceof BatchError && e.code === 'history-unavailable') return NOT_KNOWN; throw e; }
 }

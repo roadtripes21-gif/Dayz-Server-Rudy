@@ -46,7 +46,7 @@ export function placeOfMod(f: Pick<LootFileIn, 'path' | 'mod' | 'inside' | 'away
 }
 
 export interface LootFileIn {
-  path: string; mod: string | null; /** Its path from the mission folder, when it lies in there. */ inMission: string | null; /** The folders between the mod's own folder and the file. */ inside: string[]; /** It lies neither with the map nor in a mod's folder in mods/ of the working copy: only its whole path tells it apart. */ away?: true; /** It lies in the folder of another map. */ otherMap?: true;
+  path: string; mod: string | null; /** Its path from the mission folder, when it lies in there. */ inMission: string | null; /** The folders between the mod's own folder and the file. */ inside: string[]; /** It lies neither with the map nor in a mod's folder in mods/ of the working copy: only its whole path tells it apart. */ away?: true; /** It lies in the folder of another map, or is the whole loot file of a map that a mod brought as an example. */ otherMap?: true;
   /** The map's own loot file, which the game reads without a line. */ base: boolean;
   /** Null: it could not be read, and `message` says why. */ entries: readonly Pick<TypesEntry, 'name'>[] | null; message?: string;
   /** Categories and tiers in it that the map does not define. `idle`: how many of the items have no stock, so that sorting them changes nothing in the file. `stuck`: how many Studio cannot put right at all, because their entry has an unusual layout, or because it is the name of a usage. */ strange: { name: string; items: number; idle?: number; stuck?: number }[];
@@ -60,7 +60,7 @@ export interface LootFileNow {
 export interface LootLineNow extends LootLine {
   /** The file of the working copy it means. */ path: string | null; /** `unclear`: the files it can mean. Those of its name, or for a line in Studio's folder those that would get that place. */ could: string[];
   /** `here`: the file lies there. `planned`: it lies with its mod, and that is the place Studio gives it on the server. `by name`: a line somebody wrote for a folder the working copy does not have, and one mod has a file of that name. */
-  how: 'here' | 'planned' | 'by name' | 'unclear' | /** The place of a mod's loot file (`could`), and there is no note that he approved that file for this line. */ 'unapproved' | /** The place of a mod's loot file (`could`), and this line or another one for it names it as something else than loot. */ 'other kind' | 'outside' | 'missing';
+  how: 'here' | 'planned' | 'by name' | 'unclear' | /** The place of a mod's loot file (`could`), and there is no note that he approved that file for this line. */ 'unapproved' | /** The same, but Studio's notes cannot be read now, so it is not known whether he approved it. */ 'no records' | /** The place of a mod's loot file (`could`), and this line or another one for it names it as something else than loot. */ 'other kind' | 'outside' | 'missing';
   /** A line before it already names that file. */ again: boolean;
 }
 export interface LootNow { lines: LootLineNow[]; files: LootFileNow[] }
@@ -68,9 +68,9 @@ export interface LootNow { lines: LootLineNow[]; files: LootFileNow[] }
 /**
  * Which file belongs at each place, and whether that is certain: the one answer for the screen, the proposals and Export (`whereLootLies` in the service asks it, and nothing else does).
  * `core`: null when cfgeconomycore.xml cannot be read. `all`: every file of the working copy, for lines that name something else than a loot file; `passed`: Git was told to pass over it.
- * `approved`: the file he approved for the line with this key, from Studio's own notes; null when there is none. Left out, it is not asked.
+ * `approved`: the file he approved for the line with this key, from Studio's own notes; null when there is none, undefined when the notes cannot be read. Left out, it is not asked.
  */
-export function lootFiles(core: Pick<EconomyCore, 'lines'> | null, files: readonly LootFileIn[], all: readonly { path: string; inMission: string | null; passed?: boolean }[], approved?: (key: string) => string | null): LootNow {
+export function lootFiles(core: Pick<EconomyCore, 'lines'> | null, files: readonly LootFileIn[], all: readonly { path: string; inMission: string | null; passed?: boolean }[], approved?: (key: string) => string | null | undefined): LootNow {
   const passed = new Set(all.flatMap((f) => (f.passed ? [f.path] : [])));
   const here = new Map(all.flatMap((f) => (f.inMission === null ? [] : [[f.inMission.toLowerCase(), f.path] as const])));
   const outside = all.filter((f) => f.inMission === null); const nameOf = (p: string) => p.slice(p.lastIndexOf('/') + 1);
@@ -91,8 +91,9 @@ export function lootFiles(core: Pick<EconomyCore, 'lines'> | null, files: readon
   for (const f of files) { const p = places.get(f.path); if (typeof p !== 'object') continue; const type = otherKind(keyOf(p), f.inMission !== null); if (type === undefined) continue;
     if (f.inMission === null || keyOf(p).startsWith(STUDIO)) mixed.add(keyOf(p)); places.set(f.path, `cfgeconomycore.xml names its place, ${p.folder}/${p.file}, as "${type}" and not as a loot file. Put type="types" in that line by hand if it is meant for this file, or take the line out by hand.`); }
   const planned = new Map(files.flatMap((f) => { const p = places.get(f.path); return p && typeof p !== 'string' && f.inMission === null ? [[keyOf(p), f.path] as const] : []; }));
-  const asks = new Map<string, string>(); if (approved) for (const [key, path] of planned) if (kinds.has(key) && approved(key)?.toLowerCase() !== path.toLowerCase()) { const p = places.get(path) as Place; asks.set(key, path); planned.delete(key);
-    places.set(path, `cfgeconomycore.xml has a line for its place, ${p.folder}/${p.file}, already, but Studio has no note that you approved this file for it. If the game is to read it, press "Stop reading it" at that line and save that. Then tick this file.`); }
+  const asks = new Map<string, { path: string; how: 'unapproved' | 'no records' }>(); if (approved) for (const [key, path] of planned) { if (!kinds.has(key)) continue; const note = approved(key); if (note?.toLowerCase() === path.toLowerCase()) continue; const p = places.get(path) as Place; asks.set(key, { path, how: note === undefined ? 'no records' : 'unapproved' }); planned.delete(key);
+    places.set(path, note === undefined ? `cfgeconomycore.xml has a line for its place, ${p.folder}/${p.file}, already. Studio cannot read its own records just now, so it does not know whether you approved this file for that line. Leave the line as it is, and open this screen again in a moment. If this stays, Export and Validate says what is wrong with the records.`
+      : `cfgeconomycore.xml has a line for its place, ${p.folder}/${p.file}, already, but Studio has no note that you approved this file for it. If the game is to read it, press "Stop reading it" at that line and save that. Then tick this file.`); }
 
   for (const f of files) if (passed.has(f.path) && typeof places.get(f.path) === 'object') places.set(f.path, `Git was told to ignore this file, so Studio cannot save it or copy it to your server. ${WHY_IGNORED}`);
 
@@ -103,7 +104,7 @@ export function lootFiles(core: Pick<EconomyCore, 'lines'> | null, files: readon
       const lies = here.get(key), wanting = taken.get(key) ?? [];
       if (lies !== undefined && passed.has(lies) && wanting.length) return { path: null, how: 'unclear', could: [lies, ...wanting] }; // Export can only copy the other one, so nobody can say which of them the server gets
       if (lies !== undefined && !mixed.has(key)) return { path: lies, how: 'here', could: [] }; if (planned.has(key)) return { path: planned.get(key)!, how: 'planned', could: [] };
-      if (asks.has(key)) return { path: null, how: 'unapproved', could: [asks.get(key)!] };
+      const ask = asks.get(key); if (ask) return { path: null, how: ask.how, could: [ask.path] };
       if (lies === undefined && wanting.length > 1) return { path: null, how: 'unclear', could: wanting }; if (mixed.has(key)) return { path: null, how: 'other kind', could: lies === undefined ? wanting : [lies] }; const named = key.startsWith(`${LOOT_FOLDER}/`) ? [] : outside.filter((f) => nameOf(f.path).toLowerCase() === nameOf(key)); // a line of Studio's own says which mod it is about, so another mod's file of that name is not it
       return named.length === 1 ? { path: named[0]!.path, how: 'by name', could: [] } : { path: null, how: named.length ? 'unclear' : 'missing', could: named.map((f) => f.path) };
     })();

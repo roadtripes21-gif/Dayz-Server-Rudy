@@ -76,10 +76,10 @@ describe('a question Git did not answer is not a "no" (F-521)', () => {
     }
   }
   it('a history with its oldest changes missing is not remembered: the next look, with nothing saved in between, is right again (third fresh review)', async () => {
-    const s = await studio({ [CORE]: core(...ce(...PLACE)) }, { facts: false }); s.write('server-copy/note.txt', '1'); s.commit(); let cut = 0;
+    const s = await studio({}, { facts: false }); await s.save(load(GEAR)); s.write('server-copy/note.txt', '1'); s.commit(); let cut = 0;
     // the last line of every answer about earlier commits is gone, and what is left looks whole
     step.answer = (name, out) => { if (!/^git (log|rev-list)/.test(name) || !out.length) return out; cut++; const parts = out.toString('utf8').trimEnd().split('\n'); return Buffer.from(parts.slice(0, -1).join('\n')); };
-    const r = await s.get('/api/export'); step.answer = null; expect(cut).toBeGreaterThan(0); if (r.status === 200) expect(r.body.blocked).toBe(true); const after = await s.get('/api/export'); expect([after.status, after.body.blocked], JSON.stringify(after.body)).toEqual([200, true]); expect(JSON.stringify(after.body.checks)).toContain(NO_NOTE);
+    const r = await s.get('/api/export'); step.answer = null; expect(cut).toBeGreaterThan(0); expect(JSON.stringify(r.body)).not.toContain(NO_NOTE); const after = await s.get('/api/export'); expect([after.status, after.body.blocked], JSON.stringify(after.body)).toEqual([200, false]);
   }, 60_000);
 
   it('the files that Git passes over: an answer that is empty or cut short hides none (Codex X-8, the second run of 28 December)', async () => {
