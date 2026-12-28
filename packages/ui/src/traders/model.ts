@@ -4,10 +4,10 @@ import type { MarketItemRow, TraderFile, TraderZoneRow, TradersMapData } from '.
 import { ceilDiv, ceilPercent } from '../../../core/src/exact';
 
 /** The same limit as the core market patcher (a test keeps the two equal; core's market.ts cannot go in the browser bundle). */
-/** Under a zone, while a line of traders.map cannot be read: somebody may stand there (F-574). */
-export const NOBODY_SEEN = 'No trader that Studio can read';
 export const MAX_PRICE = 2_147_483_647;
 export const PRICE_TEXT = `Use a whole number from 0 to ${MAX_PRICE.toLocaleString('en-GB')}.`;
+/** Under a zone, while a line of traders.map cannot be read: somebody may stand there (F-574). */
+export const NOBODY_SEEN = 'No trader that Studio can read';
 
 /** price x percent / 100, exact, rounded up (1.2 x 5 is 6). */
 export const adjustPrice = (price: number, percent: number): number => {
