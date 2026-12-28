@@ -170,7 +170,7 @@ describe('what GitHub is told', () => {
     symlinkSync(join(root, 'node_modules'), join(dir, 'node_modules'), 'junction');
     return (script: string, env: Record<string, string>) => { const r = spawnSync(process.execPath, [join(dir, script)], { cwd: dir, encoding: 'utf8', env: { ...clean(), CI: 'true', GITHUB_ACTIONS: 'true', STUDIO_SHOTS: join(dir, 'shots'), ...env }, timeout: 100000 }); return { code: r.status, out: `${r.stdout}\n${r.stderr}` }; };
   }
-  const SHORT = { STUDIO_DOCUMENTS_ONLY: 'true' };
+  const SHORT = { STUDIO_DOCUMENTS_ONLY: 'true', STUDIO_BEFORE: '../nothing' }; // no other branch is put beside a short run, and none is asked for (fewer-tests.test.ts)
   const n = DOCUMENT_TESTS.length;
 
   it('the short run plays only the tests that read documents, and says that the others were not run', () => {

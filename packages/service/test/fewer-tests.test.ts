@@ -75,6 +75,9 @@ describe('the real scripts: a branch, and a pull request into it', () => {
     const line = { file: A, from: 5, to: 4, reason: 'here' }; const said = run(both(lost, { ...low, fewerTests: [line] })); expect(said.code, said.out).toBe(0); expect(said.out).toContain(`  note: ${A} has 4 tests, 5 before: allowed by a new line`);
     const used = run(both(lost, { ...low, fewerTests: [line] }, { ...low, fewerTests: [line] })); expect(used.code, used.out).not.toBe(0);
   }, 240000);
+  it('a listed skipped test counts as there', () => {
+    const r = run(both({ ...same, b: same.b.replace("it('has none", "it.skip('has none") }, { ...low, allowedSkips: [{ file: 'packages/service/test/b.test.ts', name: 'has none of the settings of the run', reason: 'here' }] })); expect(r.code, r.out).toBe(0); expect(r.out).toContain('8 passed, 0 failed, 1 skipped');
+  }, 120000);
   it('a browser test less is red too, and so is a browser test file that is gone (F-625)', () => {
     for (const [mine, n] of [[{ ...same, [SCREEN]: screen(1) }, 1], [{ ...same, [SCREEN]: screen(3).replaceAll('it(', 'void (') }, 0]] as const) { const r = run(both(mine)); expect(r.code, r.out).not.toBe(0); expect(r.out).toContain(`  - ${SCREEN} has ${n} tests; on the branch this goes into it has 2.`); }
     const more = run(both({ ...same, [SCREEN]: screen(3) })); expect(more.code, more.out).toBe(0);
