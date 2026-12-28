@@ -183,7 +183,7 @@ async function lookOver(o: Where & { all?: boolean }): Promise<Looked> {
   // every file Git has, not only those on the list: one that only looks the same to Git would be on no list at all (F-538)
   const mine = new Set(changed.files.map((f) => f.source ?? f.path)); const rest = [...held].filter(([p, f]) => !mine.has(p) && /^100/.test(f.mode)).map(([path, f]) => ({ path, oid: f.oid }));
   const other = await otherBytes(o.repoRoot, [...changed.files, ...rest].filter((f) => !changed.outside.includes(('source' in f ? f.source : undefined) ?? f.path)));
-  if (other.length) checks.splice(1, 0, { id: 'other-bytes', level: 'fix', items: other });
+  if (other.length) checks.splice(checks[0]?.level === 'ok' ? 0 : 1, checks[0]?.level === 'ok' ? 1 : 0, { id: 'other-bytes', level: 'fix', items: other });
   // a place of which it is not certain which file belongs there has a line of its own, and nothing is asked to be deleted there
   const unsure = new Set([loot.torn, loot.other, loot.slipped, loot.split].flatMap((places) => [...places.keys()]));
   const there = await notGone(o.repoRoot, changed.files.filter((f) => !changed.outside.includes(f.path) && !unsure.has(f.path.toLowerCase())), [...loot.from.values()]);

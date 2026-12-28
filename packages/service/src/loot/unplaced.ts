@@ -7,8 +7,8 @@ import { classify, type Workspace } from '../api/workspace';
 import { gitText } from '../batch/git';
 import { wholeRecords } from '../batch/changes';
 import { BatchError } from '../batch/errors';
-import { missionCores, NOTHING_PLACED, READ_FIELD, recordedLine, type PlacedLoot } from './placed';
-import { evenEndings, whereItLies } from './where';
+import { NOTHING_PLACED, READ_FIELD, recordedLine, type PlacedLoot } from './placed';
+import { evenEndings, whereItLies, missionCores } from './where';
 
 type Line = Pick<LootLine, 'folder' | 'file'>;
 const OWN_KEY = lineKey(OWN_PLACE.folder, OWN_PLACE.file), OWN_FOLDER = `${OWN_PLACE.folder}/`.toLowerCase();

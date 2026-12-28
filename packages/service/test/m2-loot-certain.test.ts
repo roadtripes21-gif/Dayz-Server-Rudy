@@ -1,14 +1,15 @@
 // Which loot file belongs at a place on the server, and whether that is certain: one answer for the Loot files screen, the proposals, Export and the files to delete (docs/records/milestone-2/loot-files.md, R-7 to R-10;
 // Codex, 28 December, X-1 to X-4, X-10, X-12 and X-14). Where it is not certain Export stops and names the file (the owner's yes of 28 December). Made-up files, through the real service.
 import { describe, it, expect } from 'vitest';
-import { rmSync } from 'node:fs';
+import { cpSync, renameSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { WHY_IGNORED } from '@studio/core';
 import { GITIGNORE } from '../src/setup/data-folder';
 import { add, CARS, ce, CORE, core, drop, GEAR, like, load, M, MADE, studio as withFacts, type, types } from './m2-loot-rig';
 
 type S = Awaited<ReturnType<typeof withFacts>>;
 const studio = (files: Record<string, string> = {}) => withFacts(files, { facts: false });
-const FOLDER = 'mod_loot/Demo_Gear', FILE = 'gear_types.xml', AT = `${M}/${FOLDER}/${FILE}`, SWAP = `server-copy/mods/Demo-Gear/${FILE}`;
+const NEW = 'server-copy/mpmissions/new.island'; const FOLDER = 'mod_loot/Demo_Gear', FILE = 'gear_types.xml', AT = `${M}/${FOLDER}/${FILE}`, SWAP = `server-copy/mods/Demo-Gear/${FILE}`;
 const state = async (s: S) => { const r = await s.get('/api/export'); expect(r.status, JSON.stringify(r.body)).toBe(200); return r.body; };
 const list = (now: any) => now.files.map((f: any) => [f.path, f.change, f.source]);
 /** What stops the Export. No folder is made then, and it never says that nothing has changed. */
@@ -48,6 +49,16 @@ describe('a place stays with the file its line was approved for', () => {
     const t = await studio({ [CORE]: core(...ce('mod_loot/Late', 'types.xml')) }); expect(await oneLine(t)).toEqual([['missing', null, [], undefined]]); const late = 'server-copy/mods/Late/types.xml'; t.write(late, types(type('L_One'))); t.commit(); expect(await oneLine(t)).toEqual([['planned', late, [], undefined]]);
     gone(t, late); t.write('server-copy/mods/Late!/types.xml', types(type('L_Two'))); t.commit(); expect(await oneLine(t)).toEqual([['unclear', null, ['server-copy/mods/Late!/types.xml'], late]]);
   });
+  it.each<[string, (s: S) => void]>([
+    ['gets another name', (s) => { renameSync(s.full(M), s.full(NEW)); s.commit(); }], ['goes and comes back under another name', (s) => { renameSync(s.full(M), join(s.repo.root, 'aside')); s.commit(); renameSync(join(s.repo.root, 'aside'), s.full(NEW)); s.commit(); }],
+    ['is copied', (s) => { cpSync(s.full(M), s.full(NEW), { recursive: true }); s.commit(); }], ['gets other capitals', (s) => { s.repo.git('mv', M, `${M}_x`); s.repo.git('mv', `${M}_x`, M.replace('demo', 'Demo')); s.repo.git('commit', '-q', '-m', 'capitals'); }],
+  ])('the folder of the map %s: its lines are still for the same files (fresh review of 28 December)', async (_, move) => {
+    for (const first of [true, false]) { const s = await studio(); await s.save(load(GEAR)); const swap = () => { gone(s, GEAR); s.write(SWAP, types(type('Unrelated'))); s.commit(); }; if (first) swap(); move(s); if (!first) swap(); const said = await stops(s); expect(said.length).toBeGreaterThan(0); for (const [id, text] of said) expect([id, text]).toEqual(['loot-lines', expect.stringContaining(`that line was for ${GEAR}. Another file would take its place now: ${SWAP}`)]); }
+  });
+  it('the line and the swap were made in another branch, and joined by hand', async () => {
+    const s = await studio(); await s.save({ kind: 'types', file: CARS, name: 'DC_Wheel', nominal: 5 }); const main = s.repo.git('rev-parse', '--abbrev-ref', 'HEAD').trim(); s.repo.git('checkout', '-q', '-b', 'side'); s.write(CORE, core(...ce(FOLDER, FILE))); s.commit(); gone(s, GEAR); s.write(SWAP, types(type('Unrelated'))); s.commit();
+    s.repo.git('checkout', '-q', main); s.write('note.txt', 'x'); s.commit(); s.repo.git('merge', '-q', '--no-ff', '-m', 'joined', 'side'); expect(await oneLine(s)).toEqual([['unclear', null, [SWAP], GEAR]]); await stops(s);
+  });
   it('a restore brings back what a line was for as well (F-575)', async () => {
     const s = await studio(); await s.save(load(GEAR)); await copied(s); gone(s, GEAR); s.write(SWAP, types(type('Unrelated'))); s.commit(); const before = await oneLine(s); expect(before).toEqual([['unclear', null, [SWAP], GEAR]]); await stops(s);
     const stop = await s.save(drop([FOLDER, FILE])); await s.save(load(SWAP)); expect((await state(s)).blocked).toBe(false); await s.restore(stop); expect(await oneLine(s)).toEqual(before); await stops(s);
@@ -84,6 +95,7 @@ describe('the files on the disk and those in Git must give the same answer', () 
   it('a file that only looks the same to Git is on no list, and still never called unchanged', async () => {
     const s = await studio({ [GEAR]: types(type('Hat')).replaceAll('\r\n', '\n') }); s.repo.write('.git/info/attributes', 'gear_types.xml text eol=lf\n'); await s.save(load(GEAR)); await copied(s); s.write(GEAR, s.text(GEAR).replaceAll('\n', '\r\n')); s.repo.git('add', '--renormalize', '.');
     expect((await state(s)).files).toEqual([]); expect(await stops(s)).toEqual([['other-bytes', expect.stringContaining(`${GEAR}: The copy of this file in Git is not the same as the file itself.`)]]);
+    expect((await state(s)).checks.some((c: any) => c.id === 'outside')).toBe(false); // no "Nothing was changed outside Studio" beside it
   });
 });
 

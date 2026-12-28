@@ -4,20 +4,12 @@ import { posix } from 'node:path';
 import { lineKey, LOOT_FOLDER, OWN_PLACE, parseEconomyCore, placeOfMod, wantsOwnPlace, type LootFileIn, type LootLineNow } from '@studio/core';
 import type { Elsewhere } from '../batch/changes';
 import { gitCatBlobs } from '../batch/git';
-import { evenEndings, lootAmong, whereLootLies, type View } from './where';
+import { evenEndings, lootAmong, missionCores, whereLootLies, type View } from './where';
 
 const low = (s: string) => s.toLowerCase(); const OWN_KEY = lineKey(OWN_PLACE.folder, OWN_PLACE.file);
 /** A path below a folder, with the spelling of the folders that are there already: Windows does not see capitals, and Git must not get one folder under two names. */
 export function spelled(all: readonly string[], base: string, rel: string): string {
   let at = base; for (const part of rel.split('/')) { const next = `${at}/${part}`; const seen = all.find((f) => low(f) === low(next) || low(f).startsWith(`${low(next)}/`)); at = seen ? seen.slice(0, next.length) : next; } return at;
-}
-/** Each cfgeconomycore.xml the game reads. Only the one in a mission folder: a mod can bring an example of its own, also with the folders of a mission around it. */
-export function missionCores(listed: readonly string[], workDir: string): string[] {
-  const root = `${workDir.replace(/\/+$/, '')}/`; const there = new Set(listed.map(low));
-  return listed.filter((p) => {
-    if (low(posix.basename(p)) !== 'cfgeconomycore.xml' || !p.startsWith(root)) return false; const rel = p.slice(root.length);
-    return /^mpmissions\/[^/]+\/[^/]+$/i.test(rel) || (there.has(low(`${posix.dirname(p)}/cfglimitsdefinition.xml`)) && !/^mods\//i.test(rel));
-  });
 }
 
 export interface PlacedLoot {
