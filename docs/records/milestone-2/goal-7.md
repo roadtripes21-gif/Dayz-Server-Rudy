@@ -74,5 +74,22 @@ Since 28 December (F-550) G7-7 holds for a request of an older Studio whatever b
 
 The same review found that a made-up answer of the AI with numbers below zero counted as nothing spent (X-16; F-464). F-463 was found on the way. F-465 and F-466 are what is left, both notes.
 
+## The second hunt for faults, 28 December 2026
+Codex said no again on 28 December (its X-1 to X-16), one day after the hunt of 27 December. So the first question was why that hunt had missed them:
+- **Its second reader copied Studio's own belief.** What each file should hold was worked out apart from Studio, but which mod's file belongs at which place was typed in once. A mod that was swapped for another with the same place (X-1) could not be seen.
+- **It had no real ignore rules.** Its made-up folders held nothing that Git leaves out, so a hidden file never came into it (X-2, X-3).
+- **It tried unusual files, not unusual spellings of the same thing** (X-8), and looked at what was written to files more than at sentences that say "none" or "nobody" (X-6, X-7).
+
+The second hunt closed those gaps. The random orders were first run on the version before the repairs, and found X-1, X-2 and X-3 there by themselves. The scripts are throwaway ones and are not in the repository. What was tried, always on a copy:
+- **Random orders with a memory of what was approved.** The second reader remembers, for each place, which file the owner said yes to. Mods swapped, files hidden by the real ignore rules, folders of the map renamed, branches joined, changes by hand, restores. Export has to stop exactly when the file there is another one, and not otherwise.
+- **Each file unreadable in turn**, on every screen and for 30 kinds of proposal: "cannot be read" may never become "none".
+- **Each file written another valid way**: the same answer, or a refusal with a reason.
+- **Every read of the disk and every Git call failing once**, on every screen, for every kind of proposal, while Export makes its folder and while it marks it as copied, with a restore in the history, and for the screens and proposals a joined branch too.
+- **The owner's real files, before and after the repairs**: 127 answers, none different, and all 14 loot files byte for byte right in the export folder.
+
+Found: F-570 to F-576 in `findings-log.md`, and F-542 at the same time as a fresh review. All but F-573 are repaired; F-573 is a note.
+
+After both repairs (pull requests 81 and 83) everything was run once more on the two together: no blocker and no "should fix". What was not tried: real Windows with the owner's own programs open, a real DayZ server, and two programs that change the files at the same moment (D-033).
+
 ## Older tests that changed
 Two tests had a sentence in them that is no longer true (F-392): `t4-add-items` ("Subcategories come with item classification, a later step") and `m2-sorting-ammo-screen` (that no mod has guns, said when only the item facts were missing). They ask for the new sentences. The second one now also checks that the old sentence comes when the facts are there. Three more (`t6-remove-places`, `traders-screen`, `traders-model`) compare a whole request about a placed trader or a zone, which now also says what the screen showed there (F-432 to F-434). None of the five is looser.
