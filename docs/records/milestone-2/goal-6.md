@@ -49,7 +49,7 @@ The owner approved all of this on 25 December 2026, 23:31 UTC: "AI settings scre
 4. The line "12 unsure answers were flagged ... Show them" is there since the second part.
 
 ## The suggestions: not in an approved picture
-**Shown to the owner afterwards, not approved.** He had allowed everything that could be worked through until midnight (26 December 2026, 15:30 UTC). The pictures, with made-up data, are in the project's own files: `milestone-2/ai-suggestions/`.
+**Shown to the owner afterwards.** The words are approved since 28 Dec 2026 under the owner's rule on words (D-052); that rule does not cover the new buttons and lists themselves. He had allowed everything that could be worked through until midnight (26 December 2026, 15:30 UTC). The pictures, with made-up data, are in the project's own files: `milestone-2/ai-suggestions/`.
 
 1. Sorting, the table: "Claude, Haiku 5.5" with "Most like ..." under "Based on", and "Suggested by Claude" as a choice under "How sure".
 2. Sorting, "Why?": a card "What Claude said" with the category and tiers, the reason, what it rests on, "Unsure, so look at it yourself" with why, what the table left out, the other answers and those from before, "Read it again" when the table is older than the answer (ticks that would then stand for something else are taken off, and a line says how many), and "What was sent, and what came back". Below it "Ask for a second opinion", and "Never mind" while that waits. The approved settings picture speaks of that button ("only when you press the button"), but no picture shows it.
