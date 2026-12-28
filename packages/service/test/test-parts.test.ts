@@ -16,13 +16,14 @@ describe('dividing the test files', () => {
   it('the slow ones are spread, each into the part with the least to do, and the slowest comes first', () => {
     expect(divide(['a', 'b', 'c', 'd', 'e'], { a: 30, b: 90, c: 40, d: 60, e: 20 }, 2)).toEqual([['b', 'a'], ['d', 'c', 'e']]);
     expect(divide(['b', 'a', 'c'], { a: 30, b: 90, c: 40 }, 2)).toEqual(divide(['c', 'b', 'a'], { c: 40, b: 90, a: 30 }, 2)); // every machine gets the same answer, in whatever order it finds the files
+    expect(divide(['c', 'a', 'd', 'b'], undefined, 2)).toEqual(divide(['b', 'd', 'a', 'c'], undefined, 2)); // also for the many that count the same: no part could see it if two machines divided differently
   });
   it.each<[string, unknown]>([['no list of times', undefined], ['a list that is no list', 'x'], ['wrong times', { a: -1, b: 'long', c: NaN, d: null, e: Infinity, toString: 3 }], ['a file that is gone, and one that is new', { z: 900, a: 30 }]])('with %s every file is still in one part, and no part is empty', (_what, times) => {
     const files = ['a', 'b', 'c', 'd', 'e', 'toString', 'f']; const parts = divide(files, times, 3); expect(parts).toHaveLength(3); expect(parts.flat().sort()).toEqual([...files].sort()); for (const p of parts) expect(p.length).toBeGreaterThan(0);
   });
   it('the real files with the real times: every file in one of the six parts, and the parts about equally long', () => {
     const { seconds } = JSON.parse(readFileSync(join(root, 'docs/records/test-times.json'), 'utf8')) as { seconds: Record<string, number> }; const files = testSourceFiles(root).map(([f]) => f);
-    const parts = divide(files, seconds, 6); expect(parts.flat().sort()).toEqual([...files].sort());
+    const parts = divide(files, seconds, 6); expect(parts.flat().sort()).toEqual([...files].sort()); expect(divide([...files].reverse(), seconds, 6)).toEqual(parts);
     const long = parts.map((p) => p.reduce((n, f) => n + (seconds[f] ?? 5), 0)); expect(Math.max(...long) - Math.min(...long)).toBeLessThan(60); // added up over the files that run beside each other
   });
 });

@@ -4,11 +4,11 @@ import { defineConfig } from 'vitest/config';
 import { BaseSequencer, type TestSpecification } from 'vitest/node';
 import { divide } from './scripts/checks/test-parts.mjs';
 
-/** For --shard (the Windows parts on GitHub): parts that take about equally long, instead of parts with equally many files. Without --shard nothing is different. */
+/** For --shard (the Windows parts on GitHub): parts that take about equally long, instead of parts with equally many files. Without --shard every file runs, in the usual order. */
 class EvenParts extends BaseSequencer {
   override async shard(files: TestSpecification[]) {
     const { root, shard } = this.ctx.config; let times: unknown;
-    try { times = JSON.parse(readFileSync(new URL('./docs/records/test-times.json', import.meta.url), 'utf8')).seconds; } catch { /* then every file counts the same */ }
+    try { times = JSON.parse(readFileSync(new URL('./docs/records/test-times.json', import.meta.url), 'utf8'))?.seconds; } catch (e) { if ((e as { code?: string }).code !== 'ENOENT' && !(e instanceof SyntaxError)) throw e; /* no list, or not a list: the same on every machine, and every file counts the same. A list that only this machine cannot read must stop it, because it would divide differently from the others */ }
     const name = (f: TestSpecification) => relative(root, f.moduleId).replaceAll('\\', '/'); const all = new Map(files.map((f) => [name(f), f]));
     return divide([...all.keys()], times, shard!.count)[shard!.index - 1]!.map((f) => all.get(f)!); // the slowest first
   }
