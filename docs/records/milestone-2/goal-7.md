@@ -87,7 +87,8 @@ The second hunt closed those gaps. The random orders were first run on the versi
 - **What an edit really changes**: the same 30 proposals on plain files, and on files with comments, loose text, unknown fields and double lines. Every changed line was compared with what the proposal had said.
 - **Older requests sent again** after a restore, after another change was saved first, and after a swap. That is how F-571 and F-573 were found.
 - **Every read of the disk and every Git call failing once**, on every screen, for each of those proposals, while Export makes its folder and while it marks it as copied, with a restore in the history, and for the screens and proposals a joined branch too.
-- **Codex's own cases again.** For two different answers about one item (X-9) that case was the only one tried on Sorting.
+- **Two different answers for one item on Sort items** (X-9), in 14 forms: together and one after the other, only a subcategory, only tiers, with and without stock, in families, a name spelt as numbers, other capitals after an update. In one loot file both entries always got the same answer, or the request was refused. The same item in two mods' files keeps an answer for each file.
+- **Codex's own cases again.**
 - **The owner's real files, before and after the repairs**: 127 answers, none different, and all 14 loot files byte for byte right in the export folder.
 
 Found: F-570 to F-576 in `findings-log.md`, and F-542 at the same time as a fresh review. All but F-573 are repaired; F-573 is a note.
