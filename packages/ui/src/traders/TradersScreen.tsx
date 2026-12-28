@@ -1,7 +1,7 @@
 // S-05 Traders, rebuilt to the approved blend v2 main screen (T3; docs/design/traders-blend-v2/spec.md, mock-ups 2 and 2b).
 // Manual and arithmetic only: no AI in M1. The screen never writes a file: every edit becomes a proposal, sent from the
 // bottom bar, and trader, zone and Market files are only read. Deviations and owner questions: the block 2 report.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { httpPrices, waitingPrices, type PricesApi } from '../prices/api';
 import { useSuggested } from '../prices/Suggested';
 import type { MarketData, MarketItemRow, NewPlaces, Proposal, StudioApi, TraderFile, TradersMapData, TraderZoneRow } from '../api';
@@ -10,7 +10,7 @@ import { Shell } from '../shell/Shell';
 import { errorText, SentBanner, useLeaveProtection, useSender, type SendJob } from '../shell/unsent';
 import {
   ABOVE_100_TEXT, bulkAdjust, RADIUS_MAX, RADIUS_MIN, SELL_MAX, categoryName, globalSellJob, isWorldZone, needsOfferCheck, offerFileKey, offerJob, offerKey, offerPlanFor,
-  parsePercentOfPrice, parseSellPercent, percentNote, placeTraders, positionJob, priceJob, seen, todayLines, traderFileOf, zoneJob, zoneOf,
+  parsePercentOfPrice, parseSellPercent, percentNote, placeTraders, positionJob, priceJob, seen, todayLines, traderFileOf, wears, zoneJob, zoneOf,
   type Job, type OfferCheckState, type OfferPlanUi,
 } from './model';
 import { AddItems } from './AddItems';
@@ -408,9 +408,11 @@ export function TradersScreen({ api, prices = httpPrices }: { api: StudioApi; pr
             const gone = going(map, e.index);
             const [x, y, z] = boxes(key, e.position.map(String), ['x', 'y', 'z'].map((a) => `${a} for line ${e.index + 1}, ${e.name}`), !!e.locked || !!gone);
             const delKey = lineDelKey(map, e.index);
+            const worn = wears(e, data!.maps.find((m) => m.path === map)?.entries ?? []);
             return (
-              <tr key={key} data-testid={`pos-${e.index}`} className={gone ? 'going' : undefined}>
-                <td>
+              <Fragment key={key}>
+              <tr data-testid={`pos-${e.index}`} className={`${gone ? 'going' : ''}${worn ? ' worn' : ''}`.trim() || undefined}>
+                <td rowSpan={worn ? 2 : undefined}>
                   <span className="mono">{e.locked ? `Line ${e.index + 1}` : <>{e.name.split('.')[0]}<wbr />{e.name.slice(e.name.split('.')[0]!.length)}</>}</span>
                   {e.locked ? <div className="itemnote">This line is not in the expected format and is not edited.</div>
                     : !known ? <div className="itemnote warntext">There is no trader file named {file ?? '(none)'}.json (warning only).</div> : null}
@@ -424,6 +426,9 @@ export function TradersScreen({ api, prices = httpPrices }: { api: StudioApi; pr
                 </td>
                 <td>{x}</td><td>{y}</td><td>{z}</td>
               </tr>
+              {/* its own line under the three boxes, where a long list of clothes has room */}
+              {worn ? <tr data-testid={`wears-${e.index}`} className={gone ? 'wears going' : 'wears'}><td colSpan={3}><div className="itemnote">{worn}</div></td></tr> : null}
+              </Fragment>
             );
           })}
           {rows.length === 0 ? <tr><td colSpan={4} className="sub">None.</td></tr> : null}
