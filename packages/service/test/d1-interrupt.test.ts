@@ -3,9 +3,10 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { symlinkOrJunction } from './links';
 
 type Fault = (args: string[], call: number, run: () => Promise<any>, opts: any, root: string) => Promise<any> | null;
 let fault: Fault | null = null;
@@ -301,7 +302,7 @@ describe('D1: damage a power cut can leave (fresh re-check R-1 to R-6)', () => {
   });
   it('R-6: a link with a trailing slash is still refused, and a lock on a branch name with a slash is cleared', async () => {
     const { base, project, data } = await made();
-    symlinkSync(data, join(base, 'ln'), 'dir');
+    symlinkOrJunction(data, join(base, 'ln'));
     expect((await folderState(project, { STUDIO_DATA_FOLDER: `${join(base, 'ln')}/` })).state).toBe('needs-folder');
     gitOut(data, 'symbolic-ref', 'HEAD', 'refs/heads/feature/x');
     mkdirSync(join(data, '.git', 'refs', 'heads', 'feature'), { recursive: true });
@@ -418,7 +419,7 @@ describe('D1: Codex re-check of 081850f', () => {
   });
   it('X-7: a remembered data folder that has become a link is refused when opened again', async () => {
     const { base, project, data } = await made();
-    renameSync(data, join(base, 'moved')); symlinkSync(join(base, 'moved'), data, 'dir');
+    renameSync(data, join(base, 'moved')); symlinkOrJunction(join(base, 'moved'), data);
     expect(await folderState(project, {})).toMatchObject({ state: 'needs-folder', problem: expect.stringMatching(/is a link/) });
     await expect(saveStartingPoint(data)).rejects.toThrow(/is a link/);
   });

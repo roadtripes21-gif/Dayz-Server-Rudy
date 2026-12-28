@@ -10,6 +10,7 @@ import { checkFolderName, findFiles, folderState, makeDataFolder, readSettings, 
 import { startSetupService, type RunningSetup } from '../src/setup/setup-service';
 import { chooseFolder, launchOptions } from '../src/launch';
 import { startService } from '../src/index';
+import { symlinkOrJunction } from './links';
 
 const dirs: string[] = [];
 const running: { close(): Promise<void> }[] = [];
@@ -50,19 +51,19 @@ describe('D1: Make the folder', () => {
     const { project, data } = places();
     const base = dirname(data);
     mkdirSync(join(base, 'steamapps', 'common'), { recursive: true });
-    symlinkSync(join(base, 'steamapps', 'common'), join(base, 'lnk'), 'dir');
+    symlinkOrJunction(join(base, 'steamapps', 'common'), join(base, 'lnk'));
     expect(() => checkFolderName(join(base, 'lnk', 'new'), project, process.platform)).toThrow(/through a link\) into Steam/);
-    symlinkSync(project, join(base, 'prog'), 'dir');
+    symlinkOrJunction(project, join(base, 'prog'));
     expect(() => checkFolderName(join(base, 'prog', 'data'), project, process.platform)).toThrow(/through a link\) into or around the Studio program folder/);
     mkdirSync(join(base, 'real'));
-    symlinkSync(join(base, 'real'), join(base, 'alias'), 'dir');
+    symlinkOrJunction(join(base, 'real'), join(base, 'alias'));
     await expect(makeDataFolder(project, join(base, 'alias'), process.platform)).rejects.toThrow(/is a link/);
     expect(existsSync(join(base, 'real', '.git'))).toBe(false);
   });
   it('the program folder itself reached through a link: a folder inside its real place is still refused (re-check R-20)', () => {
     const { project } = places();
     const base = dirname(project);
-    symlinkSync(project, join(base, 'progLink'), 'dir');
+    symlinkOrJunction(project, join(base, 'progLink'));
     expect(() => checkFolderName(join(project, 'data'), join(base, 'progLink'), process.platform)).toThrow(/program folder/);
   });
 
@@ -351,7 +352,7 @@ describe('D1 (Codex X-1 to X-8): the starting point and the folder boundary', ()
     const { data } = await ready();
     put(data, 'server-copy/mpmissions/m/db/types.xml', TYPES);
     put(data, 'server-copy/mpmissions/m/x.sqlite2', 'not a database');
-    symlinkSync(join(data, 'server-copy', 'mpmissions', 'm', 'db'), join(data, 'server-copy', 'mpmissions', 'm', 'lnk'), 'dir');
+    symlinkOrJunction(join(data, 'server-copy', 'mpmissions', 'm', 'db'), join(data, 'server-copy', 'mpmissions', 'm', 'lnk'));
     const r = await saveStartingPoint(data);
     expect(r).toMatchObject({ saved: true, found: { files: 1, skipped: 2 } });
     treeMatchesDisk(data, ['mpmissions/m/db/types.xml']);
@@ -378,7 +379,7 @@ describe('D1 (Codex X-1 to X-8): the starting point and the folder boundary', ()
     const { project, data } = places();
     const outside = join(dirname(data), 'outside'); mkdirSync(outside);
     mkdirSync(data); gitOut(data, 'init', '-q'); mark(data);
-    symlinkSync(outside, join(data, 'server-copy'), 'dir');
+    symlinkOrJunction(outside, join(data, 'server-copy'));
     await expect(makeDataFolder(project, data, process.platform)).rejects.toThrow(/server-copy is a link/);
     expect(readdirSync(outside)).toEqual([]); // nothing was made through the link
     writeFileSync(join(project, SETTINGS_FILE), JSON.stringify({ dataFolder: data }));
@@ -390,7 +391,7 @@ describe('D1 (Codex X-1 to X-8): the starting point and the folder boundary', ()
     const { project, data } = await ready();
     const outside = join(dirname(data), 'outside'); mkdirSync(outside);
     rmSync(join(data, 'server-copy', 'mods'), { recursive: true });
-    symlinkSync(outside, join(data, 'server-copy', 'mods'), 'dir');
+    symlinkOrJunction(outside, join(data, 'server-copy', 'mods'));
     expect(await folderState(project, NO_ENV)).toMatchObject({ state: 'needs-folder', problem: expect.stringMatching(/mods is a link/) });
     await expect(saveStartingPoint(data)).rejects.toThrow(/mods is a link/);
   });
@@ -432,7 +433,7 @@ describe('D1 (Codex X-1 to X-8): the starting point and the folder boundary', ()
     writeFileSync(join(project, SETTINGS_FILE), JSON.stringify({ dataFolder: data }));
     expect(await folderState(project, NO_ENV)).toMatchObject({ state: 'needs-folder', problem: expect.stringMatching(/not a normal Git folder/) });
     const b = places(); mkdirSync(b.data); mark(b.data); const real = join(dirname(b.data), 'realrepo'); mkdirSync(real); gitOut(real, 'init', '-q');
-    symlinkSync(join(real, '.git'), join(b.data, '.git'), 'dir');
+    symlinkOrJunction(join(real, '.git'), join(b.data, '.git'));
     await expect(makeDataFolder(b.project, b.data, process.platform)).rejects.toThrow(/\.git is not a normal Git folder/);
     expect(readdirSync(join(elsewhere, 'objects')).sort()).toEqual(before);
     expect(existsSync(join(b.data, 'server-copy'))).toBe(false);
