@@ -42,7 +42,7 @@ One fresh Claude does it. The app is not run and no code is broken on purpose. O
 1. **Only words changed.** Apart from documents, only screen files in `packages/ui/src`, tests that quote the words, and new pictures are touched. List each change as old words, new words and when they are shown: no code, name in braces, condition, link address or changed number. A test changes in the same way as the screen. Then put the old words back in a throwaway copy: `git diff` against the old version must be empty.
 2. **Nothing else uses the words.** Search `packages/` for the old and the new ones. No code outside the tests compares, saves or sends them. Every test about this place on the screen that names the old words, or a part of them, is changed too, above all one that checks they are not there.
 3. **They promise nothing.** They do not say what Studio did, did not do, will do or has checked ("saved", "identical", "nothing changed"), or explain how Studio, the server or the game works. No warning is taken away or made weaker.
-4. **They are the agreed words,** or a small change that keeps the meaning (GR-010), and they fit in the picture.
+4. **They are true and clear,** they fit on the screen, and the milestone's `words-to-see.md` lists them with what makes them appear. The owner is not asked (D-052).
 
 ## How to review
 
