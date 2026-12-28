@@ -95,10 +95,99 @@ describe('the workflow', () => {
     const parts = runs.filter((r) => r.os === 'windows-latest').map((r) => r.part); expect(parts).toEqual(['1/2', '2/2']); expect(runs).toHaveLength(3);
     const test = jobs.find((j) => j.startsWith('  test:\n'))!; expect(test).toContain('include: ${{ fromJSON(needs.changes.outputs.runs) }}'); expect(test).toContain('\n    env:\n      STUDIO_DOCUMENTS_ONLY: ${{ needs.changes.outputs.documents_only }}\n      STUDIO_TEST_PART: ${{ matrix.part }}'); expect(test).toContain('fail-fast: false');
   });
+  const bare = (job: string) => job.split('\n').filter((l) => l.trim() && !/^\s*#/.test(l)); // without comments and empty lines
+  const plain = (l: string) => l.replace(/(uses: [\w/.-]+)@[0-9a-f]{40}(?= |$)/, '$1@<commit>').replace(/ # .*$/, ''); // the fingerprint of an action, and a comment behind a line
+  const joins = jobs.filter((j) => j.startsWith('  windows:\n'));
   it('the check that GitHub requires for Windows keeps its name, always runs, and is green only when every part is', () => {
-    const w = jobs.filter((j) => j.includes('name: Type check and tests (windows-latest)')); expect(w).toHaveLength(1);
-    // the ending is empty, except on a pull request that changes only documents and goes into another branch than main (documents-only.test.ts)
-    expect(w[0]).toContain('\n    name: Type check and tests (windows-latest)${{ needs.changes.outputs.suffix }}\n    needs: [changes, test]\n'); expect(w[0]).toContain('\n    if: always()\n'); /* also on a draft: a skipped check counts as passed */ expect(w[0]).toContain('RESULT: ${{ needs.test.result }}'); expect(w[0]!.split('\n').filter((l) => l.trim() && !/^\s*#/.test(l)).join('\n')).toMatch(/\n          \[ "\$RESULT" = success \]$/);
-    expect(runs.map((r) => r.name)).not.toContain('windows-latest'); // a part with that name would take the place of the check
+    // compared whole: one word more ("|| true", a second "if:", a step after it) could turn a red part green
+    expect(joins).toHaveLength(1);
+    expect(bare(joins[0]!)).toEqual([
+      '  windows:',
+      '    name: Type check and tests (windows-latest)${{ needs.changes.outputs.suffix }}', // the ending is empty, except on a pull request that changes only documents and goes into another branch than main (documents-only.test.ts)
+      '    needs: [changes, test]',
+      '    if: always()', // also on a draft: a skipped check counts as passed
+      '    runs-on: ubuntu-latest', '    timeout-minutes: 5', '    permissions: {}', '    steps:', '      - env:',
+      '          RESULT: ${{ needs.test.result }}',
+      '        run: |',
+      `          echo "The two Windows parts and the Linux run together: $RESULT. If this is not 'success', look at the 'Type check and tests' that is red."`,
+      '          [ "$RESULT" = success ]',
+    ]);
+    // no other check may have its name: GitHub could take that one for it
+    expect(runs.map((r) => r.name)).not.toContain('windows-latest'); expect(jobs.flatMap(bare).filter((l) => /^ {4}name:/.test(l))).toEqual(['    name: Which systems to test', `    name: Owner's yes needed`, '    name: Type check and tests (${{ matrix.name }})${{ needs.changes.outputs.suffix }}', '    name: Type check and tests (windows-latest)${{ needs.changes.outputs.suffix }}', '    name: ${{ matrix.name }}${{ needs.changes.outputs.suffix }}', '    name: gitleaks (full history)']);
+    expect(jobs.filter((j) => bare(j).some((l) => l.includes('(windows-latest)')))).toEqual(joins); // also not in a list that names are taken from
+    for (const f of readdirSync(join(root, '.github/workflows')).filter((n) => n !== 'ci.yml')) expect(readFileSync(join(root, '.github/workflows', f), 'utf8'), f).not.toContain('Type check and tests');
+  });
+  it('its command, run for real, is red for every answer but "success"', () => {
+    const lines = bare(joins[0]!); const command = lines.slice(lines.indexOf('        run: |') + 1).map((l) => l.slice(10)).join('\n');
+    // GitHub runs it with "bash -e". On Windows this is the bash that comes with Git, because the one on the PATH can be another system's.
+    const bash = process.platform === 'win32' ? join(spawnSync('git', ['--exec-path'], { encoding: 'utf8' }).stdout.trim(), '../../../bin/bash.exe') : 'bash';
+    const code = (RESULT?: string) => { const env: NodeJS.ProcessEnv = { ...process.env, RESULT }; if (RESULT === undefined) delete env.RESULT; const r = spawnSync(bash, ['-e', '-c', command], { encoding: 'utf8', env }); expect(r.error).toBeUndefined(); expect(r.stdout).toContain('The two Windows parts and the Linux run together'); return r.status; };
+    expect(code('success')).toBe(0);
+    for (const red of ['failure', 'cancelled', 'skipped', '', undefined, 'Success', 'success failure', 'null']) expect(code(red), String(red)).toBe(1);
+  });
+  it('a part cannot be left out, and its own red cannot be hidden', () => {
+    const text = bare(jobs.join('\n')); const test = bare(jobs.find((j) => j.startsWith('  test:\n'))!);
+    // the list of parts is written in one place, whole, and used as it is
+    expect(text.map(plain).filter((l) => /\bruns\b(?!-on:)/.test(l))).toEqual([
+      '      runs: ${{ steps.pick.outputs.runs }}',
+      `          echo 'runs=[{"name":"ubuntu-latest","os":"ubuntu-latest"},{"name":"Windows, part 1 of 2","os":"windows-latest","part":"1/2"},{"name":"Windows, part 2 of 2","os":"windows-latest","part":"2/2"}]' >> "$GITHUB_OUTPUT"`,
+      '        include: ${{ fromJSON(needs.changes.outputs.runs) }}',
+    ]);
+    // the job that runs a part is compared whole: a check taken out, a "|| true", another shell, or a step that changes what the next one gets would come out green. Only the fingerprints of the actions may change
+    expect(test.map(plain)).toEqual([
+      '  test:',
+      '    name: Type check and tests (${{ matrix.name }})${{ needs.changes.outputs.suffix }}',
+      '    needs: changes',
+      '    strategy:',
+      '      fail-fast: false',
+      '      matrix:',
+      '        include: ${{ fromJSON(needs.changes.outputs.runs) }}',
+      '    runs-on: ${{ matrix.os }}',
+      '    timeout-minutes: 65',
+      '    env:',
+      '      STUDIO_DOCUMENTS_ONLY: ${{ needs.changes.outputs.documents_only }}',
+      '      STUDIO_TEST_PART: ${{ matrix.part }}',
+      '    steps:',
+      '      - uses: actions/checkout@<commit>',
+      '        with:',
+      '          persist-credentials: false',
+      '      - uses: actions/setup-node@<commit>',
+      '        with:',
+      '          node-version: 22',
+      '          cache: npm',
+      '      - run: npm ci',
+      '      - run: npx tsc --noEmit -p .',
+      '      - run: node scripts/checks/records.mjs',
+      '      - run: node scripts/checks/no-third-party.mjs',
+      '      - name: Fetch private fixtures',
+      '        uses: actions/checkout@<commit>',
+      '        with:',
+      '          repository: roadtripes21-gif/Dayz-Server-Fixtures',
+      '          token: ${{ secrets.FIXTURES_TOKEN }}',
+      '          path: .fixtures',
+      '          persist-credentials: false',
+      '      - name: Place fixtures',
+      '        shell: bash',
+      '        run: |',
+      '          cp -R .fixtures/server-copy ./server-copy',
+      '          cp -R .fixtures/reference ./reference',
+      '          mkdir -p packages/core/test/golden/inputs',
+      '          cp -R .fixtures/golden-inputs/. packages/core/test/golden/inputs/',
+      '          rm -rf .fixtures',
+      '      - run: node scripts/github-tests.mjs',
+    ]);
+    // what stands beside the jobs counts for all of them, above or below: a "defaults:" there could give every command a shell that is always green
+    expect(text.filter((l) => /^\S/.test(l))).toEqual(['name: CI', 'on:', 'permissions:', 'concurrency:', 'jobs:']);
+    expect(bare(jobs.join('\n').split('\njobs:\n')[0]!).map(plain)).toEqual([
+      'name: CI',
+      'on:',
+      '  pull_request:',
+      '    types: [opened, synchronize, reopened, ready_for_review]',
+      'permissions:',
+      '  contents: read',
+      'concurrency:',
+      '  group: ${{ github.workflow }}-${{ github.ref }}',
+      '  cancel-in-progress: true',
+    ]);
   });
 });
