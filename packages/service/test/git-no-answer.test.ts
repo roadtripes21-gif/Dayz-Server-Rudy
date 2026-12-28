@@ -53,26 +53,37 @@ describe('a question Git did not answer is not a "no" (F-521)', () => {
     expect((await s.post('/api/batches', { proposalIds: [id] })).status).toBe(201);
   }, 120_000);
 
-  it('the history of a loot line: whatever part of an answer is missing, Export never goes on, and nothing wrong is remembered (fresh review of 28 December, F-542)', async () => {
-    const s = await studio({}, { facts: false }); const swap = 'server-copy/mods/Demo-Gear/gear_types.xml'; await s.save(load(GEAR)); rmSync(s.full(GEAR)); s.write(swap, types(type('Unrelated'))); s.commit();
-    const stop = await s.save(drop(['mod_loot/Demo_Gear', 'gear_types.xml'])); await s.save(load(swap)); await s.restore(stop); const main = s.repo.git('rev-parse', '--abbrev-ref', 'HEAD').trim();
+  const PLACE = ['mod_loot/Demo_Gear_xdc002a93', 'gear_types.xml'] as [string, string], NO_NOTE = 'no note that you approved';
+  /** A line without a note: he had Studio take its line out, and wrote it again by hand. */
+  const unapproved = async () => { const s = await studio({}, { facts: false }); await s.save(load(GEAR)); const line = s.text(CORE); await s.save(drop(PLACE)); s.write(CORE, line); s.commit(); return s; };
+  it('the history of a loot line: whatever part of an answer is missing, Export never goes on, and nothing wrong is remembered (fresh review of 28 December, F-542)', () => pieces(true), 400_000);
+  it('a loot line with his yes: whatever part of an answer is missing, Studio never says that there is no note of it, and leaves out no file without a word (F-580)', () => pieces(false), 400_000);
+  /** Each answer of Git is left out once, and once cut at some places. `none`: there is no note that he approved the file for the line. */
+  async function pieces(none: boolean): Promise<void> {
+    const s = none ? await unapproved() : await studio({}, { facts: false }); if (!none) await s.save(load(GEAR)); const main = s.repo.git('rev-parse', '--abbrev-ref', 'HEAD').trim();
     s.repo.git('checkout', '-q', '-b', 'side'); s.write('a.txt', 'a'); s.commit(); s.repo.git('checkout', '-q', main); s.write('b.txt', 'b'); s.commit(); s.repo.git('merge', '-q', '--no-ff', '-m', 'joined', 'side');
-    // each time a new commit, so that nothing is remembered from the time before. Then the same commit once more, with every answer whole
-    let n = 0; const ask = async (what: string) => { const r = await s.get('/api/export'); step.at = null; step.answer = null; if (r.status === 200) expect(r.body.blocked, what).toBe(true); const after = await s.get('/api/export'); expect(after.status, what + JSON.stringify(after.body)).toBe(200); expect([after.status, after.body.checks.filter((c: any) => c.level === 'fix').map((c: any) => c.id)], what).toEqual([200, ['loot-lines']]); };
-    const fresh = () => { s.write('note.txt', String(++n)); s.commit(); };
-    fresh(); const names: [string, Buffer][] = []; step.answer = (name, out) => { names.push([name, out]); return out; }; await ask('whole'); const about = names.map(([name, out], k) => ({ name, k, ends: [...out].flatMap((b, i) => (b === 0 || b === 10 || b === 1 ? [i, i + 1] : [])) })).filter((x) => /^git (log|cat-file --batch-check|for-each-ref|diff-tree|-c)/.test(x.name));
-    expect(about.map((x) => x.name)).toEqual(expect.arrayContaining(['git log --no-show-signature', 'git cat-file --batch-check', 'git diff-tree -r']));
-    for (const { name, k, ends } of about) {
-      fresh(); let i = 0; step.at = (q) => { if (q.startsWith('before git') && q === `before ${name}` && i++ === about.filter((x) => x.name === name && x.k < k).length) throw new Error('no answer'); }; await ask(`${name}: none`);
-      for (const at of [0, 0.2, 0.4, 0.6, 0.8, 0.99].map((x) => ends[Math.floor(x * ends.length)] ?? 0)) { fresh(); let j = 0; step.answer = (q, out) => (q === name && j++ === about.filter((x) => x.name === name && x.k < k).length ? out.subarray(0, at) : out); await ask(`${name}: ${at} bytes`); }
+    const at = (f: any) => `${f.path} < ${f.source}`; const say = (r: Answer) => JSON.stringify([r.body.blocked, r.body.files, r.body.checks]); const names: [string, Buffer][] = [], asked: string[] = []; step.answer = (name, out) => { names.push([name, out]); return out; }; step.at = (n) => { if (n.startsWith('before git')) asked.push(n); }; const whole = await s.get('/api/export'); step.answer = null; step.at = null; expect([whole.status, whole.body.blocked, say(whole).includes(NO_NOTE)]).toEqual([200, none, none]);
+    const about = names.map(([name, out], k) => ({ name, k, nth: names.slice(0, k).filter(([n]) => n === name).length, ends: [...out].flatMap((b, i) => (b === 0 || b === 10 || b === 1 ? [i, i + 1] : [])) })); expect(asked).toEqual(expect.arrayContaining(['before git rev-parse HEAD', 'before git ls-tree -r']));
+    const ask = async (what: string) => {
+      const r = await s.get('/api/export'); step.at = null; step.answer = null; if (r.status === 200) { if (none) expect(r.body.blocked, what).toBe(true); else { expect(say(r), what).not.toContain(NO_NOTE); if (!r.body.blocked) expect(r.body.files.map(at), what).toEqual(expect.arrayContaining(whole.body.files.map(at))); } }
+      const after = await s.get('/api/export'); expect([after.status, say(after)], what).toEqual([200, say(whole)]); // nothing wrong is remembered
+    };
+    for (let k = 0; k < asked.length; k++) { let i = 0; step.at = (q) => { if (q.startsWith('before git') && i++ === k) throw new Error('no answer'); }; await ask(`${asked[k]}: none`); }
+    for (const { name, nth, ends } of about) {
+      for (const at of [...new Set([0, 0.3, 0.6, 0.99].map((x) => ends[Math.floor(x * ends.length)] ?? 0))]) { let j = 0; step.answer = (q, out) => (q === name && j++ === nth ? out.subarray(0, at) : out); await ask(`${name}: ${at} bytes`); }
     }
-  }, 400_000);
-
+  }
   it('a history with its oldest changes missing is not remembered: the next look, with nothing saved in between, is right again (third fresh review)', async () => {
-    const s = await studio({ [CORE]: core(...ce('mod_loot/Demo_Gear', 'gear_types.xml')) }, { facts: false }); s.write('server-copy/note.txt', '1'); s.commit(); let cut = 0;
-    // the last file of the very first commit is gone from the answer, and what is left looks whole
-    step.answer = (name, out) => { if (!name.startsWith('git log') || !out.includes(1)) return out; cut++; const parts = out.toString('utf8').split('\0').filter((x, i, l) => x !== '' || i < l.length - 1); return Buffer.from(parts.slice(0, -2).join('\0')); };
-    const r = await s.get('/api/export'); step.answer = null; expect(cut).toBeGreaterThan(0); expect(r.status).toBe(500); const after = await s.get('/api/export'); expect([after.status, after.body.blocked], JSON.stringify(after.body)).toEqual([200, false]);
+    const s = await unapproved(); s.write('server-copy/note.txt', '1'); s.commit(); let cut = 0;
+    // the last line of every answer about earlier commits is gone, and what is left looks whole
+    step.answer = (name, out) => { if (!/^git (log|rev-list)/.test(name) || !out.length) return out; cut++; const parts = out.toString('utf8').trimEnd().split('\n'); return Buffer.from(parts.slice(0, -1).join('\n')); };
+    const r = await s.get('/api/export'); step.answer = null; expect(cut).toBeGreaterThan(0); if (r.status === 200) expect(r.body.blocked).toBe(true); const after = await s.get('/api/export'); expect([after.status, after.body.blocked], JSON.stringify(after.body)).toEqual([200, true]); expect(JSON.stringify(after.body.checks)).toContain(NO_NOTE);
+  }, 60_000);
+
+  it('the files that Git passes over: an answer that is empty or cut short hides none (Codex X-8, the second run of 28 December)', async () => {
+    const s = await studio({ '.gitignore': 'storage_*/\n' }, { facts: false }); await s.save(load(GEAR)); const now = (await s.get('/api/export')).body; const r = await s.post('/api/export', { token: now.token }); await s.post('/api/export/copied', { id: r.body.latest.id });
+    const hidden = ['a', 'b'].map((n) => `server-copy/mods/storage_${n}/types.xml`); for (const p of hidden) s.write(p, types(type('Hidden')));
+    for (const keep of [0, 5, 38]) { let cut = 0; step.answer = (name, out) => { if (name !== 'git ls-files --others') return out; cut++; return out.subarray(0, keep); }; const x = (await s.get('/api/export')).body; step.answer = null; expect(cut).toBeGreaterThan(0); expect(x.blocked).toBe(true); for (const p of hidden) expect(JSON.stringify(x.checks), `${keep} ${p}`).toContain(p); }
   }, 60_000);
 
   /** From the moment `from` was asked, the questions that `fails` picks get no answer. */

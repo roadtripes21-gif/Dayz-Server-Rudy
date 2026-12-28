@@ -5,7 +5,7 @@ import { OWN_MOD, sharedReader } from '../sorting/read';
 import { carriedItems, keepPlaces } from './items';
 import { onServer } from './kinds';
 import { clashesOf, entriesBy, inOrder, isMarked, readLoot, type LootRead } from './read';
-import { recordOfLines } from './unplaced';
+import { recordOfLines } from './record';
 
 /** The least sure first. */
 const ORDER = ['unknown', 'low', 'medium', 'high'] as const;
@@ -25,7 +25,7 @@ export function routes({ route, ws, files, exclusive }: FeatureTools): void {
     const { r, k } = await exclusive(async () => { const r = await readLoot(ws); return { r, k: await known(r, ws.repoRoot) }; }); const clashes = clashesOf(r);
     const map = new Set((r.docs.get(r.base ?? '')?.doc.entries ?? []).map((e) => e.name.toLowerCase())); const entries = new Map(r.files.map((f) => [f.path, f.base ? [] : [...new Map((f.entries ?? []).map((e) => [e.name.toLowerCase(), e.name])).values()]]));
     return { body: {
-      mission: r.mission, core: { path: r.core.path, problem: r.core.problem, odd: r.core.doc?.odd ?? [] }, lines: r.now.lines.map((l, i) => ({ ...l, canStop: k.canStop[i]! })), own: r.own,
+      mission: r.mission, core: { path: r.core.path, problem: r.core.problem, known: r.core.doc !== null, odd: r.core.doc?.odd ?? [] }, lines: r.now.lines.map((l, i) => ({ ...l, canStop: k.canStop[i]! })), own: r.own,
       files: r.now.files.map((f) => ({ ...f, server: f.place ? onServer(r.mission, f.place) : null, /** Its items that the map's own file has too. */ inMap: entries.get(f.path)!.filter((n) => map.has(n.toLowerCase())),
         /** Other files, not the map's, with some of the same items: Studio adds no line for both. */ clashes: clashes.get(f.path) ?? [], /** He had Studio take its line out before. */ stopped: f.line === null && f.place !== null && k.tookOut(f.place) })),
       shared: sharedItems(inOrder(r)),

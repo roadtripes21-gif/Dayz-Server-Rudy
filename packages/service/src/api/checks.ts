@@ -5,9 +5,9 @@ import { checkTypesNames, parseJson, parseTrader, parseTradersMap, parseTypes, t
 import { Workspace, classify } from './workspace';
 import { strictXmlFaults } from './xml-strict';
 import type { PlacedLoot } from '../loot/placed';
-import { linesWithoutFile } from '../loot/unplaced';
+import { linesWithoutFile, strayFiles } from '../loot/unplaced';
 
-export type CheckId = 'outside' | 'not-gone' | 'other-bytes' | 'changed-readable' | 'min-above-nominal' | 'names' | 'limits-untouched' | 'duplicates' | 'market-no-types' | 'other-unreadable' | 'loot-lines';
+export type CheckId = 'outside' | 'not-gone' | 'other-bytes' | 'changed-readable' | 'min-above-nominal' | 'names' | 'limits-untouched' | 'duplicates' | 'market-no-types' | 'other-unreadable' | 'loot-lines' | 'loot-folder';
 export interface CheckItem { path: string; detail: string; /** Other files this is about: the list does not say what to do with them either. */ also?: string[] }
 export interface Check { id: CheckId; level: 'ok' | 'look' | 'fix'; items: CheckItem[]; /** How many of `items`, the last ones, are only of a kind Studio does not check. */ unchecked?: number }
 export interface WorkingCopyChange { path: string; /** The file in the working copy, when it goes to another path on the server. */ source?: string; change: 'replace' | 'new' | 'delete'; again?: 'same' | 'unsure'; asAtStart?: true }
@@ -15,7 +15,7 @@ export interface WorkingCopyChange { path: string; /** The file in the working c
 export async function checkWorkingCopy(o: { repoRoot: string; workDir: string; files: WorkingCopyChange[]; outside: string[]; /** Where Export puts the mods' loot files. */ loot?: PlacedLoot }): Promise<Check[]> {
   const ws = new Workspace(o.repoRoot, o.workDir);
   const toCopy = new Set(o.files.filter((f) => f.change !== 'delete').map((f) => f.source ?? f.path));
-  const listed = await ws.list(); const there = new Set(listed);
+  const listed = await ws.list(); const there = new Set(await ws.everything()); // Git can hold a file that Studio does not read
   // Git on Windows keeps the old capitals of a folder that got others: the file is there then, under a name that is the same to Windows
   const missing: CheckItem[] = []; const left = new Map<string, string[]>(); for (const p of listed) if (!toCopy.has(p)) left.set(p.toLowerCase(), [...(left.get(p.toLowerCase()) ?? []), p]);
   for (const path of [...toCopy].filter((p) => !there.has(p))) { const same = left.get(path.toLowerCase()) ?? []; if (same.length === 1) toCopy.add(same[0]!); else missing.push({ path, detail: 'The file is not in the working copy.' }); }
@@ -61,7 +61,7 @@ export async function checkWorkingCopy(o: { repoRoot: string; workDir: string; f
   // one that was changed outside Studio is not on the list, and it is not untouched either
   for (const path of o.outside) if (/^cfglimitsdefinition(user)?\.xml$/i.test(posix.basename(path)) && !limitsFiles.some((f) => f.path === path)) limitsFiles.push({ path, detail: there.has(path) ? 'This file was changed. Studio never changes it.' : 'This file was deleted.' });
 
-  const unplaced = await linesWithoutFile(ws, o.repoRoot, listed, o.files, o.loot);
+  const unplaced = await linesWithoutFile(ws, o.repoRoot, listed, o.files, o.loot); const strays = strayFiles(o.loot);
   return [
     check('outside', 'fix', o.outside.map((path) => ({ path, detail: 'Changed outside Studio and not saved in History.' }))),
     // a fault that is only a note must not leave this line saying that every file opens cleanly (Codex X-8)
@@ -73,6 +73,7 @@ export async function checkWorkingCopy(o: { repoRoot: string; workDir: string; f
     check('market-no-types', 'look', await marketWithoutTypes(ws, types)),
     check('other-unreadable', 'look', notes),
     ...(unplaced.length ? [check('loot-lines', 'fix', unplaced)] : []),
+    ...(strays.length ? [check('loot-folder', 'fix', strays)] : []),
   ];
 }
 

@@ -9,6 +9,7 @@ import {
 } from '@studio/core';
 import { checkManagedPath } from '../batch/paths';
 import { bad, notFound } from './errors';
+import { missionLimits, serverKeeps } from './missions';
 
 /** A file modified less than this long before the index was built could still change without its size or time changing (file times are coarse: a few milliseconds on ext4, about 16 on NTFS, so this is a wide margin). */
 const RACY_MS = 500;
@@ -66,11 +67,14 @@ export class Workspace {
     try { await lstat(join(this.repoRoot, rel)); return true; } catch (e) { return (e as NodeJS.ErrnoException).code !== 'ENOENT'; }
   }
 
-  async list(): Promise<string[]> {
+  /** Every file there is, also what the running server keeps for itself. */
+  async everything(): Promise<string[]> {
     const out: string[] = [];
     await walk(join(this.repoRoot, this.workDir), this.workDir, out);
     return out.sort();
   }
+  /** The files Studio goes by. Nothing reads another one, so Export has to answer for these and no others (missions.ts). */
+  async list(): Promise<string[]> { return (await this.everything()).filter((p) => !serverKeeps(p, this.workDir)); }
   async scan(): Promise<FileInfo[]> {
     const rows: FileInfo[] = [];
     for (const p of await this.list()) {
@@ -97,10 +101,10 @@ export class Workspace {
   async types(rel: string): Promise<{ buf: Uint8Array; doc: TypesDoc }> { const buf = await this.read(rel); return { buf, doc: parseTypes(buf) }; }
   /**
    * The category, usage and tier names the server defines. Looked up from the files themselves (D-016): the
-   * cfglimitsdefinition.xml in the same mission folder as a types file, else the only one in the working copy.
+   * cfglimitsdefinition.xml in the same mission folder as a types file, else the only one of a map in the working copy. Never the example a mod brings.
    */
   async limitsFor(typesPath: string): Promise<{ path: string; userPath: string | null; doc: LimitsDoc } | null> {
-    const files = (await this.list()).filter((f) => posix.basename(f).toLowerCase() === 'cfglimitsdefinition.xml');
+    const files = missionLimits(await this.list(), this.workDir);
     const near = files.filter((f) => typesPath.startsWith(posix.dirname(f) + '/'));
     const path = near.length === 1 ? near[0]! : files.length === 1 ? files[0]! : (near.length > 1 ? near.sort((a, b) => b.length - a.length)[0]! : null);
     if (!path) return null;

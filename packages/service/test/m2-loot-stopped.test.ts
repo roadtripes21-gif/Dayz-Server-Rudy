@@ -12,7 +12,7 @@ vi.mock('node:child_process', async (original) => (await import('./step-mocks'))
 vi.mock('node:fs/promises', async (original) => (await import('./step-mocks')).fsWithSteps(original));
 afterEach(cleanUp);
 
-const RED = 'TW_Crowbar_Red'; const BOTH = core(...ce('mod_loot/Demo_Gear', 'gear_types.xml'), ...ce('mod_loot/Added_by_Studio', 'added_types.xml'));
+const RED = 'TW_Crowbar_Red'; const BOTH = core(...ce('mod_loot/Demo_Gear_xdc002a93', 'gear_types.xml'), ...ce('mod_loot/Added_by_Studio', 'added_types.xml'));
 /** The two files a save of both proposals changes, as they are now. */
 const filesOf = (root: string, read: (p: string) => string) => JSON.stringify([read(CORE), existsSync(join(root, MADE)) ? read(MADE) : null]);
 const here = (s: Awaited<ReturnType<typeof studio>>) => filesOf(s.repo.root, s.text); const there = (s: Studio) => filesOf(s.root, s.read);
@@ -48,7 +48,7 @@ describe('Studio stopped dead', () => {
 
 describe('Studio stopped dead while it makes an export folder', () => {
   it("the mod's file is still on the list afterwards, no half folder is called right, and the next one holds it in its place", { timeout: 600_000 }, async () => {
-    const s = await studio(); await s.save(load(GEAR)); const place = `${M}/mod_loot/Demo_Gear/gear_types.xml`; const { token } = (await s.get('/api/export')).body; const shots = await stoppedAt(s as unknown as Rig, async () => { expect((await s.post('/api/export', { token })).status).toBe(201); });
+    const s = await studio(); await s.save(load(GEAR)); const place = `${M}/mod_loot/Demo_Gear_xdc002a93/gear_types.xml`; const { token } = (await s.get('/api/export')).body; const shots = await stoppedAt(s as unknown as Rig, async () => { expect((await s.post('/api/export', { token })).status).toBe(201); });
     const seen: Record<string, number> = {}; const left = [...shots]; expect(left.length).toBeGreaterThan(4);
     await Promise.all([0, 1, 2].map(async () => { for (let shot = left.shift(); shot; shot = left.shift()) {
       const t = await startOn(shot.dir); const where = `stopped ${shot.name}`; try {

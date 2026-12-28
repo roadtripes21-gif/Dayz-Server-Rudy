@@ -12,6 +12,7 @@ import { BatchError } from '../batch/errors';
 import { assertFullWorkingCopy, git, gitCatBlobs, gitText, passedOver } from '../batch/git';
 import { checkManagedPath } from '../batch/paths';
 import { gitBlobOid } from '../batch/verify';
+import { mapFiles, serverKeeps } from './missions';
 import { Workspace } from './workspace';
 import { NOTHING_PLACED, onlyMarks, placedLoot, sentThere, usedWhereItLies } from '../loot/placed';
 import { checkWorkingCopy, isChecked, type Check, type CheckItem } from './checks';
@@ -185,11 +186,15 @@ async function lookOver(o: Where & { all?: boolean }): Promise<Looked> {
   const other = await otherBytes(o.repoRoot, [...changed.files, ...rest].filter((f) => !changed.outside.includes(('source' in f ? f.source : undefined) ?? f.path)));
   if (other.length) checks.splice(checks[0]?.level === 'ok' ? 0 : 1, checks[0]?.level === 'ok' ? 1 : 0, { id: 'other-bytes', level: 'fix', items: other });
   // a place of which it is not certain which file belongs there has a line of its own, and nothing is asked to be deleted there
-  const unsure = new Set([loot.torn, loot.other, loot.slipped, loot.split].flatMap((places) => [...places.keys()]));
+  const unsure = new Set([loot.torn, loot.other, loot.unapproved, loot.split, loot.strays].flatMap((places) => [...places.keys()].map((p) => p.toLowerCase())));
   const there = await notGone(o.repoRoot, changed.files.filter((f) => !changed.outside.includes(f.path) && !unsure.has(f.path.toLowerCase())), [...loot.from.values()]);
   if (there.length) checks.splice(checks[0]?.level === 'ok' ? 0 : 1, checks[0]?.level === 'ok' ? 1 : 0, { id: 'not-gone', level: 'fix', items: there }); // in place of "Nothing was changed outside Studio", which cannot be said then
   // files that Git passes over are in no list of changes, and Export cannot hold them: so while Studio reads one, nothing may be called unchanged. One that a "Fix" line names already is not said twice
-  const said = checks.filter((c) => c.level === 'fix').flatMap((c) => c.items.flatMap((i) => [i.path, i.detail, ...(i.also ?? [])])); const unseen: string[] = []; for (const p of passed) if (isConfig(p, o.workDir) && (await ws.exists(p))) unseen.push(p);
+  const said = checks.filter((c) => c.level === 'fix').flatMap((c) => c.items.flatMap((i) => [i.path, i.detail, ...(i.also ?? [])]));
+  // it is worked out from the files on the disk too, each of which must be in Git or be named as changed outside Studio: so an answer of Git with a part missing hides none (Codex X-8 of 28 Dec, the second run)
+  const known = new Set([...held.keys(), ...changed.outside].map((p) => p.toLowerCase())); const silent = disk.listed.filter((p) => !known.has(p.toLowerCase())); const unseen: string[] = [];
+  const read = new Set(mapFiles([...passed, ...silent], o.workDir, 'areaflags.map')); // no settings file, and Studio reads the zones of the map from it
+  for (const p of new Set([...passed, ...silent])) if ((isChecked(p) || read.has(p)) && !serverKeeps(p, o.workDir) && (await ws.exists(p))) unseen.push(p);
   if (unseen.length) {
     const at = checks.findIndex((c) => c.id === 'outside'); const items = [...(checks[at]?.items ?? []), ...unseen.filter((p) => !said.some((t) => t.includes(p))).map((path) => ({ path, detail: PASSED }))];
     checks.splice(Math.max(at, 0), at < 0 ? 0 : 1, ...(items.length ? [{ id: 'outside' as const, level: 'fix' as const, items }] : []));
@@ -211,8 +216,6 @@ async function lookOver(o: Where & { all?: boolean }): Promise<Looked> {
 }
 
 const PASSED = `Git was told to ignore this file, so Studio cannot compare it, save it or copy it. If it is a leftover, delete it or move it out. ${WHY_IGNORED}`;
-/** A file that Studio reads as part of the server's settings. Not what the running server keeps for itself: storage_1 and the like, straight in a mission folder. */
-const isConfig = (path: string, workDir: string): boolean => isChecked(path) && !/^mpmissions\/[^/]+\/storage_-?\d+\//i.test(path.slice(workDir.length + 1)) && !/(^|\/)battleye\//i.test(path);
 
 /**
  * The folder is made from the copies in Git, so each of those must be the file in the working copy, byte for byte. Git can call a file unchanged while its own copy is different:

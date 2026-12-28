@@ -14,6 +14,7 @@ export const PUT_BACK = 'Ask for help to put it back from Git, then check again.
 export interface ProposedEntry {
   item: string; field: string; oldValue: string; newValue: string;
   proposal: string; source: 'arithmetic' | 'manual' | 'ai' | 'rule';
+  /** With a line for the place of a mod's loot file: the file he approved for it, by its whole path in the working copy (loot/record.ts). */ file?: string;
 }
 export interface LedgerEntry extends ProposedEntry { batch: string; path: string }
 export interface NamedCounts { name: string; nominal: number; min: number }
@@ -116,7 +117,7 @@ function builtLikeARecord(v: any, id: string): boolean {
   const part = (g: any) => thing(g) && orNull(g.id) && text(g.said);
   const items = (x: unknown, more: (i: any) => boolean = () => true) => x === undefined || list(x, (i) => counts(i) && text(i.name) && more(i));
   return v.batch === id && text(v.summary) && list(v.files, (f) => thing(f) && text(f.path))
-    && list(v.entries, (e) => thing(e) && [e.path, e.item, e.field, e.oldValue, e.newValue].every(text))
+    && list(v.entries, (e) => thing(e) && [e.path, e.item, e.field, e.oldValue, e.newValue].every(text) && (e.file === undefined || text(e.file)))
     && (v.economy === undefined || list(v.economy, (n) => thing(n) && text(n.path) && (n.category === undefined || n.category === null || text(n.category))
       && (n.percent === undefined || typeof n.percent === 'number') && (n.group === undefined || part(n.group)) && (n.parts === undefined || list(n.parts, (g) => part(g) && typeof g.was === 'number')) && items(n.follow) && items(n.keep) && items(n.stock, (s) => counts(s.was))))
     && (v.sorting === undefined || list(v.sorting, (n) => thing(n) && text(n.path) && (n.list === undefined || list(n.list, (c) => isListChange(c) && text(c.said)))

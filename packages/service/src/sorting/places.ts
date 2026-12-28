@@ -1,6 +1,6 @@
 // Where the map has buildings and other places that hold loot, for the white dots on the map: the positions in mapgrouppos.xml beside the map's limits file. Read only.
-import { posix } from 'node:path';
 import { sha256Hex, tokenizeXml } from '@studio/core';
+import { mapFiles } from '../api/missions';
 import type { Workspace } from '../api/workspace';
 
 /** `points`: metres from the west and from the south, each spot once. `places`: how many places there are. */
@@ -10,7 +10,7 @@ let last: { key: string; found: LootPlaces } | null = null;
 /** Metres. Places are rounded to it, so that many on one spot are one dot. */
 const STEP = 16;
 export async function lootPlaces(ws: Workspace): Promise<LootPlaces> {
-  const files = (await ws.list()).filter((f) => posix.basename(f).toLowerCase() === 'mapgrouppos.xml');
+  const files = mapFiles(await ws.list(), ws.workDir, 'mapgrouppos.xml'); // not the example a mod brings
   if (files.length !== 1) return { ok: false, message: files.length ? 'The working copy has more than one mapgrouppos.xml.' : 'The working copy has no mapgrouppos.xml, so the places that hold loot are not shown.' };
   const path = files[0]!; const buf = await ws.read(path); const key = `${path} ${sha256Hex(buf)}`; if (last?.key === key) return last.found;
   const x = tokenizeXml(buf); if (!x.ok) return { ok: false, message: `${path} could not be read: ${x.issues[0]?.message ?? 'unreadable'}` };

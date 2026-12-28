@@ -58,6 +58,11 @@ describe('the map beside "Why?"', () => {
     const s = await studio({ [`${M}/mapgrouppos.xml`]: `<map>${at(160, 320)}${at(161, 321)}${at(800, 16)}</map>` }); expect((await s.get('/api/sorting/places')).body).toEqual({ ok: true, path: `${M}/mapgrouppos.xml`, places: 3, points: [[160, 320], [800, 16]] });
     expect((await (await studio()).get('/api/sorting/places')).body).toMatchObject({ ok: false });
   });
+  it.each(['Example', 'Example/mpmissions/demo.island'])("a mod's example of these files is not the map: %s (Codex X-2 of 28 December, and what the hunt found beside it)", async (deep) => {
+    const at = `server-copy/mods/${deep}`; const pos = '<map><group name="Land_House" pos="16 1 16"/></map>'; const s = await studio({ [`${at}/areaflags.map`]: 'an example', [`${at}/mapgrouppos.xml`]: '<map/>', 'studio/areaflags.map': map() });
+    expect((await s.get('/api/tier-zones')).body).toMatchObject({ ok: true, path: 'studio/areaflags.map' }); expect((await s.get('/api/sorting/places')).body).toEqual({ ok: false, message: 'The working copy has no mapgrouppos.xml, so the places that hold loot are not shown.' });
+    writeFileSync(join(s.repo.root, M, 'areaflags.map'), map()); writeFileSync(join(s.repo.root, M, 'mapgrouppos.xml'), pos); expect((await s.get('/api/tier-zones')).body).toMatchObject({ ok: true, path: `${M}/areaflags.map` }); expect((await s.get('/api/sorting/places')).body).toMatchObject({ ok: true, path: `${M}/mapgrouppos.xml`, places: 1 });
+  });
 });
 
 const VESTS = { names: ['DG_Vest_Black', 'DG_Vest_Tan'], category: 'clothes', group: 'vests', tiers: ['Tier2', 'Tier3'] };

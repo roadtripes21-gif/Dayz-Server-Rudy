@@ -77,16 +77,16 @@ const look = (xml: string, ...files: LootFileIn[]) => lootFiles(read(core(xml)),
 
 describe("Studio's own place is never given to a mod (X-2)", () => {
   const thief = mod('Added by Studio', 'added_types.xml'), near = mod('added-by-studio', 'other_types.xml'); const OWN = line(OWN_PLACE.folder, OWN_PLACE.file);
-  it('whether its own file is there yet or not, and whatever the file is called', () => { for (const files of [[thief], [thief, own], [near], [near, own]]) expect(look('', ...files).files[0]).toMatchObject({ status: 'no place', place: null, why: expect.stringContaining("Studio keeps for its own loot file") }); });
-  it('a line for it is not clear while a mod may be the one that is meant, and is Studio\'s own as soon as its file is there', () => {
-    expect(look(OWN, thief).lines[0]).toMatchObject({ how: 'unclear', path: null, could: [thief.path] }); expect(look(OWN, thief, own).lines[0]).toMatchObject({ how: 'here', path: own.path }); expect(look(OWN, near).lines[0]).toMatchObject({ how: 'missing', path: null });
+  it('whether its own file is there yet or not, and whatever the file is called', () => { for (const files of [[thief], [thief, own], [near], [near, own]]) expect(look('', ...files).files[0]).toMatchObject({ status: 'ready', place: { folder: expect.stringMatching(/^mod_loot\/added_by_studio_x[0-9a-f]{8}$/i) } }); });
+  it('a line for it is Studio\'s own and never a mod\'s, whether its file is there or not', () => {
+    for (const files of [[thief], [near]]) expect(look(OWN, ...files).lines[0]).toMatchObject({ how: 'missing', path: null, could: [] }); expect(look(OWN, thief, own).lines[0]).toMatchObject({ how: 'here', path: own.path });
   });
 });
 
 describe('a line is a line for a loot file only when it says so (X-5)', () => {
   it('knows the type in any capitals, and nothing else', () => { expect(['types', 'Types', 'events', 'spawnabletypes', ' types'].map((type) => isLootLine({ type }))).toEqual([true, true, false, false, false]); });
   it("a mod's place that is named as something else is not planned, also beside a line that names it as loot; the file has no place until that is put right", () => {
-    const g = mod('Demo Gear', 'gear_types.xml'); for (const xml of [line(GEAR.folder, GEAR.file, 'events'), line(GEAR.folder, GEAR.file, 'events') + line(GEAR.folder, GEAR.file), line(GEAR.folder, GEAR.file) + line('MOD_LOOT/demo_gear', GEAR.file, 'events')]) {
+    const g = mod('Demo_Gear', 'gear_types.xml'); for (const xml of [line(GEAR.folder, GEAR.file, 'events'), line(GEAR.folder, GEAR.file, 'events') + line(GEAR.folder, GEAR.file), line(GEAR.folder, GEAR.file) + line('MOD_LOOT/demo_gear', GEAR.file, 'events')]) {
       const s = look(xml, g); for (const l of s.lines) expect(l).toMatchObject({ how: 'other kind', path: null, could: [g.path] }); expect(s.files[0]).toMatchObject({ status: 'no place', line: null, maybe: [], why: expect.stringContaining('"events"') });
     }
   });
@@ -95,7 +95,7 @@ describe('a line is a line for a loot file only when it says so (X-5)', () => {
 
 describe('a file with the same name is a guess, not proof (X-10)', () => {
   it('says so, and prefers the line that surely names it', () => {
-    const g = mod('Demo Gear', 'gear_types.xml'); expect(look(line('Extra', GEAR.file), g).files[0]).toMatchObject({ status: 'loaded', guess: true }); expect(look(line(GEAR.folder, GEAR.file), g).files[0]).toMatchObject({ status: 'loaded', guess: false });
+    const g = mod('Demo_Gear', 'gear_types.xml'); expect(look(line('Extra', GEAR.file), g).files[0]).toMatchObject({ status: 'loaded', guess: true }); expect(look(line(GEAR.folder, GEAR.file), g).files[0]).toMatchObject({ status: 'loaded', guess: false });
     expect(look(line('Extra', GEAR.file) + line(GEAR.folder, GEAR.file), g).files[0]).toMatchObject({ status: 'loaded', guess: false, line: 1, place: GEAR });
   });
 });

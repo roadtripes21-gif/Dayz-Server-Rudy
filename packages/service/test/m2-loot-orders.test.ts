@@ -15,7 +15,7 @@ const same = (a: Buffer | undefined, b: Buffer | undefined) => (a && b ? a.equal
 
 /** The mods of these orders, each with the place its file gets on the server, written down here and not asked of Studio. */
 const OTHER = 'server-copy/mods/Other Cars/types.xml';
-const PLACE: Record<string, [folder: string, file: string]> = { [GEAR]: ['mod_loot/Demo_Gear', 'gear_types.xml'], [CARS]: ['mod_loot/Demo_Cars', 'types.xml'], [OTHER]: ['mod_loot/Other_Cars', 'types.xml'] };
+const PLACE: Record<string, [folder: string, file: string]> = { [GEAR]: ['mod_loot/Demo_Gear_xdc002a93', 'gear_types.xml'], [CARS]: ['mod_loot/Demo_Cars_x61bd6bd7', 'types.xml'], [OTHER]: ['mod_loot/Other_Cars_xa29e7d8a', 'types.xml'] };
 const placeOf = (file: string) => `${M}/${PLACE[file]!.join('/')}`;
 /** The places that lines in these bytes name. */
 const named = (core: Buffer | undefined) => new Set([...(core?.toString('utf8') ?? '').matchAll(/<ce folder="([^"]+)">([^]*?)<\/ce>/g)].flatMap(([, folder, inner]) => [...inner!.matchAll(/<file name="([^"]+)"/g)].map((m) => `${M}/${folder}/${m[1]}`)));
