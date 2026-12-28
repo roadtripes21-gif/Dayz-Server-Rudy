@@ -29,7 +29,7 @@ export interface Remembered { items: Map<string, RememberedItem>; percents: Map<
   /** Files Studio changed before and that are gone, while this one came in later: it may be one of them under a new name, which Studio could not tell. */
   mayBe?: string[] }
 
-export interface EconomyHistory { head: string; base: string; batches: BatchRecord[]; rollbacks: RollbackRecord[] }
+export interface EconomyHistory { head: string; base: string; /** In effect. */ batches: BatchRecord[]; /** Undone by a restore: they count for nothing, but what they named is never given to anything else. */ undone: BatchRecord[]; rollbacks: RollbackRecord[] }
 const TASK = 'work out the stock amounts';
 const damaged = (id: string, task: string) => new BatchError('history-unavailable', `Studio cannot ${task}: its own record of ${id} in ${LEDGER_DIR} ${STRANGE}. ${PUT_BACK}`);
 
@@ -63,7 +63,7 @@ export async function economyHistory(repoRoot: string, task = TASK): Promise<Eco
   const point = begin ?? ledger.batches[0]?.tags.before ?? head;
   const found = await savedPoint(repoRoot, point);
   if (found === null) throw new BatchError('history-unavailable', `Studio cannot ${task}: the saved point ${point} could not be found in Git history.`);
-  return { head, base: found, batches, rollbacks: ledger.rollbacks };
+  return { head, base: found, batches, undone: ledger.batches.filter((b) => undone.has(b.batch)), rollbacks: ledger.rollbacks };
 }
 
 /** Could Studio have written this? A record can be damaged and still be readable (Codex X-9 of 23 Dec). */

@@ -229,6 +229,9 @@ describe('sending to Proposals', () => {
   it.each(['pending', 'approved', 'stale', 'unconfirmed'] as const)('an item in a proposal that is %s waits', async (status) => {
     await open(undefined, fakeQueue({ waiting: [sortingProposal('P-0001', { kind: 'sorting-items', file: GUNS, rows: [{ names: ['DG_Marksman'] }] }, 1, { status })] })); expect(box('DG_Marksman').disabled).toBe(true); press('Tick every High'); expect(foot()).toMatch(/^1 family ticked/);
   });
+  it('so does one whose proposal writes its name in other capitals: it is one item (F-553)', async () => {
+    await open(undefined, fakeQueue({ waiting: [sortingProposal('P-0001', { kind: 'sorting-items', file: GUNS, rows: [{ names: ['dg_MARKSMAN'] }] })] })); expect(box('DG_Marksman').disabled).toBe(true); expect(box('DG_Carbine').disabled).toBe(false);
+  });
   it('can be read again when that failed once, and nothing he ticked is gone', async () => {
     const { queue } = await open(); const list = queue.listProposals; fireEvent.click(box('DG_Carbine')); fireEvent.click(box('DV_Vest')); queue.listProposals = async () => { throw new Error('Proposals could not be read.'); }; press('Send to Proposals');
     await waitFor(() => expect(alerts()).toEqual(['Proposals could not be read. Try again'])); expect(box('DG_Marksman').disabled).toBe(true); queue.listProposals = list; press('Try again'); await waitFor(() => expect(alerts()).toEqual([])); expect(box('DG_Marksman').disabled).toBe(false);

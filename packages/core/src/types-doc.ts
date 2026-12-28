@@ -1,6 +1,7 @@
-import { tokenizeXml, type XmlToken } from './xml';
+import { onlySpace, tokenizeXml, type XmlToken } from './xml';
 import type { ByteEdit } from './edit';
 import { utf8 } from './edit';
+import { meaning } from './loot/lines';
 import { proposeMin, type MinRule } from './exact';
 import type { Issue } from './types';
 import type { FileProfile } from './profile';
@@ -18,7 +19,7 @@ export interface TypesEntry {
   nominal?: NumField;
   min?: NumField;
   locked?: TypesLock;
-  /** Read only (step 6b). Names exactly as written in the file; nothing here is ever written back. */
+  /** Read only (step 6b). Names as XML means them (`nameIn`), in the capitals of the file; nothing here is ever written back. */
   category: string | null;
   /** A <category name=""/> was present: treated as no category, and flagged. */
   blankCategory: boolean;
@@ -31,7 +32,7 @@ export interface TypesEntry {
   /** <value user="..."/> and <usage user="..."/>: references to groups in cfglimitsdefinitionuser.xml. */
   userTiers: string[];
   userUsages: string[];
-  /** Studio gives this entry no other category or tiers, because something could be lost: a tier line holds more than its name or group (a comment, another field, an element), a tier or category line has no name, or there are several categories. planNames (sorting/write.ts) refuses to write other tiers for all of these too. */
+  /** Studio gives this entry no other category or tiers, because something could be lost: a tier line holds more than its name or group (a comment, another field, an element), a tier or category line has no name or one that cannot be read, its own name is written with a &, or there are several categories. planNames (sorting/write.ts) refuses to write other tiers for all of these too. */
   oddNames?: true;
 }
 export interface TypesDoc {
@@ -56,7 +57,16 @@ function pairTokens(tokens: XmlToken[]): Map<number, number> {
 
 /** The element from token `from` to token `to` says one thing, in its one attribute, and holds nothing but white space. */
 export function saysOneThing(buf: Uint8Array, tokens: readonly XmlToken[], from: number, to: number): boolean {
-  return tokens[from]!.attrs?.length === 1 && tokens.slice(from + 1, to).every((t) => t.kind === 'text' && new TextDecoder('utf-8').decode(buf.subarray(t.start, t.end)).trim() === '');
+  return tokens[from]!.attrs?.length === 1 && tokens.slice(from + 1, to).every((t) => t.kind === 'text' && onlySpace(buf, t.start, t.end));
+}
+
+const letters = new TextDecoder('utf-8', { ignoreBOM: true });
+/**
+ * A name in a loot file or a limits file, as XML means it: "a&#97;" is "aa" (F-552). Every part of Studio that reads one goes through here, so that an item, a category or a tier is the same one to all of
+ * them. `plain`: false when it is not written the way it is meant. `clear`: false when a & stands there that means nothing; then it is given as it stands.
+ */
+export function nameIn(buf: Uint8Array, at: { valueStart: number; valueEnd: number }): { text: string; plain: boolean; clear: boolean } {
+  const raw = letters.decode(buf.subarray(at.valueStart, at.valueEnd)); const { text, clear } = meaning(raw); return { text, clear, plain: clear && text === raw };
 }
 
 /**
@@ -95,13 +105,14 @@ export function parseTypes(buf: Uint8Array): TypesDoc {
     }
     const endIdx = pairs.get(i)!;
     const nameAttr = t.attrs?.find((a) => a.name === 'name');
+    const called = nameAttr ? nameIn(buf, nameAttr) : null;
     const entry: TypesEntry = {
-      name: nameAttr ? dec.decode(buf.subarray(nameAttr.valueStart, nameAttr.valueEnd)) : '',
+      name: called?.text ?? '',
       start: t.start,
       end: tokens[endIdx]!.end,
       category: null, blankCategory: false, extraCategories: [], tiers: [], usages: [], userTiers: [], userUsages: [],
     };
-    if (!nameAttr || entry.name.includes('&')) entry.locked = 'odd-structure';
+    if (!called?.plain) { entry.locked = 'odd-structure'; entry.oddNames = true; }
     const seen = new Map<string, number>();
     const fields: Record<string, NumField | 'bad'> = {}; let categories = 0;
     for (let k = i + 1; k < endIdx; k++) {
@@ -109,9 +120,9 @@ export function parseTypes(buf: Uint8Array): TypesDoc {
       if (c.kind !== 'start') continue;
       const cEnd = pairs.get(k)!;
       if (c.name === 'category' || c.name === 'usage' || c.name === 'value') {
-        const attr = (n: string) => {
+        let unclear = false; const attr = (n: string) => {
           const a = c.attrs?.find((x) => x.name === n);
-          return a ? dec.decode(buf.subarray(a.valueStart, a.valueEnd)) : null;
+          if (!a) return null; const r = nameIn(buf, a); if (!r.clear) unclear = true; return r.text;
         };
         const nm = attr('name'), user = attr('user');
         if (c.name === 'category') {
@@ -119,6 +130,7 @@ export function parseTypes(buf: Uint8Array): TypesDoc {
           else if (nm !== null) { if (entry.category === null) entry.category = nm; else entry.extraCategories.push(nm); }
         } else if (nm !== null) (c.name === 'usage' ? entry.usages : entry.tiers).push(nm);
         else if (user !== null) (c.name === 'usage' ? entry.userUsages : entry.userTiers).push(user);
+        if (c.name !== 'usage' && unclear) entry.oddNames = true;
         if (c.name === 'category' ? nm === null || categories++ > 0 : c.name === 'value' && (nm === null || !saysOneThing(buf, tokens, k, cEnd))) entry.oddNames = true;
       }
       if ((c.name === 'nominal' || c.name === 'min') && !c.selfClosing) {

@@ -1,6 +1,6 @@
 // The proposals of the Sorting screen: what the owner ticked there, and changes to his list of subcategories. They write nothing; approving and saving go the way of every proposal.
 // A subcategory is Studio's own. It is kept in the record of the batch (SortingNote) and never written into a file of the server.
-import { ammoText, changeFor, inForce, itemsNow, listNow, nameProblem, planNames, ruleWords, sameTiers, sha256Hex, zonesOf, type AmmoLine, type ItemNow, type Group, type ListChange, type SortList } from '@studio/core';
+import { ammoText, changeFor, inForce, itemKey, itemsNow, listNow, nameProblem, planNames, ruleWords, sameTiers, sha256Hex, zonesOf, type AmmoLine, type ItemNow, type Group, type ListChange, type SortList } from '@studio/core';
 import type { ProposalMaker } from '../api/features';
 import { bad, notFound, unprocessable } from '../api/errors';
 import { toStored, type FileChangeData, type PreviewField, type SortedRow, type TypesReads } from '../api/proposals';
@@ -25,32 +25,44 @@ function rowOf(v: any): WantedRow {
 }
 const items = (n: number) => `${n.toLocaleString('en-GB')} item${n === 1 ? '' : 's'}`;
 
-interface Now { names: Names; list: SortList; changes: ListChange[]; decided: Map<string, Decision>; zones: ReadonlySet<string>; mission: string }
+interface Now { names: Names; list: SortList; changes: ListChange[]; lastOwn: number; decided: Map<string, Decision>; zones: ReadonlySet<string>; mission: string }
 /** Read once for each request, like the files: every open proposal is made again for the list, and Git is slow to ask. */
 const asked = new WeakMap<TypesReads, Promise<Now>>();
 function nowOf(ws: Workspace, from: TypesReads): Promise<Now> { let r = asked.get(from); if (!r) asked.set(from, r = readNow(ws, from)); return r; }
 async function readNow(ws: Workspace, from: TypesReads): Promise<Now> {
   const names = await namesOf(ws); const mission = posix.dirname(names.path); const state = await sortingState(ws.repoRoot); const changes = state.changes.map((c) => c.change); const list = listNow(changes, names.categories);
   const own = await Promise.all((await ws.list()).filter((p) => classify(p) === 'types' && modOfFile(p, mission) === null).map((p) => from.types(p)));
-  return { names, list, changes, decided: decisions(state, list), zones: zonesOf(own.flatMap((o) => o.doc.entries), names.tiers), mission };
+  return { names, list, changes, lastOwn: state.lastOwn, decided: decisions(state, list), zones: zonesOf(own.flatMap((o) => o.doc.entries), names.tiers), mission };
 }
 
+type Change = ReturnType<typeof changeFor>;
+const sameChange = (a: Change, b: Change): boolean => a?.category === b?.category && sameTiers(a?.tiers ?? [], b?.tiers ?? []);
 const nameOf = (list: SortList, id: string | null): string => { const at = list.now(id); return list.groups.find((g) => g.id === at)?.name ?? ''; };
 /** One loot file: the lines that change in it, and what is remembered. */
 async function forFile(now: Now, path: string, rows: readonly WantedRow[], list: SortList, from: TypesReads): Promise<{ file: FileChangeData; fields: PreviewField[]; sorted: SortedRow[]; inFile: number; aside: number; same: number }> {
   const { buf, doc } = await from.types(path); if (!doc.ok) throw unprocessable('read-only-file', `${path} is read-only: ${doc.issues.map((i) => i.message).join(' ')}`);
   const there = itemsNow(doc.entries, { path, mod: modOfFile(path, now.mission) }, now.names.tiers, now.zones); const seen = new Set<string>();
-  const wanted = new Map<string, { row: WantedRow; item: ItemNow; change: ReturnType<typeof changeFor> }>(); const kept = new Map<string, SortedItems>(); const sorted = new Map<string, SortedRow>(); let same = 0;
+  const wanted = new Map<string, { row: WantedRow; item: ItemNow; change: Change }>(); const kept = new Map<string, SortedItems>(); const sorted = new Map<string, SortedRow>(); let same = 0;
+  // F-520, F-553: an item that stands here twice, once with other capitals, gets the same answer both times. The two can stand in two rows ("RifleTan" is a colour, "RIFLETAN" is not). What Studio only
+  // remembers goes for both when one is ticked; what is written into the file has to be ticked for both, so that he sees both
+  const alike = new Map<string, string[]>(); for (const n of there.keys()) { const l = alike.get(n.toLowerCase()); if (l) l.push(n); else alike.set(n.toLowerCase(), [n]); }
+  const others = (name: string) => alike.get(name.toLowerCase())!.filter((n) => n !== name); const asked = new Map(rows.flatMap((row) => row.names.map((n) => [n, row] as const)));
+  const differ = (a: WantedRow, b: WantedRow) => (a.category !== null && b.category !== null && (a.category !== b.category || a.group !== b.group)) || (a.tiers !== null && b.tiers !== null && !sameTiers(a.tiers, b.tiers));
   for (const row of rows) {
     if (row.category !== null && !now.names.categories.has(row.category)) throw unprocessable('invalid', `The map does not define the category "${row.category}", so it is not written.`);
     const strange = row.tiers?.find((t) => !now.zones.has(t)); if (strange !== undefined) throw unprocessable('invalid', `The map has no tier "${strange}", so it is not written.`);
     if (row.tiers && !row.tiers.length) throw unprocessable('invalid', 'An item needs at least one tier.');
     const group = row.group === null ? null : list.groups.find((g) => g.id === row.group); if (group === undefined) throw unprocessable('invalid', 'That subcategory is not in your list any more.');
     if (group && group.category !== row.category) throw unprocessable('invalid', `"${group.name}" is a subcategory of ${group.category}, not of ${row.category ?? 'no category'}.`);
-    for (const name of row.names) {
+    const twice = row.names.find((n) => seen.has(n)); if (twice) throw bad(`"${twice}" is listed twice.`); const names = [...row.names];
+    for (const name of names) {
       const item = there.get(name); if (!item) throw notFound(`"${name}" is not in ${path}.`);
-      if (seen.has(name)) throw bad(`"${name}" is listed twice.`); seen.add(name);
-      const change = changeFor(item, row); const d = now.decided.get(`${path}\0${name}`);
+      const change = changeFor(item, row); seen.add(name);
+      for (const other of others(name)) {
+        const his = asked.get(other); if (his ? differ(row, his) || (change && !sameChange(change, changeFor(there.get(other)!, his))) : change) throw unprocessable('invalid', `"${name}" is in this file a second time, as "${other}", and it is not known which of the two the game uses. Give both the same category, subcategory and tiers, or tick neither.`);
+        if (!his && !seen.has(other)) { seen.add(other); names.push(other); }
+      }
+      const d = now.decided.get(itemKey(path, name));
       if (!change && d && (row.category === null || (d.category === row.category && d.group === row.group)) && (row.tiers === null || (d.tiers !== null && sameTiers(d.tiers, row.tiers)))) { same += item.copies; continue; }
       wanted.set(name, { row, item, change });
       const before = d ? nameOf(now.list, d.group) : ''; const held = !change && d ? { category: d.category ?? item.category, tiers: d.tiers ?? item.tiers } : null; const stood = !held || (held.category === item.category && sameTiers(held.tiers, item.tiers));
@@ -60,9 +72,6 @@ async function forFile(now: Now, path: string, rows: readonly WantedRow[], list:
       const at = JSON.stringify(shown); const line = sorted.get(at) ?? shown; line.names.push(name); sorted.set(at, line);
     }
   }
-  // F-520: an item that is listed twice, once with other capitals, gets the same in both entries or in none. The two can stand in two rows ("RifleTan" is a colour, "RIFLETAN" is not)
-  const alike = new Map<string, string[]>(); for (const n of there.keys()) { const l = alike.get(n.toLowerCase()); if (l) l.push(n); else alike.set(n.toLowerCase(), [n]); }
-  for (const [name, { change }] of wanted) for (const other of change ? alike.get(name.toLowerCase())! : []) { const too = wanted.get(other)?.change; if (!too || too.category !== change!.category || !sameTiers(too.tiers ?? [], change!.tiers ?? [])) throw unprocessable('invalid', `"${name}" is in this file a second time, as "${other}", and it is not known which of the two the game uses. Give both the same category and tiers, or tick neither.`); }
   const plan = planNames(buf, [...wanted].flatMap(([name, w]) => (w.change ? [{ name, ...w.change }] : [])), now.names); if (plan.errors.length) throw unprocessable('invalid', plan.errors.join(' '));
   const planned = plan.items.filter((i, k) => plan.items.findIndex((x) => x.name === i.name && x.field === i.field) === k); // two entries with one name say the same
   const entries: ProposedEntry[] = planned.map((i) => ({ item: i.name, field: i.field, oldValue: i.before, newValue: i.after, proposal: '', source: wanted.get(i.name)!.row.own ? 'manual' : wanted.get(i.name)!.row.ai ? 'ai' : 'rule' }));
@@ -136,8 +145,8 @@ function newChange(now: Now, v: any): NewChange | null {
     case 'add': {
       if (!text(v.category) || !list.groups.some((g) => g.category === v.category)) throw bad('Choose a category for the new subcategory.');
       const problem = nameProblem(list, v.category, String(v.name ?? '')); if (problem) throw unprocessable('invalid', problem);
-      // its number is the next one no change ever had, so it is the same each time this proposal is looked at, and never that of another subcategory
-      const n = now.changes.filter((c) => c.do === 'add').length + 1; const words = v.rule === undefined ? [] : rule(v.rule);
+      // its number is the next one no subcategory ever had, so it is the same each time this proposal is looked at, and never that of another one, also not of one that a restore took away (F-571)
+      const n = now.lastOwn + 1; const words = v.rule === undefined ? [] : rule(v.rule);
       return { do: 'add', group: `own-${n}`, category: v.category, name: String(v.name).trim(), ...(words.length ? { rule: words } : {}) };
     }
     case 'rename': { const g = group(v.group); const problem = nameProblem(list, g.category, String(v.name ?? ''), g.id); if (problem) throw unprocessable('invalid', problem); const name = String(v.name).trim(); if (name === g.name) throw unprocessable('no-change', 'That is its name already.'); return { do: 'rename', group: g.id, name, was: g.name }; }

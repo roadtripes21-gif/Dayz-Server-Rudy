@@ -4,7 +4,7 @@
 // presses Send on the main screen, then approves and applies the proposals. Prices are set afterwards on the main screen.
 import { useMemo, useState } from 'react';
 import type { MarketItemRow, TraderFile } from '../api';
-import { MODE_VALUES, modeShort, modeText, modOf } from './model';
+import { MODE_VALUES, modeShort, modeText, modOf, NOBODY_SEEN } from './model';
 
 export const SHOW_ITEMS = 200;
 
@@ -21,12 +21,16 @@ interface Props {
   itemCount: (t: TraderFile) => number;
   start: string | null;
   busy: boolean;
+  /** Market files and loot files that cannot be read, and whether a line of traders.map cannot be. */
+  unread?: { market: string[]; types: string[] };
+  linesUnread: boolean;
   onAdd: (traders: TraderFile[], items: string[], mode: number) => void;
 }
 
 type Source = { kind: 'cat'; name: string } | { kind: 'mod'; name: string };
 
-export function AddItems({ places, emptyZones, categories, marketItems, offers, itemCount, start, busy, onAdd }: Props) {
+export function AddItems({ places, emptyZones, categories, marketItems, offers, itemCount, start, busy, onAdd, unread, linesUnread }: Props) {
+  const noTypes = unread?.types.length ? 'No types entry that Studio can read' : 'No types entry';
   // one entry per trader file, even when the file stands in several zones (X-7)
   const all = useMemo(() => [...new Map(places.flatMap((p) => p.traders).map((t) => [t.path, t])).values()], [places]);
   const [chosen, setChosen] = useState<Set<string>>(() => new Set(start && all.some((t) => t.path === start && t.ok) ? [start] : []));
@@ -39,16 +43,16 @@ export function AddItems({ places, emptyZones, categories, marketItems, offers, 
 
   const mods = useMemo(() => {
     const m = new Map<string, number>();
-    for (const i of marketItems) { const name = modOf(i.typesFile) ?? 'No types entry'; m.set(name, (m.get(name) ?? 0) + 1); }
+    for (const i of marketItems) { const name = modOf(i.typesFile) ?? noTypes; m.set(name, (m.get(name) ?? 0) + 1); }
     return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0]));
-  }, [marketItems]);
+  }, [marketItems, noTypes]);
   const q = query.trim().toLowerCase();
   const shownCats = categories.filter((c) => !q || c.name.toLowerCase().includes(q));
   const shownMods = mods.filter(([n]) => !q || n.toLowerCase().includes(q));
   const items = useMemo(() => {
     if (!source) return [] as MarketItemRow[];
-    return source.kind === 'cat' ? categories.find((c) => c.name === source.name)?.items ?? [] : marketItems.filter((i) => (modOf(i.typesFile) ?? 'No types entry') === source.name);
-  }, [source, categories, marketItems]);
+    return source.kind === 'cat' ? categories.find((c) => c.name === source.name)?.items ?? [] : marketItems.filter((i) => (modOf(i.typesFile) ?? noTypes) === source.name);
+  }, [source, categories, marketItems, noTypes]);
   const iq = itemQuery.trim().toLowerCase();
   const filtered = items.filter((i) => !iq || i.className.toLowerCase().includes(iq));
   const visible = showAll ? filtered : filtered.slice(0, SHOW_ITEMS);
@@ -95,7 +99,7 @@ export function AddItems({ places, emptyZones, categories, marketItems, offers, 
             ))}
           </div>
         ))}
-        {emptyZones.map((z) => <div key={z} className="add-group"><div className="lab sublab">{z}</div><div className="sub">No traders yet</div></div>)}
+        {emptyZones.map((z) => <div key={z} className="add-group"><div className="lab sublab">{z}</div><div className="sub">{linesUnread ? NOBODY_SEEN : 'No traders yet'}</div></div>)}
       </section>
       <section className="card add-col" aria-label="2 Category">
         <div className="lab">2 Category</div>
@@ -105,7 +109,7 @@ export function AddItems({ places, emptyZones, categories, marketItems, offers, 
             const on = source?.kind === 'cat' && source.name === c.name;
             return (
               <button key={c.path} type="button" className={`add-pick${on ? ' on' : ''}`} aria-pressed={on} onClick={() => { setSource({ kind: 'cat', name: c.name }); setTicked(new Set()); setShowAll(false); setItemQuery(''); }}>
-                <span>{c.name}</span><span className="cnt">{c.items.length}</span>
+                <span>{c.name}</span><span className="cnt">{unread?.market.includes(c.path) ? '?' : c.items.length}</span>
               </button>
             );
           })}
