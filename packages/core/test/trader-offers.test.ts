@@ -310,6 +310,19 @@ describe('block 4 T7: an item added on its own that a category of the trader alr
   });
 });
 
+describe('what is said about an item the trader has through a category goes by the number of that category (F-601)', () => {
+  it.each([['Fishing', 'buy or sell it there.'], ['Fishing:0', 'buy it there, but not sell it.'], ['Fishing:1', 'buy or sell it there.'], ['Fishing:2', 'sell it there, but not buy it.'], ['Fishing:3', 'get it there, but only as an attachment.']])('%s, and the item is added by itself', (cat, can) => {
+    expect(plan(file({ cats: [cat], items: [] }), [{ op: 'add-item', name: 'mackerel', mode: 1 }]).errors).toEqual([`This trader already offers mackerel through its category Fishing, so it is not added again on its own. Players can already ${can}`]);
+  });
+  it('two categories that do not agree: nothing is said', () => {
+    const two = marketIndexOf([...files, { name: 'Food', path: 'm/Food.json', exchange: false, items: [{ className: 'mackerel', min: 1, max: 1 }] }]); const said = (a: string, b: string) => plan(file({ cats: [a, b], items: [] }), [{ op: 'add-item', name: 'mackerel', mode: 1 }], two).errors.join(' ');
+    expect(said('Fishing', 'Food:2')).toBe('This trader already offers mackerel through its categories Fishing, Food, so it is not added again on its own.'); expect(said('Fishing', 'Food:1')).toContain('Players can already buy or sell it there.');
+  });
+  it.each<[number | null, string]>([[null, 'it would also be sold through Fishing.'], [0, 'it would also be sold through Fishing.'], [2, 'it would also be listed through Fishing, where players can only sell it.'], [3, 'it would also be listed through Fishing, only as an attachment.']])('the category is added with %s', (mode, also) => {
+    expect(plan(file({ cats: [], items: [['mackerel', 1]] }), [{ op: 'add-category', name: 'Fishing', mode }]).warnings).toEqual([`This trader already lists mackerel on its own; ${also}`]);
+  });
+});
+
 describe('warnings never block', () => {
   const t = file({ cats: ['Fishing', 'Cars:3'], items: [['carp', 1]] });
   it('an item whose Min and Max price differ', () => {

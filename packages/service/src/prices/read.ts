@@ -1,13 +1,13 @@
 // Works out the two prices for every item, from the sorting (what an item is) and the owner's Market files, and keeps the answer until one of them changes. Read only.
-import { suggestPrices, type Prices } from '@studio/core';
+import { suggestPrices, type Prices, type Way } from '@studio/core';
 import type { Workspace } from '../api/workspace';
 import type { LookupFiles } from '../lookup/items';
 import { sharedReader, type SortingNow } from '../sorting/read';
-import { fileForNew, marketFile, onTraders, shelvesOf } from './shelves';
+import { fileForNew, marketFile, onTraders, shelvesOf, type Ways } from './shelves';
 
 type Category = Prices['categories'][number];
 export interface PricesNow extends Omit<Prices, 'categories'> {
-  categories: (Omit<Category, 'rows'> & { rows: (Category['rows'][number] & { /** In no Market file, and these traders list it, or one of its colours, by itself already: its price counts there at once. */ onTrader?: string[] })[]; /** Where its new items go, and the traders that offer that file already: there a new item is on sale at once. */ into: { name: string; there: boolean; offered: string[] } })[];
+  categories: (Omit<Category, 'rows'> & { rows: (Category['rows'][number] & { /** In no Market file, and these traders list it, or one of its colours, by itself already: its price counts there at once. */ onTrader?: string[]; /** What players can do there, unless they can buy it at every one of them (F-600). */ ways?: Ways; /** Traders that list one of them by itself in another way than the whole file: which of the two counts is not known. */ clash?: string[] })[]; /** Where its new items go, and the traders that list that file already. Players can buy its items there, unless `ways` says otherwise. */ into: { name: string; there: boolean; offered: string[]; ways?: Ways } })[];
   /** Trader files that could not be read: they may offer anything. */ unreadTraders: string[];
   /** Market files that could not be read, with the reason. */ unread: { path: string; message: string }[]; /** Loot files that could not: their items are missing here. */ unreadLoot: SortingNow['unread'];
   sources: SortingNow['sources'];
@@ -23,7 +23,15 @@ export class PriceReader {
     const { prices } = this.last; const on = onTraders(await ws.traderDocs());
     return {
       ...prices, sources: of.sources, unreadTraders: on.unread, unreadLoot: of.unread, unread: files.filter((f) => !f.doc.ok).map((f) => ({ path: f.path, message: f.doc.issues[0]?.message ?? 'It could not be read.' })),
-      categories: prices.categories.map((c) => { const into = fileForNew(files, files.find((f) => f.path === c.path)!); return { ...c, rows: c.rows.map((r) => { const onTrader = r.now || r.locked ? [] : on.item(r.name, ...r.colours); return onTrader.length ? { ...r, onTrader } : r; }), into: { name: into.name, there: into.there !== null, offered: on.file(into.name) } }; }),
+      categories: prices.categories.map((c) => {
+        const into = fileForNew(files, files.find((f) => f.path === c.path)!); const { whole } = on.ways(into.name, []); const unlessBuy = (ways: Ways) => (Object.keys(ways).some((w) => w !== 'buy') ? { ways } : {});
+        const rows = c.rows.map((r) => {
+          const names = [r.name, ...r.colours]; const onTrader = r.now || r.locked ? [] : on.item(...names); if (!onTrader.length) return r;
+          const { alone, clash } = on.ways(into.name, names); const ways: Ways = {}; for (const a of alone) for (const [w, by] of Object.entries(a.ways) as [Way, string[]][]) ways[w] = [...new Set([...(ways[w] ?? []), ...by])].sort();
+          return { ...r, onTrader, ...unlessBuy(ways), ...(clash.length ? { clash: [...new Set(clash.flatMap((x) => x.on))].sort() } : {}) };
+        });
+        return { ...c, rows, into: { name: into.name, there: into.there !== null, offered: on.file(into.name), ...unlessBuy(whole) } };
+      }),
     };
   }
 }

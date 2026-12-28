@@ -1,6 +1,6 @@
 // The panel on the right of the page "Trader prices": what the two prices of the chosen item rest on, and what Studio points out about it.
 import type { ReactNode } from 'react';
-import type { PriceCategory, PriceRow, PricesData } from './api';
+import type { PriceCategory, PriceRow, PricesData, Ways } from './api';
 import { gapOf, isNew, MEASURES, money, nowText, times } from './model';
 
 const Card = ({ title, tone = '', children }: { title: string; tone?: string; children: ReactNode }) => <div className={`card tight${tone}`}><div className="lab">{title}</div><div className="what">{children}</div></div>;
@@ -19,13 +19,27 @@ export function WhyPanel({ row: r, category: c, data }: { row: PriceRow | null; 
     {r && c && isNew(r) ? <Card title="Not in your market" tone=" dark">{r.colours.length ? 'These are' : 'It is'} in none of your Market files yet. When you approve {r.colours.length ? 'their' : 'its'} price, Studio puts {r.colours.length ? 'them' : 'it'} in {c.into.there ? 'the' : 'a'} Market file for new items, <span className="mono">{c.into.name}</span>. <Selling r={r} c={c} unread={data?.unreadTraders ?? []} /></Card> : null}
   </>;
 }
-/** Whether a new item is on sale as soon as it has a price: a trader can offer the whole file, or list the item by itself already. */
+/**
+ * Whether a new item is on sale as soon as it has a price: a trader can list the whole file, or the item by itself already. The number behind such an entry says
+ * whether players can buy it there, only sell it, or only get it as an attachment; every trader that has it is named, and "only once you add it" is said only when none has (F-600).
+ */
 function Selling({ r, c, unread }: { r: PriceRow; c: PriceCategory; unread: readonly string[] }) {
-  const some = r.colours.length > 0; const { offered } = c.into; const alone = r.onTrader ?? []; const them = some ? 'them' : 'it';
-  if (offered.length) return <span className="warntext">{offered.join(', ')} {offered.length === 1 ? 'offers' : 'offer'} that whole file, so it is on sale at once.</span>;
-  if (alone.length) return <span className="warntext">{alone.join(', ')} already {alone.length === 1 ? 'has' : 'have'} {some ? 'one or more of them' : 'it'} on {alone.length === 1 ? 'its' : 'their'} own list, so the price counts there at once.</span>;
-  if (unread.length) return <span className="warntext">Studio cannot read {unread.map((p) => p.split('/').pop()).join(', ')}, so it does not know whether a trader sells {them} at once.</span>;
-  return <>{some ? 'They are' : 'It is'} sold only once you add {them} to a trader.</>;
+  const some = r.colours.length > 0; const them = some ? 'them' : 'it', are = some ? 'they are' : 'it is'; const clash = r.clash ?? []; const lines: string[] = [];
+  const say = (on: readonly string[] | undefined, line: (names: string, one: boolean) => string) => { if (on?.length) lines.push(line(on.join(', '), on.length === 1)); };
+  const file = (way: keyof Ways) => (c.into.ways ?? { buy: c.into.offered })[way]?.filter((t) => !clash.includes(t)); const own = r.ways ?? { buy: r.onTrader?.filter((t) => !clash.includes(t)) };
+  const has = (names: string, one: boolean) => `${names} already ${one ? 'has' : 'have'} ${some ? 'one or more of them' : 'it'} on ${one ? 'its' : 'their'} own list`; const those = some ? 'those' : 'it'; const part = some ? 'attachments' : 'an attachment';
+  say(file('buy'), (t, one) => `${t} ${one ? 'offers' : 'offer'} that whole file, so it is on sale at once.`);
+  say(own.buy, (t, one) => `${has(t, one)}, so the price counts there at once.`);
+  const buys = lines.length > 0;
+  say(file('sell'), (t) => `At ${t} players can only sell what is in that file, so they can sell ${them} there at once, but not buy ${them}.`);
+  say(own.sell, (t, one) => `${has(t, one)}, so players can sell ${those} there at once, but not buy ${those}.`);
+  say(file('part'), (t, one) => `${t} ${one ? 'lists' : 'list'} that file for attachments only, so players can get ${them} there at once, but only as ${part}.`);
+  say(own.part, (t, one) => `${has(t, one)}, so players can get ${those} there at once, but only as ${part}.`);
+  say(file('unsure'), (t, one) => `${t} ${one ? 'lists' : 'list'} that file in a way Studio does not know, so it does not know whether ${are} on sale at once.`);
+  say(own.unsure, (t, one) => `${has(t, one)} in a way Studio does not know, so it does not know whether ${are} on sale there at once.`);
+  say(clash, (t, one) => `${has(t, one)} in another way than that whole file, and Studio does not know which of the two counts.`);
+  if (!buys) say(unread.map((p) => p.split('/').pop()!), (t) => `Studio cannot read ${t}, so it does not know whether a trader sells ${them} at once.`);
+  return lines.length ? <span className="warntext">{lines.join(' ')}</span> : <>{some ? 'They are' : 'It is'} sold only once you add {them} to a trader.</>;
 }
 const Item = ({ of }: { of: string }) => <span className="mono">{of}</span>;
 
