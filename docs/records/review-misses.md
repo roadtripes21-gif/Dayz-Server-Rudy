@@ -4,7 +4,7 @@ What reviews have missed, so later reviews look for the same kinds of thing. Add
 
 ## Hunts in force
 
-Extra checks that stay only until the fault is dealt with. How a line gets on and off this list: `review-guide.md`, "Hunts". "From" is the day of Codex's review and its numbers. The hunt for every line below was finished on 28 December, on the version with all the fixes in it (`milestone-2/goal-7.md`); a line goes off when Codex finds no more of it. The hunt after a failed restore (27 December, X-7) went off that way on 28 December.
+Extra checks that stay only until the fault is dealt with. How a line gets on and off this list: `review-guide.md`, "Hunts". "From" is the day of Codex's review and its numbers. The hunt for every line below was finished on 28 December, on the version with all the fixes in it (`milestone-2/goal-7.md`). The hunt after a failed restore (27 December, X-7) went off that way on 28 December.
 
 | Kind of fault | How Codex found it | From |
 |---|---|---|
@@ -12,9 +12,9 @@ Extra checks that stay only until the fault is dealt with. How a line gets on an
 | A mod can take a name or place that Studio keeps for itself | Gave a mod's folder the same name as Studio's own, then added Studio's own file | 27 Dec 2026, X-2; 28 Dec 2026, X-4 |
 | An edit changes more than it says | Put comments, extra details and loose text around the line, then compared every byte | 27 Dec 2026, X-3, X-4; 28 Dec 2026, X-11, X-12 |
 | Something is recognised by its line number or file name, and not by what is in it | Made two that look alike and took out another line above them, so the line numbers moved. Or deleted a zone and made a new one with the same file name. Then used an older choice or an older proposal | 27 Dec 2026, X-6, X-8, X-9; 28 Dec 2026, X-5 |
-| A sentence or an "OK" says more than was checked | Changed a file outside Studio, then compared every line on Export with the others | 27 Dec 2026, X-11, X-12, X-13; 28 Dec 2026, X-7 |
+| A sentence or an "OK" says more than was checked | Changed a file outside Studio, then compared every line on Export with the others | 27 Dec 2026, X-11, X-12, X-13; 28 Dec 2026, X-6, X-7 |
 | The place is right, but another file has come to lie there than the one that was approved | Took a mod away and put another one in whose folder gets the same place. Or took away the file that lay in the place itself | 28 Dec 2026, X-1 |
-| Something that Studio cannot see or read counts as "nothing changed", "none" or "nobody" | Put a different file where Studio's own ignore rules hide it from Git, then opened Export. Gave a trader the item by itself, outside the whole files that were looked at | 28 Dec 2026, X-2, X-7 |
+| Something that Studio cannot see or read counts as "nothing changed", "none" or "nobody" | Put a different file where Studio's own ignore rules hide it from Git, then opened Export. Gave a trader the item by itself, outside the whole files that were looked at | 28 Dec 2026, X-2, X-3, X-7 |
 | One item is two to Studio, or two answers are kept for one | Wrote a letter of the name as its number in XML. Gave two entries that differ only in capitals two different answers that only Studio keeps | 28 Dec 2026, X-8, X-9 |
 
 ## What was missed
