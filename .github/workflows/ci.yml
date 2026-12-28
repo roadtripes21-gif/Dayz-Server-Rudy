@@ -133,6 +133,7 @@ jobs:
     env:
       STUDIO_DOCUMENTS_ONLY: ${{ needs.changes.outputs.documents_only }}
       STUDIO_TEST_PART: ${{ matrix.part }} # empty on Linux, which runs every test in one go
+      STUDIO_BEFORE: ../before # the branch this goes into, beside this copy. scripts/github-tests.mjs counts its tests where every test runs in one go, and is red when it is not there
     steps:
       - name: Which systems to test has to be green
         shell: bash
@@ -143,6 +144,7 @@ jobs:
           [ "$CHANGES" = success ]
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 2 # the version under test is the pull request joined with the branch it goes into; the second step back is that branch
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -152,6 +154,13 @@ jobs:
       - run: npx tsc --noEmit -p .
       - run: node scripts/checks/records.mjs
       - run: node scripts/checks/no-third-party.mjs
+      # So that a pull request that loses tests is red, whatever the lowest number in test-baseline.json says (Codex X-5, 28 Dec 2026). HEAD^1 is the branch as it is in the version under test.
+      - name: The branch this goes into, to count its tests
+        if: ${{ needs.changes.outputs.documents_only != 'true' && !matrix.part }}
+        run: |
+          git worktree add --detach "$STUDIO_BEFORE" HEAD^1
+          cd "$STUDIO_BEFORE"
+          npm ci
       # Public repo: the owner's server files and the reference copy live in a private fixtures repo (docs/records/public-repo-ci.md).
       # Read-only fine-grained token (Contents: read, fixtures repo only) in the secret FIXTURES_TOKEN. Pull requests from forks get no secrets, so this step fails for them (by design).
       - name: Fetch private fixtures

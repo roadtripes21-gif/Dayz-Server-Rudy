@@ -142,7 +142,7 @@ describe('what GitHub is told', () => {
     // the commit under test, with what it was merged from; every job tests that same commit, so none may ask for another one
     const copies = [...jobs].flatMap(([name, job]) => job.split(/\n(?=      - )/).filter((x) => x.includes('actions/checkout@') && !x.includes('repository:')).map((x) => [name, x.split('\n').slice(1).map((l) => l.trim().replace(/ #.*/, '')).join(' ')]));
     expect(copies).toEqual([['changes', 'with: fetch-depth: 2 persist-credentials: false'], ['changes', 'if: ${{ !cancelled() }} uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 with: ref: main path: .base persist-credentials: false'],
-      ['test', 'with: persist-credentials: false'], ['browser', 'with: persist-credentials: false'], ['secret-scan', 'with: fetch-depth: 0 persist-credentials: false']]);
+      ['test', 'with: fetch-depth: 2 persist-credentials: false'], ['browser', 'with: persist-credentials: false'], ['secret-scan', 'with: fetch-depth: 0 persist-credentials: false']]);
     // GitHub counts a skipped required check as passed: no job may start or not start because of this answer
     for (const [name, job] of jobs) for (const l of job.split('\n').filter((x) => /^ {4}if:/.test(x))) expect(l, name).not.toMatch(/documents|suffix/i);
     for (const name of ['test', 'browser']) expect(jobs.get(name), name).toContain('\n    env:\n      STUDIO_DOCUMENTS_ONLY: ${{ needs.changes.outputs.documents_only }}\n');
@@ -150,7 +150,7 @@ describe('what GitHub is told', () => {
     // when the job that decides fails, the tests are not left out (GitHub counts a skipped check as passed): the job starts, and its first step makes it red
     expect(jobs.get('test')).toContain('\n    if: ${{ !cancelled() && github.event.pull_request.draft == false }}\n');
     expect(jobs.get('test')!.split(/\n(?=      - )/)[1]).toBe(['      - name: Which systems to test has to be green', '        shell: bash', '        env:', '          CHANGES: ${{ needs.changes.result }}', '        run: |', '          echo "Which systems to test: $CHANGES"', '          [ "$CHANGES" = success ]'].join('\n'));
-    expect(jobs.get('test')).not.toMatch(/^ {8}(if|continue-on-error):/m); // the type check, the records check and the public-repo check are part of every run
+    expect(jobs.get('test')!.split('\n').filter((l) => /^ {8}(if|continue-on-error):/.test(l))).toEqual(["        if: ${{ needs.changes.outputs.documents_only != 'true' && !matrix.part }}"]); // the copy of the branch whose tests are counted (fewer-tests.test.ts); the type check, the records check and the public-repo check are part of every run
     for (const l of jobs.get('browser')!.split('\n').filter((x) => /^ {8}if:/.test(x))) expect(l.trim()).toBe("if: env.STUDIO_DOCUMENTS_ONLY != 'true'");
     // main waits for the plain names, so every check of a short run into another branch has the ending: also the one that puts the two Windows parts together
     for (const name of ['test', 'windows', 'browser']) expect(jobs.get(name), name).toMatch(/^ {4}name: .*\$\{\{ needs\.changes\.outputs\.suffix \}\}$/m);

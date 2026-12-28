@@ -148,6 +148,7 @@ describe('the workflow', () => {
       '    env:',
       '      STUDIO_DOCUMENTS_ONLY: ${{ needs.changes.outputs.documents_only }}',
       '      STUDIO_TEST_PART: ${{ matrix.part }}',
+      '      STUDIO_BEFORE: ../before',
       '    steps:',
       '      - name: Which systems to test has to be green',
       '        shell: bash',
@@ -158,6 +159,7 @@ describe('the workflow', () => {
       '          [ "$CHANGES" = success ]',
       '      - uses: actions/checkout@<commit>',
       '        with:',
+      '          fetch-depth: 2', // with the branch it goes into, for the count below
       '          persist-credentials: false',
       '      - uses: actions/setup-node@<commit>',
       '        with:',
@@ -167,6 +169,12 @@ describe('the workflow', () => {
       '      - run: npx tsc --noEmit -p .',
       '      - run: node scripts/checks/records.mjs',
       '      - run: node scripts/checks/no-third-party.mjs',
+      '      - name: The branch this goes into, to count its tests',
+      "        if: ${{ needs.changes.outputs.documents_only != 'true' && !matrix.part }}", // the Linux job, when it runs everything: scripts/github-tests.mjs is red there without it (fewer-tests.test.ts)
+      '        run: |',
+      '          git worktree add --detach "$STUDIO_BEFORE" HEAD^1',
+      '          cd "$STUDIO_BEFORE"',
+      '          npm ci',
       '      - name: Fetch private fixtures',
       '        uses: actions/checkout@<commit>',
       '        with:',

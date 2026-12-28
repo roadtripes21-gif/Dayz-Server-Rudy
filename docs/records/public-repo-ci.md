@@ -17,7 +17,7 @@ Anyone can read the logs, and the tests read private files. So on GitHub nothing
 - for a failed test: its file, its line, the kind of error, or the system's error code, or the browser's own code for a page it could not open (such as `net::ERR_NETWORK_CHANGED`, without the address; owner's yes, 27 Dec 2026), and its title when that stands word for word in the public test file;
 - for an error outside every test: its kind, and its file when that is known;
 - for a run that stopped too early: the test files that were still busy;
-- what the checks around the run found, in fixed sentences with counts.
+- what the checks around the run found, in fixed sentences with counts, and the names of public test files that have fewer tests than on the branch the pull request goes into.
 
 A failure is never hidden: the run is red. When the test runner itself breaks, the log can say no more than its exit code. For the full message, run the test in a thread or on a PC.
 
@@ -53,6 +53,14 @@ The browser tests need all of `server-copy/`. They also get all of `reference/`.
 **When "Which systems to test" fails,** the two "Type check and tests" checks are not skipped, because GitHub counts a skipped check as passed: they start, and their first step makes them red. When somebody stops the whole run by hand before they start, they do not report under their own names, and main keeps waiting for them.
 
 "Owner's yes needed" reads the list on main, not the one in the pull request, and always runs for a pull request that goes into another branch. It cannot see what a change does, so the rest of the merge rule (`build-block-rule.md`, section 4) still needs a look.
+
+## No test gets lost (28 Dec 2026, F-611)
+The lowest number of tests in `test-baseline.json` falls behind as soon as a later pull request adds tests. So the Linux job also counts for itself, in every run of all the tests:
+- **What it compares.** It puts the branch that the pull request goes into beside this copy (`STUDIO_BEFORE`), counts the tests there without running them, and compares file by file. The browser tests are counted the same way, on both sides (F-625): the job that runs them only sees that no file on disk is left out. A test file with fewer tests than there makes the check red, and the log names the file and both numbers. So does a branch that could not be counted. It takes about a minute, and only the Linux job does it, when it runs all the tests.
+- **More tests** need nothing. The lowest number stays as a second net, and is still raised only as `builder-standing-rules.md` says.
+- **Fewer tests on purpose** (also a test moved to another file, or a test file with a new name) need a line in `test-baseline.json`, which needs the owner's yes: `"fewerTests": [{ "file": "packages/core/test/a.test.ts", "from": 12, "to": 10, "reason": "..." }]`. For a file that goes, `"to"` is 0. A line works once: when the branch has it already, it allows nothing any more.
+- **What it does not see:** a test replaced by another one in the same file, and a test that checks less than before. That is for the reviewer.
+- **To run it yourself:** put the other branch in a folder with `git worktree add`, run `npm ci` there, and then `STUDIO_BEFORE=<that folder> node scripts/github-tests.mjs` here.
 
 ## Windows in two parts (26 Dec 2026)
 The Windows tests ran on one machine and needed up to 57 of the 60 minutes allowed. Since 26 December (the owner's yes, 12:03 UTC) they run in two parts, side by side on two machines.

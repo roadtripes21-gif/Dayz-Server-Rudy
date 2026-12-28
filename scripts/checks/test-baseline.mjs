@@ -8,7 +8,8 @@
 //   stopped registering its tests); a test that is skipped, todo, or left out by .only and is not on the allowlist; `.only(` left in a test file; a failed test.
 // WHAT IT DOES NOT CATCH: a test whose assertions were weakened or removed (the test still passes); a test replaced by a different one (the count is the same);
 //   a baseline that was lowered on purpose in the same commit (that shows in the diff, it is the reviewer's check); a filtered run (`vitest run <file>`), which is not
-//   judged because only a full run can be compared; the browser suite (its own config and its own CI job); the count can rise without the baseline being raised (a notice is printed).
+//   judged because only a full run can be compared; the browser suite (its own config and its own CI job; fewerTests() below counts it on GitHub); the count can rise without the baseline being raised (a notice is printed;
+//   on GitHub fewerTests() below then compares with the branch the pull request goes into).
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -34,6 +35,33 @@ export function compareBaseline(baseline, run) {
 export function unusedSkips(baseline, run) {
   const seen = new Set(run.tests.filter((t) => t.state === 'skipped' || t.state === 'todo').map((t) => `${t.file}::${t.name}`));
   return (baseline.allowedSkips ?? []).filter((s) => !seen.has(`${s.file}::${s.name}`));
+}
+
+/**
+ * X-5 (Codex, 28 Dec 2026): the lowest number in the baseline falls behind when later pull requests add tests, and then as many can get lost unseen. So on GitHub scripts/github-tests.mjs also counts
+ * the tests of the branch a pull request goes into, file by file (scripts/count-tests.mjs). A file with fewer tests than there is a problem, unless this pull request adds a line for it with a reason:
+ *   "fewerTests": [{ "file": "packages/core/test/a.test.ts", "from": 12, "to": 10, "reason": "..." }]   in docs/records/test-baseline.json, which needs the owner's yes. A file that goes, or gets another name: "to": 0.
+ * A line that the branch has already was used by an earlier pull request and allows nothing any more. More tests need no line.
+ * The browser tests are compared the same way (F-625). NOT SEEN: a test replaced by another one in the same file, a test that checks less.
+ * @param {{ files: { file: string, tests: number, broke: boolean }[] } | undefined} before  what scripts/count-tests.mjs wrote for that branch
+ * @param {{ file: string, tests: number }[]} now  what this run had
+ * @param {object[]} lines  "fewerTests" here   @param {object[]} used  "fewerTests" on that branch
+ * Every sentence holds only counts and names of public test files: it is shown in the public log.
+ */
+export function fewerTests(before, now, lines = [], used = []) {
+  if (!before?.files?.length) return { ok: false, tests: 0, files: 0, notes: [], problems: ['The tests of the branch this goes into could not be counted, so it is not certain that no test got lost.'] };
+  const problems = []; const notes = []; const have = new Map(now.map((f) => [f.file, f.tests]));
+  const same = (a, b) => ['file', 'from', 'to', 'reason'].every((k) => a[k] === b[k]);
+  const fresh = lines.filter((l) => typeof l.reason === 'string' && l.reason.trim() && !used.some((u) => same(u, l)));
+  for (const f of before.files) {
+    const n = have.get(f.file) ?? 0;
+    if (f.broke) notes.push(`${f.file} could not be counted on the branch this goes into, so nobody compared it.`);
+    else if (n < f.tests) {
+      if (fresh.some((l) => l.file === f.file && l.from === f.tests && l.to === n)) notes.push(`${f.file} has ${n} tests, ${f.tests} before: allowed by a new line in docs/records/test-baseline.json.`);
+      else problems.push(`${f.file} has ${n} tests; on the branch this goes into it has ${f.tests}. Put them back, or, when they go on purpose, add a line to "fewerTests" in docs/records/test-baseline.json with "from": ${f.tests}, "to": ${n} and the reason (the owner's yes).`);
+    }
+  }
+  return { ok: !problems.length, tests: before.files.reduce((n, f) => n + f.tests, 0), files: before.files.length, notes, problems };
 }
 
 /** `.only(` in a test file leaves the other tests silently out. */
