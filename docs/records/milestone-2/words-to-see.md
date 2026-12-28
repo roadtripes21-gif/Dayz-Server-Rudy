@@ -8,16 +8,16 @@ Do this only in a **test copy** of the data folder, never in the one you work in
 
 | Words | Screen | What makes them appear |
 |---|---|---|
-| DV-170, DV-171 | Suggestions, Trader prices | Choose a category, press an item that says it is not in your market, and read "Why?". Then choose a price for it, send it, and read the notes in Proposals. |
-| DV-180, DV-181, for a whole file | the same two places | By hand, in the bundle's `traders\Weapons.json`, add `"Assault_Rifles_Mods:2",` at the start of the list `Categories` (2: players can only sell; 3: only as an attachment; 9: a number Studio does not know). Then as above, with a new item of Assault_Rifles. For another category: its name with `_Mods` behind it. |
-| DV-180, DV-181, for one item | the same two places | By hand, in the same file, add at the start of `Items` the name of that new item with a number, for example `"the_item": 2,` (or 3, or 9). With `Assault_Rifles_Mods` in `Categories` as well, Studio says that it does not know which of the two counts. |
+| DV-170, DV-171 | Suggestions, Trader prices; then Proposals | Choose a category and an item that is not in your market. By hand, in the bundle's `traders\Weapons.json`, add at the start of `Items`: `"the_item": 1,` with the name of that item. Press F5, press the item and read "Why?". Then choose a price for it, send it, and read the notes in Proposals. |
+| DV-180, DV-181, for a whole file | the same two places | By hand, in the same file, add `"Assault_Rifles_Mods:2",` at the start of the list `Categories` (2: players can only sell; 3: only as an attachment; 9: a number Studio does not know). Then look at a new item of Assault_Rifles that is not in `Items`. For another category: its name with `_Mods` behind it. |
+| DV-180, DV-181, for one item | the same two places | Take the line of the row above out again. Then as for DV-170, with 2, 3 or 9 in place of 1. When you also add `"Assault_Rifles_Mods",` to `Categories`, without a number, Studio says that it does not know which of the two counts. |
 | DV-182 | Traders | Set "Players may" of a category to "Only sell". Press Remove at that category. Press "+ Add items" and add one item of it. Then press "Undo remove" at the category, and look at the item. |
 | DV-183, there twice | Traders | By hand, copy `MarketSettings.json` from the bundle's `settings` to a new folder `mods\Example`. |
 | DV-183, only an example | Traders | As above, and move the one in `settings` out of the working copy. |
 | DV-183, which file it is in | Traders | Press the tile "Sell-back". Nothing by hand. |
-| DV-184, two trader files | Traders, "+ Add items", "+ trader" | By hand, copy the bundle's `traders\Weapons.json` to a new folder `mods\Example\traders`. |
+| DV-184, two trader files | Traders, "+ Add items", "+ trader" | By hand, copy the bundle's `traders\Weapons.json` to a new folder `mods\Example\traders`. The button "+ trader" is there once there is a zone: press "+ Add zone" first. |
 | DV-184, World file | Traders, under Places | By hand, copy the bundle's `traderzones\World.json` to a new folder `mods\Example\traderzones`. |
-| DV-185 | Suggestions, Trader prices | There has to be a `traders.map` that places another trader and not Weapons: on Traders, press "+ trader" at a zone, choose another trader, send, approve and save. Then as for DV-180. |
+| DV-185 | Suggestions, Trader prices | There has to be a `traders.map` that places another trader and not Weapons. On Traders, press "+ Add zone", then "+ trader" at that zone, choose another trader than Weapons, send, approve and save. After that, as for DV-180. |
 | DV-172 | Proposals | Only with a proposal that an older Studio made. Not worth making. |
-| DV-173 | Sort items | By hand, in a mod's loot file, copy one `<type>` and write its name in other capitals. Then tick one of the two on Sort items. |
-| DV-174 | Traders, Proposals, Trader prices | By hand, take the last `}` out of one of the bundle's Market files, or put a line with only the word `x` in `traders.map`. |
+| DV-173 | Sort items | By hand, in a mod's loot file, add two copies of one `<type>`. Give them a new name that differs only in its capitals, for example `AA12_MagRed` and `AA12_MAGRED`. On Sort items, choose a tier at one of the two and send. |
+| DV-174 | Traders, Proposals, Trader prices | By hand, take the last `}` out of one of the bundle's Market files. Or put a line with only the word `x` in `mpmissions\empty.deerisle\expansion\traders\traders.map`; if that file is not there yet, make it as for DV-185 first. |
