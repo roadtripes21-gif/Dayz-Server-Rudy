@@ -17,6 +17,10 @@ const json = join(tmpdir(), `studio-clickthrough-${process.pid}.json`);
 const faultsFile = join(tmpdir(), `studio-clickthrough-${process.pid}-faults.json`);
 const guardsFile = join(tmpdir(), `studio-clickthrough-${process.pid}-guards.json`);
 const onGitHub = isPublicLog();
+if (onGitHub && process.env.STUDIO_DOCUMENTS_ONLY === 'true') { // set in ci.yml; the check has to report, because GitHub requires it
+  console.log('NOT RUN: this pull request changes only documents, so no screen can be different. No browser test was run.');
+  process.exit(0);
+}
 mkdirSync(shots, { recursive: true });
 
 console.log('Building the screens...');

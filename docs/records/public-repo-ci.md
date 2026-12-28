@@ -41,7 +41,14 @@ The browser tests need all of `server-copy/`. They also get all of `reference/`,
 | Which systems to test | No, but the tests wait for it | Approved pictures unchanged; whether a listed file is touched |
 | Owner's yes needed | No, a mark only (D-044) | Runs when the pull request touches a file in `scripts/checks/owner-yes.json`; skipped when it does not |
 
-The last one reads the list on main, not the one in the pull request, and always runs for a pull request that goes into another branch. It cannot see what a change does, so the rest of the merge rule (`build-block-rule.md`, section 4) still needs a look.
+**Only documents changed? Then the run is short** (D-051, owner, 27 Dec 2026). A document cannot break Studio, and the full Windows run takes about 40 minutes.
+- **What counts:** Markdown pages under `docs/`, and `README.md`, `CLAUDE.md` and `AGENTS.md`. Nothing else: not a picture, a list that a check reads (`.json`), a skill or a setting. `scripts/checks/documents-only.mjs` decides from GitHub's own list of changed files, with the copy on main. One other file, a list that is not complete, or no answer: everything runs.
+- **What still runs:** the type check, the records check, the public-repo check, the tests that read documents, gitleaks, the approved-pictures check and "Owner's yes needed".
+- **What does not:** every other test, and the browser tests. Those checks still report green, because GitHub requires them, and their log says plainly what was not run.
+- **On a pull request into another branch** the short checks have "- documents only" behind their names. GitHub points such a pull request at main by itself when its branch is merged. Main asks for the plain names, so it then waits for a run of its own.
+- A new test that reads a document has to be added to `DOCUMENT_TESTS` in that script. `documents-only.test.ts` finds the usual ways of reading one, not every way. One that is missed shows up in the next full run.
+
+"Owner's yes needed" reads the list on main, not the one in the pull request, and always runs for a pull request that goes into another branch. It cannot see what a change does, so the rest of the merge rule (`build-block-rule.md`, section 4) still needs a look.
 
 ## Rules
 - Never commit `server-copy/` or `reference/` here (`scripts/checks/no-third-party.mjs` fails CI if Git tracks a `server-copy/` or `reference/` folder at any depth, or a mod binary; they are not in `.gitignore` because the app commits inside `server-copy/` and tests depend on that; `npm run setup` hides both from Git on a PC and in a thread). Never add a mod file to a test as a fixture inside this repo.
