@@ -15,7 +15,7 @@ const root = fileURLToPath(new URL('../../../', import.meta.url));
 describe('comparing with the branch, file by file and name by name', () => {
   const t = (...names: string[]) => names.map((full, n) => ({ full, title: full, line: n + 1 })); const f = (file: string, names: string[], broke = false) => ({ file, broke, names: t(...names) });
   const counted = (...files: ReturnType<typeof f>[]) => ({ files, unhandled: 0 }); const show = (file: string, title: string) => `<${file} ${title}>`;
-  const code = (file: string, ...names: string[]) => createHash('sha256').update(JSON.stringify(names.map((n) => show(file, n)).sort())).digest('hex').slice(0, 8);
+  const code = (file: string, ...names: string[]) => createHash('sha256').update(JSON.stringify(names.map((n) => `${show(file, n)}#1`).sort())).digest('hex').slice(0, 8);
   const before = () => counted(f('a', ['1', '2', '3']), f('b', ['1', '2', '3', '4', '5'])); const less = counted(f('a', ['1', '2', '3']), f('b', ['1', '2', '4', '5']));
   const line = (over: Partial<GoneTests> = {}): GoneTests => ({ file: 'b', gone: 1, tests: code('b', '3'), reason: 'said twice', ...over });
   const judge = (now: Counted, lines?: unknown, used?: unknown, there: Counted = before()) => goneTests(there, now, lines, used, show);
@@ -37,6 +37,12 @@ describe('comparing with the branch, file by file and name by name', () => {
     expect(judge(less, [line()])).toMatchObject({ ok: true, problems: [], notes: ['b: 1 test(s) of the branch this goes into are not here (a name includes the headings it stands under): line 3: <b 3>. Allowed by a new line in docs/records/test-baseline.json.'] });
     expect(judge(counted(f('a', ['1', '2', '3'])), [line({ gone: 5, tests: code('b', '5', '4', '3', '2', '1') })]).ok).toBe(true); for (const older of [{ reason: 'an earlier one' }, { tests: code('b', '1') }]) expect(judge(less, [line()], [line(older)]).ok).toBe(true); // an older line beside it does not matter
     const turned = counted(f('a', ['3', '2', '1'])); const two = [line({ file: 'a', gone: 2, tests: code('a', '1', '3') })]; for (const there of [counted(f('a', ['1', '2', '3'])), turned]) expect(judge(counted(f('a', ['2'])), two, [], there).ok).toBe(true); // in any order
+  });
+  it('a line never covers another test, also when the log shows the same words for both', () => {
+    const hidden = (names: string[]) => ({ files: [{ file: 'a', broke: false, names: t(...names) }], unhandled: 0 }); const there = hidden(['1', '2', '3']); const run = (now: string[], lines: unknown) => goneTests(there, hidden(now), lines, [], () => 'not shown');
+    const lineFor = (now: string[]) => [{ ...JSON.parse(/\{ "file".*\}/.exec(run(now, []).problems[0]!)![0]), reason: 'x' }];
+    const each = [['2', '3'], ['1', '3'], ['1', '2']]; for (const gone of each) for (const yes of each) expect(run(gone, lineFor(yes)).ok).toBe(gone === yes);
+    expect(run(['3'], lineFor(['1'])).ok).toBe(false); expect(run(['3'], lineFor(['3'])).ok).toBe(true);
   });
   it.each<[string, unknown, unknown]>([
     ['for another file', [line({ file: 'a' })], []], ['with a lower number', [line({ gone: 0 })], []], ['with a higher number', [line({ gone: 2 })], []], ['without a number', [{ ...line(), gone: undefined }], []], ['for another test of the file', [line({ tests: code('b', '4') })], []], ['without the code of the tests', [{ ...line(), tests: undefined }], []],
@@ -91,7 +97,8 @@ describe('the real scripts: a branch, and a pull request into it', () => {
   it('a pull request that swaps one for another is red, although the number is higher than on the branch, and the log names it; a line with a reason makes it green, once', () => {
     const lost = { a: file(`it('another', () => {});\n`), b: file(`it('new', () => {}); it('newer', () => {});\n`) };
     const r = run(both(lost)); expect(r.code, r.out).not.toBe(0); expect(r.out).toMatch(/NOT PASSED: 11 passed, 0 failed/); expect(r.out).toContain(`  - ${A}: 1 test(s) of the branch this goes into are not here (a name includes the headings it stands under): line 6: one more. Put them back`); expect(r.out).not.toContain('all of them are here too');
-    const line = { ...JSON.parse(/\{ "file".*?\}/.exec(r.out)![0]), reason: 'here' }; expect(line).toMatchObject({ file: A, gone: 1 }); // as the log gives it const said = run(both(lost, { ...low, goneTests: [line] })); expect(said.code, said.out).toBe(0); expect(said.out).toContain(`  note: ${A}: 1 test(s) of the branch this goes into are not here (a name includes the headings it stands under): line 6: one more. Allowed by a new line`);
+    const line = { ...JSON.parse(/\{ "file".*?\}/.exec(r.out)![0]), reason: 'here' }; expect(line).toMatchObject({ file: A, gone: 1 }); // as the log gives it
+    const said = run(both(lost, { ...low, goneTests: [line] })); expect(said.code, said.out).toBe(0); expect(said.out).toContain(`  note: ${A}: 1 test(s) of the branch this goes into are not here (a name includes the headings it stands under): line 6: one more. Allowed by a new line`);
     const other = run(both({ ...lost, a: `${lost.a.replace('has none of', 'has nothing of')}it('one more', () => {});\n` }, { ...low, goneTests: [line] })); expect(other.code, other.out).not.toBe(0); expect(other.out).toContain(`${A}: 1 test(s)`); // the yes was for another test
     const used = run(both(lost, { ...low, goneTests: [line] }, { ...low, goneTests: [line] })); expect(used.code, used.out).not.toBe(0);
   }, 240000);

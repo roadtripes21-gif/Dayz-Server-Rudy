@@ -43,7 +43,7 @@ export function unusedSkips(baseline, run) {
  * another. So on GitHub scripts/github-tests.mjs also compares with the branch a pull request goes into, file by file and name by name, the browser tests too (F-625). A test of that branch that is not here is a
  * problem: taken out, renamed, or moved to another file. When it is on purpose, the pull request adds a line, which needs the owner's yes:
  *   "goneTests": [{ "file": "packages/core/test/a.test.ts", "gone": 2, "tests": "3f2a91c0", "reason": "..." }]   in docs/records/test-baseline.json
- * "tests" is a short code made from the names of exactly those tests, so that a yes for one test never covers another; the log gives the line to copy. A line that the branch has already was used by an earlier pull request and allows nothing any more. New tests need no line.
+ * "tests" is a short code made from the names of exactly those tests, and which one it is among tests with the same words, so that a yes for one test never covers another; the log gives the line to copy. A line that the branch has already was used by an earlier pull request and allows nothing any more. New tests need no line.
  * What was counted only in part is never green: a crash while counting, or a file that does not load, would hide what got lost. NOT SEEN: a test that keeps its name and checks less.
  * @typedef {{ files: { file: string, broke: boolean, names: { full: string, title: string, line?: number }[] }[], unhandled: number } | undefined} Counted  what scripts/count-tests.mjs wrote
  * @param {Counted} before  that branch   @param {Counted} now  this copy
@@ -62,8 +62,9 @@ export function goneTests(before, now, lines, used, show) {
     if (mine?.broke) { problems.push(`${f.file} does not load, so its tests could not be compared.`); continue; }
     const unsure = f.broke || !f.names.length; // a test file without a test is one that did not load
     if (!unsure && !gone.length) continue;
-    const words = gone.map((t) => show(f.file, t.title)); const code = createHash('sha256').update(JSON.stringify([...words].sort())).digest('hex').slice(0, 8);
-    const allowed = fresh.some((l) => l.file === f.file && l.gone === gone.length && l.tests === code); const which = words.slice(0, 10).map((w, i) => `line ${gone[i].line}: ${w}`).join('; ') + (gone.length > 10 ? `; and ${gone.length - 10} more` : '');
+    const words = new Map(); const times = {}; for (const t of f.names) { const w = show(f.file, t.title); times[w] = (times[w] ?? 0) + 1; words.set(t, [w, times[w]]); } // many tests of a file can have the same words, above all the hidden ones: the first, the second...
+    const code = createHash('sha256').update(JSON.stringify(gone.map((t) => words.get(t).join('#')).sort())).digest('hex').slice(0, 8);
+    const allowed = fresh.some((l) => l.file === f.file && l.gone === gone.length && l.tests === code); const which = gone.slice(0, 10).map((t) => `line ${t.line}: ${words.get(t)[0]}`).join('; ') + (gone.length > 10 ? `; and ${gone.length - 10} more` : '');
     const what = unsure ? `${f.file} does not load on the branch this goes into, so it is not certain that none of its tests got lost` : `${f.file}: ${gone.length} test(s) of the branch this goes into are not here (a name includes the headings it stands under): ${which}`;
     if (allowed) notes.push(`${what}. Allowed by a new line in docs/records/test-baseline.json.`);
     else problems.push(`${what}. ${unsure ? 'When that is looked into' : 'Put them back, or, when they go or get another name on purpose'}, add a line to "goneTests" in docs/records/test-baseline.json with the reason (the owner's yes): { "file": "${f.file}", "gone": ${gone.length}, "tests": "${code}", "reason": "..." }`);
