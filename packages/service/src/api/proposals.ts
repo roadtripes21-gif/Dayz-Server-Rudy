@@ -5,7 +5,7 @@ import {
 } from '@studio/core';
 import type { EconomyNote, ProposedEntry, SortingNote } from '../batch/ledger';
 import { economyHistory, partsOf, percentOf, remembered, type Remembered } from '../batch/economy';
-import { bad, notFound, unprocessable } from './errors';
+import { bad, conflict, notFound, unprocessable } from './errors';
 import { NOT_SORTED, subcategories } from './subcategories';
 import type { Workspace } from './workspace';
 import { buildZoneNew, buildTraderPlace, buildZoneDelete, buildTraderRemove, lineMarks, lineNow, whichOnes, zoneChanged, zoneLook, zonePlace, zoneSeen } from './places';
@@ -327,10 +327,17 @@ async function buildItemSell(ws: Workspace, req: Req): Promise<Built> {
   };
 }
 
+/** What is said instead of a percentage when nobody knows which MarketSettings.json the server reads. */
+export const settingsUnsure = (paths: readonly string[]): string => (paths.length === 1
+  ? `The only MarketSettings.json in the working copy is ${paths[0]}. A server keeps its own in the settings folder beside the traders and traderzones folders, so this one can be an example that came with a mod. Studio does not change it. Put your server's own file in that folder.`
+  : `MarketSettings.json is in the working copy ${paths.length === 2 ? 'twice' : `${paths.length} times`} (${paths.join(', ')}). Studio does not know which one your server reads, so it changes none of them. Take the one that is only an example out of the working copy.`);
 async function buildGlobalSell(ws: Workspace, req: Req): Promise<Built> {
   const value = within(num(req.value, 'The global sell percentage'), CAPS.sellMin, CAPS.sellMax, 'The global sell percentage');
   const s = await ws.settings();
   if (!s) throw notFound('MarketSettings.json was not found in the working copy.');
+  if (s.unsure) throw unprocessable('settings-unsure', settingsUnsure(s.unsure));
+  // the screen says which file its percentage came from; when that one is gone and another lies in its place, nothing is made for the other (F-623)
+  if (req.file !== undefined && String(req.file).toLowerCase() !== s.path.toLowerCase()) throw conflict('settings-changed', `The percentage you saw came from ${String(req.file)}, and Studio now reads ${s.path}, so no proposal was made. Open Traders again to see how it is now.`);
   const plan = planGlobalSellPercent(s.doc, value);
   if (plan.errors.length) throw unprocessable('invalid', plan.errors.join(' '));
   if (!plan.edits.length) throw unprocessable('no-change', 'That would not change anything.');
@@ -339,7 +346,7 @@ async function buildGlobalSell(ws: Workspace, req: Req): Promise<Built> {
   return {
     files: [{ path: s.path, baseSha256: sha256Hex(s.buf), edits: toStored(plan.edits), entries: [{ item: 'MarketSettings', field: 'SellPricePercent', oldValue: String(before), newValue: String(value), proposal: '', source: 'manual' }] }],
     preview: { fields: [{ path: s.path, item: 'MarketSettings', field: 'SellPricePercent', before, after: value }], bytes: previewBytes(s.path, s.buf, plan.edits), notes, warnings: [] },
-    requiresConfirmation: false, summary: `Global sell percentage ${before} -> ${value}`,
+    requiresConfirmation: false, summary: `Global sell percentage ${before} -> ${value}`, request: { ...req, file: s.path },
   };
 }
 

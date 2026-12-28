@@ -10,7 +10,7 @@ import { Shell } from '../shell/Shell';
 import { errorText, SentBanner, useLeaveProtection, useSender, type SendJob } from '../shell/unsent';
 import {
   NOBODY_SEEN,
-  ABOVE_100_TEXT, bulkAdjust, RADIUS_MAX, RADIUS_MIN, SELL_MAX, categoryName, globalSellJob, isWorldZone, needsOfferCheck, offerFileKey, offerJob, offerKey, offerPlanFor,
+  ABOVE_100_TEXT, SETTINGS_UNSURE, bulkAdjust, RADIUS_MAX, RADIUS_MIN, SELL_MAX, categoryName, globalSellJob, isWorldZone, needsOfferCheck, offerFileKey, offerJob, offerKey, offerPlanFor,
   parsePercentOfPrice, parseSellPercent, percentNote, placeTraders, positionJob, priceJob, seen, todayLines, traderFileOf, wears, zoneJob, zoneOf,
   type Job, type OfferCheckState, type OfferPlanUi,
 } from './model';
@@ -233,7 +233,7 @@ export function TradersScreen({ api, prices = httpPrices }: { api: StudioApi; pr
     if (!data) return [] as { key: string; keys: string[]; job: Job; count: number }[];
     const out: { key: string; keys: string[]; job: Job; count: number }[] = [];
     const add = (key: string, job: Job | null) => { if (job) out.push({ key, keys: [key], job, count: 1 }); };
-    add(SELL, globalSellJob(data.market.globalSellPercent, edits[SELL]?.[0]));
+    add(SELL, globalSellJob(data.market.globalSellPercent, edits[SELL]?.[0], data.market.settingsPath));
     // T6: a zone or line marked to go is not also edited (the service would refuse the two together)
     for (const z of data.zones) if (!edits[zoneDelKey(z.path)]) add(zoneKey(z.path), zoneJob(z, edits[zoneKey(z.path)]));
     for (const m of data.maps) for (const e of m.entries) if (!going(m.path, e.index)) add(posKey(m.path, e.index), positionJob(m.path, e, edits[posKey(m.path, e.index)]));
@@ -313,7 +313,7 @@ export function TradersScreen({ api, prices = httpPrices }: { api: StudioApi; pr
 
   // ---- places
   const tradingZones = useMemo(() => (data?.zones ?? []).filter((z) => !isWorldZone(z.path)), [data]);
-  const world = data?.zones.find((z) => isWorldZone(z.path)) ?? null;
+  const worlds = (data?.zones ?? []).filter((z) => isWorldZone(z.path)); const world = worlds[0] ?? null;
   const placement = useMemo(() => placeTraders(data?.traders ?? [], data?.maps ?? [], tradingZones), [data, tradingZones]);
   const zoneLabel = (z: TraderZoneRow) => z.name ?? categoryName(z.path);
   const addPlaces = useMemo(() => {
@@ -506,19 +506,20 @@ export function TradersScreen({ api, prices = httpPrices }: { api: StudioApi; pr
   };
 
   const sellPanel = () => {
-    const { globalSellPercent } = data!.market;
+    const { globalSellPercent, settingsUnsure, settingsPath } = data!.market;
     const sellText = edits[SELL]?.[0] ?? String(globalSellPercent);
     const aboveCost = (parseSellPercent(sellText) ?? 0) > 100;
     return (
       <div className="card tight" data-testid="sell-card">
         <div className="lab">Global sell price (all traders)</div>
-        {globalSellPercent === null ? <div className="what">MarketSettings.json was not found or cannot be read.</div> : (
+        {globalSellPercent === null ? <div className="what">{settingsUnsure ? SETTINGS_UNSURE(settingsUnsure) : 'MarketSettings.json was not found or cannot be read.'}</div> : (
           <div className="pctrow"><input className="num" inputMode="decimal" aria-label="Global sell percentage" disabled={busy} value={sellText}
             onChange={(ev) => setEdit(SELL, [ev.target.value])} /><span className="big">% of the price</span></div>
         )}
         {aboveCost ? <div className="itemnote warntext">{ABOVE_100_TEXT}</div> : null}
         <InProposals ids={open[SELL]} />
         {badNumber(SELL, `Use a plain number from 0 to ${SELL_MAX}.`)}
+        {settingsPath ? <div className="sub" data-testid="settings-path">This percentage is in <span className="mono">{settingsPath}</span>.</div> : null}
         <div className="sub">Sell price: the item's own value if it is not -1, then the zone's if it is not -1, then this global percentage. Buy price: the zone only.</div>
         <button type="button" className="btn" onClick={() => setView({ kind: 'trader' })}>Back to the trader</button>
       </div>
@@ -526,7 +527,7 @@ export function TradersScreen({ api, prices = httpPrices }: { api: StudioApi; pr
   };
 
   const marketNotes = () => {
-    const { warnings, typesDuplicates } = data!.market;
+    const { warnings, typesDuplicates, settingsUnsure } = data!.market;
     const fileWarnings = warnings.filter((w) => w.includes('is read-only'));
     const unmatched = items.filter((i) => !i.typesMatch).length;
     return (
@@ -540,6 +541,7 @@ export function TradersScreen({ api, prices = httpPrices }: { api: StudioApi; pr
           </details>
         ) : null}
         {unmatched ? <div role="note" className="note warn">{unmatched} market item{unmatched === 1 ? ' has' : 's have'} no entry in {data!.market.unread?.types.length ? <>a types file that Studio can read (it cannot read {data!.market.unread.types.map((x) => x.split('/').slice(-2).join('/')).join(', ')})</> : 'any types file'} (warning only, nothing is blocked).</div> : null}
+        {settingsUnsure ? <div role="note" className="note warn" data-testid="settings-unsure">{SETTINGS_UNSURE(settingsUnsure)}</div> : null}
         {fileWarnings.map((w) => <div key={w} role="note" className="note warn">{w}</div>)}
       </>
     );
@@ -608,7 +610,7 @@ export function TradersScreen({ api, prices = httpPrices }: { api: StudioApi; pr
     if (!trader) return <div className="card empty">No trader file was found in the working copy.</div>;
     const plan = offerPlans.find((x) => x.t.path === trader.path)?.plan ?? { changes: [], keys: [], sig: '[]' };
     return (
-      <TraderPanel trader={trader} zone={traderZone ? { name: zoneLabel(traderZone), sellPercent: traderZone.sellPercent } : null}
+      <TraderPanel trader={trader} sameName={data!.traders.filter((t) => t !== trader && t.file.toLowerCase() === trader.file.toLowerCase()).map((t) => t.path)} zone={traderZone ? { name: zoneLabel(traderZone), sellPercent: traderZone.sellPercent } : null}
         positions={placement.positions.get(trader.path)?.length ?? 0} onPositions={() => setView({ kind: 'positions', trader: trader.path })} linesUnread={!!linesUnread}
         globalSell={globalNow} globalUnsent={globalNow !== data!.market.globalSellPercent} onTakeOutNew={takeOutNew} categories={categories} marketItems={marketItems} unread={data!.market.unread} edits={edits} setEdit={setEdit} onPrice={onPrice}
         busy={busy} open={open} blocking={blocking[trader.path]} plan={plan} check={checks[trader.path]}
@@ -693,7 +695,7 @@ export function TradersScreen({ api, prices = httpPrices }: { api: StudioApi; pr
   };
 
   // X-12: "Players get back" uses the owner's unsent global sell-back when it is a value that can be sent
-  const sellJob = data ? globalSellJob(data.market.globalSellPercent, edits[SELL]?.[0]) : null;
+  const sellJob = data ? globalSellJob(data.market.globalSellPercent, edits[SELL]?.[0], data.market.settingsPath) : null;
   const globalNow = sellJob?.valid ? (sellJob.request.value as number) : data?.market.globalSellPercent ?? null;
   const zoneView = view.kind === 'zone' ? tradingZones.find((z) => z.path === view.path) ?? null : null;
   const g = data?.market.globalSellPercent;
@@ -713,7 +715,7 @@ export function TradersScreen({ api, prices = httpPrices }: { api: StudioApi; pr
                 {tile('zones', 'Zones', tradingZones.length, world ? 'the World zone is a note, not counted' : 'trading zones')}
                 {tile('traders', 'Traders', data.traders.length, data.maps.length ? `${data.traders.length - placement.unplaced.length} placed by traders.map` : 'trader files; no traders.map yet')}
                 {tile('items', 'Items offered here', trader ? itemCount(trader) : 0, trader ? trader.file : 'no trader')}
-                {tile('sell', 'Sell-back', g === null || g === undefined ? '?' : `${g}%`, 'global, you set it', g === null || g === undefined ? undefined : () => setView({ kind: 'sell' }))}
+                {tile('sell', 'Sell-back', g === null || g === undefined ? '?' : `${g}%`, data.market.settingsUnsure ? 'not known, see the note' : 'global, you set it', g === null || g === undefined ? undefined : () => setView({ kind: 'sell' }))}
                 {tile('unsent', 'Unsent changes', unsent, 'nothing written until approved')}
               </div>
               <div className="trd-cols">
@@ -771,7 +773,7 @@ export function TradersScreen({ api, prices = httpPrices }: { api: StudioApi; pr
                   ) : null}
                   <div className="sub" data-testid="places-note">
                     {placement.unplaced.length} trader file{placement.unplaced.length === 1 ? ' is' : 's are'} not placed in a zone{linesUnread || data.zones.some((z) => !z.ok) ? ', as far as Studio can read' : ''}.
-                    {world ? ` The World zone is a note, not a trading place; it carries the default buy percentage: ${world.buyPercent ?? '?'}%.` : ''}
+                    {world ? ` The World zone is a note, not a trading place; it carries the default buy percentage: ${worlds.length > 1 ? `not known, because World.json is there ${worlds.length === 2 ? 'twice' : `${worlds.length} times`}` : `${world.buyPercent ?? '?'}%`}.` : ''}
                   </div>
                 </nav>
                 <section className="trd-panel" aria-label="Chosen place">

@@ -2,11 +2,18 @@
 // server's own files (D-016). Manual and arithmetic only: no AI, no suggestions, no baselines (M1).
 import type { MarketItemRow, TraderFile, TraderZoneRow, TradersMapData } from '../api';
 import { ceilDiv, ceilPercent } from '../../../core/src/exact';
+import { traderFileOf } from '../../../core/src/trader-line';
 
 /** The same limit as the core market patcher (a test keeps the two equal; core's market.ts cannot go in the browser bundle). */
 export const MAX_PRICE = 2_147_483_647;
 export const PRICE_TEXT = `Use a whole number from 0 to ${MAX_PRICE.toLocaleString('en-GB')}.`;
 /** Under a zone, while a line of traders.map cannot be read: somebody may stand there (F-574). */
+/** Nobody knows whether what was found is the server's own MarketSettings.json (F-623). */
+export const SETTINGS_UNSURE = (paths: readonly string[]): string => (paths.length === 1
+  ? `The only MarketSettings.json in your working copy is ${paths[0]}. A server keeps its own in the settings folder beside the traders and traderzones folders, so this one can be an example that came with a mod. Studio does not show or change the global sell percentage. Put your server's own file in that folder.`
+  : `MarketSettings.json is in your working copy ${paths.length === 2 ? 'twice' : `${paths.length} times`}: ${paths.join(', ')}. Studio does not know which one your server reads, so it does not show or change the global sell percentage. Take the one that is only an example out of your working copy.`);
+/** Two trader files with one name: a line of traders.map gives only the name (F-605). */
+export const SAME_NAME = (path: string, others: readonly string[]): string => `This is ${path}. ${others.length === 1 ? 'Another trader file has' : 'Other trader files have'} the same name: ${others.join(', ')}. Studio does not know which of them your server reads, so check that this is the right one before you change it.`;
 export const NOBODY_SEEN = 'No trader that Studio can read';
 
 /** price x percent / 100, exact, rounded up (1.2 x 5 is 6). */
@@ -39,11 +46,7 @@ export const percentNote = (percent: number | null): { refused: boolean; text: s
 
 const fileName = (path: string) => path.split('/').pop()!;
 export const categoryName = (path: string) => fileName(path).replace(/\.json$/i, '');
-/** traders.map lines are <NPC class>.<trader file>, per the Expansion documentation. */
-export const traderFileOf = (mapName: string): string | null => {
-  const i = mapName.lastIndexOf('.');
-  return i > 0 && i < mapName.length - 1 ? mapName.slice(i + 1) : null;
-};
+export { traderFileOf };
 
 /** Expansion's World.json covers the whole map and carries the default buy percentage; it is not a trading place. */
 export const isWorldZone = (path: string) => fileName(path).toLowerCase() === 'world.json';
@@ -121,11 +124,12 @@ export function priceJob(item: MarketItemRow, text: string | undefined): Job | n
   if (n === null) return BAD;
   return n === item.minPrice && n === item.maxPrice ? null : { valid: true, request: { kind: 'market-price', className: item.className, price: n } };
 }
-export function globalSellJob(current: number | null, text: string | undefined): Job | null {
+/** `file`: where the percentage on the screen came from, so that it is not written into another file (F-623). */
+export function globalSellJob(current: number | null, text: string | undefined, file?: string): Job | null {
   if (text === undefined || current === null) return null;
   const n = parseSellPercent(text);
   if (n === null || n > SELL_MAX) return BAD; // the F-177 cap the service enforces (X-11)
-  return n === current ? null : { valid: true, request: { kind: 'market-global-sell', value: n } };
+  return n === current ? null : { valid: true, request: { kind: 'market-global-sell', value: n, ...(file ? { file } : {}) } };
 }
 /** F-177 caps (owner, 16 Dec 2026), the same numbers the service checks, so Send is never offered for a value it refuses (X-11). */
 export const SELL_MAX = 100;
@@ -322,18 +326,19 @@ export function placeTraders(traders: TraderFile[], maps: TradersMapData[], zone
   const byZone = new Map<string, string[]>();
   const positions = new Map<string, { map: string; index: number }[]>();
   const placed = new Set<string>();
-  const files = new Map(traders.map((t) => [t.file.toLowerCase(), t.path]));
+  // a mod can bring an example: of two files with the same name nobody knows which one the server reads, so both stand where the line says (F-605)
+  const files = new Map<string, string[]>(); for (const t of traders) { const k = t.file.toLowerCase(); files.set(k, [...(files.get(k) ?? []), t.path]); }
   for (const m of maps) for (const e of m.entries) {
     if (e.locked) continue;
-    const path = files.get(traderFileOf(e.name)?.toLowerCase() ?? '');
-    if (!path) continue;
-    positions.set(path, [...(positions.get(path) ?? []), { map: m.path, index: e.index }]);
     const z = zoneOf(e.position, zones);
-    if (!z) continue;
-    const list = byZone.get(z.path) ?? [];
-    if (!list.includes(path)) list.push(path);
-    byZone.set(z.path, list);
-    placed.add(path);
+    for (const path of files.get(traderFileOf(e.name)?.toLowerCase() ?? '') ?? []) {
+      positions.set(path, [...(positions.get(path) ?? []), { map: m.path, index: e.index }]);
+      if (!z) continue;
+      const list = byZone.get(z.path) ?? [];
+      if (!list.includes(path)) list.push(path);
+      byZone.set(z.path, list);
+      placed.add(path);
+    }
   }
   return { byZone, positions, unplaced: traders.map((t) => t.path).filter((p) => !placed.has(p)) };
 }

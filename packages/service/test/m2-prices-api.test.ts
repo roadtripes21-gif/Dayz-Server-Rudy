@@ -129,6 +129,19 @@ describe('approving a price', () => {
     expect((await told(s, [LONG])).warnings).toEqual([`The new item is on sale at once: ${TRADER} offers everything in Rifles_Mods.json.`, `At ${OTHER} players can only sell what is in Rifles_Mods.json, so they can sell the new item there at once, but not buy it.`]);
     s.repo.write(OTHER, alone({ dg_rifle_long: 2 })); expect((await told(s, [LONG])).warnings).toEqual([`The new item is on sale at once: ${TRADER} offers everything in Rifles_Mods.json.`, `On a trader's own list already, so players can sell it there at once, but not buy it: DG_Rifle_Long (${OTHER}).`]);
   });
+  it('three traders, each in its own way: what is certain about one is not lost by the others, and a proposal is out of date when one of them changes its number', async () => {
+    const s = await studio({ [TRADER]: trader('Rifles_Mods:0'), [`${B}/Traders/Boats.json`]: trader('Rifles_Mods:2'), [`${B}/Traders/Camp.json`]: alone({ dg_rifle_tan: 3 }) }); const rows = [{ ...TAN, price: 5, from: 'own' }];
+    expect((await told(s, rows)).warnings).toEqual(['The new item is on sale at once: Guns offers everything in Rifles_Mods.json.', 'At Boats players can only sell what is in Rifles_Mods.json, so they can sell the new item there at once, but not buy it.', "On a trader's own list already, so players can get it there at once, but only as an attachment: DG_Rifle_Tan (Camp)."]);
+    const p = (await s.send(rows)).body; s.repo.write(TRADER, trader('Rifles_Mods:2')); expect((await s.get(`/api/proposals/${p.id}`)).body.status).toBe('stale');
+  });
+  it('a trader that no line of traders.map places is said to stand nowhere, and nothing is said when that is not known (F-603)', async () => {
+    const MAP = `${M}/expansion/traders/traders.map`, LONG = { name: 'DG_Rifle_Long', colours: [], price: 9, from: 'typed' }; const s = await studio({ [TRADER]: trader('Rifles_Mods'), [`${B}/Traders/Boats.json`]: alone({ dg_rifle_long: 2 }), [`${B}/Traders/Food.json`]: trader('Rifles') });
+    const file = 'The new item is on sale at once: Guns offers everything in Rifles_Mods.json.', own = "On a trader's own list already, so players can sell it there at once, but not buy it: DG_Rifle_Long (Boats)."; const line = (name: string) => `Demo_Npc.${name}|1.0 2.0 3.0|0.0 0.0 0.0|\r\n`;
+    const now = async (map: string) => { s.repo.write(MAP, map); return { warnings: (await told(s, [LONG])).warnings, nowhere: (await s.get('/api/prices')).body.nowhere }; }; expect((await told(s, [LONG])).warnings).toEqual([file, own]); expect((await s.get('/api/prices')).body.nowhere).toBeUndefined();
+    expect(await now(line('GUNS') + line('Boats') + line('Food'))).toEqual({ warnings: [file, own], nowhere: undefined }); expect(await now(line('Guns'))).toEqual({ warnings: [file, own, 'No line of traders.map places Boats, so this counts there only once that trader stands on the map.'], nowhere: ['Boats', 'Food'] });
+    expect((await now(line('Food'))).warnings).toEqual([file, own, 'No line of traders.map places Boats, Guns, so this counts there only once those traders stand on the map.']); expect(await now(`${line('Food')}not a line\n`)).toEqual({ warnings: [file, own], nowhere: undefined });
+    s.repo.write(MAP, line('Food')); const p = (await s.send([LONG])).body; s.repo.write(MAP, line('Food') + line('Guns')); expect((await s.get(`/api/proposals/${p.id}`)).body.status).toBe('stale');
+  });
   it('a proposal is out of date when a trader starts to list its item', async () => {
     const s = await studio(); const p = (await s.send([{ ...TAN, price: 5, from: 'own' }])).body; s.repo.write(TRADER, alone({ dg_rifle_tan: 1 })); expect((await s.get(`/api/proposals/${p.id}`)).body.status).toBe('stale');
   });

@@ -109,9 +109,18 @@ export class Workspace {
     const doc = parseLimits(await this.read(path), hasUser ? await this.read(userPath) : undefined);
     return { path, userPath: hasUser ? userPath : null, doc };
   }
-  async settings(): Promise<{ path: string; buf: Uint8Array; doc: MarketSettingsDoc } | null> {
-    const p = (await this.list()).find((f) => classify(f) === 'market-settings');
+  /**
+   * MarketSettings.json. A mod can bring an example of it, so it is only taken as the server's own when it is the only one and it lies where a server keeps its own: in the
+   * `settings` folder beside the `traders` or `traderzones` folder (so on the reference server, and so in the working copy). Otherwise nobody knows which one the server reads:
+   * `unsure` names what was found, and no number of the wrong one is shown or changed (F-623).
+   */
+  async settings(): Promise<{ path: string; buf: Uint8Array; doc: MarketSettingsDoc; unsure?: undefined } | { unsure: string[] } | null> {
+    const listed = await this.list(); const all = listed.filter((f) => classify(f) === 'market-settings');
+    const p = all[0];
     if (!p) return null;
+    const folder = posix.dirname(p).toLowerCase(); const root = `${posix.dirname(folder)}/`; // Windows file names ignore case
+    const beside = listed.some((f) => ['trader', 'trader-zone'].includes(classify(f)) && [`${root}traders`, `${root}traderzones`].includes(posix.dirname(f).toLowerCase()));
+    if (all.length > 1 || posix.basename(folder) !== 'settings' || !beside) return { unsure: all };
     const buf = await this.read(p);
     return { path: p, buf, doc: parseMarketSettings(buf) };
   }
@@ -149,6 +158,8 @@ export class Workspace {
     return index;
   }
   private indexMemo: { sig: string; key: string; settled: boolean; index: MarketIndex } | null = null;
+  /** Every traders.map in the working copy. */
+  async tradersMaps(): Promise<TradersMapDoc[]> { return Promise.all((await this.list()).filter((f) => classify(f) === 'traders-map').map(async (f) => (await this.tradersMap(f)).doc)); }
   /** Every trader file, read only. */
   async traderDocs(): Promise<{ path: string; doc: TraderDoc }[]> {
     const paths = (await this.list()).filter((f) => classify(f) === 'trader');

@@ -1,6 +1,6 @@
 // The proposal of the page "Trader prices": the prices the owner chose for one Market category. It writes nothing; approving and saving go the way of every proposal.
 // An item the file has gets one fixed price (lowest and highest the same). An item no Market file has is added, in a file of its own beside it (shelves.ts).
-import { type Way, newMarketFile, parseTrader, parseTypes, planFixedPrice, planNewItems, sha256Hex, type NewItem } from '@studio/core';
+import { type Way, newMarketFile, parseTrader, parseTradersMap, parseTypes, planFixedPrice, planNewItems, sha256Hex, type NewItem } from '@studio/core';
 import type { ProposalMaker } from '../api/features';
 import { bad, notFound, unprocessable } from '../api/errors';
 import { followUnsure, toStored, type FileChangeData, type Preview, type PreviewField, type ProposalList, type TypesReads } from '../api/proposals';
@@ -32,11 +32,11 @@ function nowOf(ws: Workspace, from: TypesReads): Promise<Now> { let r = asked.ge
 /** What the files said last time. They are read each time, and taken apart again only when a byte of them changed: with sixty categories open that is most of the work. */
 const parsed = new WeakMap<Workspace, { key: string; now: Now }>();
 async function readNow(ws: Workspace): Promise<Now> {
-  const paths = (await ws.list()).filter((p) => ['types', 'market-category', 'trader'].includes(classify(p))); const bufs = await Promise.all(paths.map((p) => ws.read(p))); const key = JSON.stringify(paths.map((p, i) => [p, sha256Hex(bufs[i]!)]));
+  const paths = (await ws.list()).filter((p) => ['types', 'market-category', 'trader', 'traders-map'].includes(classify(p))); const bufs = await Promise.all(paths.map((p) => ws.read(p))); const key = JSON.stringify(paths.map((p, i) => [p, sha256Hex(bufs[i]!)]));
   const last = parsed.get(ws); if (last?.key === key) return last.now;
   const of = (kind: string) => paths.flatMap((path, i) => (classify(path) === kind ? [{ path, buf: bufs[i]! }] : [])); const known = new Map<string, string>(); const unreadLoot: string[] = [];
   for (const { path, buf } of of('types')) { const doc = parseTypes(buf); if (!doc.ok) unreadLoot.push(path); else for (const e of doc.entries) if (!known.has(e.name.toLowerCase())) known.set(e.name.toLowerCase(), e.name); }
-  const now: Now = { files: of('market-category').map(({ path, buf }) => marketFile(path, buf)), traders: onTraders(of('trader').map(({ path, buf }) => ({ path, doc: parseTrader(buf) }))), known, unreadLoot }; parsed.set(ws, { key, now }); return now;
+  const now: Now = { files: of('market-category').map(({ path, buf }) => marketFile(path, buf)), traders: onTraders(of('trader').map(({ path, buf }) => ({ path, doc: parseTrader(buf) })), of('traders-map').map(({ buf }) => parseTradersMap(buf))), known, unreadLoot }; parsed.set(ws, { key, now }); return now;
 }
 
 const chosen: ProposalMaker = async (ws, req, from) => {
@@ -103,6 +103,9 @@ const chosen: ProposalMaker = async (ws, req, from) => {
     listed(own('part'), (single) => `already, so players can get ${single ? 'it' : 'them'} there at once, but only as ${single ? 'an attachment' : 'attachments'}`);
     listed(own('unsure'), (single) => `in a way Studio does not know, so it does not know whether ${single ? 'this item is' : 'these items are'} on sale there at once`);
     listed(clash, () => 'in another way than the whole file, and Studio does not know which of the two counts');
+    // a trader's file says what they offer, traders.map whether players meet them at all (F-603)
+    const named = [...new Set([...Object.values(whole).flat(), ...alone.flatMap((a) => Object.values(a.ways).flat()), ...clash.flatMap((a) => a.on)])].sort(); const away = named.filter((t) => traders.nowhere?.includes(t));
+    if (away.length) warnings.push(`No line of traders.map places ${away.join(', ')}, so this counts there only once ${away.length === 1 ? 'that trader stands' : 'those traders stand'} on the map.`);
     if (traders.unread.length) warnings.push(`Studio cannot read ${traders.unread.map((p) => `${nameOf(p)}.json`).join(', ')}, so it does not know whether ${traders.unread.length === 1 ? 'that trader sells' : 'those traders sell'} the new ${one ? 'item' : 'items'} at once.`);
   }
   if (!changes.length) throw unprocessable('no-change', 'That would not change anything.');
