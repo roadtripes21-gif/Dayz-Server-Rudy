@@ -21,6 +21,7 @@ One line per item: `- [ ] <what in plain words> (<source>, <date>)`. The Session
   - The first real AI run is yours alone, after you saved your table of tiers by ammunition. Try one small mod. The web search is off; leave it off for that.
 - [ ] Say whether the new words since your last yes are fine (there are pictures of them in the project; nothing waits for it; Goal 7, 26 Dec 2026)
   - The sorting words that `milestone-2/goal-2.md` calls not approved, what Claude suggests for the sorting (`milestone-2/goal-6.md`), the copy step of Export for the loot files (`loot-files.md`), and hidden ticks on Suggestions (`goal-4.md`, G4-16). The words of the last check (DV-132 to DV-135) are approved, 27 Dec 2026.
+- [ ] Say whether the new sentences of DV-170 to DV-174 are fine: which trader sells a new item already, an item that stands twice in a loot file, and what Studio says while it cannot read a file (pictures in the project; nothing waits for it; 28 Dec 2026)
 - [ ] Optional: protect the branch `milestone-2` on GitHub as `main` is, until it is merged (Goal 1, 25 Dec 2026)
 - [ ] Typed yes to bring milestone 2 into `main`, after Codex has seen all of it and you have looked (`milestone-2.md`; Goal 7, 26 Dec 2026)
 - [ ] Delete the temporary branch `claude/project-thread-rap4bt` on GitHub, under Branches (left from the Windows tests of 24 Dec; no pull request uses it; GitHub refuses the deletion to Claude; approved by Ed, 25 Dec 2026, 04:59 UTC)

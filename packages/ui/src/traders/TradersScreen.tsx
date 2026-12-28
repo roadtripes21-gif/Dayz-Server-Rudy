@@ -9,6 +9,7 @@ import { onChangeHere } from '../shell/otherWindows';
 import { Shell } from '../shell/Shell';
 import { errorText, SentBanner, useLeaveProtection, useSender, type SendJob } from '../shell/unsent';
 import {
+  NOBODY_SEEN,
   ABOVE_100_TEXT, bulkAdjust, RADIUS_MAX, RADIUS_MIN, SELL_MAX, categoryName, globalSellJob, isWorldZone, needsOfferCheck, offerFileKey, offerJob, offerKey, offerPlanFor,
   parsePercentOfPrice, parseSellPercent, percentNote, placeTraders, positionJob, priceJob, seen, todayLines, traderFileOf, wears, zoneJob, zoneOf,
   type Job, type OfferCheckState, type OfferPlanUi,
@@ -436,6 +437,8 @@ export function TradersScreen({ api, prices = httpPrices }: { api: StudioApi; pr
       </table>
     </div>
   );
+  /** Lines whose place Studio cannot read, or true when that is so for a whole traders.map: nobody knows who stands there (F-574). */
+  const linesUnread: number | true = (data?.maps ?? []).some((m) => !m.ok) || (data?.maps ?? []).reduce((n, m) => n + m.entries.filter((e) => e.locked).length, 0);
   const allLines = (data?.maps ?? []).flatMap((m) => m.entries.map((e) => ({ map: m.path, e })));
   const mapNotes = () => (
     <>
@@ -459,7 +462,8 @@ export function TradersScreen({ api, prices = httpPrices }: { api: StudioApi; pr
             <label><input type="radio" name={`del-${z.path}`} checked={choice === 'keep'} onChange={() => pick('keep')} /> <span><b>Keep {inside.length === 1 ? 'it' : 'them'} in traders.map.</b> {inside.length === 1 ? 'It stays where it stands and shows' : 'They stay where they stand and show'} under another zone that holds {inside.length === 1 ? 'it' : 'them'}, or under "Not in a zone".</span></label>
             <label><input type="radio" name={`del-${z.path}`} checked={choice === 'remove'} onChange={() => pick('remove')} /> <span><b>Remove {inside.length === 1 ? 'it' : 'them'} from traders.map too.</b> {inside.length === 1 ? 'Its trader file (the item list) is' : 'Their trader files (the item lists) are'} kept.</span></label>
           </>
-        ) : <div className="del-q">No placed trader stands inside it.</div>}
+        ) : <div className="del-q">No placed trader stands inside it{linesUnread ? ', as far as Studio can read' : ''}.</div>}
+        {linesUnread ? <div className="warntext">Studio cannot read {typeof linesUnread === 'number' ? (linesUnread === 1 ? '1 line of traders.map, so a trader on it may stand here too. It stays' : `${linesUnread} lines of traders.map, so traders on them may stand here too. They stay`) : 'traders.map, so traders may stand here. They stay'} as {linesUnread === 1 ? 'it is' : 'they are'}.</div> : null}
         <div className="del-acts">
           <button type="button" className="chp" onClick={() => setConfirmDel(null)}>Cancel</button>
           <button type="button" className="btn danger" disabled={busy} onClick={() => { setEdit(zoneDelKey(z.path), [inside.length ? choice : 'keep']); setConfirmDel(null); }}>Delete zone</button>
@@ -535,7 +539,7 @@ export function TradersScreen({ api, prices = httpPrices }: { api: StudioApi; pr
             <ul>{typesDuplicates.map((d) => <li key={d} className="mono">{d}</li>)}</ul>
           </details>
         ) : null}
-        {unmatched ? <div role="note" className="note warn">{unmatched} market item{unmatched === 1 ? ' has' : 's have'} no entry in any types file (warning only, nothing is blocked).</div> : null}
+        {unmatched ? <div role="note" className="note warn">{unmatched} market item{unmatched === 1 ? ' has' : 's have'} no entry in {data!.market.unread?.types.length ? <>a types file that Studio can read (it cannot read {data!.market.unread.types.map((x) => x.split('/').slice(-2).join('/')).join(', ')})</> : 'any types file'} (warning only, nothing is blocked).</div> : null}
         {fileWarnings.map((w) => <div key={w} role="note" className="note warn">{w}</div>)}
       </>
     );
@@ -605,8 +609,8 @@ export function TradersScreen({ api, prices = httpPrices }: { api: StudioApi; pr
     const plan = offerPlans.find((x) => x.t.path === trader.path)?.plan ?? { changes: [], keys: [], sig: '[]' };
     return (
       <TraderPanel trader={trader} zone={traderZone ? { name: zoneLabel(traderZone), sellPercent: traderZone.sellPercent } : null}
-        positions={placement.positions.get(trader.path)?.length ?? 0} onPositions={() => setView({ kind: 'positions', trader: trader.path })}
-        globalSell={globalNow} globalUnsent={globalNow !== data!.market.globalSellPercent} onTakeOutNew={takeOutNew} categories={categories} marketItems={marketItems} edits={edits} setEdit={setEdit} onPrice={onPrice}
+        positions={placement.positions.get(trader.path)?.length ?? 0} onPositions={() => setView({ kind: 'positions', trader: trader.path })} linesUnread={!!linesUnread}
+        globalSell={globalNow} globalUnsent={globalNow !== data!.market.globalSellPercent} onTakeOutNew={takeOutNew} categories={categories} marketItems={marketItems} unread={data!.market.unread} edits={edits} setEdit={setEdit} onPrice={onPrice}
         busy={busy} open={open} blocking={blocking[trader.path]} plan={plan} check={checks[trader.path]}
         onRetry={() => askCheck(trader.path, plan, edits)}
         expanded={expanded} toggle={(k) => setExpanded((cur) => { const next = new Set(cur); if (!next.delete(k)) next.add(k); return next; })}
@@ -701,7 +705,7 @@ export function TradersScreen({ api, prices = httpPrices }: { api: StudioApi; pr
           {error ? <div role="alert" className="alert flat">{error}</div> : null}
           {!data ? (!error ? <div className="card empty">Reading the trader files…</div> : null) : adding ? (
             <AddItems places={addPlaces} emptyZones={tradingZones.filter((z) => !(placement.byZone.get(z.path) ?? []).length).map(zoneLabel)}
-              categories={[...categories.values()]} marketItems={items} offers={offers} itemCount={itemCount} start={adding.start} busy={busy} onAdd={addItems} />
+              categories={[...categories.values()]} marketItems={items} offers={offers} itemCount={itemCount} start={adding.start} busy={busy} onAdd={addItems} unread={data.market.unread} linesUnread={!!linesUnread} />
           ) : (
             <>
               {added && added.at === edits ? <div role="status" className="note" data-testid="added-note">{added.items} item{added.items === 1 ? '' : 's'} added to {added.traders} trader{added.traders === 1 ? '' : 's'} as unsent changes ({added.pairs} addition{added.pairs === 1 ? '' : 's'}){added.skipped ? `; ${added.skipped} already offered, skipped` : ''}. Set their prices below if you want, then send them to Proposals. Nothing is written until you approve them.</div> : null}
@@ -724,7 +728,7 @@ export function TradersScreen({ api, prices = httpPrices }: { api: StudioApi; pr
                       </div>
                       {(placement.byZone.get(z.path) ?? []).map(traderButton(z.path))}
                       {newTraderRows(z.path, zoneLabel(z))}
-                      {(placement.byZone.get(z.path) ?? []).length || newTradersIn(z.path).length ? null : <div className="sub place-none">No traders yet</div>}
+                      {(placement.byZone.get(z.path) ?? []).length || newTradersIn(z.path).length ? null : <div className="sub place-none">{linesUnread ? NOBODY_SEEN : 'No traders yet'}</div>}
                     </div>
                   ))}
                   {newZones.map((z) => (
@@ -766,7 +770,7 @@ export function TradersScreen({ api, prices = httpPrices }: { api: StudioApi; pr
                     <button type="button" className="link" onClick={() => setView({ kind: 'positions', trader: null })}>traders.map lines not in a zone</button>
                   ) : null}
                   <div className="sub" data-testid="places-note">
-                    {placement.unplaced.length} trader file{placement.unplaced.length === 1 ? ' is' : 's are'} not placed in a zone.
+                    {placement.unplaced.length} trader file{placement.unplaced.length === 1 ? ' is' : 's are'} not placed in a zone{linesUnread || data.zones.some((z) => !z.ok) ? ', as far as Studio can read' : ''}.
                     {world ? ` The World zone is a note, not a trading place; it carries the default buy percentage: ${world.buyPercent ?? '?'}%.` : ''}
                   </div>
                 </nav>

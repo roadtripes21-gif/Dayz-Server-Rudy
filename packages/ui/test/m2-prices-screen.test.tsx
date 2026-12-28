@@ -46,6 +46,12 @@ describe('trader prices', () => {
     const d = demoPrices(); d.categories[0]!.into = { name: 'Demo_Guns_Mods', there: true, offered: ['Demo Trader'] }; await show(d); unfold('Demo_Guns'); fireEvent.click(screen.getByRole('button', { name: 'DG_Rifle' }));
     expect(why().textContent).toContain('in the Market file for new items, Demo_Guns_Mods. Demo Trader offers that whole file, so it is on sale at once.');
   });
+  it('so is one that a trader lists by itself already, and where a trader file cannot be read Studio does not say that nobody sells it (F-551)', async () => {
+    const say = async (change: (d: PricesData) => void, name = 'DG_Rifle') => { cleanup(); const d = demoPrices(); change(d); await show(d); unfold('Demo_Guns'); fireEvent.click(screen.getByRole('button', { name: /^Show all 3/ })); fireEvent.click(screen.getByRole('button', { name })); return why().textContent!; }; const row = (d: PricesData, name: string) => d.categories[0]!.rows.find((r) => r.name === name)!;
+    const both = await say((d) => { row(d, 'DG_Rifle').onTrader = ['Guns', 'Boats']; }); expect(both).toContain('Demo_Guns_Mods. Guns, Boats already have one or more of them on their own list, so the price counts there at once.'); expect(both).not.toContain('sold only once');
+    expect(await say((d) => { row(d, 'DG_Bare').onTrader = ['Guns']; }, 'DG_Bare')).toContain('Demo_Guns_Mods. Guns already has it on its own list, so the price counts there at once.'); expect(await say((d) => { row(d, 'DG_Rifle').onTrader = ['Guns']; }, 'DG_Bare')).toContain('It is sold only once you add it to a trader.');
+    const unread = await say((d) => { d.unreadTraders = ['mods/Demo/Traders/Bad.json']; }); expect(unread).toContain('Demo_Guns_Mods. Studio cannot read Bad.json, so it does not know whether a trader sells them at once.'); expect(unread).not.toContain('sold only once');
+  });
   it("choosing brazzblood fills the boxes, a typed price wins, and each category becomes one proposal; what is sent is marked and can't be sent twice", async () => {
     const { requests } = await show(); unfold('Demo_Guns'); choose('Demo_Guns', 'brazzblood'); choose('Demo_Food', "Studio's own");
     expect([box('Demo_Rifle').value, box('Demo_Musket').value, box('DG_Rifle').value]).toEqual(['900', '200', '800']); expect(item('Demo_Musket').textContent).toContain("not on it Studio's own");

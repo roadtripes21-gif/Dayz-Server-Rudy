@@ -1,5 +1,5 @@
 // What the owner decided on the Sorting screen, worked out from the batches in effect (batch/ledger.ts, SortingNote). Nothing is stored on its own, so a restore brings the older state back too.
-import { sameTiers, type ListChange, type SortList } from '@studio/core';
+import { itemKey, sameTiers, type ListChange, type SortList } from '@studio/core';
 import { economyHistory } from '../batch/economy';
 import { listChanges } from '../batch/sorting-rows';
 
@@ -8,27 +8,29 @@ export interface Pick { category: string | null; group: string | null; tiers: st
 export interface PastChange { change: ListChange; /** The same in words, as they were then. */ said: string; at: string; batch: string }
 export interface SortingState {
   changes: PastChange[];
-  /** By item (core itemKey), the oldest first. */
+  /** By item (core itemKey: two spellings of one item are one), the oldest first. */
   picks: Map<string, Pick[]>;
+  /** The highest number a subcategory of the owner ever had, also one that a restore took away: what was asked of that one must never reach a newer one (F-571). */ lastOwn: number;
 }
 /** Approved for an item, as it counts now. `before`: everything its entry said before one of the approvals. `given`: the tiers its mod gave it last, so what the entry said before an approval and no approval had put there. */
 export interface Decision { category: string | null; group: string | null; tiers: string[] | null; before: Pick['was'][]; given: string[]; wrote: boolean }
 
 export async function sortingState(repoRoot: string): Promise<SortingState> {
-  const { batches } = await economyHistory(repoRoot, 'work out what you approved on the Sorting screen'); const changes: PastChange[] = []; const picks: SortingState['picks'] = new Map();
+  const { batches, undone } = await economyHistory(repoRoot, 'work out what you approved on the Sorting screen'); const changes: PastChange[] = []; const picks: SortingState['picks'] = new Map();
   for (const b of batches) {
     for (const c of listChanges(b)) changes.push({ ...c, at: b.createdAt, batch: b.batch });
     for (const note of b.sorting ?? []) {
       for (const { names, wrote, category, group, tiers, was } of note.items ?? []) for (const name of names) {
-        const key = `${note.path}\0${name}`; const list = picks.get(key) ?? []; list.push({ category, group, tiers, was, wrote: wrote === true }); picks.set(key, list);
+        const key = itemKey(note.path, name); const list = picks.get(key) ?? []; list.push({ category, group, tiers, was, wrote: wrote === true }); picks.set(key, list);
       }
     }
   }
-  return { changes, picks };
+  const given = [...batches, ...undone].flatMap(listChanges).flatMap(({ change: c }) => (c.do === 'add' ? [Number(/^own-(\d+)$/.exec(c.group)?.[1] ?? 0)] : []));
+  return { changes, picks, lastOwn: given.reduce((a, b) => Math.max(a, b), 0) };
 }
 
 /** The approvals of each item put together. A later one says nothing about what it leaves out (`tiers` null: left as they were; `category` null: that and the subcategory too), so that keeps what an earlier one said. */
-export function decisions(state: SortingState, list: SortList): Map<string, Decision> {
+export function decisions(state: Omit<SortingState, 'lastOwn'>, list: SortList): Map<string, Decision> {
   const out = new Map<string, Decision>();
   for (const [key, all] of state.picks) {
     const late = [...all].reverse(); const tiers = late.find((p) => p.tiers !== null); const placed = late.filter((p) => p.category !== null); const category = placed[0]?.category ?? null;

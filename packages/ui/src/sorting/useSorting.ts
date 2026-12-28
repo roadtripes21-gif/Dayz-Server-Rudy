@@ -6,9 +6,9 @@ import { errorText } from '../shell/unsent';
 import type { SortingApi, SortingData } from './api';
 
 const OPEN: readonly Proposal['status'][] = ['pending', 'approved', 'stale', 'unconfirmed'];
-/** By item (its file and name): the open proposal it is in. */
+/** By item (its file and name, in any capitals): the open proposal it is in. */
 export type Waiting = ReadonlyMap<string, string>;
-export const keyOf = (path: string, name: string): string => `${path}\0${name}`;
+export const keyOf = (path: string, name: string): string => `${path}\0${name}`.toLowerCase();
 export const isWaiting = (waiting: Waiting | null, b: { path: string; names: readonly string[] }): boolean => b.names.some((n) => waiting?.has(keyOf(b.path, n)));
 export function waitingIn(proposals: readonly Proposal[]): Map<string, string> {
   const out = new Map<string, string>(); type Part = { file?: unknown; names?: unknown };

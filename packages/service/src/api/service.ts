@@ -428,7 +428,7 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
   route('GET', '/api/market', async () => {
     const m = await ws.marketDocs();
     const s = await ws.settings();
-    const { names: typeNames, duplicates: typesDuplicates, fileOf } = await ws.allTypesNames();
+    const { names: typeNames, duplicates: typesDuplicates, fileOf, unread: unreadTypes } = await ws.allTypesNames();
     const have = new Set(m.docs.flatMap((d) => (d.ok ? d.items.map((i) => i.className.toLowerCase()) : [])));
     const exchange = m.bufs.map((b) => isExchangeCategory(b));
     const items = m.docs.flatMap((d, i) => (d.ok ? d.items.map((it) => {
@@ -440,10 +440,10 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
       };
     }) : []));
     const warnings = [
-      ...items.filter((i) => !i.typesMatch).map((i) => `"${i.className}" has no entry in any types file (warning only).`),
+      ...items.filter((i) => !i.typesMatch).map((i) => `"${i.className}" has no entry in ${unreadTypes.length ? 'a types file that Studio can read' : 'any types file'} (warning only).`),
       ...m.docs.flatMap((d, i) => (d.ok ? [] : [`${m.paths[i]} is read-only: ${d.issues.map((x) => x.message).join(' ')}`])),
     ];
-    return { body: { globalSellPercent: s?.doc.sellPercent?.value ?? null, settingsOk: s?.doc.ok ?? null, items, warnings, typesDuplicates, categoryFiles: m.paths } };
+    return { body: { globalSellPercent: s?.doc.sellPercent?.value ?? null, settingsOk: s?.doc.ok ?? null, items, warnings, typesDuplicates, categoryFiles: m.paths, unread: { market: m.paths.filter((_, i) => !m.docs[i]!.ok), types: unreadTypes } } };
   });
 
   // Trader files are read here; changing what a trader sells goes through a 'trader-offer' proposal like every other change (step 8b).
@@ -512,15 +512,17 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
   }
   /**
    * "Make it again" of a proposal that only says a line or a file (an older Studio made it), when that file has changed since: another trader can have the line now, and another zone the file name. Nothing says which
-   * one he saw, so nothing is made (F-461, F-462). Such a request is known by the open proposal that it is taken from.
+   * one he saw, so nothing is made (F-461, F-462). Such a request is known by the proposal that it is taken from, and that proposal is kept for good: a window that still shows it can send it long after he discarded or saved it
+   * somewhere else, so it counts whatever became of it (F-550).
    */
   async function refuseUnclear(request: Record<string, unknown> & { kind: string }, rd: Reads): Promise<void> {
     if (!saysNotWhich(request)) return; const text = JSON.stringify(request); const zone = request.kind === 'zone-delete' || request.kind === 'zone';
-    for (const p of store.list()) {
-      if (p.kind !== request.kind || (p.status !== 'pending' && p.status !== 'approved') || JSON.stringify(p.request) !== text) continue; const f = (p.payload as Built).files[0]!;
+    const isOpen = (p: { status: string }) => p.status === 'pending' || p.status === 'approved'; const same = store.list().filter((p) => p.kind === request.kind && JSON.stringify(p.request) === text);
+    for (const p of [...same.filter(isOpen), ...same.filter((x) => !isOpen(x))]) { // an open one is named first: that is the one he sees
+      const open = isOpen(p); const f = (p.payload as Built).files[0]!;
       // "delete the zone and keep its traders" is about the zone alone; with its traders it is also about who stood there
-      if (request.kind === 'zone-delete' && (request.removeTraders !== true || request.was !== undefined) ? (await rd.sha(f.path).catch(() => null)) === f.baseSha256 : (await currentStatus(p, rd)) !== 'stale') continue;
-      throw conflict('unclear-which', `${p.id} was made by an older Studio, which did not write down which ${zone ? 'zone' : 'trader'} you saw, and the files have changed since. So Studio cannot tell whether this is still the same one, and no new proposal was made. Discard ${p.id}, open Traders and make the change there.`);
+      if (request.kind === 'zone-delete' && (request.removeTraders !== true || request.was !== undefined) ? (await rd.sha(f.path).catch(() => null)) === f.baseSha256 : (await currentStatus({ ...p, status: 'pending' }, rd)) !== 'stale') continue;
+      throw conflict('unclear-which', `${p.id} was made by an older Studio, which did not write down which ${zone ? 'zone' : 'trader'} you saw, and the files have changed since. So Studio cannot tell whether this is still the same one, and no new proposal was made. ${open ? `Discard ${p.id}, open` : 'Open'} Traders and make the change there.`);
     }
   }
   route('POST', '/api/proposals', async ({ body }) => {

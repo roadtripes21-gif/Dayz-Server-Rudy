@@ -26,6 +26,15 @@ export function fileForNew(files: readonly MarketFile[], home: MarketFile): { pa
   return there ? { path: there.path, name: there.name, there } : { path, name, there: null };
 }
 
-/** The traders that offer a whole Market file, by the names of their files. */
-export const offeredBy = (traders: readonly { path: string; doc: TraderDoc }[]) => (name: string): string[] =>
-  traders.filter((t) => t.doc.categories.some((c) => c.name.toLowerCase() === name.toLowerCase())).map((t) => nameOf(t.path)).sort();
+/** Which traders have something already, by the names of their files. A trader sells whole Market files, and also items it lists one by one (F-551). */
+export interface OnTraders {
+  /** Those that offer a whole Market file. */ file(name: string): string[];
+  /** Those that list one of these items by itself: once it has a price in the Market, that counts there at once. */ item(...names: string[]): string[];
+  /** Trader files that cannot be read. While there is one, nobody can say that no trader has a thing. */ unread: string[];
+}
+export function onTraders(traders: readonly { path: string; doc: TraderDoc }[]): OnTraders {
+  const files = new Map<string, Set<string>>(), items = new Map<string, Set<string>>(); const put = (m: Map<string, Set<string>>, name: string, path: string) => { const k = name.toLowerCase(); const at = m.get(k); if (at) at.add(nameOf(path)); else m.set(k, new Set([nameOf(path)])); };
+  // an entry with an odd ending ("Rifles:9") still names the file, as it does on Traders
+  for (const { path, doc } of traders) { for (const c of doc.categories) put(files, c.locked ? c.name.split(':')[0]! : c.name, path); for (const i of doc.items) put(items, i.name, path); }
+  return { file: (name) => [...(files.get(name.toLowerCase()) ?? [])].sort(), item: (...names) => [...new Set(names.flatMap((n) => [...(items.get(n.toLowerCase()) ?? [])]))].sort(), unread: traders.filter((t) => !t.doc.ok).map((t) => t.path) };
+}
