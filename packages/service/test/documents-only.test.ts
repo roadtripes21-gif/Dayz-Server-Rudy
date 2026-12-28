@@ -152,7 +152,7 @@ describe('what GitHub is told', () => {
     expect(jobs.get('test')!.split(/\n(?=      - )/)[1]).toBe(['      - name: Which systems to test has to be green', '        shell: bash', '        env:', '          CHANGES: ${{ needs.changes.result }}', '        run: |', '          echo "Which systems to test: $CHANGES"', '          [ "$CHANGES" = success ]'].join('\n'));
     expect(jobs.get('test')!.split('\n').filter((l) => /^ {8}(if|continue-on-error):/.test(l))).toEqual(["        if: ${{ needs.changes.outputs.documents_only != 'true' && !matrix.part }}"]); // the copy of the branch whose tests are counted (gone-tests.test.ts); the type check, the records check and the public-repo check are part of every run
     for (const l of jobs.get('browser')!.split('\n').filter((x) => /^ {8}if:/.test(x))) expect(l.trim()).toBe("if: env.STUDIO_DOCUMENTS_ONLY != 'true'");
-    // main waits for the plain names, so every check of a short run into another branch has the ending: also the one that puts the two Windows parts together
+    // main waits for the plain names, so every check of a short run into another branch has the ending: also the one that puts the Windows parts together
     for (const name of ['test', 'windows', 'browser']) expect(jobs.get(name), name).toMatch(/^ {4}name: .*\$\{\{ needs\.changes\.outputs\.suffix \}\}$/m);
     expect(jobs.get('windows')).toContain('\n    needs: [changes, test]\n'); // without "changes" the ending is always empty
     for (const name of ['owner-yes', 'secret-scan']) expect(jobs.get(name), name).not.toMatch(/documents|suffix/i);
@@ -176,7 +176,7 @@ describe('what GitHub is told', () => {
   it('the short run plays only the tests that read documents, and says that the others were not run', () => {
     const run = scratch(); const r = run('scripts/github-tests.mjs', SHORT);
     expect(r.code, r.out).toBe(0); expect(r.out).toContain(`THE TESTS THAT READ DOCUMENTS PASSED, the others were not run: ${n} passed, 0 failed, 0 skipped, in ${n} files.`); expect(r.out).not.toMatch(/ALL TESTS PASSED/);
-    // the two Windows parts of a short run do not divide these few: each runs them all, so that none can fall between them
+    // the Windows parts of a short run do not divide these few: each runs them all, so that none can fall between them
     for (const STUDIO_TEST_PART of ['1/2', '2/2']) { const p = run('scripts/github-tests.mjs', { ...SHORT, STUDIO_TEST_PART }); expect(p.code, p.out).toBe(0); expect(p.out).toContain(`the others were not run: ${n} passed, 0 failed, 0 skipped, in ${n} files.`); expect(p.out).not.toMatch(/PART/); }
     for (const env of [{}, { STUDIO_DOCUMENTS_ONLY: '' }, { STUDIO_DOCUMENTS_ONLY: 'false' }] as Record<string, string>[]) { const full = run('scripts/github-tests.mjs', env); expect(full.code, full.out).toBe(1); expect(full.out).toMatch(/another\.test\.ts/); }
   }, 240000);

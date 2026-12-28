@@ -10,7 +10,7 @@ const vitest = await createVitest('test', { watch: false, run: false, shard: par
 const { testModules, unhandledErrors } = await vitest.collect([], { staticParse: false });
 const files = testModules.map((m) => {
   const tests = [...m.children.allTests()]; const broke = m.errors().length + [...m.children.allSuites()].reduce((n, s) => n + s.errors().length, 0);
-  return { file: relative(vitest.config.root, m.moduleId).replaceAll('\\', '/'), tests: tests.length, skipped: tests.filter((t) => t.result().state === 'skipped').length, broke: broke > 0, names: tests.map((t) => ({ full: t.fullName, title: t.name, line: t.location?.line })) };
+  return { file: relative(vitest.config.root, m.moduleId).replaceAll('\\', '/'), tests: tests.length, skipped: tests.filter((t) => t.result().state === 'skipped').length, broke: broke > 0, names: tests.map((t) => ({ full: t.fullName, title: t.name, line: t.location?.line, ...(t.options.fails && { fails: true }) })) };
 });
 writeFileSync(out, JSON.stringify({ files, unhandled: unhandledErrors.length }));
 await vitest.close();
