@@ -40,6 +40,8 @@ export function waitingFiles(open: readonly Proposal[]): { files: ReadonlyMap<st
 }
 /** A line names its place as something else than a loot file: that is why it has none, and another name is not what it needs. */
 export const namedOtherwise = (d: LootData, f: LootFile): boolean => f.status === 'no place' && d.lines.some((l) => l.type.toLowerCase() !== 'types' && ((l.how === 'other kind' && l.could.includes(f.path)) || (l.how === 'here' && l.path === f.path)));
+/** Its place has a line already, and that line was for another file. */
+export const placeOfAnother = (d: LootData, f: LootFile): boolean => f.status === 'no place' && d.lines.some((l) => l.was !== undefined && l.could.includes(f.path));
 /** The files a line can mean, when it is not clear which. */
 export const couldBe = (d: LootData, l: LootLine): LootFile[] => d.files.filter((f) => l.could.includes(f.path));
 export const lineWaits = (waits: ReturnType<typeof waitingFiles>, l: Place): string | null => waits.lines.get(placeKey(l)) ?? null;

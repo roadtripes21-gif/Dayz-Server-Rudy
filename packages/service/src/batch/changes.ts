@@ -34,7 +34,7 @@ export type OnServer = ReadonlyMap<string, readonly Version[]>;
 /** Files that go to the server under another path than they have in the working copy. */
 export interface Elsewhere {
   /** For the files of a commit: the path on the server -> the file in the working copy whose bytes go there. `had`: the paths of the files the server may have, for their capitals. */
-  of(files: ReadonlyMap<string, { oid: string }>, had: Iterable<string>): Promise<ReadonlyMap<string, string>>;
+  of(files: ReadonlyMap<string, { mode: string; oid: string }>, had: Iterable<string>): Promise<ReadonlyMap<string, string>>;
   /** Does the server use this file where the working copy has it, also when it goes elsewhere too? */
   stays(path: string): boolean;
   /** Is this line of Studio's records the one that sent a file to that path, or took it away from there? */
@@ -72,6 +72,7 @@ export async function changedFilesSince(o: { repoRoot: string; managedRoots: str
   const point = o.since ?? start ?? ledger.batches[0]?.tags.before;
   if (point === undefined) {
     if (known.size) throw new BatchError('history-unavailable', 'Studio cannot list the changed files: it has a record of files copied to the server, but none of its own changes. Nothing was changed.');
+    await o.elsewhere?.of(await filesAt(o.repoRoot, head, roots), []); // nothing to list, and still whoever asks wants to know what is not certain
     return { since: null, from: 'none', head, files: [], onServer: known, outside };
   }
   const found = await savedPoint(o.repoRoot, point);
@@ -106,7 +107,7 @@ export async function changedFilesSince(o: { repoRoot: string; managedRoots: str
 }
 
 /** Every managed file Git holds at a commit. */
-async function filesAt(repoRoot: string, commit: string, roots: string[]): Promise<Map<string, { mode: string; oid: string }>> {
+export async function filesAt(repoRoot: string, commit: string, roots: string[]): Promise<Map<string, { mode: string; oid: string }>> {
   const out = await gitText(repoRoot, ['ls-tree', '-r', '-z', '--full-tree', commit, '--', ...roots.map((r) => `:(literal)${r}`)]);
   return new Map(out.split('\0').filter(Boolean).map((line) => {
     const m = /^(\d{6}) [a-z]+ ([0-9a-f]+)\t([^]+)$/.exec(line);

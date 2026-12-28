@@ -12,7 +12,11 @@ export const OWN_PLACE: Place = { folder: `${LOOT_FOLDER}/Added_by_Studio`, file
 const keyOf = (p: Place): string => lineKey(p.folder, p.file)!;
 /** Nothing of a mod may go there, whether Studio's own file is there yet or not. */
 const OWN_FOLDER = `${OWN_PLACE.folder}/`.toLowerCase();
+/** Every place in Studio's folder: there a file is never meant for two kinds, whoever put it there. */
+const STUDIO = `${LOOT_FOLDER}/`;
 
+/** Where that comes from, and what to do. */
+export const WHY_IGNORED = 'Usually a folder it lies in has a name that begins with storage_: give that folder another name. Or a mod brought a file named .gitignore: delete that one.';
 /** How much of a name counts: the whole path has to stay below the 259 signs Windows allows. */
 const MOST = { folder: 60, file: 40 };
 /** Every folder and file name seen in this file on a real server is of letters, figures and _ only, so that is what Studio gives them. */
@@ -40,18 +44,23 @@ export type LootStatus = /** The map's own file. */ 'base' | 'loaded' | /** One 
 export interface LootFileNow {
   path: string; mod: string | null; status: LootStatus; items: number; /** Where a line says it lies on the server. Null: the game reads it without a line, or there is no such place. */ place: Place | null;
   /** Lines that can mean this file, where it is not clear which file is meant: the game may read this one already. */ maybe: Place[];
-  /** It lies in that place in the working copy as well. */ inPlace: boolean; /** Which line names it, from 0. */ line: number | null; /** That line is for a folder the working copy does not have, and this is only the one file with that name: nothing proves that it is the one. Export copies nothing to that folder. */ guess: boolean; why: string | null; strange: LootFileIn['strange']; /** Items that stand in it more than once. */ twice: string[];
+  /** It lies in that place in the working copy as well. */ inPlace: boolean; /** Which line names it, from 0. */ line: number | null; /** That line is for a folder the working copy does not have, and this is only the one file with that name: nothing proves that it is the one. Export copies nothing to that folder. */ guess: boolean; why: string | null; strange: LootFileIn['strange']; /** Items that stand in it more than once. */ twice: string[]; /** Git was told to pass over it, so Export cannot copy it. */ passed?: true;
 }
 export interface LootLineNow extends LootLine {
   /** The file of the working copy it means. */ path: string | null; /** `unclear`: the files it can mean. Those of its name, or for a line in Studio's folder those that would get that place. */ could: string[];
   /** `here`: the file lies there. `planned`: it lies with its mod, and that is the place Studio gives it on the server. `by name`: a line somebody wrote for a folder the working copy does not have, and one mod has a file of that name. */
   how: 'here' | 'planned' | 'by name' | 'unclear' | /** The place of a mod's loot file (`could`), and this line or another one for it names it as something else than loot. */ 'other kind' | 'outside' | 'missing';
-  /** A line before it already names that file. */ again: boolean;
+  /** A line before it already names that file. */ again: boolean; /** With `unclear`: the file that was at this place while the line was there. The one in `could` is another, that would slip into its place. */ was?: string;
 }
 export interface LootNow { lines: LootLineNow[]; files: LootFileNow[] }
 
-/** `core`: null when cfgeconomycore.xml cannot be read. `all`: every file of the working copy, for lines that name something else than a loot file. */
-export function lootFiles(core: Pick<EconomyCore, 'lines'> | null, files: readonly LootFileIn[], all: readonly { path: string; inMission: string | null }[]): LootNow {
+/**
+ * Which file belongs at each place, and whether that is certain: the one answer for the screen, the proposals and Export (`whereLootLies` in the service asks it, and nothing else does).
+ * `core`: null when cfgeconomycore.xml cannot be read. `all`: every file of the working copy, for lines that name something else than a loot file; `passed`: Git was told to pass over it.
+ * `was`: by the key of a line, another file that had its place while the line was there. A line is for the file it was approved for, so the one that would get that place now does not get it.
+ */
+export function lootFiles(core: Pick<EconomyCore, 'lines'> | null, files: readonly LootFileIn[], all: readonly { path: string; inMission: string | null; passed?: boolean }[], was: ReadonlyMap<string, string> = new Map()): LootNow {
+  const passed = new Set(all.flatMap((f) => (f.passed ? [f.path] : [])));
   const here = new Map(all.flatMap((f) => (f.inMission === null ? [] : [[f.inMission.toLowerCase(), f.path] as const])));
   const outside = all.filter((f) => f.inMission === null); const nameOf = (p: string) => p.slice(p.lastIndexOf('/') + 1);
   const cut = (key: string) => { const [, folder = '', file = ''] = key.split('/'); return folder.length >= MOST.folder || file.length >= MOST.file + '.xml'.length; };
@@ -65,18 +74,26 @@ export function lootFiles(core: Pick<EconomyCore, 'lines'> | null, files: readon
   for (const [key, paths] of taken) if (key.startsWith(OWN_FOLDER)) for (const p of paths) places.set(p, 'On the server it would lie in the folder that Studio keeps for its own loot file. Give the folder of the mod in your working copy another name.');
     else if (paths.length > 1 || here.has(key)) for (const p of paths) places.set(p, `On the server it would get the same place as ${[...paths.filter((q) => q !== p), ...(here.has(key) ? [here.get(key)!] : [])].join(' and ')}. Rename one of them${cut(key) ? `. Only the first ${MOST.folder} signs of a mod's folder and the first ${MOST.file} of a file's name count` : ''}.`);
   const kinds = new Map<string, string[]>(); for (const l of core?.lines ?? []) { const k = lineKey(l.folder, l.file); if (k !== null) kinds.set(k, [...(kinds.get(k) ?? []), l.type]); }
-  /** What a line takes the file at this place for, when that is not loot. In the mission folder a file can be meant for both, and it goes nowhere. */
-  const otherKind = (key: string, lies: boolean) => { const all = kinds.get(key) ?? []; return lies && all.some((type) => isLootLine({ type })) ? undefined : all.find((type) => !isLootLine({ type })); };
-  const mixed = new Set<string>(); for (const f of files) { const p = places.get(f.path); if (typeof p !== 'object') continue; const type = otherKind(keyOf(p), f.inMission !== null); if (type === undefined) continue;
-    if (f.inMission === null) mixed.add(keyOf(p)); places.set(f.path, `cfgeconomycore.xml names its place, ${p.folder}/${p.file}, as "${type}" and not as a loot file. Put type="types" in that line by hand if it is meant for this file, or take the line out by hand.`); }
+  /** What a line takes the file at this place for, when that is not loot. In the mission folder a file can be meant for both, and it goes nowhere. Not so in Studio's folder. */
+  const otherKind = (key: string, lies: boolean) => { const all = kinds.get(key) ?? []; return lies && !key.startsWith(STUDIO) && all.some((type) => isLootLine({ type })) ? undefined : all.find((type) => !isLootLine({ type })); };
+  const mixed = new Set([...kinds].flatMap(([key, all]) => (key.startsWith(STUDIO) && all.some((type) => isLootLine({ type })) && all.some((type) => !isLootLine({ type })) ? [key] : [])));
+  for (const f of files) { const p = places.get(f.path); if (typeof p !== 'object') continue; const type = otherKind(keyOf(p), f.inMission !== null); if (type === undefined) continue;
+    if (f.inMission === null || keyOf(p).startsWith(STUDIO)) mixed.add(keyOf(p)); places.set(f.path, `cfgeconomycore.xml names its place, ${p.folder}/${p.file}, as "${type}" and not as a loot file. Put type="types" in that line by hand if it is meant for this file, or take the line out by hand.`); }
   const planned = new Map(files.flatMap((f) => { const p = places.get(f.path); return p && typeof p !== 'string' && f.inMission === null ? [[keyOf(p), f.path] as const] : []; }));
+  const slipped = new Map<string, string>(); for (const [key, before] of was) { const path = planned.get(key); if (path === undefined) continue; planned.delete(key); slipped.set(key, path); const p = places.get(path) as Place;
+    places.set(path, `cfgeconomycore.xml names its place, ${p.folder}/${p.file}, already, but that line was for another file: ${before}. If this one is to be read instead, press "Stop reading it" at that line and save that. Then tick this file.`); }
+
+  for (const f of files) if (passed.has(f.path) && typeof places.get(f.path) === 'object') places.set(f.path, `Git was told to ignore this file, so Studio cannot save it or copy it to your server. ${WHY_IGNORED}`);
 
   const seen = new Set<string>();
   const lines = (core?.lines ?? []).map((l): LootLineNow => {
-    const key = lineKey(l.folder, l.file); const found = ((): Pick<LootLineNow, 'path' | 'how' | 'could'> => {
+    const key = lineKey(l.folder, l.file); const found = ((): Pick<LootLineNow, 'path' | 'how' | 'could' | 'was'> => {
       if (key === null) return { path: null, how: 'outside', could: [] };
-      if (here.has(key)) return { path: here.get(key)!, how: 'here', could: [] }; if (planned.has(key)) return { path: planned.get(key)!, how: 'planned', could: [] };
-      const wanting = taken.get(key) ?? []; if (mixed.has(key)) return { path: null, how: 'other kind', could: wanting }; if (wanting.length > 1 || (wanting.length && key.startsWith(OWN_FOLDER))) return { path: null, how: 'unclear', could: wanting }; const named = key.startsWith(`${LOOT_FOLDER}/`) ? [] : outside.filter((f) => nameOf(f.path).toLowerCase() === nameOf(key)); // a line of Studio's own says which mod it is about, so another mod's file of that name is not it
+      const lies = here.get(key), wanting = taken.get(key) ?? [];
+      if (lies !== undefined && passed.has(lies) && wanting.length) return { path: null, how: 'unclear', could: [lies, ...wanting] }; // Export can only copy the other one, so nobody can say which of them the server gets
+      if (lies !== undefined && !mixed.has(key)) return { path: lies, how: 'here', could: [] }; if (planned.has(key)) return { path: planned.get(key)!, how: 'planned', could: [] };
+      if (slipped.has(key)) return { path: null, how: 'unclear', could: [slipped.get(key)!], was: was.get(key)! };
+      if (lies === undefined && (wanting.length > 1 || (wanting.length && key.startsWith(OWN_FOLDER)))) return { path: null, how: 'unclear', could: wanting }; if (mixed.has(key)) return { path: null, how: 'other kind', could: lies === undefined ? wanting : [lies] }; const named = key.startsWith(`${LOOT_FOLDER}/`) ? [] : outside.filter((f) => nameOf(f.path).toLowerCase() === nameOf(key)); // a line of Studio's own says which mod it is about, so another mod's file of that name is not it
       return named.length === 1 ? { path: named[0]!.path, how: 'by name', could: [] } : { path: null, how: named.length ? 'unclear' : 'missing', could: named.map((f) => f.path) };
     })();
     const again = [key, found.path].some((k) => k !== null && seen.has(k)); for (const k of [key, found.path]) if (k !== null) seen.add(k);
@@ -91,7 +108,7 @@ export function lootFiles(core: Pick<EconomyCore, 'lines'> | null, files: readon
       const status: LootStatus = f.base ? 'base' : !core ? 'unknown' : line >= 0 ? 'loaded' : !f.entries ? 'unreadable' : typeof place !== 'object' ? 'no place' : f.strange.length || maybe.length ? 'look' : 'ready';
       return {
         path: f.path, mod: f.mod, status, items: names.size, place: line >= 0 ? { folder: lines[line]!.folder, file: lines[line]!.file } : typeof place === 'object' ? place : null, maybe, inPlace: f.inMission !== null,
-        line: line < 0 ? null : line, guess: line >= 0 && lines[line]!.how === 'by name', why: !f.entries ? f.message ?? 'It could not be read.' : status === 'no place' ? place as string : null, strange: f.strange, twice: [...twice],
+        line: line < 0 ? null : line, guess: line >= 0 && lines[line]!.how === 'by name', why: !f.entries ? f.message ?? 'It could not be read.' : status === 'no place' ? place as string : null, strange: f.strange, twice: [...twice], ...(passed.has(f.path) ? { passed: true as const } : {}),
       };
     }),
   };

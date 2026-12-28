@@ -1,11 +1,13 @@
 // The loot files of the working copy and what cfgeconomycore.xml in the mission folder says about them. Read only.
 import { posix } from 'node:path';
-import { checkTypesNames, itemsNow, lootFiles, OWN_PLACE, parseEconomyCore, sharedItems, type EconomyCore, type LimitsDoc, type LootFileIn, type LootNow, type SharedItem, type TypesDoc, type TypesEntry } from '@studio/core';
+import { checkTypesNames, itemsNow, OWN_PLACE, parseEconomyCore, sharedItems, type EconomyCore, type LimitsDoc, type LootFileIn, type LootNow, type SharedItem, type TypesDoc, type TypesEntry } from '@studio/core';
 import { unprocessable } from '../api/errors';
 import type { TypesReads } from '../api/proposals';
 import { classify, type Workspace } from '../api/workspace';
 import { namesOf, type Names } from '../sorting/read';
-import { spelled, whereItLies } from './placed';
+import { passedOver } from '../batch/git';
+import { spelled } from './placed';
+import { whereItLies, whereLootLies } from './where';
 
 export interface LootRead {
   mission: string; names: Names; limits: LimitsDoc;
@@ -17,7 +19,6 @@ const low = (s: string) => s.toLowerCase();
 
 export async function readLoot(ws: Workspace, from: Pick<TypesReads, 'types'> = { types: (p) => ws.types(p) }): Promise<LootRead> {
   const names = await namesOf(ws); const mission = posix.dirname(names.path); const all = await ws.list(); const limits = (await ws.limitsFor(names.path))!.doc;
-  const inside = (p: string) => (p.startsWith(`${mission}/`) ? p.slice(mission.length + 1) : null);
   const docs: LootRead['docs'] = new Map(); const files: LootFileIn[] = [];
   for (const path of all.filter((p) => classify(p) === 'types')) {
     let read: { buf: Uint8Array; doc: TypesDoc } | null = null; let message: string | undefined;
@@ -42,7 +43,7 @@ export async function readLoot(ws: Workspace, from: Pick<TypesReads, 'types'> = 
   const own = spelled(all, mission, `${OWN_PLACE.folder}/${OWN_PLACE.file}`);
   return {
     mission, names, limits, core: { path, buf, doc, problem }, files, docs, base: files.find((f) => f.base)?.path ?? null, own: { path: own, there: all.includes(own) },
-    now: lootFiles(doc?.ok ? doc : null, files, all.map((p) => ({ path: p, inMission: inside(p) }))),
+    now: await whereLootLies(ws.repoRoot, ws.workDir, path ?? `${mission}/cfgeconomycore.xml`, doc?.ok ? doc : null, { listed: all, passed: new Set(await passedOver(ws.repoRoot, ws.workDir)) }, files),
   };
 }
 

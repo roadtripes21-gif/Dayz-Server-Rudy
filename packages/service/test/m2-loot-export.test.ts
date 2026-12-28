@@ -94,7 +94,7 @@ describe('what stands in the way is said, and then no folder is made', () => {
   });
   it("the mod's file is there but Git was told to pass over it: the line says that, and never that the file is gone", async () => {
     const NEW = 'server-copy/mods/storage_1/new_types.xml'; const words = `It makes the game read mod_loot/storage_1/new_types.xml, and the file that goes there, ${NEW}, is not saved in Git, so it would not be copied. Git was probably told not to look at it. Save it in Git all the same, or take the line out.`;
-    const s = await studio(); s.write('.gitignore', '**/storage_*/\n'); s.commit(); s.write(NEW, types(type('N_One'))); await s.save(load(NEW)); expect((await fixes(s)).map((c: any) => [c.id, c.items.map((i: any) => i.detail)])).toEqual([['loot-lines', [words]]]);
+    const s = await studio(); s.write('.gitignore', '**/storage_*/\n'); s.commit(); s.write(NEW, types(type('N_One'))); await s.save(stock(GEAR, 'DG_Crowbar', 4)); s.write(CORE, core(...ce('mod_loot/storage_1', 'new_types.xml'))); s.commit(); /* a line by hand: since F-576 Studio adds none for a file that Git does not hold */ expect((await fixes(s)).map((c: any) => [c.id, c.items.map((i: any) => i.detail)])).toEqual([['loot-lines', [words]]]);
     s.repo.git('add', '-f', '--', NEW); s.repo.git('commit', '-q', '-m', 'saved'); expect((await state(s)).blocked).toBe(false); expect((await exported(s)).files).toContain(`${AT}/mod_loot/storage_1/new_types.xml`);
     s.repo.git('rm', '-q', '--cached', '--', NEW); s.repo.git('commit', '-q', '-m', 'lost'); const said = (await fixes(s)).flatMap((c: any) => c.items.map((i: any) => i.detail)); expect(said).toContain(words); expect(said.join(' ')).not.toContain('gone from your working copy');
   });
@@ -104,7 +104,7 @@ describe('what stands in the way is said, and then no folder is made', () => {
     s.write(GEAR, '<types><type'); expect(await check(GEAR.replace('Demo Gear', 'demo gear'))).toMatchObject({ level: 'fix', items: [{ path: GEAR }] });
   });
   it('another file at the very place, which Git was told to pass over, stops a stock change of the mod\'s file too', async () => {
-    const s = await studio(); s.write('.gitignore', '**/mod_loot/\n'); s.commit(); await s.save(load(GEAR)); await exported(s); s.write(`server-copy/${GEAR_AT}`, types(type('DG_Crowbar', 9, 9))); expect((await state(s)).blocked).toBe(false); // nothing goes there now
+    const s = await studio(); s.write('.gitignore', '**/mod_loot/\n'); s.commit(); await s.save(load(GEAR)); await exported(s); s.write(`server-copy/${GEAR_AT}`, types(type('DG_Crowbar', 9, 9))); expect((await state(s)).blocked).toBe(true); // also when nothing goes there now: Export never says "nothing has changed" beside it (Codex X-2, and the owner's yes, 28 December)
     await s.save(stock(GEAR, 'DG_Crowbar', 7)); expect((await fixes(s)).map((c: any) => [c.id, c.items])).toEqual([['loot-lines', [{ path: CORE, detail: 'It makes the game read mod_loot/Demo_Gear/gear_types.xml, and that file is not saved in Git, so it would not be copied. Delete it from your working copy if you do not need it, and Export puts the mod\'s own file there. Or save it in Git, and it goes to the server instead of the mod\'s file.', also: [`server-copy/${GEAR_AT}`] }]]]); // the list says "Look first" of it, not "Replace"
     rmSync(s.full(`server-copy/${GEAR_AT}`)); const f = await make(s); expect(f.files).toEqual([GEAR_AT]); expect(f.read(GEAR_AT)).toBe(s.text(GEAR));
   });

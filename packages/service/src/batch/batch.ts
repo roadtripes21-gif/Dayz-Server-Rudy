@@ -2,7 +2,7 @@ import { readFile, open, rename, rm, mkdir, lstat, rmdir } from 'node:fs/promise
 import { join, dirname, basename, relative } from 'node:path';
 import { applyEdits, verifyEdits, profileBytes, detectFormat, tokenizeXml, parseJson, tokenizeLines, sha256Hex, parseTradersMap, parseTraderZone, parseTypes, OWN_PLACE, type ByteEdit } from '@studio/core';
 import { BatchError } from './errors';
-import { git, gitText, assertRepo, assertNothingStaged, assertManagedClean, assertFullWorkingCopy, assertCaseMatches } from './git';
+import { git, gitText, assertRepo, assertNothingStaged, assertManagedClean, assertFullWorkingCopy, assertCaseMatches, assertNotPassedOver } from './git';
 import { checkManagedPath, checkRoots } from './paths';
 import { readLedgerRecords, nextId, writeLedgerFile, canonicalJson, type BatchRecord, type EconomyNote, type SortingNote, type ProposedEntry } from './ledger';
 import { verifySnapshotRestores, gitBlobOid } from './verify';
@@ -177,6 +177,7 @@ export async function applyBatch(o: ApplyBatchOptions): Promise<ApplyBatchResult
   await assertRepo(o.repoRoot);
   await healOrRefuse(o.repoRoot); // FR6, FR7: an update of the owner's staging area that Studio recorded as unfinished is finished first; when it cannot be, nothing new is saved on top of it
   await assertCaseMatches(o.repoRoot, paths, roots); // block 4 W1: before the staging and clean checks, so a capitals-only rename gets its own plain message
+  await assertNotPassedOver(o.repoRoot, paths);
   await assertNothingStaged(o.repoRoot);
   await assertManagedClean(o.repoRoot, roots);
   await assertFullWorkingCopy(o.repoRoot, roots); // F-223
@@ -285,7 +286,7 @@ export async function applyBatch(o: ApplyBatchOptions): Promise<ApplyBatchResult
     ledgerText = recordText;
     ledgerRel = writeLedgerFile(o.repoRoot, id, record);
     pi = await PrivateIndex.create(o.repoRoot, preHead);
-    for (const part of chunks([...paths, ledgerRel], 50)) await pi.git(['add', '-A', '--', ...lit(part)]); // block 4 W1: Windows' command-line limit
+    for (const part of chunks([...paths, ledgerRel], 50)) await pi.git(['add', '-A', '-f', '--', ...lit(part)]); // -f: a file that Git holds already counts, whatever its folder is called (F-572). // block 4 W1: Windows' command-line limit
     await assertStagedIsBatch(pi, preHead, paths, ledgerRel); // F-222
     await o.testHooks?.beforeCommit?.({ indexFile: pi.file });
     // FR6: the commit is made from Studio's private index and HEAD moves in one compare-and-swap from the starting commit; the owner's own index is not touched

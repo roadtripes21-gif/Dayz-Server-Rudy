@@ -130,6 +130,7 @@ const add: ProposalMaker = async (ws, request, from) => {
   const file: FileChangeData = { path: r.own.path, baseSha256: mine ? sha256Hex(mine.buf) : EMPTY_SHA256, edits: toStored(plan.edits), entries, ...(mine ? {} : { create: true as const }) };
   // the line can be there without the file: somebody took the file away. Then the new file is all it needs
   const key = lineKey(OWN_PLACE.folder, OWN_PLACE.file); const named = core.doc.lines.some((l) => lineKey(l.folder, l.file) === key && isLootLine(l));
+  const kind = core.doc.lines.find((l) => lineKey(l.folder, l.file) === key && !isLootLine(l)); if (kind) throw unprocessable('invalid', `${nameOf(core.path)} names ${line({ ...OWN_PLACE, type: '' })}, the place of Studio's own loot file, as "${kind.type}". The game would take the new entries for something else than loot. Take that line out by hand first.`);
   const claims = named && !r.own.there ? r.files.filter(wantsOwnPlace).map((f) => f.path) : []; if (claims.length) throw unprocessable('invalid', `${nameOf(core.path)} has a line for ${line({ ...OWN_PLACE, type: '' })}. That is the place Studio keeps for its own loot file, but the line may be meant for ${claims.join(' and ')}. Take that line out on the Loot files screen first, and give the folder of that mod another name.`);
   const more = isRead || named ? null : lines(r, [{ folder: r.own.path.slice(r.mission.length + 1, r.own.path.lastIndexOf('/')), file: nameOf(r.own.path), type: 'types' }], []);
   if (more && mine) { const c = newlyShared(r, [r.own.path]).filter((s) => !s.sure); if (c.length) throw unprocessable('same-item', `${some(c.map((x) => x.name))} ${c.length === 1 ? 'stands' : 'stand'} in ${r.own.path} and in another file the game reads. It is not known for certain which of the two the game goes by, so Studio adds no line for both.`); }
@@ -172,7 +173,7 @@ const drop: ProposalMaker = async (ws, request, from) => {
   const entries = [...gone.map((l) => asEntry(line(l), READ_FIELD, 'yes', 'no')), ...[...new Set(gone.map((l) => l.folder))].map((f) => asEntry(f, FOLDER_FIELD, 'named', left.has(lineKey(f, 'x')) ? 'named, with fewer files' : ''))];
   // a second line for the same file that Studio cannot make out stays, and then nobody knows whether the game still reads it
   const rest = parseEconomyCore(after); const still = new Map(gone.map((l) => [l, mayNameToo(rest, l.key)])); const open = gone.some((l) => still.get(l)!.length);
-  const what = gone.length === 1 ? '1 loot file' : `${n(gone.length)} loot files`;
+  const what = gone.length === 1 ? '1 loot file' : `${n(gone.length)} loot files`; const lines = core.doc.lines.filter((l) => gone.some((g) => g.key === lineKey(l.folder, l.file))).length; // a file can have more than one line, and all of them go
   return {
     files: [{ path: core.path, baseSha256: sha256Hex(core.buf), edits: toStored(plan.edits), entries }],
     preview: {
@@ -183,7 +184,7 @@ const drop: ProposalMaker = async (ws, request, from) => {
       ],
       notes: gone.some((l) => l.path !== null && !still.get(l)!.length) ? ['The files themselves stay as they are. While the game does not read them, what you change in them does nothing on your server.'] : [],
       list: {
-        title: open ? 'Lines for loot files taken out' : 'Loot files the game no longer reads', change: open ? `${gone.length === 1 ? '1 line' : `${n(gone.length)} lines`} fewer` : `${what} fewer`, suggested: false, added: 0, made: 'You chose this on the Loot files screen. No AI was used.',
+        title: open ? 'Lines for loot files taken out' : 'Loot files the game no longer reads', change: open ? `${lines === 1 ? '1 line' : `${n(lines)} lines`} fewer` : `${what} fewer${lines > gone.length ? `, ${n(lines)} lines` : ''}`, suggested: false, added: 0, made: 'You chose this on the Loot files screen. No AI was used.',
         writes: `Only the lines of ${gone.length === 1 ? 'this file' : 'these files'} go out of ${nameOf(core.path)}. Nothing else in it changes.`, columns: { before: 'Now', after: 'After' },
         rows: gone.map((l) => ({ item: r.now.files.find((f) => f.path === l.path)?.mod ?? line(l), note: l.file, before: l.how === 'unclear' ? 'named, but it is not clear which file it means' : l.path === null ? 'named, but the file is not in your working copy' : `read from ${line(l)}`, after: still.get(l)!.length ? 'not known' : 'not read' })),
       },

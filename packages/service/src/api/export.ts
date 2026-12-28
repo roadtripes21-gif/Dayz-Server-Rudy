@@ -1,6 +1,7 @@
 // X1 (mock-ups 12 and 13): what to copy to the server by hand (D-026). Studio never touches the server: it checks the working copy, lists what changed since the
 // owner last copied, and puts those files in a new folder of their own, studio/export/E-0001 and so on. The working copy itself is only read.
 // What was made and what was copied is remembered in Git, file by file, in Studio's own marks (apart from History's studio/ snapshots, which restores use).
+import { WHY_IGNORED } from '@studio/core';
 import { lstat, mkdir, open, readFile, readdir, rename, rm } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -8,11 +9,12 @@ import { dirname, join, resolve } from 'node:path';
 import { changedFilesSince, UNKNOWN, type ChangedFile, type OnServer, type Version } from '../batch/changes';
 import { healForExport } from '../batch/commit';
 import { BatchError } from '../batch/errors';
-import { assertFullWorkingCopy, git, gitCatBlobs, gitText } from '../batch/git';
+import { assertFullWorkingCopy, git, gitCatBlobs, gitText, passedOver } from '../batch/git';
 import { checkManagedPath } from '../batch/paths';
 import { gitBlobOid } from '../batch/verify';
+import { Workspace } from './workspace';
 import { NOTHING_PLACED, onlyMarks, placedLoot, sentThere, usedWhereItLies } from '../loot/placed';
-import { checkWorkingCopy, type Check, type CheckItem } from './checks';
+import { checkWorkingCopy, isChecked, type Check, type CheckItem } from './checks';
 
 export interface ExportFile extends ChangedFile { /** The path without the working copy's own folder: where it goes on the server, and in the export folder. */ name: string }
 export interface ExportFolder {
@@ -173,13 +175,25 @@ async function lookOver(o: Where & { all?: boolean }): Promise<Looked> {
   await healForExport(o.repoRoot);
   await assertFullWorkingCopy(o.repoRoot, [o.workDir]); // a file Git does not look at could differ from everything said here (Codex X-13)
   const { newest, used } = await readMarks(o.repoRoot);
+  const ws = new Workspace(o.repoRoot, o.workDir); const passed = await passedOver(o.repoRoot, o.workDir); const disk = { listed: await ws.list(), passed: new Set(passed), read: (p: string) => readPatiently(join(o.repoRoot, p)).catch(() => ws.read(p)) };
+  let held: ReadonlyMap<string, { mode: string; oid: string }> = new Map(); // every file Git has now
   let loot = NOTHING_PLACED; // the mods' loot files go to the place their lines name (docs/records/milestone-2/loot-files.md)
-  const changed = await changedFilesSince({ repoRoot: o.repoRoot, managedRoots: [o.workDir], onServer: onServerNow(newest), every: o.all, elsewhere: { of: async (files, had) => (loot = await placedLoot(o.repoRoot, o.workDir, files, had)).from, stays: (p) => usedWhereItLies(p, o.workDir), by: sentThere, marks: onlyMarks } });
+  const changed = await changedFilesSince({ repoRoot: o.repoRoot, managedRoots: [o.workDir], onServer: onServerNow(newest), every: o.all, elsewhere: { of: async (files, had) => { held = new Map(files); loot = await placedLoot(o.repoRoot, o.workDir, files, had, disk); return loot.from; }, stays: (p) => usedWhereItLies(p, o.workDir), by: sentThere, marks: onlyMarks } });
   const checks = await checkWorkingCopy({ ...o, files: changed.files, outside: changed.outside, loot });
-  const other = await otherBytes(o.repoRoot, changed.files.filter((f) => !changed.outside.includes(f.source ?? f.path)));
-  if (other.length) checks.splice(1, 0, { id: 'other-bytes', level: 'fix', items: other });
-  const there = await notGone(o.repoRoot, changed.files.filter((f) => !changed.outside.includes(f.path)), [...loot.from.values()]);
+  // every file Git has, not only those on the list: one that only looks the same to Git would be on no list at all (F-538)
+  const mine = new Set(changed.files.map((f) => f.source ?? f.path)); const rest = [...held].filter(([p, f]) => !mine.has(p) && /^100/.test(f.mode)).map(([path, f]) => ({ path, oid: f.oid }));
+  const other = await otherBytes(o.repoRoot, [...changed.files, ...rest].filter((f) => !changed.outside.includes(('source' in f ? f.source : undefined) ?? f.path)));
+  if (other.length) checks.splice(checks[0]?.level === 'ok' ? 0 : 1, checks[0]?.level === 'ok' ? 1 : 0, { id: 'other-bytes', level: 'fix', items: other });
+  // a place of which it is not certain which file belongs there has a line of its own, and nothing is asked to be deleted there
+  const unsure = new Set([loot.torn, loot.other, loot.slipped, loot.split].flatMap((places) => [...places.keys()]));
+  const there = await notGone(o.repoRoot, changed.files.filter((f) => !changed.outside.includes(f.path) && !unsure.has(f.path.toLowerCase())), [...loot.from.values()]);
   if (there.length) checks.splice(checks[0]?.level === 'ok' ? 0 : 1, checks[0]?.level === 'ok' ? 1 : 0, { id: 'not-gone', level: 'fix', items: there }); // in place of "Nothing was changed outside Studio", which cannot be said then
+  // files that Git passes over are in no list of changes, and Export cannot hold them: so while Studio reads one, nothing may be called unchanged. One that a "Fix" line names already is not said twice
+  const said = checks.filter((c) => c.level === 'fix').flatMap((c) => c.items.flatMap((i) => [i.path, i.detail, ...(i.also ?? [])])); const unseen: string[] = []; for (const p of passed) if (isConfig(p, o.workDir) && (await ws.exists(p))) unseen.push(p);
+  if (unseen.length) {
+    const at = checks.findIndex((c) => c.id === 'outside'); const items = [...(checks[at]?.items ?? []), ...unseen.filter((p) => !said.some((t) => t.includes(p))).map((path) => ({ path, detail: PASSED }))];
+    checks.splice(Math.max(at, 0), at < 0 ? 0 : 1, ...(items.length ? [{ id: 'outside' as const, level: 'fix' as const, items }] : []));
+  }
   // a "Fix" line names a file as it lies in the working copy: on the list that file stands under its place on the server
   for (const c of checks) if (c.level === 'fix') for (const i of c.items) { const there = changed.files.filter((f) => f.source?.toLowerCase() === i.path.toLowerCase()).map((f) => f.path); if (there.length) i.also = [...(i.also ?? []), ...there]; }
   const files = changed.files.map((f) => ({ ...f, name: nameOf(f.path, o.workDir) }));
@@ -196,11 +210,15 @@ async function lookOver(o: Where & { all?: boolean }): Promise<Looked> {
   };
 }
 
+const PASSED = `Git was told to ignore this file, so Studio cannot compare it, save it or copy it. If it is a leftover, delete it or move it out. ${WHY_IGNORED}`;
+/** A file that Studio reads as part of the server's settings. Not what the running server keeps for itself: storage_1 and the like, straight in a mission folder. */
+const isConfig = (path: string, workDir: string): boolean => isChecked(path) && !/^mpmissions\/[^/]+\/storage_-?\d+\//i.test(path.slice(workDir.length + 1)) && !/(^|\/)battleye\//i.test(path);
+
 /**
  * The folder is made from the copies in Git, so each of those must be the file in the working copy, byte for byte. Git can call a file unchanged while its own copy is different:
  * a setting in a .gitattributes file makes it change the line endings (Codex X-1 of 23 Dec). So the bytes themselves are compared, every time.
  */
-async function otherBytes(repoRoot: string, files: ChangedFile[]): Promise<CheckItem[]> {
+async function otherBytes(repoRoot: string, files: Pick<ChangedFile, 'path' | 'source' | 'oid'>[]): Promise<CheckItem[]> {
   const out: CheckItem[] = [];
   for (const { path: place, source: path = place, oid } of files) {
     if (oid === null) continue;

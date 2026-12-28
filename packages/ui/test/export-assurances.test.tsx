@@ -23,8 +23,10 @@ const state = (o: Partial<ExportState> = {}): ExportState => ({ since: { kind: '
 const folder = (o: Partial<NonNullable<ExportState['latest']>> = {}) => ({ id: 'E-0001', folder: 'X:\\Demo\\studio\\export\\E-0001', at: '2020-03-04T10:00:00', state: 'complete' as const, problems: [], current: true, files: 3, deletes: ['zones/Demo_Old.json'], ...o });
 const COPIED = { kind: 'copied' as const, id: 'E-0000', at: '2020-03-04T10:00:00', after: 'B-0007' };
 const LOOT = 'mpmissions/demo.island/mod_loot'; const loot = [file('mpmissions/demo.island/cfgeconomycore.xml'), file(`${LOOT}/Demo_Gear/types.xml`, { source: 'server-copy/mods/Demo Gear/types.xml', items: null }), file(`${LOOT}/Demo_Cars/types.xml`, { source: 'server-copy/mods/Demo Cars/types.xml', items: null, change: 'new' }), file(`${LOOT}/Demo_Old/types.xml`, { items: null, change: 'delete' })];
+const IGNORED = 'Git was told to ignore this file, so Studio cannot compare it, save it or copy it.';
 const STATES: Record<string, ExportState> = {
   "a folder with the mods' loot files": state({ files: loot, latest: folder({ files: 3, deletes: [`${LOOT}/Demo_Old/types.xml`] }) }), 'a line without its loot file': state({ files: loot, blocked: true, latest: folder({ current: false }), checks: checks({ 'loot-lines': 'fix' }) }),
+  'everything copied, and a loot file of which it is not certain that it belongs at its place': state({ files: [], since: COPIED, blocked: true, checks: checks({ 'loot-lines': 'fix' }) }), 'nothing changed yet, and a file that Git was told to ignore': state({ files: [], since: { kind: 'none' }, blocked: true, checks: checks({ outside: 'fix' }).map((c) => (c.id === 'outside' ? { ...c, items: [{ path: 'server-copy/zones/x.json', detail: IGNORED }] } : c)) }),
   'everything copied': state({ files: [], since: COPIED }), 'nothing changed yet': state({ files: [], since: { kind: 'none' } }), 'nothing changed since the start': state({ files: [], since: { kind: 'start' } }),
   'everything copied, and a file changed outside Studio': state({ files: [], since: COPIED, blocked: true, checks: checks({ outside: 'fix', 'limits-untouched': 'look' }) }), 'nothing changed yet, but for a file outside Studio': state({ files: [], since: { kind: 'none' }, blocked: true, checks: checks({ outside: 'fix' }) }),
   'a list and no folder': state(), 'a list since he last copied': state({ since: COPIED, files: LIST.slice(0, 2) }), 'one file, put back by a restore': state({ since: COPIED, files: [file('zones/Demo_Old.json', { change: 'delete', batches: [], undone: ['B-0008'] })] }),
@@ -44,7 +46,7 @@ const MAY_STAY: (string | RegExp)[] = [
   'Check again', 'Show checks', 'Hide checks', 'Show', 'Hide', 'Make a new folder', 'Make the export folder', "I've copied them", 'List everything since the start', 'List only what changed since you last copied', 'Yes, all of it', 'No, or only part of it', 'Go back',
   /^(db|zones)\/\w+\.(xml|json)$/, /^mpmissions\/demo\.island\/[\w/]+\.xml$/, /^the whole file \(B-\d+\)$/, /^its line was taken out \(B-\d+\)$/, /^\d+ items? \(B-\d+\)$/, /^(made|deleted) in B-\d+$/, /^listed because /, /^put back by a restore \(/, 'Look first', /see the "Fix" line above$/,
   /^last copied .*\(after B-0007\)$/, /^Changes you saved in Git by hand before /, 'Put the "Fix" lines above right first.', /^The last folder, E-0001, (is no longer on the disk|no longer holds what Studio put in it)/, /^If (you have not copied its files|you had already copied)/,
-  /^(I had already |The server was stopped, and I )/, /^Did you copy E-0001 to your server\?$/, /^It was made .* Choose Yes only if /, 'Fix', 'Look', ': a detail', 'server-copy/zones/x.json', 'and more',
+  /^(I had already |The server was stopped, and I )/, /^Did you copy E-0001 to your server\?$/, /^It was made .* Choose Yes only if /, 'Fix', 'Look', ': a detail', `: ${IGNORED}`, 'server-copy/zones/x.json', 'and more',
 ];
 /** `counted`: he is in another program. While a request runs, a line about something wrong stays as well, but not how many (F-482). */
 const mayStay = (l: string, s: ExportState, counted = false) => MAY_STAY.some((m) => (typeof m === 'string' ? m === l : m.test(l))) || s.checks.filter((c) => c.level !== 'ok').some((c) => (counted ? checkText(c, 3, notListed(s.checks)) : checkSaid(c, 3, 'checking', new Date(), notListed(s.checks))).some((t) => t.trim() === l));
@@ -98,13 +100,18 @@ describe('a file changed outside Studio', () => {
     }
   });
 });
+describe('Export stops, and the list is empty', () => {
+  it('no sentence says that no server file has changed or that there is nothing to copy (Codex X-2 of 28 December)', async () => {
+    let n = 0; for (const [name, s] of Object.entries(STATES)) { if (!s.blocked || s.files.length) continue; n++; const { first } = open(s); await first(); const all = lines().join(' | '); expect(all, name).toContain('Nothing to copy yet'); expect(all, name).not.toMatch(/No server file ha[sd] changed|nothing changed yet|Nothing to copy( \||$)/); expect(all, name).toMatch(/Something in your working copy has to be put right first: see the "Fix" line above\.|A file in the "Fix" line above was changed outside Studio/); cleanup(); } expect(n).toBe(4);
+  });
+});
 describe('while he is in another program, what was right is said with its time', () => {
   it.each(Object.keys(STATES))('%s', async (name) => {
     const s = STATES[name]!; const { first } = open(s); await first(); await press('Show checks'); const now = lines(); act(() => { window.dispatchEvent(new Event('blur')); }); const away = lines();
     expect(away.filter((l) => !mayStay(l, s, true) && !/checked at 14:03|^Checked at 14:03: |^OK when Studio checked, at 14:03\.$/.test(l) && !COPYING.some((m) => (typeof m === 'string' ? m === l : m.test(l)))), 'these lines call something right without a time').toEqual([]);
     expect(said(away, /^OK when Studio checked/)).toHaveLength(said(away, /^OK$/).length);
     expect(said(away, /to fix, \d+ to look at/)).toEqual([expect.stringMatching(/ \(checked at 14:03\)$/)]);
-    expect(away).toContain(`${listTitle(s.files, s.since.kind, false, undefined, notListed(s.checks))} (checked at 14:03)`);
+    expect(away).toContain(`${listTitle(s.files, s.since.kind, false, undefined, notListed(s.checks) || (s.blocked && !s.files.length))} (checked at 14:03)`);
     for (const l of said(away, /server file ha[sd]/)) expect(l).toMatch(/^No server file had changed.* Studio checks again when you come back to this window\.$/);
     for (const l of said(away, /each identical|, identical|only files to delete/)) expect(l).toMatch(/^Checked at 14:03: /);
     expect(away).not.toContain('nothing changed yet');
@@ -114,8 +121,12 @@ describe('while he is in another program, what was right is said with its time',
 
 describe('while Studio looks again it does not say how many things are wrong either (F-482, Codex X-15 of 27 Dec)', () => {
   const many = (id: Check['id'], level: Check['level'], n: number, o: Partial<Check> = {}): Check => ({ id, level, items: Array.from({ length: n }, () => ({ path: 'server-copy/zones/x.json', detail: 'a detail' })), ...o });
+  it('a file that Git was told to ignore is not called changed outside Studio', () => {
+    const some = (...details: string[]) => checkText({ id: 'outside', level: 'fix', items: details.map((detail) => ({ path: 'x', detail })) }, 0).join(' ');
+    expect(some(IGNORED)).toBe('1 file is not in Git. What to do stands below. Then check again.'); expect(some(IGNORED, IGNORED)).toMatch(/^2 files are not in Git\./); expect(some(IGNORED, 'x')).toMatch(/^2 files were changed outside Studio, or not in Git\. Put them back/);
+  });
   /** Every line that can say that something is wrong, for one thing and for several. */
-  const WRONG = [1, 2, 7].flatMap((n) => [many('outside', 'fix', n), many('not-gone', 'fix', n), many('other-bytes', 'fix', n), { ...many('other-bytes', 'fix', n), items: many('outside', 'fix', n).items.map((i) => ({ ...i, detail: 'Not compared: x' })) }, many('changed-readable', 'fix', n), many('changed-readable', 'look', n), many('changed-readable', 'look', n, { unchecked: n }), many('changed-readable', 'look', n + 2, { unchecked: n }),
+  const WRONG = [1, 2, 7].flatMap((n) => [many('outside', 'fix', n), { ...many('outside', 'fix', n), items: many('outside', 'fix', n).items.map((i) => ({ ...i, detail: IGNORED })) }, many('not-gone', 'fix', n), many('other-bytes', 'fix', n), { ...many('other-bytes', 'fix', n), items: many('outside', 'fix', n).items.map((i) => ({ ...i, detail: 'Not compared: x' })) }, many('changed-readable', 'fix', n), many('changed-readable', 'look', n), many('changed-readable', 'look', n, { unchecked: n }), many('changed-readable', 'look', n + 2, { unchecked: n }),
     many('min-above-nominal', 'look', n), many('names', 'look', n), many('limits-untouched', 'look', n), many('duplicates', 'look', n), { ...many('duplicates', 'look', n), items: many('names', 'look', n).items.map((i) => ({ ...i, detail: 'not checked' })) }, many('market-no-types', 'look', n), many('other-unreadable', 'look', n), many('loot-lines', 'fix', n)]);
   it('no line of a check has a number in it, or one word for one thing and another for more; it still says what is wrong', () => {
     for (const more of [false, true]) for (const c of WRONG) {

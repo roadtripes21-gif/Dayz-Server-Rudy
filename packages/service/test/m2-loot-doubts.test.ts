@@ -55,7 +55,7 @@ describe('a file the server has is never a file to delete while a line may still
 
 describe('a line that names the place of a loot file as something else (X-5)', () => {
   it.each([[`<file name="${FILE}" type="events"/>`], [`<file name="${FILE}" type="types"/><file name="${FILE}" type="events"/>`]])('nothing goes to that place, and Export says why: %s', async (files) => {
-    const s = await studio({ [CORE]: core(`\t<ce folder="${FOLDER}">${files}</ce>`) }); expect((await state(s)).blocked).toBe(false); await s.save(stock(7)); expect(await list(s)).toEqual([['mods/Demo Gear/gear_types.xml', 'replace']]);
+    const s = await studio({ [CORE]: core(`\t<ce folder="${FOLDER}">${files}</ce>`) }); expect((await state(s)).blocked).toBe(true); /* also when nothing goes there yet (the owner's yes, 28 December) */ await s.save(stock(7)); expect(await list(s)).toEqual([['mods/Demo Gear/gear_types.xml', 'replace']]);
     const [stop, ...more] = await stops(s); expect(more).toEqual([]); expect(stop!.detail).toContain('"events"'); expect(stop!.detail).toContain(GEAR); expect(stop!.also).toContain(GEAR);
     s.write(CORE, core(...ce(FOLDER, FILE))); s.commit(); expect((await state(s)).blocked).toBe(false); expect(await list(s)).toEqual([[CORE_AT, 'replace'], [GEAR_AT, 'new']]);
   });
