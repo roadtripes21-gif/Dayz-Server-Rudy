@@ -114,6 +114,7 @@ describe('the workflow', () => {
     ]);
     // no other check may have its name: GitHub could take that one for it
     expect(runs.map((r) => r.name)).not.toContain('windows-latest'); expect(jobs.flatMap(bare).filter((l) => /^ {4}name:/.test(l))).toEqual(['    name: Which systems to test', `    name: Owner's yes needed`, '    name: Type check and tests (${{ matrix.name }})${{ needs.changes.outputs.suffix }}', '    name: Type check and tests (windows-latest)${{ needs.changes.outputs.suffix }}', '    name: ${{ matrix.name }}${{ needs.changes.outputs.suffix }}', '    name: gitleaks (full history)']);
+    expect(jobs.filter((j) => bare(j).some((l) => l.includes('(windows-latest)')))).toEqual(joins); // also not in a list that names are taken from
     for (const f of readdirSync(join(root, '.github/workflows')).filter((n) => n !== 'ci.yml')) expect(readFileSync(join(root, '.github/workflows', f), 'utf8'), f).not.toContain('Type check and tests');
   });
   it('its command, run for real, is red for every answer but "success"', () => {
@@ -175,7 +176,8 @@ describe('the workflow', () => {
       '          rm -rf .fixtures',
       '      - run: node scripts/github-tests.mjs',
     ]);
-    // what stands above the jobs counts for all of them: a "defaults:" there could give every command a shell that is always green
+    // what stands beside the jobs counts for all of them, above or below: a "defaults:" there could give every command a shell that is always green
+    expect(text.filter((l) => /^\S/.test(l))).toEqual(['name: CI', 'on:', 'permissions:', 'concurrency:', 'jobs:']);
     expect(bare(jobs.join('\n').split('\njobs:\n')[0]!).map(plain)).toEqual([
       'name: CI',
       'on:',
