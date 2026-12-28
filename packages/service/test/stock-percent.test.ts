@@ -2,7 +2,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { makeRig, TYPES, type Rig } from './api-helpers';
+import { beginnings, makeRig, TYPES, type Rig } from './api-helpers';
 import { STARTING_POINT } from '../src/batch/git';
 
 let rig: Rig;
@@ -26,6 +26,9 @@ const read = async () => (await rig.get(`/api/types?file=${encodeURIComponent(TY
 const item = async (name: string) => { const e = (await read()).entries.find((x: any) => x.name === name); return { now: [e.nominal, e.min], stock: e.stock && [e.stock.nominal, e.stock.min], own: e.own }; };
 const percents = async () => (await read()).remembered.percents;
 const onDisk = () => readFileSync(join(rig.repo.root, TYPES), 'utf8');
+const begin = beginnings((r) => { rig = r; }, () => rig);
+/** The same as `await start(); const b = await set(120);`, done once, a copy for each test. */
+const at120 = begin(null, async () => { save(XML, 'percent fixture'); return set(120); });
 
 describe('a percentage is of the stock amount, and it is remembered', () => {
   it('120% and then 110% gives 110% of stock, also after Studio is started again; 100% puts the file back byte for byte', async () => {
@@ -96,8 +99,7 @@ describe('a percentage is of the stock amount, and it is remembered', () => {
     expect(await percents()).toEqual([{ category: 'alpha', percent: 200 }]);
   });
   it('a restore brings back the percentage that belongs to the files', async () => {
-    await start();
-    const one = await set(120); await set(200);
+    const one = await at120(); await set(200);
     await back(`studio/${one}-after`);
     expect(await percents()).toEqual([{ category: 'alpha', percent: 120 }]);
     expect(await item('Common')).toEqual({ now: [12, 6], stock: [10, 5], own: null });
@@ -106,8 +108,7 @@ describe('a percentage is of the stock amount, and it is remembered', () => {
     expect(onDisk()).toBe(XML);
   });
   it('each category, and each file, has its own', async () => {
-    await start();
-    await set(120); await set(50, { category: 'beta' });
+    await at120(); await set(50, { category: 'beta' });
     expect(await percents()).toEqual([{ category: 'alpha', percent: 120 }, { category: 'beta', percent: 50 }]);
     const MOD = 'server-copy/mods/Demo/types.xml';
     rig.repo.write(MOD, XML); rig.repo.git('add', '-A', '--', 'server-copy'); rig.repo.git('commit', '-q', '-m', 'a mod');
@@ -117,8 +118,7 @@ describe('a percentage is of the stock amount, and it is remembered', () => {
 
 describe('items the owner set himself', () => {
   it('are left alone by the percentage, until they are put back to stock: then it decides again', async () => {
-    await start();
-    await set(120); await hand('Common', { nominal: 33 });
+    await at120(); await hand('Common', { nominal: 33 });
     expect(await item('Common')).toEqual({ now: [33, 17], stock: [10, 5], own: 'hand' });
     const p = (await ask(110)).body;
     expect(p.preview.group).toMatchObject({ own: ['Common'], follow: [] });
@@ -151,8 +151,7 @@ describe('items the owner set himself', () => {
     expect((await item('Common')).now).toEqual([12, 6]);
   });
   it('a number changed outside Studio is left alone too, and can be put back', async () => {
-    await start();
-    await set(120);
+    await at120();
     save(onDisk().replace('<nominal>12</nominal>', '<nominal>77</nominal>'));
     expect((await item('Common')).own).toBe('outside');
     await set(130);
@@ -161,8 +160,7 @@ describe('items the owner set himself', () => {
     expect(await item('Common')).toEqual({ now: [13, 7], stock: [10, 5], own: null });
   });
   it('a restore to before the hand edit takes the mark away with it', async () => {
-    await start();
-    await set(120); const b = await hand('Common', { nominal: 33 });
+    await at120(); const b = await hand('Common', { nominal: 33 });
     await back(`studio/${b}-before`);
     expect(await item('Common')).toEqual({ now: [12, 6], stock: [10, 5], own: null });
   });
@@ -183,8 +181,7 @@ describe('stock amounts', () => {
     expect((await item('Rare')).stock).toEqual([1, 1]);
   });
   it('an item or a file that came later has the numbers it came with, whatever Studio did before that', async () => {
-    await start();
-    await set(120);
+    await at120();
     save(onDisk().replace('</types>', t('Later', 8, 4, 'alpha') + '</types>'));
     expect(await item('Later')).toEqual({ now: [8, 4], stock: [8, 4], own: null });
     expect((await item('Common')).stock).toEqual([10, 5]);
@@ -199,8 +196,7 @@ describe('stock amounts', () => {
     expect(await item('Common')).toEqual({ now: [25, 5], stock: [10, 5], own: 'outside' });
   });
   it('batches from before this was kept: what a percentage wrote is not "set by you", and the next one starts from stock', async () => {
-    await start();
-    const b = await set(120);
+    const b = await at120();
     const rel = `studio/ledger/${b}.json`; const { economy: _gone, ...old } = JSON.parse(readFileSync(join(rig.repo.root, rel), 'utf8'));
     rig.repo.write(rel, JSON.stringify(old, null, 2) + '\n'); rig.repo.git('add', '-A', '--', 'studio/ledger'); rig.repo.git('commit', '-q', '--amend', '--no-edit'); rig.repo.git('tag', '-f', `studio/${b}-after`); // as an older Studio wrote it, in that same save
     expect(await percents()).toEqual([]);
@@ -209,8 +205,7 @@ describe('stock amounts', () => {
     expect((await item('Common')).now).toEqual([11, 6]);
   });
   it('when Studio\'s own record is gone it says so and gives no stock amount; one item can still be changed', async () => {
-    await start();
-    const b = await set(120);
+    const b = await at120();
     rmSync(join(rig.repo.root, 'studio', 'ledger', `${b}.json`));
     const r = await read();
     expect(r.remembered).toEqual({ ok: false, message: expect.stringContaining(`its own record of ${b} is missing`), percents: [] });
@@ -320,8 +315,7 @@ describe('review of 23 Dec 2026', () => {
     expect(onDisk()).toBe(was);
   });
   it('"could not tell" is not "stale": when the history cannot be read just now, the list says so and nothing is approved or applied', async () => {
-    await start();
-    await set(120);
+    await at120();
     const a = (await ask(150)).body; const b = (await rig.post('/api/proposals', { kind: 'types-percent', file: TYPES, category: 'beta', percent: 150 })).body;
     await rig.post(`/api/proposals/${b.id}/reject`, {});
     const file = join(rig.repo.root, 'studio', 'ledger', 'B-0001.json'); const text = readFileSync(file, 'utf8');
@@ -349,11 +343,11 @@ describe('Codex review of 23 Dec 2026', () => {
   const one = (body: any, name = 'Q') => { const e = body.entries.find((x: any) => x.name === name); return { now: [e.nominal, e.min], stock: e.stock && [e.stock.nominal, e.stock.min], own: e.own }; };
   const move = (from: string, to: string, message = 'a new name') => { mkdirSync(dirname(join(rig.repo.root, to)), { recursive: true }); rig.repo.git('mv', from, to); rig.repo.git('commit', '-q', '-m', message); };
   const Q = doc(t('Q', 10, 4, 'alpha'), t('R', 40, 20, 'alpha'), t('S', 8, 8, 'beta'), t('T', 3, 1, 'beta'));
+  const q120 = begin(null, async () => { save(Q, 'percent fixture'); return set(120); }); // the same with these items
 
   describe('X-4, X-9: a record that is gone or damaged is never passed over', () => {
     it('the record of a restore is gone: no stock amount, no percentage, no status and no restore, but the reason', async () => {
-      await start(Q);
-      const b = await set(120);
+      const b = await q120();
       await back(`studio/${b}-before`);
       expect(await percents()).toEqual([]);
       rmSync(ledger('R-0001')); await rig.restart();
@@ -372,15 +366,13 @@ describe('Codex review of 23 Dec 2026', () => {
       expect((await rig.get('/api/history')).body.unavailable).toBeUndefined();
     });
     it('a record that was deleted by hand and committed is missed too', async () => {
-      await start(Q);
-      const b = await set(120);
+      const b = await q120();
       await back(`studio/${b}-before`);
       rig.repo.git('rm', '-q', 'studio/ledger/R-0001.json'); rig.repo.git('commit', '-q', '-m', 'tidying');
       expect((await read()).remembered.message).toContain('its own record of R-0001 is missing');
     });
     it('a record that still reads, but is not what Studio saved', async () => {
-      await start(Q);
-      const b = await set(120);
+      const b = await q120();
       change(b, (r) => { r.economy[0].percent = 90; });
       const why = `its own record of ${b} in studio/ledger is not as Studio saved it`;
       expect((await read()).remembered).toEqual({ ok: false, message: expect.stringContaining(why), percents: [] });
@@ -397,8 +389,7 @@ describe('Codex review of 23 Dec 2026', () => {
       expect((await read()).remembered).toEqual({ ok: false, message: expect.stringContaining(`its own record of ${b} in studio/ledger holds something Studio never writes`), percents: [] });
     });
     it.each([['empty, as after a power cut', ''], ['cut off', '{"batch": "B-0'], ['no record at all', 'null']])('a record that cannot be read is named everywhere, also in History: %s', async (_what, bytes) => {
-      await start(Q);
-      const b = await set(120);
+      const b = await q120();
       rig.repo.write(`studio/ledger/${b}.json`, bytes);
       const why = `its own record of ${b} in studio/ledger cannot be read`;
       expect((await read()).remembered.message).toContain(why);
@@ -407,8 +398,7 @@ describe('Codex review of 23 Dec 2026', () => {
       expect((await rig.get('/api/export')).body.error.message).toContain(why);
     });
     it('other line endings, as another Git program may write them, are not damage', async () => {
-      await start(Q);
-      const b = await set(120);
+      const b = await q120();
       writeFileSync(ledger(b), readFileSync(ledger(b), 'utf8').replace(/\n/g, '\r\n'));
       expect((await read()).remembered).toEqual({ ok: true, percents: [{ category: 'alpha', percent: 120 }] });
     });
@@ -475,8 +465,7 @@ describe('Codex review of 23 Dec 2026', () => {
     const kept = { now: [19, 8], stock: [10, 4], own: 'hand' };
     it('another name in another folder', async () => {
       const to = MOVED;
-      await start(Q);
-      await set(120); await hand('Q', { nominal: 19 });
+      await q120(); await hand('Q', { nominal: 19 });
       move(TYPES, to);
       const r = await at(to);
       expect(r.remembered).toEqual({ ok: true, percents: [{ category: 'alpha', percent: 120 }] });
@@ -493,8 +482,7 @@ describe('Codex review of 23 Dec 2026', () => {
       expect((await at(to)).remembered.percents).toEqual([{ category: 'alpha', percent: 150 }]);
     });
     it('only the capitals change, saved in Git', async () => { // no restore across it here: Windows has one file where Git has two, so a restore refuses there (older than this)
-      await start(Q);
-      await set(120); await hand('Q', { nominal: 19 });
+      await q120(); await hand('Q', { nominal: 19 });
       move(TYPES, CAPS);
       const r = await at(CAPS);
       expect(r.remembered).toEqual({ ok: true, percents: [{ category: 'alpha', percent: 120 }] });
@@ -516,23 +504,20 @@ describe('Codex review of 23 Dec 2026', () => {
       expect(one(r, 'A')).toEqual({ now: [12, 5], stock: [12, 5], own: null });
     });
     it('a number changed by hand in the same save is still "changed outside Studio"', async () => {
-      await start(Q);
-      await set(120);
+      await q120();
       rig.repo.git('mv', TYPES, MOVED.replace('mine/', '')); const to = MOVED.replace('mine/', '');
       rig.repo.write(to, readFileSync(join(rig.repo.root, to), 'utf8').replace('<nominal>12</nominal>', '<nominal>77</nominal>')); rig.repo.git('add', '-A', '--', 'server-copy'); rig.repo.git('commit', '-q', '-m', 'both');
       expect(one(await at(to))).toEqual({ now: [77, 5], stock: [10, 4], own: 'outside' });
     });
     it('on Windows a file renamed by capitals only, which Git does not notice, is still the same file', async () => {
-      await start(Q);
-      await set(120); await hand('Q', { nominal: 19 });
+      await q120(); await hand('Q', { nominal: 19 });
       renameSync(join(rig.repo.root, TYPES), join(rig.repo.root, CAPS));
       expect(one(await at(CAPS))).toEqual(kept);
       const r = (await at(CAPS)).remembered;
       expect(r).toEqual({ ok: true, percents: [{ category: 'alpha', percent: 120 }], note: expect.stringContaining(`Git knows this file as ${TYPES}, with other capital letters.`) }); // saving would be refused, so that is said first
     });
     it('a new name on disk that is not saved in Git yet: that is said, nothing can be saved, and the memory is back once it is saved (review of the fixes, 1)', async () => {
-      await start(Q);
-      await set(120);
+      await q120();
       const to = TYPES.replace('types', 'my_types'); renameSync(join(rig.repo.root, TYPES), join(rig.repo.root, to));
       const r = await at(to);
       expect(r.remembered).toEqual({ ok: true, percents: [], note: expect.stringContaining('This file is not saved in Git yet') });
@@ -545,8 +530,7 @@ describe('Codex review of 23 Dec 2026', () => {
       expect((await rig.get('/api/proposals')).body.proposals.find((x: any) => x.id === p.body.id).status).toBe('stale');
     });
     it('what a restore undid does not count: an item that came in again has the numbers it came in with now (review of the fixes, 4)', async () => {
-      await start(Q);
-      await set(120);
+      await q120();
       const without = readFileSync(join(rig.repo.root, TYPES), 'utf8'); const withNew = (n: number) => without.replace('</types>', `${t('New', n, 5, 'alpha')}</types>`);
       save(withNew(50), 'a mod adds an item');
       await set(130);
@@ -566,8 +550,7 @@ describe('Codex review of 23 Dec 2026', () => {
       expect(await item('Q')).toEqual({ now: [15, 6], stock: [10, 4], own: null });
     });
     it('another file under the old name starts afresh, and what happens to it is not the renamed one\'s', async () => {
-      await start(Q);
-      await set(120);
+      await q120();
       move(TYPES, MOVED);
       save(doc(t('Q', 70, 30, 'alpha')), 'the new version of the game file');
       expect((await read()).remembered).toEqual({ ok: true, percents: [] });
@@ -578,8 +561,7 @@ describe('Codex review of 23 Dec 2026', () => {
       expect(one(await at(MOVED))).toEqual({ now: [12, 5], stock: [10, 4], own: null });
     });
     it('when it cannot be told that it is the same file, that is said', async () => {
-      await start(Q);
-      await set(120);
+      await q120();
       rig.repo.git('rm', '-q', TYPES); rig.repo.git('commit', '-q', '-m', 'away');
       mkdirSync(dirname(join(rig.repo.root, MOVED)), { recursive: true });
       rig.repo.write(MOVED, Q); rig.repo.git('add', '-A', '--', 'server-copy'); rig.repo.git('commit', '-q', '-m', 'and here');

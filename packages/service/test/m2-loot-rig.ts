@@ -1,5 +1,5 @@
 // A made-up map with the loot files of four mods, and an item facts file made from made-up mods, behind the real service, for the m2-loot tests.
-import { afterEach, expect, vi } from 'vitest';
+import { afterAll, afterEach, expect, vi } from 'vitest';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -12,7 +12,11 @@ import { ownerFetch } from './seen';
 
 vi.setConfig({ testTimeout: 240000 }); // Git is several times slower on Windows
 const undo: (() => void | Promise<void>)[] = [];
-afterEach(async () => { while (undo.length) await undo.pop()!(); });
+const cleanUp = async () => { while (undo.length) await undo.pop()!(); };
+let together = false;
+afterEach(async () => { if (!together) await cleanUp(); }); afterAll(cleanUp);
+/** For a test file whose tests run a few at a time (describe.concurrent). Each has a studio of its own, with its own folders and port, and all of them go when the last test is done: after one test the others still need theirs. */
+export const runTogether = () => { together = true; };
 
 export const M = 'server-copy/mpmissions/demo.island', CORE = `${M}/cfgeconomycore.xml`, OWN = `${M}/db/types.xml`, MADE = `${M}/mod_loot/Added_by_Studio/added_types.xml`;
 export const GEAR = 'server-copy/mods/Demo Gear/gear_types.xml', CARS = 'server-copy/mods/Demo Cars/types.xml', TWIN = 'server-copy/mods/Twin/types.xml', ODD = 'server-copy/mods/Odd/odd_types.xml';

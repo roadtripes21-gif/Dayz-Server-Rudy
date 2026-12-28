@@ -1,7 +1,7 @@
 // Test helpers for the batch/ledger library. Every test works in its own throw-away repo made with mkdtemp:
 // no test ever points at the real project repository (so no stray commits or tags can reach the dev branch).
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, rmSync } from 'node:fs';
+import { cpSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, rmSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { inject } from 'vitest';
@@ -65,8 +65,9 @@ export function folderWithoutGit(prefix = 'studio-nogit-'): string {
 /** F-081: the environment for any Git command a test runs outside makeRepo: the owner's own Git settings are not read. */
 export function isolatedGitEnv(): NodeJS.ProcessEnv { return { ...process.env, ...gitIsolation() }; }
 
-export function makeRepo(opts: { autocrlf?: boolean; attributes?: boolean; files?: Record<string, Uint8Array | string> } = {}): TestRepo {
+export function makeRepo(opts: { autocrlf?: boolean; attributes?: boolean; files?: Record<string, Uint8Array | string>; /** A folder made by makeRepo before: the new one is a copy of it, with its history, and nothing else here is done */ copyOf?: string } = {}): TestRepo {
   const root = mkdtempSync(join(tmpdir(), 'studio-test-'));
+  if (opts.copyOf) cpSync(opts.copyOf, root, { recursive: true, preserveTimestamps: true });
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     ...gitIsolation(),
@@ -74,7 +75,7 @@ export function makeRepo(opts: { autocrlf?: boolean; attributes?: boolean; files
     GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid',
   };
   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8' });
-  git('init', '-q', '-b', 'main');
+  if (!opts.copyOf) git('init', '-q', '-b', 'main');
   if (opts.autocrlf !== undefined) git('config', 'core.autocrlf', String(opts.autocrlf));
   const t: TestRepo = {
     root, env, git,
@@ -84,6 +85,7 @@ export function makeRepo(opts: { autocrlf?: boolean; attributes?: boolean; files
     cleanup: () => rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }), // FR8: on Windows a file in the throw-away folder can still be held for a moment (EPERM in Ed's click-through, 18 Dec 2026); rmSync tries again for a busy file, not for a busy folder (removeWhenFree does)
     removeWhenFree: () => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }),
   };
+  if (opts.copyOf) { git('update-index', '-q', '--refresh'); return t; } // Git's list of files also holds where each one lies on the disk, and that is new
   if (opts.attributes) t.write('.gitattributes', 'server-copy/** -text\nreference/** -text\n');
   t.write(README, 'readme\n');
   const files = opts.files ?? { [TYPES_PATH]: typesFixture(), [MARKET_PATH]: marketFixture() };

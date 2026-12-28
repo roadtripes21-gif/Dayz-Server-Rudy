@@ -3,12 +3,13 @@ import { describe, it, expect } from 'vitest';
 import { existsSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { checkNewFile } from '../src/batch/batch';
 import { numbers } from './m2-stock-rig';
-import { add, CARS, ce, core, CORE, drop, FILES, GEAR, like, load, M, MADE, OWN, studio, type, types } from './m2-loot-rig';
+import { add, CARS, ce, core, CORE, drop, FILES, GEAR, like, load, M, MADE, OWN, studio, type, types, runTogether } from './m2-loot-rig';
 
 const RED = 'TW_Crowbar_Red', BLUE = 'TW_Crowbar_Blue', SAW = 'TW_Hacksaw';
 const LINE = core(...ce('mod_loot/Added_by_Studio', 'added_types.xml'));
 
-describe('GET /api/loot/items', () => {
+runTogether();
+describe.concurrent('GET /api/loot/items', () => {
   const rows = (body: any) => body.from.flatMap((f: any) => f.families); const of = (body: any, name: string) => rows(body).find((x: any) => x.names.includes(name));
   it('lists what a player can carry and no loot file has, by where it comes from, with the item of the map each family is like', async () => {
     const { status, body } = await (await studio()).get('/api/loot/items'); expect(status).toBe(200); expect(body).toMatchObject({ facts: { ok: true }, unread: [], problem: null, own: 'mod_loot/Added_by_Studio/added_types.xml', ownRead: false, categories: ['weapons', 'clothes', 'tools'], tiers: ['Tier1', 'Tier2'], zones: ['Tier1', 'Tier2'] });
@@ -28,7 +29,7 @@ describe('GET /api/loot/items', () => {
   });
 });
 
-describe('loot-add', () => {
+describe.concurrent('loot-add', () => {
   it("makes Studio's own loot file and the line for it in one go, with nothing in stock, and Restore takes both away again", async () => {
     const s = await studio(); const p = await s.ask(add(like([RED, BLUE]), like([SAW], 'Hacksaw', { tiers: ['Tier1', 'Tier2'], own: true }))); expect(p.summary).toBe('New loot entries: 3 items');
     expect(p.preview.list).toMatchObject({ added: 3, suggested: false, change: '3 items new in a loot file of their own', writes: `A new file, ${MADE}, with these entries, and the lines in cfgeconomycore.xml that make the game read it. Nothing else changes.` }); expect(p.preview.list.rows[2]).toEqual({ item: SAW, note: 'like Hacksaw', before: null, after: 'tools; Tier1 Tier2; none on the map' });
@@ -93,7 +94,7 @@ describe('loot-add', () => {
   });
 });
 
-describe('Export, before a line can get to the server without its file', () => {
+describe.concurrent('Export, before a line can get to the server without its file', () => {
   it('makes no folder while cfgeconomycore.xml names a file that is gone, says why, and does again after a restore; the own loot file goes with it', async () => {
     const s = await studio(); await s.save(add(like([RED]))); const first = (await s.get('/api/export')).body; expect(first.blocked).toBe(false); expect(first.files.map((f: any) => f.name)).toEqual(['mpmissions/demo.island/cfgeconomycore.xml', 'mpmissions/demo.island/mod_loot/Added_by_Studio/added_types.xml']);
     const batch = await s.save(load(GEAR)); expect((await s.get('/api/export')).body.blocked).toBe(false); rmSync(s.full(GEAR)); s.commit(); const state = (await s.get('/api/export')).body; expect(state.blocked).toBe(true); expect(state.checks.find((c: any) => c.id === 'loot-lines')).toEqual({ id: 'loot-lines', level: 'fix', items: [{ path: CORE, detail: 'It makes the game read mod_loot/Demo_Gear_xdc002a93/gear_types.xml, and that file is gone from your working copy.' }] });
@@ -143,7 +144,7 @@ describe('Export, before a line can get to the server without its file', () => {
   });
 });
 
-describe('the safety net for a new file', () => {
+describe.concurrent('the safety net for a new file', () => {
   const net = (path: string, text: string) => () => checkNewFile(path, new TextEncoder().encode(text));
   it("lets a loot file through only in Studio's own place, and only when every entry in it can be read and changed", () => {
     expect(net(MADE, types(type(RED)))).not.toThrow(); expect(net(`${M}/other/added_types.xml`, types(type(RED)))).toThrow('would not parse cleanly');

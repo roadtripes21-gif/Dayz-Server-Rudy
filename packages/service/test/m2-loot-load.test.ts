@@ -1,11 +1,12 @@
 // The lines that make the game read the mods' loot files, through the real service: what the screen is told, what an approval writes, and what stops one. Made-up files (m2-loot-rig.ts).
 import { describe, it, expect } from 'vitest';
 import { rmSync } from 'node:fs';
-import { add, CARS, CORE, ce, core, drop, FILES, GEAR, like, load, M, MADE, ODD, OWN, studio, TWIN, type, types } from './m2-loot-rig';
+import { add, CARS, CORE, ce, core, drop, FILES, GEAR, like, load, M, MADE, ODD, OWN, studio, TWIN, type, types, runTogether } from './m2-loot-rig';
 
 const of = (loot: any, path: string) => loot.files.find((f: any) => f.path === path);
 
-describe('GET /api/loot', () => {
+runTogether();
+describe.concurrent('GET /api/loot', () => {
   it("says of each loot file whether the game reads it, and where it goes on the server when it does not", async () => {
     const l = await (await studio()).loot(); expect(l.core).toEqual({ path: CORE, problem: null, known: true, odd: [] }); expect(l.lines).toEqual([]); expect(l.shared).toEqual([]);
     expect(of(l, OWN)).toMatchObject({ status: 'base', items: 3 }); expect(of(l, GEAR)).toMatchObject({ mod: 'Demo Gear', status: 'ready', items: 2, place: { folder: 'mod_loot/Demo_Gear_xdc002a93', file: 'gear_types.xml' }, server: 'mpmissions\\demo.island\\mod_loot\\Demo_Gear_xdc002a93\\gear_types.xml', inMap: ['Log'], stopped: false });
@@ -33,7 +34,7 @@ describe('GET /api/loot', () => {
   });
 });
 
-describe('loot-load', () => {
+describe.concurrent('loot-load', () => {
   it('adds the lines and not one byte more, says where the files go, and Restore takes the lines out again', async () => {
     const s = await studio(); const p = await s.ask(load(GEAR, CARS)); expect(p.summary).toBe('Loot files: the game reads 2 more');
     expect(p.preview.list).toMatchObject({ title: 'Loot files the game reads', change: '2 loot files with 3 items, not read until now', rows: [{ item: 'Demo Gear', note: 'gear_types.xml, 2 items', before: 'not read', after: 'read from mod_loot/Demo_Gear_xdc002a93/gear_types.xml' }, { item: 'Demo Cars', note: 'types.xml, 1 item', before: 'not read', after: 'read from mod_loot/Demo_Cars_x61bd6bd7/types.xml' }] });
@@ -90,7 +91,7 @@ describe('loot-load', () => {
   });
 });
 
-describe('loot-drop', () => {
+describe.concurrent('loot-drop', () => {
   it('takes out a line in Studio\'s folder for a file it does not know as a loot file, and names it by its place', async () => {
     const s = await studio({ [CORE]: core(...ce('mod_loot/X', 'loot.xml')), [`${M}/mod_loot/X/loot.xml`]: types(type('X_Hat')) }); expect((await s.loot()).lines).toEqual([expect.objectContaining({ how: 'here', path: `${M}/mod_loot/X/loot.xml`, canStop: true })]);
     const p = await s.ask(drop(['mod_loot/X', 'loot.xml'])); expect(p.summary).toBe('Loot files: the game no longer reads mod_loot/X/loot.xml'); expect(p.preview.list.rows).toEqual([{ item: 'mod_loot/X/loot.xml', note: 'loot.xml', before: 'read from mod_loot/X/loot.xml', after: 'not read' }]); await s.approve(p); expect(s.text(CORE)).not.toContain('loot.xml');
