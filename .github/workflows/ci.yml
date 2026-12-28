@@ -106,6 +106,18 @@ jobs:
           if [ ! -f .base/scripts/checks/documents-only.mjs ]; then echo "FULL RUN: main cannot tell yet."; exit 0; fi
           node .base/scripts/checks/documents-only.mjs < /dev/null
 
+      - name: TRIAL, taken out again
+        if: ${{ !cancelled() }}
+        env:
+          TESTED: ${{ github.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          TARGET: main
+        run: |
+          unset GITHUB_OUTPUT
+          node scripts/checks/documents-only.mjs < /dev/null
+          git rev-list --parents -n 1 HEAD
+          exit 1
+
   # A mark for whoever merges: it RUNS when the owner's typed yes is needed, and is SKIPPED when no listed file is touched. If the answer is missing for any reason, it runs.
   # It is green either way, because it only reports: the merge rule is docs/records/build-block-rule.md, section 4.
   owner-yes:
