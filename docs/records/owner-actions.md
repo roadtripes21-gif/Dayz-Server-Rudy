@@ -19,10 +19,11 @@ One line per item: `- [ ] <what in plain words> (<source>, <date>)`. The Session
   - It is in the project, because it shows your own files. It holds the steps of the line above as well, so you can follow the page alone.
   - Give milestone 2 a new data folder, as the page says. Never open that folder with the older program (F-405).
   - The first real AI run is yours alone, after you saved your table of tiers by ammunition. Try one small mod. The web search is off; leave it off for that.
-- [ ] Say whether the new words since your last yes are fine (there are pictures of them in the project; nothing waits for it; Goal 7, 26 Dec 2026)
-  - The sorting words that `milestone-2/goal-2.md` calls not approved, what Claude suggests for the sorting (`milestone-2/goal-6.md`), the copy step of Export for the loot files (`loot-files.md`), and hidden ticks on Suggestions (`goal-4.md`, G4-16). The words of the last check (DV-132 to DV-135) are approved, 27 Dec 2026.
 - [x] Say whether the new sentences of DV-180 to DV-182 are fine: a trader where players can only sell a new item, or only get it as an attachment (approved by Ed from five pictures, 28 Dec 2026, 16:52 UTC)
-- [ ] Look at the new sentences of DV-170 to DV-174 and DV-180 to DV-185 when you click through milestone 2 in the real Studio: `milestone-2/words-to-see.md` says what makes each one appear. They are approved for now (your rule of 28 Dec 2026, 18:21 UTC: "all wording is auto approved"), and nothing waits for it
+- [ ] Say whether a few new buttons and lists may stay: they went in before you had said yes to them, and the rule on words does not cover them (work on `milestone-2` goes on meanwhile; to be answered before milestone 2 goes into `main`; GR-010; D-052, point 4; 28 Dec 2026)
+  - For what Claude suggests (`milestone-2/goal-6.md`): "Ask for a second opinion", "Never mind", "Read it again", the choice "Suggested by Claude" under "How sure", and the list "Unsure and refused answers". Pictures: `milestone-2/ai-suggestions/` in the project.
+  - On Proposals, for a sorting change: two lists, one for what changes in the file and one for what only Studio keeps (`milestone-2/goal-2.md`). Picture: `milestone-2/sorting/codex-26dec/2-proposals-two-lists.png` in the project.
+- [ ] Look at the new words of milestone 2 when you click through it in the real Studio: `milestone-2/words-to-see.md` says what makes each one appear (D-052, 28 Dec 2026). They are approved, and nothing waits for it; say then what should read differently
 - [ ] Optional: protect the branch `milestone-2` on GitHub as `main` is, until it is merged (Goal 1, 25 Dec 2026)
 - [ ] Typed yes to bring milestone 2 into `main`, after Codex has seen all of it and you have looked (`milestone-2.md`; Goal 7, 26 Dec 2026)
 - [ ] Delete the temporary branch `claude/project-thread-rap4bt` on GitHub, under Branches (left from the Windows tests of 24 Dec; no pull request uses it; GitHub refuses the deletion to Claude; approved by Ed, 25 Dec 2026, 04:59 UTC)
@@ -30,6 +31,7 @@ One line per item: `- [ ] <what in plain words> (<source>, <date>)`. The Session
 - [ ] Decide on accepting milestone 1, after the next Codex run and the look on your PC (GR-008; section 1 of `compliance-register-m1.md`; from block 6, 22 Dec 2026)
 
 ## Done or superseded
+- [x] Say whether the new words of Goals 2, 4 and 6 and of the loot files on Export are fine (Goal 7, 26 Dec 2026) — no longer needed, 28 Dec 2026: words on a screen are approved without asking (D-052). They are on `milestone-2/words-to-see.md`
 - [x] Say whether the new sentences of DV-170 to DV-174 are fine that the pictures show: which trader sells a new item already, an item that stands twice in a loot file, and what Studio says while it cannot read a file (28 Dec 2026) — approved by Ed, 28 Dec 2026, 15:57 UTC ("All the above text on the picture is approved."); the words that were in no picture have a line of their own under "Open"
 - [x] Say whether the alarm for missing tests may go up to what runs in milestone 2 now, and whether the small GitHub job that joins the two Windows parts may get a proper test (F-527, F-528; 28 Dec 2026) — approved by Ed, 28 Dec 2026, 01:12 UTC ("yes approved")
 - [x] Say whether the other new sentences of DV-140 are fine, which were in no picture: one when a zone's file changed since you saw it, and three when Studio cannot tell which zone or trader you meant (nothing waits for it; 27 Dec 2026) — approved by Ed, 28 Dec 2026, 01:02 UTC ("yes all approved")

@@ -88,7 +88,7 @@ One line for each ammunition his mods have guns or magazines for, with the tiers
 - **Proposals and History name each line**, with its tiers before and after (the same rule as F-353).
 - **Until he saves it, nothing changes.** The draft only shows what the table would be.
 
-Against the picture: the two extra tabs of the loot files stand beside it, so the sentence at the top is below the tabs, and on all five screens the tabs are a little narrower and the search box is shorter. The names are those of the published list (".338 LM", "12ga"). New are the words for a line he changed or has not saved, and what the bar at the bottom says then. He is shown a picture afterwards.
+Against the picture: the two extra tabs of the loot files stand beside it, so the sentence at the top is below the tabs, and on all five screens the tabs are a little narrower and the search box is shorter. The names are those of the published list (".338 LM", "12ga"). New are the words for a line he changed or has not saved, and what the bar at the bottom says then. The words are approved since 28 Dec 2026 under the owner's rule on words (D-052).
 
 ## The owner's answers of 26 December 2026
 Eight questions were put to him that morning (`cmsg_01XLuyjwBAS8aj7mNBQwd1zmXfdoPtQhZzNThTcKxkWDwW`). At 12:03 UTC he answered "1. Yes 2. Yes 3. Yes 4. Yes 5. Yes 6. Yes 7. Yes 8. Yes" (`cmsg_01XLuyjwBAS8aj7mNBQwd1zm2v7CL4hYEJ8RvNjpNMfBTv`). Two are about sorting.
@@ -113,4 +113,4 @@ He said yes to these at 15:28 UTC, below: the choices "Approved" and "Changed by
 
 **At 15:28 UTC** he answered two questions with "Yes to both" (`cmsg_01XLuyjwBAS8aj7mNBQwd1zmF1mGPgmTqELhGV4xDL9TN8`). The first: "Expansion tiers: can these merge (PR 45) with the old and new tier table, the yellow 'file missing' line, the 'Use that' link, and the two extra 'How sure' choices?"
 
-**At 15:30 UTC** he wrote: "I am now at work. So won't be available for a while, whatever you can work through including fixes are all authorised until midnight." (`cmsg_01XLuyjwBAS8aj7mNBQwd1zmNnTSp35o17n8jcrcUNcah5`). The repairs for Codex's findings of that day went in on it. What is new on the screen with them is shown to him in a picture afterwards; he has not approved it one by one: the two lists on Proposals with the subcategory and the reason, and "Unique is no place on the map" with "pick them" on Sort items.
+**At 15:30 UTC** he wrote: "I am now at work. So won't be available for a while, whatever you can work through including fixes are all authorised until midnight." (`cmsg_01XLuyjwBAS8aj7mNBQwd1zmNnTSp35o17n8jcrcUNcah5`). The repairs for Codex's findings of that day went in on it. What is new on the screen with them was not approved one by one; its words are approved since 28 Dec 2026 under the owner's rule on words (D-052), which does not cover the lists themselves: the two lists on Proposals with the subcategory and the reason, and "Unique is no place on the map" with "pick them" on Sort items.
