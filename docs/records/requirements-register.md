@@ -98,6 +98,7 @@ Left for install day. Not to be assumed; deferral is not a pass.
 | V-001 | Profile-folder mods load test (`$profile:` FindFile loading) | CLAUDE.md, brief | Deferred, outstanding |
 | V-002 | ADMParachute with Expansion-Core | CLAUDE.md | Deferred, outstanding |
 | V-003 | How the game treats a lowercase tier name (`tier1`), an undefined category, an empty category name, and where Deer Isle's tier zones are defined (the map files in `mapgroupproto.xml` carry no numbered tier tags, only `Unique` twice) | Step 6b review, 9 Dec 2026 | Deferred, outstanding |
+| V-005 | Which number counts when a trader lists an item by itself in another way than the item's whole Market file (Expansion's page about traders does not say). Ten or so items of Expansion's own trader files are like that, such as ammunition in `Weapons.json`. Until then Studio says that it does not know | F-600, 28 Dec 2026 | Deferred, outstanding |
 | V-004 | Known 1.30 blockers (Deer Isle navmesh, UnlockServer to UnlockOnServer) are reported fixed by the owner; not verified by Studio or Claude (was a second row numbered V-003; renumbered 16 Dec 2026, text and status unchanged) | brief, GR-032 | Reported fixed, unverified |
 
 ## D. Pending owner approval

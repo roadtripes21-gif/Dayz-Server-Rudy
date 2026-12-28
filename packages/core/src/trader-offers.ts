@@ -86,6 +86,13 @@ export function offerLine(fileName: string, c: PlannedChange): string {
   return `${fileName}: change ${what} from ${modeWord(c.before)} to ${modeWord(c.after)}`;
 }
 
+/** What players can do already with an item that is on the trader through categories with these numbers. Nothing is said when the numbers do not agree: which one counts is not known (F-601). */
+function canAlready(modes: (number | null)[]): string {
+  const all = [...new Set(modes.map((m) => m ?? 1))];
+  if (all.length !== 1) return '';
+  const can = ['buy it there, but not sell it', 'buy or sell it there', 'sell it there, but not buy it', 'get it there, but only as an attachment'][all[0]!];
+  return ` Players can already ${can}.`;
+}
 const isMode = (m: unknown): m is number => typeof m === 'number' && Number.isInteger(m) && m >= 0 && m <= 3;
 const MODE_TEXT = 'The mode must be 0, 1, 2 or 3.';
 
@@ -268,7 +275,7 @@ export function planTraderOffers(buf: Uint8Array, changes: TraderChange[], marke
         if (back && !back.locked) { back.alive = true; back.mode = mode; }
         else slots.push({ kind: 'category', name: info.name, mode, orig: null, origMode: null, alive: true, locked: null, raw: info.name, at: n });
         if (info.exchange) warn(n, `The category ${info.name} is a currency category (its Market file is marked as currency). Offering it as goods is allowed but unusual.`);
-        for (const it of aliveItems()) if (info.itemKeys.has(it.name.toLowerCase())) warn(n, `This trader already lists ${it.name} on its own; it would also be sold through ${info.name}.`);
+        for (const it of aliveItems()) if (info.itemKeys.has(it.name.toLowerCase())) warn(n, `This trader already lists ${it.name} on its own; ${mode === 2 ? `it would also be listed through ${info.name}, where players can only sell it` : mode === 3 ? `it would also be listed through ${info.name}, only as an attachment` : `it would also be sold through ${info.name}`}.`);
         return;
       }
       default:
@@ -282,8 +289,8 @@ export function planTraderOffers(buf: Uint8Array, changes: TraderChange[], marke
     const info = market.items.get(c.name.toLowerCase());
     const s = info && slots.find((x) => x.alive && x.kind === 'item' && x.orig === null && x.name === info.className);
     if (!info || !s) return;
-    const via = slots.filter((x) => x.alive && x.kind === 'category' && market.categories.get(x.name)?.itemKeys.has(info.className.toLowerCase())).map((x) => x.name);
-    if (via.length) err(n, `This trader already offers ${info.className} through its ${via.length === 1 ? 'category' : 'categories'} ${via.join(', ')}, so it is not added again on its own. Players can already buy or sell it there.`);
+    const via = slots.filter((x) => x.alive && x.kind === 'category' && market.categories.get(x.name)?.itemKeys.has(info.className.toLowerCase()));
+    if (via.length) err(n, `This trader already offers ${info.className} through its ${via.length === 1 ? 'category' : 'categories'} ${via.map((x) => x.name).join(', ')}, so it is not added again on its own.${canAlready(via.map((x) => x.mode))}`);
   });
   if (errs.length) return fail(errs, warns);
 

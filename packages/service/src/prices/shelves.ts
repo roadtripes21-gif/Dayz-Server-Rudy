@@ -1,6 +1,6 @@
 // The owner's Market files as the price suggestions and their proposals see them, and the file new items go in. Read only.
 import { posix } from 'node:path';
-import { isExchangeCategory, isForNew, NEW_ENDING, parseMarketCategory, type MarketCategoryDoc, type Shelf, type TraderDoc } from '@studio/core';
+import { isExchangeCategory, isForNew, NEW_ENDING, parseMarketCategory, type MarketCategoryDoc, type Shelf, type TraderDoc, type Way, wayOf } from '@studio/core';
 
 export interface MarketFile { path: string; name: string; buf: Uint8Array; doc: MarketCategoryDoc; /** It holds what players pay with. */ money: boolean }
 export const nameOf = (path: string): string => posix.basename(path).replace(/\.json$/i, '');
@@ -26,15 +26,33 @@ export function fileForNew(files: readonly MarketFile[], home: MarketFile): { pa
   return there ? { path: there.path, name: there.name, there } : { path, name, there: null };
 }
 
-/** Which traders have something already, by the names of their files. A trader sells whole Market files, and also items it lists one by one (F-551). */
+/** By what players can do with it there, the traders that list a thing, by the names of their files. */
+export type Ways = Partial<Record<Way, string[]>>;
+/** Which traders have something already, by the names of their files; by the whole path where two traders' files have the same name. A trader lists whole Market files, and also items one by one (F-551); the number behind each says whether players can buy it at all (F-600). */
 export interface OnTraders {
-  /** Those that offer a whole Market file. */ file(name: string): string[];
+  /** Those that list a whole Market file. */ file(name: string): string[];
   /** Those that list one of these items by itself: once it has a price in the Market, that counts there at once. */ item(...names: string[]): string[];
+  /** The same two, with what players can do there. Where a trader lists the file in one way and the item by itself in another, which of the two counts is not known: it is under `clash`, and no longer under `alone`. A trader where that goes for every item is not under `whole` either. */
+  ways(file: string, names: readonly string[]): { whole: Ways; alone: { name: string; ways: Ways }[]; clash: { name: string; on: string[] }[] };
   /** Trader files that cannot be read. While there is one, nobody can say that no trader has a thing. */ unread: string[];
 }
+type Listed = Map<string, Map<string, Way>>;
 export function onTraders(traders: readonly { path: string; doc: TraderDoc }[]): OnTraders {
-  const files = new Map<string, Set<string>>(), items = new Map<string, Set<string>>(); const put = (m: Map<string, Set<string>>, name: string, path: string) => { const k = name.toLowerCase(); const at = m.get(k); if (at) at.add(nameOf(path)); else m.set(k, new Set([nameOf(path)])); };
+  const files: Listed = new Map(), items: Listed = new Map(); const none: ReadonlyMap<string, Way> = new Map(); const times = new Map<string, number>(); const key = (path: string) => nameOf(path).toLowerCase(); for (const { path } of traders) times.set(key(path), (times.get(key(path)) ?? 0) + 1);
+  const put = (m: Listed, name: string, path: string, way: Way) => { const k = name.toLowerCase(); const at = m.get(k) ?? new Map<string, Way>(); m.set(k, at); const by = times.get(key(path))! > 1 ? path : nameOf(path); const had = at.get(by); at.set(by, had && had !== way ? 'unsure' : way); };
   // an entry with an odd ending ("Rifles:9") still names the file, as it does on Traders
-  for (const { path, doc } of traders) { for (const c of doc.categories) put(files, c.locked ? c.name.split(':')[0]! : c.name, path); for (const i of doc.items) put(items, i.name, path); }
-  return { file: (name) => [...(files.get(name.toLowerCase()) ?? [])].sort(), item: (...names) => [...new Set(names.flatMap((n) => [...(items.get(n.toLowerCase()) ?? [])]))].sort(), unread: traders.filter((t) => !t.doc.ok).map((t) => t.path) };
+  for (const { path, doc } of traders) { for (const c of doc.categories) put(files, c.locked ? c.name.split(':')[0]! : c.name, path, wayOf(c)); for (const i of doc.items) put(items, i.name, path, wayOf(i)); }
+  const at = (m: Listed, name: string) => m.get(name.toLowerCase()) ?? none;
+  const grouped = (of: Iterable<[string, Way]>): Ways => { const out: Ways = {}; for (const [by, way] of [...of].sort((a, b) => (a[0] < b[0] ? -1 : 1))) (out[way] ??= []).push(by); return out; };
+  return {
+    file: (name) => [...at(files, name).keys()].sort(), item: (...names) => [...new Set(names.flatMap((n) => [...at(items, n).keys()]))].sort(), unread: traders.filter((t) => !t.doc.ok).map((t) => t.path),
+    ways(file, names) {
+      const whole = at(files, file); const differs = (name: string, by: string) => { const own = at(items, name).get(by); return own !== undefined && whole.has(by) && whole.get(by) !== own; };
+      return {
+        whole: grouped([...whole].filter(([by]) => !names.length || !names.every((n) => differs(n, by)))),
+        alone: names.flatMap((name) => { const own = [...at(items, name)].filter(([by]) => !differs(name, by)); return own.length ? [{ name, ways: grouped(own) }] : []; }),
+        clash: names.flatMap((name) => { const on = [...at(items, name).keys()].filter((by) => differs(name, by)).sort(); return on.length ? [{ name, on }] : []; }),
+      };
+    },
+  };
 }

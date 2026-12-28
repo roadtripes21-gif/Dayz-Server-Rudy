@@ -1,6 +1,6 @@
 // The proposal of the page "Trader prices": the prices the owner chose for one Market category. It writes nothing; approving and saving go the way of every proposal.
 // An item the file has gets one fixed price (lowest and highest the same). An item no Market file has is added, in a file of its own beside it (shelves.ts).
-import { newMarketFile, parseTrader, parseTypes, planFixedPrice, planNewItems, sha256Hex, type NewItem } from '@studio/core';
+import { type Way, newMarketFile, parseTrader, parseTypes, planFixedPrice, planNewItems, sha256Hex, type NewItem } from '@studio/core';
 import type { ProposalMaker } from '../api/features';
 import { bad, notFound, unprocessable } from '../api/errors';
 import { followUnsure, toStored, type FileChangeData, type Preview, type PreviewField, type ProposalList, type TypesReads } from '../api/proposals';
@@ -86,12 +86,23 @@ const chosen: ProposalMaker = async (ws, req, from) => {
       list.push({ item: r.name, ...note(r, r.colours!.length ? `and ${count(r.colours!.length, 'colour')} at the same price` : ''), before: null, after: n(r.price) });
     }
     // what is said about selling rests on the whole files a trader offers and on the items it lists by itself; a trader file that cannot be read can hold both
-    const whole = traders.file(into.name); const alone = fresh.flatMap((r) => [r.name, ...r.colours!]).flatMap((name) => { const on = traders.item(name); return on.length ? [{ name, on }] : []; });
+    const names = fresh.flatMap((r) => [r.name, ...r.colours!]); const { whole, alone, clash } = traders.ways(into.name, names);
     const old = (into.there?.doc.items ?? []).some((i) => traders.item(i.className, ...i.variants).length); const one = fresh.length === 1;
-    const until = whole.length || traders.unread.length ? '' : alone.length ? 'No trader offers that whole file. ' : `No trader offers that file, so ${old ? `the new ${one ? 'item is' : 'items are'} not` : 'nothing in it is'} sold until you add ${old && !one ? 'them' : 'it'} to a trader. `;
+    const until = traders.file(into.name).length || traders.unread.length ? '' : alone.length ? 'No trader offers that whole file. ' : `No trader offers that file, so ${old ? `the new ${one ? 'item is' : 'items are'} not` : 'nothing in it is'} sold until you add ${old && !one ? 'them' : 'it'} to a trader. `;
     notes.push(`${count(fresh.length, 'new item goes', 'new items go')} into ${into.there ? `${into.name}.json` : `a new Market file, ${into.name}.json`}. ${until}A new item is sold without a magazine or other parts.`);
-    if (whole.length) warnings.push(`${one ? 'The new item is' : 'The new items are'} on sale at once: ${whole.join(', ')} ${whole.length === 1 ? 'offers' : 'offer'} everything in ${into.name}.json.`);
-    if (alone.length) warnings.push(`On a trader's own list already, so ${alone.length === 1 ? 'its price counts' : 'their prices count'} there at once: ${alone.map((a) => `${a.name} (${a.on.join(', ')})`).join('; ')}.`);
+    // the number behind a trader's entry says whether players can buy it there at all (F-600)
+    const it = one ? 'the new item' : 'the new items', them = one ? 'it' : 'them'; const by = (way: Way, say: (on: string, single: boolean) => string) => { const on = whole[way]; if (on) warnings.push(say(on.join(', '), on.length === 1)); };
+    by('buy', (on, single) => `${one ? 'The new item is' : 'The new items are'} on sale at once: ${on} ${single ? 'offers' : 'offer'} everything in ${into.name}.json.`);
+    by('sell', (on) => `At ${on} players can only sell what is in ${into.name}.json, so they can sell ${it} there at once, but not buy ${them}.`);
+    by('part', (on, single) => `${on} ${single ? 'lists' : 'list'} ${into.name}.json for attachments only, so players can get ${it} there at once, but only as ${one ? 'an attachment' : 'attachments'}.`);
+    by('unsure', (on, single) => `${on} ${single ? 'lists' : 'list'} ${into.name}.json in a way Studio does not know, so it does not know whether ${it} ${one ? 'is' : 'are'} on sale at once.`);
+    const listed = (of: { name: string; on: string[] }[], say: (single: boolean) => string) => { if (of.length) warnings.push(`On a trader's own list ${say(of.length === 1)}: ${of.map((a) => `${a.name} (${a.on.join(', ')})`).join('; ')}.`); };
+    const own = (way: Way) => alone.flatMap((a) => (a.ways[way] ? [{ name: a.name, on: a.ways[way] }] : []));
+    listed(own('buy'), (single) => `already, so ${single ? 'its price counts' : 'their prices count'} there at once`);
+    listed(own('sell'), (single) => `already, so players can sell ${single ? 'it' : 'them'} there at once, but not buy ${single ? 'it' : 'them'}`);
+    listed(own('part'), (single) => `already, so players can get ${single ? 'it' : 'them'} there at once, but only as ${single ? 'an attachment' : 'attachments'}`);
+    listed(own('unsure'), (single) => `in a way Studio does not know, so it does not know whether ${single ? 'this item is' : 'these items are'} on sale there at once`);
+    listed(clash, () => 'in another way than the whole file, and Studio does not know which of the two counts');
     if (traders.unread.length) warnings.push(`Studio cannot read ${traders.unread.map((p) => `${nameOf(p)}.json`).join(', ')}, so it does not know whether ${traders.unread.length === 1 ? 'that trader sells' : 'those traders sell'} the new ${one ? 'item' : 'items'} at once.`);
   }
   if (!changes.length) throw unprocessable('no-change', 'That would not change anything.');

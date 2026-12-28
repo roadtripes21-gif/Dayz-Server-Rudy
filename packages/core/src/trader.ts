@@ -22,6 +22,9 @@ export interface TraderEntry {
   locked?: TraderLock;
   reason?: string;
 }
+/** What players can do with something a trader lists: buy it, only sell it, get it only as an attachment, or not known (a number Studio does not know). F-600 */
+export type Way = 'buy' | 'sell' | 'part' | 'unsure';
+export const wayOf = (e: Pick<TraderEntry, 'mode' | 'locked'>): Way => (e.locked ? 'unsure' : e.mode === 2 ? 'sell' : e.mode === 3 ? 'part' : 'buy');
 export interface TraderDoc {
   ok: boolean;
   issues: Issue[];
