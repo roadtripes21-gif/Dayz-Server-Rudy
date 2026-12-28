@@ -73,6 +73,9 @@ describe('a place stays with the file its line was approved for', () => {
     const s = await studio(); const other = 'server-copy/mpmissions/other.island'; s.write(`${other}/cfgeconomycore.xml`, core()); s.commit(); await s.save({ kind: 'types', file: CARS, name: 'DC_Wheel', nominal: 5 }); s.write(CORE, core(...ce(FOLDER, FILE))); s.commit();
     renameSync(s.full(M), join(s.repo.root, 'aside')); s.commit(); renameSync(join(s.repo.root, 'aside'), s.full(NEW)); gone(s, GEAR); s.write(SWAP, types(type('Unrelated'))); s.commit(); expect(JSON.stringify(await stops(s))).toContain(`that line was for ${GEAR}.`);
   });
+  it.each([['log.follow', 'true'], ['log.showRoot', 'false'], ['log.showSignature', 'true'], ['diff.renames', 'copies'], ['log.date', 'relative']])("the owner's own Git setting %s=%s changes nothing", async (name, value) => {
+    const s = await studio(); await s.save(load(GEAR)); s.repo.git('config', name, value); s.write('note.txt', 'x'); s.commit(); expect(await oneLine(s)).toEqual([['planned', GEAR, [], undefined]]); expect((await state(s)).blocked).toBe(false); gone(s, GEAR); s.write(SWAP, types(type('Unrelated'))); s.commit(); expect(await oneLine(s)).toEqual([['unclear', null, [SWAP], GEAR]]); await stops(s);
+  });
   it('the saved point that a restore went back to is gone from Git: Studio looks from each moment it can have been', async () => {
     const s = await studio(); await s.save(load(GEAR)); gone(s, GEAR); s.write(SWAP, types(type('Unrelated'))); s.commit(); const before = await oneLine(s); const stop = await s.save(drop([FOLDER, FILE])); await s.save(load(SWAP)); await s.restore(stop); expect(await oneLine(s)).toEqual(before);
     s.repo.git('tag', '-d', `studio/${stop}-before`); s.write('note.txt', 'x'); s.commit(); expect(await oneLine(s)).toEqual(before); await stops(s);

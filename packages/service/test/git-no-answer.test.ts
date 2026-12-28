@@ -10,7 +10,7 @@ import { savedPoint } from '../src/batch/commit';
 import { assertNothingStaged, assertRepo, git, saidYes } from '../src/batch/git';
 import { step } from './step-mocks';
 import { cleanUp } from './stopping';
-import { drop, GEAR, load, OWN, studio, type, types } from './m2-loot-rig';
+import { ce, CORE, core, drop, GEAR, load, OWN, studio, type, types } from './m2-loot-rig';
 
 const empty = mkdtempSync(join(tmpdir(), 'studio-no-answer-'));
 afterAll(async () => { step.at = null; await cleanUp(); await rm(empty, { recursive: true, force: true, maxRetries: 5 }); });
@@ -67,6 +67,13 @@ describe('a question Git did not answer is not a "no" (F-521)', () => {
       for (const at of [0, 0.2, 0.4, 0.6, 0.8, 0.99].map((x) => ends[Math.floor(x * ends.length)] ?? 0)) { fresh(); let j = 0; step.answer = (q, out) => (q === name && j++ === about.filter((x) => x.name === name && x.k < k).length ? out.subarray(0, at) : out); await ask(`${name}: ${at} bytes`); }
     }
   }, 400_000);
+
+  it('a history with its oldest changes missing is not remembered: the next look, with nothing saved in between, is right again (third fresh review)', async () => {
+    const s = await studio({ [CORE]: core(...ce('mod_loot/Demo_Gear', 'gear_types.xml')) }, { facts: false }); s.write('server-copy/note.txt', '1'); s.commit(); let cut = 0;
+    // the last file of the very first commit is gone from the answer, and what is left looks whole
+    step.answer = (name, out) => { if (!name.startsWith('git log') || !out.includes(1)) return out; cut++; const parts = out.toString('utf8').split('\0').filter((x, i, l) => x !== '' || i < l.length - 1); return Buffer.from(parts.slice(0, -2).join('\0')); };
+    const r = await s.get('/api/export'); step.answer = null; expect(cut).toBeGreaterThan(0); expect(r.status).toBe(500); const after = await s.get('/api/export'); expect([after.status, after.body.blocked], JSON.stringify(after.body)).toEqual([200, false]);
+  }, 60_000);
 
   /** From the moment `from` was asked, the questions that `fails` picks get no answer. */
   const failing = (fails: (n: string, seen: string[]) => boolean) => { const seen: string[] = []; const failed: string[] = []; step.at = (n) => { const no = n.startsWith('before git') && fails(n, seen); seen.push(n); if (no) { failed.push(n); throw new Error('no answer'); } }; return failed; };
