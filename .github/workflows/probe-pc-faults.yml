@@ -1,0 +1,56 @@
+# TEMPORARY, removed again in the next commit: runs the three repaired test files on GitHub's Windows, before and after the repair. Synthetic test files only, no private fixtures, no secrets.
+name: Probe PC test faults (temporary)
+on:
+  push:
+    branches: [claude/project-thread-1ohwe5]
+permissions:
+  contents: read
+jobs:
+  probe:
+    name: ${{ matrix.code }} the repair
+    strategy:
+      fail-fast: false
+      matrix:
+        code: [before, after]
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      FILES: packages/service/test/setup-command.test.ts packages/service/test/d1-data-folder.test.ts packages/service/test/d1-interrupt.test.ts
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ matrix.code == 'before' && 'eebb75b' || github.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.15.0
+      - run: npm ci
+      - name: Started with npx
+        continue-on-error: true
+        shell: bash
+        run: npx vitest run $FILES
+      - name: Started with node
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: node node_modules/vitest/vitest.mjs run $FILES
+      - name: Started with npx, as an account that may not make symbolic links
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/nolinks.cjs" <<'JS'
+          const fs = require('node:fs'); const real = fs.symlinkSync;
+          fs.symlinkSync = (target, path, type) => { if (type !== 'junction') throw Object.assign(new Error('EPERM: operation not permitted, symlink (stand-in)'), { code: 'EPERM' }); return real(target, path, type); };
+          require('node:module').syncBuiltinESMExports();
+          JS
+          NODE_OPTIONS="--require=$(cygpath -m "$RUNNER_TEMP/nolinks.cjs")" npx vitest run $FILES
+      - name: Which npm does a script get, with a wrong NPM_EXECPATH already there
+        if: always()
+        shell: pwsh
+        run: |
+          $d = Join-Path $env:RUNNER_TEMP 'p'; New-Item -ItemType Directory $d | Out-Null
+          Set-Content "$d/package.json" '{ "name": "p", "version": "1.0.0", "scripts": { "show": "node show.cjs" } }'
+          Set-Content "$d/show.cjs" "console.log('names:', Object.keys(process.env).filter((k) => k.toLowerCase() === 'npm_execpath').join(','), '| value:', process.env.npm_execpath)"
+          $env:NPM_EXECPATH = 'C:\nowhere\wrong-npm.js'; Set-Location $d; npm run show
