@@ -44,11 +44,13 @@ The browser tests need all of `server-copy/`. They also get all of `reference/`.
 | Owner's yes needed | No, a mark only (D-044) | Runs when the pull request touches a file in `scripts/checks/owner-yes.json`; skipped when it does not |
 
 **Only documents changed? Then the run is short** (D-051, owner, 27 Dec 2026). A document cannot break Studio, and the full Windows run takes about 40 minutes.
-- **What counts:** Markdown pages under `docs/`, and `README.md`, `CLAUDE.md` and `AGENTS.md`. Nothing else: not a picture, a list that a check reads (`.json`), a skill or a setting. `scripts/checks/documents-only.mjs` decides from GitHub's own list of changed files, with the copy on main. One other file, a list that is not complete, or no answer: everything runs.
+- **What counts:** Markdown pages under `docs/`, and `README.md`, `CLAUDE.md` and `AGENTS.md`. Nothing else: not a picture, a list that a check reads (`.json`), a skill or a setting. `scripts/checks/documents-only.mjs` decides, with the copy on main. It compares the very commit that this run tests with the branch it goes into, in Git itself, so an older run that is started again is judged by its own files and not by a later version (since 28 December 2026, F-610). One other file, another commit than the one under test, or no answer: everything runs.
 - **What still runs:** the type check, the records check, the public-repo check, the tests that read documents, gitleaks, the approved-pictures check and "Owner's yes needed".
 - **What does not:** every other test, and the browser tests. Those checks still report green, because GitHub requires them, and their log says plainly what was not run.
 - **On a pull request into another branch** the short checks have "- documents only" behind their names. GitHub points such a pull request at main by itself when its branch is merged. Main asks for the plain names, so it then waits for a run of its own.
 - A new test that reads a document has to be added to `DOCUMENT_TESTS` in that script. `documents-only.test.ts` finds the usual ways of reading one, not every way. One that is missed shows up in the next full run.
+
+**When "Which systems to test" fails,** the two "Type check and tests" checks are not skipped, because GitHub counts a skipped check as passed: they start, and their first step makes them red. When somebody stops the whole run by hand before they start, they do not report under their own names, and main keeps waiting for them.
 
 "Owner's yes needed" reads the list on main, not the one in the pull request, and always runs for a pull request that goes into another branch. It cannot see what a change does, so the rest of the merge rule (`build-block-rule.md`, section 4) still needs a look.
 

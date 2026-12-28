@@ -692,3 +692,11 @@ Codex's X-1 to X-4, X-6, X-10, X-12, X-14 and X-16. All were real: each was show
 | F-545 | 28 Dec 2026 | Browser test of the loot files (tests only) | Note | "nothing went wrong on any page" was red once on GitHub's Linux machine, on pull request 83. The new test took a mod's folder away while the page was still reading the items to sort. Studio then answers with an error, as it should, and the browser notes that. The public log does not show what the browser noted, so this is the one cause that was found, not a proof. | Ask `/api/sorting` again and again while a mod's folder is deleted: 404 or 500 now and then. | Fixed: the test changes the files before it opens the page. Left as it is: one of the two answers says only "Something went wrong inside Studio", not which file was gone. It is older than this. |
 
 F-546 to F-549 were not used. The next free number is F-577.
+
+## Codex daily review, 28 Dec 2026, afternoon: the checks on GitHub (main bba3370, milestone-2 9685beb)
+
+Its other findings come with their own fixes.
+
+| # | Date | Step | Severity | Finding | Reproduce | Status |
+|---|---|---|---|---|---|---|
+| F-610 | 28 Dec 2026 | Short run for documents, `ci.yml` (Codex, 28 Dec, X-4) | Should fix | Whether a pull request changes only documents was decided from GitHub's list of the moment, not from the version that the run tests. An older run with code in it, started again after the pull request had changed to one document, could make the short run and report green. And when the job that decides failed, the tests after it were skipped, which GitHub can count as passed. No wrong merge is known. | Give the script the number of files of the first version (1) and the list of the later one (one document): "SHORT RUN". | Fixed. The script compares the commit under test with the branch it goes into, in Git itself, and says no when that commit is not exactly the trial merge of this pull request. When the job that decides fails, the tests start and are red at once (`documents-only.test.ts`). |

@@ -7,11 +7,15 @@ import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DOCUMENT_TESTS, documentsOnly, isDocument } from '../../../scripts/checks/documents-only.mjs';
+import { DOCUMENT_TESTS, documentsOnly, isDocument, judgeTested } from '../../../scripts/checks/documents-only.mjs';
 import { testSourceFiles } from '../../../scripts/checks/test-baseline.mjs';
+import { isolatedGitEnv } from './helpers';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
-const row = (path: string, status = 'modified', was = '') => `${status}\t${path}\t${was}\n`;
+const clean = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(VITEST|NODE_OPTIONS|GITHUB_|STUDIO_|TESTED|HEAD_SHA|TARGET)/i.test(k)));
+const SHA = 'a'.repeat(40);
+/** One file as `git diff-tree --raw -z` prints it. */
+const row = (path: string, status = 'M', from = status === 'A' ? '000000' : '100644', to = status === 'D' ? '000000' : '100644') => `:${from} ${to} ${SHA} ${SHA} ${status}\0${path}\0`;
 
 describe('what counts as a document', () => {
   it.each(['docs/charter.md', 'docs/records/build-block-rule.md', 'docs/archive/records/plan.md', 'README.md', 'CLAUDE.md', 'AGENTS.md'])('yes: %s', (p) => { expect(isDocument(p)).toBe(true); });
@@ -20,24 +24,83 @@ describe('what counts as a document', () => {
 });
 
 describe('which pull requests make the short run', () => {
-  it('only documents: changed, new, removed or moved', () => {
-    const text = row('docs/charter.md') + row('docs/new.md', 'added') + row('docs/old.md', 'removed') + row('docs/archive/b.md', 'renamed', 'docs/b.md');
-    expect(documentsOnly(text, 4)).toEqual({ yes: true, why: 'only documents are changed (4)' });
+  it('only documents: changed, new or removed', () => {
+    expect(documentsOnly(row('docs/charter.md') + row('docs/new.md', 'A') + row('docs/old.md', 'D'))).toEqual({ yes: true, why: 'only documents are changed (3)' });
   });
   it('one other file is enough for everything, wherever it stands in the list', () => {
-    for (const other of ['packages/service/src/batch/batch.ts', '.github/workflows/ci.yml', 'docs/records/test-baseline.json', 'package-lock.json']) for (const text of [row(other) + row('docs/a.md'), row('docs/a.md') + row(other)]) {
-      const r = documentsOnly(text, 2); expect(r.yes, other).toBe(false); expect(r.why).toContain(other);
+    for (const other of ['packages/service/src/batch/batch.ts', '.github/workflows/ci.yml', 'docs/records/test-baseline.json', 'package-lock.json']) for (const status of ['M', 'A', 'D']) for (const raw of [row(other, status) + row('docs/a.md'), row('docs/a.md') + row(other, status)]) {
+      const r = documentsOnly(raw); expect(r.yes, other).toBe(false); expect(r.why).toContain(other);
     }
   });
-  it('a file moved into docs, or out of it, counts under both its names', () => {
-    expect(documentsOnly(row('docs/a.md', 'renamed', 'packages/core/src/edit.ts'), 1).yes).toBe(false);
-    expect(documentsOnly(row('packages/ui/src/a.ts', 'renamed', 'docs/a.md'), 1).yes).toBe(false);
+  it('a link or a program that is named like a page is not one', () => {
+    for (const [from, to] of [['100644', '120000'], ['120000', '100644'], ['000000', '100755'], ['100644', '160000']] as const) expect(documentsOnly(row('docs/a.md', from === '000000' ? 'A' : 'M', from, to)).yes, `${from} ${to}`).toBe(false);
   });
-  it('a line that is not laid out as GitHub does: everything runs', () => {
-    for (const line of ['renamed\tdocs/a.md\t\n', 'copied\tdocs/a.md\tpackages/core/src/a.ts\n', 'unchanged\tdocs/a.md\t\n', 'docs/a.md\n', 'modified\tdocs/a.md\n', 'modified\tdocs/a.md\tpackage.json\n']) expect(documentsOnly(line, 1).yes, line).toBe(false);
+  it('an answer that is not laid out as Git does, half an answer or none: everything runs', () => {
+    const one = row('docs/a.md');
+    for (const raw of ['', '\0', 'docs/a.md\n', one.slice(0, -1), one.slice(0, -10), one + row('docs/b.md').slice(0, -11), row('docs/a.md', 'T'), row('docs/a.md', 'R100'), row('docs/a.md', 'U'), row(''), `modified\tdocs/a.md\t\n`, one.replace(':', '::')]) expect(documentsOnly(raw).yes, JSON.stringify(raw)).toBe(false);
   });
-  it('no list, half a list or an unknown number of files: everything runs', () => {
-    for (const [text, n] of [['', 0], ['', 3], [row('docs/a.md'), 2], [row('docs/a.md'), 0], [row('docs/a.md'), Number.NaN], [row('docs/a.md') + row('docs/b.md'), 1]] as const) expect(documentsOnly(text, n).yes, `${n}`).toBe(false);
+});
+
+describe('it judges the commit under test, and no other (Codex X-4)', () => {
+  const dirs: string[] = [];
+  afterEach(async () => { for (const d of dirs.splice(0)) await rm(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); });
+  /** A branch "base", and pull requests out of it merged on trial, as GitHub does. */
+  function repo() {
+    const dir = mkdtempSync(join(tmpdir(), 'tested-')); dirs.push(dir);
+    const env = isolatedGitEnv();
+    const git = (...args: string[]) => { const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'core.autocrlf=false', ...args], { cwd: dir, encoding: 'utf8', env }); expect(r.status, `git ${args.join(' ')}: ${r.stderr}`).toBe(0); return r.stdout.trim(); };
+    const put = (path: string, text = path) => { mkdirSync(dirname(join(dir, path)), { recursive: true }); writeFileSync(join(dir, path), text); };
+    const commit = () => { git('add', '-A'); git('commit', '-qm', 'x', '--allow-empty'); return git('rev-parse', 'HEAD'); };
+    git('init', '-q', '-b', 'base'); put('docs/a.md'); put('app.ts', 'one\ntwo\nthree\n'); commit();
+    /** A pull request with these files, then the trial merge; the base may have moved in the meantime. */
+    const pull = (name: string, change: () => void, meanwhile?: () => void) => {
+      git('checkout', '-q', '-b', name, 'base'); change(); const head = commit();
+      git('checkout', '-q', 'base'); if (meanwhile) { meanwhile(); commit(); }
+      git('checkout', '-q', '--detach', 'base'); git('merge', '-q', '--no-ff', '--no-edit', name); return { head, tested: git('rev-parse', 'HEAD') };
+    };
+    return { dir, git, put, commit, pull };
+  }
+
+  it('documents only, also when code went into the branch in the meantime', () => {
+    const r = repo(); const p = r.pull('p', () => { r.put('docs/a.md', 'new'); r.put('docs/b c.md'); r.put('docs/ü.md'); }, () => r.put('app.ts', 'changed on the branch it goes into'));
+    expect(judgeTested(r.dir, p.tested, p.head)).toEqual({ yes: true, why: 'only documents are changed (3)' });
+  });
+  it('one file of code, also one that was moved into docs or taken back in a later version: everything runs', () => {
+    const r = repo(); const moved = r.pull('moved', () => { r.git('mv', 'app.ts', 'docs/app.md'); });
+    expect(judgeTested(r.dir, moved.tested, moved.head)).toEqual({ yes: false, why: 'not a document: app.ts' });
+    // Codex's case: the version under test changes code; the version after it changes one document instead. An old run that is started again still has the first one
+    const first = r.pull('first', () => r.put('app.ts', 'other')); r.git('checkout', '-q', 'first'); r.put('app.ts', 'one\ntwo\nthree\n'); r.put('docs/a.md', 'new'); const later = r.commit();
+    r.git('checkout', '-q', '--detach', first.tested); expect(judgeTested(r.dir, first.tested, first.head)).toEqual({ yes: false, why: 'not a document: app.ts' });
+    expect(judgeTested(r.dir, first.tested, later)).toMatchObject({ yes: false, why: expect.stringContaining('not the pull request merged') });
+  });
+  it('another commit than the one under test, one that is no trial merge, or none: everything runs', () => {
+    const r = repo(); const p = r.pull('p', () => r.put('docs/a.md', 'new')); const q = r.pull('q', () => r.put('docs/a.md', 'newer'));
+    expect(judgeTested(r.dir, q.tested, q.head).yes).toBe(true);
+    for (const [tested, head] of [[p.tested, p.head], [q.tested, p.head], [p.tested, q.head], [q.tested, undefined], [undefined, q.head], ['', ''], ['HEAD', q.head], [q.tested.slice(0, 12), q.head]] as const) expect(judgeTested(r.dir, tested, head).yes, `${tested} ${head}`).toBe(false);
+    r.git('checkout', '-q', q.head); expect(judgeTested(r.dir, q.head, q.head).yes).toBe(false); // the last commit by itself, not merged
+    r.git('checkout', '-q', '--detach', p.head); r.git('merge', '-q', '--no-ff', '--no-edit', 'base'); const turned = r.git('rev-parse', 'HEAD'); expect(judgeTested(r.dir, turned, p.head).yes).toBe(false); // merged the other way round
+    const other = r.pull('other', () => r.put('docs/d.md')); r.git('checkout', '-q', '--detach', 'base'); r.git('merge', '-q', '--no-ff', '--no-edit', q.head, other.head); expect(judgeTested(r.dir, r.git('rev-parse', 'HEAD'), q.head).yes).toBe(false); // three at once
+    r.git('checkout', '-q', q.tested); writeFileSync(join(r.dir, '.gitmodules'), '[submodule "m"]\n\tpath = m\n\turl = ./m\n\tignore = all\n'); r.git('add', '.gitmodules'); r.git('update-index', '--add', '--cacheinfo', `160000,${SHA},m`); r.git('commit', '-qm', 'm'); r.git('branch', '-f', 'base', 'HEAD'); r.git('checkout', '-q', 'base');
+    const sub = r.pull('sub', () => { r.put('docs/a.md', 'newest'); r.git('update-index', '--cacheinfo', `160000,${'b'.repeat(40)},m`); }); expect(judgeTested(r.dir, sub.tested, sub.head)).toMatchObject({ yes: false, why: expect.stringMatching(/not a document: m$/) }); // hidden by Git's own settings otherwise
+    const empty = mkdtempSync(join(tmpdir(), 'tested-')); dirs.push(empty); expect(judgeTested(empty, q.tested, q.head).yes).toBe(false);
+  });
+  it('a copy with only the last commit, or with one before it as GitHub makes it here', () => {
+    const r = repo(); const p = r.pull('p', () => r.put('docs/a.md', 'new'), () => r.put('app.ts', 'x')); r.git('branch', 'trial'); r.put('docs/c.md');
+    const copy = (depth: number) => { const d = mkdtempSync(join(tmpdir(), 'tested-')); dirs.push(d); r.git('clone', '-q', '--depth', String(depth), '--branch', 'trial', new URL(`file://${r.dir.replace(/\\/g, '/').replace(/^(?!\/)/, '/')}`).href, d); return d; };
+    expect(judgeTested(copy(1), p.tested, p.head).yes).toBe(false); expect(judgeTested(copy(2), p.tested, p.head).yes).toBe(true);
+  });
+  it('the command says which run it is, and gives the short checks another name on any branch but main', () => {
+    const r = repo(); const p = r.pull('p', () => r.put('docs/a.md', 'new')); let n = 0;
+    const run = (env: Record<string, string>) => { const out = join(r.dir, '.git', `out${n++}`); writeFileSync(out, ''); const c = spawnSync(process.execPath, [join(root, 'scripts/checks/documents-only.mjs')], { cwd: r.dir, encoding: 'utf8', env: { ...clean(), GITHUB_OUTPUT: out, ...env } }); expect(c.status, c.stderr).toBe(0); return c.stdout + readFileSync(out, 'utf8'); };
+    const it = { TESTED: p.tested, HEAD_SHA: p.head };
+    expect(run({ ...it, TARGET: 'main' })).toMatch(/^SHORT RUN: .*\ndocuments_only=true\nsuffix=\n$/);
+    for (const TARGET of ['milestone-2', 'Main', '']) expect(run({ ...it, TARGET })).toMatch(/documents_only=true\nsuffix= - documents only\n$/);
+    // a branch with the older ci.yml still pipes GitHub's list in: it gets the full run, and its sender does not fail
+    if (process.platform !== 'win32') { // that step runs on Linux only
+      const old = spawnSync('bash', ['-c', `set -euo pipefail; (sleep 0.5; for i in $(seq 1 20000); do printf 'modified\\tdocs/a.md\\t\\n'; done) | "$NODE" "$SCRIPT" --stdin`], { cwd: r.dir, encoding: 'utf8', env: { ...clean(), CHANGED_FILES: '1', TARGET: 'main', NODE: process.execPath, SCRIPT: join(root, 'scripts/checks/documents-only.mjs') } });
+      expect(old.status, old.stderr).toBe(0); expect(old.stdout).toMatch(/^FULL RUN: /);
+    }
+    for (const wrong of [{}, { ...it, HEAD_SHA: p.tested }, { ...it, TESTED: p.head }] as Record<string, string>[]) expect(run({ ...wrong, TARGET: 'main' })).toMatch(/^FULL RUN: .*\ndocuments_only=false\nsuffix=\n$/);
   });
 });
 
@@ -61,16 +124,6 @@ describe('what GitHub is told', () => {
   const dirs: string[] = [];
   afterEach(async () => { for (const d of dirs.splice(0)) { try { rmSync(join(d, 'node_modules'), { force: true }); } catch { /* unlinked first, so that the real node_modules can never be walked */ } await rm(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } });
   const temp = () => { const d = mkdtempSync(join(tmpdir(), 'documents-')); dirs.push(d); return d; };
-  const clean = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(VITEST|NODE_OPTIONS|GITHUB_|STUDIO_|CHANGED_FILES|TARGET)/i.test(k)));
-
-  it('the command says which run it is, and gives the short checks another name on any branch but main', () => {
-    const d = temp();
-    const run = (input: string, env: Record<string, string>) => { const out = join(d, `o${readdirSync(d).length}`); writeFileSync(out, ''); const r = spawnSync(process.execPath, [join(root, 'scripts/checks/documents-only.mjs'), '--stdin'], { input, encoding: 'utf8', env: { ...clean(), ...env, GITHUB_OUTPUT: out } }); expect(r.status, r.stderr).toBe(0); return r.stdout + readFileSync(out, 'utf8'); };
-    const doc = row('docs/a.md');
-    expect(run(doc, { CHANGED_FILES: '1', TARGET: 'main' })).toMatch(/^SHORT RUN: .*\ndocuments_only=true\nsuffix=\n$/);
-    for (const TARGET of ['milestone-2', 'Main', '']) expect(run(doc, { CHANGED_FILES: '1', TARGET })).toMatch(/documents_only=true\nsuffix= - documents only\n$/);
-    for (const [input, n] of [[doc + row('package.json'), '2'], [doc, ''], ['', '0']] as const) expect(run(input, { CHANGED_FILES: n, TARGET: 'main' })).toMatch(/^FULL RUN: .*\ndocuments_only=false\nsuffix=\n$/);
-  });
 
   it('the workflow asks the script on main, and no required check can be left out for it', () => {
     const lines = readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8').split(/\r?\n/).filter((l) => l.trim() && !/^\s*#/.test(l));
@@ -80,17 +133,24 @@ describe('what GitHub is told', () => {
     expect(changes.split('\n').filter((l) => /documents|suffix/i.test(l) && /^ {6}\w/.test(l))).toEqual(['      documents_only: ${{ steps.documents.outputs.documents_only }}', '      suffix: ${{ steps.documents.outputs.suffix }}']);
     const steps = changes.split(/\n(?=      - )/).filter((s) => /documents|suffix/i.test(s) && s.startsWith('      - '));
     expect(steps).toEqual([[
-      '      - name: Only documents', '        id: documents', '        if: ${{ !cancelled() }}', '        env:', '          GH_TOKEN: ${{ github.token }}', '          REPO: ${{ github.repository }}', '          PR: ${{ github.event.pull_request.number }}',
-      '          CHANGED_FILES: ${{ github.event.pull_request.changed_files }}', '          TARGET: ${{ github.event.pull_request.base.ref }}', '        run: |', '          set -euo pipefail',
+      '      - name: Only documents', '        id: documents', '        if: ${{ !cancelled() }}', '        env:', '          TESTED: ${{ github.sha }}', '          HEAD_SHA: ${{ github.event.pull_request.head.sha }}',
+      '          TARGET: ${{ github.event.pull_request.base.ref }}', '        run: |', '          set -euo pipefail',
       '          if [ ! -f .base/scripts/checks/documents-only.mjs ]; then echo "FULL RUN: main cannot tell yet."; exit 0; fi',
-      `          gh api "repos/$REPO/pulls/$PR/files" --paginate --jq '.[] | [.status, .filename, (.previous_filename // "")] | @tsv' | node .base/scripts/checks/documents-only.mjs --stdin`,
+      '          node .base/scripts/checks/documents-only.mjs < /dev/null',
     ].join('\n')]);
     expect(changes).toMatch(/ref: main\n\s+path: \.base/);
+    // the commit under test, with what it was merged from; every job tests that same commit, so none may ask for another one
+    const copies = [...jobs].flatMap(([name, job]) => job.split(/\n(?=      - )/).filter((x) => x.includes('actions/checkout@') && !x.includes('repository:')).map((x) => [name, x.split('\n').slice(1).map((l) => l.trim().replace(/ #.*/, '')).join(' ')]));
+    expect(copies).toEqual([['changes', 'with: fetch-depth: 2 persist-credentials: false'], ['changes', 'if: ${{ !cancelled() }} uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 with: ref: main path: .base persist-credentials: false'],
+      ['test', 'with: persist-credentials: false'], ['browser', 'with: persist-credentials: false'], ['secret-scan', 'with: fetch-depth: 0 persist-credentials: false']]);
     // GitHub counts a skipped required check as passed: no job may start or not start because of this answer
     for (const [name, job] of jobs) for (const l of job.split('\n').filter((x) => /^ {4}if:/.test(x))) expect(l, name).not.toMatch(/documents|suffix/i);
     for (const name of ['test', 'browser']) expect(jobs.get(name), name).toContain('\n    env:\n      STUDIO_DOCUMENTS_ONLY: ${{ needs.changes.outputs.documents_only }}\n');
     expect(jobs.get('browser')).toContain('if: ${{ !cancelled() && github.event.pull_request.draft == false }}'); // without an answer it still runs, and then runs everything
-    expect(jobs.get('test')).not.toMatch(/^ {8}if:/m); // the type check, the records check and the public-repo check are part of every run
+    // when the job that decides fails, the tests are not left out (GitHub counts a skipped check as passed): the job starts, and its first step makes it red
+    expect(jobs.get('test')).toContain('\n    if: ${{ !cancelled() && github.event.pull_request.draft == false }}\n');
+    expect(jobs.get('test')!.split(/\n(?=      - )/)[1]).toBe(['      - name: Which systems to test has to be green', '        shell: bash', '        env:', '          CHANGES: ${{ needs.changes.result }}', '        run: |', '          echo "Which systems to test: $CHANGES"', '          [ "$CHANGES" = success ]'].join('\n'));
+    expect(jobs.get('test')).not.toMatch(/^ {8}(if|continue-on-error):/m); // the type check, the records check and the public-repo check are part of every run
     for (const l of jobs.get('browser')!.split('\n').filter((x) => /^ {8}if:/.test(x))) expect(l.trim()).toBe("if: env.STUDIO_DOCUMENTS_ONLY != 'true'");
     // main waits for the plain names, so every check of a short run into another branch has the ending: also the one that puts the two Windows parts together
     for (const name of ['test', 'windows', 'browser']) expect(jobs.get(name), name).toMatch(/^ {4}name: .*\$\{\{ needs\.changes\.outputs\.suffix \}\}$/m);
