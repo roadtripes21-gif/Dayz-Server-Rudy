@@ -50,7 +50,7 @@ jobs:
           echo "$files"
           # Both systems every time: the ruleset requires both checks to report on every pull request.
           # Windows in two parts, side by side (owner's yes, 26 Dec 2026: one run took 57 of its 60 minutes). The job "windows" below puts them together again.
-          echo 'runs=[{"name":"ubuntu-latest","os":"ubuntu-latest"},{"name":"Windows, part 1 of 2","os":"windows-latest","part":"1/2"},{"name":"Windows, part 2 of 2","os":"windows-latest","part":"2/2"}]' >> "$GITHUB_OUTPUT"
+          echo 'runs=[{"name":"ubuntu-latest","os":"ubuntu-latest"},{"name":"Windows, part 1 of 6","os":"windows-latest","part":"1/6"},{"name":"Windows, part 2 of 6","os":"windows-latest","part":"2/6"},{"name":"Windows, part 3 of 6","os":"windows-latest","part":"3/6"},{"name":"Windows, part 4 of 6","os":"windows-latest","part":"4/6"},{"name":"Windows, part 5 of 6","os":"windows-latest","part":"5/6"},{"name":"Windows, part 6 of 6","os":"windows-latest","part":"6/6"}]' >> "$GITHUB_OUTPUT"
       # Step P2, automatic check 4: approved screenshots (docs/reports/screenshots/) must not change unless the pull request has the label "restyle" (add the label, then push again).
       # Reads the pull request's own file list from GitHub, so it needs no history. Every pull request, docs-only ones included, reaches this workflow.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

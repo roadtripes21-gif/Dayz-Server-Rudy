@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join, resolve } from 'node:path';
-import { tmpdir } from 'node:os';
+import { availableParallelism, tmpdir } from 'node:os';
 import { judgeTests } from './clickthrough-result.mjs';
 import { faultLines, privateEnv, publicTitle } from './checks/public-log.mjs';
 import { goneTests, testSourceFiles } from './checks/test-baseline.mjs';
@@ -41,11 +41,14 @@ if (before && existsSync(before) && spawnSync(process.execPath, ['-e', PUT, root
   const whole = (folder, name) => { const kinds = [count(folder, '1/1', name), count(folder, '1/1', `${name}-browser`, 'vitest.browser.config.ts')]; return kinds.every((k) => k?.files.length) ? { files: kinds.flatMap((k) => k.files), unhandled: kinds[0].unhandled + kinds[1].unhandled } : undefined; };
   there = whole(before, 'before'); here = whole(root, 'here');
 }
+const counted = Date.now();
 const run = spawnSync(process.execPath, [join(root, 'node_modules', 'vitest', 'vitest.mjs'), 'run', '--includeTaskLocation', `--reporter=${join(root, 'scripts', 'test-faults.mjs')}`, ...(part ? [`--shard=${part.index}/${part.count}`] : only)],
   { cwd: root, stdio: 'ignore', timeout: Math.max(1, LIMIT * 60_000 - (Date.now() - started)), env: { ...env, STUDIO_FAULTS: faults, STUDIO_GUARDS: guards } });
 const summary = read(faults), checks = read(guards) ?? { problems: [], notes: [] };
 try { rmSync(out, { recursive: true, force: true }); } catch { /* still in use: on GitHub the machine is thrown away */ }
 
+console.log(`TRIAL counting ${Math.round((counted - started) / 1000)} s, tests ${Math.round((Date.now() - counted) / 1000)} s, processors ${availableParallelism()}`);
+console.log(`TRIAL ${JSON.stringify(Object.fromEntries((summary?.files ?? []).map((f) => [f.file, f.seconds])))}`);
 for (const f of summary?.files ?? []) if (f.failed.length || f.broke.length) { console.log(`\nFAIL ${f.file}`); for (const line of faultLines(f)) console.log(`  - ${line}`); }
 const verdict = judgeTests(run, summary); let together;
 for (const f of only) if (!summary?.files?.some((x) => x.file === f && x.done && x.passed)) { verdict.ok = false; verdict.problems.push(`${f} did not run`); }
