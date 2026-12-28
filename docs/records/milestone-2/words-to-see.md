@@ -45,9 +45,9 @@ While something put in by hand is not saved in Git, Export also shows the line "
 | DV-161 | Loot files | Add a line whose folder is `Extra` and whose file is the name of one mod's loot file. That name must be the only one of its kind among your mods. Then press a mod that has an item in common with it. |
 | DV-165 | Proposals | Tick a mod's file, approve and save. By hand, write its line a second time and save that in Git (or ask Claude for a test copy). Press "Stop reading it", send, and look at the proposal. |
 | The copy step for `mod_loot`, "the whole file (B-0001)", "to copy" (`loot-files.md`, E-5 and E-7) | Export | Nothing by hand. Tick a mod's file on Loot files, approve and save, and open Export. The copy step is there once you have made the export folder. |
-| "Export puts them there." | Proposals | Nothing by hand. Tick a mod's file on Loot files, send, and read the notes under the proposal. |
-| "its line was taken out (B-0003)" | Export | After the row above about the copy step: press "I've copied them" (nothing has to be copied for this test). Then press "Stop reading it" at that file, approve, save, and open Export again. |
-| "Nothing to copy yet", "files on the list" | Export | With nothing on the list, change a number in a loot file by hand. With something on the list, the checks speak of "the files on the list". |
+| "Export puts it there.", "Export puts them there." | Proposals | Nothing by hand. On Loot files, tick one mod's file for "it", or two for "them". Send, and read the notes under the proposal. |
+| "its line was taken out (B-0003)" | Export | After the row above about the copy step: tick the box and press "I've copied them" (nothing has to be copied for this test). Then press "Stop reading it" at that file, approve, save, and open Export again. The number is that of your own change. |
+| "Nothing to copy yet", "files on the list" | Export | By hand, change a number in a loot file. When nothing else is on the list, its heading is "Nothing to copy yet". Three checks then speak of "the files on the list", also when something else is on it. |
 | The "Fix" line for a place that more than one file would get, and for a mod's file that is not saved in Git | Export and Validate | Hard to make by hand. Ask Claude for a test copy that has both. |
 
 ## Sorting, Suggestions and AI settings
@@ -60,6 +60,6 @@ These have no number in the register. They are described in `goal-2.md`, `goal-4
 | "Items sorted in Studio only", beside "Items it changes in the file" | Proposals | Nothing by hand. On Sort items, choose another category for families of one mod until the bar at the bottom counts some items "in your files" and some "only in Studio" (those with a stock of 0). Send. |
 | "Unique is no place on the map", "pick them" | Sort items | By hand, in a mod's loot file, give an item with a nominal above 0 the line `<value name="Unique"/>` in place of its own `value` lines. Then look at that item. |
 | "changed only if ticked", "2 families ticked by you", "That includes 2 vanilla families you hid." | Suggestions, loot on the map | Nothing by hand. Read the line under "Vanilla". Press "Tick some", tick two families, then press "Hide them". |
-| "Let Claude search the web?" | AI settings | Nothing by hand. Press the switch for the web search, read, and press Cancel. |
-| "Ask the AI", with "not asked yet" | Sort items | Nothing by hand. Press a family whose "How sure" is Low or Unknown and read "Why?" on the right. |
+| "Let Claude search the web?" | AI settings | Nothing by hand. Press the switch for the web search while it is off, read, and press Cancel. |
+| "Ask the AI", with "not asked yet" | Sort items | Nothing by hand. Press a family whose "How sure" is Low or Unknown, and whose "Based on" is not your table, your own tiers or "no place on the map". Read "Why?" on the right. |
 | What Claude suggested: "Suggested by Claude", the card "What Claude said", "Unsure and refused answers", and the sentence in Proposals | Sort items, AI settings, Proposals | Only after a real AI run, which costs money and is yours alone. Until then the pictures in the project show them: `milestone-2/ai-suggestions/`. |

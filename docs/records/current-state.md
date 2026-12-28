@@ -2,7 +2,7 @@
 
 One page: what is accepted, what is authorised and what comes next. The charter always wins (`docs/charter.md`, v1.1 with decisions D-001 to D-052), and so does the repository where this page disagrees with it. Claude updates it after a merge.
 
-*Last updated 28 December 2026, on the branch `milestone-2`, after pull request 92, with every piece of the milestone in it, and with everything `main` holds after pull request 85, not yet pull request 89 (D-052) (the fixes for the Codex findings of 25 and 26 December, the rule on small buttons, D-050, the review rules and the short GitHub run for documents, D-051).*
+*Last updated 28 December 2026, on the branch `milestone-2`, after pull request 92, with every piece of the milestone in it, and with everything `main` holds after pull request 89 (the fixes for the Codex findings of 25 and 26 December, the rule on small buttons, D-050, the review rules and the short GitHub run for documents, D-051, and the rule on words, D-052).*
 
 ## Where things stand
 - **Milestone 1 is built but NOT accepted.** Only the owner accepts it. What stands in the way is in section 1 of `docs/records/compliance-register-m1.md`.

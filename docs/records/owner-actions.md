@@ -20,6 +20,9 @@ One line per item: `- [ ] <what in plain words> (<source>, <date>)`. The Session
   - Give milestone 2 a new data folder, as the page says. Never open that folder with the older program (F-405).
   - The first real AI run is yours alone, after you saved your table of tiers by ammunition. Try one small mod. The web search is off; leave it off for that.
 - [x] Say whether the new sentences of DV-180 to DV-182 are fine: a trader where players can only sell a new item, or only get it as an attachment (approved by Ed from five pictures, 28 Dec 2026, 16:52 UTC)
+- [ ] Say whether a few new buttons and lists may stay: they were shown afterwards, and the rule on words does not cover them (nothing waits for it; D-052, point 4; 28 Dec 2026)
+  - For what Claude suggests (`milestone-2/goal-6.md`): "Ask for a second opinion", "Never mind", "Read it again", the choice "Suggested by Claude" under "How sure", and the list "Unsure and refused answers". Pictures: `milestone-2/ai-suggestions/` in the project.
+  - On Proposals, for a sorting change: two lists, one for what changes in the file and one for what only Studio keeps (`milestone-2/goal-2.md`). Picture: `milestone-2/sorting/codex-26dec/2-proposals-two-lists.png` in the project.
 - [ ] Look at the new words of milestone 2 when you click through it in the real Studio: `milestone-2/words-to-see.md` says what makes each one appear (D-052, 28 Dec 2026). They are approved, and nothing waits for it; say then what should read differently
 - [ ] Optional: protect the branch `milestone-2` on GitHub as `main` is, until it is merged (Goal 1, 25 Dec 2026)
 - [ ] Typed yes to bring milestone 2 into `main`, after Codex has seen all of it and you have looked (`milestone-2.md`; Goal 7, 26 Dec 2026)
