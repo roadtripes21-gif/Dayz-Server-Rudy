@@ -7,7 +7,9 @@
 # One secret is used: FIXTURES_TOKEN, which can only read the private fixtures repository, and only the "Fetch private fixtures" steps see it. GitHub's own token can only read. Actions are pinned to a full commit SHA; see docs/records/dependency-licences.md.
 name: CI
 
-# Public repo (19 Dec 2026, owner: "CI can run every time"): CI is free here, so every pull request runs everything, docs-only ones included.
+# Public repo (19 Dec 2026, owner: "CI can run every time"): CI is free here, so every pull request starts a run.
+# One that changes only documents makes a SHORT run (owner, 27 Dec 2026): scripts/checks/documents-only.mjs decides, and says what still runs. Anything that is not a clear yes runs everything.
+# The same jobs report under the same names, and their logs say what was not run. Never leave out a job with "if:" for this: GitHub counts a skipped required check as passed.
 # This matters because the "Protect main" ruleset REQUIRES four of the checks below (Ubuntu, Windows, gitleaks, "Browser tests (Chromium)"); a pull request that starts no run could never merge.
 #  - pull requests only (no push trigger, so one run per update, not two)
 #  - draft PRs are skipped until marked ready for review (so a draft cannot be merged either)
@@ -34,6 +36,8 @@ jobs:
     outputs:
       runs: ${{ steps.pick.outputs.runs }}
       owner_yes: ${{ steps.owner.outputs.needed }}
+      documents_only: ${{ steps.documents.outputs.documents_only }}
+      suffix: ${{ steps.documents.outputs.suffix }}
     steps:
       - id: pick
         env:
@@ -88,6 +92,21 @@ jobs:
           fi
           gh api "repos/$REPO/pulls/$PR/files" --paginate --jq '.[] | [.status, .filename, (.previous_filename // "")] | @tsv' | node .base/scripts/checks/owner-yes.mjs --stdin
 
+      # Judged with the script on MAIN too. Without a clear "true" everything runs.
+      - name: Only documents
+        id: documents
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
+          TARGET: ${{ github.event.pull_request.base.ref }}
+        run: |
+          set -euo pipefail
+          if [ ! -f .base/scripts/checks/documents-only.mjs ]; then echo "FULL RUN: main cannot tell yet."; exit 0; fi
+          gh api "repos/$REPO/pulls/$PR/files" --paginate --jq '.[] | [.status, .filename, (.previous_filename // "")] | @tsv' | node .base/scripts/checks/documents-only.mjs --stdin
+
   # A mark for whoever merges: it RUNS when the owner's typed yes is needed, and is SKIPPED when no listed file is touched. If the answer is missing for any reason, it runs.
   # It is green either way, because it only reports: the merge rule is docs/records/build-block-rule.md, section 4.
   owner-yes:
@@ -101,7 +120,7 @@ jobs:
       - run: echo "Merge this pull request only after the owner has typed yes. The files and the reasons are in the job 'Which systems to test', under 'Does it need the owner's yes'."
 
   test:
-    name: Type check and tests (${{ matrix.name }})
+    name: Type check and tests (${{ matrix.name }})${{ needs.changes.outputs.suffix }}
     needs: changes
     strategy:
       fail-fast: false # a failure on one system must not hide the result on the other
@@ -110,6 +129,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 65 # Windows needed 29 to 57 before it was split; scripts/github-tests.mjs stops the tests after 60, so that it can still say which file was busy
     env:
+      STUDIO_DOCUMENTS_ONLY: ${{ needs.changes.outputs.documents_only }}
       STUDIO_TEST_PART: ${{ matrix.part }} # empty on Linux, which runs every test in one go
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -140,16 +160,16 @@ jobs:
           mkdir -p packages/core/test/golden/inputs
           cp -R .fixtures/golden-inputs/. packages/core/test/golden/inputs/
           rm -rf .fixtures
-      # Every test, as in `npx vitest run`. Step P2: the no-write check and the test-count baseline run inside it (packages/service/test/global-setup.ts) and fail it.
-      # With STUDIO_TEST_PART it runs one part, and counts the other part's tests to prove that none got lost between them.
+      # Every test, as in `npx vitest run`, or only the ones that read documents (STUDIO_DOCUMENTS_ONLY). Step P2: the no-write check and the test-count baseline run inside it (packages/service/test/global-setup.ts) and fail it.
+      # With STUDIO_TEST_PART it runs one part, and counts the other part's tests to prove that none got lost between them. The tests that read documents are not divided: each part runs them all.
       - run: node scripts/github-tests.mjs
 
-  # The check that the "Protect main" ruleset requires for Windows keeps exactly this name. Green only when every part, and the Linux run beside them, is green.
+  # The check that the "Protect main" ruleset requires for Windows keeps exactly this name (with the ending of a short run into another branch behind it, as on the other checks). Green only when every part, and the Linux run beside them, is green.
   # always(), and nothing beside it: GitHub counts a SKIPPED required check as passed, so this one must also run, and be red, when a part failed, was stopped or never started.
   # That includes a draft, on which nothing is tested: a skipped check left from the draft would count until the parts are done after "Ready for review".
   windows:
-    name: Type check and tests (windows-latest)
-    needs: test
+    name: Type check and tests (windows-latest)${{ needs.changes.outputs.suffix }}
+    needs: [changes, test]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -165,8 +185,9 @@ jobs:
   # The public log shows screen names, the titles and lines of failed checks, and the kind of error; no pictures are kept, because they show the owner's server files.
   # Two entries with written-out names, so that "Browser tests (Chromium)", the one that is a required check, keeps exactly that name.
   browser:
-    name: ${{ matrix.name }}
-    if: github.event.pull_request.draft == false
+    name: ${{ matrix.name }}${{ needs.changes.outputs.suffix }}
+    needs: changes
+    if: ${{ !cancelled() && github.event.pull_request.draft == false }} # also when "changes" failed: then everything runs
     strategy:
       fail-fast: false
       matrix:
@@ -175,6 +196,8 @@ jobs:
           - { name: "Browser tests (Chromium, Windows)", os: windows-latest, minutes: 60 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: ${{ matrix.minutes }}
+    env:
+      STUDIO_DOCUMENTS_ONLY: ${{ needs.changes.outputs.documents_only }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -185,9 +208,12 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps --only-shell chromium # the version pinned in package.json
+        if: env.STUDIO_DOCUMENTS_ONLY != 'true'
       - name: Build the screens # the click-through builds them again; here a mistake can be shown in full
+        if: env.STUDIO_DOCUMENTS_ONLY != 'true'
         run: npx vite build packages/ui
       - name: Fetch private fixtures
+        if: env.STUDIO_DOCUMENTS_ONLY != 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: roadtripes21-gif/Dayz-Server-Fixtures
@@ -195,6 +221,7 @@ jobs:
           path: .fixtures
           persist-credentials: false
       - name: Place fixtures
+        if: env.STUDIO_DOCUMENTS_ONLY != 'true'
         shell: bash
         run: |
           cp -R .fixtures/server-copy ./server-copy
