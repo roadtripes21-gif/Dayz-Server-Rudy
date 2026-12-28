@@ -30,5 +30,21 @@ it('a trader file is not counted as "not placed in a zone" while a zone file can
 });
 it('nor is a market item said to have no types entry while a loot file cannot be read', async () => {
   const m = market(); m.items = m.items.map((i, k) => (k ? i : { ...i, typesMatch: false, typesFile: null })); const say = async (unread?: { market: string[]; types: string[] }) => { cleanup(); await open(fakeTradersApi({ getMarket: async () => ({ ...m, ...(unread ? { unread } : {}) }) } as never)); return document.body.textContent!; };
-  expect(await say()).toContain('2 market items have no entry in any types file (warning only, nothing is blocked).'); expect(await say({ market: [], types: ['mods/Demo/types.xml'] })).toContain('2 market items have no entry in a types file that Studio can read (it cannot read types.xml) (warning only, nothing is blocked).');
+  expect(await say()).toContain('2 market items have no entry in any types file (warning only, nothing is blocked).'); expect(await say({ market: [], types: ['mods/Demo/types.xml'] })).toContain('2 market items have no entry in a types file that Studio can read (it cannot read Demo/types.xml) (warning only, nothing is blocked).');
+});
+it('nobody is said to stand nowhere, or in no place, while a line or all of traders.map cannot be read', async () => {
+  const one = tradersMap(); one.entries[0] = { ...one.entries[0]!, locked: 'x' }; const all = { ...tradersMap(), ok: false, issues: ['x'], entries: [] };
+  const seen = () => [document.querySelector('.place-none')?.textContent, /no position (that Studio can read )?in traders\.map/.exec(document.body.textContent!)?.[0]];
+  for (const map of [one, all]) {
+    cleanup(); await open(fakeTradersApi({ getTradersMap: async () => map } as never)); expect(seen()).toEqual(['No trader that Studio can read', 'no position that Studio can read in traders.map']);
+    if (map === all) { click('Zone settings, Demo Harbour'); click('Delete zone'); expect(screen.getByTestId('delete-zone-question').textContent).toContain('Studio cannot read traders.map, so traders may stand here. They stay as they are.'); continue; }
+    click('+ Add items'); expect(document.body.textContent).toContain('No trader that Studio can read'); expect(document.body.textContent).not.toContain('No traders yet');
+  }
+  cleanup(); await open(fakeTradersApi({ getTradersMap: async () => ({ ...tradersMap(), entries: [] }) } as never)); expect(seen()).toEqual(['No traders yet', 'no position in traders.map']);
+});
+it('the counts of an item and a category, and the group without a types entry, say so too', async () => {
+  const m = market(); m.items = m.items.map((i, k) => (k ? i : { ...i, typesMatch: false, typesFile: null })); const medical = m.categoryFiles.find((f) => f.includes('Medical'))!;
+  const go = async (unread: { market: string[]; types: string[] }) => { cleanup(); await open(fakeTradersApi({ getMarket: async () => ({ ...m, unread }) } as never)); click('Open Demo_Rifles'); await tick(); const row = screen.getByTestId('price-demo_fixed').textContent!; const count = screen.getByTestId('cat-Demo_Medical').querySelectorAll('td')[1]!.textContent; click('+ Add items'); return { row, count, add: document.body.textContent! }; };
+  const fine = await go({ market: [], types: [] }); expect(fine.row).toContain('Variants: 2 follow this price, 1 has its own entry.'); expect(fine.row).toContain('No entry in any types file (warning only).'); expect(fine.count).toBe('1'); expect(fine.add).toContain('No types entry'); expect(fine.add).not.toContain('No types entry that');
+  const odd = await go({ market: [medical], types: ['mods/Demo/types.xml'] }); expect(odd.row).toContain('Variants: 2 follow this price, 1 has its own entry, as far as Studio can read.'); expect(odd.row).toContain('No entry in a types file that Studio can read (warning only).'); expect(odd.count).toBe('?'); expect(odd.add).toContain('No types entry that Studio can read'); expect(odd.add).toContain('Demo_Medical?');
 });

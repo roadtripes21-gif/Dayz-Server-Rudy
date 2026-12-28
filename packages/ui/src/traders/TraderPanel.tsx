@@ -32,7 +32,7 @@ export interface PanelProps {
   trader: TraderFile;
   /** The zone the trader stands in, for its title line and the zone level of "Players get back"; null when it is in no zone. */
   zone: { name: string; sellPercent: number | null } | null;
-  positions: number;
+  positions: number; /** Somebody stands in traders.map where Studio cannot read it. */ linesUnread: boolean;
   onPositions: () => void;
   globalSell: number | null;
   /** X-12: globalSell is the owner's unsent global sell-back, not the one on file. */
@@ -88,7 +88,7 @@ export function TraderPanel(p: PanelProps) {
     return (
       <>
         {shown.map((i) => (
-          <ItemRow key={i.className} item={i} typesUnread={!!p.unread?.types.length} text={edits[priceKey(i.className)]?.[0]} proposals={open[priceKey(i.className)]} back={back(i)} suggested={suggestedOf(i)}
+          <ItemRow key={i.className} item={i} typesUnread={!!p.unread?.types.length} marketUnread={!!p.unread?.market.length} text={edits[priceKey(i.className)]?.[0]} proposals={open[priceKey(i.className)]} back={back(i)} suggested={suggestedOf(i)}
             locked={busy} onPrice={p.onPrice} extra={extra?.(i)} going={extra ? edits[offerKey(trader.path, 'item', trader.items.find((x) => x.name.toLowerCase() === i.className.toLowerCase())?.name ?? '')]?.[0] === 'remove' : false} preview={p.preview ? p.preview.get(i.className) ?? 'Not part of this trader' : undefined} />
         ))}
         {items.length > shown.length || items.length > SHOW_FIRST ? (
@@ -129,7 +129,7 @@ export function TraderPanel(p: PanelProps) {
             <Notes notes={notes.byKey.get(key)} />
             {open[key] ? <div className="itemnote"><Pill tone="info">In Proposals: {open[key]!.join(', ')}</Pill></div> : null}
           </td>
-          <td className="mono">{file ? items.length : '–'}</td>
+          <td className="mono">{!file ? '–' : p.unread?.market.includes(file.path) ? '?' : items.length}</td>
           <td>
             {r.locked ? '–' : (
               <ModeSelect label={`Players may, category ${r.name}`} value={modeValue(shown)} allowNone disabled={busy || readOnly || going}
@@ -253,7 +253,7 @@ export function TraderPanel(p: PanelProps) {
           <div className="zonename" data-testid="trader-title">{title}</div>
           <div className="sub">
             {p.zone ? p.zone.name : 'Not in a zone'} · file {trader.file}.json
-            {p.positions ? <> · <button type="button" className="link" onClick={p.onPositions}>used at {p.positions} position{p.positions === 1 ? '' : 's'}</button></> : ' · no position in traders.map'}
+            {p.positions ? <> · <button type="button" className="link" onClick={p.onPositions}>used at {p.positions} position{p.positions === 1 ? '' : 's'}</button></> : ` · no position ${p.linesUnread ? 'that Studio can read ' : ''}in traders.map`}
           </div>
           {trader.displayName && trader.displayName !== title ? <div className="sub">Display name in the file: <span className="mono">{trader.displayName}</span></div> : null}
         </div>
@@ -287,10 +287,10 @@ export function TraderPanel(p: PanelProps) {
 
 interface RowProps {
   item: MarketItemRow; text: string | undefined; proposals: string[] | undefined; back: { percent: number; level: string } | null; locked: boolean;
-  typesUnread: boolean; onPrice: (className: string, text: string) => void; extra?: ReactNode; preview?: string; going?: boolean; suggested: PriceRow | null | undefined;
+  typesUnread: boolean; marketUnread: boolean; onPrice: (className: string, text: string) => void; extra?: ReactNode; preview?: string; going?: boolean; suggested: PriceRow | null | undefined;
 }
 /** One market item on a trader. Memoised: typing redraws only the edited row. */
-const ItemRow = memo(function ItemRow({ item: i, text, proposals, back, locked, typesUnread, onPrice, extra, preview, going, suggested }: RowProps) {
+const ItemRow = memo(function ItemRow({ item: i, text, proposals, back, locked, typesUnread, marketUnread, onPrice, extra, preview, going, suggested }: RowProps) {
   const job = priceJob(i, text);
   const v = i.variants;
   const typed = job?.valid ? (job.request.price as number) : null;
@@ -303,7 +303,7 @@ const ItemRow = memo(function ItemRow({ item: i, text, proposals, back, locked, 
       <td>
         <span className="mono">{i.className}</span>
         {v.following ? <span className="sub variants"> +{v.following} variant{v.following === 1 ? '' : 's'}</span> : null}
-        {v.following || v.own ? <div className="itemnote">Variants: {v.following} follow{v.following === 1 ? 's' : ''} this price, {v.own} {v.own === 1 ? 'has its' : 'have their'} own entry.</div> : null}
+        {v.following || v.own ? <div className="itemnote">Variants: {v.following} follow{v.following === 1 ? 's' : ''} this price, {v.own} {v.own === 1 ? 'has its' : 'have their'} own entry{v.following && marketUnread ? ', as far as Studio can read' : ''}.</div> : null}
         {i.locked ? <div className="itemnote"><Pill tone="mute">Locked</Pill> {MARKET_LOCK_TEXT[i.locked] ?? 'This entry is not edited.'}</div> : null}
         {!i.typesMatch ? <div className="itemnote warntext">No entry in {typesUnread ? 'a types file that Studio can read' : 'any types file'} (warning only).</div> : null}
         {proposals ? <div className="itemnote"><Pill tone="info">In Proposals: {proposals.join(', ')}</Pill></div> : null}

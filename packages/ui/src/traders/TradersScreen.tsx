@@ -9,6 +9,7 @@ import { onChangeHere } from '../shell/otherWindows';
 import { Shell } from '../shell/Shell';
 import { errorText, SentBanner, useLeaveProtection, useSender, type SendJob } from '../shell/unsent';
 import {
+  NOBODY_SEEN,
   ABOVE_100_TEXT, bulkAdjust, RADIUS_MAX, RADIUS_MIN, SELL_MAX, categoryName, globalSellJob, isWorldZone, needsOfferCheck, offerFileKey, offerJob, offerKey, offerPlanFor,
   parsePercentOfPrice, parseSellPercent, percentNote, placeTraders, positionJob, priceJob, seen, todayLines, traderFileOf, wears, zoneJob, zoneOf,
   type Job, type OfferCheckState, type OfferPlanUi,
@@ -538,7 +539,7 @@ export function TradersScreen({ api, prices = httpPrices }: { api: StudioApi; pr
             <ul>{typesDuplicates.map((d) => <li key={d} className="mono">{d}</li>)}</ul>
           </details>
         ) : null}
-        {unmatched ? <div role="note" className="note warn">{unmatched} market item{unmatched === 1 ? ' has' : 's have'} no entry in {data!.market.unread?.types.length ? <>a types file that Studio can read (it cannot read {data!.market.unread.types.map(fileName).join(', ')})</> : 'any types file'} (warning only, nothing is blocked).</div> : null}
+        {unmatched ? <div role="note" className="note warn">{unmatched} market item{unmatched === 1 ? ' has' : 's have'} no entry in {data!.market.unread?.types.length ? <>a types file that Studio can read (it cannot read {data!.market.unread.types.map((x) => x.split('/').slice(-2).join('/')).join(', ')})</> : 'any types file'} (warning only, nothing is blocked).</div> : null}
         {fileWarnings.map((w) => <div key={w} role="note" className="note warn">{w}</div>)}
       </>
     );
@@ -608,7 +609,7 @@ export function TradersScreen({ api, prices = httpPrices }: { api: StudioApi; pr
     const plan = offerPlans.find((x) => x.t.path === trader.path)?.plan ?? { changes: [], keys: [], sig: '[]' };
     return (
       <TraderPanel trader={trader} zone={traderZone ? { name: zoneLabel(traderZone), sellPercent: traderZone.sellPercent } : null}
-        positions={placement.positions.get(trader.path)?.length ?? 0} onPositions={() => setView({ kind: 'positions', trader: trader.path })}
+        positions={placement.positions.get(trader.path)?.length ?? 0} onPositions={() => setView({ kind: 'positions', trader: trader.path })} linesUnread={!!linesUnread}
         globalSell={globalNow} globalUnsent={globalNow !== data!.market.globalSellPercent} onTakeOutNew={takeOutNew} categories={categories} marketItems={marketItems} unread={data!.market.unread} edits={edits} setEdit={setEdit} onPrice={onPrice}
         busy={busy} open={open} blocking={blocking[trader.path]} plan={plan} check={checks[trader.path]}
         onRetry={() => askCheck(trader.path, plan, edits)}
@@ -704,7 +705,7 @@ export function TradersScreen({ api, prices = httpPrices }: { api: StudioApi; pr
           {error ? <div role="alert" className="alert flat">{error}</div> : null}
           {!data ? (!error ? <div className="card empty">Reading the trader files…</div> : null) : adding ? (
             <AddItems places={addPlaces} emptyZones={tradingZones.filter((z) => !(placement.byZone.get(z.path) ?? []).length).map(zoneLabel)}
-              categories={[...categories.values()]} marketItems={items} offers={offers} itemCount={itemCount} start={adding.start} busy={busy} onAdd={addItems} />
+              categories={[...categories.values()]} marketItems={items} offers={offers} itemCount={itemCount} start={adding.start} busy={busy} onAdd={addItems} unread={data.market.unread} linesUnread={!!linesUnread} />
           ) : (
             <>
               {added && added.at === edits ? <div role="status" className="note" data-testid="added-note">{added.items} item{added.items === 1 ? '' : 's'} added to {added.traders} trader{added.traders === 1 ? '' : 's'} as unsent changes ({added.pairs} addition{added.pairs === 1 ? '' : 's'}){added.skipped ? `; ${added.skipped} already offered, skipped` : ''}. Set their prices below if you want, then send them to Proposals. Nothing is written until you approve them.</div> : null}
@@ -727,7 +728,7 @@ export function TradersScreen({ api, prices = httpPrices }: { api: StudioApi; pr
                       </div>
                       {(placement.byZone.get(z.path) ?? []).map(traderButton(z.path))}
                       {newTraderRows(z.path, zoneLabel(z))}
-                      {(placement.byZone.get(z.path) ?? []).length || newTradersIn(z.path).length ? null : <div className="sub place-none">No traders yet</div>}
+                      {(placement.byZone.get(z.path) ?? []).length || newTradersIn(z.path).length ? null : <div className="sub place-none">{linesUnread ? NOBODY_SEEN : 'No traders yet'}</div>}
                     </div>
                   ))}
                   {newZones.map((z) => (

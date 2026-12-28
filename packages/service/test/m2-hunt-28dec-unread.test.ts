@@ -27,7 +27,7 @@ describe('F-574: "none" is not said while a file that could hold one cannot be r
   });
   it('a trader: "is not in the Market"', async () => {
     const s = await studio({ [RIFLES]: market(entry('crowbar')), [TOOLS]: spoilt(market(entry('log'))), [TRADER]: trader }, { facts: false });
-    const e = await s.refused({ kind: 'trader-offer', file: TRADER, changes: [{ op: 'add-item', name: 'log', mode: 1 }] }); expect(e.message).toMatch(/Tools\.json/);
+    expect((await s.get('/api/market')).body.unread).toEqual({ market: [TOOLS], types: [] }); const e = await s.refused({ kind: 'trader-offer', file: TRADER, changes: [{ op: 'add-item', name: 'log', mode: 1 }] }); expect(e.message).toMatch(/Tools\.json/);
   });
   it('a price for a new item: "is in no loot file"', async () => {
     const s = await studio({ [RIFLES]: market(entry('crowbar')), [CARS]: types(type('DC_Wheel')).replace('</types>', '') }, { facts: false });
