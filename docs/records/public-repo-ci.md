@@ -35,7 +35,7 @@ The browser tests need all of `server-copy/`. They also get all of `reference/`.
 | Check | Required? | What it says |
 |---|---|---|
 | Type check and tests (ubuntu-latest) | Yes | Types, every test, the records check and the public-repo check |
-| Type check and tests (Windows, part 1 of 6) to (Windows, part 6 of 6) | Through the next one | The same on Windows, with the tests in six parts |
+| Type check and tests (Windows, part 1 of 8) to (Windows, part 8 of 8) | Through the next one | The same on Windows, with the tests in eight parts |
 | Type check and tests (windows-latest) | Yes | Green only when every Windows part and the Linux run are green |
 | gitleaks (full history) | Yes | No secret in any commit |
 | Browser tests (Chromium) | Yes, since 24 Dec 2026 (D-044) | Every screen works in a real browser |
@@ -65,16 +65,16 @@ The lowest number of tests in `test-baseline.json` falls behind as soon as a lat
 - **Names from private files.** The log shows the name of a test only when it stands word for word in the public test file, and otherwise its line. A name has to be the same in every run and every folder: one with a date or a random word in it would make every later pull request red.
 - **To run it yourself:** put the other branch in a new folder with `git worktree add`, run `npm ci` there, and then `STUDIO_BEFORE=<that folder> node scripts/github-tests.mjs` here. It copies the private files into that folder, so take a new folder each time; one that has a `server-copy/` already is refused.
 
-## Windows in six parts (26 and 28 Dec 2026)
-The Windows tests ran on one machine and needed up to 57 of the 60 minutes allowed. Since 26 December (the owner's yes, 12:03 UTC) they run in parts, side by side on as many machines: first two, which took up to 44 minutes each, and six since 28 December (the owner's yes, 18:52 UTC).
+## Windows in eight parts (26 and 28 Dec 2026)
+The Windows tests ran on one machine and needed up to 57 of the 60 minutes allowed. Since 26 December (the owner's yes, 12:03 UTC) they run in parts, side by side on as many machines: first two, which took up to 44 minutes each, and eight since 28 December (the owner's yes, 18:52 UTC).
 
-- **Why six.** Measured on 28 December, all test files together need about 214 minutes of work, and a machine does three files at a time. In two parts that is about 36 minutes each, in six about 12. The slowest file, `x1-export.test.ts`, takes 14 minutes by itself, so its part cannot be faster than that, and neither can the whole. More parts help only once the slowest files are made faster.
+- **Why eight.** Tried on 28 December, from the start of the first part to the end of the last: two parts by name 44 minutes, six by name 20, and with the files evenly divided by time five parts more than 16, six 15 and eight 14. More would not help: the slowest file, `x1-export.test.ts`, takes 12 to 14 minutes by itself, and setting up the machine and counting the other parts about two more. That changes once the slowest files are made faster. GitHub runs 40 jobs at a time for the owner's account, and a pull request now takes about 12.
 - **What goes where.** Studio's settings for the test runner divide the test files (`EvenParts` in `vitest.config.ts`, `divide` in `scripts/checks/test-parts.mjs`), so that the parts take about equally long: the slowest file first, each into the part that has the least to do. Every machine works it out the same way.
 - **The times** stand in `test-times.json`: the seconds of each test file on GitHub's Windows machine. They only make the parts even. A file without a time counts as 5 seconds and is still in exactly one part, so the list may be old. The log of each part prints the times it measured; when one part takes much longer than the others, copy the new times in.
 - **No test is lost.** Each part runs its own files and also counts the tests of the other parts, by loading them without running them. All parts together must hold every test file on disk exactly once, and no fewer files and tests than `test-baseline.json`. If not, that part is red (`scripts/checks/test-parts.mjs`). A failed test, a skipped test that is not listed, `.only(` and a changed server file make a part red as before.
 - **The required check** "Type check and tests (windows-latest)" keeps its name, so nothing changes in GitHub's settings. It is now a small job that waits for the parts. It also runs, and is red, when a part was stopped or never started, and on a draft pull request, because GitHub counts a skipped check as passed. It is red too when only the Linux run is red: look at the one that failed. `test-parts.test.ts` runs its command with every answer GitHub can give, and compares word for word this job, the job that runs the parts, and what stands beside the jobs and counts for all of them. So a slip that would let a red, skipped or missing part come out green is seen. Whoever changes one of those lines on purpose changes that test with it, and a reviewer sees both.
 - **When only documents changed,** the few tests that read documents are not divided: each part runs all of them. The names of the parts and of the required check then get the same ending as the other short checks (see above).
-- **To run one part yourself:** `npx vitest run --shard=1/6`.
+- **To run one part yourself:** `npx vitest run --shard=1/8`.
 
 ## Rules
 - Never commit `server-copy/` or `reference/` here (`scripts/checks/no-third-party.mjs` fails CI if Git tracks a `server-copy/` or `reference/` folder at any depth, or a mod binary; they are not in `.gitignore` because the app commits inside `server-copy/` and tests depend on that; `npm run setup` hides both from Git on a PC and in a thread). Never add a mod file to a test as a fixture inside this repo.

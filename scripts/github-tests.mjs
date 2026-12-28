@@ -1,6 +1,6 @@
 // The whole test suite as GitHub runs it: the same tests and the same judgement as "npx vitest run", but the log is public and the tests read the owner's private server files.
 // So nothing the run prints is shown (X-5). What failed, where and what kind of error is shown, in the words that scripts/checks/public-log.mjs allows. To see a full message, run the test on a PC or in a thread.
-// With STUDIO_TEST_PART=1/6 to 6/6 (the Windows jobs in ci.yml) it runs that part of the tests, and proves that the parts together hold every test (scripts/checks/test-parts.mjs). It also prints how long the slow files took, for docs/records/test-times.json.
+// With STUDIO_TEST_PART=1/8 to 8/8 (the Windows jobs in ci.yml) it runs that part of the tests, and proves that the parts together hold every test (scripts/checks/test-parts.mjs). It also prints how long the slow files took, for docs/records/test-times.json.
 // With STUDIO_BEFORE=<folder> (the Linux job) it also counts the tests of the branch the pull request goes into, which ci.yml has put there, and is red when one of them is not here (goneTests in scripts/checks/test-baseline.mjs).
 // With STUDIO_DOCUMENTS_ONLY=true (ci.yml, when a pull request changes only documents) it runs only the tests that read documents, and says so.
 import { spawnSync } from 'node:child_process';

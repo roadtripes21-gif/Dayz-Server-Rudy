@@ -1,6 +1,6 @@
 {
-  "note": "How long each test file took on GitHub's Windows machine, in seconds, slowest first. It only makes the Windows parts about equally long (public-repo-ci.md, \"Windows in six parts\"). A file that is not here counts as 5 seconds and is still run, so this list may be old. The log of each Windows part prints new numbers.",
-  "measured": "28 Dec 2026, 18:54 UTC, on GitHub's Windows in six parts, three test files at a time beside each other: 257 files, of which the ones of 5 seconds or more are here.",
+  "note": "How long each test file took on GitHub's Windows machine, in seconds, slowest first. It only makes the Windows parts about equally long (public-repo-ci.md, \"Windows in eight parts\"). A file that is not here counts as 5 seconds and is still run, so this list may be old. The log of each Windows part prints new numbers.",
+  "measured": "28 Dec 2026, 18:54 UTC, in a trial with six parts, three test files at a time beside each other: 257 files, of which the ones of 5 seconds or more are here.",
   "seconds": {
     "packages/service/test/x1-export.test.ts": 862,
     "packages/service/test/stock-percent.test.ts": 664,

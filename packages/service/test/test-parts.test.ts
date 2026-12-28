@@ -1,4 +1,4 @@
-// The Windows tests on GitHub run in parts (owner's yes, 26 Dec 2026; six since 28 Dec 2026). Together they must be exactly the tests of one run, so every way of losing one is tried here:
+// The Windows tests on GitHub run in parts (owner's yes, 26 Dec 2026; eight since 28 Dec 2026). Together they must be exactly the tests of one run, so every way of losing one is tried here:
 // first how the files are divided and the comparison by itself (scripts/checks/test-parts.mjs), then the real scripts in a small scratch project, then the workflow file.
 import { describe, it, expect, afterEach } from 'vitest';
 import { spawnSync } from 'node:child_process';
@@ -21,10 +21,10 @@ describe('dividing the test files', () => {
   it.each<[string, unknown]>([['no list of times', undefined], ['a list that is no list', 'x'], ['wrong times', { a: -1, b: 'long', c: NaN, d: null, e: Infinity, toString: 3 }], ['a file that is gone, and one that is new', { z: 900, a: 30 }]])('with %s every file is still in one part, and no part is empty', (_what, times) => {
     const files = ['a', 'b', 'c', 'd', 'e', 'toString', 'f']; const parts = divide(files, times, 3); expect(parts).toHaveLength(3); expect(parts.flat().sort()).toEqual([...files].sort()); for (const p of parts) expect(p.length).toBeGreaterThan(0);
   });
-  it('the real files with the real times: every file in one of the six parts, and the parts about equally long', () => {
+  it('the real files with the real times: every file in one of the eight parts, and the parts about equally long', () => {
     const { seconds } = JSON.parse(readFileSync(join(root, 'docs/records/test-times.json'), 'utf8')) as { seconds: Record<string, number> }; const files = testSourceFiles(root).map(([f]) => f);
-    const parts = divide(files, seconds, 6); expect(parts.flat().sort()).toEqual([...files].sort()); expect(divide([...files].reverse(), seconds, 6)).toEqual(parts);
-    const long = parts.map((p) => p.reduce((n, f) => n + (seconds[f] ?? 5), 0)); expect(Math.max(...long) - Math.min(...long)).toBeLessThan(60); // added up over the files that run beside each other
+    const parts = divide(files, seconds, 8); expect(parts.flat().sort()).toEqual([...files].sort()); expect(divide([...files].reverse(), seconds, 8)).toEqual(parts);
+    expect(Object.keys(seconds).filter((f) => files.includes(f)).length).toBeGreaterThan(50); const long = parts.map((p) => p.reduce((n, f) => n + (seconds[f] ?? 5), 0)); expect(Math.max(...long) - Math.min(...long)).toBeLessThan(60); // added up over the files that run beside each other
   });
 });
 
@@ -114,7 +114,7 @@ describe('the workflow', () => {
   const runs = JSON.parse(/echo 'runs=(\[.*\])'/.exec(jobs.join('\n'))![1]!) as { name: string; os: string; part?: string }[];
   it('Linux runs everything; Windows runs every part, each once', () => {
     expect(runs.filter((r) => r.os === 'ubuntu-latest')).toEqual([{ name: 'ubuntu-latest', os: 'ubuntu-latest' }]);
-    const parts = runs.filter((r) => r.os === 'windows-latest').map((r) => r.part); expect(parts).toEqual(['1/6', '2/6', '3/6', '4/6', '5/6', '6/6']); expect(runs).toHaveLength(7);
+    const parts = runs.filter((r) => r.os === 'windows-latest').map((r) => r.part); expect(parts).toEqual(['1/8', '2/8', '3/8', '4/8', '5/8', '6/8', '7/8', '8/8']); expect(runs).toHaveLength(9);
     const test = jobs.find((j) => j.startsWith('  test:\n'))!; expect(test).toContain('include: ${{ fromJSON(needs.changes.outputs.runs) }}'); expect(test).toContain('\n    env:\n      STUDIO_DOCUMENTS_ONLY: ${{ needs.changes.outputs.documents_only }}\n      STUDIO_TEST_PART: ${{ matrix.part }}'); expect(test).toContain('fail-fast: false');
   });
   const bare = (job: string) => job.split('\n').filter((l) => l.trim() && !/^\s*#/.test(l)); // without comments and empty lines
@@ -152,7 +152,7 @@ describe('the workflow', () => {
     // the list of parts is written in one place, whole, and used as it is
     expect(text.map(plain).filter((l) => /\bruns\b(?!-on:)/.test(l))).toEqual([
       '      runs: ${{ steps.pick.outputs.runs }}',
-      `          echo 'runs=[{"name":"ubuntu-latest","os":"ubuntu-latest"},{"name":"Windows, part 1 of 6","os":"windows-latest","part":"1/6"},{"name":"Windows, part 2 of 6","os":"windows-latest","part":"2/6"},{"name":"Windows, part 3 of 6","os":"windows-latest","part":"3/6"},{"name":"Windows, part 4 of 6","os":"windows-latest","part":"4/6"},{"name":"Windows, part 5 of 6","os":"windows-latest","part":"5/6"},{"name":"Windows, part 6 of 6","os":"windows-latest","part":"6/6"}]' >> "$GITHUB_OUTPUT"`,
+      `          echo 'runs=[{"name":"ubuntu-latest","os":"ubuntu-latest"},{"name":"Windows, part 1 of 8","os":"windows-latest","part":"1/8"},{"name":"Windows, part 2 of 8","os":"windows-latest","part":"2/8"},{"name":"Windows, part 3 of 8","os":"windows-latest","part":"3/8"},{"name":"Windows, part 4 of 8","os":"windows-latest","part":"4/8"},{"name":"Windows, part 5 of 8","os":"windows-latest","part":"5/8"},{"name":"Windows, part 6 of 8","os":"windows-latest","part":"6/8"},{"name":"Windows, part 7 of 8","os":"windows-latest","part":"7/8"},{"name":"Windows, part 8 of 8","os":"windows-latest","part":"8/8"}]' >> "$GITHUB_OUTPUT"`,
       '        include: ${{ fromJSON(needs.changes.outputs.runs) }}',
     ]);
     // the job that runs a part is compared whole: a check taken out, a "|| true", another shell, or a step that changes what the next one gets would come out green. Only the fingerprints of the actions may change
