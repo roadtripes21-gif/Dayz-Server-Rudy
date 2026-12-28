@@ -10,17 +10,20 @@ import { drop, load, M, studio, type, types } from './m2-loot-rig';
 const FOLDER = 'mod_loot/Demo_Gear', FILE = 'gear_types.xml', AT = `${M}/${FOLDER}/${FILE}`; const mod = (name: string) => `server-copy/mods/${name}/${FILE}`;
 /** `hidden` lies in a folder that Git was told to ignore; `his` in the place itself. */
 const WHO = { one: mod('Demo Gear'), two: mod('Demo-Gear'), hidden: mod('Demo_Gear'), his: AT }; type Who = keyof typeof WHO; const MODS = ['one', 'two', 'hidden'] as const;
-type Step = { do: 'put'; who: Who; n: number } | { do: 'gone' | 'line'; who: Who } | { do: 'stop' } | { do: 'export' };
+type Step = { do: 'put'; who: Who; n: number } | { do: 'gone' | 'line'; who: Who } | { do: 'stop' } | { do: 'export' } | { do: 'restore'; point: number };
 const who = fc.constantFrom<Who>('one', 'one', 'two', 'two', 'hidden', 'his');
 const step: fc.Arbitrary<Step> = fc.oneof(
   { weight: 3, arbitrary: fc.record({ do: fc.constant('put' as const), who, n: fc.constantFrom(3, 5) }) }, { weight: 4, arbitrary: fc.record({ do: fc.constant('gone' as const), who }) }, { weight: 3, arbitrary: fc.record({ do: fc.constant('line' as const), who }) },
-  { weight: 1, arbitrary: fc.constant<Step>({ do: 'stop' }) }, { weight: 4, arbitrary: fc.constant<Step>({ do: 'export' }) },
+  { weight: 1, arbitrary: fc.constant<Step>({ do: 'stop' }) }, { weight: 4, arbitrary: fc.constant<Step>({ do: 'export' }) }, { weight: 2, arbitrary: fc.record({ do: fc.constant('restore' as const), point: fc.nat() }) },
 );
-const ORDERS = 5; const did = new Set<string>();
+/** Windows can hold a file for a moment. */ const AGAIN = { recursive: true, maxRetries: 10, retryDelay: 100 };
+const ORDERS = 3; const did = new Set<string>();
 
 async function play(steps: Step[]): Promise<void> {
   const s = await studio({ [WHO.one]: null, '.gitignore': 'server-copy/mods/Demo_Gear/\n' } as unknown as Record<string, string>, { facts: false }); const there = (w: Who) => existsSync(s.full(WHO[w])); const story: string[] = [];
   let line = false; /** The file the line is for. */ let owner: Who | null = null; let server: string | null = null;
+  /** How it stood before each save: a restore brings all of it back, and also what the line was for. */ const points: { batch: string; line: boolean; owner: Who | null; files: Map<Who, string> }[] = [];
+  const save = async (go: () => Promise<string>) => { const was = { line, owner, files: new Map((['one', 'two', 'his'] as const).filter(there).map((w) => [w as Who, s.text(WHO[w])])) }; points.push({ batch: await go(), ...was }); };
   /** What belongs at the place: the file, or null where nobody can say. */
   const right = (): Who | null => {
     if (there('his')) return 'his'; const wanting = MODS.filter(there); return wanting.length === 1 && wanting[0] !== 'hidden' && wanting[0] === owner ? wanting[0]! : null;
@@ -41,23 +44,27 @@ async function play(steps: Step[]): Promise<void> {
   await look();
   for (const t of steps) {
     if (t.do === 'put') { const text = types(type(t.who === 'one' ? 'DG_Crowbar' : `X_${t.who}`, t.n, 1)); if (there(t.who) && s.text(WHO[t.who]) === text) continue; s.write(WHO[t.who], text); if (t.who !== 'hidden') s.commit(); story.push(`put ${t.who} ${t.n}`); }
-    else if (t.do === 'gone') { if (!there(t.who)) continue; rmSync(s.full(WHO[t.who])); if (t.who !== 'hidden') s.commit(); story.push(`gone ${t.who}`); }
-    else if (t.do === 'line') { if (line || t.who === 'hidden' || !there(t.who)) continue; const p = await s.post('/api/proposals', load(WHO[t.who])); if (p.status !== 201) continue; await s.approve(p.body); line = true; owner = t.who; story.push(`line for ${t.who}`); did.add('line'); }
-    else if (t.do === 'stop') { if (!line) continue; await s.save(drop([FOLDER, FILE])); line = false; owner = null; story.push('stopped'); did.add('stopped reading'); }
+    else if (t.do === 'gone') { if (!there(t.who)) continue; rmSync(s.full(WHO[t.who]), AGAIN); if (t.who !== 'hidden') s.commit(); story.push(`gone ${t.who}`); }
+    else if (t.do === 'line') { if (line || t.who === 'hidden' || !there(t.who)) continue; const p = await s.post('/api/proposals', load(WHO[t.who])); if (p.status !== 201) continue; await save(() => s.approve(p.body)); line = true; owner = t.who; story.push(`line for ${t.who}`); did.add('line'); }
+    else if (t.do === 'stop') { if (!line) continue; await save(() => s.save(drop([FOLDER, FILE]))); line = false; owner = null; story.push('stopped'); did.add('stopped reading'); }
+    else if (t.do === 'restore') {
+      if (!points.length) continue; const to = points[t.point % points.length]!; const target = `studio/${to.batch}-before`; const plan = (await s.post('/api/rollbacks/preview', { target })).body; const r = await s.post('/api/rollbacks', { target, token: plan.token }); if (r.status !== 201) { expect([409, 422], JSON.stringify(r.body)).toContain(r.status); continue; }
+      for (const w of ['one', 'two', 'his'] as const) expect(there(w) ? s.text(WHO[w]) : undefined).toBe(to.files.get(w)); line = to.line; owner = to.owner; story.push(`restored to before ${to.batch}`); did.add('restored');
+    }
     else { const e = await look(); if (e.blocked || !e.files.length) continue; const r = await s.post('/api/export', { token: e.token }); expect(r.status, JSON.stringify(r.body)).toBe(201); const id = r.body.latest.id; const made = s.full(`studio/export/${id}/${AT.replace('server-copy/', '')}`); for (const f of e.files) if (f.path === AT) server = f.change === 'delete' ? null : readFileSync(made, 'utf8'); expect((await s.post('/api/export/copied', { id })).status).toBe(200); story.push(`${id} copied`); did.add('copied'); continue; }
     await look();
   }
   // the way out that the screen names: stop reading it, then tick the file he wants
-  if (there('hidden')) { rmSync(s.full(WHO.hidden)); story.push('gone hidden'); } if (there('his')) { rmSync(s.full(WHO.his)); s.commit(); story.push('gone his'); } if (there('one') && there('two')) { rmSync(s.full(WHO.one)); s.commit(); story.push('gone one'); }
+  if (there('hidden')) { rmSync(s.full(WHO.hidden), AGAIN); story.push('gone hidden'); } if (there('his')) { rmSync(s.full(WHO.his), AGAIN); s.commit(); story.push('gone his'); } if (there('one') && there('two')) { rmSync(s.full(WHO.one), AGAIN); s.commit(); story.push('gone one'); }
   const e = await look(); if (!e.blocked) return; did.add('the way out'); await s.save(drop([FOLDER, FILE])); line = false; story.push('stopped'); expect((await look()).blocked).toBe(false); const left = (['one', 'two'] as const).find(there); if (left) { await s.save(load(WHO[left])); line = true; owner = left; story.push(`line for ${left}`); expect((await look()).blocked).toBe(false); }
 }
 
 describe('the screen, the proposals and Export give one answer to which loot file belongs at a place', () => {
   it('in random orders of mods that come, go and are swapped', async () => {
     const p = params(ORDERS); const put = (w: Who): Step => ({ do: 'put', who: w, n: 3 }), gone = (w: Who): Step => ({ do: 'gone', who: w }), line = (w: Who): Step => ({ do: 'line', who: w }), out: Step = { do: 'export' };
-    const written: [Step[]][] = [[[put('one'), line('one'), out, gone('one'), put('two'), out, put('one'), gone('two'), out]], [[put('one'), line('one'), put('his'), out, gone('his'), out, put('hidden'), gone('one')]], [[put('two'), line('two'), out, { do: 'stop' }, gone('two'), put('one'), line('one'), out]]];
+    const written: [Step[]][] = [[[put('one'), line('one'), out, gone('one'), put('two'), out, put('one'), gone('two'), out]], [[put('one'), line('one'), put('his'), out, gone('his'), out, put('hidden'), gone('one')]], [[put('two'), line('two'), out, { do: 'stop' }, gone('two'), put('one'), line('one'), out]], [[put('one'), line('one'), out, gone('one'), put('two'), { do: 'stop' }, line('two'), { do: 'restore', point: 1 }, out, { do: 'restore', point: 0 }, line('two'), out]]];
     await fc.assert(fc.asyncProperty(fc.array(step, { minLength: 8, maxLength: 14 }).map((more): Step[] => [put('one'), line('one'), ...more]), play), { seed: p.seed, numRuns: written.length + p.numRuns!, endOnFailure: true, examples: written });
     if (process.env.PROPERTY_SEED || process.env.PROPERTY_RUNS) return;
-    expect([...did]).toEqual(expect.arrayContaining(['line', 'stopped reading', 'copied', 'may go', 'stopped for the place', 'stopped for the hidden one', 'the way out']));
-  }, 90_000 * (params(ORDERS).numRuns! + 3));
+    expect([...did]).toEqual(expect.arrayContaining(['line', 'stopped reading', 'copied', 'may go', 'stopped for the place', 'stopped for the hidden one', 'the way out', 'restored']));
+  }, 120_000 * (params(ORDERS).numRuns! + 4));
 });

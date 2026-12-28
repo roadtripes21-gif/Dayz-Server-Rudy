@@ -4,6 +4,7 @@ import { execFile, execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { WHY_IGNORED } from '@studio/core';
 import { BatchError } from './errors';
 
 // Block 4 re-check R-26: the data folder's first-start commit runs no hooks at all (a hook could rewrite Studio's commit message or change files straight after
@@ -178,7 +179,7 @@ export async function assertNotPassedOver(repoRoot: string, paths: string[]): Pr
   const args = ['check-ignore', '-z', '--stdin']; const r = await git(repoRoot, args, { allowFail: true, env: ENGLISH, input: paths.join('\0') + '\0' });
   if (!saidYes(args, r)) return; // a file that Git holds already is never named here, wherever it lies
   const files = r.stdout.toString('utf8').split('\0').filter(Boolean); const one = files.length === 1;
-  throw new BatchError('bad-path', `Git was told to ignore ${files.slice(0, 5).join(', ')}${files.length > 5 ? ` and ${files.length - 5} more` : ''}, so Studio could not keep a backup of ${one ? 'it' : 'them'}. Usually that is because a folder ${one ? 'it lies' : 'they lie'} in has a name that begins with storage_. Give that folder another name, then make the change again. Nothing was changed.`);
+  throw new BatchError('bad-path', `Git was told to ignore ${files.slice(0, 5).join(', ')}${files.length > 5 ? ` and ${files.length - 5} more` : ''}, so Studio could not keep a backup of ${one ? 'it' : 'them'}. ${WHY_IGNORED} Then make the change again. Nothing was changed.`);
 }
 
 /** Refuse when a managed file was changed, added or removed outside Studio and not committed. */

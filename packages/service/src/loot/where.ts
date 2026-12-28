@@ -32,14 +32,27 @@ export async function whereLootLies(repoRoot: string, workDir: string, core: str
 
 /** One saved step back: what a commit changed, by path. Null = no such file on that side. */
 type Step = { path: string; before: string | null; after: string | null }[];
-interface Past { head: string; now: ReadonlyMap<string, string>; /** The newest first. */ steps: Step[] }
+interface Past { head: string; now: ReadonlyMap<string, string>; /** The newest first, without what a restore undid. */ steps: Step[] }
+/**
+ * A restore brings back everything as it was at a point, so also what each line was for. Looking back from it, the history goes on at that point: the restore and what it undid never were (F-575). Only
+ * where the files of the two are really the same, so a commit that only has such a name changes nothing.
+ */
+async function undoneSteps(repoRoot: string, workDir: string, head: string): Promise<Set<string>> {
+  const all = (await gitText(repoRoot, ['log', '--first-parent', '-z', '--format=%H %s', head])).split('\0').filter(Boolean).map((l) => ({ oid: l.slice(0, l.indexOf(' ')), to: /^Studio R-\d+: rolled back to (\S+)$/.exec(l.slice(l.indexOf(' ') + 1))?.[1] }));
+  const out = new Set<string>(); if (!all.some((c) => c.to)) return out;
+  const tags = new Map((await gitText(repoRoot, ['for-each-ref', '--format=%(refname:short) %(objectname) %(*objectname)', 'refs/tags'])).split('\n').map((l) => l.trim().split(' ')).map(([name, oid, of]) => [name!, of ?? oid!]));
+  const at = new Map(all.map((c, i) => [c.oid, i])); const files = async (oid: string) => (await gitText(repoRoot, ['rev-parse', '--verify', `${oid}:${workDir}`])).trim();
+  for (let i = 0; i < all.length;) { const { oid, to } = all[i]!; const point = to === undefined ? undefined : tags.get(to) ?? to; const j = point === undefined ? undefined : at.get(point); if (j === undefined || j <= i || (await files(oid)) !== (await files(point!))) { i++; continue; } for (; i < j; i++) out.add(all[i]!.oid); }
+  return out;
+}
 /** Commits never change, so what was read of them stays true as long as the newest one is the same. Only the last working copy asked about is kept. */
 let kept: { key: string; past: Past } | null = null;
 async function pastOf(repoRoot: string, workDir: string): Promise<Past> {
   const head = (await gitText(repoRoot, ['rev-parse', '--verify', 'HEAD^{commit}'])).trim(); const key = `${repoRoot}\0${workDir}`; if (kept?.key === key && kept.past.head === head) return kept.past;
   const now = new Map([...(await filesAt(repoRoot, head, [workDir]))].map(([p, f]) => [p, f.oid]));
   const out = await gitText(repoRoot, ['log', '--first-parent', '-m', '--raw', '--no-abbrev', '--no-renames', '-z', '--format=%x01%H', head, '--', `:(literal)${workDir}`]);
-  const steps = out.split('\x01').filter(Boolean).map((one): Step => { const t = one.split('\0'); const step: Step = []; for (let i = 1; i + 1 < t.length; i += 2) { const m = /^\s*:\d+ \d+ ([0-9a-f]+) ([0-9a-f]+) [A-Z]\d*$/.exec(t[i]!); if (!m) break; const oid = (o: string) => (/^0+$/.test(o) ? null : o); step.push({ path: t[i + 1]!, before: oid(m[1]!), after: oid(m[2]!) }); } return step; });
+  const undone = await undoneSteps(repoRoot, workDir, head);
+  const steps = out.split('\x01').filter(Boolean).filter((one) => !undone.has(one.slice(0, one.search(/[^0-9a-f]/)))).map((one): Step => { const t = one.split('\0'); const step: Step = []; for (let i = 1; i + 1 < t.length; i += 2) { const m = /^\s*:\d+ \d+ ([0-9a-f]+) ([0-9a-f]+) [A-Z]\d*$/.exec(t[i]!); if (!m) break; const oid = (o: string) => (/^0+$/.test(o) ? null : o); step.push({ path: t[i + 1]!, before: oid(m[1]!), after: oid(m[2]!) }); } return step; });
   const past = { head, now, steps }; kept = { key, past }; return past;
 }
 
@@ -50,7 +63,7 @@ async function pastOf(repoRoot: string, workDir: string): Promise<Past> {
  * the line out and putting it back makes a new line, for the file that is there then. Other capitals make no other file.
  */
 async function othersBefore(repoRoot: string, workDir: string, core: string, open: ReadonlyMap<string, string>): Promise<Map<string, string>> {
-  if (!open.size) return new Map(); const owner = new Map<string, string>(); const left = new Set(open.keys()); const { now, steps } = await pastOf(repoRoot, workDir); const mission = posix.dirname(core); const isCore = (p: string) => low(p) === low(core);
+  if (!open.size) return new Map(); const owner = new Map<string, string>(); const left = new Set(open.keys()); const { now, steps } = await pastOf(repoRoot, workDir); const mission = posix.dirname(core); /** The mission folder can have had other capitals. */ const inNow = (p: string) => (low(p).startsWith(low(`${mission}/`)) ? mission + p.slice(mission.length) : p); const isCore = (p: string) => low(p) === low(core);
   const oids = [...new Set([...[...now].filter(([p]) => isCore(p)).map(([, oid]) => oid), ...steps.flatMap((s) => s.filter((f) => isCore(f.path)).flatMap((f) => [f.before, f.after]))].filter((o): o is string => o !== null))];
   const docs = new Map<string, EconomyCore>(); await gitCatBlobs(repoRoot, oids, async (oid, _i, data) => { docs.set(oid, parseEconomyCore(evenEndings(data))); });
   const at = new Map(now);
@@ -58,7 +71,7 @@ async function othersBefore(repoRoot: string, workDir: string, core: string, ope
     const path = at.has(core) ? core : [...at.keys()].find(isCore); const doc = path === undefined ? null : docs.get(at.get(path)!)!;
     if (!doc) { left.clear(); return; } if (!doc.ok) return; // it was damaged for a while: that says nothing about the line
     const there = new Set(doc.lines.map((l) => lineKey(l.folder, l.file))); for (const key of left) if (!there.has(key)) left.delete(key); if (!left.size) return;
-    const listed = [...at.keys()].sort(); const then = lootFiles(doc, lootAmong(listed, mission), listed.map((p) => ({ path: p, inMission: p.startsWith(`${mission}/`) ? p.slice(mission.length + 1) : null })));
+    const listed = [...at.keys()].map(inNow).sort(); const then = lootFiles(doc, lootAmong(listed, mission), listed.map((p) => ({ path: p, inMission: p.startsWith(`${mission}/`) ? p.slice(mission.length + 1) : null })));
     for (const l of then.lines) { const key = lineKey(l.folder, l.file); if (key === null || !left.has(key) || l.path === null || (l.how !== 'here' && l.how !== 'planned')) continue; owner.set(key, l.path); if (l.how === 'here') left.delete(key); } // the oldest one is set last
   };
   look();

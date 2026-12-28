@@ -15,6 +15,8 @@ const OWN_FOLDER = `${OWN_PLACE.folder}/`.toLowerCase();
 /** Every place in Studio's folder: there a file is never meant for two kinds, whoever put it there. */
 const STUDIO = `${LOOT_FOLDER}/`;
 
+/** Where that comes from, and what to do. */
+export const WHY_IGNORED = 'Usually a folder it lies in has a name that begins with storage_: give that folder another name. Or a mod brought a file named .gitignore: delete that one.';
 /** How much of a name counts: the whole path has to stay below the 259 signs Windows allows. */
 const MOST = { folder: 60, file: 40 };
 /** Every folder and file name seen in this file on a real server is of letters, figures and _ only, so that is what Studio gives them. */
@@ -81,6 +83,8 @@ export function lootFiles(core: Pick<EconomyCore, 'lines'> | null, files: readon
   const slipped = new Map<string, string>(); for (const [key, before] of was) { const path = planned.get(key); if (path === undefined) continue; planned.delete(key); slipped.set(key, path); const p = places.get(path) as Place;
     places.set(path, `cfgeconomycore.xml names its place, ${p.folder}/${p.file}, already, but that line was for another file: ${before}. If this one is to be read instead, press "Stop reading it" at that line and save that. Then tick this file.`); }
 
+  for (const f of files) if (passed.has(f.path) && typeof places.get(f.path) === 'object') places.set(f.path, `Git was told to ignore this file, so Studio cannot save it or copy it to your server. ${WHY_IGNORED}`);
+
   const seen = new Set<string>();
   const lines = (core?.lines ?? []).map((l): LootLineNow => {
     const key = lineKey(l.folder, l.file); const found = ((): Pick<LootLineNow, 'path' | 'how' | 'could' | 'was'> => {
@@ -101,7 +105,7 @@ export function lootFiles(core: Pick<EconomyCore, 'lines'> | null, files: readon
       const namesIt = (l: LootLineNow) => l.path === f.path && isLootLine(l); const sure = lines.findIndex((l) => namesIt(l) && l.how !== 'by name'); const line = f.base ? -1 : sure >= 0 ? sure : lines.findIndex(namesIt);
       const maybe = line >= 0 ? [] : lines.filter((l) => isLootLine(l) && l.how !== 'other kind' && l.could.includes(f.path)).map((l) => ({ folder: l.folder, file: l.file })); const place = places.get(f.path); const names = new Set<string>(); const twice = new Set<string>();
       for (const e of f.entries ?? []) { const n = e.name.toLowerCase(); if (names.has(n)) twice.add(e.name); names.add(n); }
-      const status: LootStatus = f.base ? 'base' : !core ? 'unknown' : line >= 0 ? 'loaded' : !f.entries ? 'unreadable' : typeof place !== 'object' ? 'no place' : f.strange.length || maybe.length || passed.has(f.path) ? 'look' : 'ready';
+      const status: LootStatus = f.base ? 'base' : !core ? 'unknown' : line >= 0 ? 'loaded' : !f.entries ? 'unreadable' : typeof place !== 'object' ? 'no place' : f.strange.length || maybe.length ? 'look' : 'ready';
       return {
         path: f.path, mod: f.mod, status, items: names.size, place: line >= 0 ? { folder: lines[line]!.folder, file: lines[line]!.file } : typeof place === 'object' ? place : null, maybe, inPlace: f.inMission !== null,
         line: line < 0 ? null : line, guess: line >= 0 && lines[line]!.how === 'by name', why: !f.entries ? f.message ?? 'It could not be read.' : status === 'no place' ? place as string : null, strange: f.strange, twice: [...twice], ...(passed.has(f.path) ? { passed: true as const } : {}),

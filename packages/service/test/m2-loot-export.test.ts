@@ -94,7 +94,7 @@ describe('what stands in the way is said, and then no folder is made', () => {
   });
   it("the mod's file is there but Git was told to pass over it: the line says that, and never that the file is gone", async () => {
     const NEW = 'server-copy/mods/storage_1/new_types.xml'; const words = `It makes the game read mod_loot/storage_1/new_types.xml, and the file that goes there, ${NEW}, is not saved in Git, so it would not be copied. Git was probably told not to look at it. Save it in Git all the same, or take the line out.`;
-    const s = await studio(); s.write('.gitignore', '**/storage_*/\n'); s.commit(); s.write(NEW, types(type('N_One'))); await s.save(load(NEW)); expect((await fixes(s)).map((c: any) => [c.id, c.items.map((i: any) => i.detail)])).toEqual([['loot-lines', [words]]]);
+    const s = await studio(); s.write('.gitignore', '**/storage_*/\n'); s.commit(); s.write(NEW, types(type('N_One'))); await s.save(stock(GEAR, 'DG_Crowbar', 4)); s.write(CORE, core(...ce('mod_loot/storage_1', 'new_types.xml'))); s.commit(); /* a line by hand: since F-576 Studio adds none for a file that Git does not hold */ expect((await fixes(s)).map((c: any) => [c.id, c.items.map((i: any) => i.detail)])).toEqual([['loot-lines', [words]]]);
     s.repo.git('add', '-f', '--', NEW); s.repo.git('commit', '-q', '-m', 'saved'); expect((await state(s)).blocked).toBe(false); expect((await exported(s)).files).toContain(`${AT}/mod_loot/storage_1/new_types.xml`);
     s.repo.git('rm', '-q', '--cached', '--', NEW); s.repo.git('commit', '-q', '-m', 'lost'); const said = (await fixes(s)).flatMap((c: any) => c.items.map((i: any) => i.detail)); expect(said).toContain(words); expect(said.join(' ')).not.toContain('gone from your working copy');
   });

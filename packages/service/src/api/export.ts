@@ -1,6 +1,7 @@
 // X1 (mock-ups 12 and 13): what to copy to the server by hand (D-026). Studio never touches the server: it checks the working copy, lists what changed since the
 // owner last copied, and puts those files in a new folder of their own, studio/export/E-0001 and so on. The working copy itself is only read.
 // What was made and what was copied is remembered in Git, file by file, in Studio's own marks (apart from History's studio/ snapshots, which restores use).
+import { WHY_IGNORED } from '@studio/core';
 import { lstat, mkdir, open, readFile, readdir, rename, rm } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -174,7 +175,7 @@ async function lookOver(o: Where & { all?: boolean }): Promise<Looked> {
   await healForExport(o.repoRoot);
   await assertFullWorkingCopy(o.repoRoot, [o.workDir]); // a file Git does not look at could differ from everything said here (Codex X-13)
   const { newest, used } = await readMarks(o.repoRoot);
-  const ws = new Workspace(o.repoRoot, o.workDir); const passed = await passedOver(o.repoRoot, o.workDir); const disk = { listed: await ws.list(), passed: new Set(passed), read: (p: string) => ws.read(p) };
+  const ws = new Workspace(o.repoRoot, o.workDir); const passed = await passedOver(o.repoRoot, o.workDir); const disk = { listed: await ws.list(), passed: new Set(passed), read: (p: string) => readPatiently(join(o.repoRoot, p)).catch(() => ws.read(p)) };
   let held: ReadonlyMap<string, { mode: string; oid: string }> = new Map(); // every file Git has now
   let loot = NOTHING_PLACED; // the mods' loot files go to the place their lines name (docs/records/milestone-2/loot-files.md)
   const changed = await changedFilesSince({ repoRoot: o.repoRoot, managedRoots: [o.workDir], onServer: onServerNow(newest), every: o.all, elsewhere: { of: async (files, had) => { held = new Map(files); loot = await placedLoot(o.repoRoot, o.workDir, files, had, disk); return loot.from; }, stays: (p) => usedWhereItLies(p, o.workDir), by: sentThere, marks: onlyMarks } });
@@ -209,7 +210,7 @@ async function lookOver(o: Where & { all?: boolean }): Promise<Looked> {
   };
 }
 
-const PASSED = 'Git was told to ignore this file, so Studio cannot compare it, save it or copy it. Usually that is because a folder it lies in has a name that begins with storage_. If it is a leftover, delete it or move it out. If it is part of a mod, give that folder another name.';
+const PASSED = `Git was told to ignore this file, so Studio cannot compare it, save it or copy it. If it is a leftover, delete it or move it out. ${WHY_IGNORED}`;
 /** A file that Studio reads as part of the server's settings. Not what the running server keeps for itself: storage_1 and the like, straight in a mission folder. */
 const isConfig = (path: string, workDir: string): boolean => isChecked(path) && !/^mpmissions\/[^/]+\/storage_-?\d+\//i.test(path.slice(workDir.length + 1)) && !/(^|\/)battleye\//i.test(path);
 

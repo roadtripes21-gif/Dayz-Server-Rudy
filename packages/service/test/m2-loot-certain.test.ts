@@ -2,6 +2,7 @@
 // Codex, 28 December, X-1 to X-4, X-10, X-12 and X-14). Where it is not certain Export stops and names the file (the owner's yes of 28 December). Made-up files, through the real service.
 import { describe, it, expect } from 'vitest';
 import { rmSync } from 'node:fs';
+import { WHY_IGNORED } from '@studio/core';
 import { GITIGNORE } from '../src/setup/data-folder';
 import { add, CARS, ce, CORE, core, drop, GEAR, like, load, M, MADE, studio as withFacts, type, types } from './m2-loot-rig';
 
@@ -13,7 +14,7 @@ const list = (now: any) => now.files.map((f: any) => [f.path, f.change, f.source
 /** What stops the Export. No folder is made then, and it never says that nothing has changed. */
 const stops = async (s: S): Promise<[string, string][]> => { const now = await state(s); expect(now.blocked).toBe(true); const r = await s.post('/api/export', { token: now.token }); expect([r.status, r.body.error.code]).toEqual([409, 'export-blocked']); return now.checks.filter((c: any) => c.level === 'fix').flatMap((c: any) => c.items.map((i: any) => [c.id, `${i.path}: ${i.detail}`])); };
 const copied = async (s: S) => { const now = await state(s); expect(now.checks.filter((c: any) => c.level === 'fix')).toEqual([]); const r = await s.post('/api/export', { token: now.token }); expect(r.status, JSON.stringify(r.body)).toBe(201); expect((await s.post('/api/export/copied', { id: r.body.latest.id })).status).toBe(200); return s.text(`studio/export/${r.body.latest.id}/${AT.replace('server-copy/', '')}`); };
-const gone = (s: S, path: string) => rmSync(s.full(path), { maxRetries: 10, retryDelay: 100 });
+const gone = (s: S, path: string) => rmSync(s.full(path), { recursive: true, maxRetries: 10, retryDelay: 100 });
 const oneLine = async (s: S) => (await s.loot()).lines.map((l: any) => [l.how, l.path, l.could, l.was]);
 
 describe('a place stays with the file its line was approved for', () => {
@@ -43,9 +44,14 @@ describe('a place stays with the file its line was approved for', () => {
   });
   it('other capitals make no other file, a damaged cfgeconomycore.xml in between forgets nothing, and a line that came before its file is for the first file there', async () => {
     const s = await studio(); await s.save(load(GEAR)); const good = s.text(CORE), was = s.text(GEAR); s.write(CORE, good.replace('</classes>', '')); s.commit(); s.write(CORE, good); gone(s, GEAR); s.write(SWAP, was); s.commit(); expect(await oneLine(s)).toEqual([['unclear', null, [SWAP], GEAR]]);
-    gone(s, SWAP); s.commit(); const small = GEAR.replace('Demo Gear', 'demo gear'); s.write(small, was); s.commit(); expect(await oneLine(s)).toEqual([['planned', small, [], undefined]]);
+    gone(s, SWAP); gone(s, GEAR.slice(0, GEAR.lastIndexOf('/'))); s.commit(); const small = GEAR.replace('Demo Gear', 'demo gear'); s.write(small, was); s.commit(); expect(await oneLine(s)).toEqual([['planned', small, [], undefined]]);
     const t = await studio({ [CORE]: core(...ce('mod_loot/Late', 'types.xml')) }); expect(await oneLine(t)).toEqual([['missing', null, [], undefined]]); const late = 'server-copy/mods/Late/types.xml'; t.write(late, types(type('L_One'))); t.commit(); expect(await oneLine(t)).toEqual([['planned', late, [], undefined]]);
     gone(t, late); t.write('server-copy/mods/Late!/types.xml', types(type('L_Two'))); t.commit(); expect(await oneLine(t)).toEqual([['unclear', null, ['server-copy/mods/Late!/types.xml'], late]]);
+  });
+  it('a restore brings back what a line was for as well (F-575)', async () => {
+    const s = await studio(); await s.save(load(GEAR)); await copied(s); gone(s, GEAR); s.write(SWAP, types(type('Unrelated'))); s.commit(); const before = await oneLine(s); expect(before).toEqual([['unclear', null, [SWAP], GEAR]]); await stops(s);
+    const stop = await s.save(drop([FOLDER, FILE])); await s.save(load(SWAP)); expect((await state(s)).blocked).toBe(false); await s.restore(stop); expect(await oneLine(s)).toEqual(before); await stops(s);
+    await s.save(drop([FOLDER, FILE])); const again = await s.save(load(SWAP)); expect((await state(s)).blocked).toBe(false); await s.save({ kind: 'types', file: SWAP, name: 'Unrelated', nominal: 9 }); await s.restore(again); expect(await oneLine(s)).toEqual([]); await s.save(load(SWAP)); expect(await oneLine(s)).toEqual([['planned', SWAP, [], undefined]]); // a second restore, further on
   });
 });
 
@@ -72,7 +78,8 @@ describe('the files on the disk and those in Git must give the same answer', () 
     s.write(`${M}/storage_1/expansion/data.json`, '{}'); s.write(`${M}/storage_1/players.db`, 'x'); s.write('server-copy/profiles/today.log', 'x'); expect((await state(s)).blocked).toBe(false);
   });
   it('a loot file that Git passes over is not ticked for him, and its row says why', async () => {
-    const path = box('storage_box'); const s = await studio({ '.gitignore': GITIGNORE }); s.write(path, types(type('A'))); expect((await s.loot()).files.find((f: any) => f.path === path)).toMatchObject({ status: 'look', passed: true });
+    const path = box('storage_box'); const s = await studio({ '.gitignore': GITIGNORE }); s.write(path, types(type('A'))); expect((await s.loot()).files.find((f: any) => f.path === path)).toMatchObject({ status: 'no place', passed: true, why: expect.stringMatching(/^Git was told to ignore this file, so Studio cannot save it or copy it to your server\. Usually a folder/) });
+    expect((await s.refused(load(path))).message).toContain('Git was told to ignore this file'); // F-576: the line would be for a file Studio has no trace of
   });
   it('a file that only looks the same to Git is on no list, and still never called unchanged', async () => {
     const s = await studio({ [GEAR]: types(type('Hat')).replaceAll('\r\n', '\n') }); s.repo.write('.git/info/attributes', 'gear_types.xml text eol=lf\n'); await s.save(load(GEAR)); await copied(s); s.write(GEAR, s.text(GEAR).replaceAll('\n', '\r\n')); s.repo.git('add', '--renormalize', '.');
@@ -114,7 +121,7 @@ describe('F-572: any settings file that the ignore rules hide, not only a loot f
   it('a change to one is refused with the reason before anything is written; once Git holds the file it is saved', async () => {
     const s = await studio({ '.gitignore': GITIGNORE }); const path = `${BOX}/types.xml`, text = types(type('Box', 3, 1)); s.write(path, text);
     const p = await s.ask({ kind: 'types', file: path, name: 'Box', nominal: 9 }); await s.post(`/api/proposals/${p.id}/approve`, { revision: p.revision }); const no = await s.post('/api/batches', { proposalIds: [p.id] });
-    expect(no.body.error).toEqual({ code: 'bad-path', message: `Git was told to ignore ${path}, so Studio could not keep a backup of it. Usually that is because a folder it lies in has a name that begins with storage_. Give that folder another name, then make the change again. Nothing was changed.` }); expect(s.text(path)).toBe(text);
+    expect(no.body.error).toEqual({ code: 'bad-path', message: `Git was told to ignore ${path}, so Studio could not keep a backup of it. ${WHY_IGNORED} Then make the change again. Nothing was changed.` }); expect(s.text(path)).toBe(text);
     s.repo.git('add', '-f', '--', path); s.repo.git('commit', '-q', '-m', 'held'); expect((await s.post('/api/batches', { proposalIds: [p.id] })).status).toBe(201); expect(s.text(path)).toContain('<nominal>9</nominal>'); expect((await state(s)).blocked).toBe(false);
   });
 });
