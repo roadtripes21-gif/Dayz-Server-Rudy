@@ -169,8 +169,8 @@ describe('the workflow', () => {
       '      - run: npx tsc --noEmit -p .',
       '      - run: node scripts/checks/records.mjs',
       '      - run: node scripts/checks/no-third-party.mjs',
-      '      - name: The branch this goes into, to count its tests',
-      "        if: ${{ needs.changes.outputs.documents_only != 'true' && !matrix.part }}", // the Linux job, when it runs everything: scripts/github-tests.mjs is red there without it (fewer-tests.test.ts)
+      '      - name: The branch this goes into, to compare its tests',
+      "        if: ${{ needs.changes.outputs.documents_only != 'true' && !matrix.part }}", // the Linux job, when it runs everything: scripts/github-tests.mjs is red there without it (gone-tests.test.ts)
       '        run: |',
       '          git worktree add --detach "$STUDIO_BEFORE" HEAD^1',
       '          cd "$STUDIO_BEFORE"',

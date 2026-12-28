@@ -150,7 +150,7 @@ describe('what GitHub is told', () => {
     // when the job that decides fails, the tests are not left out (GitHub counts a skipped check as passed): the job starts, and its first step makes it red
     expect(jobs.get('test')).toContain('\n    if: ${{ !cancelled() && github.event.pull_request.draft == false }}\n');
     expect(jobs.get('test')!.split(/\n(?=      - )/)[1]).toBe(['      - name: Which systems to test has to be green', '        shell: bash', '        env:', '          CHANGES: ${{ needs.changes.result }}', '        run: |', '          echo "Which systems to test: $CHANGES"', '          [ "$CHANGES" = success ]'].join('\n'));
-    expect(jobs.get('test')!.split('\n').filter((l) => /^ {8}(if|continue-on-error):/.test(l))).toEqual(["        if: ${{ needs.changes.outputs.documents_only != 'true' && !matrix.part }}"]); // the copy of the branch whose tests are counted (fewer-tests.test.ts); the type check, the records check and the public-repo check are part of every run
+    expect(jobs.get('test')!.split('\n').filter((l) => /^ {8}(if|continue-on-error):/.test(l))).toEqual(["        if: ${{ needs.changes.outputs.documents_only != 'true' && !matrix.part }}"]); // the copy of the branch whose tests are counted (gone-tests.test.ts); the type check, the records check and the public-repo check are part of every run
     for (const l of jobs.get('browser')!.split('\n').filter((x) => /^ {8}if:/.test(x))) expect(l.trim()).toBe("if: env.STUDIO_DOCUMENTS_ONLY != 'true'");
     // main waits for the plain names, so every check of a short run into another branch has the ending: also the one that puts the two Windows parts together
     for (const name of ['test', 'windows', 'browser']) expect(jobs.get(name), name).toMatch(/^ {4}name: .*\$\{\{ needs\.changes\.outputs\.suffix \}\}$/m);
@@ -170,7 +170,7 @@ describe('what GitHub is told', () => {
     symlinkSync(join(root, 'node_modules'), join(dir, 'node_modules'), 'junction');
     return (script: string, env: Record<string, string>) => { const r = spawnSync(process.execPath, [join(dir, script)], { cwd: dir, encoding: 'utf8', env: { ...clean(), CI: 'true', GITHUB_ACTIONS: 'true', STUDIO_SHOTS: join(dir, 'shots'), ...env }, timeout: 100000 }); return { code: r.status, out: `${r.stdout}\n${r.stderr}` }; };
   }
-  const SHORT = { STUDIO_DOCUMENTS_ONLY: 'true', STUDIO_BEFORE: '../nothing' }; // no other branch is put beside a short run, and none is asked for (fewer-tests.test.ts)
+  const SHORT = { STUDIO_DOCUMENTS_ONLY: 'true', STUDIO_BEFORE: '../nothing' }; // no other branch is put beside a short run, and none is asked for (gone-tests.test.ts)
   const n = DOCUMENT_TESTS.length;
 
   it('the short run plays only the tests that read documents, and says that the others were not run', () => {

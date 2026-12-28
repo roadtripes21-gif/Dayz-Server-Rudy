@@ -133,7 +133,7 @@ jobs:
     env:
       STUDIO_DOCUMENTS_ONLY: ${{ needs.changes.outputs.documents_only }}
       STUDIO_TEST_PART: ${{ matrix.part }} # empty on Linux, which runs every test in one go
-      STUDIO_BEFORE: ../before # the branch this goes into, beside this copy. scripts/github-tests.mjs counts its tests where every test runs in one go, and is red when it is not there
+      STUDIO_BEFORE: ../before # the branch this goes into, beside this copy. scripts/github-tests.mjs compares its tests with the ones here where every test runs in one go, and is red when it is not there
     steps:
       - name: Which systems to test has to be green
         shell: bash
@@ -154,8 +154,8 @@ jobs:
       - run: npx tsc --noEmit -p .
       - run: node scripts/checks/records.mjs
       - run: node scripts/checks/no-third-party.mjs
-      # So that a pull request that loses tests is red, whatever the lowest number in test-baseline.json says (Codex X-5, 28 Dec 2026). HEAD^1 is the branch as it is in the version under test.
-      - name: The branch this goes into, to count its tests
+      # So that a pull request that loses a test, or swaps it for another, is red, whatever the lowest number in test-baseline.json says (Codex X-5, 28 Dec 2026). HEAD^1 is the branch as it is in the version under test.
+      - name: The branch this goes into, to compare its tests
         if: ${{ needs.changes.outputs.documents_only != 'true' && !matrix.part }}
         run: |
           git worktree add --detach "$STUDIO_BEFORE" HEAD^1
