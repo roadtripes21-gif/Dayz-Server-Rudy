@@ -9,7 +9,7 @@
 //
 // WHAT IT CANNOT SEE: whether what a document says is true or agreed. That is the review (docs/records/review-guide.md).
 import { spawnSync } from 'node:child_process';
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 /** The tests that read the project's own documents. documents-only.test.ts looks for others in the usual ways of reading one; a new way it does not know has to be added by hand. */
@@ -44,11 +44,13 @@ export function judgeTested(dir, tested, head) {
   const [here, into, from, ...more] = (git('rev-list', '--parents', '-n', '1', 'HEAD') ?? '').trim().split(' ');
   if (here !== tested) return no('the files here are not those of the commit under test');
   if (from !== head || more.length) return no('the commit under test is not the pull request merged into its branch');
-  const raw = git('diff-tree', '-r', '--raw', '-z', '--no-renames', '--no-abbrev', into, here);
+  const raw = git('diff-tree', '-r', '--raw', '-z', '--no-renames', '--no-abbrev', '--ignore-submodules=none', into, here);
   return raw === undefined ? no('Git could not compare the commit under test with its branch') : documentsOnly(raw);
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  // A branch that does not have this version of ci.yml yet still sends GitHub's list here (--stdin). It is read to the end, or its sender would fail, and it counts for nothing.
+  if (process.argv.includes('--stdin')) try { readFileSync(0); } catch { /* nothing came */ }
   const { yes, why } = judgeTested(process.cwd(), process.env.TESTED, process.env.HEAD_SHA);
   const target = process.env.TARGET || '';
   console.log(yes ? `SHORT RUN: ${why}. The long tests and the browser tests are not run.` : `FULL RUN: ${why}.`);

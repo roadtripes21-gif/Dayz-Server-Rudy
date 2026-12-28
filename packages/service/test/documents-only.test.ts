@@ -80,6 +80,8 @@ describe('it judges the commit under test, and no other (Codex X-4)', () => {
     r.git('checkout', '-q', q.head); expect(judgeTested(r.dir, q.head, q.head).yes).toBe(false); // the last commit by itself, not merged
     r.git('checkout', '-q', '--detach', p.head); r.git('merge', '-q', '--no-ff', '--no-edit', 'base'); const turned = r.git('rev-parse', 'HEAD'); expect(judgeTested(r.dir, turned, p.head).yes).toBe(false); // merged the other way round
     const other = r.pull('other', () => r.put('docs/d.md')); r.git('checkout', '-q', '--detach', 'base'); r.git('merge', '-q', '--no-ff', '--no-edit', q.head, other.head); expect(judgeTested(r.dir, r.git('rev-parse', 'HEAD'), q.head).yes).toBe(false); // three at once
+    r.git('checkout', '-q', q.tested); writeFileSync(join(r.dir, '.gitmodules'), '[submodule "m"]\n\tpath = m\n\turl = ./m\n\tignore = all\n'); r.git('add', '.gitmodules'); r.git('update-index', '--add', '--cacheinfo', `160000,${SHA},m`); r.git('commit', '-qm', 'm'); r.git('branch', '-f', 'base', 'HEAD'); r.git('checkout', '-q', 'base');
+    const sub = r.pull('sub', () => { r.put('docs/a.md', 'newest'); r.git('update-index', '--cacheinfo', `160000,${'b'.repeat(40)},m`); }); expect(judgeTested(r.dir, sub.tested, sub.head)).toMatchObject({ yes: false, why: expect.stringMatching(/not a document: m$/) }); // hidden by Git's own settings otherwise
     const empty = mkdtempSync(join(tmpdir(), 'tested-')); dirs.push(empty); expect(judgeTested(empty, q.tested, q.head).yes).toBe(false);
   });
   it('a copy with only the last commit, or with one before it as GitHub makes it here', () => {
@@ -93,6 +95,11 @@ describe('it judges the commit under test, and no other (Codex X-4)', () => {
     const it = { TESTED: p.tested, HEAD_SHA: p.head };
     expect(run({ ...it, TARGET: 'main' })).toMatch(/^SHORT RUN: .*\ndocuments_only=true\nsuffix=\n$/);
     for (const TARGET of ['milestone-2', 'Main', '']) expect(run({ ...it, TARGET })).toMatch(/documents_only=true\nsuffix= - documents only\n$/);
+    // a branch with the older ci.yml still pipes GitHub's list in: it gets the full run, and its sender does not fail
+    if (process.platform !== 'win32') { // that step runs on Linux only
+      const old = spawnSync('bash', ['-c', `set -euo pipefail; (sleep 0.5; for i in $(seq 1 20000); do printf 'modified\\tdocs/a.md\\t\\n'; done) | "$NODE" "$SCRIPT" --stdin`], { cwd: r.dir, encoding: 'utf8', env: { ...clean(), CHANGED_FILES: '1', TARGET: 'main', NODE: process.execPath, SCRIPT: join(root, 'scripts/checks/documents-only.mjs') } });
+      expect(old.status, old.stderr).toBe(0); expect(old.stdout).toMatch(/^FULL RUN: /);
+    }
     for (const wrong of [{}, { ...it, HEAD_SHA: p.tested }, { ...it, TESTED: p.head }] as Record<string, string>[]) expect(run({ ...wrong, TARGET: 'main' })).toMatch(/^FULL RUN: .*\ndocuments_only=false\nsuffix=\n$/);
   });
 });

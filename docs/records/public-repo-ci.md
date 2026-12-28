@@ -48,7 +48,7 @@ The browser tests need all of `server-copy/`. They also get all of `reference/`,
 - **On a pull request into another branch** the short checks have "- documents only" behind their names. GitHub points such a pull request at main by itself when its branch is merged. Main asks for the plain names, so it then waits for a run of its own.
 - A new test that reads a document has to be added to `DOCUMENT_TESTS` in that script. `documents-only.test.ts` finds the usual ways of reading one, not every way. One that is missed shows up in the next full run.
 
-**When "Which systems to test" fails or is stopped,** the two "Type check and tests" checks do not wait and are not skipped: they start, and their first step makes them red. GitHub counts a skipped check as passed.
+**When "Which systems to test" fails,** the two "Type check and tests" checks are not skipped, because GitHub counts a skipped check as passed: they start, and their first step makes them red. When somebody stops the whole run by hand before they start, they do not report under their own names, and main keeps waiting for them.
 
 "Owner's yes needed" reads the list on main, not the one in the pull request, and always runs for a pull request that goes into another branch. It cannot see what a change does, so the rest of the merge rule (`build-block-rule.md`, section 4) still needs a look.
 

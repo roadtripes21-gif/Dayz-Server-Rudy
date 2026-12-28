@@ -176,7 +176,7 @@ jobs:
   browser:
     name: ${{ matrix.name }}${{ needs.changes.outputs.suffix }}
     needs: changes
-    if: ${{ !cancelled() && github.event.pull_request.draft == false }} # also when "changes" failed: then everything runs
+    if: ${{ !cancelled() && github.event.pull_request.draft == false }} # also when "changes" failed: this one is not left out then
     strategy:
       fail-fast: false
       matrix:
