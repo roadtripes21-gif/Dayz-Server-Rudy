@@ -24,6 +24,10 @@ const FILES: [from: string, to: string, data: Buffer][] = [
   ['golden-inputs/server-copy/db/types.xml', `${GOLDEN}server-copy/db/types.xml`, Buffer.from('<types/>')],
 ];
 
+/** The environment for the script, with the stand-in as the npm that runs it. Windows takes "npm_execpath" and "NPM_EXECPATH" for one name, and Vitest there hands the tests every name in capitals too.
+ *  Of the two, a started program gets the one in capitals: the real npm, there when the tests are started with npm or npx. So any real one is taken out first. */
+const withNpm = (env: NodeJS.ProcessEnv, npm: string): NodeJS.ProcessEnv => ({ ...Object.fromEntries(Object.entries(env).filter(([k]) => k.toLowerCase() !== 'npm_execpath')), npm_execpath: npm });
+
 interface Rig { project: string; fixtures: string; /** Puts them in one more folder. */ privateFiles: (dir: string) => void; log: () => string[]; git: (...a: string[]) => string; run: (args?: string[], env?: Record<string, string>) => { code: number | null; out: string }; seen: () => Record<string, string> }
 /** `browser`: what the stand-in for Playwright does. 'missing' = it starts only after "playwright install". */
 function rig(o: { browser?: 'there' | 'missing' | 'broken'; npm?: 'fails'; fixtures?: string } = {}): Rig {
@@ -48,7 +52,7 @@ function rig(o: { browser?: 'there' | 'missing' | 'broken'; npm?: 'fails'; fixtu
   const all = (d: string): string[] => (existsSync(d) ? readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() && !['.git', 'node_modules'].includes(e.name) ? all(join(d, e.name)) : e.isDirectory() ? [] : [join(d, e.name)])) : []);
   return {
     project, fixtures, privateFiles, git, log: () => (existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean) : []),
-    run: (args = [], more = {}) => { const r = spawnSync(process.execPath, [join(project, 'scripts', 'setup.mjs'), ...args], { cwd: base, env: { ...env, npm_execpath: npm, ...more }, encoding: 'utf8' }); return { code: r.status, out: r.stdout + r.stderr }; },
+    run: (args = [], more = {}) => { const r = spawnSync(process.execPath, [join(project, 'scripts', 'setup.mjs'), ...args], { cwd: base, env: { ...withNpm(env, npm), ...more }, encoding: 'utf8' }); return { code: r.status, out: r.stdout + r.stderr }; },
     seen: () => Object.fromEntries([...all(project), join(project, '.git', 'info', 'exclude')].filter(existsSync).map((f) => [f, readFileSync(f).toString('base64')])),
   };
 }
@@ -130,7 +134,7 @@ describe('npm run setup', () => {
     const { code, out } = r.run([inner]);
     expect(code).toBe(1); expect(out).toContain(inner); expect(out).toMatch(/inside the project/); expect(out).not.toMatch(/^READY/m); expect(r.seen()).toEqual(was); expect(r.log()).toEqual([]);
     const second = join(dirname(r.project), 'second'); r.git('worktree', 'add', '-q', '--detach', second);
-    const x = spawnSync(process.execPath, [join(second, 'scripts', 'setup.mjs'), inner], { env: { ...isolatedGitEnv(), npm_execpath: join(dirname(r.project), 'npm-stand-in.cjs') }, encoding: 'utf8' });
+    const x = spawnSync(process.execPath, [join(second, 'scripts', 'setup.mjs'), inner], { env: withNpm(isolatedGitEnv(), join(dirname(r.project), 'npm-stand-in.cjs')), encoding: 'utf8' });
     expect(x.status).toBe(1); expect(x.stderr).toMatch(/inside the project/); expect(r.log()).toEqual([]);
     const no = (folder: string) => { const y = r.run([folder]); expect(y.code, folder).toBe(1); expect(y.out, folder).toMatch(/inside the project/); expect(r.log()).toEqual([]); };
     const link = join(dirname(r.project), 'link to it'); symlinkSync(inner, link, 'junction'); no(link); // outside, and leads inside
@@ -154,12 +158,12 @@ describe('npm run setup', () => {
     const lines = readFileSync(exclude, 'utf8').split('\n');
     expect(lines.slice(0, 2)).toEqual(['# mine', 'notes.txt']); for (const l of ['/server-copy', '/reference']) expect(lines.filter((x) => x === l)).toHaveLength(1);
     const second = join(dirname(r.project), 'second'); r.git('worktree', 'add', '-q', '--detach', second);
-    const x = spawnSync(process.execPath, [join(second, 'scripts', 'setup.mjs')], { env: { ...isolatedGitEnv(), npm_execpath: join(dirname(r.project), 'npm-stand-in.cjs') }, encoding: 'utf8' });
+    const x = spawnSync(process.execPath, [join(second, 'scripts', 'setup.mjs')], { env: withNpm(isolatedGitEnv(), join(dirname(r.project), 'npm-stand-in.cjs')), encoding: 'utf8' });
     expect(x.status, x.stdout + x.stderr).toBe(0); expect(r.git('-C', second, 'status', '--porcelain', '--untracked-files=all').trim()).toBe('');
   });
   it('in a second working folder inside the project it looks next to the project, and never sends the private files into it', () => {
     const r = rig({ fixtures: 'somewhere else' }); const inner = join(r.project, '.claude', 'worktrees', 'x'); r.git('worktree', 'add', '-q', '--detach', inner);
-    const run = () => { const x = spawnSync(process.execPath, [join(inner, 'scripts', 'setup.mjs')], { env: { ...isolatedGitEnv(), npm_execpath: join(dirname(r.project), 'npm-stand-in.cjs') }, encoding: 'utf8' }); return { code: x.status, out: x.stdout + x.stderr }; };
+    const run = () => { const x = spawnSync(process.execPath, [join(inner, 'scripts', 'setup.mjs')], { env: withNpm(isolatedGitEnv(), join(dirname(r.project), 'npm-stand-in.cjs')), encoding: 'utf8' }); return { code: x.status, out: x.stdout + x.stderr }; };
     const no = run(); expect(no.code).toBe(1); expect(no.out).toContain('Dayz-Server-Fixtures'); expect(no.out).not.toContain(join('worktrees', 'Dayz-Server-Fixtures'));
     renameSync(r.fixtures, join(dirname(r.project), 'Dayz-Server-Fixtures')); const yes = run(); expect(yes.code, yes.out).toBe(0);
   });
