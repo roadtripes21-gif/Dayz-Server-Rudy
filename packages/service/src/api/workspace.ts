@@ -35,7 +35,7 @@ export function classify(rel: string): FileKind {
   return 'other';
 }
 
-/** Expansion reads every .map file in its folder for traders, whatever the name; Studio reads only traders.map. While there is another, nobody can say that a trader stands nowhere (F-629). */
+/** By its documents, Expansion reads every .map file in its folder for traders, whatever the name; Studio reads only traders.map. While there is another, nobody can say that a trader stands nowhere (F-629). */
 export const otherTraderMap = (rel: string): boolean => /(^|\/)traders\/[^/]+\.map$/i.test(rel) && classify(rel) !== 'traders-map';
 
 const msgs = (issues: Issue[]) => issues.map((i) => i.message);
