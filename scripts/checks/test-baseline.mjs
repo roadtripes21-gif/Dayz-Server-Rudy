@@ -10,6 +10,7 @@
 //   a baseline that was lowered on purpose in the same commit (that shows in the diff, it is the reviewer's check); a filtered run (`vitest run <file>`), which is not
 //   judged because only a full run can be compared; the browser suite (its own config and its own CI job; goneTests() below counts it on GitHub); the count can rise without the baseline being raised (a notice is printed;
 //   on GitHub goneTests() below then compares with the branch the pull request goes into).
+import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -41,19 +42,19 @@ export function unusedSkips(baseline, run) {
  * X-5 (Codex, 28 Dec 2026): the lowest number in the baseline falls behind when later pull requests add tests, and then as many can get lost unseen; and a number does not see a test that was swapped for
  * another. So on GitHub scripts/github-tests.mjs also compares with the branch a pull request goes into, file by file and name by name, the browser tests too (F-625). A test of that branch that is not here is a
  * problem: taken out, renamed, or moved to another file. When it is on purpose, the pull request adds a line, which needs the owner's yes:
- *   "goneTests": [{ "file": "packages/core/test/a.test.ts", "gone": 2, "reason": "..." }]   in docs/records/test-baseline.json
- * The number has to be exact. A line that the branch has already was used by an earlier pull request and allows nothing any more. New tests need no line.
+ *   "goneTests": [{ "file": "packages/core/test/a.test.ts", "gone": 2, "tests": "3f2a91c0", "reason": "..." }]   in docs/records/test-baseline.json
+ * "tests" is a short code made from the names of exactly those tests, so that a yes for one test never covers another; the log gives the line to copy. A line that the branch has already was used by an earlier pull request and allows nothing any more. New tests need no line.
  * What was counted only in part is never green: a crash while counting, or a file that does not load, would hide what got lost. NOT SEEN: a test that keeps its name and checks less.
  * @typedef {{ files: { file: string, broke: boolean, names: { full: string, title: string, line?: number }[] }[], unhandled: number } | undefined} Counted  what scripts/count-tests.mjs wrote
  * @param {Counted} before  that branch   @param {Counted} now  this copy
  * @param {unknown} lines  "goneTests" here   @param {unknown} used  "goneTests" on that branch; a line that is not written as above allows nothing
- * @param {(file: string, test: { title: string, line?: number }) => string} show  what the public log may say about a test of that branch: its name can be made from a private file
+ * @param {(file: string, title: string) => string} show  what the public log may say about the name of a test of that branch, which can be made from a private file; the code is made from the same words
  */
 export function goneTests(before, now, lines, used, show) {
   const whole = (c) => c?.files?.length && !c.unhandled;
   if (!whole(before) || !whole(now)) return { ok: false, tests: 0, files: 0, notes: [], problems: [`The tests ${whole(before) ? 'here' : 'of the branch this goes into'} could not be counted, so it is not certain that no test got lost.`] };
   const problems = []; const notes = []; const here = new Map(now.files.map((f) => [f.file, f]));
-  const list = (l) => (Array.isArray(l) ? l.filter(Boolean) : []); const same = (a, b) => ['file', 'gone', 'reason'].every((k) => a[k] === b[k]);
+  const list = (l) => (Array.isArray(l) ? l.filter(Boolean) : []); const same = (a, b) => ['file', 'gone', 'tests', 'reason'].every((k) => a[k] === b[k]);
   const fresh = list(lines).filter((l) => typeof l.reason === 'string' && l.reason.trim() && !list(used).some((u) => same(u, l)));
   for (const f of before.files) {
     const mine = here.get(f.file); const left = (mine?.names ?? []).map((t) => t.full);
@@ -61,10 +62,11 @@ export function goneTests(before, now, lines, used, show) {
     if (mine?.broke) { problems.push(`${f.file} does not load, so its tests could not be compared.`); continue; }
     const unsure = f.broke || !f.names.length; // a test file without a test is one that did not load
     if (!unsure && !gone.length) continue;
-    const allowed = fresh.some((l) => l.file === f.file && l.gone === gone.length); const which = gone.slice(0, 10).map((t) => show(f.file, t)).join('; ') + (gone.length > 10 ? `; and ${gone.length - 10} more` : '');
-    const what = unsure ? `${f.file} does not load on the branch this goes into, so it is not certain that none of its tests got lost` : `${f.file}: ${gone.length} test(s) of the branch this goes into are not here: ${which}`;
+    const words = gone.map((t) => show(f.file, t.title)); const code = createHash('sha256').update(JSON.stringify([...words].sort())).digest('hex').slice(0, 8);
+    const allowed = fresh.some((l) => l.file === f.file && l.gone === gone.length && l.tests === code); const which = words.slice(0, 10).map((w, i) => `line ${gone[i].line}: ${w}`).join('; ') + (gone.length > 10 ? `; and ${gone.length - 10} more` : '');
+    const what = unsure ? `${f.file} does not load on the branch this goes into, so it is not certain that none of its tests got lost` : `${f.file}: ${gone.length} test(s) of the branch this goes into are not here (a name includes the headings it stands under): ${which}`;
     if (allowed) notes.push(`${what}. Allowed by a new line in docs/records/test-baseline.json.`);
-    else problems.push(`${what}. ${unsure ? 'When that is looked into' : 'Put them back, or, when they go or get another name on purpose'}, add a line to "goneTests" in docs/records/test-baseline.json with "gone": ${gone.length} and the reason (the owner's yes).`);
+    else problems.push(`${what}. ${unsure ? 'When that is looked into' : 'Put them back, or, when they go or get another name on purpose'}, add a line to "goneTests" in docs/records/test-baseline.json with the reason (the owner's yes): { "file": "${f.file}", "gone": ${gone.length}, "tests": "${code}", "reason": "..." }`);
   }
   return { ok: !problems.length, tests: before.files.reduce((n, f) => n + f.names.length, 0), files: before.files.length, notes, problems };
 }

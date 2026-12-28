@@ -54,7 +54,7 @@ if (part) {
   catch { together = { ok: false, files: 0, tests: 0, notes: [], problems: ['the parts could not be compared with docs/records/test-baseline.json'] }; }
 }
 const lines = (folder) => read(join(folder, 'docs', 'records', 'test-baseline.json'))?.goneTests; const source = (file) => { try { return readFileSync(join(before, file), 'utf8'); } catch { return ''; } };
-const lost = before && goneTests(there, here, lines(root), lines(before), (file, t) => publicTitle(t.title, source(file), t.line));
+const lost = before && goneTests(there, here, lines(root), lines(before), (file, title) => publicTitle(title, source(file)));
 const ok = verdict.ok && !checks.problems.length && (!part || together.ok) && (!before || lost?.ok);
 console.log(`\n${ok ? (only.length ? 'THE TESTS THAT READ DOCUMENTS PASSED, the others were not run' : part ? `ALL TESTS OF PART ${part.index} OF ${part.count} PASSED` : 'ALL TESTS PASSED') : 'NOT PASSED'}: ${verdict.passed} passed, ${verdict.failed} failed, ${verdict.skipped} skipped, in ${summary?.files.length ?? 0} files.`);
 if (together?.ok) console.log(`Together the ${part.count} parts hold ${together.tests} tests in ${together.files} files: every test file, each in one part only.`);
