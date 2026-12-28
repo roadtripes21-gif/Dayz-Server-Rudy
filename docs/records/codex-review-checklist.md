@@ -9,7 +9,7 @@ For Codex, review only (D-028, D-029). **The charter (`docs/charter.md`) wins ov
 4. Ways work or data could be lost: unsent edits, leaving a screen, back button, switching file, double click, stale data after a file changed, a service error, a half-finished batch (A4, 12).
 5. Limits: any new limit compared with real data; an existing value above a limit must not block the row or the send (22).
 6. Odd input: empty, minus, decimals, letters, very long text, huge numbers (2147483647 and 2147483648), malformed or truncated files (8, 25).
-7. Records agree: no entry says "approved" without a recorded owner decision; registers and plan match the code; any difference from the newest approved picture is a DV row in `docs/design/design-register.md`, or a small detail listed with its picture in the pull request (GR-010) (A5, 26).
+7. Records agree: no entry says "approved" without a recorded owner decision; registers and plan match the code; any difference from the newest approved picture is a DV row in `docs/design/design-register.md`, or a small detail listed with its picture in the pull request (GR-010); words on a screen need neither (D-052) (A5, 26).
 8. Anything that looks like it belongs to an unauthorised step (GR-007), or that the owner has not decided (11).
 9. From the Non-negotiables: nothing hard coded about mods or the map, nominal 0 never skipped, `min` never above `nominal`, nothing written without the owner's approval, no paid or outside connectors (11).
 

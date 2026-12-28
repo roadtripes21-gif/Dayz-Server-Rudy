@@ -52,7 +52,7 @@ The reviewer works in its own throwaway copy of the exact version under review.
 2. Read the whole change. Mark each "Done means" line met, not met or not checked.
 3. Use the app on a copy of the real files. Reading the code is not enough.
 4. Break the code on purpose in five places that matter. A test must fail each time. Put the code back.
-5. Open the pictures. Compare each changed screen with its approved picture and list every difference. If shared styles changed, compare every screen with how it looked before.
+5. Open the pictures. Compare each changed screen with its approved picture and list every difference. New words are on the milestone's `words-to-see.md`. If shared styles changed, compare every screen with how it looked before.
 6. For a new or changed screen, answer the ten simplicity questions in the charter (Mandatory application, section 5).
 7. Check each claim yourself. A claim without evidence is "not checked".
 8. When you find a fault, name the kind of fault and look for every other case of it.
