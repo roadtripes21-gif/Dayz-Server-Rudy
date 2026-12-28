@@ -181,6 +181,12 @@ describe('during and after a run', () => {
     const r = await rig({ works: [work({ count: 45 })] }); r.provider.usage = { ...good, cache_read_input_tokens: null, cache_creation_input_tokens: null, cache_creation: null, server_tool_use: null }; await r.start(); await r.run.idle(); expect((await state(r)).spent).toBe(pence(2 * costOf('claude-haiku-5-5', good)));
     const kept = { input_tokens: 0, output_tokens: 900, cache_read_input_tokens: 5_000 }, k = await rig({ works: [work({ count: 45 })] }); k.provider.usage = kept; await k.start(); await k.run.idle(); expect((await state(k)).spent).toBe(pence(2 * costOf('claude-haiku-5-5', kept))); // a question that came wholly from the cache is a real one. Above, null is Anthropic's way to say none
   });
+  it('nor does a part of a token, a part of a search or a number too big to be exact: those are counted as the most too (F-555)', async () => {
+    const good = { input_tokens: 1000, output_tokens: 1000 };
+    for (const usage of [{ input_tokens: 0.000001, output_tokens: 0 }, { ...good, output_tokens: 0.5 }, { ...good, cache_read_input_tokens: 1.5 }, { ...good, server_tool_use: { web_search_requests: 0.1 } }, { ...good, input_tokens: 2 ** 53 }]) {
+      const r = await rig({ works: [work({ count: 45 })] }); r.provider.usage = usage; await r.start(); await r.run.idle(); const a = await state(r); expect(a.runs[0].state).toBe('done'); expect(a.spent, JSON.stringify(usage)).toBe(pence(2 * mostCost('sort', '')));
+    }
+  });
   it('Studio closed in the middle: the run is shown as cut off, its last request is counted, and a new one can start', async () => {
     const r = await rig({ works: [web(3)] });
     AiStore.use(r.folder, 'write', (s) => { const id = s.begin({ month: '2027-01', startedAt: '2027-01-18T10:00:00.000Z', job: 'web', items: 9, expected: 90 }); s.settle(s.putAside(id, '2027-01', 400_000)!, 100_000); s.progress(id, 1); s.putAside(id, '2027-01', 400_000); });

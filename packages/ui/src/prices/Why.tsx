@@ -16,8 +16,16 @@ export function WhyPanel({ row: r, category: c, data }: { row: PriceRow | null; 
     </Card>
     {r?.now && !r.locked && r.now.low !== r.now.top ? <Card title="Your prices are ranges today">The <Item of={r.name} /> goes from {money(r.now.low)} to {money(r.now.top)}. Studio writes one fixed price, so it starts from your top price: {money(r.now.top)}.</Card> : null}
     {r?.low ? <Card title={`Low for its stats: ${r.name}`} tone=" prc-warn">Your <Item of={r.low.name} /> has the same ammunition, damage and rate of fire, and costs {money(r.low.top)}. Studio only points this out. Type a price to change it.</Card> : null}
-    {r && c && isNew(r) ? <Card title="Not in your market" tone=" dark">{r.colours.length ? 'These are' : 'It is'} in none of your Market files yet. When you approve {r.colours.length ? 'their' : 'its'} price, Studio puts {r.colours.length ? 'them' : 'it'} in {c.into.there ? 'the' : 'a'} Market file for new items, <span className="mono">{c.into.name}</span>. {c.into.offered.length ? <span className="warntext">{c.into.offered.join(', ')} {c.into.offered.length === 1 ? 'offers' : 'offer'} that whole file, so it is on sale at once.</span> : `${r.colours.length ? 'They are' : 'It is'} sold only once you add ${r.colours.length ? 'them' : 'it'} to a trader.`}</Card> : null}
+    {r && c && isNew(r) ? <Card title="Not in your market" tone=" dark">{r.colours.length ? 'These are' : 'It is'} in none of your Market files yet. When you approve {r.colours.length ? 'their' : 'its'} price, Studio puts {r.colours.length ? 'them' : 'it'} in {c.into.there ? 'the' : 'a'} Market file for new items, <span className="mono">{c.into.name}</span>. <Selling r={r} c={c} unread={data?.unreadTraders ?? []} /></Card> : null}
   </>;
+}
+/** Whether a new item is on sale as soon as it has a price: a trader can offer the whole file, or list the item by itself already. */
+function Selling({ r, c, unread }: { r: PriceRow; c: PriceCategory; unread: readonly string[] }) {
+  const some = r.colours.length > 0; const { offered } = c.into; const alone = r.onTrader ?? []; const them = some ? 'them' : 'it';
+  if (offered.length) return <span className="warntext">{offered.join(', ')} {offered.length === 1 ? 'offers' : 'offer'} that whole file, so it is on sale at once.</span>;
+  if (alone.length) return <span className="warntext">{alone.join(', ')} already {alone.length === 1 ? 'has' : 'have'} {some ? 'one or more of them' : 'it'} on {alone.length === 1 ? 'its' : 'their'} own list, so the price counts there at once.</span>;
+  if (unread.length) return <span className="warntext">Studio cannot read {unread.map((p) => p.split('/').pop()).join(', ')}, so it does not know whether a trader sells {them} at once.</span>;
+  return <>{some ? 'They are' : 'It is'} sold only once you add {them} to a trader.</>;
 }
 const Item = ({ of }: { of: string }) => <span className="mono">{of}</span>;
 

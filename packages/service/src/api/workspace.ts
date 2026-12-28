@@ -144,7 +144,7 @@ export class Workspace {
     const index = marketIndexOf(docs.flatMap((d, i) => (d.ok ? [{
       name: posix.basename(paths[i]!).replace(/\.json$/i, ''), path: paths[i]!, exchange: isExchangeCategory(bufs[i]!),
       items: d.items.map((it) => ({ className: it.className, min: it.min?.value ?? null, max: it.max?.value ?? null })),
-    }] : [])));
+    }] : [])), docs.flatMap((d, i) => (d.ok ? [] : [posix.basename(paths[i]!).replace(/\.json$/i, '')])));
     this.indexMemo = { sig, key, settled, index };
     return index;
   }
@@ -156,19 +156,19 @@ export class Workspace {
   }
   /** Names found in any types file (lower case), and the names that appear twice in one of them (never edited). */
   /** Every types entry name (lower case), the names listed twice, and (T3) the first types file, in listing order, that lists each name. */
-  async allTypesNames(): Promise<{ names: Set<string>; duplicates: string[]; fileOf: Map<string, string> }> {
-    const names = new Set<string>();
+  async allTypesNames(): Promise<{ names: Set<string>; duplicates: string[]; fileOf: Map<string, string>; /** Types files that cannot be read: a name that is missing here can be in one of them. */ unread: string[] }> {
+    const names = new Set<string>(); const unread: string[] = [];
     const duplicates = new Map<string, string>(); // one that is written in two ways is named once
     const fileOf = new Map<string, string>();
     for (const p of (await this.list()).filter((f) => classify(f) === 'types')) {
       const d = parseTypes(await this.read(p));
-      if (!d.ok) continue;
+      if (!d.ok) { unread.push(p); continue; }
       for (const e of d.entries) {
         names.add(e.name.toLowerCase());
         if (!fileOf.has(e.name.toLowerCase())) fileOf.set(e.name.toLowerCase(), p);
         if (e.locked === 'duplicate-name') duplicates.set(e.name.toLowerCase(), e.name);
       }
     }
-    return { names, duplicates: [...duplicates.values()].sort(), fileOf };
+    return { names, duplicates: [...duplicates.values()].sort(), fileOf, unread };
   }
 }

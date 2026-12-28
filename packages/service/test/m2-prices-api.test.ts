@@ -86,6 +86,25 @@ describe('approving a price', () => {
   it('warns when a trader offers the file for new items already', async () => {
     const s = await studio({ [TRADER]: trader('Rifles', 'rifles_mods') }); expect((await s.send([{ ...TAN, price: 5, from: 'own' }])).body.preview.warnings).toEqual(['The new item is on sale at once: Guns offers everything in Rifles_Mods.json.']);
   });
+  /** A trader that offers the file Rifles, and lists items by itself. */
+  const alone = (items: Record<string, number>, ...categories: string[]) => JSON.stringify({ ...JSON.parse(trader('Rifles', ...categories)), Items: items }); const told = async (s: Awaited<ReturnType<typeof studio>>, rows: object[]) => { const r = await s.send(rows); expect(r.status, JSON.stringify(r.body)).toBe(201); return { notes: r.body.preview.notes.join(' ') as string, warnings: r.body.preview.warnings as string[] }; };
+  it('says so when a trader lists the new item, or one of its colours, by itself already (F-551)', async () => {
+    const s = await studio({ [TRADER]: alone({ dg_rifle_green: 1 }), [NEW]: market('Mine', [entry('another', 1, 1)]) }); const LONG = { name: 'DG_Rifle_Long', colours: [], price: 9, from: 'typed' }; const one = await told(s, [{ ...TAN, price: 5, from: 'own' }]);
+    expect(one.notes).toContain('No trader offers that whole file. A new item is sold without'); expect(one.notes).not.toMatch(/until you add/); expect(one.warnings).toEqual(["On a trader's own list already, so its price counts there at once: DG_Rifle_Green (Guns)."]);
+    expect((await s.row('DG_Rifle_Tan')).onTrader).toEqual(['Guns']); expect((await s.row('Rifle_One')).onTrader).toBeUndefined(); const other = await told(s, [LONG]); expect(other.warnings).toEqual([]); expect(other.notes).toContain('No trader offers that file, so nothing in it is sold until you add it to a trader.');
+    s.repo.write(`${B}/Traders/Boats.json`, alone({ DG_Rifle_Tan: 0, dg_rifle_green: 9 })); expect((await told(s, [{ ...TAN, price: 5, from: 'own' }, LONG])).warnings).toEqual(["On a trader's own list already, so their prices count there at once: DG_Rifle_Green (Boats, Guns); DG_Rifle_Tan (Boats)."]);
+  });
+  it('says nothing about the other items of a file that is there: a trader can list one of those by itself', async () => {
+    const s = await studio({ [TRADER]: alone({ another: 1 }), [NEW]: market('Mine', [entry('another', 1, 1)]) }); expect(await told(s, [{ ...TAN, price: 5, from: 'own' }])).toEqual({ notes: expect.stringContaining('No trader offers that file, so the new item is not sold until you add it to a trader.'), warnings: [] });
+    expect((await told(s, [{ ...TAN, price: 5, from: 'own' }, { name: 'DG_Rifle_Long', colours: [], price: 9, from: 'typed' }])).notes).toContain('No trader offers that file, so the new items are not sold until you add them to a trader.');
+  });
+  it('an entry with an odd ending still names the file; and while a trader file cannot be read, nothing is said to be off sale', async () => {
+    const odd = await studio({ [TRADER]: trader('Rifles', 'Rifles_Mods:9') }); expect((await told(odd, [{ ...TAN, price: 5, from: 'own' }])).warnings).toEqual(['The new item is on sale at once: Guns offers everything in Rifles_Mods.json.']);
+    const s = await studio({ [`${B}/Traders/Bad.json`]: '{ "m_Version": 99 }' }); const r = await told(s, [{ ...TAN, price: 5, from: 'own' }]); expect(r.notes).not.toMatch(/No trader|until you add/); expect(r.warnings).toEqual(['Studio cannot read Bad.json, so it does not know whether that trader sells the new item at once.']); expect((await s.get('/api/prices')).body.unreadTraders).toEqual([`${B}/Traders/Bad.json`]);
+  });
+  it('a proposal is out of date when a trader starts to list its item', async () => {
+    const s = await studio(); const p = (await s.send([{ ...TAN, price: 5, from: 'own' }])).body; s.repo.write(TRADER, alone({ dg_rifle_tan: 1 })); expect((await s.get(`/api/proposals/${p.id}`)).body.status).toBe('stale');
+  });
   it('one proposal can hold both, and is out of date when its file changes', async () => {
     const s = await studio(); const p = await s.send([{ name: 'Rifle_One', price: 1000, from: 'own' }, { ...TAN, price: 1100, from: 'own' }]); expect(p.body.preview.list.change).toBe('2 prices, 1 new item'); s.repo.write(RIFLES, market('#STR_RIFLES', [entry('rifle_one', 1, 2)])); expect((await s.get(`/api/proposals/${p.body.id}`)).body.status).toBe('stale');
     const q = await s.send([{ ...TAN, price: 1100, from: 'own' }]); s.repo.write(NEW, market('Mine', [entry('x', 1, 1)])); expect((await s.get(`/api/proposals/${q.body.id}`)).body.status).toBe('stale'); // the file it would make is there now

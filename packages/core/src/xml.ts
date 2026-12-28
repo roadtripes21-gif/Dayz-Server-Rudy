@@ -22,6 +22,8 @@ export interface XmlResult {
 }
 
 const isWs = (c: number | undefined) => c === 32 || c === 9 || c === 10 || c === 13;
+/** Nothing but the white space of XML: a space, a tab or a line break. Any other sign is text, also one that looks empty, such as a non-breaking space (F-554). */
+export const onlySpace = (buf: Uint8Array, from: number, to: number): boolean => { for (let i = from; i < to; i++) if (!isWs(buf[i])) return false; return true; };
 const isNameStart = (c: number | undefined) =>
   c !== undefined && ((c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95 || c === 58 || c >= 0x80);
 const isNameChar = (c: number | undefined) =>

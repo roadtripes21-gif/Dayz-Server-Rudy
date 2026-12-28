@@ -70,6 +70,8 @@ Codex read the milestone at f601403 and found that the check of F-432 was not en
 | Add a zone, place a trader | makes something new: a file name that is taken is refused, a trader goes where the numbers say | - |
 | What a trader sells, prices | by the name of the trader file, category or item; Studio never deletes or makes trader files | - |
 
+Since 28 December (F-550) G7-7 holds for a request of an older Studio whatever became of its proposal: open, discarded or saved. F-556 is what is left.
+
 The same review found that a made-up answer of the AI with numbers below zero counted as nothing spent (X-16; F-464). F-463 was found on the way. F-465 and F-466 are what is left, both notes.
 
 ## Older tests that changed

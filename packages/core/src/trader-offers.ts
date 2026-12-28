@@ -33,10 +33,12 @@ export interface MarketIndex {
   categories: Map<string, MarketCategoryInfo>;
   /** Keyed by the lower-case class name, the way market.ts already compares class names. */
   items: Map<string, MarketItemInfo>;
+  /** The names of the Market files that cannot be read: what is in neither map can be in one of them (F-574). */
+  unread: string[];
 }
 
-export function marketIndexOf(files: MarketFileInput[]): MarketIndex {
-  const idx: MarketIndex = { categories: new Map(), items: new Map() };
+export function marketIndexOf(files: MarketFileInput[], unread: string[] = []): MarketIndex {
+  const idx: MarketIndex = { categories: new Map(), items: new Map(), unread };
   for (const f of files) {
     const keys = new Set<string>();
     for (const i of f.items) {
@@ -237,6 +239,7 @@ export function planTraderOffers(buf: Uint8Array, changes: TraderChange[], marke
       case 'add-item': {
         if (!isMode(c.mode)) return err(n, MODE_TEXT);
         const info = market.items.get(name.toLowerCase());
+        if (!info && market.unread.length) return err(n, `"${name}" is in no Market file that Studio can read, so it cannot be added. Studio cannot read ${market.unread.map((f) => `${f}.json`).join(', ')}.`);
         if (!info) return err(n, `"${name}" is not in the Market, so it cannot be added. An item gets its Market entry on the page Suggestions, trader prices.`);
         const have = dupOf('item', info.className);
         if (have) return err(n, `${info.className} is already on this trader.`);
@@ -254,7 +257,8 @@ export function planTraderOffers(buf: Uint8Array, changes: TraderChange[], marke
         const info = market.categories.get(name);
         if (!info) {
           const other = [...market.categories.keys()].find((k) => k.toLowerCase() === name.toLowerCase());
-          return err(n, other
+          const unread = market.unread.find((k) => k.toLowerCase() === name.toLowerCase());
+          return err(n, unread !== undefined ? `Studio cannot read the Market file ${unread}.json, so it cannot be added.` : other
             ? `There is no Market category file named ${name}. The file is named ${other}, and the letter case must match exactly.`
             : `There is no Market category file named ${name}, so it cannot be added.`);
         }

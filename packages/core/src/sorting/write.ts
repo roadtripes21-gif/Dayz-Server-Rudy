@@ -2,8 +2,8 @@
 // any other name is refused, so an undefined category or tier can never be written. A subcategory is Studio's own and never gets here.
 import type { ByteEdit } from '../edit';
 import { utf8 } from '../edit';
-import { saysOneThing } from '../types-doc';
-import { tokenizeXml, type XmlToken } from '../xml';
+import { nameIn, saysOneThing } from '../types-doc';
+import { onlySpace, tokenizeXml, type XmlToken } from '../xml';
 
 export interface NamesChange { name: string; category?: string; /** All the tiers it is to have, at least one. */ tiers?: readonly string[] }
 export interface NamesItem { name: string; field: 'category' | 'tiers'; before: string; after: string; /** Which of the entries with this name, from 0. */ copy: number }
@@ -21,14 +21,14 @@ export const NO_TIERS = 'none';
 
 function read(buf: Uint8Array): { entries: Entry[] } | null {
   const x = tokenizeXml(buf); if (!x.ok) return null;
-  const dec = new TextDecoder('utf-8'); const out: Entry[] = []; const stack: { t: XmlToken; at: number; entry?: Entry; part?: Part }[] = [];
-  const blank = (t: XmlToken | undefined) => t?.kind === 'text' && dec.decode(buf.subarray(t.start, t.end)).trim() === '';
+  const out: Entry[] = []; const stack: { t: XmlToken; at: number; entry?: Entry; part?: Part }[] = [];
+  const blank = (t: XmlToken | undefined) => t?.kind === 'text' && onlySpace(buf, t.start, t.end);
   for (const [i, t] of x.tokens.entries()) {
     if (t.kind === 'end') { const o = stack.pop()!; if (o.part) { o.part.end = t.end; o.part.plain = saysOneThing(buf, x.tokens, o.at, i); } continue; }
     if (t.kind !== 'start') continue;
-    const attr = t.attrs?.find((a) => a.name === 'name'); const name = attr ? { start: attr.valueStart, end: attr.valueEnd, text: dec.decode(buf.subarray(attr.valueStart, attr.valueEnd)) } : null;
+    const attr = t.attrs?.find((a) => a.name === 'name'); const called = attr ? nameIn(buf, attr) : null; const name = called?.clear ? { start: attr!.valueStart, end: attr!.valueEnd, text: called.text } : null;
     const open: (typeof stack)[number] = { t, at: i };
-    if (stack.length === 1 && stack[0]!.t.name === 'types' && t.name === 'type') { open.entry = { name: name?.text ?? '', parts: [], open: t.end, whole: !t.selfClosing && name !== null }; out.push(open.entry); }
+    if (stack.length === 1 && stack[0]!.t.name === 'types' && t.name === 'type') { open.entry = { name: called?.text ?? '', parts: [], open: t.end, whole: !t.selfClosing && called?.plain === true }; out.push(open.entry); }
     const inside = stack.length === 2 ? stack[1]!.entry : undefined;
     if (inside) { open.part = { tag: t.name!, lead: blank(x.tokens[i - 1]) ? x.tokens[i - 1]!.start : t.start, start: t.start, end: t.end, name, plain: saysOneThing(buf, x.tokens, i, i) }; inside.parts.push(open.part); }
     if (!t.selfClosing) stack.push(open);
