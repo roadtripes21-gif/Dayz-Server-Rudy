@@ -55,7 +55,7 @@ describe('a save on top of one that was complete but not over: there is never mo
     expect(await offered(s)).toEqual([]); expect((await save(s, nominal(61, 'Big'))).status).toBe(201); expect(status(s)).toBe('');
   });
   it('three tries that stumble over one lock file leave one box, and one press is enough', async () => {
-    rig = await saved20(); const before = rig.repo.read(TYPES); const id = await ready(rig, nominal(40)); let file = '';
+    rig = await makeRig(); expect((await save(rig, nominal(20))).status).toBe(201); /* here without a copy: the same Studio goes on */ const before = rig.repo.read(TYPES); const id = await ready(rig, nominal(40)); let file = '';
     step.at = (n) => { if (!file && n === 'before git update-ref -m') file = lockIn(rig!.repo.root, 'HEAD'); };
     for (let i = 0; i < 3; i++) { const r = await rig.post('/api/batches', { proposalIds: [id] }); expect(r.status, JSON.stringify(r.body)).toBe(500); expect(r.body.error.message).toContain('.git/HEAD.lock'); } step.at = null;
     const s = await startOn(photograph(rig)); const all = await offered(s); expect(all).toHaveLength(1); expect(all[0]).toMatchObject({ id: 'B-0002', putBack: true });

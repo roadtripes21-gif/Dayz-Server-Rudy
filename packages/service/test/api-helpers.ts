@@ -85,7 +85,7 @@ export function beginnings(use: (rig: Rig) => void, now: () => Rig) {
       let left = undefined as From; if (from) left = await from(); else use(await makeRig());
       const done = await steps(left); const dir = mkdtempSync(join(tmpdir(), 'studio-begin-')); dirs.push(dir); await now().keep(dir); return { dir, left: done };
     };
-    return async () => { const { dir, left } = await (first ??= once()); use(await makeRig(dir)); return left; };
+    return async () => { const { dir, left } = await (first ??= once().catch((e) => { first = undefined; throw e; })); use(await makeRig(dir)); return left; }; // a fault in the steps fails this test only: the next one tries them again
   };
 }
 
