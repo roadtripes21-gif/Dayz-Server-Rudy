@@ -137,6 +137,10 @@ describe('lootFiles: what the game reads', () => {
     const his = mod('x', ['X1'], { path: 'c/mission/mod_loot/A/types.xml', mod: null, inMission: 'mod_loot/A/types.xml' }); const free = look([], [base, mod('A', ['A1']), his]); expect(free.files.slice(1).map((f) => [f.status, f.why])).toEqual([['no place', expect.stringContaining(`taken in your working copy by ${his.path}`)], ['no place', expect.stringContaining('the folder where Export puts the files of your mods')]]);
     const named = look(ce('mod_loot/A', ['types.xml']), [base, mod('A', ['A1']), his]); expect(named.lines[0]).toMatchObject({ how: 'here', path: his.path }); expect(named.files.slice(1).map((f) => f.status)).toEqual(['no place', 'loaded']);
   });
+  it('a note counts only for the file that it names: one for another file is no approval, and capitals make no other file', () => {
+    const a = mod('A', ['A1']); const see = (note: string | null) => { const now = lootFiles(parseEconomyCore(enc.encode(core(ce('mod_loot/A', ['types.xml'])))), [base, a], [base, a], () => note); return [now.lines[0]!.how, now.lines[0]!.path, now.files[1]!.status]; };
+    expect(see(a.path)).toEqual(['planned', a.path, 'loaded']); expect(see(a.path.toUpperCase())).toEqual(['planned', a.path, 'loaded']); for (const note of [null, 'c/mods/B/types.xml', '']) expect(see(note)).toEqual(['unapproved', null, 'no place']);
+  });
   it('says of no file that the game does not read it when cfgeconomycore.xml cannot be read', () => { expect(lootFiles(null, [base, mod('A', ['A1'])], []).files.map((f) => f.status)).toEqual(['base', 'unknown']); });
   it("a line for the map's own file does not make it an extra one, and a dot or space at the end of a file's name makes no difference, at the end of a folder's it does", () => {
     const s = look([...ce('db', ['types.xml']), ...ce('mod_loot/A', ['types.xml. '])], [base, mod('A', ['A1'])]); expect(s.files.map((f) => [f.status, f.line])).toEqual([['base', null], ['loaded', 1]]);

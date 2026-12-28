@@ -38,10 +38,11 @@ describe('a place stays with the file its line was approved for', () => {
     const s = await studio(); await s.save(load(GEAR)); const was = s.text(GEAR); gone(s, GEAR); s.commit(); s.write(SWAP, types(type('Unrelated'))); s.commit(); await s.save({ kind: 'types', file: CARS, name: 'DC_Wheel', nominal: 2 }); expect(await stops(s)).toEqual([['loot-lines', GONE]]);
     gone(s, SWAP); s.write(GEAR, was); s.commit(); expect(await oneLine(s)).toEqual([['planned', GEAR, []]]); expect((await state(s)).blocked).toBe(false);
   });
-  it('the line was damaged when the mod was swapped, or added beside another, and was put right by hand after it (Codex X-1, the second run)', async () => {
-    for (const hurt of [(x: string) => x.replace('type="types"', 'type="types'), (x: string) => x.replace(`name="${FILE}" type="types"`, `name="${FILE}"`), (x: string) => x.replace(FOLDER, `${FOLDER}&`), (x: string) => x.replace('type="types"', 'type="events"'), (x: string) => x.replace(/\t<ce [^]*<\/ce>\n/, '')]) {
-      const s = await studio(); await s.save(load(GEAR)); await copied(s); const good = s.text(CORE); s.write(CORE, hurt(good)); s.commit(); swap(s); s.commit(); s.write(CORE, good); s.commit(); expect(await oneLine(s)).toEqual(LOST); expect(await stops(s)).toEqual([['loot-lines', GONE]]); expect((await state(s)).files.some((f: any) => f.source === SWAP)).toBe(false);
-    }
+  it.each<[string, (x: string) => string]>([
+    ['a quote is missing', (x) => x.replace('type="types"', 'type="types')], ['it says no kind', (x) => x.replace(`name="${FILE}" type="types"`, `name="${FILE}"`)], ['there is a bare & in it', (x) => x.replace(FOLDER, `${FOLDER}&`)],
+    ['it says another kind', (x) => x.replace('type="types"', 'type="events"')], ['it is gone', (x) => x.replace(/\t<ce [^]*<\/ce>\n/, '')],
+  ])('the line was damaged when the mod was swapped, and was put right by hand after it (Codex X-1, the second run): %s', async (_n, hurt) => {
+    const s = await studio(); await s.save(load(GEAR)); await copied(s); const good = s.text(CORE); s.write(CORE, hurt(good)); s.commit(); swap(s); s.commit(); s.write(CORE, good); s.commit(); expect(await oneLine(s)).toEqual(LOST); expect(await stops(s)).toEqual([['loot-lines', GONE]]); expect((await state(s)).files.some((f: any) => f.source === SWAP)).toBe(false);
   });
   it("a file that lay in the place itself is gone, and the mod's would take over: a line nobody approved in Studio counts as well", async () => { // it stops the Export while it is there, and when it goes nothing is sent without his yes
     const s = await studio({ [CORE]: core(...ce(FOLDER, FILE)), [AT]: types(type('Mine')) }); await s.save({ kind: 'types', file: AT, name: 'Mine', nominal: 4 }); expect((await stops(s)).map(([id]) => id)).toEqual(['loot-folder']); expect((await s.loot()).files.filter((f: any) => [GEAR, AT].includes(f.path)).map((f: any) => [f.path, f.status])).toEqual([[GEAR, 'no place'], [AT, 'loaded']]);
@@ -50,7 +51,8 @@ describe('a place stays with the file its line was approved for', () => {
   it('a file he puts there after the first Export stops it too, also when it lies at no place of a mod; a note of his own does not', async () => {
     const s = await studio(); await s.save(load(GEAR)); await copied(s); const other = `${M}/mod_loot/His/his_types.xml`; s.write(AT, types(type('His'))); s.write(other, types(type('His_Two'))); s.write(`${M}/mod_loot/read me.txt`, 'x'); s.commit();
     expect(await stops(s)).toEqual([['loot-folder', expect.stringMatching(new RegExp(`^${AT}: This is the place of ${GEAR}, and Export puts that file there by itself\\.`))], ['loot-folder', expect.stringMatching(new RegExp(`^${other}: No file of your mods goes to this place\\.`))]]);
-    expect((await s.refused(load(other))).message).toContain('the folder where Export puts the files of your mods'); s.write(AT, s.text(GEAR)); gone(s, other); s.commit(); expect((await stops(s)).map(([id]) => id)).toEqual(['loot-folder']); /* a true copy as well: the next change in Studio would make them two different files */ gone(s, AT); s.commit(); expect((await state(s)).blocked).toBe(false);
+    expect((await s.refused(load(other))).message).toContain('the folder where Export puts the files of your mods'); s.write(AT, s.text(GEAR)); gone(s, other); s.commit(); expect((await stops(s)).map(([id]) => id)).toEqual(['loot-folder']); /* a true copy as well: the next change in Studio would make them two different files */ gone(s, AT);
+    const after = await stops(s); expect(after.map(([id]) => id)).toEqual(['outside']); expect(after[0]![1]).toContain(AT); /* deleted, and that is not saved in Git: nobody is told any more that it lies there (F-588) */ s.commit(); expect((await state(s)).blocked).toBe(false);
   });
   it('other capitals make no other file, and a line that came before its file is for nobody until he says so (Codex, the look at the plans)', async () => {
     const s = await studio(); await s.save(load(GEAR)); const good = s.text(CORE), was = s.text(GEAR); s.write(CORE, good.replace('</classes>', '')); s.commit(); s.write(CORE, good); gone(s, GEAR); s.write(SWAP, was); s.commit(); expect(await oneLine(s)).toEqual(LOST);
@@ -61,15 +63,14 @@ describe('a place stays with the file its line was approved for', () => {
     await t.restore(batch); await t.restore(out); expect(await oneLine(t)).toEqual([['unapproved', null, [late]]]); await stops(t); // a restore takes his yes back too
     gone(t, late); t.write('server-copy/mods/Late!/types.xml', types(type('L_Two'))); t.commit(); expect(await oneLine(t)).toEqual(LOST);
   });
-  it('files whose paths only look alike once they are made safe: approved for the first, never given to the second', async () => {
-    // every pair there is: m2-loot-lines.test.ts in core; here one of each kind, all the way to Export
-    const PAIRS: [string, string][] = [['mods/Pack/a/types.xml', 'mods/Pack_a/types.xml'], ['mods/types/types.xml', 'mods/types.xml'], ['mods/Demo_Gear_xdc002a93/gear_types.xml', 'mods/Demo Gear/gear_types.xml']];
-    const s = await studio(); gone(s, GEAR); s.commit(); let n = 0;
-    for (const [x, y] of PAIRS) {
-      const one = `server-copy/${x}`, two = `server-copy/${y}`; const only = types(type(`N_${++n}`)); s.write(one, only); s.commit(); const batch = await s.save(load(one)); const place = await placeOf(s, one); expect((await state(s)).files.find((f: any) => f.path === place), `${x} | ${y}`).toMatchObject({ source: one });
-      gone(s, one); s.write(two, types(type(`M_${n}`))); s.commit(); expect(await oneLine(s), `${x} | ${y}`).toEqual(LOST); expect((await stops(s)).map(([id]) => id)).toEqual(['loot-lines']); expect((await state(s)).files.some((f: any) => f.source === two)).toBe(false);
-      s.write(one, only); s.commit(); expect(await oneLine(s)).toEqual([['planned', one, []]]); expect(await placeOf(s, two)).not.toBe(place); gone(s, two); s.commit(); await s.restore(batch); gone(s, one); s.commit();
-    }
+  it.each([['the first line of all', []], ['one beside another', ce('mod_loot/Twin', 'types.xml')]])('a line he wrote by hand and has not saved in Git, %s: Export says what is wrong with it, and not that no mod has that file (F-589)', async (_n, had) => {
+    const s = await studio({ [CORE]: core(...had) }); s.write(CORE, core(...had, ...ce(FOLDER, FILE))); expect((await oneLine(s)).at(-1)).toEqual(['unapproved', null, [GEAR]]); const said = await stops(s); expect(said.map(([, d]) => d)).toContain(asks(GEAR)); expect(said.map(([id]) => id)).toContain('outside'); expect(JSON.stringify(said)).not.toContain('none of your mods');
+  });
+  // every pair there is: m2-loot-lines.test.ts in core; here one of each kind, all the way to Export
+  it.each([['mods/Pack/a/types.xml', 'mods/Pack_a/types.xml'], ['mods/types/types.xml', 'mods/types.xml'], ['mods/Demo_Gear_xdc002a93/gear_types.xml', 'mods/Demo Gear/gear_types.xml']])('files whose paths only look alike once they are made safe: approved for the first, never given to the second: %s and %s', async (x, y) => {
+    const s = await studio(); gone(s, GEAR); s.commit(); const one = `server-copy/${x}`, two = `server-copy/${y}`; const only = types(type('N_One')); s.write(one, only); s.commit(); await s.save(load(one)); const place = await placeOf(s, one); expect((await state(s)).files.find((f: any) => f.path === place)).toMatchObject({ source: one });
+    gone(s, one); s.write(two, types(type('M_One'))); s.commit(); expect(await oneLine(s)).toEqual(LOST); expect((await stops(s)).map(([id]) => id)).toEqual(['loot-lines']); expect((await state(s)).files.some((f: any) => f.source === two)).toBe(false);
+    s.write(one, only); s.commit(); expect(await oneLine(s)).toEqual([['planned', one, []]]); expect(await placeOf(s, two)).not.toBe(place);
   });
   it.each<[string, (s: S) => void]>([
     ['gets another name', (s) => { renameSync(s.full(M), s.full(NEW)); s.commit(); }], ['goes and comes back under another name', (s) => { renameSync(s.full(M), join(s.repo.root, 'aside')); s.commit(); renameSync(join(s.repo.root, 'aside'), s.full(NEW)); s.commit(); }],

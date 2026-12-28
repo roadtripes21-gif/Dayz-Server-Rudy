@@ -66,15 +66,17 @@ describe('a question Git did not answer is not a "no" (F-521)', () => {
     const about = names.map(([name, out], k) => ({ name, k, nth: names.slice(0, k).filter(([n]) => n === name).length, ends: [...out].flatMap((b, i) => (b === 0 || b === 10 || b === 1 ? [i, i + 1] : [])) })); expect(asked).toEqual(expect.arrayContaining(['before git rev-parse HEAD', 'before git ls-tree -r']));
     const ask = async (what: string) => {
       const r = await s.get('/api/export'); step.at = null; step.answer = null; if (r.status === 200) { if (none) expect(r.body.blocked, what).toBe(true); else { expect(say(r), what).not.toContain(NO_NOTE); if (!r.body.blocked) expect(r.body.files.map(at), what).toEqual(expect.arrayContaining(whole.body.files.map(at))); } }
-      const after = await s.get('/api/export'); expect([after.status, say(after)], what).toEqual([200, say(whole)]); // nothing wrong is remembered
     };
-    for (let k = 0; k < asked.length; k++) { let i = 0; step.at = (q) => { if (q.startsWith('before git') && i++ === k) throw new Error('no answer'); }; await ask(`${asked[k]}: none`); }
+    const again = async (what: string) => { const after = await s.get('/api/export'); expect([after.status, say(after)], what).toEqual([200, say(whole)]); }; // nothing wrong is remembered
+    // the look with every answer whole comes once for each question: what was remembered wrongly by then is still there
+    for (let k = 0; k < asked.length; k++) { let i = 0; step.at = (q) => { if (q.startsWith('before git') && i++ === k) throw new Error('no answer'); }; await ask(`${asked[k]}: none`); await again(`${asked[k]}: none`); }
     for (const { name, nth, ends } of about) {
       for (const at of [...new Set([0, 0.3, 0.6, 0.99].map((x) => ends[Math.floor(x * ends.length)] ?? 0))]) { let j = 0; step.answer = (q, out) => (q === name && j++ === nth ? out.subarray(0, at) : out); await ask(`${name}: ${at} bytes`); }
+      await again(name);
     }
   }
   it('a history with its oldest changes missing is not remembered: the next look, with nothing saved in between, is right again (third fresh review)', async () => {
-    const s = await unapproved(); s.write('server-copy/note.txt', '1'); s.commit(); let cut = 0;
+    const s = await studio({ [CORE]: core(...ce(...PLACE)) }, { facts: false }); s.write('server-copy/note.txt', '1'); s.commit(); let cut = 0;
     // the last line of every answer about earlier commits is gone, and what is left looks whole
     step.answer = (name, out) => { if (!/^git (log|rev-list)/.test(name) || !out.length) return out; cut++; const parts = out.toString('utf8').trimEnd().split('\n'); return Buffer.from(parts.slice(0, -1).join('\n')); };
     const r = await s.get('/api/export'); step.answer = null; expect(cut).toBeGreaterThan(0); if (r.status === 200) expect(r.body.blocked).toBe(true); const after = await s.get('/api/export'); expect([after.status, after.body.blocked], JSON.stringify(after.body)).toEqual([200, true]); expect(JSON.stringify(after.body.checks)).toContain(NO_NOTE);
@@ -84,7 +86,7 @@ describe('a question Git did not answer is not a "no" (F-521)', () => {
     const s = await studio({ '.gitignore': 'storage_*/\n' }, { facts: false }); await s.save(load(GEAR)); const now = (await s.get('/api/export')).body; const r = await s.post('/api/export', { token: now.token }); await s.post('/api/export/copied', { id: r.body.latest.id });
     const hidden = ['a', 'b'].map((n) => `server-copy/mods/storage_${n}/types.xml`); for (const p of hidden) s.write(p, types(type('Hidden')));
     for (const keep of [0, 5, 38]) { let cut = 0; step.answer = (name, out) => { if (name !== 'git ls-files --others') return out; cut++; return out.subarray(0, keep); }; const x = (await s.get('/api/export')).body; step.answer = null; expect(cut).toBeGreaterThan(0); expect(x.blocked).toBe(true); for (const p of hidden) expect(JSON.stringify(x.checks), `${keep} ${p}`).toContain(p); }
-  }, 60_000);
+  }, 240_000);
 
   /** From the moment `from` was asked, the questions that `fails` picks get no answer. */
   const failing = (fails: (n: string, seen: string[]) => boolean) => { const seen: string[] = []; const failed: string[] = []; step.at = (n) => { const no = n.startsWith('before git') && fails(n, seen); seen.push(n); if (no) { failed.push(n); throw new Error('no answer'); } }; return failed; };

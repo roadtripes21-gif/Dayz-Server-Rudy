@@ -1,6 +1,7 @@
 // Where the mods' loot files go on the server. In the working copy each lies with its mod; the game reads it from the place in the mission folder that a line in cfgeconomycore.xml names, and
 // Export puts it there. That is worked out from the files of one commit, because Export copies what Git holds, never what lies on the disk beside it. Read only.
-import { posix } from 'node:path';
+import { lstatSync } from 'node:fs';
+import { join, posix } from 'node:path';
 import { byHand, lineKey, LOOT_FOLDER, OWN_PLACE, parseEconomyCore, placeOfMod, type LootLineNow } from '@studio/core';
 import { missionCores } from '../api/missions';
 import type { Elsewhere } from '../batch/changes';
@@ -23,6 +24,9 @@ export interface PlacedLoot {
   /** A place for which the files on the disk give another answer than those in Git, in small letters -> what Git's answer was. The screens go by the disk and the bytes come from Git, so nothing goes there. */ split: ReadonlyMap<string, string | null>;
 }
 export const NOTHING_PLACED: PlacedLoot = { from: new Map(), torn: new Map(), other: new Map(), unapproved: new Map(), strays: new Map(), split: new Map() };
+/** Surely not on the disk any more. Anything else that goes wrong while looking is no answer, and then it counts as there. */
+const isGone = (path: string): boolean => { try { lstatSync(path); return false; } catch (e) { return ['ENOENT', 'ENOTDIR'].includes((e as NodeJS.ErrnoException).code ?? ''); } };
+
 /** The files on the disk, for the same question. */
 export interface OnDisk extends View { read(path: string): Promise<Uint8Array> }
 
@@ -40,11 +44,13 @@ export async function placedLoot(repoRoot: string, workDir: string, files: Reado
     const mission = posix.dirname(core); const mods = lootAmong(listed, mission, workDir);
     // whatever lies in Studio's folder would go to the server beside the mods' files, or in the place of one. A true copy of the mod's file is no better: the next change in Studio makes them two different files
     const goes = new Map(mods.flatMap((f) => { if (f.inMission !== null) return []; const p = placeOfMod(f); return [[lineKey(p.folder, p.file)!, f.path] as const]; }));
-    for (const path of new Set([...listed, ...(disk?.listed ?? [])])) {
+    const shown = new Set(disk?.listed.map(low)); // Git can know a file under other capitals than the disk: it is one file, named once, as the disk has it
+    for (const path of [...(disk?.listed ?? []), ...listed.filter((p) => !shown.has(low(p)))]) {
       const rel = low(path).startsWith(low(`${mission}/`)) ? path.slice(mission.length + 1) : null; if (!byHand(rel)) continue;
+      if (disk && !shown.has(low(path)) && isGone(join(repoRoot, path))) continue; // he deleted it, as he was told, and has not saved that in Git: Export stops for that, and says so of the file
       strays.set(path, { mod: goes.get(low(rel!)) ?? null });
     }
-    const doc = docs[i]!; if (!doc.ok || !doc.lines.length) continue;
+    const doc = docs[i]!, seenAs = beside[i]; if (!doc.ok || !(doc.lines.length || (seenAs?.doc.ok && seenAs.doc.lines.length))) continue; // the first line of all can be one he has just written by hand
     /** What stands in the way at a place, whichever of the two answers says so. */
     const doubts = (lines: readonly LootLineNow[]) => {
       for (const l of lines) {
@@ -54,7 +60,6 @@ export async function placedLoot(repoRoot: string, workDir: string, files: Reado
       }
     };
     const { lines } = whereLootLies(workDir, core, doc, { listed }, approved, mods); doubts(lines);
-    const seenAs = beside[i];
     if (seenAs?.doc.ok) {
       const { lines: seenThere } = whereLootLies(workDir, seenAs.at, seenAs.doc, disk!, approved); doubts(seenThere);
       const there = new Map(seenThere.map((l) => [lineKey(l.folder, l.file), l]));
