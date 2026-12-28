@@ -21,8 +21,8 @@ One line per item: `- [ ] <what in plain words> (<source>, <date>)`. The Session
   - The first real AI run is yours alone, after you saved your table of tiers by ammunition. Try one small mod. The web search is off; leave it off for that.
 - [ ] Say whether the new words since your last yes are fine (there are pictures of them in the project; nothing waits for it; Goal 7, 26 Dec 2026)
   - The sorting words that `milestone-2/goal-2.md` calls not approved, what Claude suggests for the sorting (`milestone-2/goal-6.md`), the copy step of Export for the loot files (`loot-files.md`), and hidden ticks on Suggestions (`goal-4.md`, G4-16). The words of the last check (DV-132 to DV-135) are approved, 27 Dec 2026.
-- [x] Say whether the new sentences of DV-170 to DV-174 are fine: which trader sells a new item already, an item that stands twice in a loot file, and what Studio says while it cannot read a file (yes, 28 Dec 2026, 15:57 UTC)
 - [ ] Say whether the new sentences of DV-180 to DV-182 are fine: a trader where players can only sell a new item, or only get it as an attachment (pictures in the project; nothing waits for it; 28 Dec 2026)
+- [ ] Say whether the other new sentences of DV-170, DV-171, DV-173 and DV-174 are fine, which were in no picture: the same words for several items or colours, and more places where Studio says which file it cannot read (the design register has each of them; nothing waits for it; 28 Dec 2026)
 - [ ] Optional: protect the branch `milestone-2` on GitHub as `main` is, until it is merged (Goal 1, 25 Dec 2026)
 - [ ] Typed yes to bring milestone 2 into `main`, after Codex has seen all of it and you have looked (`milestone-2.md`; Goal 7, 26 Dec 2026)
 - [ ] Delete the temporary branch `claude/project-thread-rap4bt` on GitHub, under Branches (left from the Windows tests of 24 Dec; no pull request uses it; GitHub refuses the deletion to Claude; approved by Ed, 25 Dec 2026, 04:59 UTC)
@@ -30,6 +30,7 @@ One line per item: `- [ ] <what in plain words> (<source>, <date>)`. The Session
 - [ ] Decide on accepting milestone 1, after the next Codex run and the look on your PC (GR-008; section 1 of `compliance-register-m1.md`; from block 6, 22 Dec 2026)
 
 ## Done or superseded
+- [x] Say whether the new sentences of DV-170 to DV-174 are fine that the pictures show: which trader sells a new item already, an item that stands twice in a loot file, and what Studio says while it cannot read a file (28 Dec 2026) — approved by Ed, 28 Dec 2026, 15:57 UTC ("All the above text on the picture is approved."); the words that were in no picture have a line of their own under "Open"
 - [x] Say whether the alarm for missing tests may go up to what runs in milestone 2 now, and whether the small GitHub job that joins the two Windows parts may get a proper test (F-527, F-528; 28 Dec 2026) — approved by Ed, 28 Dec 2026, 01:12 UTC ("yes approved")
 - [x] Say whether the other new sentences of DV-140 are fine, which were in no picture: one when a zone's file changed since you saw it, and three when Studio cannot tell which zone or trader you meant (nothing waits for it; 27 Dec 2026) — approved by Ed, 28 Dec 2026, 01:02 UTC ("yes all approved")
 - [x] Say whether one more slow test may take up to 5 minutes on GitHub's Windows machine, as others in its file do (F-526; what it checks stays the same; 27 Dec 2026) — approved by Ed, 28 Dec 2026, 01:02 UTC ("yes all approved")

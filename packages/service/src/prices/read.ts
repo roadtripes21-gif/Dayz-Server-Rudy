@@ -7,7 +7,7 @@ import { fileForNew, marketFile, onTraders, shelvesOf, type Ways } from './shelv
 
 type Category = Prices['categories'][number];
 export interface PricesNow extends Omit<Prices, 'categories'> {
-  categories: (Omit<Category, 'rows'> & { rows: (Category['rows'][number] & { /** In no Market file, and these traders list it, or one of its colours, by itself already: its price counts there at once. */ onTrader?: string[]; /** What players can do there, unless they can buy it at every one of them (F-600). */ ways?: Ways; /** Traders that list one of them by itself in another way than the whole file: which of the two counts is not known. */ clash?: string[] })[]; /** Where its new items go, and the traders that list that file already. Players can buy its items there, unless `ways` says otherwise. */ into: { name: string; there: boolean; offered: string[]; ways?: Ways } })[];
+  categories: (Omit<Category, 'rows'> & { rows: (Category['rows'][number] & { /** In no Market file, and these traders list it, or one of its colours, by itself already: its price counts there at once. */ onTrader?: string[]; /** What players can do there, unless they can buy it at every one of them (F-600). */ ways?: Ways; /** Traders that list one of them by itself in another way than the whole file: which of the two counts is not known. `every`: those where that goes for each of them, so that nothing can be said about the file. */ clash?: { on: string[]; every: string[] } })[]; /** Where its new items go, and the traders that list that file already. Players can buy its items there, unless `ways` says otherwise. */ into: { name: string; there: boolean; offered: string[]; ways?: Ways } })[];
   /** Trader files that could not be read: they may offer anything. */ unreadTraders: string[];
   /** Market files that could not be read, with the reason. */ unread: { path: string; message: string }[]; /** Loot files that could not: their items are missing here. */ unreadLoot: SortingNow['unread'];
   sources: SortingNow['sources'];
@@ -28,7 +28,8 @@ export class PriceReader {
         const rows = c.rows.map((r) => {
           const names = [r.name, ...r.colours]; const onTrader = r.now || r.locked ? [] : on.item(...names); if (!onTrader.length) return r;
           const { alone, clash } = on.ways(into.name, names); const ways: Ways = {}; for (const a of alone) for (const [w, by] of Object.entries(a.ways) as [Way, string[]][]) ways[w] = [...new Set([...(ways[w] ?? []), ...by])].sort();
-          return { ...r, onTrader, ...unlessBuy(ways), ...(clash.length ? { clash: [...new Set(clash.flatMap((x) => x.on))].sort() } : {}) };
+          if (!clash.length) return { ...r, onTrader, ...unlessBuy(ways) };
+          const at = [...new Set(clash.flatMap((x) => x.on))].sort(); return { ...r, onTrader, ways, clash: { on: at, every: at.filter((t) => names.every((n) => clash.some((x) => x.name === n && x.on.includes(t)))) } };
         });
         return { ...c, rows, into: { name: into.name, there: into.there !== null, offered: on.file(into.name), ...unlessBuy(whole) } };
       }),

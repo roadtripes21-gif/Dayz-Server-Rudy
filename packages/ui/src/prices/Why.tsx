@@ -24,9 +24,9 @@ export function WhyPanel({ row: r, category: c, data }: { row: PriceRow | null; 
  * whether players can buy it there, only sell it, or only get it as an attachment; every trader that has it is named, and "only once you add it" is said only when none has (F-600).
  */
 function Selling({ r, c, unread }: { r: PriceRow; c: PriceCategory; unread: readonly string[] }) {
-  const some = r.colours.length > 0; const them = some ? 'them' : 'it', are = some ? 'they are' : 'it is'; const clash = r.clash ?? []; const lines: string[] = [];
+  const some = r.colours.length > 0; const them = some ? 'them' : 'it', are = some ? 'they are' : 'it is'; const lines: string[] = [];
   const say = (on: readonly string[] | undefined, line: (names: string, one: boolean) => string) => { if (on?.length) lines.push(line(on.join(', '), on.length === 1)); };
-  const file = (way: keyof Ways) => (c.into.ways ?? { buy: c.into.offered })[way]?.filter((t) => !clash.includes(t)); const own = r.ways ?? { buy: r.onTrader?.filter((t) => !clash.includes(t)) };
+  const file = (way: keyof Ways) => (c.into.ways ?? { buy: c.into.offered })[way]?.filter((t) => !r.clash?.every.includes(t)); const own = r.ways ?? { buy: r.onTrader };
   const has = (names: string, one: boolean) => `${names} already ${one ? 'has' : 'have'} ${some ? 'one or more of them' : 'it'} on ${one ? 'its' : 'their'} own list`; const those = some ? 'those' : 'it'; const part = some ? 'attachments' : 'an attachment';
   say(file('buy'), (t, one) => `${t} ${one ? 'offers' : 'offer'} that whole file, so it is on sale at once.`);
   say(own.buy, (t, one) => `${has(t, one)}, so the price counts there at once.`);
@@ -37,7 +37,7 @@ function Selling({ r, c, unread }: { r: PriceRow; c: PriceCategory; unread: read
   say(own.part, (t, one) => `${has(t, one)}, so players can get ${those} there at once, but only as ${part}.`);
   say(file('unsure'), (t, one) => `${t} ${one ? 'lists' : 'list'} that file in a way Studio does not know, so it does not know whether ${are} on sale at once.`);
   say(own.unsure, (t, one) => `${has(t, one)} in a way Studio does not know, so it does not know whether ${are} on sale there at once.`);
-  say(clash, (t, one) => `${has(t, one)} in another way than that whole file, and Studio does not know which of the two counts.`);
+  say(r.clash?.on, (t, one) => `${has(t, one)} in another way than that whole file, and Studio does not know which of the two counts.`);
   if (!buys) say(unread.map((p) => p.split('/').pop()!), (t) => `Studio cannot read ${t}, so it does not know whether a trader sells ${them} at once.`);
   return lines.length ? <span className="warntext">{lines.join(' ')}</span> : <>{some ? 'They are' : 'It is'} sold only once you add {them} to a trader.</>;
 }

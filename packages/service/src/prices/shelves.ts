@@ -28,7 +28,7 @@ export function fileForNew(files: readonly MarketFile[], home: MarketFile): { pa
 
 /** By what players can do with it there, the traders that list a thing, by the names of their files. */
 export type Ways = Partial<Record<Way, string[]>>;
-/** Which traders have something already. A trader lists whole Market files, and also items one by one (F-551); the number behind each says whether players can buy it at all (F-600). */
+/** Which traders have something already, by the names of their files; by the whole path where two traders' files have the same name. A trader lists whole Market files, and also items one by one (F-551); the number behind each says whether players can buy it at all (F-600). */
 export interface OnTraders {
   /** Those that list a whole Market file. */ file(name: string): string[];
   /** Those that list one of these items by itself: once it has a price in the Market, that counts there at once. */ item(...names: string[]): string[];
@@ -38,8 +38,8 @@ export interface OnTraders {
 }
 type Listed = Map<string, Map<string, Way>>;
 export function onTraders(traders: readonly { path: string; doc: TraderDoc }[]): OnTraders {
-  const files: Listed = new Map(), items: Listed = new Map(); const none: ReadonlyMap<string, Way> = new Map();
-  const put = (m: Listed, name: string, path: string, way: Way) => { const k = name.toLowerCase(); const at = m.get(k) ?? new Map<string, Way>(); m.set(k, at); const by = nameOf(path); const had = at.get(by); at.set(by, had && had !== way ? 'unsure' : way); };
+  const files: Listed = new Map(), items: Listed = new Map(); const none: ReadonlyMap<string, Way> = new Map(); const times = new Map<string, number>(); const key = (path: string) => nameOf(path).toLowerCase(); for (const { path } of traders) times.set(key(path), (times.get(key(path)) ?? 0) + 1);
+  const put = (m: Listed, name: string, path: string, way: Way) => { const k = name.toLowerCase(); const at = m.get(k) ?? new Map<string, Way>(); m.set(k, at); const by = times.get(key(path))! > 1 ? path : nameOf(path); const had = at.get(by); at.set(by, had && had !== way ? 'unsure' : way); };
   // an entry with an odd ending ("Rifles:9") still names the file, as it does on Traders
   for (const { path, doc } of traders) { for (const c of doc.categories) put(files, c.locked ? c.name.split(':')[0]! : c.name, path, wayOf(c)); for (const i of doc.items) put(items, i.name, path, wayOf(i)); }
   const at = (m: Listed, name: string) => m.get(name.toLowerCase()) ?? none;

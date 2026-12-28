@@ -8,7 +8,7 @@ export type Ways = Partial<Record<'buy' | 'sell' | 'part' | 'unsure', string[]>>
 export interface PriceRow {
   name: string; colours: string[]; differ: 'colours' | 'designs' | null; mod: string | null; /** A loot file has it. */ listed: boolean; /** Null: it is in no Market file. */ now: { low: number; top: number; follow: number } | null; locked: boolean;
   own: OwnPrice | null; theirs: number | null; far: boolean; low: { name: string; top: number } | null; spawns: boolean;
-  /** It is in no Market file, and these traders list it, or one of its colours, by itself already. */ onTrader?: string[]; /** What players can do there, unless they can buy it at every one of them. */ ways?: Ways; /** Traders that list one of them by itself in another way than the whole file. */ clash?: string[];
+  /** It is in no Market file, and these traders list it, or one of its colours, by itself already. */ onTrader?: string[]; /** What players can do there, unless they can buy it at every one of them. */ ways?: Ways; /** Traders that list one of them by itself in another way than the whole file; `every`: where that goes for each of them. */ clash?: { on: string[]; every: string[] };
 }
 export interface PriceCategory { name: string; path: string; rows: PriceRow[]; items: number; onTheirs: number; now: number | null; own: number | null; theirs: number | null; gap: number | null; far: boolean; /** Where new items of it go, and the traders that list that file already. Players can buy its items there, unless `ways` says otherwise. */ into: { name: string; there: boolean; offered: string[]; ways?: Ways } }
 export interface PricesData {

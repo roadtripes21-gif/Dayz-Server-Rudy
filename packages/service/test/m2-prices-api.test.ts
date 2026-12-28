@@ -118,11 +118,16 @@ describe('approving a price', () => {
     expect(await only({ dg_rifle_tan: 3, dg_rifle_green: 0 })).toEqual({ onTrader: ['Guns'], ways: { part: ['Guns'], buy: ['Guns'] } }); expect(await only({ dg_rifle_tan: 9 })).toEqual({ onTrader: ['Guns'], ways: { unsure: ['Guns'] } });
     // both: the two can say different things
     const clash = "On a trader's own list in another way than the whole file, and Studio does not know which of the two counts: DG_Rifle_Long (Guns).";
-    expect(await now(alone({ dg_rifle_long: 2 }, 'Rifles_Mods'))).toEqual([clash]); expect(await only({ dg_rifle_green: 2 }, 'Rifles_Mods')).toEqual({ onTrader: ['Guns'], clash: ['Guns'] }); expect(await now(alone({ dg_rifle_long: 1 }, 'Rifles_Mods:3'))).toEqual([clash]);
+    expect(await now(alone({ dg_rifle_long: 2 }, 'Rifles_Mods'))).toEqual([clash]); expect(await only({ dg_rifle_green: 2 }, 'Rifles_Mods')).toEqual({ onTrader: ['Guns'], ways: {}, clash: { on: ['Guns'], every: [] } }); expect(await only({ dg_rifle_green: 2, dg_rifle_tan: 3 }, 'Rifles_Mods')).toEqual({ onTrader: ['Guns'], ways: {}, clash: { on: ['Guns'], every: ['Guns'] } }); expect(await only({ dg_rifle_green: 2, dg_rifle_tan: 1 }, 'Rifles_Mods')).toEqual({ onTrader: ['Guns'], ways: { buy: ['Guns'] }, clash: { on: ['Guns'], every: [] } }); expect(await now(alone({ dg_rifle_long: 1 }, 'Rifles_Mods:3'))).toEqual([clash]);
     expect(await now(alone({ dg_rifle_long: 2 }, 'Rifles_Mods'), [LONG, MINE])).toEqual(['The new items are on sale at once: Guns offers everything in Rifles_Mods.json.', clash]); expect(await now(alone({ dg_rifle_long: 0 }, 'Rifles_Mods'))).toEqual([file, "On a trader's own list already, so its price counts there at once: DG_Rifle_Long (Guns)."]);
     // two traders, each in its own way, and one that cannot be read
     s.repo.write(`${B}/Traders/Boats.json`, trader('Rifles_Mods')); s.repo.write(`${B}/Traders/Bad.json`, '{ "m_Version": 99 }');
     expect(await now(trader('Rifles_Mods:2'))).toEqual([file.replace('Guns', 'Boats'), 'At Guns players can only sell what is in Rifles_Mods.json, so they can sell the new item there at once, but not buy it.', 'Studio cannot read Bad.json, so it does not know whether that trader sells the new item at once.']);
+  });
+  it('two traders whose files have the same name are two traders, and are told apart by the whole path (F-600)', async () => {
+    const OTHER = 'server-copy/mods/Other/Traders/guns.json'; const s = await studio({ [TRADER]: trader('Rifles_Mods'), [OTHER]: trader('Rifles_Mods:2') }); const LONG = { name: 'DG_Rifle_Long', colours: [], price: 9, from: 'typed' };
+    expect((await told(s, [LONG])).warnings).toEqual([`The new item is on sale at once: ${TRADER} offers everything in Rifles_Mods.json.`, `At ${OTHER} players can only sell what is in Rifles_Mods.json, so they can sell the new item there at once, but not buy it.`]);
+    s.repo.write(OTHER, alone({ dg_rifle_long: 2 })); expect((await told(s, [LONG])).warnings).toEqual([`The new item is on sale at once: ${TRADER} offers everything in Rifles_Mods.json.`, `On a trader's own list already, so players can sell it there at once, but not buy it: DG_Rifle_Long (${OTHER}).`]);
   });
   it('a proposal is out of date when a trader starts to list its item', async () => {
     const s = await studio(); const p = (await s.send([{ ...TAN, price: 5, from: 'own' }])).body; s.repo.write(TRADER, alone({ dg_rifle_tan: 1 })); expect((await s.get(`/api/proposals/${p.id}`)).body.status).toBe('stale');
