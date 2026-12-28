@@ -54,6 +54,7 @@ jobs:
       # Reads the pull request's own file list from GitHub, so it needs no history. Every pull request, docs-only ones included, reaches this workflow.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 2 # the commit under test and the two it was merged from, so that a step below can compare them
           persist-credentials: false
       - name: Approved screenshots unchanged
         env:
@@ -91,20 +92,19 @@ jobs:
           fi
           gh api "repos/$REPO/pulls/$PR/files" --paginate --jq '.[] | [.status, .filename, (.previous_filename // "")] | @tsv' | node .base/scripts/checks/owner-yes.mjs --stdin
 
-      # Judged with the script on MAIN too. Without a clear "true" everything runs.
+      # Judged with the script on MAIN too, from the very commit that the jobs below test, not from the list on GitHub's page: that one changes when the pull request does (Codex X-4, F-610).
+      # Without a clear "true" everything runs.
       - name: Only documents
         id: documents
         if: ${{ !cancelled() }}
         env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
-          CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
+          TESTED: ${{ github.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           TARGET: ${{ github.event.pull_request.base.ref }}
         run: |
           set -euo pipefail
           if [ ! -f .base/scripts/checks/documents-only.mjs ]; then echo "FULL RUN: main cannot tell yet."; exit 0; fi
-          gh api "repos/$REPO/pulls/$PR/files" --paginate --jq '.[] | [.status, .filename, (.previous_filename // "")] | @tsv' | node .base/scripts/checks/documents-only.mjs --stdin
+          node .base/scripts/checks/documents-only.mjs < /dev/null
 
   # A mark for whoever merges: it RUNS when the owner's typed yes is needed, and is SKIPPED when no listed file is touched. If the answer is missing for any reason, it runs.
   # It is green either way, because it only reports: the merge rule is docs/records/build-block-rule.md, section 4.
@@ -121,6 +121,8 @@ jobs:
   test:
     name: Type check and tests (${{ matrix.os }})${{ needs.changes.outputs.suffix }}
     needs: changes
+    # also when "changes" failed: then the first step below makes this check red. Left out, it would be a skipped check, and GitHub counts a skipped required check as passed (Codex X-4)
+    if: ${{ !cancelled() && github.event.pull_request.draft == false }}
     strategy:
       fail-fast: false # a failure on one system must not hide the result on the other
       matrix:
@@ -130,6 +132,13 @@ jobs:
     env:
       STUDIO_DOCUMENTS_ONLY: ${{ needs.changes.outputs.documents_only }}
     steps:
+      - name: Which systems to test has to be green
+        shell: bash
+        env:
+          CHANGES: ${{ needs.changes.result }}
+        run: |
+          echo "Which systems to test: $CHANGES"
+          [ "$CHANGES" = success ]
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
