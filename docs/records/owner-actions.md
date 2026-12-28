@@ -28,6 +28,7 @@ One line per item: `- [ ] <what in plain words> (<source>, <date>)`. The Session
 - [ ] Decide on accepting milestone 1, after the next Codex run and the look on your PC (GR-008; section 1 of `compliance-register-m1.md`; from block 6, 22 Dec 2026)
 
 ## Done or superseded
+- [x] Say whether the alarm for missing tests may go up to what runs in milestone 2 now, and whether the small GitHub job that joins the two Windows parts may get a proper test (F-527, F-528; 28 Dec 2026) — approved by Ed, 28 Dec 2026, 01:12 UTC ("yes approved")
 - [x] Say whether the other new sentences of DV-140 are fine, which were in no picture: one when a zone's file changed since you saw it, and three when Studio cannot tell which zone or trader you meant (nothing waits for it; 27 Dec 2026) — approved by Ed, 28 Dec 2026, 01:02 UTC ("yes all approved")
 - [x] Say whether one more slow test may take up to 5 minutes on GitHub's Windows machine, as others in its file do (F-526; what it checks stays the same; 27 Dec 2026) — approved by Ed, 28 Dec 2026, 01:02 UTC ("yes all approved")
 - [x] Say whether the three new sentences about which trader or zone is meant are fine that the pictures show (they came with the fixes for the Codex findings of 27 Dec; DV-140 of the design register; 27 Dec 2026) — approved by Ed, 27 Dec 2026, 22:34 and 22:41 UTC, one of them in clearer words

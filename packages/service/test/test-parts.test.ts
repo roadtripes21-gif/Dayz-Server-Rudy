@@ -95,10 +95,41 @@ describe('the workflow', () => {
     const parts = runs.filter((r) => r.os === 'windows-latest').map((r) => r.part); expect(parts).toEqual(['1/2', '2/2']); expect(runs).toHaveLength(3);
     const test = jobs.find((j) => j.startsWith('  test:\n'))!; expect(test).toContain('include: ${{ fromJSON(needs.changes.outputs.runs) }}'); expect(test).toContain('\n    env:\n      STUDIO_DOCUMENTS_ONLY: ${{ needs.changes.outputs.documents_only }}\n      STUDIO_TEST_PART: ${{ matrix.part }}'); expect(test).toContain('fail-fast: false');
   });
+  const bare = (job: string) => job.split('\n').filter((l) => l.trim() && !/^\s*#/.test(l)); // without comments and empty lines
+  const joins = jobs.filter((j) => j.startsWith('  windows:\n'));
   it('the check that GitHub requires for Windows keeps its name, always runs, and is green only when every part is', () => {
-    const w = jobs.filter((j) => j.includes('name: Type check and tests (windows-latest)')); expect(w).toHaveLength(1);
-    // the ending is empty, except on a pull request that changes only documents and goes into another branch than main (documents-only.test.ts)
-    expect(w[0]).toContain('\n    name: Type check and tests (windows-latest)${{ needs.changes.outputs.suffix }}\n    needs: [changes, test]\n'); expect(w[0]).toContain('\n    if: always()\n'); /* also on a draft: a skipped check counts as passed */ expect(w[0]).toContain('RESULT: ${{ needs.test.result }}'); expect(w[0]!.split('\n').filter((l) => l.trim() && !/^\s*#/.test(l)).join('\n')).toMatch(/\n          \[ "\$RESULT" = success \]$/);
-    expect(runs.map((r) => r.name)).not.toContain('windows-latest'); // a part with that name would take the place of the check
+    // compared whole: one word more ("|| true", a second "if:", a step after it) could turn a red part green
+    expect(joins).toHaveLength(1);
+    expect(bare(joins[0]!)).toEqual([
+      '  windows:',
+      '    name: Type check and tests (windows-latest)${{ needs.changes.outputs.suffix }}', // the ending is empty, except on a pull request that changes only documents and goes into another branch than main (documents-only.test.ts)
+      '    needs: [changes, test]',
+      '    if: always()', // also on a draft: a skipped check counts as passed
+      '    runs-on: ubuntu-latest', '    timeout-minutes: 5', '    permissions: {}', '    steps:', '      - env:',
+      '          RESULT: ${{ needs.test.result }}',
+      '        run: |',
+      `          echo "The two Windows parts and the Linux run together: $RESULT. If this is not 'success', look at the 'Type check and tests' that is red."`,
+      '          [ "$RESULT" = success ]',
+    ]);
+    // no other check may have its name: GitHub could take that one for it
+    expect(runs.map((r) => r.name)).not.toContain('windows-latest'); expect(jobs.filter((j) => bare(j).some((l) => l.includes('(windows-latest)')))).toEqual(joins);
+    for (const f of readdirSync(join(root, '.github/workflows')).filter((n) => n !== 'ci.yml')) expect(readFileSync(join(root, '.github/workflows', f), 'utf8'), f).not.toContain('Type check and tests');
+  });
+  it('its command, run for real, is red for every answer but "success"', () => {
+    const lines = bare(joins[0]!); const command = lines.slice(lines.indexOf('        run: |') + 1).map((l) => l.slice(10)).join('\n');
+    // GitHub runs it with "bash -e". On Windows this is the bash that comes with Git, because the one on the PATH can be another system's.
+    const bash = process.platform === 'win32' ? join(spawnSync('git', ['--exec-path'], { encoding: 'utf8' }).stdout.trim(), '../../../bin/bash.exe') : 'bash';
+    const code = (RESULT?: string) => { const env: NodeJS.ProcessEnv = { ...process.env, RESULT }; if (RESULT === undefined) delete env.RESULT; const r = spawnSync(bash, ['-e', '-c', command], { encoding: 'utf8', env }); expect(r.error).toBeUndefined(); expect(r.stdout).toContain('The two Windows parts and the Linux run together'); return r.status; };
+    expect(code('success')).toBe(0);
+    for (const red of ['failure', 'cancelled', 'skipped', '', undefined, 'Success', 'success failure', 'null']) expect(code(red), String(red)).toBe(1);
+  });
+  it('a part cannot be left out, and its own red cannot be hidden', () => {
+    const text = bare(jobs.join('\n')); const test = bare(jobs.find((j) => j.startsWith('  test:\n'))!);
+    // the list of parts is written in one place, whole, and used as it is
+    expect(text.filter((l) => /\bruns=/.test(l))).toEqual([`          echo 'runs=[{"name":"ubuntu-latest","os":"ubuntu-latest"},{"name":"Windows, part 1 of 2","os":"windows-latest","part":"1/2"},{"name":"Windows, part 2 of 2","os":"windows-latest","part":"2/2"}]' >> "$GITHUB_OUTPUT"`]);
+    expect(text.filter((l) => /^ {6}runs:/.test(l))).toEqual(['      runs: ${{ steps.pick.outputs.runs }}']);
+    const at = test.indexOf('    strategy:'); expect(test.slice(at, at + 5).map((l) => l.replace(/ #.*$/, ''))).toEqual(['    strategy:', '      fail-fast: false', '      matrix:', '        include: ${{ fromJSON(needs.changes.outputs.runs) }}', '    runs-on: ${{ matrix.os }}']);
+    expect(test.filter((l) => /^ {4}(if|continue-on-error):|^ {6}(- | {2})(if|continue-on-error):/.test(l))).toEqual([]);
+    expect(test.at(-1)).toBe('      - run: node scripts/github-tests.mjs'); // and nothing after it (public-log.test.ts looks at the steps before it too)
   });
 });
