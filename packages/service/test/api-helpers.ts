@@ -71,7 +71,7 @@ export async function makeRig(from?: string): Promise<Rig> {
 
 /**
  * For a test file in which many tests begin with the same steps. The steps are done once, through the real service; every test then gets its own copy of what they left on the disk, with Studio
- * started on it. One save starts Git about 40 times, and each start costs around a tenth of a second on Windows, so the same steps again in every test were most of the time of such a file.
+ * started on it. One save starts Git about 40 times, and each start costs some 35 to 100 ms on Windows, so the same steps again in every test were most of the time of such a file.
  * Only for steps that the test itself is not about: other tests of the file do them without a copy, so also with Studio still running from before.
  * `use` puts the rig in the variable of the test file, `now` reads it.
  */
@@ -83,9 +83,10 @@ export function beginnings(use: (rig: Rig) => void, now: () => Rig) {
     let first: Promise<{ dir: string; left: T }> | undefined;
     const once = async () => {
       let left = undefined as From; if (from) left = await from(); else use(await makeRig());
-      const done = await steps(left); const dir = mkdtempSync(join(tmpdir(), 'studio-begin-')); dirs.push(dir); await now().keep(dir); return { dir, left: done };
+      const mine = now(); const done = await steps(left); if (now() !== mine) throw new Error('These steps took so long that the next test had begun.'); // a test that ran out of time does not stop them
+      const dir = mkdtempSync(join(tmpdir(), 'studio-begin-')); dirs.push(dir); await mine.keep(dir); return { dir, left: done };
     };
-    return async () => { const { dir, left } = await (first ??= once().catch((e) => { first = undefined; throw e; })); use(await makeRig(dir)); return left; }; // a fault in the steps fails this test only: the next one tries them again
+    return async () => { const { dir, left } = await (first ??= once().catch((e) => { first = undefined; throw e; })); use(await makeRig(dir)); return left; }; // after a fault in the steps the next test tries them again
   };
 }
 
