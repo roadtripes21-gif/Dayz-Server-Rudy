@@ -42,7 +42,7 @@ One fresh Claude does it. The app is not run and no code is broken on purpose. O
 1. **Only words changed.** Apart from documents, only screen files in `packages/ui/src`, tests that quote the words, and new pictures are touched. List each change as old words, new words and when they are shown: no code, name in braces, condition, link address or changed number. A test changes in the same way as the screen. Then put the old words back in a throwaway copy: `git diff` against the old version must be empty.
 2. **Nothing else uses the words.** Search `packages/` for the old and the new ones. No code outside the tests compares, saves or sends them. Every test about this place on the screen that names the old words, or a part of them, is changed too, above all one that checks they are not there.
 3. **They promise nothing.** They do not say what Studio did, did not do, will do or has checked ("saved", "identical", "nothing changed"), or explain how Studio, the server or the game works. No warning is taken away or made weaker.
-4. **They are the agreed words,** or a small change that keeps the meaning (GR-010), and they fit in the picture.
+4. **They are true and clear,** they fit on the screen, and the milestone's `words-to-see.md` lists them with what makes them appear. The owner is not asked (D-052).
 
 ## How to review
 
@@ -52,7 +52,7 @@ The reviewer works in its own throwaway copy of the exact version under review.
 2. Read the whole change. Mark each "Done means" line met, not met or not checked.
 3. Use the app on a copy of the real files. Reading the code is not enough.
 4. Break the code on purpose in five places that matter. A test must fail each time. Put the code back.
-5. Open the pictures. Compare each changed screen with its approved picture and list every difference. If shared styles changed, compare every screen with how it looked before.
+5. Open the pictures. Compare each changed screen with its approved picture and list every difference. New words are on the milestone's `words-to-see.md`. If shared styles changed, compare every screen with how it looked before.
 6. For a new or changed screen, answer the ten simplicity questions in the charter (Mandatory application, section 5).
 7. Check each claim yourself. A claim without evidence is "not checked".
 8. When you find a fault, name the kind of fault and look for every other case of it.
