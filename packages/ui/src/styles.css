@@ -246,6 +246,8 @@ button.tile:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 .place-trader{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 14px 9px 24px;border-radius:8px;background:none;border:0;font:inherit;font-size:21px;color:var(--soft2);cursor:pointer;text-align:left}
 .place-trader.sel{background:var(--acc-soft);color:#fff;font-weight:600}
 .place-trader .cnt{font-size:18px}
+.place-trader>span:first-child,.add-pick>span:not(.cnt){min-width:0;overflow-wrap:anywhere}
+.review-line{overflow-wrap:anywhere}
 /* T5: the Add zone and Place trader forms (proposal mock-ups 5 and 6, approved 21 Dec 2026), and unsent new places in Places. */
 .place-form{display:flex;flex-direction:column;gap:14px}
 .place-form .zonefields{margin-top:4px;align-items:flex-start}

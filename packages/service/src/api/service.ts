@@ -269,8 +269,9 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
     if (p.kind === 'trader-offer' && !(await offerStillPlansTheSame(p, rd))) return 'stale';
     // Codex X-1 (block 3; GR-041, GR-100): a proposal that MAKES a file was built from other files too (the zone file it copies, the trader file a line names,
     // the mission folder, whether a traders.map exists). It is built again from its request, read only: if that fails, or gives other bytes or another file, it is stale.
+    // F-623: the global sell percentage rests on where MarketSettings.json lies and on there being only one
     // T6: a delete was built from other files too (which traders stand in the zone, whether those are the last traders.map lines): built again the same way
-    if ((p.kind === 'zone-new' || p.kind === 'trader-place' || p.kind === 'zone-delete' || p.kind === 'trader-remove') && !(await rd.once(`rebuild|${p.id}|${p.updatedAt}`, () => stillBuildsTheSame(p, rd)))) return 'stale';
+    if ((p.kind === 'zone-new' || p.kind === 'trader-place' || p.kind === 'zone-delete' || p.kind === 'trader-remove' || p.kind === 'market-global-sell') && !(await rd.once(`rebuild|${p.id}|${p.updatedAt}`, () => stillBuildsTheSame(p, rd)))) return 'stale';
     // a percentage rests on the stock amounts and on what is remembered, which can change without the file changing; what a feature's proposal rests on, only that feature knows
     if ((p.kind === 'types-percent' || makers.has(p.kind)) && !(await rd.once(`rebuild|${p.id}|${p.updatedAt}`, () => stillBuildsTheSame(p, rd)))) return 'stale';
     return p.status;
@@ -427,7 +428,7 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
 
   route('GET', '/api/market', async () => {
     const m = await ws.marketDocs();
-    const s = await ws.settings();
+    const found = await ws.settings(); const s = found?.unsure ? null : found;
     const { names: typeNames, duplicates: typesDuplicates, fileOf, unread: unreadTypes } = await ws.allTypesNames();
     const have = new Set(m.docs.flatMap((d) => (d.ok ? d.items.map((i) => i.className.toLowerCase()) : [])));
     const exchange = m.bufs.map((b) => isExchangeCategory(b));
@@ -443,7 +444,7 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
       ...items.filter((i) => !i.typesMatch).map((i) => `"${i.className}" has no entry in ${unreadTypes.length ? 'a types file that Studio can read' : 'any types file'} (warning only).`),
       ...m.docs.flatMap((d, i) => (d.ok ? [] : [`${m.paths[i]} is read-only: ${d.issues.map((x) => x.message).join(' ')}`])),
     ];
-    return { body: { globalSellPercent: s?.doc.sellPercent?.value ?? null, settingsOk: s?.doc.ok ?? null, items, warnings, typesDuplicates, categoryFiles: m.paths, unread: { market: m.paths.filter((_, i) => !m.docs[i]!.ok), types: unreadTypes } } };
+    return { body: { globalSellPercent: s?.doc.sellPercent?.value ?? null, settingsOk: s?.doc.ok ?? null, ...(found?.unsure ? { settingsUnsure: found.unsure } : {}), ...(s ? { settingsPath: s.path } : {}), items, warnings, typesDuplicates, categoryFiles: m.paths, unread: { market: m.paths.filter((_, i) => !m.docs[i]!.ok), types: unreadTypes } } };
   });
 
   // Trader files are read here; changing what a trader sells goes through a 'trader-offer' proposal like every other change (step 8b).

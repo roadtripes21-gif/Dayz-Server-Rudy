@@ -12,6 +12,7 @@ export * from './tier-map';
 export * from './item-list';
 export * from './market';
 export * from './traders-map';
+export * from './trader-line';
 export { formatNumberLike } from './json-fields';
 export * from './pbo';
 export * from './config';
