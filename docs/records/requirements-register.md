@@ -7,7 +7,7 @@
 - **R-039** was added: the 0 to 999 limit (owner, 10 Dec 2026).
 - **R-005 and R-006** changed: the working copy is in Studio's own data folder (D-038; owner, 21 Dec 2026). The wording is Claude's; the owner approved it on 23 Dec 2026 with his yes to pull request 12.
 - **R-018** changed: 100% is the stock amount, remembered, 0 to 300%, and items set by hand are left alone (D-009 as amended by D-040; owner, 22 and 23 Dec 2026). The wording is Claude's, under the same yes.
-- **V-003** was added on 9 Dec 2026 (step 6b review), so it was not part of the approval. **V-004** was renumbered from a second V-003 (16 Dec 2026); its text did not change.
+- **V-003** was added on 9 Dec 2026 (step 6b review), so it was not part of the approval. **V-004** was renumbered from a second V-003 (16 Dec 2026); its text did not change. **V-005** was added on 28 Dec 2026 (F-600): something to try in the game, not a requirement.
 - **O-007 to O-020** were added or changed after 8 Dec; each row names its authority and says what is approved.
 - **O-021** was added on 23 Dec 2026; the owner agreed it for a later step the same day.
 - **R-008 and R-027** changed: snapshots are kept for good, and the newest approved picture is the binding one (D-046, D-049; owner, 24 Dec 2026).
@@ -98,8 +98,8 @@ Left for install day. Not to be assumed; deferral is not a pass.
 | V-001 | Profile-folder mods load test (`$profile:` FindFile loading) | CLAUDE.md, brief | Deferred, outstanding |
 | V-002 | ADMParachute with Expansion-Core | CLAUDE.md | Deferred, outstanding |
 | V-003 | How the game treats a lowercase tier name (`tier1`), an undefined category, an empty category name, and where Deer Isle's tier zones are defined (the map files in `mapgroupproto.xml` carry no numbered tier tags, only `Unique` twice) | Step 6b review, 9 Dec 2026 | Deferred, outstanding |
-| V-005 | Which number counts when a trader lists an item by itself in another way than the item's whole Market file (Expansion's page about traders does not say). Ten or so items of Expansion's own trader files are like that, such as ammunition in `Weapons.json`. Until then Studio says that it does not know | F-600, 28 Dec 2026 | Deferred, outstanding |
 | V-004 | Known 1.30 blockers (Deer Isle navmesh, UnlockServer to UnlockOnServer) are reported fixed by the owner; not verified by Studio or Claude (was a second row numbered V-003; renumbered 16 Dec 2026, text and status unchanged) | brief, GR-032 | Reported fixed, unverified |
+| V-005 | Which number counts when a trader lists an item by itself in another way than the item's whole Market file (Expansion's page about traders does not say). Ten or so items of Expansion's own trader files are like that, such as ammunition in `Weapons.json`. Until then Studio says that it does not know | F-600, 28 Dec 2026 | Deferred, outstanding |
 
 ## D. Pending owner approval
 

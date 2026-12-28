@@ -4,7 +4,7 @@
 // presses Send on the main screen, then approves and applies the proposals. Prices are set afterwards on the main screen.
 import { useMemo, useState } from 'react';
 import type { MarketItemRow, TraderFile } from '../api';
-import { MODE_VALUES, modeShort, modeText, modOf, NOBODY_SEEN } from './model';
+import { MODE_VALUES, modeShort, modeText, modOf, NOBODY_SEEN, traderNames } from './model';
 
 export const SHOW_ITEMS = 200;
 
@@ -33,6 +33,7 @@ export function AddItems({ places, emptyZones, categories, marketItems, offers, 
   const noTypes = unread?.types.length ? 'No types entry that Studio can read' : 'No types entry';
   // one entry per trader file, even when the file stands in several zones (X-7)
   const all = useMemo(() => [...new Map(places.flatMap((p) => p.traders).map((t) => [t.path, t])).values()], [places]);
+  const called = useMemo(() => traderNames(all), [all]);
   const [chosen, setChosen] = useState<Set<string>>(() => new Set(start && all.some((t) => t.path === start && t.ok) ? [start] : []));
   const [query, setQuery] = useState('');
   const [source, setSource] = useState<Source | null>(null);
@@ -77,10 +78,10 @@ export function AddItems({ places, emptyZones, categories, marketItems, offers, 
   const result = (i: MarketItemRow) => {
     const on = all.filter((t) => offers(t, i.className));
     if (i.locked) return <span className="pill mute">Protected: Studio does not edit this Market entry</span>;
-    if (traders.length && traders.every((t) => offers(t, i.className))) return <span className="pill mute">Already on {traders.length === 1 ? traders[0]!.file : 'every chosen trader'}</span>;
+    if (traders.length && traders.every((t) => offers(t, i.className))) return <span className="pill mute">Already on {traders.length === 1 ? called(traders[0]!) : 'every chosen trader'}</span>;
     if (ticked.has(i.className)) return <span className="pill ok">Will add</span>;
     const elsewhere = on.filter((t) => !chosen.has(t.path));
-    if (elsewhere.length) return <span className="pill info">Also at {elsewhere.slice(0, 2).map((t) => t.file).join(', ')}{elsewhere.length > 2 ? ` and ${elsewhere.length - 2} more` : ''}</span>;
+    if (elsewhere.length) return <span className="pill info">Also at {elsewhere.slice(0, 2).map(called).join(', ')}{elsewhere.length > 2 ? ` and ${elsewhere.length - 2} more` : ''}</span>;
     return <span className="pill mute">Not ticked</span>;
   };
 
@@ -94,7 +95,7 @@ export function AddItems({ places, emptyZones, categories, marketItems, offers, 
             {p.traders.map((t) => (
               <label key={t.path} className={`add-pick${chosen.has(t.path) ? ' on' : ''}`}>
                 <input type="checkbox" className="chk" disabled={busy || !t.ok} checked={chosen.has(t.path)} onChange={() => setChosen((cur) => toggle(cur, t.path))} />
-                <span>{t.file}</span><span className="cnt">{t.ok ? itemCount(t) : 'read-only'}</span>
+                <span>{called(t)}</span><span className="cnt">{t.ok ? itemCount(t) : 'read-only'}</span>
               </label>
             ))}
           </div>
@@ -163,7 +164,7 @@ export function AddItems({ places, emptyZones, categories, marketItems, offers, 
         <div className="review-line">To <b>{traders.length}</b> trader{traders.length === 1 ? '' : 's'}</div>
         <div className="review-line">Already there <b>{already}</b> (skipped)</div>
         <div className="review-line">Protected <b>{protectedItems.length}</b></div>
-        {traders.map((t) => <div key={t.path} className="review-line" data-testid={`review-${t.file}`}>{t.file} <b>{itemCount(t)} → {itemCount(t) + (after.get(t.path) ?? 0)}</b></div>)}
+        {traders.map((t) => <div key={t.path} className="review-line" data-testid={`review-${t.file}`}>{called(t)} <b>{itemCount(t)} → {itemCount(t) + (after.get(t.path) ?? 0)}</b></div>)}
         <div className="lab sublab">Players may</div>
         <select className="modesel" aria-label="Players may, items to add" value={mode} disabled={busy} onChange={(ev) => setMode(ev.target.value)}>
           {MODE_VALUES.map((m) => <option key={m} value={m} title={modeText(Number(m))}>{modeShort(Number(m))}</option>)}

@@ -67,6 +67,11 @@ describe('trader prices', () => {
     expect(await say('DG_Bare', { offered: ['Boats', 'Guns'], ways: { buy: ['Boats'], sell: ['Guns'] } }, {}, ['x/Bad.json'])).toBe('Boats offers that whole file, so it is on sale at once. At Guns players can only sell what is in that file, so they can sell it there at once, but not buy it.');
     expect(await say('DG_Bare', { offered: ['Guns'], ways: { sell: ['Guns'] } }, {}, ['x/Bad.json'])).toBe('At Guns players can only sell what is in that file, so they can sell it there at once, but not buy it. Studio cannot read Bad.json, so it does not know whether a trader sells it at once.');
   });
+  it('a trader that traders.map does not place is named after what it offers; one that has nothing to do with the item is not (F-603)', async () => {
+    const say = async (offered: string[], nowhere: string[]) => { cleanup(); const d = demoPrices(); d.categories[0]!.into.offered = offered; d.nowhere = nowhere; await show(d); unfold('Demo_Guns'); fireEvent.click(screen.getByRole('button', { name: 'DG_Rifle' })); return why().textContent!.split('Demo_Guns_Mods. ')[1]!.split('Where each price')[0]!; };
+    expect(await say(['Boats', 'Guns'], ['Food', 'Guns'])).toBe('Boats, Guns offer that whole file, so it is on sale at once. No line of traders.map places Guns, so this counts there only once that trader stands on the map.');
+    expect(await say(['Boats', 'Guns'], ['Boats', 'Guns'])).toContain('at once. No line of traders.map places Boats, Guns, so this counts there only once those traders stand on the map.'); expect(await say([], ['Food'])).toBe('They are sold only once you add them to a trader.');
+  });
   it("choosing brazzblood fills the boxes, a typed price wins, and each category becomes one proposal; what is sent is marked and can't be sent twice", async () => {
     const { requests } = await show(); unfold('Demo_Guns'); choose('Demo_Guns', 'brazzblood'); choose('Demo_Food', "Studio's own");
     expect([box('Demo_Rifle').value, box('Demo_Musket').value, box('DG_Rifle').value]).toEqual(['900', '200', '800']); expect(item('Demo_Musket').textContent).toContain("not on it Studio's own");
