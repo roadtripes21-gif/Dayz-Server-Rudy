@@ -33,6 +33,11 @@ describe('comparing with the branch, file by file and name by name', () => {
     expect(judge(counted(f('a', ['1', '2', '3']), f('b2', ['1', '2', '3', '4', '5']))).problems).toEqual([expect.stringMatching(/^b: 5 test\(s\).*"gone": 5/)]);
     const many = judge(counted(f('b', ['1'])), undefined, undefined, counted(f('a', Array.from({ length: 12 }, (_, n) => `n${n}`)))).problems[0]!; expect(many).toContain('line 10: <a n9>; and 2 more.'); expect(many).not.toContain('n10');
   });
+  it('a test marked as expected to fail is red, new or not, and no line helps (F-628)', () => {
+    const marked = { files: before()!.files.map((x) => ({ ...x, names: x.names.map((n) => ({ ...n, ...(x.file === 'b' && n.full === '3' && { fails: true }) })) })), unhandled: 0 };
+    for (const lines of [[], [line()]]) expect(judge(marked, lines)).toMatchObject({ ok: false, problems: [expect.stringMatching(/^b: 1 test\(s\) marked as expected to fail \(\.fails\), line 3: /)] });
+    expect(judge(before(), [], [], marked).ok).toBe(true); // taking the mark out is fine
+  });
   it('a new line with a reason allows exactly that, and it is said', () => {
     expect(judge(less, [line()])).toMatchObject({ ok: true, problems: [], notes: ['b: 1 test(s) of the branch this goes into are not here (a name includes the headings it stands under): line 3: <b 3>. Allowed by a new line in docs/records/test-baseline.json.'] });
     expect(judge(counted(f('a', ['1', '2', '3'])), [line({ gone: 5, tests: code('b', '5', '4', '3', '2', '1') })]).ok).toBe(true); for (const older of [{ reason: 'an earlier one' }, { tests: code('b', '1') }]) expect(judge(less, [line()], [line(older)]).ok).toBe(true); // an older line beside it does not matter
@@ -109,6 +114,10 @@ describe('the real scripts: a branch, and a pull request into it', () => {
   it('a test under another heading is another test', () => {
     const under = (heading: string) => `import { describe, it } from 'vitest';\ndescribe('${heading}', () => { it('one', () => {}); });\n`; const dir = both({ ...same, b: under('new') }); writeFileSync(join(dir, 'before/packages/service/test/b.test.ts'), under('old'));
     const r = run(dir); expect(r.code, r.out).not.toBe(0); expect(r.out).toContain('b.test.ts: 1 test(s) of the branch this goes into are not here (a name includes the headings it stands under): line 2: one. Put them back');
+  }, 120000);
+  it('a test turned into one that is expected to fail is red, in the main tests and in the browser tests, by any way of marking it', () => {
+    const b = same.b.replace("it('has none", "it.concurrent.fails('has none"); const whole = `import { describe, it } from 'vitest';\ndescribe('x', { fails: true }, () => { for (const n of [1, 2]) it('is only counted here ' + n, () => {}); });\n${screen(2).split('\n').slice(1).join('\n')}`;
+    const r = run(both({ ...same, b, [SCREEN]: whole })); expect(r.code, r.out).not.toBe(0); expect(r.out).toContain('b.test.ts: 1 test(s) marked as expected to fail (.fails), line 5: '); expect(r.out).toContain(`${SCREEN}: 2 test(s) marked as expected to fail (.fails), line 2, 2: `);
   }, 120000);
   it('a listed skipped test counts as there', () => {
     const r = run(both({ ...same, b: same.b.replace("it('has none", "it.skip('has none") }, { ...low, allowedSkips: [{ file: 'packages/service/test/b.test.ts', name: 'has none of the settings of the run', reason: 'here' }] })); expect(r.code, r.out).toBe(0); expect(r.out).toContain('8 passed, 0 failed, 1 skipped');

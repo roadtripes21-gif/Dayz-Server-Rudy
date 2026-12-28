@@ -44,8 +44,9 @@ export function unusedSkips(baseline, run) {
  * problem: taken out, renamed, or moved to another file. When it is on purpose, the pull request adds a line, which needs the owner's yes:
  *   "goneTests": [{ "file": "packages/core/test/a.test.ts", "gone": 2, "tests": "3f2a91c0", "reason": "..." }]   in docs/records/test-baseline.json
  * "tests" is a short code made from the names of exactly those tests, and which one it is among tests with the same words, so that a yes for one test never covers another; the log gives the line to copy. A line that the branch has already was used by an earlier pull request and allows nothing any more. New tests need no line.
- * What was counted only in part is never green: a crash while counting, or a file that does not load, would hide what got lost. NOT SEEN: a test that keeps its name and checks less.
- * @typedef {{ files: { file: string, broke: boolean, names: { full: string, title: string, line?: number }[] }[], unhandled: number } | undefined} Counted  what scripts/count-tests.mjs wrote
+ * What was counted only in part is never green: a crash while counting, or a file that does not load, would hide what got lost. A test here that is marked as expected to fail (it.fails) is a problem too, and no line helps: it keeps its name and passes when Studio is broken (F-628). NOT SEEN: any other
+ * test that keeps its name and checks less.
+ * @typedef {{ files: { file: string, broke: boolean, names: { full: string, title: string, line?: number, fails?: boolean }[] }[], unhandled: number } | undefined} Counted  what scripts/count-tests.mjs wrote
  * @param {Counted} before  that branch   @param {Counted} now  this copy
  * @param {unknown} lines  "goneTests" here   @param {unknown} used  "goneTests" on that branch; a line that is not written as above allows nothing
  * @param {(file: string, title: string) => string} show  what the public log may say about the name of a test of that branch, which can be made from a private file; the code is made from the same words
@@ -56,6 +57,7 @@ export function goneTests(before, now, lines, used, show) {
   const problems = []; const notes = []; const here = new Map(now.files.map((f) => [f.file, f]));
   const list = (l) => (Array.isArray(l) ? l.filter(Boolean) : []); const same = (a, b) => ['file', 'gone', 'tests', 'reason'].every((k) => a[k] === b[k]);
   const fresh = list(lines).filter((l) => typeof l.reason === 'string' && l.reason.trim() && !list(used).some((u) => same(u, l)));
+  for (const f of now.files) { const turned = f.names.filter((t) => t.fails); if (turned.length) problems.push(`${f.file}: ${turned.length} test(s) marked as expected to fail (.fails), line ${turned.slice(0, 10).map((t) => t.line).join(', ')}: they pass when Studio is broken. Take the mark out.`); }
   for (const f of before.files) {
     const mine = here.get(f.file); const left = (mine?.names ?? []).map((t) => t.full);
     const gone = f.names.filter((t) => { const at = left.indexOf(t.full); if (at >= 0) left.splice(at, 1); return at < 0; }); // two tests can have the same name: each is looked for once

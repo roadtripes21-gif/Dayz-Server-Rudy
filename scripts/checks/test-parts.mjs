@@ -1,9 +1,21 @@
-// The Windows test run on GitHub is split in two parts, side by side on two machines (owner's yes, 26 Dec 2026). This proves in each part that no test got lost between them.
-// Vitest divides the test files (--shard): by a fingerprint of their names, so both machines divide them the same way. Each part RUNS its own files, and COUNTS the other part's tests by
+// The Windows test run on GitHub is split in parts, side by side on as many machines (owner's yes, 26 Dec 2026; more than two since 28 Dec 2026). This proves in each part that no test got lost between them.
+// vitest.config.ts divides the test files (--shard) with divide() below, the same way on every machine. Each part RUNS its own files, and COUNTS the other parts' tests by
 // loading them without running them (scripts/count-tests.mjs). Together they must hold every test file on disk exactly once, and no fewer files and tests than docs/records/test-baseline.json.
 // That is the same comparison as in a run of everything. Whether the other part's tests pass, only that part can say: the check that GitHub requires is green only when all of them are (ci.yml).
 // Failed tests, tests skipped without being listed and .only( are judged inside each part's own run (packages/service/test/run-guards.ts).
 import { compareBaseline } from './test-baseline.mjs';
+
+/**
+ * Every file in exactly one part, and the parts about equally long: the slowest file first, each into the part that has the least to do so far.
+ * The times (docs/records/test-times.json, in seconds on GitHub's Windows machine) only make it even. A file without a time, or with a wrong one, is still in one part, so the list may be old.
+ * @param {string[]} files  names from the root of the project, with "/"   @param {unknown} times   @param {number} count  @returns {string[][]}
+ */
+export function divide(files, times, count) {
+  const time = (f) => { const t = times && Object.hasOwn(times, f) ? times[f] : undefined; return Number.isFinite(t) && t > 0 ? t : 5; }; // most files need less than that
+  const parts = Array.from({ length: count }, () => ({ total: 0, files: [] }));
+  for (const f of [...files].sort((a, b) => time(b) - time(a) || (a < b ? -1 : a > b ? 1 : 0))) { const least = parts.reduce((x, y) => (y.total < x.total ? y : x)); least.files.push(f); least.total += time(f); }
+  return parts.map((p) => p.files);
+}
 
 /** "1/2" is { index: 1, count: 2, others: ["2/2"] }. Nothing: the run is not split. Anything else is a mistake, and throws. */
 export function readPart(text) {
@@ -21,7 +33,7 @@ export function readPart(text) {
  * Every sentence holds only counts and names of public test files: it is shown in the public log.
  */
 export function judgeParts(baseline, own, others, onDisk) {
-  if (others.some((o) => !o || o.unhandled || !o.files.length || o.files.some((f) => f.broke))) return { ok: false, files: own.length, tests: 0, notes: [], problems: ['the tests of the other part could not be counted, so it is not certain that no test got lost'] };
+  if (others.some((o) => !o || o.unhandled || !o.files.length || o.files.some((f) => f.broke))) return { ok: false, files: own.length, tests: 0, notes: [], problems: ['the tests of the other parts could not be counted, so it is not certain that no test got lost'] };
   const all = [...own, ...others.flatMap((o) => o.files.map((f) => ({ file: f.file, tests: f.tests, passed: f.tests - f.skipped })))]; // "passed" of the other part: what will pass when that part is green
   const problems = []; const names = all.map((f) => f.file); const seen = new Set(names);
   const say = (list, what) => { if (list.length) problems.push(`${list.length} test file(s) ${what}: ${list.join(', ')}`); };

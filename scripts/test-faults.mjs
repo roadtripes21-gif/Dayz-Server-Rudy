@@ -15,8 +15,9 @@ export default class TestFaults {
   read(mod) {
     const tests = [...mod.children.allTests()]; const count = (s) => tests.filter((t) => t.result().state === s).length;
     let source = ''; try { source = readFileSync(mod.moduleId, 'utf8'); } catch { /* locked or gone: then no title of it is shown */ }
+    const d = mod.diagnostic(); const seconds = Math.round((d.environmentSetupDuration + d.prepareDuration + d.collectDuration + d.setupDuration + d.duration) / 1000);
     return {
-      done: true, passed: count('passed'), skipped: tests.length - count('passed') - count('failed'),
+      done: true, seconds, passed: count('passed'), skipped: tests.length - count('passed') - count('failed'),
       broke: reasons([...mod.errors(), ...[...mod.children.allSuites()].flatMap((s) => s.errors())]),
       failed: tests.filter((t) => t.result().state === 'failed').map((t) => ({ title: publicTitle(t.name, source, t.location?.line), why: reasons(t.result().errors) })),
     };
