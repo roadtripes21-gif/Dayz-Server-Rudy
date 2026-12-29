@@ -78,7 +78,7 @@ describe.concurrent('a map that loses a file', () => {
     lost.forEach((p, i) => s.write(`${to}/${p}`, kept[i]!)); s.commit(); expect(stops(await state(s))).toEqual([]);
   });
   it('a map that went, with its db/types.xml, and is gone on the server too stops nothing beside a new map that has none yet; nor does one that goes beside an older map without one (L-N37)', async () => {
-    const s = await studio({ [`${B}/db/types.xml`]: types(type('B')), [`${B}/cfgeconomycore.xml`]: core(), 'server-copy/mpmissions/old.map/cfgeconomycore.xml': core() }); await s.save(load(GEAR)); await exported(s); s.write('server-copy/mpmissions/old.map/cfgeconomycore.xml', core('\t<!-- changed -->')); gone(s, B); expect(stops(await state(s))).toEqual([]); await exported(s);
+    const s = await studio({ [`${B}/db/types.xml`]: types(type('B')), [`${B}/cfgeconomycore.xml`]: core(), 'server-copy/mpmissions/old.map/cfgeconomycore.xml': core() }); await s.save(load(GEAR)); await exported(s); s.write('server-copy/mpmissions/old.map/cfgeconomycore.xml', core('\t<!-- changed -->')); s.write('server-copy/mods/X/cfgeconomycore.xml', core()); gone(s, B); expect(stops(await state(s))).toEqual([]); await exported(s);
     s.write('server-copy/mpmissions/three.map/cfgeconomycore.xml', core()); s.commit(); const all = (await s.get('/api/export?from=start')).body; expect(list(all)).toContain(`${B}/db/types.xml delete`); expect(stops(all)).toEqual([]);
   });
   it('the name of that file counts in any capitals (L-N37)', async () => {
