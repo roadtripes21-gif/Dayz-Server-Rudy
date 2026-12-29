@@ -2,7 +2,9 @@
 // vitest.config.ts divides the test files (--shard) with divide() below, the same way on every machine. Each part RUNS its own files, and COUNTS the other parts' tests by
 // loading them without running them (scripts/count-tests.mjs). Together they must hold every test file on disk exactly once, and no fewer files and tests than docs/records/test-baseline.json.
 // That is the same comparison as in a run of everything. Whether the other part's tests pass, only that part can say: the check that GitHub requires is green only when all of them are (ci.yml).
+// Each part works out by itself what the others run. So it also gives a code made from the whole division, and the last job is green only when all parts give the same one (divisionCode below).
 // Failed tests, tests skipped without being listed and .only( are judged inside each part's own run (packages/service/test/run-guards.ts).
+import { createHash } from 'node:crypto';
 import { compareBaseline } from './test-baseline.mjs';
 
 /**
@@ -23,6 +25,16 @@ export function readPart(text) {
   const m = /^([1-9])\/([2-9])$/.exec(text); const index = Number(m?.[1]), count = Number(m?.[2]);
   if (!m || index > count) throw new Error('STUDIO_TEST_PART must be a part such as 1/2.');
   return { index, count, others: Array.from({ length: count }, (_, i) => `${i + 1}/${count}`).filter((p) => p !== text) };
+}
+
+/**
+ * X-13 (Codex, 29 Dec 2026): every part can be right by its own division, and a test can still be in none of them, when one machine divided the tests differently. So each part makes a code from which files are
+ * in which part, with their number of tests: for itself what it really ran, for the others what it counted. The same code from every part means that each ran what all the others left to it.
+ * @param {number} index  which part this is, from 1   @param {{ file: string, tests: number }[]} own   @param {{ files: { file: string, tests: number }[] }[]} others  in the order of the parts, without this one
+ */
+export function divisionCode(index, own, others) {
+  const parts = others.map((o) => o.files); parts.splice(index - 1, 0, own);
+  return createHash('sha256').update(JSON.stringify(parts.map((p) => p.map((f) => `${f.file} ${f.tests}`).sort()))).digest('hex').slice(0, 16);
 }
 
 /**
