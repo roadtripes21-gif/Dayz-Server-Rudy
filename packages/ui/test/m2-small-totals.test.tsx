@@ -35,7 +35,8 @@ it('F-698 a: one that also waits in Proposals still says what there is to look a
 });
 it("F-698 b: the map's own loot file that cannot be read is something to look at first, and its row says so", async () => {
   await openFiles([file(null, 'base', { items: 0, why: BAD }), file('Good', 'ready')]); expect(tiles()[3]).toBe('Look at first1see the last column'); expect(row('The map itself')).toEqual(['', 'db/types.xml', 'Studio cannot read it always read']); fireEvent.click(screen.getByRole('button', { name: 'The map itself' })); expect(text(screen.getByRole('complementary', { name: 'Why?' }))).toContain(BAD);
-  await openFiles([file(null, 'base', { items: 9 }), file('Good', 'ready')]); expect(row('The map itself').at(-1)).toBe('always read');
+  await openFiles([file(null, 'base', { items: 9 }), file('Good', 'ready')]); expect(row('The map itself').at(-1)).toBe('always read'); expect(tiles()[3]).toBe('Look at first0nothing');
+  await openFiles([file(null, 'base', { items: 9 }), file('Read', 'loaded', { items: 0, why: BAD })]); expect(tiles()[3]).toBe('Look at first1see the last column'); expect(row('Read').at(-1)).toContain('Studio cannot read it'); // a mod's file that the game reads
 });
 
 // ---- (f): Items without an entry
@@ -70,7 +71,8 @@ it('F-698 d: "Why?" says that an item is not on their list only when the list co
 // ---- (e): History
 it('F-698 e: "Nothing to restore yet" is only said when the history could be read', async () => {
   const card = () => text(screen.getByRole('complementary', { name: 'Restore' })); render(<HistoryScreen api={fakeApi({ getHistory: async () => { throw new Error('Git gave no answer.'); } })} />); expect(card()).toBe('Restore'); await tick(); expect(card()).toBe('RestoreWhat you can go back to is not known just now.'); expect(page()).toContain('Git gave no answer.');
-  cleanup(); render(<HistoryScreen api={fakeApi({ getHistory: async () => ({ ...history(), batches: [], rollbacks: [], entries: [] }) })} />); await tick(); expect(card()).toBe('RestoreNothing to restore yet.');
+  cleanup(); render(<HistoryScreen api={fakeApi({ getHistory: async () => ({ ...history(), batches: [], rollbacks: [], entries: [] }) })} />); await tick(); expect(card()).toBe('RestoreNothing to restore yet.'); expect(page()).toContain('No changes have been applied yet.');
+  cleanup(); render(<HistoryScreen api={fakeApi({ getHistory: async () => ({ ...history(), batches: [], rollbacks: [], entries: [], unavailable: 'Its own record of B-0001 is damaged.' }) })} />); await tick(); expect(card()).toBe('RestoreWhat you can go back to is not known just now.'); expect(page()).toContain('What was saved before is not known just now.'); expect(page()).not.toContain('No changes have been applied yet.');
 });
 it('Economy says once that nothing was changed', async () => {
   render(<EconomyScreen api={fakeEcoApi({ getSubcategories: async () => { throw new Error('A record cannot be read. Nothing was changed.'); } })} />); await tick(); fireEvent.click(screen.getByRole('button', { name: /^Intermediate/ })); await tick(); expect(page()).toContain('Your subcategories could not be read: A record cannot be read. Nothing was changed. Categories');

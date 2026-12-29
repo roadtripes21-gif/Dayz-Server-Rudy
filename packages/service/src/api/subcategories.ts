@@ -22,11 +22,13 @@ export function groupsIn(path: string, sorting: Pick<Sorting, 'own' | 'families'
 const ELSEWHERE = 'an item can be in another subcategory here than usual, or in none';
 /** What the owner should know of a Market file that could not be read: its name and items say what an item is (F-696). */
 export const withoutMarket = (now: Pick<SortingNow, 'unreadMarket'>): string[] => now.unreadMarket.map((m) => `${m.path} could not be read, so ${ELSEWHERE}: ${m.message}`);
-/** The same for everything that says in which subcategory the items of this types file are (F-693, F-696). A source that is not there at all is none of these: then nothing changed. */
-export function mayBeElsewhere(now: SortingNow, path: string): string[] {
-  const mission = posix.dirname(now.names.path), mod = modOfFile(path, mission); const { facts, list } = now.sources;
+/** The same for the item facts and brazzblood's list. One that is not there at all is no fault: Studio never had it to go by, or the owner took it away. */
+export const withoutSources = (now: Pick<SortingNow, 'unusable'>): string[] => now.unusable.map((m) => `${m} Until then ${ELSEWHERE}.`);
+/** Everything that makes unsure in which subcategory the items of this types file are (F-693, F-696). */
+export function mayBeElsewhere(now: Pick<SortingNow, 'names' | 'unread' | 'unreadMarket' | 'unusable'>, path: string): string[] {
+  const mission = posix.dirname(now.names.path), mod = modOfFile(path, mission);
   return [
-    ...withoutMarket(now), ...[facts, list].flatMap((s) => (!s.ok && s.unread ? [`${s.message} Until then ${ELSEWHERE}.`] : [])),
+    ...withoutMarket(now), ...withoutSources(now),
     // what the map's own items are is what the others are compared with, and an item nothing else is known of goes with most of its mod
     ...now.unread.filter((u) => u.path !== path && (u.own || modOfFile(u.path, mission) === mod)).map((u) => `${u.path} could not be read, so ${ELSEWHERE}: ${u.message}`),
   ];

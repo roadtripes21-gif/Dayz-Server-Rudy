@@ -60,7 +60,7 @@ export function CategoriesScreen({ api, sorting = httpSortingApi }: { api: Studi
             <ScreenButtons menu="Sorting" href={CATEGORIES_HREF} />
             <div className="eco-intro" style={{ fontSize: 20 }}>Subcategories are Studio's own groups, for percentages, filters and prices. Their names are never written into a server file. Click one to rename it, merge it or move items out.</div>
           </div>
-          {data ? <><Unread files={data.unread} counts /><Elsewhere said={[...(data.elsewhere ?? []), ...(data.sources.facts.unread ? [`${data.sources.facts.message ?? ''} Until then an item can be in another subcategory here than usual, or in none.`] : [])]} /></> : null}
+          {data ? <><Unread files={data.unread} counts /><Elsewhere said={[...(data.elsewhere ?? []), ...(data.without ?? [])]} /></> : null}
           <SavedNotes busy={busy} done={done} left={left} />
           {data && view ? <div className="srt-cg">{columns(view.cards).map((column, k) => (
             <div key={k} className="srt-cc">

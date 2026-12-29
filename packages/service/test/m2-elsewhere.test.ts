@@ -1,7 +1,9 @@
 // A file that says what kind of thing an item is cannot be read, so the item can be in another subcategory, or in none: every screen that shows it says so, and so does what is made meanwhile (F-693, F-696). SYNTHETIC data.
 import { rmSync, writeFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import { expect, it } from 'vitest';
-import { CARS, GEAR, OWN, runTogether, studio, type, types } from './m2-loot-rig';
+import { mayBeElsewhere } from '../src/api/subcategories';
+import { CARS, GEAR, M, OWN, runTogether, studio, type, types } from './m2-loot-rig';
 
 const FILE = 'server-copy/mods/Bundle/Market/Assault_Rifles.json', RIFLES = 'assault-rifles', half = (t: string) => t.slice(0, -20);
 const market = JSON.stringify({ m_Version: 12, DisplayName: 'Assault Rifles', Icon: '', Color: '', IsExchange: 0, InitStockPercent: 75, Items: [{ ClassName: 'Zorb', MaxPriceThreshold: 10, MinPriceThreshold: 10, SellPricePercent: -1, MaxStockThreshold: 1, MinStockThreshold: 1, QuantityPercent: -1, SpawnAttachments: [], Variants: [] }] }, null, 4);
@@ -16,7 +18,7 @@ it.concurrent('F-696: only a Market file says that an item is an assault rifle; 
   expect(await screens()).toEqual([[], [], []]); const before = await s.ask(percent(RIFLES)); expect(itemsOf(before)).toEqual(['Red_AssaultRifle', 'Zorb']); expect(before.preview.warnings).toEqual([]);
   s.write(FILE, half(market)); for (const said of await screens()) expect(said).toEqual([expect.stringMatching(new RegExp(`^${SAID.replace(/[.\\/]/g, '\\$&')}.+`))]);
   // one that was made before is not called out of date by a file that cannot be read: nobody can tell just now
-  const shown = (await s.get(`/api/proposals/${before.id}`)).body; expect(shown).toMatchObject({ status: 'pending', unsure: expect.stringContaining('Assault_Rifles.json') });
+  const shown = (await s.get(`/api/proposals/${before.id}`)).body; expect(shown).toMatchObject({ status: 'pending', unsure: expect.stringMatching(/Assault_Rifles\.json\..* or it is damaged\..*has to be put right first\.$/) });
   for (const [group, items] of [[RIFLES, ['Red_AssaultRifle']], [null, ['Zig', 'Zorb']]] as const) { const p = await s.ask(percent(group)); expect(itemsOf(p)).toEqual(items); expect(p.preview.warnings).toEqual([expect.stringContaining(`When this was made: ${SAID}`)]); expect((await s.post(`/api/proposals/${p.id}/reject`, { revision: p.revision })).status).toBe(200); }
   expect((await s.ask(percent(undefined))).preview.warnings).toEqual([]); // all of them, whatever their subcategory
   s.write(FILE, market); expect(await screens()).toEqual([[], [], []]); expect(await s.status(before.id)).toBe('pending'); expect((await s.get(`/api/proposals/${before.id}`)).body.unsure).toBeUndefined();
@@ -42,4 +44,17 @@ it.concurrent('F-693: only the item facts say that a mod item is a hand tool; wi
 });
 it.concurrent("F-698: Items without an entry is told which file that cannot be read is the map's own", async () => {
   const s = await studio(); s.write(OWN, '<types>'); s.write(CARS, '<types>'); expect((await s.get('/api/loot/items')).body.unread).toEqual(expect.arrayContaining([{ path: OWN, message: expect.any(String), own: true }, { path: CARS, message: expect.any(String) }]));
+});
+it.concurrent('F-696: a merge that changes no amount says it too: the items it does not see can be the ones that would change', async () => {
+  const s = await studio({ [OWN]: guns, [GEAR]: types(type('DG_Crowbar', 10, 5), type('TW_Saw', 4, 2)) }); const tools = { kind: 'types-percent', file: GEAR, category: 'tools', group: 'hand-tools', percent: 150 }; await s.save(tools); writeFileSync(s.facts, 'half');
+  const merge = (change: object) => s.ask({ kind: 'sorting-list', change }); const p = await merge({ do: 'merge', group: 'carbines', into: RIFLES }); expect(p.preview.amounts).toBeUndefined(); expect(p.preview.warnings).toEqual([expect.stringMatching(/^When this was made: The item facts file could not be read.* or in none\.$/)]);
+  expect((await merge({ do: 'rename', group: RIFLES, name: 'Long guns' })).preview.warnings).toEqual([]); // a name moves nothing
+});
+it.concurrent('F-693: an item facts file of another version is there and cannot be used: said as well', async () => {
+  const s = await studio(); const eco = async () => (await s.get(`/api/types/subcategories?file=${encodeURIComponent(GEAR)}`)).body.unsure; expect(await eco()).toEqual([]);
+  const db = new DatabaseSync(s.facts); db.exec("UPDATE meta SET value = '2' WHERE key = 'schema'"); db.close(); const said = [expect.stringMatching(/^The item facts file could not be read.* Until then an item can be in another subcategory here than usual, or in none\.$/)]; expect(await eco()).toEqual(said); expect((await s.get('/api/sorting')).body.without).toEqual(said);
+});
+it("what makes unsure where the items of a file are: every source, the map's own files and those of the same mod, never the file itself", () => {
+  const file = (path: string, own?: true) => ({ path, message: 'half', ...(own ? { own } : {}) }); const now = { names: { path: `${M}/cfglimitsdefinition.xml` }, unreadMarket: [file(FILE)], unusable: ['The list is half.'], unread: [file(OWN, true), file(GEAR), file('server-copy/mods/Demo Gear/more.xml'), file(CARS)] } as unknown as Parameters<typeof mayBeElsewhere>[0];
+  expect(mayBeElsewhere(now, GEAR).map((t) => t.split(/ could| Until/)[0])).toEqual([FILE, 'The list is half.', OWN, 'server-copy/mods/Demo Gear/more.xml']);
 });

@@ -133,7 +133,7 @@ function Notes({ data, onLost }: { data: SortingData; onLost: (path: string) => 
     <Unread files={data.unread} counts />
     <Elsewhere said={data.elsewhere} />
     {data.claudeUnread ? <div className="srt-note warn" role="note"><span>The file with Claude's answers could not be read just now, so here is only what Studio says itself. Load this screen again in a moment. If it stays, look at <a className="link" href={AI_HREF}>AI settings</a>.</span></div> : null}
-    {!facts.ok || !list.ok ? <div className="srt-note" role="note"><span>{!facts.ok ? `${facts.message ?? ''} Until then hardly any tiers can be High.` : ''}{!facts.ok && !list.ok ? ' ' : ''}{!list.ok ? list.message ?? '' : ''}</span></div> : null}
+    {!facts.ok || !list.ok ? <div className="srt-note" role="note"><span>{!facts.ok ? `${facts.message ?? ''} Until then hardly any tiers can be High.` : ''}{!facts.ok && !list.ok ? ' ' : ''}{!list.ok ? list.message ?? '' : ''}{data.without?.length ? ' Until then an item can also be in another subcategory here than usual, or in none.' : ''}</span></div> : null}
     {older?.ok === false ? <div className="srt-note warn" role="note"><span>{older.message}</span></div> : null}
     {data.lost.map((l) => {
       const gone = n(l.back) + n(l.both); const ready = n(l.ready);

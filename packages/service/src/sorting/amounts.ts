@@ -20,7 +20,7 @@ async function sortedWith(ws: Workspace, now: SortingNow, change: ListChange, li
 const names = (all: readonly string[]) => `${all.slice(0, 5).join(', ')}${all.length > 5 ? ` and ${(all.length - 5).toLocaleString('en-GB')} more` : ''}`;
 const counts = (nominal: number, min: number) => `${nominal.toLocaleString('en-GB')}, min ${min.toLocaleString('en-GB')}`;
 
-/** What a change to the list does to the amounts; null when it changes none. `list`: the list with the change. */
+/** What a change to the list does to the amounts, and what makes that unsure; without files when it changes none, and null when no percentage counts for it. `list`: the list with the change. */
 export async function amountsFor(ws: Workspace, from: TypesReads, change: ListChange, list: SortList): Promise<Amounts | null> {
   // only where a subcategory has a percentage of its own can another subcategory mean another amount
   const paths = withPercents(await economyHistory(ws.repoRoot), (await ws.list()).filter((p) => classify(p) === 'types'), (n) => n.group !== undefined); if (!paths.length) return null;
@@ -47,8 +47,8 @@ export async function amountsFor(ws: Workspace, from: TypesReads, change: ListCh
     out.fields.push(...planned.map((i) => ({ path, item: i.name, field: i.field, before: i.before, after: i.after! })));
     out.rows.push(...changed.map((c) => ({ item: c.name, ...(paths.length > 1 ? { note: path } : {}), before: counts(c.oldNominal, c.oldMin), after: counts(c.newNominal, c.newMin) })));
   }
-  if (!out.files.length) return null;
-  out.unsure = asMade([...new Set(paths.flatMap((p) => mayBeElsewhere(now, p)))]);
+  out.unsure = asMade([...new Set(paths.flatMap((p) => mayBeElsewhere(now, p)))]); // also when nothing changes: the items that would can be the ones it does not see
+  if (!out.files.length) return out;
   out.moves = [...moves.values()].filter((m) => m.items);
   out.stays = [...(own.length ? [`Set by you, or changed outside Studio, so left alone: ${names(own)}.`] : []), ...(over.length ? [`Left alone because they would go above ${COUNT_MAX}: ${names(over)}.`] : []), ...unread.map((path) => `${path} cannot be read, so its items keep their amounts.`)];
   return out;

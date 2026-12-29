@@ -117,14 +117,16 @@ const sortListOf: ProposalMaker = async (ws, req, from) => {
     }
   }
   if (!files.length) throw unprocessable('no-change', 'That would not change anything.');
+  let unsure: string[] = [];
   // these put items where another percentage may count; adding a subcategory or moving items into one leaves their amounts, and Economy says which are not at its percentage yet
   if (change && req.items === undefined && ['merge', 'remove', 'undo'].includes(change.do)) {
     const amounts = await amountsFor(ws, from, { ...change, id: 'new' } as ListChange, list);
-    if (amounts) {
+    unsure = amounts?.unsure ?? [];
+    if (amounts?.files.length) {
       const n = amounts.rows.length; const what = `${saidOf(change, now, list)}, and ${n === 1 ? '1 item gets another amount' : `${items(n)} get other amounts`}`;
       return {
         files: [...files, ...amounts.files], requiresConfirmation: false, summary: `Subcategories: ${what}`,
-        preview: { fields: amounts.fields, bytes: [], notes: [...amounts.moves.map(moveText), ...amounts.stays], warnings: amounts.unsure, amounts: { moves: amounts.moves, stays: amounts.stays },
+        preview: { fields: amounts.fields, bytes: [], notes: [...amounts.moves.map(moveText), ...amounts.stays], warnings: unsure, amounts: { moves: amounts.moves, stays: amounts.stays },
           list: { title: 'Subcategories', change: what, suggested: false, added: 0, columns: { before: 'Nominal now', after: 'New nominal' }, rows: amounts.rows, made: 'You chose this on the Categories tab of Sorting. A subcategory has a percentage in Economy, so the amounts of its items go with it: worked out from their stock and always rounded up. No AI was used.',
             writes: 'Only the nominal and min of the items in the list above. Nothing else in a server file changes: the name of a subcategory is never written into one.' } },
       };
@@ -132,7 +134,7 @@ const sortListOf: ProposalMaker = async (ws, req, from) => {
   }
   const moved = inFile + aside; const what = change ? saidOf(change, now, list) : `${items(moved)} moved to ${group ? group.name : '"Not sorted yet"'}`;
   const table = change?.do === 'ammo' || (change?.do === 'undo' && now.changes.some((c) => c.id === change.change && c.do === 'ammo')); const title = table ? 'Tiers by ammunition' : 'Subcategories';
-  return { files, preview: { fields, bytes: [], notes: [...(change && moved ? [`${items(moved)} go into it.`] : []), ...(table ? [...tableNotes(now.list.ammo, list.ammo), 'The table is kept in Studio. It changes no server file: the new tiers show in Sort items, for you to tick and approve.'] : ['Subcategories are kept in Studio. Their names are never written into a server file.'])], warnings: [], sorting: { title, change: `${what}${change && moved ? `, with ${items(moved)}` : ''}`, rows: 0, inFile, inStudio: aside, suggested: false }, ...(sorted.length ? { sorted } : {}) }, requiresConfirmation: false, summary: `${title}: ${what}` };
+  return { files, preview: { fields, bytes: [], notes: [...(change && moved ? [`${items(moved)} go into it.`] : []), ...(table ? [...tableNotes(now.list.ammo, list.ammo), 'The table is kept in Studio. It changes no server file: the new tiers show in Sort items, for you to tick and approve.'] : ['Subcategories are kept in Studio. Their names are never written into a server file.'])], warnings: unsure, sorting: { title, change: `${what}${change && moved ? `, with ${items(moved)}` : ''}`, rows: 0, inFile, inStudio: aside, suggested: false }, ...(sorted.length ? { sorted } : {}) }, requiresConfirmation: false, summary: `${title}: ${what}` };
 };
 
 const moveText = (m: Move) => `${items(m.items)} ${m.items === 1 ? 'goes' : 'go'} from ${m.from}% to ${m.to}% of ${m.items === 1 ? 'its' : 'their'} stock.`;
