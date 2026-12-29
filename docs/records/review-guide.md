@@ -17,7 +17,7 @@ The charter wins over this page. A review is there to find what would hurt the o
 | --- | --- |
 | Studio code that writes, deletes, restores or exports files, or says something is saved or verified | Everything on this page, then a second pass that looks only for faults. Keep looking until new checks stop finding anything |
 | Any other app code | Everything except "File writing", once |
-| Tests, the automatic checks, settings or tools | Read all of it, check it against the decisions, and check that no test was weakened |
+| Tests, the automatic checks, settings or tools | Read all of it, check it against the decisions, and check that no test was weakened, with the point on changed tests under "How to review" |
 | Documents, the written rules included | The sanity check below, instead of "How to review" |
 | Only words on a screen | The quick check below, instead of "How to review" |
 
