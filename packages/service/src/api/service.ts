@@ -10,7 +10,7 @@ import { build, fromStored, named, previewMin, planOffer, type Built, type Types
 import { exportState, makeExport, markCopied } from './export';
 import { modsHealth } from './mods';
 import { isPlaceNote, lineMarks, newPlaces, removeMapLines, saysNotWhich, zoneLook } from './places';
-import { groupPercents, subcategories } from './subcategories';
+import { groupPercents, isAsMade, subcategories } from './subcategories';
 import { FEATURES, proposalMakers, type Feature, type Handler } from './features';
 import type { LookupFiles } from '../lookup/items';
 import { ApiError, bad, conflict, couldNotLook, CouldNotLook, notFound, rangeErrorToApi } from './errors';
@@ -42,7 +42,7 @@ const LOCK_REASON: Record<string, string> = {
 /** F-521: said with a proposal that could not be worked out again. It is not out of date, as far as Studio knows. */
 const UNSURE = 'Studio could not work out just now whether this still fits, because Git gave no answer. Try again.';
 /** A file it rests on could not be read. That is no change, so the proposal stays what it is until Studio can look again (F-685). */
-const UNSEEN = (path: string | null) => `Studio cannot tell just now whether this still fits, because it could not read ${path ?? 'a file that this rests on'}. Another program may be using it, or Windows does not let Studio open it. Nothing was changed. Try again in a moment.`;
+const UNSEEN = (path: string | null) => `Studio cannot tell just now whether this still fits, because it could not read ${path ?? 'a file that this rests on'}. Another program may be using it, Windows does not let Studio open it, or it is damaged. Nothing was changed. Try again in a moment. If this stays, that file has to be put right first.`;
 const BATCH_STATUS: Record<string, number> = {
   'bad-path': 400, 'bad-target': 400, 'empty-batch': 400, 'staged-changes': 409, 'external-change': 409, 'stale-proposal': 409, 'nothing-to-roll-back': 409, 'plan-changed': 409, 'unsafe-result': 422,
   // F-212: a clean-up that left something behind is a state the owner has to resolve with the printed commands (a conflict with the state of the working copy, 409);
@@ -285,6 +285,8 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
   }
   /** Nothing is done with a proposal that could not be checked just now. */
   const sureOf = (p: StoredProposal, rd: Reads): void => { const why = rd.unsure.get(p.id); if (why) throw new BatchError('history-unavailable', why); };
+  /** What a file that could not be read was is no part of what a proposal does (F-693, F-696): when it can be read again and the rest is the same, it still fits. */
+  const does = (b: Built) => JSON.stringify({ ...b.preview, warnings: b.preview.warnings.filter((w) => !isAsMade(w)) });
   const said = (b: Built) => JSON.stringify((b.preview.notes ?? []).filter((n) => !isPlaceNote(n)));
   /** Another answer, or none, while a file could not be opened says nothing about the proposal: it can come from that file alone. */
   const orUnseen = (p: StoredProposal, rd: Reads, same: boolean): boolean => same || (rd.held.size > 0 && unseen(p, rd, new CouldNotLook([...rd.held][0]!, '')));
@@ -297,7 +299,7 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
       // Codex X-7: what a zone delete says about the traders standing in it must still be true (another batch may have moved or removed them)
       if (p.kind === 'zone-delete' && (now.summary !== (p.payload as Built).summary || said(now) !== said(p.payload as Built))) return false;
       // everything a feature's proposal says must still be true, not only what it writes
-      if (makers.has(p.kind) && (now.summary !== (p.payload as Built).summary || JSON.stringify(now.preview) !== JSON.stringify((p.payload as Built).preview))) return false;
+      if (makers.has(p.kind) && (now.summary !== (p.payload as Built).summary || does(now) !== does(p.payload as Built))) return false;
       return now.files.length === was.length && now.files.every((f, i) => {
         const w = was[i]!;
         return f.path === w.path && !!f.create === !!w.create && !!f.remove === !!w.remove && f.baseSha256 === w.baseSha256 && JSON.stringify(f.economy) === JSON.stringify(w.economy) && JSON.stringify(f.sorting) === JSON.stringify(w.sorting) && f.edits.length === w.edits.length
@@ -409,8 +411,8 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
   });
   // The subcategories of the items of a file. Apart from the file itself, because sorting every item takes a few seconds the first time. It takes its turn, so nothing half saved is seen.
   route('GET', '/api/types/subcategories', async ({ q }) => {
-    const path = ws.path(q.get('file'), 'types'); const { list, zones, of } = await exclusive(() => subcategories(ws, path));
-    return { body: { groups: list.groups.map(({ id, category, name }) => ({ id, category, name })), of: Object.fromEntries(of), zones } };
+    const path = ws.path(q.get('file'), 'types'); const { list, zones, of, unsure } = await exclusive(() => subcategories(ws, path));
+    return { body: { groups: list.groups.map(({ id, category, name }) => ({ id, category, name })), of: Object.fromEntries(of), zones, unsure } };
   });
   // The percentage of each subcategory, for the Categories tab. A percentage is for one types file, so a subcategory with items in several files can have more than one.
   route('GET', '/api/types/percentages', async () => ({ body: { groups: await exclusive(() => groupPercents(ws, reads().from)) } }));

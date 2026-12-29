@@ -62,6 +62,7 @@ export interface Subcategories {
   groups: { id: string; category: string; name: string }[];
   /** The subcategory of each item of the file, by its name; an item in none is not here. */ of: Record<string, string>;
   /** The tiers that are places on the map. */ zones: string[];
+  /** Why an item can be in another subcategory here than usual, when a file could not be read (F-693, F-696). */ unsure?: string[];
 }
 export interface TypesFile { path: string; kind: string; ok: boolean | null; issues: string[] }
 export interface MinPreview { name: string; nominalBefore: number; minBefore: number; nominalAfter: number; minComputed: number; rule: string }

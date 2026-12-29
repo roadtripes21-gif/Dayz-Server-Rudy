@@ -161,6 +161,20 @@ it('F-691: Economy names each types file that could not be read, and says when i
   // an example in a mod's folder is not the map's own, broken or not
   expect(await go(f('server-copy/db/types.xml', false), f('server-copy/mods/X/db/types.xml'))).toEqual([`${own}, and what you see here is another file. a tag is not closed`]); expect((await go(f('server-copy/db/types.xml'), f('server-copy/mods/X/db/types.xml', false)))[0]).not.toContain("map's own");
 });
+it('F-696, F-693: a file that says what an item is could not be read: each screen that shows subcategories says so', async () => {
+  const said = 'mods/x/Market/Hats.json could not be read, so an item can be in another subcategory here than usual, or in none: it stops half way'; const notes = () => screen.queryAllByRole('note').map(text);
+  for (const [elsewhere, sees] of [[[said], 1], [undefined, 0]] as const) {
+    const o = elsewhere ? { elsewhere: [...elsewhere] } : {}; const d = sort.sortingData(o); const seen = async () => { await tick(); const n = notes().filter((t) => t === said).length; cleanup(); localStorage.clear(); return n; };
+    render(<SortScreen api={sort.fakeQueue()} sorting={sort.fakeSorting(d)} />); expect(await seen(), 'Sort items').toBe(sees); render(<CategoriesScreen api={sort.fakeQueue()} sorting={sort.fakeSorting(d)} />); expect(await seen(), 'Categories').toBe(sees);
+    render(<AmmoScreen api={sort.fakeQueue()} sorting={sort.fakeSorting(d)} />); expect(await seen(), 'Ammunition').toBe(sees); render(<StockScreen api={stock.fakeQueue()} stock={stock.fakeStock(stock.stockData(o))} />); expect(await seen(), 'Stock').toBe(sees);
+    render(<EconomyScreen api={fakeEcoApi({ getSubcategories: async () => ({ groups: [], of: {}, zones: [], ...(elsewhere ? { unsure: [...elsewhere] } : {}) }) })} />); await tick(); press(/^Intermediate/); expect(await seen(), 'Economy').toBe(sees);
+  }
+const without = ['The item facts file could not be read. Until then an item can be in another subcategory here than usual, or in none.'];
+  for (const has of [true, false]) {
+    const d = sort.sortingData({ sources: { facts: { ok: false, message: 'The item facts file could not be read.' }, list: { ok: true } }, ...(has ? { without } : {}) }); cleanup(); render(<CategoriesScreen api={sort.fakeQueue()} sorting={sort.fakeSorting(d)} />); await tick(); expect(notes().includes(without[0]!)).toBe(has);
+    cleanup(); render(<SortScreen api={sort.fakeQueue()} sorting={sort.fakeSorting(d)} />); await tick(); expect(notes().filter((t) => t.startsWith('The item facts file'))).toEqual([`The item facts file could not be read. Until then hardly any tiers can be High.${has ? ' Until then an item can also be in another subcategory here than usual, or in none.' : ''}`]);
+  }
+});
 it('the merge box says how many there then are, and that no amounts change, only as far as Studio can read', async () => {
   const g = (id: string, name: string) => ({ ...sort.sortingData().groups[0]!, id, name, tiers: [] }); const check = (async () => ({ preview: {} })) as unknown as NonNullable<Parameters<typeof MergeCard>[0]['check']>;
   const says = async (all: boolean, there: number) => { cleanup(); render(<MergeCard group={g('a', 'Hats')} total={0} all={all} other={[g('b', 'Caps')]} totalOf={() => there} into="b" locked={false} box={{ current: null }} check={check} onInto={() => {}} onMerge={() => {}} />); await screen.findByText(/^No amounts change/); return page(); };

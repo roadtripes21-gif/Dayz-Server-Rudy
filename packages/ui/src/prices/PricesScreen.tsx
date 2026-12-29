@@ -86,12 +86,12 @@ export function PricesScreen({ api, list = httpList, prices = httpPrices }: { ap
 
 function Tiles({ data, draft, chosen }: { data: PricesData; draft: Draft; chosen: number }) {
   const tile = (id: string, lab: string, n: string, sub: string, tone = '') => <div className="card tile" data-testid={`tile-${id}`}><span className="lab">{lab}</span><span className={`tile-n${tone}`}>{n}</span><span className="sub">{sub}</span></div>;
-  const of = (p: 'own' | 'theirs') => data.categories.filter((c) => draft.picks[c.path] === p).length; const typed = chosen - of('own') - of('theirs'); const none = data.level === null;
+  const of = (p: 'own' | 'theirs') => data.categories.filter((c) => draft.picks[c.path] === p).length; const typed = chosen - of('own') - of('theirs'); const without = !data.sources.list.ok, none = data.level === null; // the list can be there with no item on both
   return (
     <div className="tiles" data-testid="tiles">
       {tile('items', 'Items in your market', money(data.items), `in ${money(data.categories.filter((c) => c.items).length)} categories`)}
-      {tile('both', 'On both lists', none ? '–' : money(data.both), none ? "without brazzblood's list" : `${money(data.items - data.both)} only on yours`)}
-      {tile('level', "brazzblood's level", none ? '–' : times(data.level!), none ? 'of yours' : `typical item${data.guns === null ? '' : `, guns ${times(data.guns)}`}`)}
+      {tile('both', 'On both lists', without ? '–' : money(data.both), without ? "without brazzblood's list" : `${money(data.items - data.both)} only on yours`)}
+      {tile('level', "brazzblood's level", none ? '–' : times(data.level!), none ? (without ? 'of yours' : 'no item is on both lists') : `typical item${data.guns === null ? '' : `, guns ${times(data.guns)}`}`)}
       {tile('far', 'More than 3× apart', none ? '–' : money(data.far), 'items, shown in yellow', data.far ? ' warntext' : '')}
       {tile('chosen', 'Categories chosen', `${money(chosen)} of ${money(data.categories.length)}`, chosen ? [of('theirs') ? `brazzblood ${of('theirs')}` : '', of('own') ? `Studio's own ${of('own')}` : '', typed ? `typed ${typed}` : ''].filter(Boolean).join(', ') : 'nothing is chosen for you', chosen ? ' prc-acc' : '')}
     </div>

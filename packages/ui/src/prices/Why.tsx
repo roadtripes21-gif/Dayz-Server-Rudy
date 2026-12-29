@@ -2,6 +2,7 @@
 import type { ReactNode } from 'react';
 import type { Offers, PriceCategory, PriceRow, PricesData, Ways } from './api';
 import { gapOf, isNew, MEASURES, money, nowText, times } from './model';
+import { NOT_KNOWN } from '../shell/notKnown';
 
 const Card = ({ title, tone = '', children }: { title: string; tone?: string; children: ReactNode }) => <div className={`card tight${tone}`}><div className="lab">{title}</div><div className="what">{children}</div></div>;
 const plain = (v: number) => v.toLocaleString('en-GB', { maximumFractionDigits: 2 });
@@ -9,7 +10,7 @@ const plain = (v: number) => v.toLocaleString('en-GB', { maximumFractionDigits: 
 export function WhyPanel({ row: r, category: c, data }: { row: PriceRow | null; category: PriceCategory | null; data: PricesData | null }) {
   return <>
     <div className="adv-title">Why?</div>
-    {r && c ? <Facts r={r} all={!data?.unreadLoot.length} /> : data ? <div className="card tight what">Open a category and click an item to see where its prices come from.</div> : null}
+    {r && c ? <Facts r={r} all={!data?.unreadLoot.length} list={data?.sources.list} /> : data ? <div className="card tight what">Open a category and click an item to see where its prices come from.</div> : null}
     <Card title="Where each price comes from">
       <p><b>Studio's own</b> starts from your Expansion Market prices. Mod items are priced from the closest item you sell, by their stats. It never looks at brazzblood's.</p>
       <p><b>brazzblood</b> is their buy price as it is. Where they give a range, the lower one. What their traders pay when you sell, and where they stand, is never used.</p>
@@ -57,7 +58,7 @@ function Selling({ r, c, unread, nowhere, twins }: { r: PriceRow; c: PriceCatego
 }
 const Item = ({ of }: { of: string }) => <span className="mono">{of}</span>;
 
-function Facts({ r, all }: { r: PriceRow; /** Every loot file could be read. */ all: boolean }) {
+function Facts({ r, all, list }: { r: PriceRow; /** Every loot file could be read. */ all: boolean; list?: PricesData['sources']['list'] | undefined }) {
   const gap = gapOf(r); const o = r.own; const gun = o?.by.some((b) => b.measure === 'rate'); const line = (name: string, value: ReactNode, strong = false) => <tr key={name}><td>{strong ? <b>{name}</b> : name}</td><td>{strong ? <b>{value}</b> : value}</td></tr>;
   return (
     <div className="card tight" data-testid="why">
@@ -65,7 +66,7 @@ function Facts({ r, all }: { r: PriceRow; /** Every loot file could be read. */ 
       <table className="prc-facts"><tbody>
         {r.now ? line('Your price now', nowText(r)) : null}
         {o?.from ? <>{line(gun ? 'Closest gun you sell' : 'Closest item you sell', o.from.name)}{line('Your price for it', `${money(o.from.top)}, your top price`)}{o.by.map((b) => line(MEASURES[b.measure], b.mine === b.theirs ? `the same, ${plain(b.mine)}` : `${plain(b.mine)}, the ${o.from!.name} ${plain(b.theirs)}`))}</> : null}
-        {line("Studio's own price", o ? money(o.price) : 'none', true)}{line("brazzblood's price", r.theirs === null ? 'not on their list' : money(r.theirs), true)}
+        {line("Studio's own price", o ? money(o.price) : 'none', true)}{line("brazzblood's price", r.theirs === null ? (list?.unread ? NOT_KNOWN : list?.ok === false ? 'there is no list yet' : 'not on their list') : money(r.theirs), true)}
         {gap === null ? null : line('Gap', <span className={r.far ? 'warntext' : undefined}>{times(gap)}</span>)}
       </tbody></table>
       {o?.guess ? <p className="what warntext">Low confidence: the two are not much alike, so Studio's price is a guess{isNew(r) ? ', and so is the category it stands in' : ''}. Look at it before you use it.</p> : null}

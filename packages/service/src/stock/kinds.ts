@@ -5,7 +5,7 @@ import { AMOUNT_MAX, planStock, planTypesChanges, sha256Hex, zonesOf, type Count
 import type { ProposalMaker } from '../api/features';
 import { bad, notFound, unprocessable } from '../api/errors';
 import { toStored, type TypesReads } from '../api/proposals';
-import { subcategories } from '../api/subcategories';
+import { asMade, subcategories } from '../api/subcategories';
 import { classify, type Workspace } from '../api/workspace';
 import type { EconomyNote } from '../batch/ledger';
 import { modOfFile, namesOf } from '../sorting/read';
@@ -38,7 +38,7 @@ const suggested: ProposalMaker = async (ws, request, from) => {
   const rows = request.rows.map(rowOf); const rowFor = new Map<string, AmountRow>();
   for (const r of rows) for (const name of r.names) { if (rowFor.has(name)) throw bad(`"${name}" is listed twice.`); rowFor.set(name, r); }
   const { buf, doc } = await from.types(path); if (!doc.ok) throw unprocessable('read-only-file', `${path} is read-only: ${doc.issues.map((i) => i.message).join(' ')}`);
-  const known = await from.remembered(path, doc); const there = stockItems(doc, known, known.parts.size ? await subcategories(ws, path, from) : null); const percentOf = percentIn(known);
+  const known = await from.remembered(path, doc); const subs = known.parts.size ? await subcategories(ws, path, from) : null; const there = stockItems(doc, known, subs); const percentOf = percentIn(known);
   const unknown = [...rowFor.keys()].find((name) => !there.has(name)); if (unknown !== undefined) throw notFound(`"${unknown}" is not in ${path}.`);
   const plan = planStock([...there.values()], new Map([...rowFor].map(([name, r]) => [name, r.amount])), percentOf);
   const left = [
@@ -67,7 +67,7 @@ const suggested: ProposalMaker = async (ws, request, from) => {
       // not 'manual': that is what a number set by hand in Economy is, one the percentages pass over. These count from their 100%, which is what `follow` above says as well
       entries: planned.map((i) => ({ item: i.name, field: i.field, oldValue: String(i.before), newValue: String(i.after), proposal: '', source: rowFor.get(i.name)!.typed ? 'arithmetic' : 'rule' })) }],
     preview: {
-      fields: planned.map((i) => ({ path, item: i.name, field: i.field, before: i.before, after: i.after! })), bytes: [], warnings: edits.warnings,
+      fields: planned.map((i) => ({ path, item: i.name, field: i.field, before: i.before, after: i.after! })), bytes: [], warnings: [...edits.warnings, ...asMade(subs?.unsure ?? [])],
       notes: [...nowhere, ...left, ...(plan.same.length ? [`${items(plan.same.length)} already ${plan.same.length === 1 ? 'has' : 'have'} that amount.`] : [])],
       list: {
         title, added: 0, suggested: !own, change: moved.length ? `${items(plan.ends.length)}, ${total('now')} → ${total('next')} on the map` : `${items(plan.ends.length)}: no number changes now, only what 100% stands for`,

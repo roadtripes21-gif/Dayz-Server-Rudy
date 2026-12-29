@@ -47,5 +47,7 @@ export function Alerts({ error, failed, busy, onAgain }: { error: string | null;
   </>;
 }
 export const Unread = ({ files, counts = false }: { files: SortingData['unread']; /** The screen shows numbers that are too low without them. */ counts?: boolean }) => <>{files.map((u) => <div key={u.path} className="srt-note warn" role="note">{u.path} could not be read, so its items are not here: {u.message}</div>)}{counts && files.length ? <div className="srt-note" role="note">{LEAST_MEANS}</div> : null}</>;
+/** A file that says what kind of thing an item is could not be read: said where he sees which subcategory an item is in. */
+export const Elsewhere = ({ said = [] }: { said?: readonly string[] | undefined }) => <>{said.map((t) => <div key={t} className="srt-note warn" role="note">{t}</div>)}</>;
 /** Words that are left out, because they are too short to tell items apart. */
 export function ShortWords({ text }: { text: string }) { const short = tooShort(text); return short.length ? <div className="srt-f warntext" style={{ marginTop: 8 }}>A word needs at least two letters, so {either(short)} does not count.</div> : null; }

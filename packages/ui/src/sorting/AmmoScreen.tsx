@@ -8,7 +8,7 @@ import { aboutRow, ammoName, cameFrom, MAY_CHANGE, DRAFT_UNSURE, drafts, draftSa
 import { httpSortingApi, sortingOf, type AmmoRow, type AmmoTable, type AmmoTiers, type SortingApi } from './api';
 import { least, leastItems, modsSure, ownUnread } from '../shell/notKnown';
 import { count } from './model';
-import { Alerts, TierButtons, Unread } from './parts';
+import { Alerts, TierButtons, Elsewhere, Unread } from './parts';
 import { saveList, SavedNotes, useKeyboardBack } from './saveList';
 import { SpawnMap } from './SpawnMap';
 import { useSorting } from './useSorting';
@@ -51,6 +51,7 @@ export function AmmoScreen({ api, sorting = httpSortingApi }: { api: StudioApi; 
           {waits && !left ? <div className="srt-note warn" role="note"><span>A change to this table waits in Proposals ({waits}). It says there what changes. Approve or reject it there first.{first || changed ? '' : ' Below is the table that counts now.'}</span><a className="link" href="#/proposals">Open Proposals</a></div> : null}
           {data ? <>
             <Unread files={data.unread} counts />
+            <Elsewhere said={data.elsewhere} />
             {data.sources.facts.ok ? null : <div className="srt-note" role="note">{data.sources.facts.message} Until then Studio knows the ammunition of fewer items.</div>}
             <div className="card grow table-card">
               <table className="srt-table srt-ammo">

@@ -1,5 +1,6 @@
 // What the loot part of the service answers (packages/service/src/loot/routes.ts) and how the two screens ask for it. api.ts in the folder above holds what all screens share.
 import { call } from '../api';
+import type { UnreadFile } from '../shell/notKnown';
 
 export interface Place { folder: string; file: string }
 /** `ready`: one line and the game reads it. `look`: the same, but there is something to look at first. */
@@ -18,7 +19,7 @@ export type Sure = 'high' | 'medium' | 'low' | 'unknown';
 export interface NewFamily { name: string; names: string[]; like: string | null; sure: Sure; category: string | null; tiers: string[] | null }
 export interface MapItem { name: string; category: string | null; tiers: string[]; usages: string[]; /** In seconds. */ lifetime: number | null; nominal: number | null; /** Marked in the map's file as crafted, or as loot of events only. */ marked: boolean }
 export interface ItemsData {
-  facts: { ok: boolean; message?: string }; unread: { path: string; message: string }[]; /** Why no entry can be written at all. */ problem: string | null; /** Studio's own loot file, inside the mission folder. */ own: string; /** It is there and a line names it. */ ownRead: boolean;
+  facts: { ok: boolean; message?: string }; unread: UnreadFile[]; /** Why no entry can be written at all. */ problem: string | null; /** Studio's own loot file, inside the mission folder. */ own: string; /** It is there and a line names it. */ ownRead: boolean;
   tiers: string[]; /** The tiers that are places on the map. */ zones: string[]; map: MapItem[]; from: { from: string; game: boolean; mod: string | null; items: number; families: NewFamily[] }[];
 }
 export interface LootApi { files(): Promise<LootData>; items(): Promise<ItemsData> }

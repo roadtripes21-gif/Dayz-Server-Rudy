@@ -5,6 +5,7 @@ import { ModalDialog } from '../shell/ModalDialog';
 import { FixPanel, fixIdOf, plainOf } from '../shell/FixThisForMe';
 import { onChangeHere } from '../shell/otherWindows';
 import { batchRows, filesText, onlyRemembers, fieldHistory, fieldLabel, formatWhen, restoreSentence, shortCommit, snapshotsOf, timeline, type Tone } from './model';
+import { NOT_KNOWN } from '../shell/notKnown';
 
 const Pill = ({ tone, children }: { tone: Tone; children: React.ReactNode }) => <span className={`pill ${tone}`}>{children}</span>;
 const msg = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
@@ -101,7 +102,7 @@ export function HistoryScreen({ api, now }: { api: StudioApi; now?: () => Date }
       <div className="body">
         <section className="list" aria-label="Approved batches">
           <div className="lab">Approved batches, newest first</div>
-          {data && !list.length ? <div className="sub">No changes have been applied yet.</div> : null}
+          {data && !list.length ? <div className="sub">{data.unavailable ? `What was saved before is ${NOT_KNOWN}.` : 'No changes have been applied yet.'}</div> : null}
           {list.map((t) => t.kind === 'batch' ? (
             <button key={t.id} type="button" data-testid={`batch-${t.id}`} className={`bt${t.id === sel ? ' sel' : ''}`} aria-current={t.id === sel ? 'true' : undefined}
               onClick={() => { setSelected(t.id); setField(null); setResult(null); }}>
@@ -196,7 +197,7 @@ export function HistoryScreen({ api, now }: { api: StudioApi; now?: () => Date }
                 {panel?.nothingToDo ? 'Already at this point' : 'Review restore (nothing changes yet)'}
               </button>
             </>
-          ) : <div className="sub">Nothing to restore yet.</div>}
+          ) : data || error ? <div className="sub">{data && !data.unavailable ? 'Nothing to restore yet.' : `What you can go back to is ${NOT_KNOWN}.`}</div> : null}
         </aside>
       </div>
 

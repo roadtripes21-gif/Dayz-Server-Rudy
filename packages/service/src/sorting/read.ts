@@ -16,6 +16,8 @@ export interface SortingNow {
   /** What the sorting was worked out from, for a part that asks something more of the same facts. Never changed. */ input: SortInput;
   sorting: Sorting; list: SortList; changes: PastChange[]; names: Names; files: SortFile[]; decided: Map<string, Decision>;
   /** Loot files that could not be read, with the reason. */ unread: { path: string; message: string; /** One of the map itself: which tiers are places, and what a mod's item is like, is not known then (F-688). */ own?: true }[]; /** The mods they belong to, whose numbers are too low then. */ unreadMods: string[];
+  /** Market files that could not be read, with the reason. Their names say what an item is, so without one an item can be in another subcategory (F-696). */ unreadMarket: { path: string; message: string }[];
+  /** What is wrong with the item facts file or brazzblood's list, when it is there and cannot be used, whatever the reason: without it an item can be in another subcategory too (F-693). */ unusable: string[];
   sources: { facts: SourceState; list: SourceState; /** The older tier numbers; missing while there is no such file and no mod seems to need one. */ older?: SourceState }; /** What another server publishes, when it is there. */ published: ItemList | null;
   /** What the item facts changed, against the same sorting without them; null while there are none. */ fromFacts: ReturnType<typeof compareSorting> | null;
 }
@@ -62,6 +64,7 @@ export class SortingReader {
   async now(): Promise<SortingNow> {
     const now = await this.newest(); const { facts, list, older } = now.sources; const { factsPath, itemListPath } = this.files; // what is worked out without one of these can be different, and that is no change of anything (F-685)
     for (const [state, path] of [[facts, factsPath], [list, itemListPath], [older, this.olderPath]] as const) if (path && state?.ok === false && state.unread) noteUnread(path);
+    for (const m of now.unreadMarket) noteUnread(m.path);
     return now;
   }
   private async newest(): Promise<SortingNow> {
@@ -77,7 +80,7 @@ export class SortingReader {
 
   private async workOut(names: Names, wanted: readonly string[], bufs: readonly Uint8Array[]): Promise<SortingNow> {
     const { ws, files } = this;
-    const mission = posix.dirname(names.path); const loot: SortFile[] = []; const unread: SortingNow['unread'] = []; const market = new Map<string, string>();
+    const mission = posix.dirname(names.path); const loot: SortFile[] = []; const unread: SortingNow['unread'] = [], unreadMarket: SortingNow['unreadMarket'] = []; const market = new Map<string, string>();
     wanted.forEach((path, i) => {
       if (classify(path) === 'types') {
         const doc = parseTypes(bufs[i]!);
@@ -86,14 +89,15 @@ export class SortingReader {
       }
       const name = posix.basename(path).replace(/\.json$/i, '');
       if (isForNew(name)) return; // Studio put its items there itself, by this very sorting: that is no second source for it (F-386)
-      for (const it of parseMarketCategory(bufs[i]!).items) for (const n of [it.className, ...it.variants]) if (!market.has(n.toLowerCase())) market.set(n.toLowerCase(), name);
+      const doc = parseMarketCategory(bufs[i]!); if (!doc.ok) unreadMarket.push({ path, message: doc.issues[0]?.message ?? 'It could not be read.' });
+      for (const it of doc.items) for (const n of [it.className, ...it.variants]) if (!market.has(n.toLowerCase())) market.set(n.toLowerCase(), name);
     });
     const state = await sortingState(ws.repoRoot); const list = listNow(state.changes.map((c) => c.change), names.categories); const decided = decisions(state, list);
     const published = readItemList(files.itemListPath); const facts = readAllFacts(files); const older = readOlder(this.olderPath, zonesOf(loot.flatMap((f) => (f.mod === null ? f.entries : [])), names.tiers));
     const input: SortInput = { files: loot, categories: names.categories, tiers: names.tiers, list, published: published.list, factsOf: (n) => facts.by.get(n.toLowerCase()) ?? [], market, chosen: decided, older: older.older };
     const sorting = sortItems(input); const olderState = older.state ?? missesOlder(sorting, this.olderPath);
     return {
-      input, sorting, list, changes: state.changes, names, files: loot, decided, unread, unreadMods: [...new Set(unread.flatMap((u) => modOfFile(u.path, mission) ?? []))], sources: { facts: facts.state, list: published.state, ...(olderState ? { older: olderState } : {}) }, published: published.list,
+      input, sorting, list, changes: state.changes, names, files: loot, decided, unread, unreadMarket, unusable: [[facts.state, files.factsPath] as const, [published.state, files.itemListPath] as const].flatMap(([s, path]) => (!s.ok && isThere(path) ? [s.message] : [])), unreadMods: [...new Set(unread.flatMap((u) => modOfFile(u.path, mission) ?? []))], sources: { facts: facts.state, list: published.state, ...(olderState ? { older: olderState } : {}) }, published: published.list,
       fromFacts: facts.by.size ? compareSorting(sortItems({ ...input, factsOf: () => [] }), sorting) : null,
     };
   }

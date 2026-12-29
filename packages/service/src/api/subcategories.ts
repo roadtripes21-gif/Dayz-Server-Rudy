@@ -1,7 +1,8 @@
 // Which item of a types file is in which of the owner's subcategories, for the percentages of Economy. They come from the sorting part (../sorting), and are never in a server file. Read only.
+import { posix } from 'node:path';
 import type { Sorting, SortList } from '@studio/core';
 import { economyHistory, percentOf, withPercents } from '../batch/economy';
-import { sharedReader } from '../sorting/read';
+import { modOfFile, sharedReader, type SortingNow } from '../sorting/read';
 import type { TypesReads } from './proposals';
 import type { Workspace } from './workspace';
 
@@ -18,11 +19,29 @@ export function groupsIn(path: string, sorting: Pick<Sorting, 'own' | 'families'
   return of;
 }
 
-export interface Subcategories { list: SortList; zones: string[]; of: InGroups }
+const ELSEWHERE = 'an item can be in another subcategory here than usual, or in none';
+/** What the owner should know of a Market file that could not be read: its name and items say what an item is (F-696). */
+export const withoutMarket = (now: Pick<SortingNow, 'unreadMarket'>): string[] => now.unreadMarket.map((m) => `${m.path} could not be read, so ${ELSEWHERE}: ${m.message}`);
+/** The same for the item facts and brazzblood's list. One that is not there at all is no fault: Studio never had it to go by, or the owner took it away. */
+export const withoutSources = (now: Pick<SortingNow, 'unusable'>): string[] => now.unusable.map((m) => `${m} Until then ${ELSEWHERE}.`);
+/** Everything that makes unsure in which subcategory the items of this types file are (F-693, F-696). */
+export function mayBeElsewhere(now: Pick<SortingNow, 'names' | 'unread' | 'unreadMarket' | 'unusable'>, path: string): string[] {
+  const mission = posix.dirname(now.names.path), mod = modOfFile(path, mission);
+  return [
+    ...withoutMarket(now), ...withoutSources(now),
+    // what the map's own items are is what the others are compared with, and an item nothing else is known of goes with most of its mod
+    ...now.unread.filter((u) => u.path !== path && (u.own || modOfFile(u.path, mission) === mod)).map((u) => `${u.path} could not be read, so ${ELSEWHERE}: ${u.message}`),
+  ];
+}
+/** The same in a proposal, which keeps what it says when the file can be read again. It is not part of what the proposal does. */
+export const asMade = (said: readonly string[]): string[] => said.map((s) => `${WHEN_MADE}${s}`);
+const WHEN_MADE = 'When this was made: '; export const isAsMade = (warning: string): boolean => warning.startsWith(WHEN_MADE);
+
+export interface Subcategories { list: SortList; zones: string[]; of: InGroups; /** Why an item can be in another subcategory here than usual, when it can. */ unsure: string[] }
 /** Read once for each request, like the files: every open proposal is made again for the list. */
 const asked = new WeakMap<TypesReads, Map<string, Promise<Subcategories>>>();
 export function subcategories(ws: Workspace, path: string, from?: TypesReads): Promise<Subcategories> {
-  const read = async (): Promise<Subcategories> => { const { sorting, list } = await sharedReader(ws).now(); return { list, zones: sorting.zones, of: groupsIn(path, sorting, list) }; };
+  const read = async (): Promise<Subcategories> => { const now = await sharedReader(ws).now(); const { sorting, list } = now; return { list, zones: sorting.zones, of: groupsIn(path, sorting, list), unsure: mayBeElsewhere(now, path) }; };
   if (!from) return read();
   const mine = asked.get(from) ?? new Map<string, Promise<Subcategories>>(); asked.set(from, mine);
   let r = mine.get(path); if (!r) mine.set(path, (r = read())); return r;

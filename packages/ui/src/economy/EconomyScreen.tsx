@@ -104,7 +104,8 @@ export function EconomyScreen({ api }: { api: StudioApi }) {
                 <>
                   {data.remembered.note ? <div role="note" className="note warn" data-testid="renamed-note">{data.remembered.note}</div> : null}
                   {openUnknown ? <div role="note" className="note warn" data-testid="proposals-unknown">Studio could not check what is already in Proposals, so a change you send may be there twice. {checkAgain}</div> : null}
-                  {parts.message ? <div role="alert" className="alert flat">Your subcategories could not be read: {parts.message} Nothing was changed. Categories whose subcategories have different percentages cannot be changed until then. <button type="button" className="link" onClick={parts.again}>Try again</button></div> : null}
+                  {parts.message ? <div role="alert" className="alert flat">Your subcategories could not be read: {parts.message.replace(' Nothing was changed.', '')} Nothing was changed. Categories whose subcategories have different percentages cannot be changed until then. <button type="button" className="link" onClick={parts.again}>Try again</button></div> : null}
+                  {parts.subs?.unsure?.map((t) => <div key={t} role="note" className="note warn">{t}</div>)}
                   {mode !== 'advanced' && !data.remembered.ok ? (
                     <div role="alert" className="alert flat">Percentages cannot be used right now. {data.remembered.message} You can still change items one by one in Advanced.</div>
                   ) : mode === 'simple' ? (
