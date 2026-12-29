@@ -1,7 +1,7 @@
 // The last check before an export folder (src/api/last-check.ts): the list is carried out on a pretend server, by code that shares nothing with the code that made the list. Two kinds of test: what
 // comes out of the whole service when something is odd, whichever part stops it; and the check by itself, given lists that are wrong on purpose.
 import { describe, it, expect } from 'vitest';
-import { readFileSync, rmSync } from 'node:fs';
+import { readFileSync, renameSync, rmSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { lastCheck, type LastCheck, type Planned } from '../src/api/last-check';
 import { CARS, CORE, core, drop, FILES, GEAR, load, M, OWN, runTogether, studio as withFacts, type, types } from './m2-loot-rig';
@@ -40,6 +40,10 @@ describe.concurrent('a list that would leave the server wrong never becomes a fo
     const his = `${M}/custom/own_types.xml`, own = `${M}/mod_loot/Added_by_Studio/added_types.xml`; const s = await studio({ [his]: types(type('H')), [own]: types(type('S')), [CORE]: core('\t<ce folder="custom">', '\t\t<file name="own_types.xml" type="types" />', '\t</ce>', '\t<ce folder="mod_loot/Added_by_Studio">', '\t\t<file name="added_types.xml" type="types" />', '\t</ce>') });
     await s.save(load(GEAR)); await exported(s); respelled(s, from, to); const now = await state(s); expect(now.checks.filter((c: any) => c.level === 'fix')).toEqual([]);
     const names = (change: (c: string) => boolean) => now.files.filter((f: any) => change(f.change)).map((f: any) => f.path.toLowerCase()).sort(); expect(names((c) => c === 'delete')).toEqual(names((c) => c !== 'delete')); expect(names(() => true).length).toBeGreaterThan(0); await exported(s); const then = await state(s); expect(list(then)).toEqual([]); expect(then.blocked).toBe(false);
+  });
+  it('an export folder whose files only have other capitals is still that folder, as on Windows, and one with a file less is not', async () => {
+    const s = await studio(); await s.save(stock(CARS, 'DC_Wheel', 4)); const { id } = await make(s); const dir = s.full(`studio/export/${id}/mods`); const now = async () => (await state(s)).latest.state; expect(await now()).toBe('complete');
+    renameSync(join(dir, 'Demo Cars'), join(dir, 'demo CARS')); renameSync(join(dir, 'demo CARS', 'types.xml'), join(dir, 'demo CARS', 'TYPES.xml')); expect(await now()).toBe('complete'); rmSync(join(dir, 'demo CARS', 'TYPES.xml')); expect(await now()).toBe('changed');
   });
   it('a mod\'s file that is really gone is still a file to delete', async () => {
     const s = await studio(); await s.save(stock(CARS, 'DC_Wheel', 4)); await exported(s); gone(s, CARS); const now = await state(s); expect(now.blocked).toBe(false); expect(list(now)).toEqual([`${CARS} delete`]);

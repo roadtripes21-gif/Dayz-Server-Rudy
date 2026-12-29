@@ -29,10 +29,14 @@ export function otherMap(path: string, mission: string): string | null {
 export const exampleOfMap = (inside: readonly string[], file: string): boolean => low(file) === 'types.xml' && low(inside.at(-1) ?? '') === 'db' && inside.length > 1 && (low(inside.at(-3) ?? '') === 'mpmissions' || /.\../.test(inside.at(-2)!)); // a map's folder is called name.map
 
 /**
- * What the running server keeps for itself: storage_1 and the like straight in the folder of a map, and the folder battleye of the server or its profile. Studio reads nothing there, and so says nothing about it.
- * A folder of one of these names anywhere else, with a mod or deeper in a map, is one like any other: Studio reads it, so Export has to name what Git passes over there.
+ * What the running server keeps for itself: storage_1 and the like straight in the folder of a map (outside mpmissions in any folder, because a map can lie anywhere there), and the folder battleye of the server or its
+ * profile. Studio reads and changes nothing there, and Export never copies, replaces or deletes any of it, whatever Git or an older export folder says: it holds what the players own. It goes by the path alone, so it is
+ * still true when the map is gone or moved (Codex X-2 of 29 December, F-680, F-682, F-683).
+ * A folder of one of these names with a mod, in mod_loot, or deeper in a map, is one like any other: Studio reads it, so Export has to name what Git passes over there.
  */
 export function serverKeeps(path: string, workDir: string): boolean {
-  const rel = below(path, workDir); if (rel === null) return false;
-  return /^mpmissions\/[^/]+\/storage_-?\d+\//i.test(rel) || (/(^|\/)battleye\//i.test(rel) && !/^mpmissions\//i.test(rel) && !low(rel).split('/').includes('mods'));
+  const rel = below(path, workDir); const at = rel === null ? null : /^(?:(.+?)\/)?(?:(storage_-?\d+)|battleye)\//i.exec(rel); if (!at) return false;
+  const above = low(at[1] ?? '').split('/'); if (above.includes('mods') || above.includes('mod_loot')) return false;
+  if (above[0] !== 'mpmissions') return true;
+  return at[2] !== undefined && above.length > 1 && (above.length === 2 || above.at(-1)!.includes('.')); // a map's folder is called name.map, also when it lies deeper
 }

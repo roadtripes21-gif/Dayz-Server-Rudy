@@ -53,6 +53,8 @@ export interface ChangedFiles {
   onServer: OnServer;
   /** Files changed in the working copy but not saved in Git: not Studio's, and not in `files`. */
   outside: string[];
+  /** Files Git holds now of which the caller said `never`: in none of the lists above. */
+  left: string[];
 }
 
 /**
@@ -62,24 +64,26 @@ export interface ChangedFiles {
  * A file that goes `elsewhere` is on the list under its path on the server only, unless it `stays` where it is as well: nothing uses a mod's loot file where the working copy has it.
  * The files at the start are the ones the owner copied in, so none of them was put elsewhere by an export: only `onServer` knows of those.
  */
-export async function changedFilesSince(o: { repoRoot: string; managedRoots: string[]; since?: string; onServer?: OnServer; /** also what changed since `since`, and every file in `onServer` */ every?: boolean; elsewhere?: Elsewhere }): Promise<ChangedFiles> {
+export async function changedFilesSince(o: { repoRoot: string; managedRoots: string[]; since?: string; onServer?: OnServer; /** also what changed since `since`, and every file in `onServer` */ every?: boolean; elsewhere?: Elsewhere; /** Files that are never on any list, whatever Git or an earlier folder says of them: neither to copy nor to delete, nor as changed outside Studio. */ never?: (path: string) => boolean }): Promise<ChangedFiles> {
   const roots = checkRoots(o.managedRoots);
-  const known = o.onServer ?? new Map<string, readonly Version[]>();
+  const never = o.never ?? (() => false); const known: OnServer = new Map([...(o.onServer ?? [])].filter(([path]) => !never(path)));
   const head = (await gitText(o.repoRoot, ['rev-parse', '--verify', 'HEAD^{commit}'])).trim();
-  const outside = (await managedChanges(o.repoRoot, roots)).sort();
+  const outside = (await managedChanges(o.repoRoot, roots)).filter((p) => !never(p)).sort();
+  const at = async (commit: string) => { const all = await filesAt(o.repoRoot, commit, roots); const left = [...all.keys()].filter(never).sort(); for (const p of left) all.delete(p); return { all, left }; };
+  const { all: now, left } = await at(head);
   const { ledger, inEffectAt } = await wholeRecords(o.repoRoot, head, 'list the changed files');
   const start = o.since === undefined ? await startingPoint(o.repoRoot, head) : null;
   const point = o.since ?? start ?? ledger.batches[0]?.tags.before;
   if (point === undefined) {
     if (known.size) throw new BatchError('history-unavailable', 'Studio cannot list the changed files: it has a record of files copied to the server, but none of its own changes. Nothing was changed.');
-    await o.elsewhere?.of(await filesAt(o.repoRoot, head, roots), []); // nothing to list, and still whoever asks wants to know what is not certain
-    return { since: null, from: 'none', head, files: [], onServer: known, outside };
+    await o.elsewhere?.of(now, []); // nothing to list, and still whoever asks wants to know what is not certain
+    return { since: null, from: 'none', head, files: [], onServer: known, outside, left };
   }
   const found = await savedPoint(o.repoRoot, point);
   if (found === null) throw new BatchError('history-unavailable', `Studio cannot list the changed files: the saved point ${point} to compare with could not be found in Git history.`);
   const since = found;
 
-  const [now, then] = [await filesAt(o.repoRoot, head, roots), await filesAt(o.repoRoot, since, roots)];
+  const { all: then } = await at(since);
   const source = (await o.elsewhere?.of(now, [...known].filter(([, may]) => may.some((v) => v.oid !== null)).map(([path]) => path))) ?? new Map<string, string>(); const away = new Set([...source.values()].filter((p) => !o.elsewhere!.stays(p)).map((p) => p.toLowerCase())); // under whatever capitals: to Windows it is one file, and the name it had before is no file to delete (F-643)
   for (const [path, from] of source) now.set(path, now.get(from)!);
   const effect = new Map<string, ReturnType<typeof batchesBetween>>(); // by the commit a file is compared with
@@ -103,7 +107,7 @@ export async function changedFilesSince(o: { repoRoot: string; managedRoots: str
     const names = new Set(made.flatMap((b) => b.entries.filter((e) => e.path === file && !o.elsewhere?.marks(e)).map((e) => e.item)));
     files.push({ path, ...from, change, oid, batches: made.map((b) => b.batch), undone: between.undone.filter(touched).map((b) => b.batch), items: made.some(sent) ? null : names.size });
   }
-  return { since, from: o.since !== undefined ? 'asked' : start ? 'start' : 'first-batch', head, files, onServer, outside };
+  return { since, from: o.since !== undefined ? 'asked' : start ? 'start' : 'first-batch', head, files, onServer, outside, left };
 }
 
 /** Every managed file Git holds at a commit. */

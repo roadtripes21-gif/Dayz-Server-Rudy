@@ -22,3 +22,9 @@ describe('last-check', () => {
   });
   it('a file to delete that it names is one to look at first, without a guess why', () => { const x = { path: 'server-copy/mods/Demo Gear/gear_types.xml', change: 'delete' } as never; expect(toPutRight([found(1)])(x)).toBe(true); expect(lookFirst(x, [found(1)])).toBe('see the "Fix" line above'); });
 });
+describe('server-own', () => {
+  it('says that nothing happens with these files, and that he does not have to do anything', () => {
+    const found = (n: number) => ({ id: 'server-own', level: 'look' as const, items: Array.from({ length: n }, () => ({ path: 'server-copy/mpmissions/demo.island/storage_1/x.bin', detail: 'x' })) }); const rest = 'but Studio never copies, replaces or deletes such files: they hold what your players own (the storage folders), or belong to BattlEye. You do not have to do anything.';
+    expect(checkText(found(1), 3).join(' ')).toBe(`1 file belongs to the running server itself. Git holds it, ${rest}`); expect(checkText(found(3), 3).join(' ')).toBe(`3 files belong to the running server itself. Git holds them, ${rest}`);
+  });
+});

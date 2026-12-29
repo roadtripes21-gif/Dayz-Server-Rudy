@@ -20,13 +20,17 @@ export function callIt(f: LootFile, among: readonly LootFile[]): string {
   // as much of the end of its path as it takes
   const parts = f.path.split('/'); const tail = (k: number) => parts.slice(-k).join('/'); let k = 1; while (k < parts.length && same.some((x) => `/${x.path}`.endsWith(`/${tail(k)}`))) k++; return f.mod ? `${tail(k)} of ${f.mod}` : tail(k);
 }
+/** Studio's own records cannot be read just now: which lines are its own, which file he approved and which he had it stop is not known, and nothing is said or ticked as if it were (Codex X-8 of 29 December, L-N33). */
+export const blind = (d: LootData): boolean => !!d.unread || d.lines.some((l) => l.how === 'no records');
 /** What the game reads: the map's own file, the files a line names, and lines of which Studio cannot say which file they mean or what is in it. */
 export function readRows(d: LootData): Row[] {
   const base = d.files.filter((f) => f.status === 'base'); const read = d.files.filter((f) => f.status === 'loaded');
-  const lost = d.lines.filter((l) => l.type.toLowerCase() === 'types' && !d.files.some((f) => f.path === l.path));
+  const lost = d.lines.filter((l) => l.type.toLowerCase() === 'types' && l.how !== 'no records' && !d.files.some((f) => f.path === l.path));
   return [...[...base, ...read].map((f) => ({ key: f.path, file: f, line: f.line === null ? null : d.lines[f.line] ?? null, name: nameOf(f) })), ...lost.map((l, i) => ({ key: `line ${i} ${placeKey(l)}`, file: null, line: l, name: l.path !== null ? 'Not known as a loot file' : LOST[l.how] ?? 'Not in your working copy' }))];
 }
-export const unreadFiles = (d: LootData): LootFile[] => d.files.filter((f) => f.status !== 'base' && f.status !== 'loaded');
+/** Nobody knows just now whether the game reads these: a line for the place of a mod's file whose note cannot be read, and that file. */
+export const unsureRows = (d: LootData): Row[] => [...d.lines.filter((l) => l.how === 'no records').map((l, i) => ({ key: `unsure ${i} ${placeKey(l)}`, file: null, line: l, name: LOST[l.how]! })), ...d.files.filter((f) => notKnown(d, f)).map((f) => ({ key: f.path, file: f, line: null, name: nameOf(f) }))];
+export const unreadFiles = (d: LootData): LootFile[] => d.files.filter((f) => f.status !== 'base' && f.status !== 'loaded' && !notKnown(d, f));
 
 /** Files and lines that wait in Proposals, with the proposal they are in. */
 export function waitingFiles(open: readonly Proposal[]): { files: ReadonlyMap<string, string>; lines: ReadonlyMap<string, string> } {
@@ -59,7 +63,8 @@ export const suggested = (f: LootFile): boolean => f.status === 'ready' && !f.cl
 /** By file, what he made of its tick himself. It is the tick, not that it differs from Studio's: a save can change what Studio suggests, and his own tick must not turn round with it. */
 export type Ticks = ReadonlyMap<string, boolean>;
 export const isTicked = (f: LootFile, his: Ticks): boolean => his.get(f.path) ?? suggested(f);
-export const tickedFiles = (d: LootData, his: Ticks, waits: ReadonlyMap<string, string>): LootFile[] => unreadFiles(d).filter((f) => (f.status === 'ready' || f.status === 'look') && !waits.has(f.path) && isTicked(f, his));
+/** None while the records cannot be read: he may have had one of them stopped, and nothing can be sent then. His own ticks come back with the records. */
+export const tickedFiles = (d: LootData, his: Ticks, waits: ReadonlyMap<string, string>): LootFile[] => (blind(d) ? [] : unreadFiles(d)).filter((f) => (f.status === 'ready' || f.status === 'look') && !waits.has(f.path) && isTicked(f, his));
 export interface Clash { file: LootFile; items: string[] }
 /** The files with some of the same items. */
 export const twinsOf = (d: LootData, f: LootFile): Clash[] => f.clashes.flatMap((c) => { const file = d.files.find((x) => x.path === c.path); return file ? [{ file, items: c.items }] : []; });
