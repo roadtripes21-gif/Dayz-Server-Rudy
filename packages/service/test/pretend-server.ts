@@ -95,7 +95,7 @@ export async function pretendServer(o: Options = {}) {
     ...(o.kept ? { [`${map}/storage_1/types.xml`]: types(type('Old_One')), [`${map}/storage_1/data/players.bin`]: 'old players', 'battleye/bans.txt': 'old bans' } : {}), ...o.files,
   }).map(([p, t]) => [`${S}/${p}`, t])));
   const s = await studio(start, { facts: false }); s.repo.git('commit', '-q', '--amend', '-m', STARTING_POINT); // as in a data folder that Studio set up
-  const W = s.full(S); const git = s.repo.git;
+  const W = s.full(S); const git = s.repo.git; const blind = existsSync(s.full(S.toUpperCase())); // a disk that does not see capitals, as on Windows
 
   // the server starts with the same files, and has more: what it wrote while it ran, and what the owner keeps only there
   const home = mkdtempSync(join(tmpdir(), 'pretend-server-')); homes.push(home); const server = new Disk(home);
@@ -200,7 +200,11 @@ export async function pretendServer(o: Options = {}) {
     /** Would a restore to before this save change anything? Studio refuses one that would not. */
     isAt: (id: string) => { const was = before.get(id)!.work; return was.size === book.work.size && [...was].every(([p, b]) => book.work.get(p)?.equals(b)); },
     /** "Undo this and everything after it", for one of the saves. */
-    async restore(id: string) { const was = before.get(id)!; await s.restore(id); Object.assign(book, copyOf(was)); note(`restore: to before ${id}`); workIsRight(); },
+    async restore(id: string) {
+      const was = before.get(id)!; await s.restore(id); Object.assign(book, copyOf(was)); note(`restore: to before ${id}`); workIsRight();
+      // on Windows a name whose new capitals Git was never told of keeps them, and Studio then shows it as the disk has it; on any other disk the old name must be back
+      if (blind) { const now = new Map([...filesIn(W).keys()].map((p) => [low(p), p])); book.work = new Map([...book.work].map(([p, b]) => [now.get(low(p)) ?? p, b])); }
+    },
 
     // ---- what he does by hand in the working copy, and then puts in Git ----
     /** `spelling` 'as Git sees it': Git is not told that a name got other capitals, and on Windows it then keeps the old ones. */
