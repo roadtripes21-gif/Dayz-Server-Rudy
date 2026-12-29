@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 // F-623 and F-605 on Traders: a mod can bring an example of a settings file or of a trader file, and then nobody knows which one the server reads. MADE-UP data.
 import { afterEach, describe, expect, it } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import './wait';
+import { tellHere } from '../src/shell/otherWindows';
 import { TradersScreen } from '../src/traders/TradersScreen';
 import { globalSellJob, placeTraders } from '../src/traders/model';
 import { fakeTradersApi, market, traders, tradersMap, zoneRow, zones } from './traders-fixtures';
@@ -42,6 +43,20 @@ describe('two files of which the server reads one', () => {
     const [one, medic] = traders(); await open({ getTraders: async () => [{ ...one!, path: OTHER, file: 'armourer' }, one!, medic!] });
     const names = (of: HTMLElement) => within(of).getAllByRole('checkbox').map((x) => x.closest('label')!.querySelector('span')!.textContent); fireEvent.click(screen.getByRole('button', { name: '+ Add items' }));
     expect(names(screen.getByRole('region', { name: '1 Add to these traders' })).sort()).toEqual(['Armourer (mods/Demo/traders)', 'Medic', 'armourer (mods/A pack/traders)']); expect(screen.getAllByTestId(/^review-/i).map((x) => x.textContent!.replace(/ \d+ → \d+$/, ''))[0]).toMatch(/^armourer \(mods\/A pack\/traders\)$|^Armourer \(mods\/Demo\/traders\)$/);
+  });
+  it('neither of two trader files with one name can be placed, and the form says so at once; one with a name of its own can (F-661)', async () => {
+    const [one, medic] = traders(); const why = (path: string, other: string) => `${path} cannot be placed, because another trader file has the same name: ${other}. A line of traders.map gives only that name, so it would not say which of them you chose. Take the one that is only an example out of your working copy first. Studio saves again once that change is in Git.`;
+    await open({ getTraders: async () => [{ ...one!, path: OTHER, file: 'armourer' }, one!, medic!] }); fireEvent.click(screen.getByRole('button', { name: 'Add a trader to Demo Harbour' })); const form = within(await screen.findByTestId('place-trader-form'));
+    const problems = () => form.queryByRole('list', { name: 'What to fix' })?.textContent ?? null; const place = () => form.getByRole('button', { name: 'Place trader' }) as HTMLButtonElement; const choose = (path: string) => fireEvent.change(form.getByLabelText('Trader file'), { target: { value: path } });
+    expect(problems()).toBe(why(OTHER, one!.path)); choose(medic!.path); expect(problems()).toBeNull(); choose(one!.path); expect(problems()).toBe(why(one!.path, OTHER));
+    for (const [label, value] of [['Character', 'Demo'], ['Trader x', '100'], ['Trader y', '2'], ['Trader z', '300']]) fireEvent.change(form.getByLabelText(label!), { target: { value } });
+    expect(problems()).toBe(why(one!.path, OTHER)); expect(place().disabled).toBe(true); choose(medic!.path); expect(problems()).toBeNull(); expect(place().disabled).toBe(false);
+  });
+  it('a trader that waits to be sent when the other file comes says why it cannot go (F-661)', async () => {
+    const [one, medic] = traders(); let list = [one!, medic!]; await open({ getTraders: async () => list }); fireEvent.click(screen.getByRole('button', { name: 'Add a trader to Demo Harbour' })); const form = within(await screen.findByTestId('place-trader-form'));
+    for (const [label, value] of [['Trader file', one!.path], ['Character', 'Demo'], ['Trader x', '100'], ['Trader y', '2'], ['Trader z', '300']]) fireEvent.change(form.getByLabelText(label!), { target: { value } }); fireEvent.click(form.getByRole('button', { name: 'Place trader' }));
+    const send = () => screen.getByRole('button', { name: /^Send 1 change/ }) as HTMLButtonElement; expect(screen.getByTestId('new-trader').textContent).toBe('Demo.Armourernew, unsentTake out'); expect(send().disabled).toBe(false);
+    list = [{ ...one!, path: OTHER, file: 'armourer' }, one!, medic!]; act(() => tellHere('/api/batches')); await waitFor(() => expect(screen.getByTestId('new-trader').textContent).toContain(`${one!.path} cannot be placed, because another trader file has the same name: ${OTHER}.`)); expect(send().disabled).toBe(true);
   });
   it('what is sent names the file the percentage came from', async () => {
     const api = fakeTradersApi({ getMarket: async () => ({ ...market(), settingsPath: TWO[1]! }) }); render(<TradersScreen api={api} />); fireEvent.click(await screen.findByTestId('tile-sell')); fireEvent.change(screen.getByRole('textbox', { name: 'Global sell percentage' }), { target: { value: '60' } });

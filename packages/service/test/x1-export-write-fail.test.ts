@@ -3,11 +3,12 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const block = vi.hoisted(() => ({ on: false, spoil: false, rename: false, half: false as false | true | 'none' | 'denied', markedFirst: null as boolean | null, noDelete: false, deletes: [] as string[][], meanwhile: null as null | ((part: string) => void) }));
+const block = vi.hoisted(() => ({ on: false, spoil: false, rename: false, half: false as false | true | 'none' | 'denied', markedFirst: null as boolean | null, noDelete: false, deletes: [] as string[][], meanwhile: null as null | ((part: string) => void), look: null as null | ((path: string) => string | null) }));
 vi.mock('node:fs/promises', async (original) => {
   const real = await original<typeof import('node:fs/promises')>();
   return { ...real,
     readFile: async (path: string, ...rest: unknown[]) => { const b = await (real.readFile as any)(path, ...rest); return block.spoil && /E-\d{4}\.part/.test(String(path)) ? Buffer.concat([b, Buffer.from('x')]) : b; },
+    readdir: (path: string, ...rest: unknown[]) => { const code = block.look?.(String(path).replaceAll('\\', '/')); return code ? Promise.reject(Object.assign(new Error(code), { code })) : (real.readdir as any)(path, ...rest); },
     rename: async (from: string, to: string) => {
       if (/E-\d{4}\.part$/.test(String(from))) {
         block.markedFirst = existsSync(join(String(from), '../../../.git/refs/tags/studio-export', `${String(to).slice(-6)}-made`));
@@ -31,9 +32,10 @@ vi.mock('../src/batch/git', async (original) => {
 });
 import { makeRig, TYPES, type Rig } from './api-helpers';
 import { BatchError } from '../src/batch/errors';
+import { lastCheck } from '../src/api/last-check';
 
 let rig: Rig;
-afterEach(async () => { Object.assign(block, { on: false, spoil: false, rename: false, half: false, markedFirst: null, noDelete: false, deletes: [], meanwhile: null }); await rig?.cleanup(); });
+afterEach(async () => { Object.assign(block, { on: false, spoil: false, rename: false, half: false, markedFirst: null, noDelete: false, deletes: [], meanwhile: null, look: null }); await rig?.cleanup(); });
 
 describe('POST /api/export when a file cannot be written', () => {
   it('names the disk and antivirus, not Git; no folder and no mark stay behind; the next try works', async () => {
@@ -72,6 +74,12 @@ describe('POST /api/export when a file cannot be written', () => {
     block.meanwhile = () => { rig.repo.git('commit', '-q', '--allow-empty', '-m', 'meanwhile'); };
     expect((await rig.post('/api/export', { token })).body.error).toMatchObject({ code: 'plan-changed', message: expect.stringContaining('Something was saved while the folder was being made') }); none();
     expect((await rig.post('/api/export', { token: (await rig.get('/api/export')).body.token })).status).toBe(201);
+  });
+  it('the last check needs the whole working copy: a folder that is held for a moment is looked at again, and one that is gone meanwhile is no answer', async () => {
+    rig = await makeRig(); const o = { repoRoot: rig.repo.root, workDir: 'server-copy', head: rig.repo.git('rev-parse', 'HEAD').trim(), since: null, files: [], server: new Map(), looked: new Set<string>() }; const at = `/${TYPES.split('/').slice(0, -1).join('/')}`;
+    let n = 0; block.look = (p) => (p.endsWith(at) && n++ < 2 ? 'EBUSY' : null); expect(await lastCheck(o)).toEqual([]); expect(n).toBe(3);
+    for (const code of ['ENOENT', 'EPERM']) { block.look = (p) => (p.endsWith(at) ? code : null); await expect(lastCheck(o)).rejects.toMatchObject({ code: 'external-change', message: expect.stringContaining(`(${code}). Nothing was changed.`) }); }
+    block.look = (p) => (p.endsWith('/server-copy') ? 'ENOENT' : null); expect(await lastCheck(o)).toEqual([]);
   });
   it('the folder is written down in Git before it gets its own name, so a crash leaves no folder Studio does not know; a failed rename leaves neither (review S-2)', async () => {
     rig = await makeRig();

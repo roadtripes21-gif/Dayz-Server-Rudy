@@ -168,6 +168,9 @@ async function lineOf(ws: Workspace, v: unknown, n: number, traders: Set<string>
   const stem = stemOf(file);
   // traders.map names a trader file by what follows the last "." of <character>.<file>; | and , separate the fields and the clothes
   if (!/^[A-Za-z0-9_-]+$/.test(stem)) throw unprocessable('invalid', `${at}: the trader file name "${stem}" has characters a traders.map line cannot hold (only letters, numbers, _ and -).`);
+  // F-661 (Codex X-7, 29 Dec): the line holds only the name, so with two files of that name it cannot say which one was chosen
+  const twins = [...traders].filter((f) => f !== file && stemOf(f).toLowerCase() === stem.toLowerCase()).sort();
+  if (twins.length) throw unprocessable('same-name', `${at}: ${file} cannot be placed, because ${twins.length === 1 ? 'another trader file has' : 'other trader files have'} the same name: ${twins.join(', ')}. A line of traders.map gives only that name, so it would not say which of them you chose. Take ${twins.length === 1 ? 'the one that is' : 'those that are'} only an example out of your working copy first.`);
   if (typeof o.character !== 'string' || !o.character.trim()) throw bad(`${at}: the character is needed.`);
   const character = o.character.trim();
   if (character.length > PLACE_CAPS.nameMax || !CLASS_NAME.test(character)) throw unprocessable('invalid', `${at}: the character must be a class name: letters, numbers and _ only, at most ${PLACE_CAPS.nameMax}.`);

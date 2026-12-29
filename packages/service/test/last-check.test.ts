@@ -16,7 +16,9 @@ const make = async (s: S) => { const now = await state(s); const r = await s.pos
 const exported = async (s: S) => { const f = await make(s); expect(f.status).toBe(201); expect((await s.post('/api/export/copied', { id: f.id })).status).toBe(200); };
 const gone = (s: S, ...paths: string[]) => { for (const p of paths) rmSync(s.full(p), { recursive: true, maxRetries: 10, retryDelay: 100 }); s.commit(); };
 /** Git on Windows only learns new capitals when it has seen the file go. */
-const renamed = (s: S, from: string, to: string) => { const text = s.text(from); gone(s, from); s.write(to, text); s.commit(); };
+const respelled = (s: S, from: string, to: string) => { const held = s.repo.git('ls-files', '-z', '--', from).split('\0').filter(Boolean).map((p) => [`${to}${p.slice(from.length)}`, s.text(p)] as const); expect(held.length).toBeGreaterThan(0); gone(s, from); for (const [p, text] of held) s.write(p, text); s.commit(); };
+/** The same for one file, with the folder it lies alone in: an empty folder would keep the capitals it had. */
+const renamed = (s: S, from: string, to: string) => { const [at, there] = [posix.dirname(from), posix.dirname(to)]; if (at !== there) respelled(s, at, there); const now = `${there}/${posix.basename(from)}`; if (now !== to) respelled(s, now, to); };
 /** Export stops, or its list says nothing about these files. */
 const leavesAlone = async (s: S, paths: string[], change?: string) => {
   const now = await state(s); if (now.blocked) { expect((await make(s)).status).toBe(409); return now.checks.filter((c: any) => c.level === 'fix').map((c: any) => c.id); }
@@ -31,14 +33,13 @@ describe.concurrent('a list that would leave the server wrong never becomes a fo
     renamed(s, GEAR, to); let now = await state(s); expect(now.blocked).toBe(false); expect(list(now)).toEqual([]); expect((await s.loot()).lines.map((l: any) => [l.how, l.path])).toEqual([['planned', to]]);
     s.write(to, s.text(to).replace('<nominal>', '<nominal>1')); s.commit(); now = await state(s); expect(now.blocked).toBe(false); expect(list(now)).toEqual([`${GEAR_AT} replace`]); await exported(s);
     await s.save(drop(['mod_loot/Demo_Gear_xdc002a93', 'gear_types.xml'])); now = await state(s); expect(now.blocked).toBe(false); // without the line the mod's own file counts again: under its new name, after the old one was deleted, as the steps say
-    expect(list(now).filter((l) => !l.startsWith(M))).toEqual([`${GEAR} delete`, `${to} new`].sort()); await exported(s); expect(list(await state(s))).toEqual([]);
+    expect(list(now).filter((l) => !l.startsWith(M))).toEqual([`${GEAR} delete`, `${to} new`].sort()); await exported(s); now = await state(s); expect(list(now)).toEqual([]); expect(now.blocked).toBe(false);
   });
   const folders = [['server-copy/mpmissions', 'server-copy/MPmissions'], [M, 'server-copy/mpmissions/Demo.Island'], [`${M}/custom`, `${M}/CUSTOM`], [`${M}/mod_loot`, `${M}/Mod_Loot`], [`${M}/mod_loot/Added_by_Studio`, `${M}/mod_loot/added_by_studio`], [`${M}/custom/own_types.xml`, `${M}/custom/Own_Types.xml`], [`${M}/mod_loot/Added_by_Studio/added_types.xml`, `${M}/mod_loot/Added_by_Studio/Added_Types.xml`]] as const;
   it.each(folders)('%s only gets other capitals, as %s: no line is called wrong for that, and the old name goes only with the new one (F-684)', async (from, to) => {
     const his = `${M}/custom/own_types.xml`, own = `${M}/mod_loot/Added_by_Studio/added_types.xml`; const s = await studio({ [his]: types(type('H')), [own]: types(type('S')), [CORE]: core('\t<ce folder="custom">', '\t\t<file name="own_types.xml" type="types" />', '\t</ce>', '\t<ce folder="mod_loot/Added_by_Studio">', '\t\t<file name="added_types.xml" type="types" />', '\t</ce>') });
-    await s.save(load(GEAR)); await exported(s); const held = s.repo.git('ls-files', '-z', '--', from).split('\0').filter(Boolean).map((p) => [`${to}${p.slice(from.length)}`, s.text(p)] as const); expect(held.length).toBeGreaterThan(0);
-    gone(s, from); for (const [p, text] of held) s.write(p, text); s.commit(); const now = await state(s); expect(now.checks.filter((c: any) => c.level === 'fix')).toEqual([]);
-    const names = (change: (c: string) => boolean) => now.files.filter((f: any) => change(f.change)).map((f: any) => f.path.toLowerCase()).sort(); expect(names((c) => c === 'delete')).toEqual(names((c) => c !== 'delete')); expect(names(() => true).length).toBeGreaterThan(0); await exported(s); expect(list(await state(s))).toEqual([]);
+    await s.save(load(GEAR)); await exported(s); respelled(s, from, to); const now = await state(s); expect(now.checks.filter((c: any) => c.level === 'fix')).toEqual([]);
+    const names = (change: (c: string) => boolean) => now.files.filter((f: any) => change(f.change)).map((f: any) => f.path.toLowerCase()).sort(); expect(names((c) => c === 'delete')).toEqual(names((c) => c !== 'delete')); expect(names(() => true).length).toBeGreaterThan(0); await exported(s); const then = await state(s); expect(list(then)).toEqual([]); expect(then.blocked).toBe(false);
   });
   it('a mod\'s file that is really gone is still a file to delete', async () => {
     const s = await studio(); await s.save(stock(CARS, 'DC_Wheel', 4)); await exported(s); gone(s, CARS); const now = await state(s); expect(now.blocked).toBe(false); expect(list(now)).toEqual([`${CARS} delete`]);
@@ -48,8 +49,14 @@ describe.concurrent('a list that would leave the server wrong never becomes a fo
     s.write(at, '<types><type name="A">'); s.commit(); await leavesAlone(s, [at]); s.write(at, ''); s.commit(); await leavesAlone(s, [at]); gone(s, at); await leavesAlone(s, [at]);
   });
   const MAP = 'server-copy/map'; const outside = { [LIMITS]: null, [CORE]: null, [OWN]: null, [`${MAP}/cfglimitsdefinition.xml`]: FILES[LIMITS]!, [`${MAP}/cfgeconomycore.xml`]: core(), [`${MAP}/db/types.xml`]: FILES[OWN]! };
+  it.each([['a folder not said to be copied', false], ['everything since the start', true]] as const)('a file got other capitals and is gone now (%s): deleting it under both names does no harm, so nothing stops', async (_what, all) => {
+    const s = await studio(); await s.save(stock(CARS, 'DC_Wheel', 4)); await exported(s); const to = CARS.replace('types', 'Types'); renamed(s, CARS, to); if (all) await exported(s); else expect((await make(s)).status).toBe(201);
+    gone(s, to); if (all) await exported(s); const now = (await s.get(`/api/export${all ? '?from=start' : ''}`)).body; expect(now.blocked, JSON.stringify(now.checks)).toBe(false); expect(new Set(now.files.filter((f: any) => f.path.toLowerCase() === CARS.toLowerCase()).map((f: any) => f.change))).toEqual(new Set(['delete']));
+  });
   it('nor storage_1 of a map outside mpmissions, or of a map that is gone as a whole (F-682, F-683)', async () => {
     const at = `${MAP}/storage_1/data.bin`; const s = await studio({ ...outside, [at]: 'x' }); await s.save(stock(`${MAP}/db/types.xml`, 'Log', 9)); gone(s, at); await leavesAlone(s, [at]);
+    const r = await studio({ ...outside, [at]: 'x' }); await r.save(stock(`${MAP}/db/types.xml`, 'Log', 9)); gone(r, MAP); r.write(`${M}/db/types.xml`, FILES[OWN]!); r.commit(); await leavesAlone(r, [at]); // the map moved, its players' data did not
+    const u = await studio({ ...outside, [`${MAP}/cfgeconomycore.xml`]: null, [at]: 'x' }); await u.save(stock(`${MAP}/db/types.xml`, 'Log', 9)); gone(u, `${MAP}/cfglimitsdefinition.xml`); u.write(at, 'y'); u.commit(); await leavesAlone(u, [at]);
     const in2 = 'server-copy/mpmissions/two.map/storage_1/data.bin'; const t = await studio({ [in2]: 'x', 'server-copy/mpmissions/two.map/db/types.xml': types(type('B')) }); await t.save(stock(OWN, 'Log', 9)); await exported(t); gone(t, 'server-copy/mpmissions/two.map'); await leavesAlone(t, [in2]);
   });
   it.each([['mpmissions', M, 'cfgeconomycore.xml'], ['another folder', MAP, 'cfgeconomycore.xml'], ['another folder', MAP, 'cfglimitsdefinition.xml']])('a map in %s (%s) loses its %s: the loot files he approved are not to be deleted (Codex X-3, F-681)', async (_where, map, file) => {
@@ -86,7 +93,7 @@ describe.concurrent('the check by itself, with a list that is wrong on purpose',
     expect(await but({ files: [...o.files, del(GEAR.replace('gear_', 'GEAR_'))] })).toEqual([`GEAR_types.xml: The list asks you to delete this file on your server, but your working copy still has it, as ${GEAR}.`]);
     expect(await but({ files: [...o.files, del(`${M}/storage_1/a.bin`)] })).toEqual(['a.bin: The running server keeps this file for itself, so Studio must not copy it, replace it or ask you to delete it.']);
     expect(await but({ looked: new Set([...o.looked].filter((p) => p !== OWN.toLowerCase())) })).toEqual(['types.xml: Studio has not looked whether this file can be read, so it must not go to your server.']);
-    expect(await but({ files: [...o.files, { ...o.files.find((f) => f.path === OWN)!, path: OWN.replace('types', 'TYPES') }] })).toEqual(expect.arrayContaining([expect.stringContaining('It is on the list twice')]));
+    expect(await but({ files: [...o.files, { ...o.files.find((f) => f.path === OWN)!, path: OWN.replace('types', 'TYPES') }] })).toEqual(expect.arrayContaining([expect.stringContaining('It is on the list to copy twice')]));
     expect(await but({ server: new Map([[CARS, [{ oid: null }]]]) })).toEqual([`types.xml: ${NOT}`]); expect(await but({ server: new Map([[CARS, [{ oid: oid(CARS) }, { oid: '?' }]]]) })).toEqual([`types.xml: ${NOT}`]);
   });
   it('a file that a line names is not one to delete, and nor is one of a map without its cfgeconomycore.xml', async () => {
@@ -98,8 +105,8 @@ describe.concurrent('the check by itself, with a list that is wrong on purpose',
   it('which files the running server keeps, and which only look like it', async () => {
     const { o, but } = await right({ 'server-copy/map/cfgeconomycore.xml': core(), 'server-copy/map/db/types.xml': types(type('B')) }); const KEEPS = 'The running server keeps this file for itself, so Studio must not copy it, replace it or ask you to delete it.';
     const asked = (path: string) => but({ files: [...o.files, { path: `server-copy/${path}`, change: 'delete', oid: null }] });
-    for (const p of ['mpmissions/Gone.map/storage_1/a.bin', 'map/STORAGE_-2/x/a.bin', 'battleye/a.bin', 'profile/BattlEye/a.bin']) expect(await asked(p), p).toEqual([`a.bin: ${KEEPS}`]);
-    for (const p of ['mods/Demo Gear/storage_1/a.bin', 'mods/Demo Gear/battleye/a.bin', 'mpmissions/demo.island/custom/storage_1/a.bin', 'mpmissions/demo.island/battleye/a.bin', 'map/custom/storage_1/a.bin', 'storage_1/a.bin']) expect(await asked(p), p).toEqual([]);
+    for (const p of ['mpmissions/Gone.map/storage_1/a.bin', 'map/STORAGE_-2/x/a.bin', 'mpmissions/group/my.map/storage_1/a.bin', 'storage_1/a.bin', 'gone/my.map/storage_1/a.bin', 'battleye/a.bin', 'profile/BattlEye/a.bin']) expect(await asked(p), p).toEqual([`a.bin: ${KEEPS}`]);
+    for (const p of ['mods/Demo Gear/storage_1/a.bin', 'mods/Demo Gear/battleye/a.bin', 'mpmissions/demo.island/custom/storage_1/a.bin', 'mpmissions/demo.island/battleye/a.bin', 'mpmissions/xstorage_1/a.bin', 'map/mod_loot/storage_1/a.bin', 'map/mod_loot/battleye/a.bin']) expect(await asked(p), p).toEqual([]);
   });
   it('a file that is only in Git or only on the disk, one in mod_loot without a line, and other capitals', async () => {
     const mine = `${M}/mod_loot/mine/types.xml`; const { s, o, oid, but } = await right({ [mine]: types(type('M')) }, true); const looked = new Set([...o.looked, `${M}/mod_loot/mine/types.xml`]); const put = (path: string): Planned => ({ path, change: 'new', oid: oid(mine) });
@@ -114,8 +121,25 @@ describe.concurrent('the check by itself, with a list that is wrong on purpose',
     const files = [...o.files.map((f) => ({ ...f, oid: oid(f.source ?? f.path) })), { path: own, change: 'replace' as const, oid: oid(own) }]; expect(await but({ head, files })).toEqual([]); expect(await but({ head, files: without(files, GEAR_AT) })).toEqual(expect.arrayContaining([expect.stringContaining('would not have the file you approved for it')]));
     const lost = 'server-copy/mpmissions/lost.map'; expect(await but({ head, files: [...files, { path: `${lost}/cfgeconomycore.xml`, change: 'delete', oid: null }, { path: `${lost}/mod_loot/a/types.xml`, change: 'delete', oid: null }] })).toEqual([]);
   });
+  it('a delete that the list forgets', async () => {
+    const { s, o, but } = await right(); const KEPT = 'Your working copy does not have this file any more, but your server would keep it: the list does not ask you to delete it.'; const server = new Map([[`${M}/his/Old.json`, [{ oid: null }, { oid: '?' }]]]);
+    expect(await but({ server })).toEqual([`Old.json: ${KEPT}`]); expect(await but({ server: new Map([[`${M}/his/Old.json`, [{ oid: null }]]]) })).toEqual([]); expect(await but({ server: new Map([[`${M}/storage_1/a.bin`, [{ oid: 'x' }]]]) })).toEqual([]);
+    gone(s, CARS); const head = s.repo.git('rev-parse', 'HEAD').trim(); expect(await but({ head })).toEqual([`types.xml: ${KEPT}`]); expect(await but({ head, files: [...o.files, { path: CARS, change: 'delete', oid: null }] })).toEqual([]);
+    expect(await but({ head, server: new Map([[CARS.toUpperCase().replace('SERVER-COPY', 'server-copy'), [{ oid: null }]]]) })).toEqual([]);
+  });
+  it('a loot file of another map counts at both places, and a link is no file to copy', async () => {
+    const his = 'server-copy/mpmissions/two.map/custom/two_types.xml'; const s = await studio({ [his]: types(type('T')) }); await s.save(stock(OWN, 'Log', 9)); await s.save(load(his)); s.write(his, types(type('T', 5))); s.commit(); const now = await state(s); expect(now.blocked).toBe(false); expect(now.files.filter((f: any) => (f.source ?? f.path) === his).length).toBe(2);
+    const at = (ref: string) => s.repo.git('rev-parse', ref).trim(); const o: LastCheck = { repoRoot: s.repo.root, workDir: 'server-copy', head: at('HEAD'), since: at('studio/B-0001-before^{commit}'), files: now.files, server: new Map(), looked: new Set(s.repo.git('ls-files', '-z', 'server-copy').split('\0').map((p) => p.toLowerCase())) };
+    expect(await lastCheck(o)).toEqual([]); expect(await lastCheck({ ...o, files: without(o.files, his) })).toEqual([{ path: his, detail: 'Your server would not have this file as it is in your working copy, and the list does not say so.' }]);
+    s.repo.git('update-index', '--cacheinfo', `120000,${at(`HEAD:${his}`)},${his}`); s.repo.git('commit', '-q', '-m', 'link'); expect((await lastCheck({ ...o, head: at('HEAD') })).map((d) => d.detail)).toEqual(expect.arrayContaining([`The file it is to be copied from, ${his}, is not in Git as the list says.`]));
+  });
+  it('an example that a mod or a backup brings is no map, and a sign that does not exist is only a sign', async () => {
+    const x = ['server-copy/profile/mods/P', `${M}/backup`]; const { o, but } = await right({ ...Object.fromEntries(x.flatMap((d) => [[`${d}/cfgeconomycore.xml`, core('\t<ce folder="a&#x110000;b">', '\t\t<file name="x.xml" type="types" />', '\t</ce>', '\t<ce folder="c">', '\t\t<file name="x.xml" type="types" />', '\t</ce>')], [`${d}/readme.txt`, 'x'], [`${d}/more/readme.txt`, 'x']])), 'server-copy/profile/mods/P/cfglimitsdefinition.xml': FILES[LIMITS]! }); expect(await but({})).toEqual([]);
+    for (const d of x) for (const p of ['c/x.xml', 'more/cfgeconomycore.xml']) expect(await but({ files: [...o.files, { path: `${d}/${p}`, change: 'delete', oid: null }] })).toEqual([]);
+    const { o: p, but: with2 } = await right({ [CORE]: core('\t<ce folder="a&#x110000;b">', '\t\t<file name="x.xml" type="types" />', '\t</ce>') }); expect(p.files.length).toBe(3); expect(await with2({})).toEqual([]);
+  });
   it('two files that are one to Windows, and a record that cannot be read', async () => {
-    const { s, o, but } = await right(); s.repo.git('update-index', '--add', '--cacheinfo', `100644,${s.repo.git('rev-parse', `HEAD:${CARS}`).trim()},${CARS.replace('types', 'TYPES')}`); s.repo.git('commit', '-q', '-m', 'two names');
+    const { s, o, but } = await right(); s.repo.git('-c', 'core.ignorecase=false', 'update-index', '--add', '--cacheinfo', `100644,${s.repo.git('rev-parse', `HEAD:${CARS}`).trim()},${CARS.replace('types', 'TYPES')}`); s.repo.git('commit', '-q', '-m', 'two names');
     expect(await but({ head: s.repo.git('rev-parse', 'HEAD').trim() })).toEqual(expect.arrayContaining([expect.stringContaining('to Windows these are one file')])); s.repo.git('reset', '-q', '--hard', o.head);
     s.write('studio/ledger/B-0001.json', '{'); s.commit(); await expect(but({ head: s.repo.git('rev-parse', 'HEAD').trim() })).rejects.toThrow('its own record studio/ledger/B-0001.json cannot be read');
   });

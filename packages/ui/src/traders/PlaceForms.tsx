@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import type { NewPlaces, TraderFile, TradersMapData, TraderZoneRow } from '../api';
 import { characterNames, checkNewTrader, checkNewZone, clothesSources, lineText, PLACE, zoneDistance, type NewTraderTexts, type NewZoneTexts } from './places';
-import { parseCoordinate, traderNames } from './model';
+import { parseCoordinate, traderNames, twinText } from './model';
 
 const fieldLabel = (text: string) => <span className="lab">{text}</span>;
 const box = (label: string, value: string, set: (v: string) => void, o: { placeholder?: string; wide?: boolean; busy: boolean; list?: string; numeric?: boolean }) => (
@@ -63,6 +63,7 @@ export function PlaceTraderForm({ zone, traders, maps, places, busy, onCancel, o
   const [from, setFrom] = useState('');
   const set = (i: number) => (v: string) => setT((cur) => cur.map((x, j) => (j === i ? v : x)) as NewTraderTexts);
   const check = useMemo(() => checkNewTrader(t, traders), [t, traders]);
+  const twin = useMemo(() => twinText(traders.find((x) => x.path === t[0]), traders), [t, traders]); // said at once, before anything else is filled in
   const full = unsentTraders >= PLACE.linesMax; // Codex X-3: the service takes at most 50 new traders in one proposal
   const touched = t.slice(2, 5).some((x) => x.trim() !== '');
   const pos = [t[2], t[3], t[4]].map(parseCoordinate);
@@ -103,7 +104,7 @@ export function PlaceTraderForm({ zone, traders, maps, places, busy, onCancel, o
       {where ? <div role="note" className={`note${where.inside ? '' : ' warn'}`} data-testid="zone-distance">{where.inside
         ? `The position is ${Math.round(where.metres)} m from the zone centre, inside its ${zone.radius} m radius.`
         : `The position is ${Math.round(where.metres)} m from the zone centre, outside its ${zone.radius} m radius: the trader would not be in ${zoneName}. You can still place it (warning only).`}</div> : null}
-      {touched ? <Problems list={check.problems} /> : null}
+      <Problems list={touched ? check.problems : twin ? [twin] : []} />
       {full ? <div role="note" className="note warn">{PLACE.linesMax} new traders are already waiting to be sent, the most one proposal can hold. Send them to Proposals first, then place more.</div> : null}
       {preview ? <div className="note mono" data-testid="line-preview">{preview}</div> : null}
       <div className="place-actions">

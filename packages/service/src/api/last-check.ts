@@ -27,13 +27,22 @@ async function textsOf(repoRoot: string, files: readonly Held[]): Promise<string
 }
 async function onDisk(repoRoot: string, below: string): Promise<Map<string, string>> {
   const out = new Map<string, string>();
-  const walk = async (dir: string): Promise<void> => { for (const e of await readdir(join(repoRoot, dir), { withFileTypes: true })) { const p = `${dir}/${e.name}`; if (e.isDirectory()) await walk(p); else out.set(same(p), p); } };
-  try { await walk(below); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; } // a folder that is gone: its files are not on the disk
-  return out;
+  const look = async (dir: string) => {
+    for (let i = 0; ; i++) {
+      try { return await readdir(join(repoRoot, dir), { withFileTypes: true }); } catch (e) {
+        const code = (e as NodeJS.ErrnoException).code ?? ''; if (code === 'ENOENT' && dir === below) return []; // no working copy at all, so no file of it either
+        // another program can hold a folder for a moment. One that is gone while Studio looks is no whole answer, and a file in it could be called gone
+        if (i >= 5 || !['EPERM', 'EBUSY', 'EACCES'].includes(code)) throw new BatchError('external-change', `Studio could not make its last check: it could not look into ${dir} (${code || (e as Error).message}). Nothing was changed. Try again in a moment.`);
+      }
+      await new Promise((r) => setTimeout(r, 200));
+    }
+  };
+  const walk = async (dir: string): Promise<void> => { for (const e of await look(dir)) { const p = `${dir}/${e.name}`; if (e.isDirectory()) await walk(p); else out.set(same(p), p); } };
+  await walk(below); return out;
 }
 
 const SIGNS: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
-const plain = (s: string) => s.replace(/&(?:#x([0-9a-f]+)|#(\d+)|(\w+));/gi, (all, hex, dec, name) => (hex ? String.fromCodePoint(parseInt(hex, 16)) : dec ? String.fromCodePoint(Number(dec)) : SIGNS[name] ?? all));
+const plain = (s: string) => s.replace(/&(?:#x([0-9a-f]+)|#(\d+)|(\w+));/gi, (all, hex, dec, name) => { if (name) return SIGNS[name] ?? all; const n = hex ? parseInt(hex, 16) : Number(dec); return n <= 0x10ffff ? String.fromCodePoint(n) : all; });
 /** Every file a cfgeconomycore.xml names, as a path from its own folder in small letters. */
 function named(text: string): string[] {
   const value = (tag: string, name: string) => { const m = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i').exec(tag); return m ? plain(m[1] ?? m[2]!) : null; };
@@ -56,22 +65,27 @@ export async function lastCheck(o: LastCheck): Promise<Doubt[]> {
   const held = await filesOf(o.repoRoot, o.head, o.workDir); const start = o.since === null ? held : await filesOf(o.repoRoot, o.since, o.workDir); const disk = await onDisk(o.repoRoot, o.workDir);
   const now = new Map<string, Held>(); const twice = new Map<string, string[]>();
   for (const f of held) { const k = same(f.path); if (now.has(k)) twice.set(k, [...(twice.get(k) ?? [now.get(k)!.path]), f.path]); else now.set(k, f); }
-  const cores = held.filter((f) => posix.basename(same(f.path)) === CORE && !inMods(same(f.path)));
 
-  /** What the running server writes itself: storage_1 and the like in the folder of a map, and battleye. */
-  const maps = new Set(held.filter((f) => [CORE, 'cfglimitsdefinition.xml'].includes(posix.basename(same(f.path))) && !inMods(same(f.path))).map((f) => posix.dirname(same(f.path))));
+  /** What the running server writes itself: storage_1 and the like in the folder of a map, and battleye. By the path alone, so also when the map is gone; not a mod's folder of that name, nor one deeper in a map. */
   const servers = (key: string): boolean => {
-    const rel = key.slice(root.length); const at = /^(.*?)\/?storage_-?\d+\//.exec(rel);
-    if (at && (/^mpmissions\/[^/]+$/.test(at[1]!) || maps.has(at[1] ? `${root}${at[1]}` : root.slice(0, -1)))) return true;
-    return !rel.startsWith('mpmissions/') && !rel.split('/').includes('mods') && /(^|\/)battleye\//.test(rel);
+    const at = /^(?:(.*?)\/)?(storage_-?\d+|battleye)\//.exec(key.slice(root.length)); if (!at) return false; const before = (at[1] ?? '').split('/'); if (before.includes('mods') || before.includes('mod_loot')) return false;
+    return before[0] !== 'mpmissions' || (at[2] !== 'battleye' && (before.length === 2 || (before.length > 2 && before.at(-1)!.includes('.')))); // a map's folder is called name.map
   };
+
+  // the server as it is now, before he does anything
+  const after = new Map<string, readonly (string | null)[]>(start.map((f) => [same(f.path), [f.oid]]));
+  const said = new Map<string, (string | null)[][]>(); for (const [path, may] of o.server) said.set(same(path), [...(said.get(same(path)) ?? []), may.map((v) => v.oid)]);
+  for (const [k, all] of said) { const files = all.filter((may) => may.some((oid) => oid !== null)); after.set(k, files.length ? files.flat() : [null]); } // two names of one file: the one that is there counts
+  /** The folder of a map: straight in mpmissions, or outside the mods with a file beside that only a map has, now or on the server. */
+  const isMap = (dir: string): boolean => { const rel = dir.slice(root.length); return /^mpmissions\/[^/]+$/.test(rel) || (!rel.split('/').includes('mods') && ['cfglimitsdefinition.xml', 'db/types.xml'].some((f) => now.has(`${dir}/${f}`) || after.has(`${dir}/${f}`))); };
+  const cores = held.filter((f) => posix.basename(same(f.path)) === CORE && isMap(posix.dirname(same(f.path))));
 
   // 1. each line of the list by itself
   const copies = new Map<string, Planned>(), deletes = new Map<string, Planned>();
   for (const f of o.files) {
     const k = same(f.path); const mine = f.change === 'delete' ? deletes : copies;
     if (servers(k)) { doubt(f.path, 'The running server keeps this file for itself, so Studio must not copy it, replace it or ask you to delete it.'); continue; }
-    if (mine.has(k)) doubt(f.path, `It is on the list twice, also as ${mine.get(k)!.path}. To Windows that is one file.`); mine.set(k, f);
+    if (f.change !== 'delete' && mine.has(k)) doubt(f.path, `It is on the list to copy twice, also as ${mine.get(k)!.path}, and to Windows that is one file. Give one of the two another name.`); mine.set(k, f); // two old names of one file to delete do no harm
   }
   for (const [k, f] of copies) {
     const from = f.source ?? f.path; const file = now.get(same(from)); const at = mapOfPlace(k);
@@ -84,14 +98,11 @@ export async function lastCheck(o: LastCheck): Promise<Doubt[]> {
     if (copies.has(k)) continue; // the same file under other capitals: first deleted, then copied
     const there = now.get(k)?.path ?? disk.get(k); if (there) { doubt(f.path, `The list asks you to delete this file on your server, but your working copy still has it${there === f.path ? '' : `, as ${there}`}.`); continue; }
     // a file of a map is only surely not needed any more while the file that would name it is there, or when the whole map is gone
-    const map = posix.basename(k) === CORE && !inMods(k) ? posix.dirname(k) : inMods(k) ? null : mapOfPlace(k);
+    const map = posix.basename(k) === CORE && isMap(posix.dirname(k)) ? posix.dirname(k) : inMods(k) ? null : mapOfPlace(k);
     if (map !== null && !now.has(`${map}/${CORE}`) && [...now.keys()].some((p) => p.startsWith(`${map}/`))) doubt(f.path, `The list asks you to delete this file on your server, but the map it belongs to is still in your working copy and has no ${CORE} any more. So Studio cannot tell what the game still needs. Put that file back, or go back in History to before it went.`);
   }
 
   // 2. the server after the owner has done what the list says: first the deletes, then the copies
-  const after = new Map<string, readonly (string | null)[]>(start.map((f) => [same(f.path), [f.oid]]));
-  const said = new Map<string, (string | null)[][]>(); for (const [path, may] of o.server) said.set(same(path), [...(said.get(same(path)) ?? []), may.map((v) => v.oid)]);
-  for (const [k, all] of said) { const files = all.filter((may) => may.some((oid) => oid !== null)); after.set(k, files.length ? files.flat() : [null]); } // two names of one file: the one that is there counts
   for (const k of deletes.keys()) after.set(k, [null]); for (const [k, f] of copies) after.set(k, [f.oid]);
   const has = (k: string, oid: string) => { const may = after.get(k); return !!may && may.every((v) => v === oid); };
 
@@ -101,13 +112,14 @@ export async function lastCheck(o: LastCheck): Promise<Doubt[]> {
     let entries: unknown; try { entries = (JSON.parse(text) as { entries?: unknown }).entries; } catch { throw new BatchError('history-unavailable', `Studio could not make its last check: its own record ${records[i]!.path} cannot be read. Nothing was changed.`); }
     if (Array.isArray(entries)) for (const e of entries as { item?: unknown; file?: unknown }[]) if (typeof e.item === 'string' && typeof e.file === 'string') { const k = same(e.item); approved.set(k, (approved.get(k) ?? new Set()).add(same(e.file))); }
   }
-  const elsewhere = new Set<string>(); const texts = await textsOf(o.repoRoot, cores);
+  const elsewhere = new Set<string>(), wanted = new Set<string>(); const texts = await textsOf(o.repoRoot, cores);
   for (const [i, c] of cores.entries()) for (const line of new Set(named(texts[i]!))) {
     const place = same(posix.normalize(`${posix.dirname(c.path)}/${line}`)); const gone = deletes.get(place);
     if (gone && !copies.has(place)) { doubt(gone.path, `The list asks you to delete this file on your server, but ${c.path} still makes the game read it.`); continue; }
     if (!line.startsWith('mod_loot/') || line === OWN || now.has(place)) continue;
     const files = [...(approved.get(line) ?? [])].flatMap((k) => { const f = now.get(k); return f ? [f] : []; }); const sent = copies.get(place);
     if (sent ? !files.some((f) => same(f.path) === same(sent.source ?? '')) : !files.some((f) => has(place, f.oid))) { doubt(sent?.path ?? c.path, `${c.path} makes the game read ${line}, and your server would not have the file you approved for it.`); continue; }
+    wanted.add(place);
     for (const f of files) elsewhere.add(same(f.path));
   }
   for (const f of copies.values()) if (f.source !== undefined && !elsewhere.has(same(f.source))) doubt(f.path, `No line that you approved sends ${f.source} to this place.`);
@@ -118,6 +130,9 @@ export async function lastCheck(o: LastCheck): Promise<Doubt[]> {
     if (elsewhere.has(k) && !k.startsWith(`${root}mpmissions/`)) continue; // the game reads it at its place in mod_loot, and where it lies with its mod it does not count
     doubt(f.path, 'Your server would not have this file as it is in your working copy, and the list does not say so.');
   }
+  // and no file stays there that the working copy does not have any more. A mod's file at its place in mod_loot is right while a line names it
+  const names = new Map([...start.map((f) => f.path), ...o.server.keys()].map((p) => [same(p), p]));
+  for (const [k, may] of after) if (may.some((v) => v !== null) && !now.has(k) && !wanted.has(k) && !copies.has(k) && !servers(k)) doubt(names.get(k) ?? k, 'Your working copy does not have this file any more, but your server would keep it: the list does not ask you to delete it.');
   for (const [k, names] of twice) if (!servers(k)) doubt(names[0]!, `Git holds ${names.join(' and ')}, and to Windows these are one file. Give one of them another name, or take it out of Git.`);
   return [...out.values()].sort((a, b) => (a.path < b.path ? -1 : 1));
 }

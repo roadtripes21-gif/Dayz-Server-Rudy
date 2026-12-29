@@ -297,9 +297,10 @@ async function folderState(folder: string, held: { name: string; oid: string }[]
       }
     };
     await walk(folder, '');
-    const problems: string[] = [];
-    for (const { name, oid } of held) {
-      const plain = there.get(name);
+    // to Windows two folders that differ in capitals only are one, and it keeps the first name: so names are compared without them
+    const under = new Map([...there.keys()].map((n) => [n.toLowerCase(), n])); const problems: string[] = [];
+    for (const { name: asked, oid } of held) {
+      const name = there.has(asked) ? asked : under.get(asked.toLowerCase()) ?? asked; const plain = there.get(name);
       if (plain === undefined) problems.push(`${name} is missing`);
       else if (!plain || gitBlobOid(await readPatiently(join(folder, ...name.split('/')))) !== oid) problems.push(`${name} is not the same any more`);
       there.delete(name);

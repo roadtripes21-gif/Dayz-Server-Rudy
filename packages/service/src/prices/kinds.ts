@@ -86,16 +86,17 @@ const chosen: ProposalMaker = async (ws, req, from) => {
       list.push({ item: r.name, ...note(r, r.colours!.length ? `and ${count(r.colours!.length, 'colour')} at the same price` : ''), before: null, after: n(r.price) });
     }
     // what is said about selling rests on the whole files a trader offers and on the items it lists by itself; a trader file that cannot be read can hold both
-    const names = fresh.flatMap((r) => [r.name, ...r.colours!]); const { whole, alone, clash } = traders.ways(into.name, names);
+    const { whole, alone, clash, follow: with_ } = traders.ways(into.name, fresh.map((r) => ({ name: r.name, colours: r.colours! })));
     const old = (into.there?.doc.items ?? []).some((i) => traders.item(i.className, ...i.variants).length); const one = fresh.length === 1;
     const until = traders.file(into.name).length || traders.unread.length ? '' : alone.length ? 'No trader offers that whole file. ' : `No trader offers that file, so ${old ? `the new ${one ? 'item is' : 'items are'} not` : 'nothing in it is'} sold until you add ${old && !one ? 'them' : 'it'} to a trader. `;
     notes.push(`${count(fresh.length, 'new item goes', 'new items go')} into ${into.there ? `${into.name}.json` : `a new Market file, ${into.name}.json`}. ${until}A new item is sold without a magazine or other parts.`);
     // the number behind a trader's entry says whether players can buy it there at all (F-600)
-    const it = one ? 'the new item' : 'the new items', them = one ? 'it' : 'them'; const by = (way: Way, say: (on: string, single: boolean) => string) => { const on = whole[way]; if (on) warnings.push(say(on.join(', '), on.length === 1)); };
-    by('buy', (on, single) => `${one ? 'The new item is' : 'The new items are'} on sale at once: ${on} ${single ? 'offers' : 'offer'} everything in ${into.name}.json.`);
-    by('sell', (on) => `At ${on} players can only sell what is in ${into.name}.json, so they can sell ${it} there at once, but not buy ${them}.`);
-    by('part', (on, single) => `${on} ${single ? 'lists' : 'list'} ${into.name}.json for attachments only, so players can get ${it} there at once, but only as ${one ? 'an attachment' : 'attachments'}.`);
-    by('unsure', (on, single) => `${on} ${single ? 'lists' : 'list'} ${into.name}.json in a way Studio does not know, so it does not know whether ${it} ${one ? 'is' : 'are'} on sale at once.`);
+    // of several new items one can be on that trader's own list in another way: nothing is said about that one here, and the others are not lost by it (F-660)
+    const by = (way: Way, say: (on: string, single: boolean, it: string, just: boolean) => string) => { for (const { on, not } of whole[way] ?? []) warnings.push(say(on.join(', '), on.length === 1, not.length ? `the new ${one ? 'item and its colours' : 'items'} except ${not.join(', ')}` : one ? 'the new item' : 'the new items', one && !not.length)); };
+    by('buy', (on, single, it, just) => `T${it.slice(1)} ${just ? 'is' : 'are'} on sale at once: ${on} ${single ? 'offers' : 'offer'} everything in ${into.name}.json.`);
+    by('sell', (on, _, it, just) => `At ${on} players can only sell what is in ${into.name}.json, so they can sell ${it} there at once, but not buy ${just ? 'it' : 'them'}.`);
+    by('part', (on, single, it, just) => `${on} ${single ? 'lists' : 'list'} ${into.name}.json for attachments only, so players can get ${it} there at once, but only as ${just ? 'an attachment' : 'attachments'}.`);
+    by('unsure', (on, single, it, just) => `${on} ${single ? 'lists' : 'list'} ${into.name}.json in a way Studio does not know, so it does not know whether ${it} ${just ? 'is' : 'are'} on sale at once.`);
     const listed = (of: { name: string; on: string[] }[], say: (single: boolean) => string) => { if (of.length) warnings.push(`On a trader's own list ${say(of.length === 1)}: ${of.map((a) => `${a.name} (${a.on.join(', ')})`).join('; ')}.`); };
     const own = (way: Way) => alone.flatMap((a) => (a.ways[way] ? [{ name: a.name, on: a.ways[way] }] : []));
     listed(own('buy'), (single) => `already, so ${single ? 'its price counts' : 'their prices count'} there at once`);
@@ -103,8 +104,10 @@ const chosen: ProposalMaker = async (ws, req, from) => {
     listed(own('part'), (single) => `already, so players can get ${single ? 'it' : 'them'} there at once, but only as ${single ? 'an attachment' : 'attachments'}`);
     listed(own('unsure'), (single) => `in a way Studio does not know, so it does not know whether ${single ? 'this item is' : 'these items are'} on sale there at once`);
     listed(clash, () => 'in another way than the whole file, and Studio does not know which of the two counts');
+    if (with_.length) warnings.push(`The same goes for ${with_.length === 1 ? 'this colour, which is not on that list by itself' : 'these colours, which are not on that list by themselves'}: ${with_.map((a) => `${a.name} (${a.on.join(', ')})`).join('; ')}.`);
     // a trader's file says what they offer, traders.map whether players meet them at all (F-603)
-    const named = [...new Set([...Object.values(whole).flat(), ...alone.flatMap((a) => Object.values(a.ways).flat()), ...clash.flatMap((a) => a.on)])].sort(); const away = named.filter((t) => traders.nowhere?.includes(t));
+    const named = [...new Set([...Object.values(whole).flat().flatMap((g) => g.on), ...alone.flatMap((a) => Object.values(a.ways).flat()), ...clash.flatMap((a) => a.on)])].sort(); const away = named.filter((t) => traders.nowhere?.includes(t));
+    for (const twins of traders.twins) if (twins.some((t) => named.includes(t))) notes.push(`Trader files with one name: ${twins.join(', ')}. Studio does not know which of them your server reads, so what is said here about them counts only for that one.`);
     if (away.length) warnings.push(`No line of traders.map places ${away.join(', ')}, so this counts there only once ${away.length === 1 ? 'that trader stands' : 'those traders stand'} on the map.`);
     if (traders.unread.length) warnings.push(`Studio cannot read ${traders.unread.map((p) => `${nameOf(p)}.json`).join(', ')}, so it does not know whether ${traders.unread.length === 1 ? 'that trader sells' : 'those traders sell'} the new ${one ? 'item' : 'items'} at once.`);
   }
