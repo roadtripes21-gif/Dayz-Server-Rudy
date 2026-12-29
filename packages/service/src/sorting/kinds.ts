@@ -124,7 +124,7 @@ const sortListOf: ProposalMaker = async (ws, req, from) => {
       const n = amounts.rows.length; const what = `${saidOf(change, now, list)}, and ${n === 1 ? '1 item gets another amount' : `${items(n)} get other amounts`}`;
       return {
         files: [...files, ...amounts.files], requiresConfirmation: false, summary: `Subcategories: ${what}`,
-        preview: { fields: amounts.fields, bytes: [], notes: [...amounts.moves.map(moveText), ...amounts.stays], warnings: [], amounts: { moves: amounts.moves, stays: amounts.stays },
+        preview: { fields: amounts.fields, bytes: [], notes: [...amounts.moves.map(moveText), ...amounts.stays], warnings: amounts.unsure, amounts: { moves: amounts.moves, stays: amounts.stays },
           list: { title: 'Subcategories', change: what, suggested: false, added: 0, columns: { before: 'Nominal now', after: 'New nominal' }, rows: amounts.rows, made: 'You chose this on the Categories tab of Sorting. A subcategory has a percentage in Economy, so the amounts of its items go with it: worked out from their stock and always rounded up. No AI was used.',
             writes: 'Only the nominal and min of the items in the list above. Nothing else in a server file changes: the name of a subcategory is never written into one.' } },
       };

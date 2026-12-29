@@ -6,7 +6,7 @@ import {
 import type { EconomyNote, ProposedEntry, SortingNote } from '../batch/ledger';
 import { economyHistory, partsOf, percentOf, remembered, type Remembered } from '../batch/economy';
 import { bad, conflict, notFound, unprocessable } from './errors';
-import { NOT_SORTED, subcategories } from './subcategories';
+import { asMade, NOT_SORTED, subcategories } from './subcategories';
 import type { Workspace } from './workspace';
 import { buildZoneNew, buildTraderPlace, buildZoneDelete, buildTraderRemove, lineMarks, lineNow, whichOnes, zoneChanged, zoneLook, zonePlace, zoneSeen } from './places';
 
@@ -260,7 +260,7 @@ async function buildTypesPercent(ws: Workspace, req: Req, from: TypesReads): Pro
       entries: planned.map((i) => ({ item: i.name, field: i.field, oldValue: String(i.before), newValue: String(i.after), proposal: '', source: 'arithmetic' })), economy: [note] }],
     preview: {
       fields: planned.map((i) => ({ path, item: i.name, field: i.field, before: i.before, after: i.after! })),
-      bytes: [], notes: [], warnings: edits.warnings, // no byte lines: hundreds of them, each saying what its row in the item list says
+      bytes: [], notes: [], warnings: [...edits.warnings, ...asMade(subs?.unsure ?? [])], // no byte lines: hundreds of them, each saying what its row in the item list says
       group: {
         category, ...(part ? { part: { id: part.id, name: part.said } } : {}), ...(parts.length ? { parts: parts.map((p) => ({ name: p.said, was: p.was })) } : {}), percent, items: n, before: plan.totals.before - leftOut, after: plan.totals.after - leftOut, zeros: plan.zeros.length, unchanged: plan.unchanged.length,
         locked: [...new Set(plan.locked.map((l) => l.name))], excepted: except, overLimit: plan.overLimit,

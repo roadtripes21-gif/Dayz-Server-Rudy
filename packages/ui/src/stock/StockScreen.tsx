@@ -171,6 +171,7 @@ function Notes({ data }: { data: StockData }) {
   const { facts, list } = data.sources; const missing = [facts, list].filter((s) => !s.ok).map((s) => s.message).join(' ');
   return <>
     {data.unread.map((u) => <div key={u.path} className="stk-note warn" role="note">{u.path} could not be read, so its items are not here: {u.message}</div>)}
+    {data.elsewhere?.map((t) => <div key={t} className="stk-note warn" role="note">{t}</div>)}
     {data.doubts.map((t) => <div key={t} className="stk-note warn" role="note">{t}</div>)}
     {missing ? <div className="stk-note" role="note">{missing} Studio finds fewer close vanilla items without {!facts.ok && !list.ok ? 'them' : 'it'}.</div> : null}
     {data.unread.length ? <div className="stk-note" role="note">{LEAST_MEANS}</div> : null}

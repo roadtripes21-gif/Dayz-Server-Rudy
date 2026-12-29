@@ -2,14 +2,14 @@
 // so that a percentage never says one thing and the file another. Undoing it goes the same way back. Read only: it says what would change.
 import { planCategoryPercent, planTypesChanges, sha256Hex, sortItems, type ListChange, type PercentChange, type SortList, type Sorting } from '@studio/core';
 import { COUNT_MAX, toStored, type FileChangeData, type PreviewField, type ProposalList, type TypesReads } from '../api/proposals';
-import { groupsIn } from '../api/subcategories';
+import { asMade, groupsIn, mayBeElsewhere } from '../api/subcategories';
 import { classify, type Workspace } from '../api/workspace';
 import { economyHistory, percentOf, withPercents } from '../batch/economy';
 import { sharedReader, type SortingNow } from './read';
 import { decisions, sortingState } from './state';
 
 export interface Move { from: number; to: number; items: number }
-export interface Amounts { files: FileChangeData[]; fields: PreviewField[]; rows: ProposalList['rows']; /** The percentages, before and after. */ moves: Move[]; /** What stays as it is, and why. */ stays: string[] }
+export interface Amounts { files: FileChangeData[]; fields: PreviewField[]; rows: ProposalList['rows']; /** The percentages, before and after. */ moves: Move[]; /** What stays as it is, and why. */ stays: string[]; /** Files that could not be read, by which an item can be in another subcategory. */ unsure: string[] }
 
 /** Sorting everything again takes a second or more, and every open proposal is made again for each look at the list. */
 const sorted = new WeakMap<SortingNow, Map<string, Sorting>>();
@@ -24,7 +24,7 @@ const counts = (nominal: number, min: number) => `${nominal.toLocaleString('en-G
 export async function amountsFor(ws: Workspace, from: TypesReads, change: ListChange, list: SortList): Promise<Amounts | null> {
   // only where a subcategory has a percentage of its own can another subcategory mean another amount
   const paths = withPercents(await economyHistory(ws.repoRoot), (await ws.list()).filter((p) => classify(p) === 'types'), (n) => n.group !== undefined); if (!paths.length) return null;
-  const now = await sharedReader(ws).now(); const after = await sortedWith(ws, now, change, list); const moves = new Map<string, Move>(); const own: string[] = [], over: string[] = [], unread: string[] = []; const out: Amounts = { files: [], fields: [], rows: [], moves: [], stays: [] };
+  const now = await sharedReader(ws).now(); const after = await sortedWith(ws, now, change, list); const moves = new Map<string, Move>(); const own: string[] = [], over: string[] = [], unread: string[] = []; const out: Amounts = { files: [], fields: [], rows: [], moves: [], stays: [], unsure: [] };
   for (const path of paths) {
     const { buf, doc } = await from.types(path); if (!doc.ok) { unread.push(path); continue; }
     const known = await from.remembered(path, doc); if (!known.parts.size) continue;
@@ -48,6 +48,7 @@ export async function amountsFor(ws: Workspace, from: TypesReads, change: ListCh
     out.rows.push(...changed.map((c) => ({ item: c.name, ...(paths.length > 1 ? { note: path } : {}), before: counts(c.oldNominal, c.oldMin), after: counts(c.newNominal, c.newMin) })));
   }
   if (!out.files.length) return null;
+  out.unsure = asMade([...new Set(paths.flatMap((p) => mayBeElsewhere(now, p)))]);
   out.moves = [...moves.values()].filter((m) => m.items);
   out.stays = [...(own.length ? [`Set by you, or changed outside Studio, so left alone: ${names(own)}.`] : []), ...(over.length ? [`Left alone because they would go above ${COUNT_MAX}: ${names(over)}.`] : []), ...unread.map((path) => `${path} cannot be read, so its items keep their amounts.`)];
   return out;
