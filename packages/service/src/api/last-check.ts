@@ -69,7 +69,7 @@ export async function lastCheck(o: LastCheck): Promise<Doubt[]> {
   /** What the running server writes itself: storage_1 and the like in the folder of a map, and battleye. By the path alone, so also when the map is gone; not a mod's folder of that name, nor one deeper in a map. */
   const servers = (key: string): boolean => {
     const at = /^(?:(.*?)\/)?(storage_-?\d+|battleye)\//.exec(key.slice(root.length)); if (!at) return false; const before = (at[1] ?? '').split('/'); if (before.includes('mods') || before.includes('mod_loot')) return false;
-    return before[0] !== 'mpmissions' || (at[2] !== 'battleye' && (before.length === 2 || (before.length > 2 && before.at(-1)!.includes('.') && !before.slice(1, -1).some((d) => d.includes('.'))))); // a map's folder is called name.map
+    return before[0] !== 'mpmissions' || (at[2] !== 'battleye' && (before.length === 2 || (before.length > 2 && before.at(-1)!.includes('.')))); // a map's folder is called name.map
   };
 
   // the server as it is now, before he does anything

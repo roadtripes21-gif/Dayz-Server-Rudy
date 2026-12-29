@@ -26,10 +26,11 @@ describe('server-own', () => {
   it('says that nothing happens with these files, and that he does not have to do anything', () => {
     const found = (n: number) => ({ id: 'server-own', level: 'look' as const, items: Array.from({ length: n }, () => ({ path: 'server-copy/mpmissions/demo.island/storage_1/x.bin', detail: 'x' })) }); const rest = 'Studio never copies, replaces or deletes such files on your server: they hold what your players own (the storage folders), or belong to BattlEye. You do not have to do anything.';
     expect(checkText(found(1), 3).join(' ')).toBe(`1 file belongs to the running server itself. ${rest}`); expect(checkText(found(3), 3).join(' ')).toBe(`3 files belong to the running server itself. ${rest}`);
-    const one = found(2); one.items[0]!.detail = 'It was changed and that is not saved in Git. Put it back.'; const said = checkText(one, 3).join(' '); expect(said).toContain('But Studio cannot save, or go back in History, while a change to such a file is not saved in Git. What to do stands below.'); expect(said).not.toContain('You do not have to do anything');
+    const one = found(2); one.items[0]!.detail = 'It was changed and that is not saved in Git. Put it back.'; const said = checkText(one, 3).join(' '); expect(said).toContain('But Studio cannot save, or go back in History, while a change to such a file is not saved in Git: put the file back, delete it if it is a leftover, or save it in Git yourself.'); expect(said).not.toContain('You do not have to do anything');
   });
   it('a folder that only has such a name is named, with what he can do', () => {
     const like = { id: 'server-like', level: 'look' as const, items: [{ path: 'server-copy/profile/SomeMod/storage_1', detail: 'x' }] };
     expect(checkText(like, 3).join(' ')).toBe('1 folder is left out here. By the name, Studio takes it for what the running server keeps for itself, so it reads and copies nothing there. If a mod of yours needs what is in it, copy that to your server by hand.');
+    expect(checkText({ ...like, items: [{ ...like.items[0]!, detail: 'x: It was changed and that is not saved in Git.' }] }, 3).join(' ')).toContain('by hand. But Studio cannot save, or go back in History, while');
   });
 });

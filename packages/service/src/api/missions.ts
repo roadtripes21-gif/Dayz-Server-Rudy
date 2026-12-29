@@ -38,16 +38,16 @@ export function serverKeeps(path: string, workDir: string): boolean {
   const rel = below(path, workDir); const at = rel === null ? null : /^(?:(.+?)\/)?(?:(storage_-?\d+)|battleye)\//i.exec(rel); if (!at) return false;
   const above = low(at[1] ?? '').split('/'); if (above.includes('mods') || above.includes('mod_loot')) return false;
   if (above[0] !== 'mpmissions') return true;
-  return at[2] !== undefined && above.length > 1 && (above.length === 2 || above.slice(1).findIndex((d) => d.includes('.')) === above.length - 2); // a map's folder is called name.map, also when it lies deeper; what lies in one is no map
+  return at[2] !== undefined && above.length > 1 && (above.length === 2 || above.at(-1)!.includes('.')); // a map's folder is called name.map, also when it lies deeper, as a copy of a map can
 }
 /**
- * The folders among those of `serverKeeps` that only have such a name, as far as Studio can see: a storage folder outside mpmissions with no map around it, and a battleye folder deeper than the server's own or that of its
- * profile. They are left alone too, but not in silence: a mod can have made one, and then the owner has to know that nothing in it is copied (fresh review of pull request 101).
+ * The folders among those of `serverKeeps` that only have such a name, as far as Studio can see: a storage folder with no map around it, unless it lies straight in a folder of mpmissions, and a battleye folder deeper than the server's own or
+ * that of its profile, which can be any folder of the working copy. They are left alone too, but not in silence: a mod can have made one, and then the owner has to know that nothing in it is copied (fresh review of pull request 101).
  */
 export function perhapsKept(everything: readonly string[], workDir: string): string[] {
   const all = new Set(everything.map(low)); const found = new Map<string, string>();
   for (const p of everything) {
-    if (!serverKeeps(p, workDir)) continue; const rel = below(p, workDir)!; const at = /^(?:(.+?)\/)?(storage_-?\d+|battleye)(?=\/)/i.exec(rel)!; const above = at[1] ?? ''; if (low(above).startsWith('mpmissions/')) continue;
+    if (!serverKeeps(p, workDir)) continue; const rel = below(p, workDir)!; const at = /^(?:(.+?)\/)?(storage_-?\d+|battleye)(?=\/)/i.exec(rel)!; const above = at[1] ?? ''; if (/^mpmissions\/[^/]+$/i.test(above)) continue;
     const map = low(above === '' ? workDir : `${workDir}/${above}`); const sure = low(at[2]!) === 'battleye' ? !above.includes('/') : [CORE_FILE, LIMITS_FILE, 'db/types.xml'].some((f) => all.has(`${map}/${f}`));
     const folder = p.slice(0, p.length - rel.length + at[0].length); if (!sure && !found.has(low(folder))) found.set(low(folder), folder);
   }
