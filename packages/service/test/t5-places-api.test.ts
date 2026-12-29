@@ -212,6 +212,19 @@ describe('T5: placing traders (trader-place)', () => {
     expect((await r.post('/api/proposals', { kind: 'trader-place', file: MAP, lines: [line({ trader: `${BUNDLE}/traders/Odd.Name.json` })] })).body.error.message).toMatch(/cannot hold/);
   });
 
+  it('refuses a trader file whose name another one has: the line could not say which was chosen (F-661)', async () => {
+    const r = await rig(); const EXAMPLE = 'server-copy/mods/A pack/traders/weapons.json'; const FISH = `${BUNDLE}/traders/Fishing.json`; const place = (trader: string) => r.post('/api/proposals', { kind: 'trader-place', file: MAP, lines: [line({ trader })] });
+    const early = await place(WEAPONS); expect(early.status).toBe(201); const approved = await place(WEAPONS); expect((await r.post(`/api/proposals/${early.body.id}/reject`, {})).status).toBe(200); expect((await r.post(`/api/proposals/${approved.body.id}/approve`, {})).status).toBe(200);
+    r.repo.write(EXAMPLE, text(r, WEAPONS)); r.repo.write(FISH, text(r, WEAPONS)); commitAll(r, 'an example'); const before = text(r, MAP);
+    for (const [mine, other] of [[WEAPONS, EXAMPLE], [EXAMPLE, WEAPONS]] as const) {
+      const p = await place(mine); expect(p.status).toBe(422); expect(p.body.error).toMatchObject({ code: 'same-name', message: `Trader 1: ${mine} cannot be placed, because another trader file has the same name: ${other}. A line of traders.map gives only that name, so it would not say which of them you chose. Take the one that is only an example out of your working copy first.` });
+    }
+    // one that was approved before the example came is not saved any more
+    expect((await r.get(`/api/proposals/${approved.body.id}`)).body.status).toBe('stale'); expect((await r.post('/api/batches', { proposalIds: [approved.body.id] })).status).toBe(409); expect(text(r, MAP)).toBe(before);
+    expect((await place(FISH)).status).toBe(201); // a name of its own is as before
+    r.repo.git('rm', '-q', EXAMPLE); commitAll(r, 'example out'); expect((await place(WEAPONS)).status).toBe(201);
+  });
+
   it('is stale when traders.map changed; two placements on one traders.map conflict', async () => {
     const r = await rig();
     const a = await r.post('/api/proposals', { kind: 'trader-place', file: MAP, lines: [line()] });

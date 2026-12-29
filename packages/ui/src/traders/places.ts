@@ -2,7 +2,7 @@
 // unsent edits in the screen's one edits store (so Undo, the leave warning and Send work on it unchanged) and goes to Proposals as a 'zone-new'
 // or 'trader-place' proposal. The service checks everything again; these checks only keep Send off for a value it would refuse.
 import type { TraderFile, TraderZoneRow, TradersMapData } from '../api';
-import { parseCoordinate, type Job } from './model';
+import { parseCoordinate, twinText, type Job } from './model';
 
 /** The same limits the service checks (F-177 caps; facing 0 to 360, owner 21 Dec 2026). */
 export const PLACE = { radiusMin: 1, radiusMax: 2000, xzMax: 16384, yMax: 1000, facingMax: 360, nameMax: 64, linesMax: 50, clothesMax: 40, radiusDefault: '150' };
@@ -67,6 +67,7 @@ export function checkNewTrader(t: NewTraderTexts, traders: TraderFile[]): { line
   const file = traders.find((x) => x.path === t[0]);
   if (!file) problems.push('Choose a trader file.');
   else if (!/^[A-Za-z0-9_-]+$/.test(file.file)) problems.push(`The trader file name "${file.file}" has characters a traders.map line cannot hold.`);
+  const twin = twinText(file, traders); if (twin) problems.push(twin);
   const character = t[1].trim();
   if (!character) problems.push('Give the character (for example a name already used in traders.map).');
   else if (character.length > PLACE.nameMax || !CLASS_NAME.test(character)) problems.push('The character must be a class name: letters, numbers and _ only.');
