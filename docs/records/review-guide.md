@@ -17,7 +17,7 @@ The charter wins over this page. A review is there to find what would hurt the o
 | --- | --- |
 | Studio code that writes, deletes, restores or exports files, or says something is saved or verified | Everything on this page, then a second pass that looks only for faults. Keep looking until new checks stop finding anything |
 | Any other app code | Everything except "File writing", once |
-| Tests, the automatic checks, settings or tools | Read all of it, check it against the decisions, and check that no test was weakened |
+| Tests, the automatic checks, settings or tools | Read all of it, check it against the decisions, and check that no test was weakened, with the point on changed tests under "How to review" |
 | Documents, the written rules included | The sanity check below, instead of "How to review" |
 | Only words on a screen | The quick check below, instead of "How to review" |
 
@@ -57,6 +57,7 @@ The reviewer works in its own throwaway copy of the exact version under review.
 7. Check each claim yourself. A claim without evidence is "not checked".
 8. When you find a fault, name the kind of fault and look for every other case of it.
 9. When the pull request adds a line to `goneTests` or `allowedSkips` in `test-baseline.json`, or lowers a number there, find the owner's typed yes to exactly that, and name it with its time in the review. Without it, that is a blocker. The checks on GitHub cannot see a yes: a `goneTests` line lets a missing test through with any reason, and a listed skip or a lower number needs no reason at all (F-670).
+10. For each test that was changed without the owner's yes, compare the old and the new version, break the code it guards on purpose, and see the new version fail. Write "as strict" or "stricter" in the review. If you cannot, it needs the owner's yes.
 
 **File writing: try to break it.** This is done before the change may merge. Change a real file and compare the bytes, with both kinds of line ending. Restore it and compare again. Feed it damaged and random files. For Export, the percentages and Proposals, also play new random orders with a number of your own (`project-conventions` skill, "Random orders"). Make each step fail halfway, and make the recovery itself fail. Nothing may be left half done without saying so. Then, only on throwaway copies of the real files and of files you make up, look for faults the way Codex does:
 - **Awkward files:** an unusual but valid layout, comments and extra details in a line, the same name twice or in other capitals, a name Studio uses itself, a line of another kind.

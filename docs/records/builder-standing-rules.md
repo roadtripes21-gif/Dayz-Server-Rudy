@@ -9,7 +9,7 @@ The charter and `CLAUDE.md` win over this page. How a goal runs, when to stop an
 ## While you build
 - Tests first. Every change in behaviour has a test that fails before the change and passes after it. Watch it fail.
 - Find the cause before you fix a fault.
-- Never skip, loosen or delete a test. If one is wrong, say so in the pull request: changing it needs the owner's yes.
+- Never skip, loosen or delete a test without the owner's yes. When you may change one without asking: `build-block-rule.md`, section 4.
 - Do not touch `server-copy/`, `studio/item-facts.sqlite` or a live server, and never run `npm run facts`.
 - Small commits. No secrets.
 
