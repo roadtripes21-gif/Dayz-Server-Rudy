@@ -18,6 +18,11 @@ export function traderNames(traders: readonly TraderFile[]): (t: TraderFile) => 
 }
 /** Two trader files with one name: a line of traders.map gives only the name (F-605). */
 export const SAME_NAME = (path: string, others: readonly string[]): string => `This is ${path}. ${others.length === 1 ? 'Another trader file has' : 'Other trader files have'} the same name: ${others.join(', ')}. Studio does not know which of them your server reads, so check that this is the right one before you change it.`;
+/** Why such a file cannot be placed: the line would not say which of the two was chosen (F-661). Null: its name is its own. */
+export function twinText(file: TraderFile | undefined, traders: readonly TraderFile[]): string | null {
+  const twins = file ? traders.filter((t) => t.path !== file.path && t.file.toLowerCase() === file.file.toLowerCase()).map((t) => t.path).sort() : []; if (!twins.length) return null; const one = twins.length === 1;
+  return `${file!.path} cannot be placed, because ${one ? 'another trader file has' : 'other trader files have'} the same name: ${twins.join(', ')}. A line of traders.map gives only that name, so it would not say which of them you chose. Take ${one ? 'the one that is' : 'those that are'} only an example out of your working copy first. Studio saves again once that change is in Git.`;
+}
 /** Under a zone, while a line of traders.map cannot be read: somebody may stand there (F-574). */
 export const NOBODY_SEEN = 'No trader that Studio can read';
 

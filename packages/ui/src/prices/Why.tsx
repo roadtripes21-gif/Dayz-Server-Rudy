@@ -1,6 +1,6 @@
 // The panel on the right of the page "Trader prices": what the two prices of the chosen item rest on, and what Studio points out about it.
 import type { ReactNode } from 'react';
-import type { PriceCategory, PriceRow, PricesData, Ways } from './api';
+import type { Offers, PriceCategory, PriceRow, PricesData, Ways } from './api';
 import { gapOf, isNew, MEASURES, money, nowText, times } from './model';
 
 const Card = ({ title, tone = '', children }: { title: string; tone?: string; children: ReactNode }) => <div className={`card tight${tone}`}><div className="lab">{title}</div><div className="what">{children}</div></div>;
@@ -22,25 +22,37 @@ export function WhyPanel({ row: r, category: c, data }: { row: PriceRow | null; 
 /**
  * Whether a new item is on sale as soon as it has a price: a trader can list the whole file, or the item by itself already. The number behind such an entry says
  * whether players can buy it there, only sell it, or only get it as an attachment; every trader that has it is named, and "only once you add it" is said only when none has (F-600).
+ * With colours, each sentence names the ones it is about: one colour can be on a trader's own list in another way than the rest (F-660).
  */
 function Selling({ r, c, unread, nowhere }: { r: PriceRow; c: PriceCategory; unread: readonly string[]; /** Traders that traders.map does not place (F-603). */ nowhere: readonly string[] }) {
-  const some = r.colours.length > 0; const them = some ? 'them' : 'it', are = some ? 'they are' : 'it is'; const lines: string[] = []; const named = new Set<string>();
-  const say = (on: readonly string[] | undefined, line: (names: string, one: boolean) => string) => { on?.forEach((t) => named.add(t)); if (on?.length) lines.push(line(on.join(', '), on.length === 1)); };
-  const file = (way: keyof Ways) => (c.into.ways ?? { buy: c.into.offered })[way]?.filter((t) => !r.clash?.every.includes(t)); const own = r.ways ?? { buy: r.onTrader };
-  const has = (names: string, one: boolean) => `${names} already ${one ? 'has' : 'have'} ${some ? 'one or more of them' : 'it'} on ${one ? 'its' : 'their'} own list`; const those = some ? 'those' : 'it'; const part = some ? 'attachments' : 'an attachment';
-  say(file('buy'), (t, one) => `${t} ${one ? 'offers' : 'offer'} that whole file, so it is on sale at once.`);
-  say(own.buy, (t, one) => `${has(t, one)}, so the price counts there at once.`);
-  const buys = lines.length > 0;
-  say(file('sell'), (t) => `At ${t} players can only sell what is in that file, so they can sell ${them} there at once, but not buy ${them}.`);
-  say(own.sell, (t, one) => `${has(t, one)}, so players can sell ${those} there at once, but not buy ${those}.`);
-  say(file('part'), (t, one) => `${t} ${one ? 'lists' : 'list'} that file for attachments only, so players can get ${them} there at once, but only as ${part}.`);
-  say(own.part, (t, one) => `${has(t, one)}, so players can get ${those} there at once, but only as ${part}.`);
-  say(file('unsure'), (t, one) => `${t} ${one ? 'lists' : 'list'} that file in a way Studio does not know, so it does not know whether ${are} on sale at once.`);
-  say(own.unsure, (t, one) => `${has(t, one)} in a way Studio does not know, so it does not know whether ${are} on sale there at once.`);
-  say(r.clash?.on, (t, one) => `${has(t, one)} in another way than that whole file, and Studio does not know which of the two counts.`);
+  const some = r.colours.length > 0; const names = [r.name, ...r.colours]; const lines: string[] = []; const named = new Set<string>(); const bought = new Set<string>();
+  const inFile = (Object.entries(c.into.ways ?? { buy: c.into.offered }) as [keyof Ways, string[]][]).map(([way, on]) => [way, [{ on, not: [] }]]);
+  const { whole, alone, clash, follow }: Offers = r.offers ?? { whole: Object.fromEntries(inFile), alone: r.onTrader ? [{ name: r.name, ways: { buy: r.onTrader } }] : [], clash: [], follow: [] };
+  const say = (on: readonly string[], line: (names: string, one: boolean) => string) => { on.forEach((t) => named.add(t)); if (on.length) lines.push(line(on.join(', '), on.length === 1)); };
+  /** `it`: whom the sentence is about, all of them unless some are not certain. */
+  const file = (way: keyof Ways, line: (names: string, one: boolean, it: string, just: boolean) => string) => whole[way]?.forEach(({ on, not }) => {
+    const rest = names.filter((n) => !not.includes(n)); if (way === 'buy' && on.length) rest.forEach((n) => bought.add(n));
+    say(on, (t, one) => line(t, one, !not.length ? (some ? 'them' : 'it') : rest.length === 1 ? rest[0]! : `all of them except ${not.join(', ')}`, rest.length === 1));
+  });
+  /** Traders with the same of them on their own list share a sentence. */
+  const list = (of: readonly { name: string; on: readonly string[] }[], line: (names: string, one: boolean, them: string, just: boolean) => string) => {
+    const by = new Map<string, string[]>(); for (const t of [...new Set(of.flatMap((x) => x.on))].sort()) { const key = of.filter((x) => x.on.includes(t)).map((x) => x.name).join(', '); by.set(key, [...(by.get(key) ?? []), t]); }
+    for (const [key, on] of by) say(on, (t, one) => line(t, one, some ? key : 'it', !key.includes(', ')));
+  };
+  const own = (way: keyof Ways) => alone.flatMap((a) => (a.ways[way] ? [{ name: a.name, on: a.ways[way] }] : [])); const has = (t: string, one: boolean, them: string) => `${t} already ${one ? 'has' : 'have'} ${them} on ${one ? 'its' : 'their'} own list`;
+  file('buy', (t, one, it, just) => `${t} ${one ? 'offers' : 'offer'} that whole file, so ${it === 'them' ? 'it is' : `${it} ${just ? 'is' : 'are'}`} on sale at once.`);
+  list(own('buy'), (t, one, them) => `${has(t, one, them)}, so the price counts there at once.`); own('buy').forEach((x) => bought.add(x.name));
+  file('sell', (t, _, it, just) => `At ${t} players can only sell what is in that file, so they can sell ${it} there at once, but not buy ${just ? 'it' : 'them'}.`);
+  list(own('sell'), (t, one, them, just) => `${has(t, one, them)}, so players can sell ${just ? 'it' : 'those'} there at once, but not buy ${just ? 'it' : 'those'}.`);
+  file('part', (t, one, it, just) => `${t} ${one ? 'lists' : 'list'} that file for attachments only, so players can get ${it} there at once, but only as ${just ? 'an attachment' : 'attachments'}.`);
+  list(own('part'), (t, one, them, just) => `${has(t, one, them)}, so players can get ${just ? 'it' : 'those'} there at once, but only as ${just ? 'an attachment' : 'attachments'}.`);
+  file('unsure', (t, one, it, just) => `${t} ${one ? 'lists' : 'list'} that file in a way Studio does not know, so it does not know whether ${it === 'them' ? 'they' : it} ${just ? 'is' : 'are'} on sale at once.`);
+  list(own('unsure'), (t, one, them, just) => `${has(t, one, them)} in a way Studio does not know, so it does not know whether ${just ? 'it is' : 'those are'} on sale there at once.`);
+  list(clash, (t, one, them) => `${has(t, one, them)} in another way than that whole file, and Studio does not know which of the two counts.`);
+  list(follow, (t, _, them, just) => `At ${t} the same goes for ${them}, which ${just ? 'is not on that list by itself' : 'are not on that list by themselves'}.`);
   say(nowhere.filter((t) => named.has(t)), (t, one) => `No line of traders.map places ${t}, so this counts there only once ${one ? 'that trader stands' : 'those traders stand'} on the map.`);
-  if (!buys) say(unread.map((p) => p.split('/').pop()!), (t) => `Studio cannot read ${t}, so it does not know whether a trader sells ${them} at once.`);
-  return lines.length ? <span className="warntext">{lines.join(' ')}</span> : <>{some ? 'They are' : 'It is'} sold only once you add {them} to a trader.</>;
+  if (names.some((n) => !bought.has(n))) say(unread.map((p) => p.split('/').pop()!), (t) => `Studio cannot read ${t}, so it does not know whether a trader sells ${some ? 'them' : 'it'} at once.`);
+  return lines.length ? <span className="warntext">{lines.join(' ')}</span> : <>{some ? 'They are' : 'It is'} sold only once you add {some ? 'them' : 'it'} to a trader.</>;
 }
 const Item = ({ of }: { of: string }) => <span className="mono">{of}</span>;
 

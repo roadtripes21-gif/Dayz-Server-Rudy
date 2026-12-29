@@ -659,6 +659,7 @@ export function TradersScreen({ api, prices = httpPrices }: { api: StudioApi; pr
     <div key={k} className="place-trader place-new-trader" data-testid="new-trader">
       <span className="mono">{newTraderName(k)}</span>
       <span className="sub">new, unsent</span>
+      {checkNewTrader(edits[k] as NewTraderTexts, data?.traders ?? []).problems.map((p) => <span key={p} className="itemnote badtext">{p}</span>)}
       <button type="button" className="link" disabled={busy} aria-label={`Take out ${newTraderName(k)} from ${zoneName}`} onClick={() => takeOutPlace(k)}>Take out</button>
     </div>
   ));

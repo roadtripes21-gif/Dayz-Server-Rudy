@@ -5,10 +5,12 @@ export type Measure = 'damage' | 'rate' | 'capacity' | 'bullet' | 'cargo' | 'zoo
 export interface OwnPrice { price: number; /** The item it starts from and the owner's top price for that; null: it is his own top price. */ from: { name: string; top: number } | null; by: { measure: Measure; mine: number; theirs: number }[]; guess: boolean }
 /** By what players can do there, the traders: buy it, only sell it, get it only as an attachment, or a number Studio does not know. */
 export type Ways = Partial<Record<'buy' | 'sell' | 'part' | 'unsure', string[]>>;
+/** What a new item and its colours are to the traders, by the name. `not`: the names for which what is said of the whole file is not certain. `clash`: on that trader's own list in another way than the whole file. `follow`: a colour of such an item, itself not on that list. */
+export interface Offers { whole: Partial<Record<keyof Ways, { on: string[]; not: string[] }[]>>; alone: { name: string; ways: Ways }[]; clash: { name: string; on: string[] }[]; follow: { name: string; on: string[] }[] }
 export interface PriceRow {
   name: string; colours: string[]; differ: 'colours' | 'designs' | null; mod: string | null; /** A loot file has it. */ listed: boolean; /** Null: it is in no Market file. */ now: { low: number; top: number; follow: number } | null; locked: boolean;
   own: OwnPrice | null; theirs: number | null; far: boolean; low: { name: string; top: number } | null; spawns: boolean;
-  /** It is in no Market file, and these traders list it, or one of its colours, by itself already. */ onTrader?: string[]; /** What players can do there, unless they can buy it at every one of them. */ ways?: Ways; /** Traders that list one of them by itself in another way than the whole file; `every`: where that goes for each of them. */ clash?: { on: string[]; every: string[] };
+  /** It is in no Market file, and these traders list it, or one of its colours, by itself already. */ onTrader?: string[]; /** What players can do there. Not given for an item without colours that they can buy at every one of them. */ offers?: Offers;
 }
 export interface PriceCategory { name: string; path: string; rows: PriceRow[]; items: number; onTheirs: number; now: number | null; own: number | null; theirs: number | null; gap: number | null; far: boolean; /** Where new items of it go, and the traders that list that file already. Players can buy its items there, unless `ways` says otherwise. */ into: { name: string; there: boolean; offered: string[]; ways?: Ways } }
 export interface PricesData {

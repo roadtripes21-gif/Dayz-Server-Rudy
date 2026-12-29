@@ -20,13 +20,14 @@ One line per item: `- [ ] <what in plain words> (<source>, <date>)`. The Session
   - Give milestone 2 a new data folder, as the page says. Never open that folder with the older program (F-405).
   - The first real AI run is yours alone, after you saved your table of tiers by ammunition. Try one small mod. The web search is off; leave it off for that.
 - [x] Say whether the new sentences of DV-180 to DV-182 are fine: a trader where players can only sell a new item, or only get it as an attachment (approved by Ed from five pictures, 28 Dec 2026, 16:52 UTC)
-- [ ] Say whether a few new buttons and lists may stay: they went in before you had said yes to them, and the rule on words does not cover them (work on `milestone-2` goes on meanwhile; to be answered before milestone 2 goes into `main`; GR-010; D-052, point 4; 28 Dec 2026)
+- [x] Say whether a few new buttons and lists may stay: they went in before you had said yes to them, and the rule on words does not cover them (GR-010; D-052, point 4) (approved by Ed from four pictures, 28 Dec 2026, 22:56 UTC: "Yes all approved")
   - For what Claude suggests (`milestone-2/goal-6.md`): "Ask for a second opinion", "Never mind", "Read it again", the choice "Suggested by Claude" under "How sure", and the list "Unsure and refused answers". Pictures: `milestone-2/ai-suggestions/` in the project.
   - On Proposals, for a sorting change: two lists, one for what changes in the file and one for what only Studio keeps (`milestone-2/goal-2.md`). Picture: `milestone-2/sorting/codex-26dec/2-proposals-two-lists.png` in the project.
 - [ ] Look at the new words of milestone 2 when you click through it in the real Studio: `milestone-2/words-to-see.md` says what makes each one appear (D-052, 28 Dec 2026). They are approved, and nothing waits for it; say then what should read differently
 - [ ] Optional: protect the branch `milestone-2` on GitHub as `main` is, until it is merged (Goal 1, 25 Dec 2026)
 - [ ] Typed yes to bring milestone 2 into `main`, after Codex has seen all of it and you have looked (`milestone-2.md`; Goal 7, 26 Dec 2026)
 - [ ] Delete the temporary branch `claude/project-thread-rap4bt` on GitHub, under Branches (left from the Windows tests of 24 Dec; no pull request uses it; GitHub refuses the deletion to Claude; approved by Ed, 25 Dec 2026, 04:59 UTC)
+- [ ] Decide on using Export on a real server, apart from accepting milestone 2 and only after a try on a separate test server, because only the game can show whether it reads the new loot files (`milestone-2.md`, section 3; agreed by Ed, 29 Dec 2026, 03:02 UTC)
 - [ ] Do not use Export for the real server yet: the next Codex run has to agree with the fixes first (F-263, F-297, F-298, F-335, F-338, F-339, F-349 and F-350, found by the Codex runs of 23 to 26 Dec 2026; fixed since; ticked when Codex agrees)
 - [ ] Decide on accepting milestone 1, after the next Codex run and the look on your PC (GR-008; section 1 of `compliance-register-m1.md`; from block 6, 22 Dec 2026)
 

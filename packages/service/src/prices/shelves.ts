@@ -28,12 +28,18 @@ export function fileForNew(files: readonly MarketFile[], home: MarketFile): { pa
 
 /** By what players can do with it there, the traders that list a thing, by the names of their files. */
 export type Ways = Partial<Record<Way, string[]>>;
+/** What a new item and its colours are to the traders. One answer, that the proposal and "Why?" both speak from (F-660). */
+export interface Offers {
+  /** The traders that list the whole file. `not`: the names among those asked about for which that is not certain, because of `clash` or `follow`; a trader where that goes for every name is not here at all. */ whole: Partial<Record<Way, { on: string[]; not: string[] }[]>>;
+  /** Those that list one of the names by itself, and nothing says otherwise. */ alone: { name: string; ways: Ways }[];
+  /** Where a trader lists the file in one way and the name by itself in another, which of the two counts is not known (V-005). */ clash: { name: string; on: string[] }[];
+  /** A colour that is not on that trader's own list, while its item is under `clash` there: whether a colour goes with its item is not known either. */ follow: { name: string; on: string[] }[];
+}
 /** Which traders have something already, by the names of their files; by the whole path where two traders' files have the same name. A trader lists whole Market files, and also items one by one (F-551); the number behind each says whether players can buy it at all (F-600). */
 export interface OnTraders {
   /** Those that list a whole Market file. */ file(name: string): string[];
   /** Those that list one of these items by itself: once it has a price in the Market, that counts there at once. */ item(...names: string[]): string[];
-  /** The same two, with what players can do there. Where a trader lists the file in one way and the item by itself in another, which of the two counts is not known: it is under `clash`, and no longer under `alone`. A trader where that goes for every item is not under `whole` either. */
-  ways(file: string, names: readonly string[]): { whole: Ways; alone: { name: string; ways: Ways }[]; clash: { name: string; on: string[] }[] };
+  /** The same two, with what players can do there, for these items and their colours. */ ways(file: string, of: readonly { name: string; colours: readonly string[] }[]): Offers;
   /** Those no line of traders.map places, so players do not meet them: named as above. Null: that is not known, because there is no traders.map, not every line of it can be read, or another file can place traders too (F-603). */ nowhere: string[] | null;
   /** Trader files that cannot be read. While there is one, nobody can say that no trader has a thing. */ unread: string[];
 }
@@ -50,13 +56,16 @@ export function onTraders(traders: readonly { path: string; doc: TraderDoc }[], 
   return {
     file: (name) => [...at(files, name).keys()].sort(), item: (...names) => [...new Set(names.flatMap((n) => [...at(items, n).keys()]))].sort(), unread: traders.filter((t) => !t.doc.ok).map((t) => t.path),
     nowhere: placed && traders.filter((t) => !placed.has(key(t.path))).map((t) => label(t.path)).sort(),
-    ways(file, names) {
-      const whole = at(files, file); const differs = (name: string, by: string) => { const own = at(items, name).get(by); return own !== undefined && whole.has(by) && whole.get(by) !== own; };
-      return {
-        whole: grouped([...whole].filter(([by]) => !names.length || !names.every((n) => differs(n, by)))),
-        alone: names.flatMap((name) => { const own = [...at(items, name)].filter(([by]) => !differs(name, by)); return own.length ? [{ name, ways: grouped(own) }] : []; }),
-        clash: names.flatMap((name) => { const on = [...at(items, name).keys()].filter((by) => differs(name, by)).sort(); return on.length ? [{ name, on }] : []; }),
-      };
+    ways(file, of) {
+      const listed = at(files, file); const names = of.flatMap((i) => [i.name, ...i.colours]); const itemOf = new Map(of.flatMap((i) => i.colours.map((c) => [c, i.name])));
+      const differs = (name: string, by: string) => { const own = at(items, name).get(by); return own !== undefined && listed.has(by) && listed.get(by) !== own; };
+      const follows = (name: string, by: string) => itemOf.has(name) && !at(items, name).has(by) && differs(itemOf.get(name)!, by); const where = (is: typeof differs) => names.flatMap((name) => { const on = [...listed.keys()].filter((by) => is(name, by)).sort(); return on.length ? [{ name, on }] : []; });
+      const whole: Offers['whole'] = {};
+      for (const [by, way] of [...listed].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+        const not = names.filter((n) => differs(n, by) || follows(n, by)); if (names.length && not.length === names.length) continue;
+        const groups = (whole[way] ??= []); const same = groups.find((g) => g.not.join() === not.join()); if (same) same.on.push(by); else groups.push({ on: [by], not });
+      }
+      return { whole, alone: names.flatMap((name) => { const own = [...at(items, name)].filter(([by]) => !differs(name, by)); return own.length ? [{ name, ways: grouped(own) }] : []; }), clash: where(differs), follow: where(follows) };
     },
   };
 }
