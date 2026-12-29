@@ -58,6 +58,24 @@ While something put in by hand is not saved in Git, Export also shows the line "
 | "Nothing to copy yet", "files on the list" | Export | By hand, change a number in a loot file. When nothing else is on the list, its heading is "Nothing to copy yet". Three checks then speak of "the files on the list", also when something else is on it. |
 | The "Fix" line for a place that more than one file would get, and for a mod's file that is not saved in Git | Export and Validate | Hard to make by hand. Ask Claude for a test copy that has both. |
 
+## When a file cannot be read
+
+First press through the screen as it is, then make the fault, press F5, and compare. Two ways to make it:
+
+- **Half a file:** first copy the file to your desktop. Then, by hand, take the last line (`</types>`) out of a loot file, or the first `{` out of a `.json` file. Afterwards copy the one on your desktop back over it, so that it is exactly as it was.
+- **A file that another program holds:** hold Shift, press the file with the right mouse button in Explorer and choose "Copy as path". That copies the path with its quotes. Open PowerShell and give it this line, with what you copied in the place of `"C:\the\whole\path\to\the.file"`: `$f = [IO.File]::Open("C:\the\whole\path\to\the.file", 'Open', 'Read', 'None')`. No red text means that the file is held; with red text it is not, so try again. It is held until you type `$f.Close()` or close that window. Close it before you hold another one. Nothing in the file changes.
+
+| Words | Screen | What makes them appear |
+|---|---|---|
+| DV-194 | Proposals | Send a new stock amount for an item of a mod, so that a proposal waits. Hold that mod's loot file, and press F5. Press the proposal, read the box, and look at the number beside Proposals in the menu. After `$f.Close()` and F5 it is as before. |
+| DV-195 | Sort items, Categories, Tiers by ammunition, Suggestions (loot on the map) | Half of a mod's loot file. On Categories press a subcategory and choose another one under "Merge into another one", without pressing Merge. For "No loot file of a mod could be read" all of them have to be half: ask Claude for a test copy. The warning about a category that grows: on Suggestions, choose "Engine" for the other mods and tick a lot, until a number on top is yellow. |
+| DV-196 | Sort items, Tiers by ammunition, Suggestions (loot on the map) | Half of `mpmissions\empty.deerisle\db\types.xml`. Press an item whose "How sure" was Low or High before, and read "Why?". The sentence about what Claude said needs a real AI run. |
+| DV-197 | Sort items | Hold `ai.sqlite`. Explorer opens its folder when you type `%LOCALAPPDATA%\DayZ Server Studio` in the address bar. The file is there once something was saved on AI settings; the note on top comes also when Claude was never asked. |
+| DV-198, a number | Traders, "+ Add items" | Half of a Market file that a trader offers. Press that trader, then "+ Add items". |
+| DV-198, a zone | Traders | There has to be a zone with a trader in it (DV-185). Half of that zone's file in `traderzones`. Press the zone, then "Delete zone"; and press "traders.map lines not in a zone". |
+| DV-199 | Economy | As DV-196. |
+| DV-200 | Suggestions, Trader prices; Traders | Half of `studio\item-list.json` in the data folder. Point at the grey button "brazzblood", then press a trader on Traders and read the card "Suggested prices". For the other sentence, move that file away. |
+
 ## Sorting, Suggestions and AI settings
 
 These have no number in the register. They are described in `goal-2.md`, `goal-4.md` and `goal-6.md`.

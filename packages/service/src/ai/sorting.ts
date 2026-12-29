@@ -156,6 +156,7 @@ export interface AnswerView {
   sent: string; got: string | null;
 }
 export interface AiWhy {
+  /** The answers could not be read, so nobody knows whether there are any (F-686). */ unread?: true;
   answers: AnswerView[]; /** He can ask for a second opinion. */ can: boolean; /** He did, and it waits on the AI settings. */ asked: boolean;
   /** Which answer the table shows; null: what Studio says itself. */ row: number | null; /** What the table does not show of the answer that counts, and why. */ left: string | null;
   /** No question for Claude any more: he approved it, or Studio is sure itself now. The answers are there to look back at. */ over: 'approved' | 'sure' | null;
@@ -170,7 +171,7 @@ function viewOf(r: AnswerRow, used: boolean, old: boolean, now: SortingNow | nul
   return { ...base, category: a.category, subcategory: now?.list.groups.find((g) => g.id === at)?.name ?? null, tiers: a.tiers, like: a.like, sure: a.sure, why: a.why, sources: a.sources, but: a.doubt };
 }
 
-interface Kept { last: number; /** By what they are about, the oldest first. */ by: Map<string, AnswerRow[]>; /** By family, in whatever state it was. */ of: Map<string, AnswerRow[]>; wanted: Set<string> }
+interface Kept { last: number; /** By what they are about, the oldest first. */ by: Map<string, AnswerRow[]>; /** By family, in whatever state it was. */ of: Map<string, AnswerRow[]>; wanted: Set<string>; /** The file could not be read: nobody knows what Claude said (F-686). */ unread?: true }
 const NONE: Kept = { last: 0, by: new Map(), of: new Map(), wanted: new Set() };
 
 /** What Claude said about the sorting, and what there is to ask. One for each working copy, for the Sorting screen and for the AI settings. */
@@ -187,14 +188,14 @@ export class SortingAi {
     });
   }
   /** For the Sorting screen: when the file cannot be used, the AI settings say so, and the sorting goes on without the answers. */
-  private look(): Kept { try { return this.read(); } catch { return NONE; } }
+  private look(): Kept { try { return this.read(); } catch { return { ...NONE, unread: true }; } }
   private about(now: SortingNow, f: FamilySort): string { if (this.names?.now !== now) this.names = { now, map: mapOf(now) }; return aboutOf(f, this.names.map); }
   /** The answer that counts: the last one of the strongest that could be used. */
   private best(rows: readonly AnswerRow[]): AnswerRow | null { for (const job of STRONGEST) { const r = rows.filter((x) => x.job === job && usable(x)).at(-1); if (r) return r; } return null; }
 
   /** By family: what the first tab of the Sorting screen shows in place of what Studio says itself. */
-  over(now: SortingNow): Record<string, Laid> {
-    const kept = this.look(); if (!kept.by.size) return {}; const out: Record<string, Laid> = {};
+  over(now: SortingNow): Record<string, Laid> | null { // null: the answers could not be read, so what Claude said before is not known just now (F-686)
+    const kept = this.look(); if (kept.unread) return null; if (!kept.by.size) return {}; const out: Record<string, Laid> = {};
     for (const f of now.sorting.families) { if (!leftOver(f)) continue; const r = this.best(kept.by.get(this.about(now, f)) ?? []); const { row } = r ? laidOver(f, JSON.parse(r.said) as Said, now) : { row: null }; if (r && row) out[f.id] = { ...row, id: r.id, claude: claudeOf(r.job) }; }
     return out;
   }
@@ -204,12 +205,13 @@ export class SortingAi {
     const kept = this.look(); const about = this.about(now, f); const all = kept.of.get(f.id) ?? []; const over = leftOver(f) ? null : f.approved === 'none' ? 'sure' : 'approved'; if (over && !all.length) return null;
     const rows = over ? [] : kept.by.get(about) ?? []; const best = this.best(rows); const laid = best && laidOver(f, JSON.parse(best.said) as Said, now); const asked = !over && kept.wanted.has(about); const rank = (r: AnswerRow) => (r === best ? 0 : rows.includes(r) ? 1 : 2);
     return {
-      answers: [...new Set([...all, ...rows])].reverse().sort((a, b) => rank(a) - rank(b)).map((r) => viewOf(r, r === best, !rows.includes(r), now)), row: best && laid?.row ? best.id : null, left: laid?.left ?? null, over, asked,
+      ...(kept.unread ? { unread: true as const } : {}), answers: [...new Set([...all, ...rows])].reverse().sort((a, b) => rank(a) - rank(b)).map((r) => viewOf(r, r === best, !rows.includes(r), now)), row: best && laid?.row ? best.id : null, left: laid?.left ?? null, over, asked,
       can: rows.length > 0 && !asked && !rows.some((r) => r.job === 'second' && r.state !== 'missing'),
     };
   }
   async want(id: string, wanted: boolean, at: string): Promise<AiWhy> {
-    const now = await sharedReader(this.ws, this.files).now(); const f = now.sorting.families.find((x) => x.id === id); const why = f && this.why(now, id);
+    const now = await sharedReader(this.ws, this.files).now(); const f = now.sorting.families.find((x) => x.id === id); let why = f && this.why(now, id);
+    if (why?.unread) { this.read(); why = this.why(now, id); } // says what is wrong with the file, and not that Claude never looked at it; when it can be read again, what it says counts
     if (!f || !why || why.over) throw notFound('That family is not there any more, or Studio is sure of it now. Load the screen again.');
     if (wanted && !why.can && !why.asked) throw bad('Claude has to look at it once before there can be a second opinion.');
     AiStore.use(this.files.aiFolder, 'write', (s) => s.want(this.about(now, f), wanted ? at : null)); return this.why(now, id)!;

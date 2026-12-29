@@ -1,5 +1,6 @@
 // Pure logic for the owner's table of tiers by ammunition: what is lit on each line, what is not saved yet, and the words about where a draft comes from.
 import type { AmmoLine, AmmoRow, AmmoTable, AmmoTiers } from './api';
+import { least, leastItems, OWN_UNREAD } from '../shell/notKnown';
 import { count, items, sameTiers } from './model';
 
 /** By line: what the owner clicked and has not saved. */
@@ -22,15 +23,19 @@ export const sizeOfRow = (r: AmmoRow): number => { const { guns, rest } = partsO
 /** "5.56x45mm" as it is printed on a box: 5.56×45 mm. */
 export const ammoName = (name: string): string => name.replace(/(\d)x(\d+) ?mm/i, '$1×$2 mm');
 const guns = (n: number) => `${count(n)} gun${n === 1 ? '' : 's'}`;
-export const gunsText = (n: number): string => (n ? guns(n) : 'no guns');
+export const gunsText = (n: number, all = true): string => (all ? (n ? guns(n) : 'no guns') : `${least(n, false)} guns`);
 const tiers = (t: readonly string[]) => t.join(', ');
 
+/** In the place of where a draft comes from, while the map's own loot file could not be read. */
+export const MAY_CHANGE = `${OWN_UNREAD.replace(/^The/, 'the')}, so this may change`;
 /** Where a line's draft comes from, in a few words. */
 export function cameFrom(r: AmmoRow): string {
   if (r.own.guns) return `follows the map's own ${guns(r.own.guns)}`;
   if (r.own.rest) return `follows the map's own ${count(r.own.rest)} for it; none is a gun`;
   return r.near ? `none on the map; nearest is ${ammoName(r.near)}` : 'nothing on the map to go by';
 }
+/** For the panel, while the map's own loot file could not be read. */
+export const DRAFT_UNSURE = `${OWN_UNREAD}, so Studio does not know what the map has for this ammunition. The draft can be another one when it can be read again, so save the table after that.`;
 /** The same in a sentence, for the panel. */
 export function whyDraft(r: AmmoRow): string {
   if (r.own.guns) return `The draft is the set of tiers that fits the map's own ${guns(r.own.guns)} for this ammunition best.`;
@@ -38,8 +43,8 @@ export function whyDraft(r: AmmoRow): string {
   return r.near ? `The map has nothing for this ammunition. The draft is that of ${ammoName(r.near)}, the nearest to it in damage and speed.` : 'The map has nothing for this ammunition, and nothing to compare it with. So there is no draft.';
 }
 /** What the line is about: "46 items of Some Mod: 28 guns, 18 magazines and ammunition. Every one is in Tier4 today." */
-export function aboutRow(r: AmmoRow): string {
-  const n = sizeOfRow(r); const p = partsOf(r); const what = [p.guns ? guns(p.guns) : '', p.rest === 1 ? '1 magazine or box of ammunition' : p.rest ? `${count(p.rest)} magazines and ammunition` : ''].filter(Boolean).join(', ');
+export function aboutRow(r: AmmoRow, all = true): string { // `all`: every loot file of the mods could be read
+  const n = sizeOfRow(r); if (!all) return `${leastItems(n, false)} of your mods take this ammunition or are for it, as far as Studio can read.`; const p = partsOf(r); const what = [p.guns ? guns(p.guns) : '', p.rest === 1 ? '1 magazine or box of ammunition' : p.rest ? `${count(p.rest)} magazines and ammunition` : ''].filter(Boolean).join(', ');
   const whose = r.mods.length === 1 ? ` of ${r.mods[0]!.mod}` : ''; const more = r.mods.length > 1 ? ` From ${r.mods.map((m) => `${m.mod} (${count(m.guns + m.rest)})`).join(', ')}.` : '';
   const today = r.today === null ? 'They are not all in the same tiers today.' : `${n === 1 ? 'It is' : r.today.length ? 'Every one is' : 'They are'} in ${r.today.length ? tiers(r.today) : 'no tier the map has'} today.`; return `${items(n)}${whose}: ${what}.${more} ${today}`;
 }

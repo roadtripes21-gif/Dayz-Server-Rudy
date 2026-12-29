@@ -5,11 +5,12 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { httpPrices, waitingPrices, type PricesApi } from '../prices/api';
 import { useSuggested } from '../prices/Suggested';
 import type { MarketData, MarketItemRow, NewPlaces, Proposal, StudioApi, TraderFile, TradersMapData, TraderZoneRow } from '../api';
+import { least } from '../shell/notKnown';
 import { onChangeHere } from '../shell/otherWindows';
 import { Shell } from '../shell/Shell';
 import { errorText, SentBanner, useLeaveProtection, useSender, type SendJob } from '../shell/unsent';
 import {
-  NOBODY_SEEN,
+  AS_FAR, BLIND_ZONE, blindZone, NOBODY_SEEN,
   ABOVE_100_TEXT, SETTINGS_UNSURE, traderNames, bulkAdjust, RADIUS_MAX, RADIUS_MIN, SELL_MAX, categoryName, globalSellJob, isWorldZone, needsOfferCheck, offerFileKey, offerJob, offerKey, offerPlanFor,
   parsePercentOfPrice, parseSellPercent, percentNote, placeTraders, positionJob, priceJob, seen, todayLines, traderFileOf, wears, zoneJob, zoneOf,
   type Job, type OfferCheckState, type OfferPlanUi,
@@ -320,7 +321,7 @@ export function TradersScreen({ api, prices = httpPrices }: { api: StudioApi; pr
     const byPath = new Map((data?.traders ?? []).map((t) => [t.path, t]));
     const out = tradingZones.map((z) => ({ label: z.name ?? categoryName(z.path), traders: (placement.byZone.get(z.path) ?? []).map((p) => byPath.get(p)!).filter(Boolean) })).filter((p) => p.traders.length);
     const none = placement.unplaced.map((p) => byPath.get(p)!).filter(Boolean);
-    return none.length ? [...out, { label: 'Not in a zone', traders: none }] : out;
+    return none.length ? [...out, { label: `Not in a zone${tradingZones.some(blindZone) ? AS_FAR : ''}`, traders: none }] : out;
   }, [data, tradingZones, placement]);
   const firstPlaced = tradingZones.flatMap((z) => placement.byZone.get(z.path) ?? [])[0];
   const trader = data?.traders.find((t) => t.path === traderPath) ?? data?.traders.find((t) => t.path === firstPlaced) ?? data?.traders[0] ?? null;
@@ -347,6 +348,9 @@ export function TradersScreen({ api, prices = httpPrices }: { api: StudioApi; pr
     || t.items.some((i) => i.name.toLowerCase() === className.toLowerCase()), [offeredNow, offeredBy, edits]);
   /** How many different items a trader offers, counting its unsent edits (X-7). */
   const itemCount = (t: TraderFile) => (offeredNow.get(t.path) ?? offeredBy(t, edits)).size;
+  /** A category of its own whose Market file could not be read, or its own file could not: then that is only the least it offers (F-689). */
+  const countSure = (t: TraderFile) => t.ok && !t.categories.some((c) => edits[offerKey(t.path, 'cat', c.name)]?.[0] !== 'remove' && unreadMarket.has(c.name.toLowerCase()));
+  const unreadMarket = new Set((data?.market.unread?.market ?? []).map((p) => categoryName(p).toLowerCase()));
   const unknownLines = useMemo(() => (data?.maps ?? []).flatMap((m) => m.entries.filter((e) => !data!.traders.some((t) => t.file.toLowerCase() === traderFileOf(e.name)?.toLowerCase())).map((e) => ({ map: m.path, e }))), [data]);
 
   // ---- the percentage tool: the items this trader offers (its categories and single items with a Market entry)
@@ -396,7 +400,7 @@ export function TradersScreen({ api, prices = httpPrices }: { api: StudioApi; pr
   };
   const badNumber = (key: string, text: string) => (jobs.some((j) => j.key === key && !j.job.valid) ? <div className="itemnote badtext">{text}</div> : null);
 
-  const positionsTable = (title: string, rows: { map: string; e: TradersMapData['entries'][number] }[]) => (
+  const positionsTable = (title: string, rows: { map: string; e: TradersMapData['entries'][number] }[], none = linesUnread ? 'None that Studio can read.' : 'None.') => (
     <div className="card table-card pos-table">
       <div className="lab cardlab">{title}</div>
       <table>
@@ -432,13 +436,15 @@ export function TradersScreen({ api, prices = httpPrices }: { api: StudioApi; pr
               </Fragment>
             );
           })}
-          {rows.length === 0 ? <tr><td colSpan={4} className="sub">None.</td></tr> : null}
+          {rows.length === 0 ? <tr><td colSpan={4} className="sub">{none}</td></tr> : null}
         </tbody>
       </table>
     </div>
   );
   /** Lines whose place Studio cannot read, or true when that is so for a whole traders.map: nobody knows who stands there (F-574). */
   const linesUnread: number | true = (data?.maps ?? []).some((m) => !m.ok) || (data?.maps ?? []).reduce((n, m) => n + m.entries.filter((e) => e.locked).length, 0);
+  /** The same for zones: a trader can stand in one whose place could not be read (F-690). */
+  const zonesBlind = tradingZones.some(blindZone);
   const allLines = (data?.maps ?? []).flatMap((m) => m.entries.map((e) => ({ map: m.path, e })));
   const mapNotes = () => (
     <>
@@ -462,11 +468,11 @@ export function TradersScreen({ api, prices = httpPrices }: { api: StudioApi; pr
             <label><input type="radio" name={`del-${z.path}`} checked={choice === 'keep'} onChange={() => pick('keep')} /> <span><b>Keep {inside.length === 1 ? 'it' : 'them'} in traders.map.</b> {inside.length === 1 ? 'It stays where it stands and shows' : 'They stay where they stand and show'} under another zone that holds {inside.length === 1 ? 'it' : 'them'}, or under "Not in a zone".</span></label>
             <label><input type="radio" name={`del-${z.path}`} checked={choice === 'remove'} onChange={() => pick('remove')} /> <span><b>Remove {inside.length === 1 ? 'it' : 'them'} from traders.map too.</b> {inside.length === 1 ? 'Its trader file (the item list) is' : 'Their trader files (the item lists) are'} kept.</span></label>
           </>
-        ) : <div className="del-q">No placed trader stands inside it{linesUnread ? ', as far as Studio can read' : ''}.</div>}
+        ) : <div className="del-q">{blindZone(z) ? `${BLIND_ZONE}. Studio deletes it only when it can read that` : `No placed trader stands inside it${linesUnread ? AS_FAR : ''}`}.</div>}
         {linesUnread ? <div className="warntext">Studio cannot read {typeof linesUnread === 'number' ? (linesUnread === 1 ? '1 line of traders.map, so a trader on it may stand here too. It stays' : `${linesUnread} lines of traders.map, so traders on them may stand here too. They stay`) : 'traders.map, so traders may stand here. They stay'} as {linesUnread === 1 ? 'it is' : 'they are'}.</div> : null}
         <div className="del-acts">
           <button type="button" className="chp" onClick={() => setConfirmDel(null)}>Cancel</button>
-          <button type="button" className="btn danger" disabled={busy} onClick={() => { setEdit(zoneDelKey(z.path), [inside.length ? choice : 'keep']); setConfirmDel(null); }}>Delete zone</button>
+          <button type="button" className="btn danger" disabled={busy || blindZone(z)} onClick={() => { setEdit(zoneDelKey(z.path), [inside.length ? choice : 'keep']); setConfirmDel(null); }}>Delete zone</button>
         </div>
       </div>
     );
@@ -500,7 +506,7 @@ export function TradersScreen({ api, prices = httpPrices }: { api: StudioApi; pr
           : confirmDel?.path === z.path ? deleteQuestion(z, confirmDel.choice) : null}
       </div>
       {mapNotes()}
-      {data!.maps.length ? positionsTable(`Trader positions inside ${zoneLabel(z)}`, linesIn(z)) : null}
+      {data!.maps.length ? positionsTable(`Trader positions inside ${zoneLabel(z)}`, linesIn(z), blindZone(z) ? `${BLIND_ZONE}.` : undefined) : null}
     </>
     );
   };
@@ -611,7 +617,7 @@ export function TradersScreen({ api, prices = httpPrices }: { api: StudioApi; pr
     const plan = offerPlans.find((x) => x.t.path === trader.path)?.plan ?? { changes: [], keys: [], sig: '[]' };
     return (
       <TraderPanel trader={trader} sameName={data!.traders.filter((t) => t !== trader && t.file.toLowerCase() === trader.file.toLowerCase()).map((t) => t.path)} zone={traderZone ? { name: zoneLabel(traderZone), sellPercent: traderZone.sellPercent } : null}
-        positions={placement.positions.get(trader.path)?.length ?? 0} onPositions={() => setView({ kind: 'positions', trader: trader.path })} linesUnread={!!linesUnread}
+        positions={placement.positions.get(trader.path)?.length ?? 0} onPositions={() => setView({ kind: 'positions', trader: trader.path })} linesUnread={!!linesUnread} zonesBlind={zonesBlind}
         globalSell={globalNow} globalUnsent={globalNow !== data!.market.globalSellPercent} onTakeOutNew={takeOutNew} categories={categories} marketItems={marketItems} unread={data!.market.unread} edits={edits} setEdit={setEdit} onPrice={onPrice}
         busy={busy} open={open} blocking={blocking[trader.path]} plan={plan} check={checks[trader.path]}
         onRetry={() => askCheck(trader.path, plan, edits)}
@@ -628,7 +634,7 @@ export function TradersScreen({ api, prices = httpPrices }: { api: StudioApi; pr
     return (
       <>
         {mapNotes()}
-        {positionsTable(t ? `Where ${t.file} stands (traders.map)` : 'traders.map lines not inside any trading zone', rows)}
+        {positionsTable(t ? `Where ${t.file} stands (traders.map)` : `traders.map lines not inside any trading zone${zonesBlind ? AS_FAR : ''}`, rows)}
         <button type="button" className="btn" onClick={() => setView({ kind: 'trader' })}>Back to the trader</button>
       </>
     );
@@ -644,7 +650,7 @@ export function TradersScreen({ api, prices = httpPrices }: { api: StudioApi; pr
     const gone = mine.length > 0 && mine.every(({ map, e }) => going(map, e.index));
     return (
       <button key={`${path}`} type="button" className={`place-trader${on ? ' sel' : ''}`} aria-pressed={on} onClick={() => pickTrader(t.path, zone)}>
-        <span className={gone ? 'struck' : undefined}>{called(t)}</span>{gone ? <Pill tone="mute">Going</Pill> : null}<span className="cnt">{t.ok ? itemCount(t) : 'read-only'}</span>
+        <span className={gone ? 'struck' : undefined}>{called(t)}</span>{gone ? <Pill tone="mute">Going</Pill> : null}<span className="cnt">{t.ok ? least(itemCount(t), countSure(t)) : 'read-only'}</span>
       </button>
     );
   };
@@ -708,15 +714,15 @@ export function TradersScreen({ api, prices = httpPrices }: { api: StudioApi; pr
         <div className="trd-main">
           {error ? <div role="alert" className="alert flat">{error}</div> : null}
           {!data ? (!error ? <div className="card empty">Reading the trader files…</div> : null) : adding ? (
-            <AddItems places={addPlaces} emptyZones={tradingZones.filter((z) => !(placement.byZone.get(z.path) ?? []).length).map(zoneLabel)}
-              categories={[...categories.values()]} marketItems={items} offers={offers} itemCount={itemCount} start={adding.start} busy={busy} onAdd={addItems} unread={data.market.unread} linesUnread={!!linesUnread} />
+            <AddItems places={addPlaces} emptyZones={tradingZones.filter((z) => !(placement.byZone.get(z.path) ?? []).length).map((z) => ({ name: zoneLabel(z), says: blindZone(z) ? BLIND_ZONE : linesUnread ? NOBODY_SEEN : 'No traders yet' }))}
+              categories={[...categories.values()]} marketItems={items} offers={offers} itemCount={itemCount} countSure={countSure} start={adding.start} busy={busy} onAdd={addItems} unread={data.market.unread} />
           ) : (
             <>
               {added && added.at === edits ? <div role="status" className="note" data-testid="added-note">{added.items} item{added.items === 1 ? '' : 's'} added to {added.traders} trader{added.traders === 1 ? '' : 's'} as unsent changes ({added.pairs} addition{added.pairs === 1 ? '' : 's'}){added.skipped ? `; ${added.skipped} already offered, skipped` : ''}. Set their prices below if you want, then send them to Proposals. Nothing is written until you approve them.</div> : null}
               <div className="tiles">
                 {tile('zones', 'Zones', tradingZones.length, world ? 'the World zone is a note, not counted' : 'trading zones')}
-                {tile('traders', 'Traders', data.traders.length, data.maps.length ? `${data.traders.length - placement.unplaced.length} placed by traders.map` : 'trader files; no traders.map yet')}
-                {tile('items', 'Items offered here', trader ? itemCount(trader) : 0, trader ? trader.file : 'no trader')}
+                {tile('traders', 'Traders', data.traders.length, data.maps.length ? `${least(data.traders.length - placement.unplaced.length, !linesUnread && !zonesBlind)} placed by traders.map` : 'trader files; no traders.map yet')}
+                {tile('items', 'Items offered here', trader ? least(itemCount(trader), countSure(trader)) : 0, trader ? trader.file : 'no trader')}
                 {tile('sell', 'Sell-back', g === null || g === undefined ? '?' : `${g}%`, data.market.settingsUnsure ? 'not known, see the note' : 'global, you set it', g === null || g === undefined ? undefined : () => setView({ kind: 'sell' }))}
                 {tile('unsent', 'Unsent changes', unsent, 'nothing written until approved')}
               </div>
@@ -732,7 +738,7 @@ export function TradersScreen({ api, prices = httpPrices }: { api: StudioApi; pr
                       </div>
                       {(placement.byZone.get(z.path) ?? []).map(traderButton(z.path))}
                       {newTraderRows(z.path, zoneLabel(z))}
-                      {(placement.byZone.get(z.path) ?? []).length || newTradersIn(z.path).length ? null : <div className="sub place-none">{linesUnread ? NOBODY_SEEN : 'No traders yet'}</div>}
+                      {(placement.byZone.get(z.path) ?? []).length || newTradersIn(z.path).length ? null : <div className="sub place-none">{blindZone(z) ? BLIND_ZONE : linesUnread ? NOBODY_SEEN : 'No traders yet'}</div>}
                     </div>
                   ))}
                   {newZones.map((z) => (
@@ -765,16 +771,16 @@ export function TradersScreen({ api, prices = httpPrices }: { api: StudioApi; pr
                   <button type="button" className={`chp place-add${view.kind === 'add-zone' ? ' on' : ''}`} disabled={busy} aria-pressed={view.kind === 'add-zone'} onClick={() => setView({ kind: 'add-zone' })}>+ Add zone</button>
                   {places?.zoneProblem ? <div className="sub warntext">{places.zoneProblem}</div> : null}
                   {placement.unplaced.length ? (
-                    <div className="place-zone" role="group" aria-label="Not in a zone">
-                      <div className="lab">Not in a zone</div>
+                    <div className="place-zone" role="group" aria-label={`Not in a zone${zonesBlind ? AS_FAR : ''}`}>
+                      <div className="lab">Not in a zone{zonesBlind ? AS_FAR : ''}</div>
                       {placement.unplaced.map(traderButton(null))}
                     </div>
                   ) : null}
                   {data.maps.length && (unknownLines.length || allLines.some(({ e }) => !e.locked && !zoneOf(e.position, tradingZones))) ? (
-                    <button type="button" className="link" onClick={() => setView({ kind: 'positions', trader: null })}>traders.map lines not in a zone</button>
+                    <button type="button" className="link" onClick={() => setView({ kind: 'positions', trader: null })}>traders.map lines not in a zone{zonesBlind ? AS_FAR : ''}</button>
                   ) : null}
                   <div className="sub" data-testid="places-note">
-                    {placement.unplaced.length} trader file{placement.unplaced.length === 1 ? ' is' : 's are'} not placed in a zone{linesUnread || data.zones.some((z) => !z.ok) ? ', as far as Studio can read' : ''}.
+                    {placement.unplaced.length} trader file{placement.unplaced.length === 1 ? ' is' : 's are'} not placed in a zone{linesUnread || zonesBlind ? AS_FAR : ''}.
                     {world ? ` The World zone is a note, not a trading place; it carries the default buy percentage: ${worlds.length > 1 ? `not known, because World.json is there ${worlds.length === 2 ? 'twice' : `${worlds.length} times`}` : `${world.buyPercent ?? '?'}%`}.` : ''}
                   </div>
                 </nav>
@@ -792,11 +798,11 @@ export function TradersScreen({ api, prices = httpPrices }: { api: StudioApi; pr
         {adding ? null : <aside className="adv" aria-label="Advisor">
           <div className="adv-title">How this works</div>
           <div className="card tight"><div className="lab">Selling back</div><div className="what">Players get a percentage of the price when they sell to a trader. Studio uses the item's own percentage if it has one, then the zone's, then the global one. Item and zone values stay at -1 until you set them.</div></div>
-          {trader ? <div className="card tight" data-testid="today"><div className="lab">This trader today</div>{todayLines(trader.today).map((l) => <div key={l} className="what">{l}</div>)}</div> : null}
+          {trader ? <div className="card tight" data-testid="today"><div className="lab">This trader today</div>{(trader.ok || Object.values(trader.today).some((v) => v !== null) ? todayLines(trader.today) : ['Not known, because its file could not be read.']).map((l) => <div key={l} className="what">{l}</div>)}</div> : null}
           <div className="card tight"><div className="lab">Prices</div><div className="what">A price set here is fixed: Min and Max become the same number. A variant with no price of its own follows its base item; the count shows how many follow.</div></div>
           <div className="card tight"><div className="lab">Adding places</div><div className="what">+ Add zone makes a new zone file in the trader zones folder, in the same layout as the zone files there. + trader adds a line to traders.map. Nothing on the live server changes; you copy files across yourself.</div></div>
           <div className="card tight"><div className="lab">Removing places</div><div className="what">Delete zone deletes the zone file; you choose each time whether the traders standing in it stay in traders.map. Remove takes one placed trader (one traders.map line) out; its trader file stays. When the last line goes, traders.map is deleted. Rollback in History brings any of them back.</div></div>
-          <div className="card tight"><div className="lab">Suggested prices</div><div className="what">{suggested.failed ? <><span className="warntext">They could not be worked out: {suggested.failed}</span> Prices can still be typed here.</> : <>Studio's own price and brazzblood's, side by side; yellow when one is more than three times the other. Choose between them for a whole category on <a className="link" href="#/suggestions/prices">Suggestions</a>, or type a price here.</>}</div></div>
+          <div className="card tight"><div className="lab">Suggested prices</div><div className="what">{suggested.failed ? <><span className="warntext">They could not be worked out: {suggested.failed}</span> Prices can still be typed here.</> : suggested.noList ? <>Studio's own price. {suggested.unread ? <span className="warntext">{suggested.noList}.</span> : <>{suggested.noList}.</>} Get it on <a className="link" href="#/suggestions/prices">Suggestions</a>, or type a price here.</> : <>Studio's own price and brazzblood's, side by side; yellow when one is more than three times the other. Choose between them for a whole category on <a className="link" href="#/suggestions/prices">Suggestions</a>, or type a price here.</>}</div></div>
           <div className="card tight"><div className="lab">Not in this version</div><div className="what">Stock levels, and changing a zone's buy and sell percentages.</div></div>
         </aside>}
       </div>

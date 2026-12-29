@@ -33,7 +33,7 @@ The owner was asked about these four, and said yes to them and to merging this g
 | G3-13 | Whoever goes back | Milestone 1's Studio does not know percentages for subcategories. It would take one for that of the whole category. So a data folder that milestone 2 has saved in is not opened with milestone 1's program |
 | G3-14 | Later | Two loot files that swap names in one save outside Studio also swap their percentages. That was so for categories already. A file that gets a new name while another file takes the old one is not looked at when a merge works out amounts |
 | G3-15 | Later | G1-7 is still so: a red message on Economy stays when the owner switches to another file |
-| G3-17 | Later | A loot or Market file that another program holds for a moment makes an open proposal that rests on the sorting look out of date. Loading the page again clears it, and nothing is lost. That was so for the proposals of Sorting already |
+| G3-17 | Later | A loot or Market file that another program holds for a moment makes an open proposal that rests on the sorting look out of date. Loading the page again clears it, and nothing is lost. That was so for the proposals of Sorting already. Fixed 29 Dec 2026 (F-685) |
 | G3-18 | Later | When a loot file gets another name, its percentages go along, and what the owner chose for its items on the Sorting screen does not. G2-10 is one case of it |
 | G3-19 | Later | A subcategory can be called "Not sorted yet". There are then two rows with that name |
 | G3-20 | Later | "Remove" on the Categories tab does not say beforehand that amounts can change. The proposal does |

@@ -130,6 +130,8 @@ const passes = (r: EcoRow, s: Selection): boolean => (s.group === ALL || r.group
 /** How many rows are on screen only because they have unsent edits (they would be hidden by the search or a chip otherwise). */
 export const keptOnlyByEdit = (rows: EcoRow[], s: Selection, pinned: Set<number>): number => rows.filter((r) => pinned.has(r.id) && !passes(r, s)).length;
 
+/** It lies in a mod's folder: then it is only an example, also when it has the name of the map's own. */
+export const ofMod = (path: string): boolean => /(^|\/)mods\//i.test(path);
 /** The vanilla types file is the one in a db folder (the mission folder layout); every other types file belongs to a mod. */
 export const isVanillaFile = (path: string): boolean => /(^|\/)db\/types\.xml$/.test(path);
 /** The loot file Studio itself made in the mission folder, for items that had no entry anywhere. */

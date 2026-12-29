@@ -1,5 +1,6 @@
 // Pure logic for the Sorting screens: which rows are shown, what a tick stands for, and what is sent. Every name of a mod, item, category or tier comes from the service.
 import type { Choice, Family, Group, LostFile, LostRow, NowRow, SortingData, Sure } from './api';
+import { leastItems } from '../shell/notKnown';
 
 export const count = (n: number): string => n.toLocaleString('en-GB');
 export const items = (n: number): string => `${count(n)} item${n === 1 ? '' : 's'}`;
@@ -82,7 +83,8 @@ export function chipsOf(mods: readonly ModRows[]): { first: ModRows[]; rest: Mod
   return { first: mods.filter((m) => large.has(m)), rest: mods.filter((m) => !large.has(m)) };
 }
 /** The line under a mod's name. */
-export function aboutMod(m: ModRows): string {
+export function aboutMod(m: ModRows, all = true): string { // `all`: every loot file of it could be read. If not, only what is certain is said
+  if (!all) return leastItems(m.entries, false);
   const sets = new Set(m.families.flatMap((f) => f.now.map((r) => [...r.tiers].sort().join(' ')))); const one = sets.size === 1 ? [...sets][0]! : '';
   return `${items(m.entries)}${m.families.length > 1 ? ` in ${count(m.families.length)} families` : ''}${one && !one.includes(' ') ? `, every one in ${one} today` : ''}${m.spawning ? '' : '. Stock is 0, so they are sorted in Studio only and their file does not change'}`;
 }

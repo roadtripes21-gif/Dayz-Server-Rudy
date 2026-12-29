@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { START_SHARE, amountFor } from '@studio/core/src/stock';
 import { FILES_HREF } from '../loot/FilesScreen';
 import { Mono, Name } from '../sorting/parts';
+import { least, OWN_UNREAD, ownUnread } from '../shell/notKnown';
 import type { StockData, StockFamily } from './api';
 import type { Choices } from './memory';
 import { changeOf, count, nameOf, onMapWith, percentOf, sharesOf, modOf, type ModLine, type Row, type Tile } from './model';
@@ -10,13 +11,13 @@ import { changeOf, count, nameOf, onMapWith, percentOf, sharesOf, modOf, type Mo
 const amount = (n: number) => n.toLocaleString('en-GB', { maximumFractionDigits: 2 });
 
 export function StockWhy({ row, data, choices, tiles, lines, asking, looked, locked, onShare }: { row: Row | null; data: StockData; choices: Choices; tiles: readonly Tile[]; lines: readonly ModLine[]; asking: boolean; looked: boolean; locked: boolean; onShare: (f: StockFamily, share: boolean) => void }) {
-  const grown = tiles.filter((t) => t.much); const mod = row ? row.f.mod : lines[0]?.mod ?? null; const start = data.mods.find((m) => m.mod === mod)?.start; const low = start?.because && mod !== null && percentOf(data, choices, mod) === START_SHARE ? start.because : null;
+  const grown = tiles.filter((t) => t.much); const mod = row ? row.f.mod : lines[0]?.mod ?? null; const start = data.mods.find((m) => m.mod === mod)?.start; const low = start?.because && mod !== null && !ownUnread(data.unread) && percentOf(data, choices, mod) === START_SHARE ? start.because : null;
   return <>
     <div className="adv-title">Why?</div>
     {row ? <Family row={row} data={data} choices={choices} asking={asking} looked={looked} /> : null}
     {row && row.f.items.length > 1 && row.match && row.state !== 'waits' && row.f.items.some((i) => !i.locked && i.own !== 'hand') ? <Colours row={row} data={data} choices={choices} locked={locked} onShare={onShare} /> : null}
     {grown.length ? grown.map((t) => <div key={t.category ?? ''} className="card warnbox" role="note"><div className="lab" style={{ color: 'var(--warn)' }}>{nameOf(t.category)}: more than half as much again</div>
-      <div className="what">What is ticked takes this category from {count(t.now)} to {count(t.next)} on the map. That is {changeOf(t)}. Lower a percentage or untick something if that is too much.</div></div>)
+      <div className="what">What is ticked takes this category from {least(t.now, t.all)} to {least(t.next, t.all)} on the map. That is {changeOf(t)}. {t.all ? '' : 'A loot file could not be read, so there can be more already, and this can be less than half as much again. '}Lower a percentage or untick something if that is too much.</div></div>)
       : low ? <div className="card warnbox" role="note"><div className="lab" style={{ color: 'var(--warn)' }}>{nameOf(low.category)}: why {mod} is at {START_SHARE}%</div>
         <div className="what">At 100%, with the colours sharing, everything in it that is like a vanilla item would add {count(low.adds)} to the {count(low.own)} the map has by itself. That is {count(Math.round((low.adds * 100) / low.own))}% more, and Studio warns you when a category grows by more than half.</div></div> : null}
     <div className="card dark"><div className="lab">What the minimum does</div><div className="what">When fewer than this are left, the game puts new ones on the map. From 0 it is 60% of the new amount, rounded up: 20 gives 12. Otherwise it keeps its share of the amount.</div></div>
@@ -32,7 +33,7 @@ function Family({ row, data, choices, asking, looked }: { row: Row; data: StockD
     : f.differ === 'all' ? 'These items only have the same mistake in their tiers in common. Correct that on the Sorting screen, and Studio can look at each of them here.'
     : row.state === 'hand' ? 'You typed its amount in Economy, so it does not move.'
     : f.items.every((i) => i.locked) ? 'Studio cannot edit this in its file, so it stays as it is.'
-    : !match ? !looked ? 'Click its name, and Studio looks for the closest of the other vanilla items.' : `No ${f.mod === null ? 'other ' : ''}vanilla item is close enough to go by${row.plan?.ends.length ? '. The amount is the one you typed.' : ', so it stays as it is. You can type an amount yourself.'}`
+    : !match ? !looked ? 'Click its name, and Studio looks for the closest of the other vanilla items.' : ownUnread(data.unread) ? `${OWN_UNREAD}, so Studio does not know which vanilla item is close${row.plan?.ends.length ? '. The amount is the one you typed.' : ' just now, and it stays as it is. You can type an amount yourself.'}` : `No ${f.mod === null ? 'other ' : ''}vanilla item is close enough to go by${row.plan?.ends.length ? '. The amount is the one you typed.' : ', so it stays as it is. You can type an amount yourself.'}`
     : match.by === 'middle' && match.near.length === 1 ? <>The closest vanilla item has no stock. Of the next closest only <Mono><Name of={match.to} /></Mono> has one.</>
     : match.by === 'middle' ? <>The closest that have a stock are {match.near.map((x, k) => <span key={x.name}>{k ? (k === match.near.length - 1 ? ' and ' : ', ') : ''}<Mono><Name of={x.name} /></Mono> ({count(x.stock)})</span>)}. None is really close, so Studio takes {match.near.length === 2 ? 'the higher of the two amounts' : 'the middle one of their amounts'}.</>
     : match.near.length > 1 ? <>Next closest: {match.near.slice(1).map((x, k) => <span key={x.name}>{k ? ', ' : ''}<Mono><Name of={x.name} /></Mono> ({count(x.stock)})</span>)}.</> : null;

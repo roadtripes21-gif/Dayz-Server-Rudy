@@ -1,6 +1,7 @@
 // What the stock part of the service answers (packages/service/src/stock) and how the Suggestions screen for loot asks for it.
 import type { Start, StockItem, StockMatch } from '@studio/core/src/stock';
 import { call } from '../api';
+import type { UnreadFile } from '../shell/notKnown';
 
 export type { Start, StockItem, StockMatch };
 export interface StockFamily {
@@ -13,7 +14,7 @@ export interface StockData {
   categories: string[]; totals: Total[]; mods: { mod: string; /** Entries in its loot files, as the Sorting screen counts them. */ items: number; start: Start }[]; families: StockFamily[];
   /** Only those that are not 100. */ percents: { path: string; category: string | null; percent: number }[];
   /** How many items the map has itself. */ own: number;
-  unread: { path: string; message: string }[]; sources: Record<'facts' | 'list', { ok: boolean; message?: string }>; doubts: string[];
+  unread: UnreadFile[]; /** The mods that have a loot file like that. */ unreadMods?: string[]; sources: Record<'facts' | 'list', { ok: boolean; message?: string }>; doubts: string[];
 }
 export interface StockApi { get(): Promise<StockData>; own(): Promise<StockFamily[]>; like(names: string[]): Promise<StockMatch | null> }
 export const httpStockApi: StockApi = {

@@ -1,5 +1,6 @@
 // Sorting, "Why?": what Claude said about a family, what that rests on, and the question for a second opinion. Asking for one spends nothing: it goes to the runs on the AI settings.
 import { useState } from 'react';
+import { OWN_UNREAD } from '../shell/notKnown';
 import { errorText } from '../shell/unsent';
 import type { AiWhy, ClaudeAnswer, Family, SortingApi } from './api';
 import { Mono, Name } from './parts';
@@ -15,14 +16,15 @@ function Sources({ of }: { of: ClaudeAnswer['sources'] }) {
 
 const saysOf = (a: ClaudeAnswer) => [[a.category, a.subcategory].filter(Boolean).join(' › '), a.tiers.join(', ')].filter(Boolean).join(', ');
 
-export function ClaudeSaid({ f, first, sorting, onLoad }: { f: Family; first: AiWhy; sorting: SortingApi; /** Reads the table again. */ onLoad: () => Promise<void> }) {
+export function ClaudeSaid({ f, first, sorting, unsure, onLoad }: { f: Family; first: AiWhy; sorting: SortingApi; /** The map's own loot file could not be read, so nobody can tell whether what Claude said still counts. */ unsure: boolean; /** Reads the table again. */ onLoad: () => Promise<void> }) {
   const [ai, setAi] = useState(first); const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null);
+  if (ai.unread) return <div className="card dark" data-testid="claude-said"><div className="lab">What Claude said</div><div className="what">The file with Claude's answers could not be read just now, so Studio does not know what Claude said about this, or whether it was asked.</div></div>;
   if (!ai.answers.length) return null;
   const a = ai.answers.find((x) => x.used) ?? null; const others = ai.answers.filter((x) => x !== a);
   const act = async (fn: () => Promise<void>) => { if (busy) return; setBusy(true); setError(null); try { await fn(); } catch (e) { setError(errorText(e)); } finally { setBusy(false); } };
   const want = (on: boolean) => act(async () => { if (sorting.second) setAi(await sorting.second(f.id, on)); });
   const none = ai.over === 'approved' ? (f.approved === 'all' ? 'You approved this family. This is what Claude said about it before.' : 'You approved a part of this family. This is what Claude said about it before.') : ai.over === 'sure' ? 'This is no question for Claude any more, so what it said is not used.'
-    : ai.answers.every((x) => x.old) ? "The mod's file or the map has changed since, so what Claude said does not count any more." : 'There is no answer Studio can use, so this is what Studio thinks itself.';
+    : ai.answers.every((x) => x.old) ? unsure ? `${OWN_UNREAD}, so Studio cannot tell whether what Claude said still counts.` : "The mod's file or the map has changed since, so what Claude said does not count any more." : 'There is no answer Studio can use, so this is what Studio thinks itself.';
   return (
     <div className="card dark" data-testid="claude-said">
       <div className="lab">What Claude said</div>

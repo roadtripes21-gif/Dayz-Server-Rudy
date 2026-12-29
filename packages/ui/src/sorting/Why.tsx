@@ -1,5 +1,6 @@
 // Sorting: the panel on the right. What Studio goes by for the chosen family, and the boxes where the owner chooses something else.
 import { useEffect, useState, type ReactNode } from 'react';
+import { NOT_KNOWN, OWN_UNREAD, ownUnread } from '../shell/notKnown';
 import { errorText } from '../shell/unsent';
 import { ammoName } from './ammo';
 import { AMMO_HREF } from './AmmoScreen';
@@ -39,7 +40,7 @@ export function WhyPanel({ f, choice, own, waits, data, sorting, locked, onLoad,
       {instead ? <div className="srt-f" style={{ marginTop: 10 }}>You approved this before. Studio would now say {[[instead.category, groupName(data.groups, instead.group)].filter(Boolean).join(' › '), (instead.tiers ?? []).join(', ')].filter(Boolean).join(', ')}. <button type="button" className="link" disabled={off} onClick={() => onChoose({ ...(instead.category === null ? { category: f.category, group: f.group } : { category: instead.category, group: instead.group }), tiers: instead.tiers })}>Use that</button></div> : null}
     </div>
     {error ? <div className="alert flat" role="alert">{error}</div> : null}
-    {why ? <>{why.ai ? <ClaudeSaid key={JSON.stringify([why.ai.answers.map((a) => a.id), why.ai.asked, why.ai.over])} f={f} first={why.ai} sorting={sorting} onLoad={onLoad} /> : null}{why.older ? null : <Closest why={why} />}<Tried f={f} why={why} data={data} /></> : null}
+    {why ? <>{why.ai ? <ClaudeSaid key={JSON.stringify([why.ai.answers.map((a) => a.id), why.ai.asked, why.ai.over])} f={f} first={why.ai} sorting={sorting} unsure={ownUnread(data.unread)} onLoad={onLoad} /> : null}{why.older ? null : <Closest why={why} own={ownUnread(data.unread)} />}<Tried f={f} why={why} data={data} /></> : null}
     <SpawnMap sorting={sorting} tiers={tiersOf(f, choice, data.zones)} />
   </>;
 }
@@ -55,10 +56,10 @@ const shown = (n: number) => n.toLocaleString('en-GB', { maximumFractionDigits: 
 const round = (all: readonly string[]) => [...all].sort((a, b) => a.length - b.length)[0]?.replace(/ rounds?$/i, '') ?? 'not known'; // the line says Ammunition already
 /** So many measurements at first, so that the map stays in sight. */
 const FIRST = 3;
-function Closest({ why }: { why: Why }) {
+function Closest({ why, own }: { why: Why; /** The map's own loot file could not be read. */ own: boolean }) {
   const [whole, setWhole] = useState(false);
   const m = why.match; const rows = (m?.likeness?.compared ?? []).filter((r) => r.mine || r.theirs); // that neither holds anything is not worth a line
-  if (!m || m.sure === 'unknown') return <div className="card dark"><div className="lab">Closest vanilla item</div><div className="what">{m && rows.length ? <><Mono>{m.to}</Mono> is the nearest, but it is not close enough to go by.</> : 'Nothing is known about this item that a vanilla item can be compared with.'}</div></div>;
+  if (!m || m.sure === 'unknown') return <div className="card dark"><div className="lab">Closest vanilla item</div><div className="what">{m && rows.length ? <><Mono>{m.to}</Mono> is the nearest, but it is not close enough to go by.</> : own ? `${OWN_UNREAD}, so Studio has nothing of the game itself to compare it with just now.` : 'Nothing is known about this item that a vanilla item can be compared with.'}</div></div>;
   return (
     <div className="card dark"><div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}><div className="lab">Closest vanilla item</div>
       {rows.length > FIRST ? <button type="button" className="link" style={{ fontSize: 18 }} onClick={() => setWhole(!whole)}>{whole ? 'Show less' : `Show all ${rows.length}`}</button> : null}</div>
@@ -77,7 +78,7 @@ function Tried({ f, why, data }: { f: Family; why: Why; data: SortingData }) {
   if (f.how === 'spelling') return <div className="card dark"><div className="lab">What Studio tried</div><div className="what">Only the spelling is wrong: a tier has to be written exactly as the map writes it, capitals too.</div></div>;
   const { parent, match, rule } = why; const line = f.how === 'group'; const table = f.how === 'ammo'; const special = asksForTiers(f); /* it had an answer, and Studio left it alone */ const asks = special || f.how === 'undefined'; const at = f.group ? why.clues.filter((c) => c.group === f.group) : why.clues; const from = [...new Set(at.map((c) => SOURCES[c.from]))];
   const ai = f.how === 'ai'; const step = (n: number, what: string, used: boolean, result: ReactNode) => <><span className={`n${used ? ' y' : ''}`}>{n}</span><span>{what}</span><span className={used ? undefined : 'srt-f'}>{used ? 'used this' : result}</span></>;
-  const about = (text: ReactNode) => <div className="srt-f" style={{ marginTop: 10 }}>{text}</div>;
+  const blind = ownUnread(data.unread); const about = (text: ReactNode) => <div className="srt-f" style={{ marginTop: 10 }}>{text}</div>;
   const kind = rule ? about(<>Your rule: names with {rule.word} go to {groupName(data.groups, rule.group) ?? 'a subcategory'}.</>) : from.length && f.how !== 'yours' && !ai ? about(<>What kind of item it is comes from {from.length > 1 ? `${from.slice(0, -1).join(', ')} and ${from[from.length - 1]}` : from[0]}.</>) : null;
   if (why.older) return (
     <div className="card dark"><div className="lab">Older tier numbers</div>
@@ -89,12 +90,12 @@ function Tried({ f, why, data }: { f: Family; why: Why; data: SortingData }) {
   return (
     <div className="card dark"><div className="lab">What Studio tried</div>
       <div className="srt-steps">
-        {step(1, 'Copy its parent item', f.how === 'parent' || (f.how === 'yours' && parent.used), !parent.name ? 'no entry' : asks ? 'not used' : ai && parent.note === 'used this' ? 'not sure enough' : parent.note)}
-        {step(2, 'Match the closest vanilla item', f.how === 'match', match && match.sure !== 'unknown' ? (asks ? 'not used' : ai ? 'not sure enough' : 'not needed') : 'none is close')}
+        {step(1, 'Copy its parent item', f.how === 'parent' || (f.how === 'yours' && parent.used), !parent.name ? (blind ? NOT_KNOWN : 'no entry') : asks ? 'not used' : ai && parent.note === 'used this' ? 'not sure enough' : parent.note)}
+        {step(2, 'Match the closest vanilla item', f.how === 'match', match && match.sure !== 'unknown' ? (asks ? 'not used' : ai ? 'not sure enough' : 'not needed') : blind ? NOT_KNOWN : 'none is close')}
         {step(3, 'Your own rules', !!rule || line || table, 'none fits')}
-        {step(4, 'Ask the AI', ai, why.ai ? (why.ai.over ? 'asked before' : why.ai.answers.some((a) => a.used) ? 'not used' : why.ai.answers.some((a) => !a.old) ? 'no answer to use' : <a className="link" href={AI_HREF}>{why.ai.answers.length ? 'ask again' : 'not asked yet'}</a>) : special ? 'not used' : 'not needed')}
+        {step(4, 'Ask the AI', ai, why.ai?.unread ? NOT_KNOWN : why.ai ? (why.ai.over ? 'asked before' : why.ai.answers.some((a) => a.used) ? 'not used' : why.ai.answers.some((a) => !a.old) ? 'no answer to use' : blind && why.ai.answers.length ? NOT_KNOWN : <a className="link" href={AI_HREF}>{why.ai.answers.length ? 'ask again' : 'not asked yet'}</a>) : special ? 'not used' : 'not needed')}
       </div>
-      {special && f.note ? about(<>{f.note} is no place on the map, so Studio suggests no tiers. You say where it goes.</>) : null}
+      {special && f.note ? about(blind ? <>{OWN_UNREAD}, so Studio does not know whether {f.note} is a place on the map, and suggests no tiers just now.</> : <>{f.note} is no place on the map, so Studio suggests no tiers. You say where it goes.</>) : null}
       {line ? about(<>Your line for {groupName(data.groups, f.group)}: when nothing else fits, use {f.tiers!.join(', ')}.</>) : null}
       {table && why.ammo ? about(<>Your <a className="link" href={AMMO_HREF}>table</a>: {why.ammo.part === 'guns' ? 'guns' : 'magazines and ammunition'} for {ammoName(why.ammo.name)} go in {f.tiers!.join(', ')}.</>) : null}
       {kind}
