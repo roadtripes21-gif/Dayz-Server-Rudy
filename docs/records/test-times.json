@@ -10,6 +10,7 @@
     "packages/service/test/stopped-answers.test.ts": 376,
     "packages/service/test/codex-24dec.test.ts": 362,
     "packages/service/test/m2-loot-export.test.ts": 355,
+    "packages/service/test/m2-pretend-server.test.ts": 347,
     "packages/service/test/one-note.test.ts": 333,
     "packages/service/test/git-no-answer.test.ts": 327,
     "packages/service/test/m2-loot-doubts.test.ts": 323,
