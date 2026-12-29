@@ -70,7 +70,8 @@ describe.concurrent('a map that loses a file', () => {
     expect(now.checks.find((c: any) => c.id === 'map-files').items[0]).toMatchObject({ detail: expect.stringContaining('Its db/types.xml is gone too: put that back as well.'), also: [OWN] });
   });
   it('a map that never had a cfgeconomycore.xml here and loses its db/types.xml, there or on the way to another name: Export says so and stops nothing, as for its list (L-N37)', async () => {
-    const s = await studio({ [CORE]: null, [`${M}/init.c`]: '//' }); await s.save({ kind: 'types', file: OWN, name: 'Log', nominal: 9 }); await exported(s); const kept = s.text(OWN), to = 'server-copy/mpmissions/new.island'; const noted = async () => { const now = await state(s); expect(stops(now)).toEqual([]); return now.checks.find((c: any) => c.id === 'map-loot'); };
+    const s = await studio({ [CORE]: null, [`${M}/init.c`]: '//', [`${B}/cfgeconomycore.xml`]: core(), [`${B}/db/types.xml`]: types(type('B')) }); await s.save({ kind: 'types', file: OWN, name: 'Log', nominal: 9 }); // another map has one: that says nothing of this map
+    await exported(s); const kept = s.text(OWN), to = 'server-copy/mpmissions/new.island'; const noted = async () => { const now = await state(s); expect(stops(now)).toEqual([]); return now.checks.find((c: any) => c.id === 'map-loot'); };
     expect(await noted()).toBeUndefined(); gone(s, OWN); expect(await noted()).toEqual({ id: 'map-loot', level: 'look', items: [{ path: OWN, detail: expect.stringContaining(`the map in ${M} is still there`) }] }); expect(list(await state(s))).toContain(`${OWN} delete`);
     gone(s, LIMITS); expect(await noted()).toMatchObject({ items: [{ path: OWN }] }); s.write(OWN, kept); s.write(LIMITS, FILES[LIMITS]!); s.commit(); await moved(s.full(M), s.full(to)); gone(s, `${to}/db/types.xml`); expect(await noted()).toMatchObject({ items: [{ path: OWN, detail: expect.stringContaining(`the one in ${to} is new and has no db/types.xml`) }] });
   });

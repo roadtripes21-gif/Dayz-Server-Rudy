@@ -41,6 +41,7 @@ describe('map-files', () => {
     const M = 'server-copy/mpmissions/demo.island', also = [`${M}/db/types.xml`]; expect(checkText({ id: 'map-files', level: 'fix', items: ['cfgeconomycore.xml', 'cfglimitsdefinition.xml'].map((f) => ({ path: `${M}/${f}`, detail: 'x', also })) }, 3)[0]).toBe('3 files of a map are missing.'); }); // two lines about the same file
   it('one of a map without a cfgeconomycore.xml is said, and called no fault to put right first (L-N37)', () => {
     const at = (n: number) => checkText({ id: 'map-loot', level: 'look', items: Array.from({ length: n }, (_, i) => ({ path: `server-copy/mpmissions/m${i}.map/db/types.xml`, detail: 'x' })) }, 3)[0]; expect([at(1), at(2)]).toEqual(['1 map loses its own loot file.', '2 maps lose their own loot file.']);
+    const text = checkText({ id: 'map-loot', level: 'look', items: [1, 2].map((i) => ({ path: `m${i}`, detail: 'x' })) }, 3)[1]; expect(text).toContain('They are gone from your working copy, so they are on the list to delete'); expect(text).toContain('no cfgeconomycore.xml of those maps');
   });
   it('neither that file nor the loot files that nobody can judge until then are called files to delete', () => { const at = 'server-copy/mpmissions/demo.island/mod_loot/X/types.xml'; const c = [found(1, [at])]; for (const path of [at, c[0]!.items[0]!.path]) { const x = { path, change: 'delete' } as never; expect(toPutRight(c)(x)).toBe(true); expect(lookFirst(x, c)).toBe('see the "Fix" line above'); } });
 });
