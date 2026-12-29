@@ -107,6 +107,7 @@ const chosen: ProposalMaker = async (ws, req, from) => {
     if (with_.length) warnings.push(`The same goes for ${with_.length === 1 ? 'this colour, which is not on that list by itself' : 'these colours, which are not on that list by themselves'}: ${with_.map((a) => `${a.name} (${a.on.join(', ')})`).join('; ')}.`);
     // a trader's file says what they offer, traders.map whether players meet them at all (F-603)
     const named = [...new Set([...Object.values(whole).flat().flatMap((g) => g.on), ...alone.flatMap((a) => Object.values(a.ways).flat()), ...clash.flatMap((a) => a.on)])].sort(); const away = named.filter((t) => traders.nowhere?.includes(t));
+    for (const twins of traders.twins) if (twins.some((t) => named.includes(t))) notes.push(`Trader files with one name: ${twins.join(', ')}. Studio does not know which of them your server reads, so what is said here about them counts only for that one.`);
     if (away.length) warnings.push(`No line of traders.map places ${away.join(', ')}, so this counts there only once ${away.length === 1 ? 'that trader stands' : 'those traders stand'} on the map.`);
     if (traders.unread.length) warnings.push(`Studio cannot read ${traders.unread.map((p) => `${nameOf(p)}.json`).join(', ')}, so it does not know whether ${traders.unread.length === 1 ? 'that trader sells' : 'those traders sell'} the new ${one ? 'item' : 'items'} at once.`);
   }

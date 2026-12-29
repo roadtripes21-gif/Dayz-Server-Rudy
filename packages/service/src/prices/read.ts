@@ -8,7 +8,7 @@ import { fileForNew, marketFile, onTraders, shelvesOf, type Offers, type Ways } 
 type Category = Prices['categories'][number];
 export interface PricesNow extends Omit<Prices, 'categories'> {
   categories: (Omit<Category, 'rows'> & { rows: (Category['rows'][number] & { /** In no Market file, and these traders list it, or one of its colours, by itself already: its price counts there at once. */ onTrader?: string[]; /** What players can do there, by the name (F-600, F-660). Not given for an item without colours that they can buy at every one of them. */ offers?: Offers })[]; /** Where its new items go, and the traders that list that file already. Players can buy its items there, unless `ways` says otherwise. */ into: { name: string; there: boolean; offered: string[]; ways?: Ways } })[];
-  /** Trader files that could not be read: they may offer anything. */ unreadTraders: string[]; /** Traders that no line of traders.map places, where that is known (F-603). */ nowhere?: string[];
+  /** Trader files that could not be read: they may offer anything. */ unreadTraders: string[]; /** Traders that no line of traders.map places, where that is known (F-603). */ nowhere?: string[]; /** Trader files that share a name (F-663). */ twins?: string[][];
   /** Market files that could not be read, with the reason. */ unread: { path: string; message: string }[]; /** Loot files that could not: their items are missing here. */ unreadLoot: SortingNow['unread'];
   sources: SortingNow['sources'];
 }
@@ -22,7 +22,7 @@ export class PriceReader {
     if (this.last?.of !== of) this.last = { of, prices: suggestPrices({ sorting: of.sorting, from: of.input, shelves: shelvesOf(files) }) };
     const { prices } = this.last; const on = onTraders(await ws.traderDocs(), await ws.tradersMaps());
     return {
-      ...prices, sources: of.sources, unreadTraders: on.unread, ...(on.nowhere?.length ? { nowhere: on.nowhere } : {}), unreadLoot: of.unread, unread: files.filter((f) => !f.doc.ok).map((f) => ({ path: f.path, message: f.doc.issues[0]?.message ?? 'It could not be read.' })),
+      ...prices, sources: of.sources, unreadTraders: on.unread, ...(on.nowhere?.length ? { nowhere: on.nowhere } : {}), ...(on.twins.length ? { twins: on.twins } : {}), unreadLoot: of.unread, unread: files.filter((f) => !f.doc.ok).map((f) => ({ path: f.path, message: f.doc.issues[0]?.message ?? 'It could not be read.' })),
       categories: prices.categories.map((c) => {
         const into = fileForNew(files, files.find((f) => f.path === c.path)!); const ways: Ways = Object.fromEntries(Object.entries(on.ways(into.name, []).whole).map(([w, all]) => [w, all.flatMap((x) => x.on)])); const other = (of: object) => Object.keys(of).some((w) => w !== 'buy');
         const rows = c.rows.map((r) => {

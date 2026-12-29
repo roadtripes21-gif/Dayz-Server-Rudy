@@ -148,6 +148,19 @@ describe('approving a price', () => {
     expect((await told(s, [LONG])).warnings).toEqual([`The new item is on sale at once: ${TRADER} offers everything in Rifles_Mods.json.`, `At ${OTHER} players can only sell what is in Rifles_Mods.json, so they can sell the new item there at once, but not buy it.`]);
     s.repo.write(OTHER, alone({ dg_rifle_long: 2 })); expect((await told(s, [LONG])).warnings).toEqual([`The new item is on sale at once: ${TRADER} offers everything in Rifles_Mods.json.`, `On a trader's own list already, so players can sell it there at once, but not buy it: DG_Rifle_Long (${OTHER}).`]);
   });
+  it('of two trader files with one name the server reads one: what is said about either is said to hold only for that one (F-663)', async () => {
+    const OTHER = 'server-copy/mods/Example/Traders/guns.json'; const LONG = [{ name: 'DG_Rifle_Long', colours: [], price: 9, from: 'typed' }]; const s = await studio({ [OTHER]: trader('Rifles', 'Rifles_Mods') }); const twins = [TRADER, OTHER]; const line = `Trader files with one name: ${TRADER}, ${OTHER}. Studio does not know which of them your server reads, so what is said here about them counts only for that one.`;
+    // only the example offers the file: that is still no promise
+    const r = await told(s, LONG); expect(r.warnings).toEqual([`The new item is on sale at once: ${OTHER} offers everything in Rifles_Mods.json.`]); expect(r.notes).toContain(line); expect(r.notes).not.toMatch(/until you add/); expect((await s.get('/api/prices')).body.twins).toEqual([twins]);
+    // neither has anything to do with the item: nothing is said
+    s.repo.write(OTHER, trader('Rifles')); expect((await told(s, LONG)).notes).not.toContain('one name'); s.repo.write(OTHER, alone({ dg_rifle_long: 2 })); expect((await told(s, LONG)).notes).toContain(line);
+    // no two with one name
+    s.repo.git('rm', '-qf', OTHER); s.repo.write(TRADER, trader('Rifles_Mods')); expect((await told(s, LONG)).notes).not.toContain('one name'); expect((await s.get('/api/prices')).body.twins).toBeUndefined();
+  });
+  it('an item without colours that a trader lists in another way than the whole file is not promised in "Why?" either (F-660)', async () => {
+    const s = await studio({ 'server-copy/mods/Demo Guns/types.xml': types(type('DG_Rifle_Tan')), [TRADER]: alone({ dg_rifle_tan: 1 }, 'Rifles_Mods:3') });
+    expect(await s.row('DG_Rifle_Tan')).toMatchObject({ colours: [], onTrader: ['Guns'], offers: { whole: {}, alone: [], clash: [{ name: 'DG_Rifle_Tan', on: ['Guns'] }], follow: [] } });
+  });
   it('three traders, each in its own way: what is certain about one is not lost by the others, and a proposal is out of date when one of them changes its number', async () => {
     const s = await studio({ [TRADER]: trader('Rifles_Mods:0'), [`${B}/Traders/Boats.json`]: trader('Rifles_Mods:2'), [`${B}/Traders/Camp.json`]: alone({ dg_rifle_tan: 3 }) }); const rows = [{ ...TAN, price: 5, from: 'own' }];
     expect((await told(s, rows)).warnings).toEqual(['The new item is on sale at once: Guns offers everything in Rifles_Mods.json.', 'At Boats players can only sell what is in Rifles_Mods.json, so they can sell the new item there at once, but not buy it.', "On a trader's own list already, so players can get it there at once, but only as an attachment: DG_Rifle_Tan (Camp)."]);

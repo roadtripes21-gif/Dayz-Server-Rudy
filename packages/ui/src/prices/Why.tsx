@@ -16,7 +16,7 @@ export function WhyPanel({ row: r, category: c, data }: { row: PriceRow | null; 
     </Card>
     {r?.now && !r.locked && r.now.low !== r.now.top ? <Card title="Your prices are ranges today">The <Item of={r.name} /> goes from {money(r.now.low)} to {money(r.now.top)}. Studio writes one fixed price, so it starts from your top price: {money(r.now.top)}.</Card> : null}
     {r?.low ? <Card title={`Low for its stats: ${r.name}`} tone=" prc-warn">Your <Item of={r.low.name} /> has the same ammunition, damage and rate of fire, and costs {money(r.low.top)}. Studio only points this out. Type a price to change it.</Card> : null}
-    {r && c && isNew(r) ? <Card title="Not in your market" tone=" dark">{r.colours.length ? 'These are' : 'It is'} in none of your Market files yet. When you approve {r.colours.length ? 'their' : 'its'} price, Studio puts {r.colours.length ? 'them' : 'it'} in {c.into.there ? 'the' : 'a'} Market file for new items, <span className="mono">{c.into.name}</span>. <Selling r={r} c={c} unread={data?.unreadTraders ?? []} nowhere={data?.nowhere ?? []} /></Card> : null}
+    {r && c && isNew(r) ? <Card title="Not in your market" tone=" dark">{r.colours.length ? 'These are' : 'It is'} in none of your Market files yet. When you approve {r.colours.length ? 'their' : 'its'} price, Studio puts {r.colours.length ? 'them' : 'it'} in {c.into.there ? 'the' : 'a'} Market file for new items, <span className="mono">{c.into.name}</span>. <Selling r={r} c={c} unread={data?.unreadTraders ?? []} nowhere={data?.nowhere ?? []} twins={data?.twins ?? []} /></Card> : null}
   </>;
 }
 /**
@@ -24,7 +24,7 @@ export function WhyPanel({ row: r, category: c, data }: { row: PriceRow | null; 
  * whether players can buy it there, only sell it, or only get it as an attachment; every trader that has it is named, and "only once you add it" is said only when none has (F-600).
  * With colours, each sentence names the ones it is about: one colour can be on a trader's own list in another way than the rest (F-660).
  */
-function Selling({ r, c, unread, nowhere }: { r: PriceRow; c: PriceCategory; unread: readonly string[]; /** Traders that traders.map does not place (F-603). */ nowhere: readonly string[] }) {
+function Selling({ r, c, unread, nowhere, twins }: { r: PriceRow; c: PriceCategory; unread: readonly string[]; /** Traders that traders.map does not place (F-603). */ nowhere: readonly string[]; /** Trader files that share a name (F-663). */ twins: readonly string[][] }) {
   const some = r.colours.length > 0; const names = [r.name, ...r.colours]; const lines: string[] = []; const named = new Set<string>(); const bought = new Set<string>();
   const inFile = (Object.entries(c.into.ways ?? { buy: c.into.offered }) as [keyof Ways, string[]][]).map(([way, on]) => [way, [{ on, not: [] }]]);
   const { whole, alone, clash, follow }: Offers = r.offers ?? { whole: Object.fromEntries(inFile), alone: r.onTrader ? [{ name: r.name, ways: { buy: r.onTrader } }] : [], clash: [], follow: [] };
@@ -50,6 +50,7 @@ function Selling({ r, c, unread, nowhere }: { r: PriceRow; c: PriceCategory; unr
   list(own('unsure'), (t, one, them, just) => `${has(t, one, them)} in a way Studio does not know, so it does not know whether ${just ? 'it is' : 'those are'} on sale there at once.`);
   list(clash, (t, one, them) => `${has(t, one, them)} in another way than that whole file, and Studio does not know which of the two counts.`);
   list(follow, (t, _, them, just) => `At ${t} the same goes for ${them}, which ${just ? 'is not on that list by itself' : 'are not on that list by themselves'}.`);
+  for (const same of twins) if (same.some((t) => named.has(t))) lines.push(`Trader files with one name: ${same.join(', ')}. Studio does not know which of them your server reads, so what is said here about them counts only for that one.`);
   say(nowhere.filter((t) => named.has(t)), (t, one) => `No line of traders.map places ${t}, so this counts there only once ${one ? 'that trader stands' : 'those traders stand'} on the map.`);
   if (names.some((n) => !bought.has(n))) say(unread.map((p) => p.split('/').pop()!), (t) => `Studio cannot read ${t}, so it does not know whether a trader sells ${some ? 'them' : 'it'} at once.`);
   return lines.length ? <span className="warntext">{lines.join(' ')}</span> : <>{some ? 'They are' : 'It is'} sold only once you add {some ? 'them' : 'it'} to a trader.</>;

@@ -41,6 +41,7 @@ export interface OnTraders {
   /** Those that list one of these items by itself: once it has a price in the Market, that counts there at once. */ item(...names: string[]): string[];
   /** The same two, with what players can do there, for these items and their colours. */ ways(file: string, of: readonly { name: string; colours: readonly string[] }[]): Offers;
   /** Those no line of traders.map places, so players do not meet them: named as above. Null: that is not known, because there is no traders.map, not every line of it can be read, or another file can place traders too (F-603). */ nowhere: string[] | null;
+  /** Trader files that share a name, together, by the whole path: a mod can bring an example, and nobody knows which of them the server reads (F-605, F-663). */ twins: string[][];
   /** Trader files that cannot be read. While there is one, nobody can say that no trader has a thing. */ unread: string[];
 }
 type Listed = Map<string, Map<string, Way>>;
@@ -55,6 +56,7 @@ export function onTraders(traders: readonly { path: string; doc: TraderDoc }[], 
   const grouped = (of: Iterable<[string, Way]>): Ways => { const out: Ways = {}; for (const [by, way] of [...of].sort((a, b) => (a[0] < b[0] ? -1 : 1))) (out[way] ??= []).push(by); return out; };
   return {
     file: (name) => [...at(files, name).keys()].sort(), item: (...names) => [...new Set(names.flatMap((n) => [...at(items, n).keys()]))].sort(), unread: traders.filter((t) => !t.doc.ok).map((t) => t.path),
+    twins: [...times].filter(([, n]) => n > 1).map(([k]) => traders.filter((t) => key(t.path) === k).map((t) => t.path).sort()),
     nowhere: placed && traders.filter((t) => !placed.has(key(t.path))).map((t) => label(t.path)).sort(),
     ways(file, of) {
       const listed = at(files, file); const names = of.flatMap((i) => [i.name, ...i.colours]); const itemOf = new Map(of.flatMap((i) => i.colours.map((c) => [c, i.name])));

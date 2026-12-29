@@ -15,7 +15,7 @@ export interface PriceRow {
 export interface PriceCategory { name: string; path: string; rows: PriceRow[]; items: number; onTheirs: number; now: number | null; own: number | null; theirs: number | null; gap: number | null; far: boolean; /** Where new items of it go, and the traders that list that file already. Players can buy its items there, unless `ways` says otherwise. */ into: { name: string; there: boolean; offered: string[]; ways?: Ways } }
 export interface PricesData {
   categories: PriceCategory[]; items: number; both: number; far: number; level: number | null; guns: number | null; left: { noKind: number; noPrice: number };
-  /** Trader files that could not be read: they may offer anything. */ unreadTraders?: string[]; /** Traders that no line of traders.map places. */ nowhere?: string[];
+  /** Trader files that could not be read: they may offer anything. */ unreadTraders?: string[]; /** Traders that no line of traders.map places. */ nowhere?: string[]; /** Trader files that share a name: which of them the server reads is not known. */ twins?: string[][];
   /** Market files, and loot files, that could not be read. */ unread: { path: string; message: string }[]; unreadLoot: { path: string; message: string }[]; sources: { facts: { ok: boolean; message?: string }; list: { ok: boolean; message?: string } };
 }
 export interface PricesApi { get(): Promise<PricesData> }
