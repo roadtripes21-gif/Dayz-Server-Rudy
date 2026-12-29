@@ -1,5 +1,6 @@
 // What the sorting part of the service answers (packages/service/src/sorting) and how the screens ask for it. api.ts in the folder above holds what all screens share, and stays as it is.
 import { call, type Proposal, type RollbackPreview } from '../api';
+import type { UnreadFile } from '../shell/notKnown';
 import type { TierZones } from '../tier-map/TierMap';
 
 export type Sure = 'high' | 'medium' | 'low' | 'unknown';
@@ -31,7 +32,7 @@ export interface ListChange { id: string; at: string; batch: string; said: strin
 export interface SortingData {
   counts: { items: number; files: number; spawning: number; noTier: number; misspelt: number; own: number };
   /** The tiers that are places on the map, and every one the map defines, in its own order. */ zones: string[]; tiers: string[]; categories: string[]; families: Family[]; own: OwnFamily[]; groups: Group[]; lost: LostFile[];
-  unread: { path: string; message: string }[]; sources: Record<'facts' | 'list', { ok: boolean; message?: string }> & { /** The tier numbers of an older version of the map; missing while there is no such file and no mod seems to need one. */ older?: { ok: boolean; message?: string } };
+  unread: UnreadFile[]; /** The file with Claude's answers could not be read (F-686). */ claudeUnread?: true; sources: Record<'facts' | 'list', { ok: boolean; message?: string }> & { /** The tier numbers of an older version of the map; missing while there is no such file and no mod seems to need one. */ older?: { ok: boolean; message?: string } };
   /** The items about which the item facts file changed something; null while there is none. */ fromFacts: { path: string; name: string }[] | null;
   changes: ListChange[]; ammo?: AmmoTable;
   /** By family: what Claude suggests for what Studio itself was unsure of. Only the first tab shows it. */ claude?: Record<string, Choice & Pick<Family, 'kindSure' | 'tiersSure' | 'sure'> & { id: number; claude: string; like: string | null }>;
@@ -52,7 +53,7 @@ export interface ClaudeAnswer {
   id: number; claude: string; job: string; at: string; state: 'kept' | 'unsure' | 'refused' | 'missing'; used: boolean; /** It counts no more: the family has changed since. */ old: boolean; category: string | null; subcategory: string | null; tiers: string[]; like: string | null; sure: 'medium' | 'low' | null; why: string | null;
   sources: { what: string; url?: string }[]; but: string | null; sent: string; got: string | null;
 }
-export interface AiWhy { answers: ClaudeAnswer[]; /** A second opinion can be asked for. */ can: boolean; /** It waits on the AI settings. */ asked: boolean; /** Which answer the table shows. */ row: number | null; /** What it does not show of that answer, and why. */ left: string | null; /** He approved it, or Studio is sure itself now. */ over: 'approved' | 'sure' | null }
+export interface AiWhy { /** The answers could not be read, so nobody knows whether there are any. */ unread?: true; answers: ClaudeAnswer[]; /** A second opinion can be asked for. */ can: boolean; /** It waits on the AI settings. */ asked: boolean; /** Which answer the table shows. */ row: number | null; /** What it does not show of that answer, and why. */ left: string | null; /** He approved it, or Studio is sure itself now. */ over: 'approved' | 'sure' | null }
 
 export interface SortingApi { get(): Promise<SortingData>; why(family: string): Promise<Why>; words(names: string[]): Promise<string[]>; zones(): Promise<Zones>; places(): Promise<Places>; second?(family: string, want: boolean): Promise<AiWhy> }
 export const httpSortingApi: SortingApi = {

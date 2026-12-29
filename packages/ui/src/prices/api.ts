@@ -16,7 +16,7 @@ export interface PriceCategory { name: string; path: string; rows: PriceRow[]; i
 export interface PricesData {
   categories: PriceCategory[]; items: number; both: number; far: number; level: number | null; guns: number | null; left: { noKind: number; noPrice: number };
   /** Trader files that could not be read: they may offer anything. */ unreadTraders?: string[]; /** Traders that no line of traders.map places. */ nowhere?: string[]; /** Trader files that share a name: which of them the server reads is not known. */ twins?: string[][];
-  /** Market files, and loot files, that could not be read. */ unread: { path: string; message: string }[]; unreadLoot: { path: string; message: string }[]; sources: { facts: { ok: boolean; message?: string }; list: { ok: boolean; message?: string } };
+  /** Market files, and loot files, that could not be read. */ unread: { path: string; message: string }[]; unreadLoot: { path: string; message: string }[]; sources: { facts: { ok: boolean; message?: string }; list: { ok: boolean; message?: string; /** It is there and could not be read. */ unread?: true } };
 }
 export interface PricesApi { get(): Promise<PricesData> }
 export const httpPrices: PricesApi = { get: async () => { const d = await call<PricesData | { /** Why there are none: the map is not known yet. */ cannot: string }>('GET', '/api/prices'); if ('cannot' in d) throw new Error(d.cannot); return d; } };

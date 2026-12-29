@@ -32,7 +32,7 @@ export interface ProposalPreview {
 /** What a proposal would be, when it was only asked about. */
 export interface CheckedProposal { preview: ProposalPreview; summary: string }
 export interface Proposal {
-  id: string; kind: string; /** Identifies exactly what is shown; an approval names it (Codex X-5). */ revision: string; status: 'pending' | 'approved' | 'rejected' | 'applied' | 'stale' | 'unconfirmed'; summary: string;
+  id: string; kind: string; /** Identifies exactly what is shown; an approval names it (Codex X-5). */ revision: string; status: 'pending' | 'approved' | 'rejected' | 'applied' | 'stale' | 'unconfirmed'; /** Why Studio cannot tell just now whether it still fits: a file could not be opened, or Git gave no answer. Until it can, nothing is approved or saved (F-685). */ unsure?: string; summary: string;
   request: Record<string, unknown>; preview: ProposalPreview; requiresConfirmation: boolean; confirmed: boolean;
   batch: string | null; conflictsWith: string[]; createdAt: string; updatedAt: string;
 }

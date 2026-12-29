@@ -7,6 +7,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Proposal, StudioApi } from '../api';
 import { onChangeHere } from '../shell/otherWindows';
 import { ScreenButtons } from '../shell/ScreenButtons';
+import { LEAST_MEANS, least, leastItems, NOT_KNOWN, ownUnread } from '../shell/notKnown';
 import { Shell } from '../shell/Shell';
 import { errorText, SEND_RUNNING, SentBanner, useLeaveProtection, useSender } from '../shell/unsent';
 import { Alerts, Mono, Name, SurePill } from '../sorting/parts';
@@ -88,7 +89,7 @@ export function StockScreen({ api, stock = httpStockApi }: { api: StudioApi; sto
     const shown = [...(all ? list : list.filter((r, k) => k < few || stays(r, his(r) || r.f.id === focus))), ...under];
     return (
       <tbody key={mod} data-testid={mod === VANILLA ? 'vanilla' : `mod-${mod}`}>
-        <tr className="stk-sect"><td colSpan={8}><div><b>{mod === VANILLA ? 'Vanilla' : mod}</b> <span className={mod === VANILLA ? 'sub stk-found' : 'sub'}>{wanted && mod === VANILLA && !list.length ? 'nothing found' : familiesText(list.length)}</span>
+        <tr className="stk-sect"><td colSpan={8}><div><b>{mod === VANILLA ? 'Vanilla' : mod}</b> <span className={mod === VANILLA ? 'sub stk-found' : 'sub'}>{mod === VANILLA && !list.length && ownUnread(data!.unread) ? NOT_KNOWN : wanted && mod === VANILLA && !list.length ? 'nothing found' : familiesText(list.length)}</span>
           {mod === VANILLA ? <input type="search" className="stk-search" placeholder="Search vanilla items" aria-label="Search vanilla items" autoComplete="off" spellCheck={false} value={own.search} onChange={(e) => { const search = e.target.value; setOwn((o) => ({ ...o, search })); }} /> : null}
           {short ? <button type="button" className="link" onClick={() => setWhole((w) => { const n = new Set(w); if (!n.delete(mod)) n.add(mod); return n; })}>{all ? 'Show fewer' : `Show all ${count(list.length)}`}</button> : null}
           {under.length ? <span className="sub">Still here: {count(under.length)} you ticked, typed or sent</span> : null}
@@ -110,10 +111,10 @@ export function StockScreen({ api, stock = httpStockApi }: { api: StudioApi; sto
             <label className="stk-switch"><span>Colour versions share one item's stock</span><input type="checkbox" role="switch" checked={choices.share} disabled={busy} onChange={(e) => choose({ share: e.target.checked, shares: without(choices.shares, new Set(data?.families.map((f) => f.id))) })} /></label>
           </div>
           {data ? <>
-            <Tiles tiles={tiles} families={ticked.length} ticked={tickedItems} />
+            <Tiles tiles={tiles} own={!ownUnread(data.unread)} families={ticked.length} ticked={tickedItems} />
             <Notes data={data} />
             <div className="stk-cols">
-              <ModList lines={lines} own={data.own} ownOpen={own.open} ownTicked={ownTicked} disabled={busy} onMode={(mod, engine) => { choose({ engine: { ...choices.engine, [mod]: engine } }); if (engine) setFocus(null); }} onOwn={() => void openOwn()} />
+              <ModList lines={lines} own={leastItems(data.own, !ownUnread(data.unread))} ownOpen={own.open} ownTicked={ownTicked} disabled={busy} onMode={(mod, engine) => { choose({ engine: { ...choices.engine, [mod]: engine } }); if (engine) setFocus(null); }} onOwn={() => void openOwn()} />
               <div className="card grow table-card" ref={box}>
                 {on.length || own.open ? (
                   <table className="stk-table">
@@ -122,7 +123,7 @@ export function StockScreen({ api, stock = httpStockApi }: { api: StudioApi; sto
                       : <tbody><tr><td colSpan={8} className="sub">Reading the map's own items…</td></tr></tbody> : null}
                     {on.map((l) => table(l.mod, byMod.get(l.mod) ?? [], FEW))}
                   </table>
-                ) : <div className="empty sub">{lines.length ? 'Choose "Engine" for a mod on the left, and Studio suggests an amount for each of its items. Until then they keep the amounts they have now.' : 'There are no mod loot files in the working copy yet, so there is nothing to suggest.'}</div>}
+                ) : <div className="empty sub">{lines.length ? 'Choose "Engine" for a mod on the left, and Studio suggests an amount for each of its items. Until then they keep the amounts they have now.' : data.unread.some((u) => !u.own) ? 'No loot file of a mod could be read, so there is nothing to suggest just now.' : 'There are no mod loot files in the working copy yet, so there is nothing to suggest.'}</div>}
               </div>
             </div>
             <div className="card foot ecofoot">
@@ -149,9 +150,9 @@ export function StockScreen({ api, stock = httpStockApi }: { api: StudioApi; sto
 }
 
 /** The four the picture has; another one is named in the bar at the bottom as soon as it changes. */
-const MAIN = 4; const amounts = (t: Tile) => <>{count(t.now)}{t.next === t.now ? null : <> <span className="arrow" style={{ color: 'var(--dim)' }}>→</span> {count(t.next)}</>}</>;
-function Tiles({ tiles, families, ticked }: { tiles: readonly Tile[]; families: number; ticked: number }) {
-  const vanilla = (t: Tile) => (t.own !== t.now ? `. ${count(t.own)} of it is vanilla` : '');
+const MAIN = 4; const amounts = (t: Tile) => <>{least(t.now, t.all)}{t.next === t.now ? null : <> <span className="arrow" style={{ color: 'var(--dim)' }}>→</span> {least(t.next, t.all)}</>}</>;
+function Tiles({ tiles, own, families, ticked }: { tiles: readonly Tile[]; /** The map's own loot files could be read. */ own: boolean; families: number; ticked: number }) {
+  const vanilla = (t: Tile) => (!own ? `. How much of it is vanilla is ${NOT_KNOWN}` : t.own !== t.now ? `. ${count(t.own)} of it is vanilla` : '');
   return (
     <div className="tiles" data-testid="tiles">
       {tiles.slice(0, MAIN).map((t) => <div key={t.category ?? ''} className="card tile"><span className="lab">{nameOf(t.category)} on the map</span><span className="tile-n">{amounts(t)}</span><span className={`sub${t.much ? ' warntext' : ''}`}>{changeOf(t)}{vanilla(t)}</span></div>)}
@@ -172,10 +173,11 @@ function Notes({ data }: { data: StockData }) {
     {data.unread.map((u) => <div key={u.path} className="stk-note warn" role="note">{u.path} could not be read, so its items are not here: {u.message}</div>)}
     {data.doubts.map((t) => <div key={t} className="stk-note warn" role="note">{t}</div>)}
     {missing ? <div className="stk-note" role="note">{missing} Studio finds fewer close vanilla items without {!facts.ok && !list.ok ? 'them' : 'it'}.</div> : null}
+    {data.unread.length ? <div className="stk-note" role="note">{LEAST_MEANS}</div> : null}
   </>;
 }
 
-function ModList({ lines, own, ownOpen, ownTicked, disabled, onMode, onOwn }: { lines: readonly ModLine[]; own: number; ownOpen: boolean; /** Families of the map's own he ticked: they are sent, shown or hidden. */ ownTicked: number; disabled: boolean; onMode: (mod: string, engine: boolean) => void; onOwn: () => void }) {
+function ModList({ lines, own, ownOpen, ownTicked, disabled, onMode, onOwn }: { lines: readonly ModLine[]; own: string; ownOpen: boolean; /** Families of the map's own he ticked: they are sent, shown or hidden. */ ownTicked: number; disabled: boolean; onMode: (mod: string, engine: boolean) => void; onOwn: () => void }) {
   return (
     <div className="card stk-mods">
       <div className="lab">Which numbers to use, mod by mod</div>
@@ -183,7 +185,7 @@ function ModList({ lines, own, ownOpen, ownTicked, disabled, onMode, onOwn }: { 
         <label key={l.mod} className={`stk-mod${l.on ? ' on' : l.zero ? ' off' : ''}`}><span className="stk-cut">{l.mod}<span className="stk-f">{items(l.items)}{l.on && l.zero ? ', switched on by you' : ''}</span></span>
           <select className="stk-sel" aria-label={`Numbers for ${l.mod}`} disabled={disabled} value={l.on ? 'engine' : 'keep'} onChange={(e) => onMode(l.mod, e.target.value === 'engine')}><option value="keep">{l.zero ? 'Off, stays at 0' : 'Current values'}</option><option value="engine">Engine</option></select></label>
       ))}</div>
-      <div className="stk-mod stk-own"><span className="stk-cut">Vanilla<span className="stk-f">{items(own)}, {ownTicked ? `${familiesText(ownTicked)} ticked by you` : 'changed only if ticked' /* true as well once some wait or were approved */}</span></span><button type="button" className="link" disabled={disabled} aria-expanded={ownOpen} onClick={onOwn}>{ownOpen ? 'Hide them' : ownTicked ? 'Show them' : 'Tick some'}</button></div>
+      <div className="stk-mod stk-own"><span className="stk-cut">Vanilla<span className="stk-f">{own}, {ownTicked ? `${familiesText(ownTicked)} ticked by you` : 'changed only if ticked' /* true as well once some wait or were approved */}</span></span><button type="button" className="link" disabled={disabled} aria-expanded={ownOpen} onClick={onOwn}>{ownOpen ? 'Hide them' : ownTicked ? 'Show them' : 'Tick some'}</button></div>
     </div>
   );
 }
@@ -217,7 +219,7 @@ const FamilyRow = memo(function FamilyRow({ r, on, asking, wanted, looked, data,
       <td><input type="checkbox" className="chk" aria-label={`Tick ${f.name}`} checked={r.ticked || (asking && wanted)} disabled={locked || asking || !!r.waits || (!r.can && !r.ticked && looked)} onChange={(e) => onTick(f, e.target.checked)} /></td>
       <td><button type="button" className="mono stk-name" aria-current={on ? 'true' : undefined} onClick={() => onFocus(f)}><Name of={f.name} /></button>{under || shut ? <div className="stk-f">{[under, mine && mine < f.items.length ? `${count(mine)} set by you` : null, shut ? `${shut === f.items.length ? '' : `${count(shut)} `}cannot be edited` : null].filter(Boolean).join(', ')}</div> : null}</td>
       <td className={numbers(now)}>{now}</td>
-      <td>{asking ? <span className="sub">Looking…</span> : match ? <><Mono><Name of={match.to} /></Mono><div className="stk-f">stock {count(match.stock)}{match.by === 'middle' ? `, ${match.near.length === 1 ? 'not the closest' : match.near.length === 2 ? 'the higher of 2' : `middle of ${count(match.near.length)}`}` : ''}</div></> : f.differ === 'all' ? <>not alike<div className="stk-f">correct their tiers on Sorting first</div></> : !looked ? <span className="stk-f">not looked for yet</span> : <><Mono>nothing close</Mono>{r.waits || r.plan?.ends.length ? null : <div className="stk-f">{now === '0' ? 'stays at 0' : `keeps the ${now} it has`}</div>}</>}</td>
+      <td>{asking ? <span className="sub">Looking…</span> : match ? <><Mono><Name of={match.to} /></Mono><div className="stk-f">stock {count(match.stock)}{match.by === 'middle' ? `, ${match.near.length === 1 ? 'not the closest' : match.near.length === 2 ? 'the higher of 2' : `middle of ${count(match.near.length)}`}` : ''}</div></> : f.differ === 'all' ? <>not alike<div className="stk-f">correct their tiers on Sorting first</div></> : !looked ? <span className="stk-f">not looked for yet</span> : <><Mono>{ownUnread(data.unread) ? NOT_KNOWN : 'nothing close'}</Mono>{r.waits || r.plan?.ends.length ? null : <div className="stk-f">{now === '0' ? 'stays at 0' : `keeps the ${now} it has`}</div>}</>}</td>
       <td><input className={`stk-inp${r.ticked ? ' ed' : ''}`} inputMode="numeric" aria-label={`Amount for each ${f.name}`} aria-invalid={r.typed && r.amount === null} disabled={locked || !!r.waits || r.state === 'hand' || f.differ === 'all' || shut === f.items.length} value={r.text} placeholder={r.text ? undefined : 'differs'} onFocus={() => onFocus(f)} onChange={(e) => onType(f, e.target.value, r.suggested)} /> {how ? <span className="stk-f stk-one">{how}</span> : null}
         {first ? <div className="stk-f">written as {count(first.is)}: {first.why}</div> : null}{r.plan?.over.length ? <div className="stk-f warntext">{items(r.plan.over.length)} would go above 999, so {r.plan.over.length === 1 ? 'it stays' : 'they stay'}</div> : null}</td>
       <td className={numbers(map.min)}>{map.min}</td><td className="stk-n">{f.items.length > 1 /* for one item it would say the new amount again */ ? <b>{count(map.next)}</b> : null}</td>

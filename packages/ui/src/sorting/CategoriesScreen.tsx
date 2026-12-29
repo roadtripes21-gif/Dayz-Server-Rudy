@@ -7,13 +7,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Proposal, StudioApi } from '../api';
 import { ModalDialog } from '../shell/ModalDialog';
 import { ScreenButtons } from '../shell/ScreenButtons';
+import { least, leastItems } from '../shell/notKnown';
 import { Shell } from '../shell/Shell';
 import { useLeaveProtection } from '../shell/unsent';
 import { httpSortingApi, sortingOf, type ListChange, type SortingApi } from './api';
 import { GroupPanel, MovePanel } from './GroupPanel';
-import { bunches, columns, count, items, moved, overview, type Bunch } from './model';
+import { bunches, columns, count, moved, overview, type Bunch } from './model';
 import { NewGroupPanel, type NewGroup } from './NewGroupPanel';
-import { Alerts } from './parts';
+import { Alerts, Unread } from './parts';
 import { saveList, SavedNotes, useKeyboardBack } from './saveList';
 import { useSorting } from './useSorting';
 import './sorting.css';
@@ -48,7 +49,7 @@ export function CategoriesScreen({ api, sorting = httpSortingApi }: { api: Studi
     if (next === 'stay') sent(); else show(r.is === 'waits' ? null : next); if (r.is === 'waits') setLeft(r.proposal); else setDone(`Saved: ${sortingOf(r.proposal)?.change ?? r.proposal.summary}. No server file was changed.`);
   }
   const undo = (c: ListChange) => void change({ change: { do: 'undo', change: c.id } }, 'stay');
-  const locked = busy || !waiting; const group = at?.on === 'group' ? data?.groups.find((g) => g.id === at.id) ?? null : null; const total = (id: string) => view?.cards.flatMap((c) => c.groups).find((g) => g.group.id === id)?.total ?? 0;
+  const sees = !data?.unread.length; const locked = busy || !waiting; const group = at?.on === 'group' ? data?.groups.find((g) => g.id === at.id) ?? null : null; const total = (id: string) => view?.cards.flatMap((c) => c.groups).find((g) => g.group.id === id)?.total ?? 0;
 
   return (
     <Shell api={api} title="Sorting: categories and subcategories" current="Sorting">
@@ -59,11 +60,12 @@ export function CategoriesScreen({ api, sorting = httpSortingApi }: { api: Studi
             <ScreenButtons menu="Sorting" href={CATEGORIES_HREF} />
             <div className="eco-intro" style={{ fontSize: 20 }}>Subcategories are Studio's own groups, for percentages, filters and prices. Their names are never written into a server file. Click one to rename it, merge it or move items out.</div>
           </div>
+          {data ? <Unread files={data.unread} counts /> : null}
           <SavedNotes busy={busy} done={done} left={left} />
           {data && view ? <div className="srt-cg">{columns(view.cards).map((column, k) => (
             <div key={k} className="srt-cc">
               {column.map((c) => (
-                <section key={c.category} className="card srt-cat" aria-label={c.category}><h2>{c.category}<span>{items(c.total)}</span></h2>
+                <section key={c.category} className="card srt-cat" aria-label={c.category}><h2>{c.category}<span>{leastItems(c.total, sees)}</span></h2>
                   {c.groups.map(({ group: g, total: n }) => {
                     const on = at?.on === 'group' && at.id === g.id;
                     return (
@@ -71,7 +73,7 @@ export function CategoriesScreen({ api, sorting = httpSortingApi }: { api: Studi
                         <button type="button" className="srt-name" aria-current={on ? 'true' : undefined} onClick={() => go({ on: 'group', id: g.id })}>{g.name}</button>
                         {on ? <><button type="button" className="link" onClick={() => go({ on: 'group', id: g.id, part: 'rename' })}>Rename</button><button type="button" className="link" onClick={() => go({ on: 'group', id: g.id, part: 'merge' })}>Merge</button><button type="button" className="link" onClick={() => go({ on: 'move', from: g.id })}>Move items</button></> : null}
                         {into === g.id && group ? <span className="srt-f">{group.name} go here</span> : null}
-                        <Total n={n} less={plan?.taken.get(g.id) ?? 0} />
+                        <Total n={n} less={plan?.taken.get(g.id) ?? 0} all={sees} />
                       </div>
                     );
                   })}
@@ -80,17 +82,17 @@ export function CategoriesScreen({ api, sorting = httpSortingApi }: { api: Studi
                 </section>
               ))}
               {k === 2 ? <section className="card srt-cat" aria-label="Not in a subcategory"><h2>Not in a subcategory</h2>
-                <div className={`srt-line${at?.on === 'move' && at.from === null ? ' on' : ''}`}>Not sorted yet<button type="button" className="link" onClick={() => go({ on: 'move', from: null })}>Show them</button><Total n={view.unsorted.reduce((n, b) => n + b.counted, 0)} less={plan?.taken.get(null) ?? 0} /></div>
-                <div className="srt-line">The map's small categories<span className="srt-f">need none</span><span className="q">{count(view.small)}</span></div>
-                <div className="srt-line">No category<span className="srt-f">nothing says what they are</span><span className="q">{count(view.none)}</span></div>
+                <div className={`srt-line${at?.on === 'move' && at.from === null ? ' on' : ''}`}>Not sorted yet<button type="button" className="link" onClick={() => go({ on: 'move', from: null })}>Show them</button><Total n={view.unsorted.reduce((n, b) => n + b.counted, 0)} less={plan?.taken.get(null) ?? 0} all={sees} /></div>
+                <div className="srt-line">The map's small categories<span className="srt-f">need none</span><span className="q">{least(view.small, sees)}</span></div>
+                <div className="srt-line">No category<span className="srt-f">nothing says what they are</span><span className="q">{least(view.none, sees)}</span></div>
               </section> : null}
             </div>
           ))}</div> : failed ? null : <div className="empty sub">Sorting the items of your mods…</div>}
         </div>
         {data && view ? <aside ref={aside} tabIndex={-1} className="adv srt-panel" aria-label="The chosen subcategory">
-          {group ? <GroupPanel key={`${group.id} ${turn}`} group={group} names={data} total={total(group.id)} percents={percents[group.id]} check={check} groups={data.groups} totalOf={total} asked={at} locked={locked} onInto={setInto} onUnsaved={setUnsaved} onMove={() => go({ on: 'move', from: group.id })} onCancel={() => go(null)}
+          {group ? <GroupPanel key={`${group.id} ${turn}`} group={group} names={data} total={total(group.id)} all={sees} percents={percents[group.id]} check={check} groups={data.groups} totalOf={total} asked={at} locked={locked} onInto={setInto} onUnsaved={setUnsaved} onMove={() => go({ on: 'move', from: group.id })} onCancel={() => go(null)}
             onChange={(c, next, sent) => void change({ change: c }, next === group.id ? 'stay' : next ? { on: 'group', id: next } : null, sent)} />
-            : at?.on === 'move' ? <MovePanel key={`${at.from} ${turn}`} from={data.groups.find((g) => g.id === at.from) ?? null} all={at.from === null ? view.unsorted : all.filter((b) => b.group === at.from)} groups={data.groups} waiting={waiting} locked={locked} onUnsaved={setUnsaved} onCancel={() => go(null)}
+            : at?.on === 'move' ? <MovePanel key={`${at.from} ${turn}`} from={data.groups.find((g) => g.id === at.from) ?? null} sees={sees} all={at.from === null ? view.unsorted : all.filter((b) => b.group === at.from)} groups={data.groups} waiting={waiting} locked={locked} onUnsaved={setUnsaved} onCancel={() => go(null)}
               onMove={(picked: Bunch[], to) => void change({ items: picked.length ? moved(picked) : [], to }, null)} />
             : at?.on === 'new' ? <NewGroupPanel key={`${at.category} ${turn}`} category={at.category} all={all} groups={data.groups} sorting={sorting} waiting={waiting} locked={locked} onPlan={setPlan} onUnsaved={setUnsaved} onCancel={() => go(null)}
               onAdd={(c, picked) => void change({ change: c, ...(picked.length ? { items: moved(picked) } : {}) }, null)} />
@@ -104,7 +106,7 @@ export function CategoriesScreen({ api, sorting = httpSortingApi }: { api: Studi
   );
 }
 
-const Total = ({ n, less }: { n: number; less: number }) => <span className="q">{less ? <>{count(n)} → <b>{count(n - less)}</b></> : count(n)}</span>;
+const Total = ({ n, less, all }: { n: number; less: number; /** No loot file is missing. */ all: boolean }) => <span className="q">{less ? <>{least(n, all)} → <b>{least(n - less, all)}</b></> : least(n, all)}</span>;
 
 /** The last changes to the list, the newest first, each with a way back. */
 function Changes({ changes, locked, onUndo }: { changes: readonly ListChange[]; locked: boolean; onUndo: (c: ListChange) => void }) {

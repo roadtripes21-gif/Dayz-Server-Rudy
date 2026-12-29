@@ -1,6 +1,7 @@
 // Reads the working copy (server-copy/). Read-only: nothing here writes. Files are classified by folder and file
 // name conventions of the Expansion layout, then parsed by the core parsers, which decide from the content whether
 // a file is safe to edit (GR-099).
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { readdir, readFile, stat, lstat } from 'node:fs/promises';
 import { join, posix } from 'node:path';
 import {
@@ -8,7 +9,7 @@ import {
   type TypesDoc, type LimitsDoc, type MarketCategoryDoc, type MarketSettingsDoc, type TraderZoneDoc, type TradersMapDoc, type TraderDoc, type Issue,
 } from '@studio/core';
 import { checkManagedPath } from '../batch/paths';
-import { bad, notFound } from './errors';
+import { bad, CouldNotLook, isHeld, notFound } from './errors';
 import { mapFiles, missionLimits, serverKeeps } from './missions';
 
 /** A file modified less than this long before the index was built could still change without its size or time changing (file times are coarse: a few milliseconds on ext4, about 16 on NTFS, so this is a wide margin). */
@@ -45,6 +46,10 @@ export const otherTraderMap = (rel: string): boolean => /(^|\/)traders\/[^/]+\.m
  */
 export const studioGoesBy = (listed: readonly string[], workDir: string): string[] => { const zones = new Set(mapFiles(listed, workDir, 'areaflags.map')); return listed.filter((p) => classify(p) !== 'other' || /\.(xml|json)$/i.test(p) || otherTraderMap(p) || zones.has(p)); };
 
+const noted = new AsyncLocalStorage<Set<string>>();
+/** Does something, and keeps in `held` which files could not be opened meanwhile. A part of Studio that goes on without such a file cannot give an answer that stands, also when it says nothing of it itself (F-685). */
+export const noting = <T>(held: Set<string>, what: () => Promise<T>): Promise<T> => noted.run(held, what);
+
 const msgs = (issues: Issue[]) => issues.map((i) => i.message);
 async function walk(abs: string, rel: string, out: string[]): Promise<void> {
   for (const e of await readdir(abs, { withFileTypes: true })) {
@@ -68,13 +73,21 @@ export class Workspace {
   async read(rel: string): Promise<Uint8Array> {
     try { return new Uint8Array(await readFile(join(this.repoRoot, rel))); } catch (e) {
       const code = (e as NodeJS.ErrnoException).code ?? 'unknown';
-      throw notFound(code === 'ENOENT' ? `The file ${rel} was not found in the working copy.` : `The file ${rel} could not be opened (${code}). Another program may be using it. Close it and try again.`);
+      if (code === 'ENOENT') throw notFound(`The file ${rel} was not found in the working copy.`);
+      const text = `The file ${rel} could not be opened (${code}). Another program may be using it. Close it and try again.`; if (!isHeld(code)) throw notFound(text);
+      noted.getStore()?.add(rel); throw new CouldNotLook(rel, text);
     }
   }
   async sha(rel: string): Promise<string> { return sha256Hex(await this.read(rel)); }
   /** T5: is anything at this path? Only a proven absence (ENOENT) is "no": what cannot be looked at counts as there. */
   async exists(rel: string): Promise<boolean> {
-    try { await lstat(join(this.repoRoot, rel)); return true; } catch (e) { return (e as NodeJS.ErrnoException).code !== 'ENOENT'; }
+    try { return await this.isThere(rel); } catch { return true; }
+  }
+  /** As `exists`, but what could not be looked at just now is said (F-685). */
+  async isThere(rel: string): Promise<boolean> {
+    try { await lstat(join(this.repoRoot, rel)); return true; } catch (e) {
+      const { code } = e as NodeJS.ErrnoException; if (isHeld(code)) throw new CouldNotLook(rel, `Studio could not look at ${rel} (${code}).`); return code !== 'ENOENT';
+    }
   }
 
   /** Every file there is, also what the running server keeps for itself. */

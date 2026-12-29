@@ -25,6 +25,11 @@ export function twinText(file: TraderFile | undefined, traders: readonly TraderF
 }
 /** Under a zone, while a line of traders.map cannot be read: somebody may stand there (F-574). */
 export const NOBODY_SEEN = 'No trader that Studio can read';
+/** The place or the size of a zone could not be read, so nobody knows who stands in it (F-690). */
+export const blindZone = (z: TraderZoneRow): boolean => !z.ok || !z.position || z.radius === null;
+export const BLIND_ZONE = 'Where this zone is could not be read, so who stands in it is not known';
+/** Said after what is only true as far as every zone and line could be read. */
+export const AS_FAR = ', as far as Studio can read';
 
 /** price x percent / 100, exact, rounded up (1.2 x 5 is 6). */
 export const adjustPrice = (price: number, percent: number): number => {

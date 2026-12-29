@@ -1,0 +1,136 @@
+// @vitest-environment jsdom
+// A file that could not be read is not "none", "0" or "no" on any screen, in the tiles, the headings, the rows and the panels alike (F-686 to F-692, Codex's plan of 29 December 2026, part 4). Made-up data.
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import './wait';
+import { App } from '../src/App';
+import { EconomyScreen } from '../src/economy/EconomyScreen';
+import { PricesScreen } from '../src/prices/PricesScreen';
+import { least, leastItems } from '../src/shell/notKnown';
+import { CategoriesScreen } from '../src/sorting/CategoriesScreen';
+import { SortScreen } from '../src/sorting/SortScreen';
+import type { SortingData } from '../src/sorting/api';
+import { StockScreen } from '../src/stock/StockScreen';
+import type { StockData } from '../src/stock/api';
+import { fakeEcoApi, typesData } from './eco-fixtures';
+import { demoPrices, fakePrices } from './m2-prices-fixtures';
+import * as sort from './m2-sorting-fixtures';
+import * as stock from './m2-stock-fixtures';
+import { fakeProposalApi } from './proposal-fixtures';
+import { TradersScreen } from '../src/traders/TradersScreen';
+import { fakeTradersApi, market, tradersMap, traders, zones } from './traders-fixtures';
+
+beforeEach(() => localStorage.clear()); afterEach(cleanup);
+const text = (e: Element | null) => (e?.textContent ?? '').replace(/\s+/g, ' ').trim(); const page = () => text(document.body);
+const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name })); const tick = () => act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+const MAP = { path: 'db/types.xml', message: 'a tag is not closed', own: true as const }, MOD = { path: 'mods/x/types.xml', message: 'a tag is not closed' };
+const tilesOf = () => [...screen.getByTestId('tiles').children].map(text);
+
+it('a number of which a part could not be read', () => {
+  expect([least(1200, true), least(0, true), least(1200, false), least(0, false)]).toEqual(['1,200', '0', '1,200+', '?']);
+  expect([leastItems(1, true), leastItems(0, true), leastItems(1, false), leastItems(0, false)]).toEqual(['1 item', '0 items', '1+ items', 'items not known just now']);
+});
+
+describe('Sorting', () => {
+  const open = async (o: Partial<SortingData>, ai?: object) => { const d = sort.sortingData(o); render(<SortScreen api={sort.fakeQueue()} sorting={sort.fakeSorting(d, { why: async (id) => sort.whyOf({ item: id.split('|')[1]!, match: null, ...(ai ? { ai } : {}) } as never) })} />); await screen.findByTestId('tiles'); };
+  const line = (name: string) => screen.getAllByTestId('family').find((r) => within(r).queryByRole('button', { name }))!; const based = (name: string) => text(within(line(name)).getAllByRole('cell')[5]!);
+  const panel = async (name: string) => { fireEvent.click(within(line(name)).getByRole('button', { name })); await screen.findByText('What Studio tried'); return text(screen.getByRole('complementary', { name: 'Why?' })); };
+  const families = [sort.family('DG_Odd', { sure: 'unknown', category: null, group: null, tiers: null, how: 'none', based: null, note: 'no evidence yet' }), sort.family('DG_Up', { tiers: null, how: 'special', based: null, note: 'Tier1', now: [sort.row(['DG_Up'], { aside: 'not a place' })] })];
+
+  it('F-686: what Claude said could not be read, so nothing says that it was not asked', async () => {
+    await open({ families }); expect(based('DG_Odd')).toBe('No evidence yet'); expect(page()).not.toContain('could not be read'); cleanup();
+    await open({ families, claudeUnread: true }, { unread: true, answers: [], can: false, asked: false, row: null, left: null, over: null });
+    expect(screen.getAllByRole('note').map(text)[0]).toBe('What Claude said before could not be read just now, so here is only what Studio says itself. Nothing of it is lost, and nothing is asked again. Load this screen again in a moment. If it stays, look at AI settings.');
+    expect(based('DG_Odd')).toBe('Not known just nowWhat Claude said could not be read'); const said = await panel('DG_Odd');
+    expect(said).toContain("The file with Claude's answers could not be read just now, so Studio does not know what Claude said about this, or whether it was asked."); expect(said).toContain('Ask the AInot known just now'); expect(page()).not.toMatch(/No evidence yet|not asked yet/);
+  });
+  it("F-688: the map's own file could not be read, so nothing says that a tier is no place, or that no vanilla item is close", async () => {
+    await open({ families }); expect(based('DG_Up')).toBe('Tier1 is no place on the mapIt has stock, so you say where it goes'); expect(await panel('DG_Up')).toContain('Tier1 is no place on the map, so Studio suggests no tiers.'); cleanup();
+    await open({ families, unread: [MAP], counts: { ...sort.sortingData().counts, own: 0, noTier: 5 }, zones: [] });
+    expect(tilesOf().slice(0, 4)).toEqual(['Mod items11in 2 loot files', 'Set to appear5stock above 0', "Without a usable tier?The map's own loot file could not be read", 'Vanilla items?used as the examples']);
+    expect(based('DG_Odd')).toBe("Not known just nowThe map's own loot file could not be read"); expect(based('DG_Up')).toBe("Not known just nowThe map's own loot file could not be read, so Studio does not know whether Tier1 is a place on the map");
+    expect(text(within(line('DG_Up')).getAllByRole('cell')[4]!)).toBe('not known just now');
+    const said = await panel('DG_Up'); expect(said).toContain("The map's own loot file could not be read, so Studio does not know whether Tier1 is a place on the map, and suggests no tiers just now."); expect(said).toContain('Copy its parent itemnot known just now'); expect(said).toContain('Match the closest vanilla itemnot known just now');
+    expect(page()).not.toMatch(/is no place on the map|none is close|no entry|No vanilla item is close|No evidence yet|Nothing is known about this item/);
+  });
+  it("F-688: an answer of Claude's is not said to be out of date when the map's own file is what is missing", async () => {
+    const old = { id: 1, claude: 'Claude', job: 'Sort', at: '2026-12-26T10:00:00', state: 'kept', used: false, old: true, category: 'weapons', subcategory: null, tiers: ['Tier1'], like: null, sure: 'medium', why: 'x', sources: [], but: null, sent: 's', got: 'g' };
+    const ai = { answers: [old], can: false, asked: false, row: null, left: null, over: null }; await open({ families }, ai); expect(await panel('DG_Odd')).toContain('does not count any more'); cleanup();
+    await open({ families, unread: [MAP] }, ai); const said = await panel('DG_Odd'); expect(said).toContain("The map's own loot file could not be read, so Studio cannot tell whether what Claude said still counts."); expect(said).not.toMatch(/does not count any more|ask again/);
+  });
+  it('a mod file could not be read: the numbers are the least there are, and an empty table is not "no loot files yet"', async () => {
+    await open({ families: [], unread: [MOD], counts: { items: 0, files: 0, spawning: 0, noTier: 0, misspelt: 0, own: 3 } });
+    expect(tilesOf().slice(0, 4)).toEqual(['Mod items?in 0 loot files', 'Set to appear?stock above 0', 'Without a usable tier?of those set to appear', 'Vanilla items3used as the examples']); expect(page()).toContain('No loot file of a mod could be read, so there is nothing to sort just now.'); expect(page()).not.toContain('There are no mod loot files');
+  });
+  it('F-687: Categories names the file, and no count says 0 for what could not be read', async () => {
+    const go = async (o: Partial<SortingData>) => { cleanup(); render(<CategoriesScreen api={sort.fakeQueue()} sorting={sort.fakeSorting(sort.sortingData(o))} />); await screen.findByRole('region', { name: 'weapons' }); };
+    const heads = () => screen.getAllByRole('heading', { level: 2 }).map(text); const hats = async () => { fireEvent.click(within(screen.getByRole('region', { name: 'clothes' })).getByRole('button', { name: 'Hats and masks' })); await tick(); return text(screen.getByRole('complementary', { name: 'The chosen subcategory' })); };
+    const families = sort.sortingData().families.filter((f) => f.group !== 'hats'); await go({ families }); const all = heads(); expect(all.join()).not.toMatch(/\+|not known/); expect(await hats()).toContain('clothes, 0 items');
+    await go({ families, unread: [MOD] }); expect(screen.getAllByRole('note').map(text)).toEqual(['mods/x/types.xml could not be read, so its items are not here: a tag is not closed', 'A number with a + can be higher, and a ? is not known, until every file can be read.']);
+    expect(heads().filter((h) => /\d/.test(h) && !/\d\+ items$/.test(h))).toEqual([]); expect(await hats()).toContain('clothes, items not known just now'); expect(page()).not.toMatch(/\b0 items/);
+    expect([...document.querySelectorAll('.srt-line .q')].map(text).filter((q) => !/^(\?|[\d,]+\+)$/.test(q))).toEqual([]);
+  });
+});
+
+describe('Suggestions, stock', () => {
+  const open = async (o: Partial<StockData>, own = [] as Awaited<ReturnType<ReturnType<typeof stock.fakeStock>['own']>>) => { render(<StockScreen api={stock.fakeQueue()} stock={stock.fakeStock(stock.stockData(o), { own: async () => own })} />); await screen.findByTestId('tiles'); };
+  const on = (mod: string) => fireEvent.change(screen.getByLabelText(`Numbers for ${mod}`), { target: { value: 'engine' } }); const cell = (name: string) => text(within(screen.getByRole('button', { name }).closest('tr')!).getAllByRole('cell')[3]!);
+  const why = () => text(screen.getByTestId('why-family')); const totals = [{ category: 'weapons', now: 10, own: 0 }];
+  it("F-688: the map's own file could not be read, so nothing says 0 vanilla, or that nothing is close", async () => {
+    const none = { families: [stock.family('DG_Odd', { match: null })], totals, own: 0 }; await open(none); on('Demo Guns'); press('DG_Odd');
+    expect(tilesOf()[0]).toBe('Weapons on the map10no change. 0 of it is vanilla'); expect(page()).toContain('Vanilla0 items'); expect(cell('DG_Odd')).toBe('nothing closekeeps the 1 it has'); expect(why()).toContain('No vanilla item is close enough to go by'); cleanup(); localStorage.clear();
+    await open({ ...none, unread: [stock.stockData().unread[0] ?? MAP] }); on('Demo Guns'); press('DG_Odd');
+    expect(tilesOf()[0]).toBe('Weapons on the map10+no change. How much of it is vanilla is not known just now'); expect(page()).toContain('Vanillaitems not known just now, changed only if ticked'); expect(cell('DG_Odd')).toBe('not known just nowkeeps the 1 it has');
+    expect(why()).toContain("The map's own loot file could not be read, so Studio does not know which vanilla item is close just now, and it stays as it is. You can type an amount yourself."); press('Tick some'); expect(text(await screen.findByTestId('vanilla'))).toMatch(/^Vanilla not known just now/);
+    expect(page()).not.toMatch(/\b0 of it is vanilla|nothing close|close enough|\b0 items|\b0 families|why Demo Guns is at/);
+  });
+  it('a category that grows: how much more is not known, and the warning says so', async () => {
+    const one = { families: [stock.family('DG_Carbine', { match: stock.match('GameRifle', 100) })], totals, mods: [{ mod: 'Demo Guns', items: 1, start: { percent: 100, because: null } }] }; const go = async (o: Partial<StockData>) => { cleanup(); localStorage.clear(); await open({ ...one, ...o }); on('Demo Guns'); const box = screen.getByLabelText<HTMLInputElement>('Tick DG_Carbine'); if (!box.checked) fireEvent.click(box); };
+    await go({}); expect(tilesOf()[0]).toContain('10 → 109990% more'); await go({ unread: [MOD] }); expect(tilesOf()[0]).toContain('10+ → 109+99 more'); expect(page()).toContain('from 10+ to 109+ on the map. That is 99 more. A loot file could not be read, so there can be more already, and this can be less than half as much again.');
+  });
+  it('no mod file could be read: that is not "there are none"', async () => { await open({ families: [], mods: [], unread: [MOD] }); expect(page()).toContain('No loot file of a mod could be read, so there is nothing to suggest just now.'); });
+});
+
+describe('Traders', () => {
+  const open = async (over: object) => { window.location.hash = '#/traders'; render(<App api={fakeTradersApi(over as never)} />); await screen.findByTestId('trader-title'); await tick(); };
+  const tile = (id: string) => text(screen.getByTestId(`tile-${id}`)); const places = () => screen.getByRole('navigation', { name: 'Places' }); const armourer = () => text(within(places()).getAllByRole('button').find((b) => text(b).startsWith('Armourer'))!);
+  it('F-689: a Market file or the trader file could not be read, so what is offered is at least that', async () => {
+    await open({}); expect([tile('items'), armourer()]).toEqual(['Items offered here5Armourer', 'Armourer5']); cleanup();
+    const medical = market().categoryFiles.filter((f) => f.includes('Rifles')); const m = market(); m.items = m.items.filter((i) => !medical.some((p) => (i as { path?: string }).path === p));
+    await open({ getMarket: async () => ({ ...m, unread: { market: medical, types: [] } }) }); expect(tile('items')).toMatch(/^Items offered here(\d+\+|\?)Armourer$/); expect(armourer()).toMatch(/^Armourer(\d+\+|\?)$/);
+    press('+ Add items'); await tick(); const add = text(screen.getByTestId('add-items')); expect(add).toMatch(/Armourer(\d+\+|\?)/); expect(text(screen.getByTestId('review-Armourer'))).toMatch(/^Armourer (\d+\+|\?) → (\d+\+|\?)$/); cleanup();
+    const bad = (await traders()).map((t, k) => (k ? t : { ...t, ok: false, categories: [], items: [], issues: ['x'], today: { currencies: null, minReputation: null, maxReputation: null, faction: null, questId: null } })); await open({ getTraders: async () => bad });
+    expect(tile('items')).toBe('Items offered here?Armourer'); expect(text(screen.getByTestId('today'))).toBe('This trader todayNot known, because its file could not be read.');
+  });
+  it('F-690: where a zone is could not be read, so nobody is said to stand nowhere, and none is said to stand in it', async () => {
+    const bad = zones().map((z) => (z.name === 'Demo Harbour' ? { ...z, ok: false, issues: ['The file is not valid JSON.'], position: null, radius: null } : z)); await open({ getZones: async () => bad });
+    expect(tile('traders')).toBe('Traders2? placed by traders.map'); expect(text(document.querySelector('.place-none'))).toBe('Where this zone is could not be read, so who stands in it is not known'); expect(within(places()).getByRole('group', { name: 'Not in a zone, as far as Studio can read' })).toBeTruthy();
+    expect(text(screen.getByTestId('trader-title').parentElement)).toContain('Not in a zone, as far as Studio can read · file'); expect(page()).not.toContain('No traders yet');
+    press(/^Zone settings, /); press('Delete zone'); const ask = screen.getByTestId('delete-zone-question'); expect(text(ask)).toContain('Where this zone is could not be read, so who stands in it is not known. Studio deletes it only when it can read that.'); expect(text(ask)).not.toContain('No placed trader');
+    expect((within(ask).getByRole('button', { name: 'Delete zone' }) as HTMLButtonElement).disabled).toBe(true); expect(text(document.querySelector('.pos-table tbody'))).toBe('Where this zone is could not be read, so who stands in it is not known.');
+    press(/^Armourer/); press('+ Add items'); await tick(); const add = text(screen.getByTestId('add-items')); expect(add).toContain('so who stands in it is not known'); expect(add).not.toContain('No traders yet');
+  });
+  it('F-690: a line of traders.map could not be read: at least so many are placed, and a list without lines is not "None."', async () => {
+    const lines = tradersMap(); lines.entries = [{ ...lines.entries[0]!, locked: 'x' }]; await open({ getTradersMap: async () => lines }); expect(tile('traders')).toBe('Traders2? placed by traders.map'); press(/^Zone settings, /); expect(text(document.querySelector('.pos-table tbody'))).toBe('None that Studio can read.');
+  });
+  it("F-692: brazzblood's list could not be read: the column and the text beside it say so", async () => {
+    const go = async (list: object) => { cleanup(); const d = demoPrices(); d.sources = { ...d.sources, list: list as never }; const c = d.categories[0]!; c.rows = market().items.map((i) => ({ ...c.rows[0]!, name: i.className, theirs: null, far: false })); window.location.hash = '#/traders'; render(<TradersScreen api={fakeTradersApi()} prices={fakePrices(d)} />); await screen.findByTestId('trader-title'); press('Open Demo_Rifles'); await tick(); return { cell: text(document.querySelector('td.prc-sug')), side: text(screen.getByRole('complementary', { name: 'Advisor' })) }; };
+    const none = await go({ ok: false, message: 'x' }); expect(none.cell).toBe("200 Studio's own"); expect(none.side).toContain("Studio's own price. There is no list of brazzblood's on this PC yet. Get it on Suggestions"); expect(none.side).not.toContain('side by side');
+    const bad = await go({ ok: false, message: 'x', unread: true }); expect(bad.cell).toBe("200 Studio's own? brazzblood"); expect(bad.side).toContain("Studio's own price. brazzblood's list could not be read, so its prices are not known just now."); expect(bad.side).not.toContain('side by side');
+    expect((await go({ ok: true })).side).toContain('side by side');
+  });
+});
+
+it("F-692, Prices: the button is not grey because no item has that price, and the column is not empty", async () => {
+  const go = async (list: object) => { cleanup(); const d = demoPrices(); d.level = null; d.sources = { ...d.sources, list: list as never }; for (const c of d.categories) { c.theirs = null; for (const r of c.rows) r.theirs = null; } render(<PricesScreen api={fakeProposalApi([])} list={{ now: async () => ({ kept: null, fetching: false, last: null }), fetchNewest: async () => ({}) } as never} prices={fakePrices(d)} />); await screen.findByTestId('tiles'); const c = within(screen.getByTestId('cat-Demo_Guns')); return { hint: c.getByRole('button', { name: 'brazzblood' }).title, cell: text(c.getAllByRole('cell')[4]!) }; };
+  expect(await go({ ok: true })).toEqual({ hint: 'No item here has that price', cell: '–' }); expect(await go({ ok: false, message: 'x' })).toEqual({ hint: "There is no list of brazzblood's on this PC yet", cell: '–' });
+  expect(await go({ ok: false, message: 'x', unread: true })).toEqual({ hint: "brazzblood's list could not be read, so its prices are not known just now", cell: '?' });
+});
+
+it('F-691: Economy names each types file that could not be read, and says when it is the map\'s own', async () => {
+  const f = (path: string, ok = true) => ({ path, kind: 'types', ok, issues: ok ? [] : ['a tag is not closed'] }); const go = async (...files: ReturnType<typeof f>[]) => { cleanup(); render(<EconomyScreen api={fakeEcoApi({ listTypesFiles: async () => files, getTypes: async (path) => ({ ...typesData(), path }) })} />); await tick(); return screen.queryAllByTestId('types-unread').map(text); };
+  expect(await go(f('server-copy/db/types.xml'), f('server-copy/mods/X/types.xml'))).toEqual([]);
+  expect(await go(f('server-copy/db/types.xml'), f('server-copy/mods/X/types.xml', false))).toEqual(['server-copy/mods/X/types.xml could not be read, so it is not in the list of types files. a tag is not closed']);
+  const own = "server-copy/db/types.xml could not be read, so it is not in the list of types files. It is the map's own file: its amounts are not known just now";
+  expect(await go(f('server-copy/db/types.xml', false), f('server-copy/mods/X/types.xml'))).toEqual([`${own}, and what you see here is another file. a tag is not closed`]); expect(await go(f('server-copy/db/types.xml', false))).toEqual([`${own}. a tag is not closed`]);
+});

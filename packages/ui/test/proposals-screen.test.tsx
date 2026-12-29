@@ -99,6 +99,18 @@ describe('S-03 Proposals: selection and what can be approved', () => {
     expect(api.calls.find((c) => c.startsWith('create '))).toContain('"className":"demo_smg_01"');
     expect(api.calls.indexOf(api.calls.find((c) => c.startsWith('create '))!)).toBeLessThan(api.calls.indexOf('reject P-0006')); // new one first, then the old one is dropped
   });
+  it('F-685: a proposal that Studio cannot check just now is not "Stale": it says which file, once, and cannot be sent until Studio can look again', async () => {
+    const unsure = 'Studio cannot tell just now whether this still fits, because it could not open server-copy/a.json.';
+    const p = priceProposal('P-0010', 'demo_smg_02', 400, 520, { status: 'approved', unsure }); p.preview.warnings = ['Something else.', unsure];
+    show(fakeProposalApi([...openSet(), p])); await ready(); const r = within(row('P-0010'));
+    expect(r.getByText('Not known just now')).toBeTruthy(); for (const other of ['Stale', 'Approved', 'Ready']) expect(r.queryByText(other)).toBeNull();
+    expect(box('P-0010').disabled).toBe(true); expect(box('P-0010').checked).toBe(false);
+    focus('P-0010'); const adv = screen.getByRole('complementary', { name: 'Advisor' }); const said = adv.textContent!;
+    expect(within(adv).getByTestId('unsure').textContent).toContain(`${unsure} Until Studio can tell, this cannot be approved.`);
+    expect(said.split(unsure)).toHaveLength(2); expect(said).toContain('Something else.'); expect(said).not.toMatch(/has changed since|Make it again/);
+    expect(within(adv).getByRole('button', { name: 'Reject this proposal' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^Needs attention/ })); expect(screen.queryByTestId('proposal-P-0010')).toBeTruthy();
+  });
   it('FR7 (X-75): a proposal whose save is not confirmed says so, points to History, offers no "Make it again", and cannot be selected or sent', async () => {
     const api = show(fakeProposalApi([...openSet(), priceProposal('P-0010', 'demo_smg_02', 400, 520, { status: 'unconfirmed' })])); await ready();
     expect(within(row('P-0010')).getByText('Save not confirmed')).toBeTruthy();

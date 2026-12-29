@@ -15,7 +15,7 @@ export interface Names { path: string; categories: ReadonlySet<string>; tiers: R
 export interface SortingNow {
   /** What the sorting was worked out from, for a part that asks something more of the same facts. Never changed. */ input: SortInput;
   sorting: Sorting; list: SortList; changes: PastChange[]; names: Names; files: SortFile[]; decided: Map<string, Decision>;
-  /** Loot files that could not be read, with the reason. */ unread: { path: string; message: string }[];
+  /** Loot files that could not be read, with the reason. */ unread: { path: string; message: string; /** One of the map itself: which tiers are places, and what a mod's item is like, is not known then (F-688). */ own?: true }[];
   sources: { facts: SourceState; list: SourceState; /** The older tier numbers; missing while there is no such file and no mod seems to need one. */ older?: SourceState }; /** What another server publishes, when it is there. */ published: ItemList | null;
   /** What the item facts changed, against the same sorting without them; null while there are none. */ fromFacts: ReturnType<typeof compareSorting> | null;
 }
@@ -76,7 +76,7 @@ export class SortingReader {
     wanted.forEach((path, i) => {
       if (classify(path) === 'types') {
         const doc = parseTypes(bufs[i]!);
-        if (doc.ok) loot.push({ path, mod: modOfFile(path, mission), entries: doc.entries }); else unread.push({ path, message: doc.issues[0]?.message ?? 'It could not be read.' });
+        if (doc.ok) loot.push({ path, mod: modOfFile(path, mission), entries: doc.entries }); else unread.push({ path, message: doc.issues[0]?.message ?? 'It could not be read.', ...(modOfFile(path, mission) === null ? { own: true as const } : {}) });
         return;
       }
       const name = posix.basename(path).replace(/\.json$/i, '');

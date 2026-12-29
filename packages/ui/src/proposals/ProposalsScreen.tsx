@@ -204,7 +204,7 @@ function Advisor({ p, desk, onType, onForget, confirmed, onConfirm, onReject, on
   const paths = [...new Set(p.preview.fields.map((f) => f.path))];
   const mine = unsavedNumbers(p, desk.typed[p.id]);
   const { nominal: nom, min } = { ...savedNumbers(p), ...mine };
-  const typedOnly = typedWords(mine);
+  const typedOnly = typedWords(mine); const warnings = p.preview.warnings.filter((w) => w !== p.unsure); // the box says that one
   const other = changedText(p, desk.was[p.id]);
   const forget = <button type="button" className="link" onClick={onForget}>Drop what I typed</button>;
 
@@ -236,6 +236,11 @@ function Advisor({ p, desk, onType, onForget, confirmed, onConfirm, onReject, on
         <div className="card tight badbox" role="status">
           What this was made from has changed since, so it cannot be approved. Make it again, or discard it.
           <div className="actions-row"><button type="button" className="btn" onClick={onRemake}>Make it again</button><button type="button" className="btn" onClick={onReject}>Discard</button></div>
+        </div>
+      ) : p.unsure ? (
+        <div className="card tight warnbox" role="status" data-testid="unsure">
+          {p.unsure} Until Studio can tell, this cannot be approved. To check it again, open this screen again.
+          <div className="actions-row"><button type="button" className="btn" onClick={onReject}>Reject this proposal</button></div>
         </div>
       ) : p.conflictsWith.length ? (
         <div className="card tight badbox" role="status">
@@ -333,10 +338,10 @@ function Advisor({ p, desk, onType, onForget, confirmed, onConfirm, onReject, on
           ? 'The nominal was set by hand and the min was worked out by arithmetic from your rules. No AI was used.'
           : 'Made by hand. No AI was used.'}</div>
       </div>
-      {(p.preview.notes.length && !st.needsConfirm) || p.preview.warnings.length ? (
+      {(p.preview.notes.length && !st.needsConfirm) || warnings.length ? (
         <div>
           <div className="lab">Notes</div>
-          <ul className="notes">{[...(st.needsConfirm ? [] : p.preview.notes.filter((n) => !n.startsWith('Min rule:'))), ...p.preview.warnings].map((n, i) => <li key={i}>{n}</li>)}</ul>
+          <ul className="notes">{[...(st.needsConfirm ? [] : p.preview.notes.filter((n) => !n.startsWith('Min rule:'))), ...warnings].map((n, i) => <li key={i}>{n}</li>)}</ul>
         </div>
       ) : null}
 

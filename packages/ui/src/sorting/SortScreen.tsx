@@ -4,6 +4,7 @@
 //   LostPanel.tsx  approved choices a file does not have any more
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Proposal, StudioApi } from '../api';
+import { least, NOT_KNOWN, OWN_UNREAD, ownUnread } from '../shell/notKnown';
 import { ScreenButtons } from '../shell/ScreenButtons';
 import { Shell } from '../shell/Shell';
 import { SEND_RUNNING, SentBanner, useLeaveProtection, useSender } from '../shell/unsent';
@@ -13,6 +14,7 @@ import { aboutMod, asksForTiers, canTick, categoryOf, chipsOf, choiceOf, choose,
 import { Alerts, Mono, Name, Place, SurePill, SURE_WORDS, TierButtons, Tiers, Unread } from './parts';
 import { ammoName } from './ammo';
 import { isWaiting, keyOf, useSorting } from './useSorting';
+import { AI_HREF } from './Claude';
 import { WhyPanel } from './Why';
 import './sorting.css';
 
@@ -80,7 +82,7 @@ export function SortScreen({ api, sorting = httpSortingApi }: { api: StudioApi; 
                   );
                 })}
               </table>
-              {shown.length ? null : <div className="empty sub">{data.families.length ? 'No item fits what you chose above.' : 'There are no mod loot files in the working copy yet, so there is nothing to sort.'}</div>}
+              {shown.length ? null : <div className="empty sub">{data.families.length ? 'No item fits what you chose above.' : data.unread.some((u) => !u.own) ? 'No loot file of a mod could be read, so there is nothing to sort just now.' : 'There are no mod loot files in the working copy yet, so there is nothing to sort.'}</div>}
             </div>
             <div className={`card foot ecofoot${sent && totals.families ? ' srt-sent' : ''}`}>
               {sent ? <SentBanner made={sent} /> : null}
@@ -110,14 +112,15 @@ export function SortScreen({ api, sorting = httpSortingApi }: { api: StudioApi; 
   );
 }
 
-function Tiles({ data: { counts }, families, ticked }: { data: SortingData; families: number; ticked: number }) {
+function Tiles({ data: { counts, unread }, families, ticked }: { data: SortingData; families: number; ticked: number }) {
+  const mods = unread.every((u) => u.own), own = !ownUnread(unread);
   const tile = (lab: string, n: ReactNode, sub: string, tone = '') => <div className="card tile"><span className="lab">{lab}</span><span className={`tile-n${tone}`}>{n}</span><span className="sub">{sub}</span></div>;
   return (
     <div className="tiles" data-testid="tiles">
-      {tile('Mod items', count(counts.items), `in ${count(counts.files)} loot file${counts.files === 1 ? '' : 's'}`)}
-      {tile('Set to appear', count(counts.spawning), 'stock above 0')}
-      {tile('Without a usable tier', count(counts.noTier), counts.misspelt ? `${count(counts.misspelt)} of them only spelt wrong` : 'of those set to appear', counts.noTier ? ' warntext' : '')}
-      {tile('Vanilla items', count(counts.own), 'used as the examples')}
+      {tile('Mod items', least(counts.items, mods), `in ${count(counts.files)} loot file${counts.files === 1 ? '' : 's'}`)}
+      {tile('Set to appear', least(counts.spawning, mods), 'stock above 0')}
+      {tile('Without a usable tier', own ? least(counts.noTier, mods) : '?', !own ? OWN_UNREAD : counts.misspelt ? `${count(counts.misspelt)} of them only spelt wrong` : 'of those set to appear', own && counts.noTier ? ' warntext' : '')}
+      {tile('Vanilla items', least(counts.own, own), 'used as the examples')}
       {tile('Ticked', <span style={families ? { color: 'var(--acc)' } : undefined}>{count(families)} famil{families === 1 ? 'y' : 'ies'}</span>, items(ticked))}
     </div>
   );
@@ -127,7 +130,8 @@ function Tiles({ data: { counts }, families, ticked }: { data: SortingData; fami
 function Notes({ data, onLost }: { data: SortingData; onLost: (path: string) => void }) {
   const { facts, list, older } = data.sources; const n = (rows: { names: string[] }[]) => rows.reduce((a, r) => a + r.names.length, 0);
   return <>
-    <Unread files={data.unread} />
+    <Unread files={data.unread} counts />
+    {data.claudeUnread ? <div className="srt-note warn" role="note"><span>What Claude said before could not be read just now, so here is only what Studio says itself. Nothing of it is lost, and nothing is asked again. Load this screen again in a moment. If it stays, look at <a className="link" href={AI_HREF}>AI settings</a>.</span></div> : null}
     {!facts.ok || !list.ok ? <div className="srt-note" role="note"><span>{!facts.ok ? `${facts.message ?? ''} Until then hardly any tiers can be High.` : ''}{!facts.ok && !list.ok ? ' ' : ''}{!list.ok ? list.message ?? '' : ''}</span></div> : null}
     {older?.ok === false ? <div className="srt-note warn" role="note"><span>{older.message}</span></div> : null}
     {data.lost.map((l) => {
@@ -168,15 +172,15 @@ const Row = memo(function Row({ f, choice, ticked, can, on, waits, data, locked,
       <td>{old.map((o) => <span key={o.category}><span className="old">{o.category}{o.n === null ? '' : ` (${count(o.n)})`}</span> </span>)}<Place category={category} group={groupName(data.groups, c.group)} asks={data.groups.some((g) => g.category === category)} /></td>
       <td>{none ? <span className="srt-f">none</span> : now.slice(0, 2).map((x, k) => <div key={k}><Tiers of={x.row.tiers} names={data} short />{x.n === null ? null : <div className="srt-f">{count(x.n)} {f.differ === 'colours' || f.differ === 'designs' ? f.differ : 'items'}</div>}</div>)}{now.length > 2 ? <div className="srt-f">and more</div> : null}</td>
       <td><TierButtons on={tiersOf(f, c, data.zones)} names={data} of={f.name} disabled={locked || !!waits} onChange={(t) => onTiers(f, t)} />
-        {c.tiers === null ? (f.how === 'undefined' || asksForTiers(f) ? <span className="warntext">pick them</span> : none ? null : <span className="srt-f">left as they are</span>) : c.tiers.length ? null : <span className="warntext">pick at least one</span>}</td>
-      <td>{choice ? 'Your own choice' : <Based f={f} />}</td>
+        {c.tiers === null ? (!data.zones.length && ownUnread(data.unread) ? <span className="srt-f">{NOT_KNOWN}</span> : f.how === 'undefined' || asksForTiers(f) ? <span className="warntext">pick them</span> : none ? null : <span className="srt-f">left as they are</span>) : c.tiers.length ? null : <span className="warntext">pick at least one</span>}</td>
+      <td>{choice ? 'Your own choice' : <Based f={f} own={ownUnread(data.unread)} claude={!!data.claudeUnread} />}</td>
       <td>{waits ? <span className="pill info" title={`It is in ${waits}. Approve or reject that first.`}>In Proposals</span> : f.approved === 'all' && !choice ? <span className="pill mute">Approved</span> : choice ? <span className="srt-f">yours</span> : <SurePill sure={f.sure} />}</td>
     </tr>
   );
 });
 
 /** Where the suggestion comes from, in a few words. */
-export function Based({ f }: { f: Family }) {
+export function Based({ f, own = false, claude = false }: { f: Family; /** The map's own loot file could not be read, so what is a place on the map, and what an item is like, is not known. */ own?: boolean; /** What Claude said could not be read. */ claude?: boolean }) {
   const under = (text: ReactNode) => <div className="srt-f">{text}</div>;
   const doubt = f.note === 'other ammunition' ? under('It takes other ammunition') : f.note === 'goes somewhere else' ? under('It goes in another place') : null;
   switch (f.how) {
@@ -185,12 +189,13 @@ export function Based({ f }: { f: Family }) {
     case 'match': return <>Closest to <Mono>{f.based}</Mono>{doubt}</>;
     case 'spelling': return <>Spelling only{under(`The map calls it ${(f.tiers ?? []).join(', ')}`)}</>;
     case 'undefined': return <>The map has no {f.note}{f.tiers ? under('Its other tiers may be for another map too') : null}</>;
-    case 'special': return <>{f.note} is no place on the map{under('It has stock, so you say where it goes')}</>;
+    case 'special': return own ? <>Not known just now{under(`${OWN_UNREAD}, so Studio does not know whether ${f.note} is a place on the map`)}</> : <>{f.note} is no place on the map{under('It has stock, so you say where it goes')}</>;
     case 'older': return <>Older tier numbers{under(`From ${f.note}`)}</>;
     case 'ammo': return <>Your table{under(`For ${ammoName(f.note ?? '')}`)}</>;
     case 'group': return <>Your own tiers{under('For what nothing else fits')}</>;
     case 'ai': return <>Claude, {f.ai?.claude}{under(f.based ? <>Most like <Mono>{f.based}</Mono></> : 'Read why on the right')}</>;
     case 'rule': return <>Your own rule{under('It says nothing about tiers')}</>;
-    default: return <>{f.note === 'no evidence yet' ? 'No evidence yet' : 'No vanilla item is close'}</>;
+    default: if (own) return <>Not known just now{under(OWN_UNREAD)}</>; if (claude) return <>Not known just now{under('What Claude said could not be read')}</>;
+      return <>{f.note === 'no evidence yet' ? 'No evidence yet' : 'No vanilla item is close'}</>;
   }
 }

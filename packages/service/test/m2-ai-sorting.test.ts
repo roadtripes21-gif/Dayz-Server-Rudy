@@ -35,6 +35,14 @@ async function studio(says?: Record<string, Said | null>) {
 }
 const SORT = 'sorting-sort', HARDER = 'sorting-harder Demo Gear', SMALL = 'sorting-harder smaller mods';
 
+it('F-686: while the file with the answers cannot be read, Studio says that, and not that Claude was never asked; after that they are all there again', async () => {
+  const s = await studio(); await s.run(SORT); const before = (await s.get('/api/sorting')).body; const id = (await s.family('DG_Zorb')).id; expect(before.claude[id]).toBeTruthy(); expect(before).not.toHaveProperty('claudeUnread'); expect(await s.why('DG_Zorb')).not.toHaveProperty('unread');
+  const file = join(s.folder, AI_FILE); const bytes = readFileSync(file); writeFileSync(file, 'this is no database, it is a text of some length'.repeat(50)); vi.spyOn(console, 'error').mockImplementation(() => {});
+  const now = (await s.get('/api/sorting')).body; expect(now.claude).toEqual({}); expect(now.claudeUnread).toBe(true); expect(now.families).toEqual(before.families); expect(await s.why('DG_Zorb')).toMatchObject({ unread: true, answers: [], can: false });
+  const no = await s.second('DG_Zorb', true); expect(no.status).toBe(503); expect(no.body.error.code).toBe('ai-file'); // not "Claude has to look at it once"
+  writeFileSync(file, bytes); expect((await s.get('/api/sorting')).body).toEqual(before);
+});
+
 describe('what Claude is asked', () => {
   it('only what matching and the rules left Low or unknown: the names, numbers and categories of the files, and nothing before the owner starts it', async () => {
     const s = await studio(); const ready = await s.ready(); expect(ready.map((x) => [x.id, x.title, x.claude, x.count])).toEqual([[SORT, 'Sort 4 leftover families', 'Haiku 5.5', 4], [HARDER, 'Look harder at 1 Demo Gear family marked Low', 'Sonnet 5.6', 1]]);

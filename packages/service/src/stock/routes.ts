@@ -39,7 +39,7 @@ export function routes({ route, ws, files, exclusive }: FeatureTools): void {
     // an item only the owner sorts is a row of its own on Sorting; its amount it shares with the rest of its family all the same
     const parts = new Map<object, typeof now.sorting.families>(); for (const f of now.sorting.families) { const at = f.whole ?? f; const p = parts.get(at); if (p) p.push(f); else parts.set(at, [f]); }
     // F-387: with a stock such an item is still nowhere: every tier in its entry is one that is no place on the map
-    const zones = new Set(now.sorting.zones); const lost = new Map(now.files.map((f) => [f.path, new Map(f.entries.filter((e) => zones.size > 0 && e.tiers.length > 0 && !e.tiers.some((t) => zones.has(t))).map((e) => [e.name, e.tiers]))]));
+    const zones = new Set(now.unread.some((u) => u.own) ? [] : now.sorting.zones); /* while a file of the map cannot be read, nobody knows which tiers are places (F-688) */ const lost = new Map(now.files.map((f) => [f.path, new Map(f.entries.filter((e) => zones.size > 0 && e.tiers.length > 0 && !e.tiers.some((t) => zones.has(t))).map((e) => [e.name, e.tiers]))]));
     const families = [...parts.values()].map((rows) => {
       const f = { ...rows[0]!, ...rows[0]!.whole }; const items = [...new Set(rows.flatMap((r) => r.items.map((i) => i.name)))].map((name) => of.get(f.path)!.items.get(name)!);
       // a family of "all": items that only have the same mistake in their tiers in common. They are not alike, so there is no amount for them
