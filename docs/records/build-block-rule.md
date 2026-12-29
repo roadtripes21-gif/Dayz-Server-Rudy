@@ -41,6 +41,8 @@ The yes does not replace the review or the checks. Such a pull request merges on
 
 On GitHub the check "Owner's yes needed" runs when a pull request touches a listed file, and is skipped when it does not. The list covers all of Studio's code except the screens. It reads file names only, so a skipped check does not settle the other points. If you are unsure about any of them, ask.
 
+**Changing a test** (owner, 29 December 2026). Claude may change a test without the owner's yes when it stays as strict or gets stricter: it still checks everything it checked, and still fails for every fault it failed for. Examples: more time for a slow test, unless the time is what it checks; repairing a test that fails by chance; adding a check. A separate reviewer confirms it, and Claude tells the owner each time in one line. Removing, skipping or loosening a test, changing a saved result that tests compare with, changing the general test settings, and any change to `scripts/checks` or `.github` still need the typed yes. The list above still holds too: a change for which `owner-yes.json` asks for the yes, such as any change to a test in `packages/core`, needs it. If you are not sure, ask.
+
 **Without the owner's yes,** Claude may merge a pull request when all of these are true:
 - it is part of a goal the owner authorised, and nothing in the list above applies;
 - every "Done means" line it covers is met and tested;
