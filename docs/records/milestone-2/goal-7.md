@@ -128,7 +128,7 @@ Found beside the cases Codex had tried itself:
 
 The first four are blockers, the last is a "should fix". Codex's repair plan already asks that nothing the running server keeps is ever deleted (F-680, F-682); F-681, F-683 and F-684 are not in its lists of tests. All are with the thread that repairs Export, and their rows in `findings-log.md` come with the repairs.
 
-What this hunt did not try: Codex's X-4 (a map checked with another map's list), X-6 to X-14, hand-made files in `mod_loot` (X-5), a map that lies straight in the server's own folder, changes made before a second map was added, real Windows, a real DayZ server, and two programs that change the files at the same moment (D-033).
+What this hunt did not try: Codex's X-4 (a map checked with another map's list), X-6 to X-14, hand-made files in `mod_loot` (X-5), a map that lies straight in the server's own folder, real Windows, a real DayZ server, and two programs that change the files at the same moment (D-033).
 
 ## Older tests that changed
 Two tests had a sentence in them that is no longer true (F-392): `t4-add-items` ("Subcategories come with item classification, a later step") and `m2-sorting-ammo-screen` (that no mod has guns, said when only the item facts were missing). They ask for the new sentences. The second one now also checks that the old sentence comes when the facts are there. Three more (`t6-remove-places`, `traders-screen`, `traders-model`) compare a whole request about a placed trader or a zone, which now also says what the screen showed there (F-432 to F-434). None of the five is looser.
