@@ -9,6 +9,7 @@ import { PricesScreen } from '../src/prices/PricesScreen';
 import { least, leastItems } from '../src/shell/notKnown';
 import { AmmoScreen } from '../src/sorting/AmmoScreen';
 import { CategoriesScreen } from '../src/sorting/CategoriesScreen';
+import { MergeCard } from '../src/sorting/MergeCard';
 import { SortScreen } from '../src/sorting/SortScreen';
 import type { SortingData } from '../src/sorting/api';
 import { StockScreen } from '../src/stock/StockScreen';
@@ -159,4 +160,11 @@ it('F-691: Economy names each types file that could not be read, and says when i
   expect(await go(f('server-copy/db/types.xml', false), f('server-copy/mods/X/types.xml'))).toEqual([`${own}, and what you see here is another file. a tag is not closed`]); expect(await go(f('server-copy/db/types.xml', false))).toEqual([`${own}. a tag is not closed`]);
   // an example in a mod's folder is not the map's own, broken or not
   expect(await go(f('server-copy/db/types.xml', false), f('server-copy/mods/X/db/types.xml'))).toEqual([`${own}, and what you see here is another file. a tag is not closed`]); expect((await go(f('server-copy/db/types.xml'), f('server-copy/mods/X/db/types.xml', false)))[0]).not.toContain("map's own");
+});
+it('the merge box says how many there then are, and that no amounts change, only as far as Studio can read', async () => {
+  const g = (id: string, name: string) => ({ ...sort.sortingData().groups[0]!, id, name, tiers: [] }); const check = (async () => ({ preview: {} })) as unknown as NonNullable<Parameters<typeof MergeCard>[0]['check']>;
+  const says = async (all: boolean, there: number) => { cleanup(); render(<MergeCard group={g('a', 'Hats')} total={0} all={all} other={[g('b', 'Caps')]} totalOf={() => there} into="b" locked={false} box={{ current: null }} check={check} onInto={() => {}} onMerge={() => {}} />); await screen.findByText(/^No amounts change/); return page(); };
+  const sure = await says(true, 4); expect(sure).toContain('Caps then has 4.'); expect(sure).toContain('No amounts change and no server file changes.');
+  const some = await says(false, 4); expect(some).toContain('Caps then has 4+ items.'); expect(some).toContain('No amounts change in the files that Studio can read, and no server file changes.');
+  expect(await says(false, 0)).toContain('How many Caps then has is not known just now.');
 });
