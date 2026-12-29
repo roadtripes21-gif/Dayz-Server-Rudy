@@ -198,12 +198,14 @@ export async function pretendServer(o: Options = {}) {
       await kit.save(`trader: at ${x}`, { kind: 'trader-position', file: `${S}/${at}`, index: 0, position: [x, 5, 200] }, (b) => { const [name, , ...rest] = b.work.get(at)!.toString('utf8').split('|'); b.work.set(at, Buffer.from([name, [x, 5, 200].map(place).join(' '), ...rest].join('|'))); });
     },
     /** Would a restore to before this save change anything? Studio refuses one that would not. */
-    isAt: (id: string) => { const was = before.get(id)!.work; return was.size === book.work.size && [...was].every(([p, b]) => book.work.get(p)?.equals(b)); },
+    isAt: (id: string) => { const name = blind ? low : (p: string) => p; const was = before.get(id)!.work, now = new Map([...book.work].map(([p, b]) => [name(p), b])); return was.size === now.size && [...was].every(([p, b]) => now.get(name(p))?.equals(b)); },
     /** "Undo this and everything after it", for one of the saves. */
     async restore(id: string) {
       const was = before.get(id)!; await s.restore(id); Object.assign(book, copyOf(was)); note(`restore: to before ${id}`); workIsRight();
       // on Windows a name whose new capitals Git was never told of keeps them, and Studio then shows it as the disk has it; on any other disk the old name must be back
-      if (blind) { const now = new Map([...filesIn(W).keys()].map((p) => [low(p), p])); book.work = new Map([...book.work].map(([p, b]) => [now.get(low(p)) ?? p, b])); }
+      const there = [...filesIn(W).keys()].filter((p) => !runtime(p));
+      if (blind) { const now = new Map(there.map((p) => [low(p), p])); book.work = new Map([...book.work].map(([p, b]) => [now.get(low(p)) ?? p, b])); }
+      else expect(there.filter((p) => !book.work.has(p)), said('After the restore these names have other capitals than at that point')).toEqual([]);
     },
 
     // ---- what he does by hand in the working copy, and then puts in Git ----

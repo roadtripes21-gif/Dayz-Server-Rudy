@@ -2,6 +2,7 @@
 // with a book that the test keeps itself (pretend-server.ts). Part 11 of Codex's plan of 29 Dec 2026, which found that Export told the owner to delete files that were still needed (X-1, X-3) and copied
 // files the running server keeps for itself (X-2).
 // A longer random run, for a hunt: PROPERTY_SEED=<number> PROPERTY_RUNS=<runs> npx vitest run packages/service/test/m2-pretend-server.test.ts
+// On Windows such a longer run can stop at a save that Studio refuses on purpose, after a name got other capitals and Git was not told (F-281).
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import { params } from '../../core/test/property-helpers';
