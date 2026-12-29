@@ -47,6 +47,7 @@ jobs:
           TESTED: ${{ github.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
+          echo "Tested: $TESTED, made from the pull request's $HEAD_SHA. Here: $(git rev-parse HEAD HEAD^2 | xargs)"
           [ "$(git rev-parse HEAD)" = "$TESTED" ]
           [ "$(git rev-parse HEAD^2)" = "$HEAD_SHA" ]
       - name: Approved screenshots unchanged
