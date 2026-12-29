@@ -34,23 +34,10 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      runs: ${{ steps.pick.outputs.runs }}
       owner_yes: ${{ steps.owner.outputs.needed }}
       documents_only: ${{ steps.documents.outputs.documents_only }}
       suffix: ${{ steps.documents.outputs.suffix }}
     steps:
-      - id: pick
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
-        run: |
-          set -euo pipefail
-          files=$(gh api "repos/$REPO/pulls/$PR/files" --paginate --jq '.[].filename')
-          echo "$files"
-          # Both systems every time: the ruleset requires both checks to report on every pull request.
-          # Windows in parts, side by side (owner's yes, 26 Dec 2026: one run took 57 of its 60 minutes; eight parts since 28 Dec 2026, because each of two took up to 44; five and six were slower). More would not help: the slowest test file alone takes about as long as the whole. The job "windows" below puts them together again.
-          echo 'runs=[{"name":"ubuntu-latest","os":"ubuntu-latest"},{"name":"Windows, part 1 of 8","os":"windows-latest","part":"1/8"},{"name":"Windows, part 2 of 8","os":"windows-latest","part":"2/8"},{"name":"Windows, part 3 of 8","os":"windows-latest","part":"3/8"},{"name":"Windows, part 4 of 8","os":"windows-latest","part":"4/8"},{"name":"Windows, part 5 of 8","os":"windows-latest","part":"5/8"},{"name":"Windows, part 6 of 8","os":"windows-latest","part":"6/8"},{"name":"Windows, part 7 of 8","os":"windows-latest","part":"7/8"},{"name":"Windows, part 8 of 8","os":"windows-latest","part":"8/8"}]' >> "$GITHUB_OUTPUT"
       # Step P2, automatic check 4: approved screenshots (docs/reports/screenshots/) must not change unless the pull request has the label "restyle" (add the label, then push again).
       # Reads the pull request's own file list from GitHub, so it needs no history. Every pull request, docs-only ones included, reaches this workflow.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -127,9 +114,30 @@ jobs:
     strategy:
       fail-fast: false # a failure on one system must not hide the result on the other
       matrix:
-        include: ${{ fromJSON(needs.changes.outputs.runs) }}
+        # Written out here, and not asked from the job "changes": when that one failed before it had answered, there was no list, and these checks did not start at all instead of being red (Codex X-14, F-672).
+        # Both systems every time: the ruleset requires both checks to report on every pull request.
+        # Windows in parts, side by side (owner's yes, 26 Dec 2026: one run took 57 of its 60 minutes; eight parts since 28 Dec 2026, because each of two took up to 44; five and six were slower). The job "windows" below puts them together again.
+        include:
+          - { name: ubuntu-latest, os: ubuntu-latest }
+          - { name: "Windows, part 1 of 8", os: windows-latest, part: 1/8 }
+          - { name: "Windows, part 2 of 8", os: windows-latest, part: 2/8 }
+          - { name: "Windows, part 3 of 8", os: windows-latest, part: 3/8 }
+          - { name: "Windows, part 4 of 8", os: windows-latest, part: 4/8 }
+          - { name: "Windows, part 5 of 8", os: windows-latest, part: 5/8 }
+          - { name: "Windows, part 6 of 8", os: windows-latest, part: 6/8 }
+          - { name: "Windows, part 7 of 8", os: windows-latest, part: 7/8 }
+          - { name: "Windows, part 8 of 8", os: windows-latest, part: 8/8 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 65 # Windows needed 29 to 57 before it was split; scripts/github-tests.mjs stops the tests after 60, so that it can still say which file was busy
+    outputs: # each Windows part fills in its own: a code made from how it divided the tests over all the parts, and from what it ran itself (scripts/github-tests.mjs). The job "windows" compares them
+      part1: ${{ steps.tests.outputs.part1 }}
+      part2: ${{ steps.tests.outputs.part2 }}
+      part3: ${{ steps.tests.outputs.part3 }}
+      part4: ${{ steps.tests.outputs.part4 }}
+      part5: ${{ steps.tests.outputs.part5 }}
+      part6: ${{ steps.tests.outputs.part6 }}
+      part7: ${{ steps.tests.outputs.part7 }}
+      part8: ${{ steps.tests.outputs.part8 }}
     env:
       STUDIO_DOCUMENTS_ONLY: ${{ needs.changes.outputs.documents_only }}
       STUDIO_TEST_PART: ${{ matrix.part }} # empty on Linux, which runs every test in one go
@@ -180,9 +188,10 @@ jobs:
           rm -rf .fixtures
       # Every test, as in `npx vitest run`, or only the ones that read documents (STUDIO_DOCUMENTS_ONLY). Step P2: the no-write check and the test-count baseline run inside it (packages/service/test/global-setup.ts) and fail it.
       # With STUDIO_TEST_PART it runs one part, and counts the other parts' tests to prove that none got lost between them. The tests that read documents are not divided: each part runs them all.
-      - run: node scripts/github-tests.mjs
+      - id: tests
+        run: node scripts/github-tests.mjs
 
-  # The check that the "Protect main" ruleset requires for Windows keeps exactly this name (with the ending of a short run into another branch behind it, as on the other checks). Green only when every part, and the Linux run beside them, is green.
+  # The check that the "Protect main" ruleset requires for Windows keeps exactly this name (with the ending of a short run into another branch behind it, as on the other checks). Green only when every part, and the Linux run beside them, is green, and when all parts divided the tests in the same way (Codex X-13, F-671).
   # always(), and nothing beside it: GitHub counts a SKIPPED required check as passed, so this one must also run, and be red, when a part failed, was stopped or never started.
   # That includes a draft, on which nothing is tested: a skipped check left from the draft would count until the parts are done after "Ready for review".
   windows:
@@ -195,9 +204,22 @@ jobs:
     steps:
       - env:
           RESULT: ${{ needs.test.result }}
+          PART1: ${{ needs.test.outputs.part1 }}
+          PART2: ${{ needs.test.outputs.part2 }}
+          PART3: ${{ needs.test.outputs.part3 }}
+          PART4: ${{ needs.test.outputs.part4 }}
+          PART5: ${{ needs.test.outputs.part5 }}
+          PART6: ${{ needs.test.outputs.part6 }}
+          PART7: ${{ needs.test.outputs.part7 }}
+          PART8: ${{ needs.test.outputs.part8 }}
         run: |
           echo "The Windows parts and the Linux run together: $RESULT. If this is not 'success', look at the 'Type check and tests' that is red."
           [ "$RESULT" = success ]
+          echo "How each part divided the tests: $PART1 $PART2 $PART3 $PART4 $PART5 $PART6 $PART7 $PART8. These have to be eight times the same code: otherwise a test could be in no part, although each part is green."
+          [ -n "$PART1" ]
+          for other in "$PART2" "$PART3" "$PART4" "$PART5" "$PART6" "$PART7" "$PART8"; do
+            [ "$other" = "$PART1" ]
+          done
 
   # Every screen, driven in real Chromium on throwaway copies of the server files (the same as `npm run clickthrough` on a PC).
   # The public log shows screen names, the titles and lines of failed checks, and the kind of error; no pictures are kept, because they show the owner's server files.
