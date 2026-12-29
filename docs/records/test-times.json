@@ -18,6 +18,7 @@
     "packages/service/test/c1c-fixes.test.ts": 257,
     "packages/service/test/last-check.test.ts": 578,
     "packages/service/test/server-own.test.ts": 129,
+    "packages/service/test/one-map.test.ts": 120,
     "packages/service/test/m2-loot-agree.test.ts": 246,
     "packages/service/test/export-orders.test.ts": 226,
     "packages/service/test/m2-loot-add.test.ts": 222,

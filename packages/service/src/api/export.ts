@@ -205,7 +205,7 @@ async function lookOver(o: Where & { all?: boolean }): Promise<Looked> {
   const own = [...changed.leftOutside.filter((p) => !inLike(p)).map((path) => ({ path, detail: UNSAVED })), ...changed.left.filter((p) => !open.has(p) && !inLike(p)).map((path) => ({ path, detail: 'It is on no list here.' }))];
   if (open.size && checks[0]?.id === 'outside' && checks[0].level === 'ok') checks.shift();
   if (own.length) checks.push({ id: 'server-own', level: 'look', items: own });
-  if (like.length) checks.push({ id: 'server-like', level: 'look', items: like.map((path) => { const its = changed.leftOutside.filter((p) => p.toLowerCase().startsWith(`${path.toLowerCase()}/`)); return { path, detail: its.length ? `${its.join(', ')}: ${UNSAVED}` : 'Nothing in this folder is on a list here.' }; }) });
+  if (like.length) checks.push({ id: 'server-like', level: 'look', items: like.map((path) => { const its = changed.leftOutside.filter((p) => p.toLowerCase().startsWith(`${path.toLowerCase()}/`)); return { path, detail: its.length ? `${its.slice(0, 3).join(', ')}${its.length > 3 ? ` and ${its.length - 3} more` : ''}: ${UNSAVED}` : 'Nothing in this folder is on a list here.' }; }) });
   // a "Fix" line names a file as it lies in the working copy: on the list that file stands under its place on the server
   for (const c of checks) if (c.level === 'fix') for (const i of c.items) { const there = changed.files.filter((f) => f.source?.toLowerCase() === i.path.toLowerCase()).map((f) => f.path); if (there.length) i.also = [...(i.also ?? []), ...there]; }
   // last of all, by code that shares nothing with the above: would the server then hold what the working copy says? While another "Fix" line stands, no folder is made anyway
