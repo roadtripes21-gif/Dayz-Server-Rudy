@@ -1,6 +1,7 @@
 // D-044 (owner, 24 Dec 2026): does this pull request touch a file for which the owner's typed yes is always needed? The files decide, not judgement.
 // The list is owner-yes.json, plus every file in approved-write-sites.json. The full merge rule is docs/records/build-block-rule.md, section 4.
 //   node scripts/checks/owner-yes.mjs [--base origin/main]      locally: this branch's own committed changes (three dots)
+//   node .base/scripts/checks/owner-yes.mjs --base HEAD^1      on GitHub (ci.yml): the version under test against the branch it goes into
 //   gh api repos/OWNER/REPO/pulls/N/files --paginate --jq '.[] | [.status, .filename, (.previous_filename // "")] | @tsv' | node scripts/checks/owner-yes.mjs --stdin
 // It prints the answer with the reasons, and in GitHub Actions writes needed=true or needed=false. It ends with 1 only when it cannot tell, never because the answer is yes.
 // CI runs the copy of this script and its lists that is on MAIN, so a pull request cannot take itself off the list. A pull request into any other branch always gets a yes

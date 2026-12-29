@@ -30,29 +30,29 @@ jobs:
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions:
-      contents: read
-      pull-requests: read
     outputs:
       owner_yes: ${{ steps.owner.outputs.needed }}
       documents_only: ${{ steps.documents.outputs.documents_only }}
       suffix: ${{ steps.documents.outputs.suffix }}
     steps:
       # Step P2, automatic check 4: approved screenshots (docs/reports/screenshots/) must not change unless the pull request has the label "restyle" (add the label, then push again).
-      # Reads the pull request's own file list from GitHub, so it needs no history. Every pull request, docs-only ones included, reaches this workflow.
+      # This step and the two questions below all ask Git about the very commit that the jobs below test (GitHub's trial merge of the pull request, compared with the branch it goes into: HEAD^1).
+      # Not the list on GitHub's page: that one changes when the pull request does, so an old run that is started again would judge the later version (Codex X-4, F-610, F-624). It could also fail to answer (Codex X-14).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2 # the commit under test and the two it was merged from, so that a step below can compare them
           persist-credentials: false
+      - name: The files here are the version under test
+        env:
+          TESTED: ${{ github.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          [ "$(git rev-parse HEAD)" = "$TESTED" ]
+          [ "$(git rev-parse HEAD^2)" = "$HEAD_SHA" ]
       - name: Approved screenshots unchanged
         env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
           RESTYLE: ${{ contains(github.event.pull_request.labels.*.name, 'restyle') }}
-        run: |
-          set -euo pipefail
-          gh api "repos/$REPO/pulls/$PR/files" --paginate --jq '.[] | [.status, .filename, (.previous_filename // "")] | @tsv' | node scripts/checks/approved-screenshots.mjs --stdin
+        run: node scripts/checks/approved-screenshots.mjs --base HEAD^1
       # D-044: does this pull request touch a file for which the owner's typed yes is always needed? Judged with the list on MAIN, so a pull request cannot take itself off it.
       # A pull request into another branch always gets a yes: it could be pointed at main later without a new run.
       - name: The list on main
@@ -66,10 +66,6 @@ jobs:
         id: owner
         if: ${{ !cancelled() }}
         env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
-          CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
           TARGET: ${{ github.event.pull_request.base.ref }}
         run: |
           set -euo pipefail
@@ -78,9 +74,9 @@ jobs:
             echo 'needed=true' >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          gh api "repos/$REPO/pulls/$PR/files" --paginate --jq '.[] | [.status, .filename, (.previous_filename // "")] | @tsv' | node .base/scripts/checks/owner-yes.mjs --stdin
+          node .base/scripts/checks/owner-yes.mjs --base HEAD^1
 
-      # Judged with the script on MAIN too, from the very commit that the jobs below test, not from the list on GitHub's page: that one changes when the pull request does (Codex X-4, F-610).
+      # Judged with the script on MAIN too.
       # Without a clear "true" everything runs.
       - name: Only documents
         id: documents
@@ -215,7 +211,7 @@ jobs:
         run: |
           echo "The Windows parts and the Linux run together: $RESULT. If this is not 'success', look at the 'Type check and tests' that is red."
           [ "$RESULT" = success ]
-          echo "How each part divided the tests: $PART1 $PART2 $PART3 $PART4 $PART5 $PART6 $PART7 $PART8. These have to be eight times the same code: otherwise a test could be in no part, although each part is green."
+          echo "How each part divided the tests: $PART1 $PART2 $PART3 $PART4 $PART5 $PART6 $PART7 $PART8. These have to be eight times the same code: otherwise a test could be in no part, although each part is green. When they are not, run all jobs again, not only the failed ones."
           [ -n "$PART1" ]
           for other in "$PART2" "$PART3" "$PART4" "$PART5" "$PART6" "$PART7" "$PART8"; do
             [ "$other" = "$PART1" ]

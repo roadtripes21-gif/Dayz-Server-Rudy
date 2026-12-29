@@ -89,6 +89,21 @@ describe('it judges the commit under test, and no other (Codex X-4)', () => {
     const copy = (depth: number) => { const d = mkdtempSync(join(tmpdir(), 'tested-')); dirs.push(d); r.git('clone', '-q', '--depth', String(depth), '--branch', 'trial', new URL(`file://${r.dir.replace(/\\/g, '/').replace(/^(?!\/)/, '/')}`).href, d); return d; };
     expect(judgeTested(copy(1), p.tested, p.head).yes).toBe(false); expect(judgeTested(copy(2), p.tested, p.head).yes).toBe(true);
   });
+  it("the approved pictures and the owner's yes are judged from that commit too, not from GitHub's list of the moment (F-624)", () => {
+    const r = repo(); const shots = 'docs/reports/screenshots/'; r.put(`${shots}a.png`); r.put(`${shots}ü.png`); r.put('packages/ui/src/a.ts'); r.put('packages/core/src/a.ts'); r.commit();
+    const ask = (script: string, env: Record<string, string> = {}, cwd = r.dir) => { const out = join(r.dir, '.git', 'said'); writeFileSync(out, ''); const c = spawnSync(process.execPath, [join(root, 'scripts/checks', script), '--base', 'HEAD^1'], { cwd, encoding: 'utf8', env: { ...clean(), RESTYLE: '', TARGET: 'main', GITHUB_OUTPUT: out, ...env } }); return { code: c.status, out: c.stdout + c.stderr, said: readFileSync(out, 'utf8') }; };
+    const pictures = (env?: Record<string, string>) => ask('approved-screenshots.mjs', env), yes = (env?: Record<string, string>) => ask('owner-yes.mjs', env);
+    // what went into the branch in the meantime is not this pull request's
+    r.pull('screen', () => { r.put('packages/ui/src/a.ts', 'new'); r.put(`${shots}new.png`); }, () => { r.put('packages/core/src/a.ts', 'changed on the branch it goes into'); r.put(`${shots}a.png`, 'changed there'); });
+    expect(pictures()).toMatchObject({ code: 0 }); expect(yes()).toMatchObject({ code: 0, said: 'needed=false\n' }); expect(yes({ TARGET: 'milestone-2' }).said).toBe('needed=true\n');
+    // an old run that is started again still has its own version, whatever the pull request looks like by then
+    const first = r.pull('first', () => { r.put(`${shots}ü.png`, 'other'); r.git('mv', 'packages/core/src/a.ts', 'packages/ui/src/b.ts'); }); r.git('checkout', '-q', 'first'); r.git('reset', '-q', '--hard', 'base'); r.put('packages/ui/src/a.ts', 'later'); r.commit(); r.git('checkout', '-q', '--detach', first.tested);
+    expect(pictures().code).toBe(1); expect(pictures().out).toContain(`Changed approved screenshot ${shots}ü.png`); expect(pictures({ RESTYLE: 'true' }).code).toBe(0);
+    expect(yes().said).toBe('needed=true\n'); expect(yes().out).toContain('packages/core/src/a.ts'); // also when it was moved away from there
+    // with as much history as GitHub makes here; with less there is no answer, and never a "no"
+    r.git('branch', 'trial'); const copy = (depth: number) => { const d = mkdtempSync(join(tmpdir(), 'tested-')); dirs.push(d); r.git('clone', '-q', '--depth', String(depth), '--branch', 'trial', new URL(`file://${r.dir.replace(/\\/g, '/').replace(/^(?!\/)/, '/')}`).href, d); return d; };
+    for (const [depth, code] of [[2, 'needed=true\n'], [1, '']] as const) { const d = copy(depth); expect(ask('approved-screenshots.mjs', {}, d).code).toBe(1); expect(ask('owner-yes.mjs', {}, d)).toMatchObject({ code: depth === 2 ? 0 : 1, said: code }); }
+  });
   it('the command says which run it is, and gives the short checks another name on any branch but main', () => {
     const r = repo(); const p = r.pull('p', () => r.put('docs/a.md', 'new')); let n = 0;
     const run = (env: Record<string, string>) => { const out = join(r.dir, '.git', `out${n++}`); writeFileSync(out, ''); const c = spawnSync(process.execPath, [join(root, 'scripts/checks/documents-only.mjs')], { cwd: r.dir, encoding: 'utf8', env: { ...clean(), GITHUB_OUTPUT: out, ...env } }); expect(c.status, c.stderr).toBe(0); return c.stdout + readFileSync(out, 'utf8'); };
@@ -143,6 +158,12 @@ describe('what GitHub is told', () => {
     const copies = [...jobs].flatMap(([name, job]) => job.split(/\n(?=      - )/).filter((x) => x.includes('actions/checkout@') && !x.includes('repository:')).map((x) => [name, x.split('\n').slice(1).map((l) => l.trim().replace(/ #.*/, '')).join(' ')]));
     expect(copies).toEqual([['changes', 'with: fetch-depth: 2 persist-credentials: false'], ['changes', 'if: ${{ !cancelled() }} uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 with: ref: main path: .base persist-credentials: false'],
       ['test', 'with: fetch-depth: 2 persist-credentials: false'], ['browser', 'with: persist-credentials: false'], ['secret-scan', 'with: fetch-depth: 0 persist-credentials: false']]);
+    // the approved pictures and the owner's yes: from that commit too, and nothing here waits for an answer of GitHub (F-624)
+    const all = changes.split(/\n(?=      - )/).slice(1); const step = (name: string) => all.find((s) => s.startsWith(`      - name: ${name}\n`));
+    expect(all).toHaveLength(6); expect(changes).not.toMatch(/gh api|github\.token|permissions/);
+    expect(step('The files here are the version under test')).toBe(['      - name: The files here are the version under test', '        env:', '          TESTED: ${{ github.sha }}', '          HEAD_SHA: ${{ github.event.pull_request.head.sha }}', '        run: |', '          [ "$(git rev-parse HEAD)" = "$TESTED" ]', '          [ "$(git rev-parse HEAD^2)" = "$HEAD_SHA" ]'].join('\n'));
+    expect(step('Approved screenshots unchanged')).toBe(['      - name: Approved screenshots unchanged', '        env:', "          RESTYLE: ${{ contains(github.event.pull_request.labels.*.name, 'restyle') }}", '        run: node scripts/checks/approved-screenshots.mjs --base HEAD^1'].join('\n'));
+    expect(step("Does it need the owner's yes")?.split('\n').at(-1)).toBe('          node .base/scripts/checks/owner-yes.mjs --base HEAD^1');
     // GitHub counts a skipped required check as passed: no job may start or not start because of this answer
     for (const [name, job] of jobs) for (const l of job.split('\n').filter((x) => /^ {4}if:/.test(x))) expect(l, name).not.toMatch(/documents|suffix/i);
     for (const name of ['test', 'browser']) expect(jobs.get(name), name).toContain('\n    env:\n      STUDIO_DOCUMENTS_ONLY: ${{ needs.changes.outputs.documents_only }}\n');
@@ -177,7 +198,7 @@ describe('what GitHub is told', () => {
     const run = scratch(); const r = run('scripts/github-tests.mjs', SHORT);
     expect(r.code, r.out).toBe(0); expect(r.out).toContain(`THE TESTS THAT READ DOCUMENTS PASSED, the others were not run: ${n} passed, 0 failed, 0 skipped, in ${n} files.`); expect(r.out).not.toMatch(/ALL TESTS PASSED/);
     // the Windows parts of a short run do not divide these few: each runs them all, so that none can fall between them
-    for (const STUDIO_TEST_PART of ['1/2', '2/2']) { const p = run('scripts/github-tests.mjs', { ...SHORT, STUDIO_TEST_PART }); expect(p.code, p.out).toBe(0); expect(p.out).toContain(`the others were not run: ${n} passed, 0 failed, 0 skipped, in ${n} files.`); expect(p.out).not.toMatch(/PART/); }
+    for (const STUDIO_TEST_PART of ['1/2', '2/2']) { const said = join(temp(), 'said'); const p = run('scripts/github-tests.mjs', { ...SHORT, STUDIO_TEST_PART, GITHUB_OUTPUT: said }); expect(readFileSync(said, 'utf8')).toBe(`part${STUDIO_TEST_PART[0]}=documents-only\n`); expect(p.code, p.out).toBe(0); expect(p.out).toContain(`the others were not run: ${n} passed, 0 failed, 0 skipped, in ${n} files.`); expect(p.out).not.toMatch(/PART/); }
     for (const env of [{}, { STUDIO_DOCUMENTS_ONLY: '' }, { STUDIO_DOCUMENTS_ONLY: 'false' }] as Record<string, string>[]) { const full = run('scripts/github-tests.mjs', env); expect(full.code, full.out).toBe(1); expect(full.out).toMatch(/another\.test\.ts/); }
   }, 240000);
   it('the short run is red when one of its tests fails or is not there', () => {

@@ -156,7 +156,7 @@ describe('the workflow', () => {
       '        run: |',
       `          echo "The Windows parts and the Linux run together: $RESULT. If this is not 'success', look at the 'Type check and tests' that is red."`,
       '          [ "$RESULT" = success ]',
-      '          echo "How each part divided the tests: $PART1 $PART2 $PART3 $PART4 $PART5 $PART6 $PART7 $PART8. These have to be eight times the same code: otherwise a test could be in no part, although each part is green."',
+      '          echo "How each part divided the tests: $PART1 $PART2 $PART3 $PART4 $PART5 $PART6 $PART7 $PART8. These have to be eight times the same code: otherwise a test could be in no part, although each part is green. When they are not, run all jobs again, not only the failed ones."',
       '          [ -n "$PART1" ]',
       '          for other in "$PART2" "$PART3" "$PART4" "$PART5" "$PART6" "$PART7" "$PART8"; do',
       '            [ "$other" = "$PART1" ]',

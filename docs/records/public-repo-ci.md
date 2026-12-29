@@ -52,7 +52,7 @@ The browser tests need all of `server-copy/`. They also get all of `reference/`.
 
 **When "Which systems to test" fails,** the two "Type check and tests" checks are not skipped, because GitHub counts a skipped check as passed: they start, and their first step makes them red. That also holds when it failed before it had answered anything, since the list of systems and parts stands in the job itself (F-672; main gets this with milestone 2). When somebody stops the whole run by hand before they start, they do not report under their own names, and main keeps waiting for them.
 
-"Owner's yes needed" reads the list on main, not the one in the pull request, and always runs for a pull request that goes into another branch. It cannot see what a change does, so the rest of the merge rule (`build-block-rule.md`, section 4) still needs a look.
+"Owner's yes needed" and the approved-pictures check look at the very version that is tested, not at the pull request as it stands on GitHub's page at that moment (F-624). "Owner's yes needed" reads the list on main, not the one in the pull request, and always runs for a pull request that goes into another branch. It cannot see what a change does, so the rest of the merge rule (`build-block-rule.md`, section 4) still needs a look.
 
 ## No test gets lost (28 Dec 2026, F-611)
 The lowest number of tests in `test-baseline.json` falls behind as soon as a later pull request adds tests, and a number does not see a test that was swapped for another. So the Linux job also compares for itself, in every run of all the tests (owner, 28 December 2026, 16:33 and 16:52 UTC):
