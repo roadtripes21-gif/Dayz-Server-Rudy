@@ -47,7 +47,7 @@ What is the same for every stop: no folder is made, nothing in the working copy,
 
 ## What does not stop Export
 
-It says so on the screen and leaves the choice to the owner: names that a map does not define, or that could not be checked because the map never had a list; a min above its nominal; item names listed twice; Market items that never spawn; a changed list of tiers and categories; the list of a map that never had a `cfgeconomycore.xml` in the working copy, when it is deleted; files of a kind that Studio does not check; files that the running server keeps for itself.
+It says so on the screen and leaves the choice to the owner: names that a map does not define, or that could not be checked because the map never had a list; a min above its nominal; item names listed twice; Market items that never spawn; a changed list of tiers and categories; the list or the `db/types.xml` of a map that never had a `cfgeconomycore.xml` in the working copy, when it is deleted; files of a kind that Studio does not check; files that the running server keeps for itself.
 
 ## Where the way out is weak
 

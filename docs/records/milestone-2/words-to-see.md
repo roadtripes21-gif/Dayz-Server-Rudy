@@ -49,6 +49,7 @@ While something put in by hand is not saved in Git, Export also shows the line "
 | DV-192 | Loot files | Tick a mod's file, approve and save. Then open the newest file in `studio\ledger` in Notepad, take its first `{` away and save. Open Loot files. Put the `{` back afterwards. |
 | DV-193 | Export and Validate, Economy, Sorting | In the working copy's map folder, move `cfgeconomycore.xml` to your desktop, then save that in Git yourself. Open Export and Validate. Put the file back and save in Git again. The other sentences need a second map: make `server-copy\mpmissions\two.map\db` with a copy of `types.xml` in it, open that file in Economy, and delete the folder `two.map` afterwards. |
 | DV-202 | Export and Validate | As for DV-193, with `db\types.xml` in place of `cfgeconomycore.xml`; for the extra sentence, take both away. |
+| DV-207 | Export and Validate | Needs a map that never had a `cfgeconomycore.xml` in the working copy: ask Claude for a test copy. |
 | DV-175 | Loot files | `cfgeconomycore.xml` needs two kinds of line ending in one file, which Notepad does not make. Ask Claude for a test copy that has it. |
 | DV-176, only a mod has the list | Sorting | Move `cfglimitsdefinition.xml` from `mpmissions\empty.deerisle` to a new folder `mods\Example`. |
 | DV-162, DV-163, DV-164, DV-176, a file Git ignores | Loot files, Export and Validate | Copy a mod's loot file to a new folder `mods\storage_test`. On Loot files press "storage_test" and read "Why?". Then open Export and Validate. |

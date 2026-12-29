@@ -39,5 +39,8 @@ describe('map-files', () => {
   it('says that a map lost a file it needs', () => { expect(checkText(found(1), 3).join(' ')).toBe(`1 file of a map is missing. ${rest}`); expect(checkText(found(2), 3).join(' ')).toBe(`2 files of a map are missing. ${rest}`); });
   it("a line that is about the map's own loot file as well counts it (L-N37)", () => { expect(checkText(found(1, ['server-copy/mpmissions/demo.island/DB/types.xml', 'server-copy/mpmissions/demo.island/mod_loot/X/db/types.xml']), 3)[0]).toBe('2 files of a map are missing.');
     const M = 'server-copy/mpmissions/demo.island', also = [`${M}/db/types.xml`]; expect(checkText({ id: 'map-files', level: 'fix', items: ['cfgeconomycore.xml', 'cfglimitsdefinition.xml'].map((f) => ({ path: `${M}/${f}`, detail: 'x', also })) }, 3)[0]).toBe('3 files of a map are missing.'); }); // two lines about the same file
+  it('one of a map without a cfgeconomycore.xml is said, and called no fault to put right first (L-N37)', () => {
+    const at = (n: number) => checkText({ id: 'map-loot', level: 'look', items: Array.from({ length: n }, (_, i) => ({ path: `server-copy/mpmissions/m${i}.map/db/types.xml`, detail: 'x' })) }, 3)[0]; expect([at(1), at(2)]).toEqual(['1 map loses its own loot file.', '2 maps lose their own loot file.']);
+  });
   it('neither that file nor the loot files that nobody can judge until then are called files to delete', () => { const at = 'server-copy/mpmissions/demo.island/mod_loot/X/types.xml'; const c = [found(1, [at])]; for (const path of [at, c[0]!.items[0]!.path]) { const x = { path, change: 'delete' } as never; expect(toPutRight(c)(x)).toBe(true); expect(lookFirst(x, c)).toBe('see the "Fix" line above'); } });
 });
