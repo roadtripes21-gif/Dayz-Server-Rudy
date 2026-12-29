@@ -124,7 +124,7 @@ export function AddItems({ places, emptyZones, categories, marketItems, offers, 
             const on = source?.kind === 'mod' && source.name === name;
             return (
               <button key={name} type="button" className={`add-pick${on ? ' on' : ''}`} aria-pressed={on} onClick={() => { setSource({ kind: 'mod', name }); setTicked(new Set()); setShowAll(false); setItemQuery(''); }}>
-                <span>{name}</span><span className="cnt">{n}</span>
+                <span>{name}</span><span className="cnt">{least(n, !unread?.market.length)}</span>
               </button>
             );
           })}

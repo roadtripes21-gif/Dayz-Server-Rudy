@@ -98,7 +98,7 @@ describe('Traders', () => {
     await open({}); expect([tile('items'), armourer()]).toEqual(['Items offered here5Armourer', 'Armourer5']); cleanup();
     const medical = market().categoryFiles.filter((f) => f.includes('Rifles')); const m = market(); m.items = m.items.filter((i) => !medical.some((p) => (i as { path?: string }).path === p));
     await open({ getMarket: async () => ({ ...m, unread: { market: medical, types: [] } }) }); expect(tile('items')).toMatch(/^Items offered here(\d+\+|\?)Armourer$/); expect(armourer()).toMatch(/^Armourer(\d+\+|\?)$/);
-    press('+ Add items'); await tick(); const add = text(screen.getByTestId('add-items')); expect(add).toMatch(/Armourer(\d+\+|\?)/); expect(text(screen.getByTestId('review-Armourer'))).toMatch(/^Armourer (\d+\+|\?) → (\d+\+|\?)$/); cleanup();
+    press('+ Add items'); await tick(); const add = text(screen.getByTestId('add-items')); expect(add).toMatch(/Armourer(\d+\+|\?)/); expect(text(screen.getByTestId('review-Armourer'))).toMatch(/^Armourer (\d+\+|\?) → (\d+\+|\?)$/); const mods = within(screen.getByTestId('add-items')).getByRole('group', { name: 'Mods' }); expect(within(mods).getAllByRole('button').filter((b) => !/\d\+$/.test(text(b)))).toEqual([]); cleanup();
     const bad = (await traders()).map((t, k) => (k ? t : { ...t, ok: false, categories: [], items: [], issues: ['x'], today: { currencies: null, minReputation: null, maxReputation: null, faction: null, questId: null } })); await open({ getTraders: async () => bad });
     expect(tile('items')).toBe('Items offered here?Armourer'); expect(text(screen.getByTestId('today'))).toBe('This trader todayNot known, because its file could not be read.');
   });
