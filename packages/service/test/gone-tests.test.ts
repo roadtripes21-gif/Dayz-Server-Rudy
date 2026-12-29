@@ -39,7 +39,7 @@ describe('comparing with the branch, file by file and name by name', () => {
     expect(judge(before(), [], [], marked).ok).toBe(true); // taking the mark out is fine
   });
   it('a new line with a reason allows exactly that, and it is said', () => {
-    expect(judge(less, [line()])).toMatchObject({ ok: true, problems: [], notes: ['b: 1 test(s) of the branch this goes into are not here (a name includes the headings it stands under): line 3: <b 3>. Allowed by a new line in docs/records/test-baseline.json.'] });
+    expect(judge(less, [line()])).toMatchObject({ ok: true, problems: [], notes: ['b: 1 test(s) of the branch this goes into are not here (a name includes the headings it stands under): line 3: <b 3>. A new line in docs/records/test-baseline.json lets this through. This check cannot see whether the owner agreed to that line: whoever reviews or merges this has to find the owner\'s typed yes to it first.'] });
     expect(judge(counted(f('a', ['1', '2', '3'])), [line({ gone: 5, tests: code('b', '5', '4', '3', '2', '1') })]).ok).toBe(true); for (const older of [{ reason: 'an earlier one' }, { tests: code('b', '1') }]) expect(judge(less, [line()], [line(older)]).ok).toBe(true); // an older line beside it does not matter
     const turned = counted(f('a', ['3', '2', '1'])); const two = [line({ file: 'a', gone: 2, tests: code('a', '1', '3') })]; for (const there of [counted(f('a', ['1', '2', '3'])), turned]) expect(judge(counted(f('a', ['2'])), two, [], there).ok).toBe(true); // in any order
   });
@@ -103,7 +103,7 @@ describe('the real scripts: a branch, and a pull request into it', () => {
     const lost = { a: file(`it('another', () => {});\n`), b: file(`it('new', () => {}); it('newer', () => {});\n`) };
     const r = run(both(lost)); expect(r.code, r.out).not.toBe(0); expect(r.out).toMatch(/NOT PASSED: 11 passed, 0 failed/); expect(r.out).toContain(`  - ${A}: 1 test(s) of the branch this goes into are not here (a name includes the headings it stands under): line 6: one more. Put them back`); expect(r.out).not.toContain('all of them are here too');
     const line = { ...JSON.parse(/\{ "file".*?\}/.exec(r.out)![0]), reason: 'here' }; expect(line).toMatchObject({ file: A, gone: 1 }); // as the log gives it
-    const said = run(both(lost, { ...low, goneTests: [line] })); expect(said.code, said.out).toBe(0); expect(said.out).toContain(`  note: ${A}: 1 test(s) of the branch this goes into are not here (a name includes the headings it stands under): line 6: one more. Allowed by a new line`);
+    const said = run(both(lost, { ...low, goneTests: [line] })); expect(said.code, said.out).toBe(0); expect(said.out).toContain(`  note: ${A}: 1 test(s) of the branch this goes into are not here (a name includes the headings it stands under): line 6: one more. A new line in docs/records/test-baseline.json lets this through. This check cannot see whether the owner agreed`);
     const other = run(both({ ...lost, a: `${lost.a.replace('has none of', 'has nothing of')}it('one more', () => {});\n` }, { ...low, goneTests: [line] })); expect(other.code, other.out).not.toBe(0); expect(other.out).toContain(`${A}: 1 test(s)`); // the yes was for another test
     const used = run(both(lost, { ...low, goneTests: [line] }, { ...low, goneTests: [line] })); expect(used.code, used.out).not.toBe(0);
   }, 240000);
