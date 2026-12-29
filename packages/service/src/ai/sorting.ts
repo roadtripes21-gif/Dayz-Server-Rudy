@@ -210,9 +210,9 @@ export class SortingAi {
     };
   }
   async want(id: string, wanted: boolean, at: string): Promise<AiWhy> {
-    const now = await sharedReader(this.ws, this.files).now(); const f = now.sorting.families.find((x) => x.id === id); const why = f && this.why(now, id);
+    const now = await sharedReader(this.ws, this.files).now(); const f = now.sorting.families.find((x) => x.id === id); let why = f && this.why(now, id);
+    if (why?.unread) { this.read(); why = this.why(now, id); } // says what is wrong with the file, and not that Claude never looked at it; when it can be read again, what it says counts
     if (!f || !why || why.over) throw notFound('That family is not there any more, or Studio is sure of it now. Load the screen again.');
-    if (why.unread) this.read(); // says what is wrong with the file, and not that Claude never looked at it
     if (wanted && !why.can && !why.asked) throw bad('Claude has to look at it once before there can be a second opinion.');
     AiStore.use(this.files.aiFolder, 'write', (s) => s.want(this.about(now, f), wanted ? at : null)); return this.why(now, id)!;
   }

@@ -75,7 +75,7 @@ export function EconomyScreen({ api }: { api: StudioApi }) {
         <section className="pmain eco">
           {error ? <div role="alert" className="alert flat">{error}</div> : null}
           {files && files.length === 0 ? <div className="card empty">No readable types file was found in the working copy.</div> : null}
-          {left.map((f) => <div key={f.path} role="note" className="note warn" data-testid="types-unread">{f.path} could not be read, so it is not in the list of types files{isVanillaFile(f.path) ? `. It is the map's own file: its amounts are not known just now${file ? ', and what you see here is another file' : ''}` : ''}. {f.issues[0] ?? ''}</div>)}
+          {left.map((f) => <div key={f.path} role="note" className="note warn" data-testid="types-unread">{f.path} could not be read, so it is not in the list of types files{isVanillaFile(f.path) && !files?.some(isVanillaFile) ? `. It is the map's own file: its amounts are not known just now${file ? ', and what you see here is another file' : ''}` : ''}. {f.issues[0] ?? ''}</div>)}
           {file ? (
             <>
               <div className="eco-head">

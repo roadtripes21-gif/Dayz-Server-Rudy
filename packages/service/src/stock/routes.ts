@@ -55,7 +55,7 @@ export function routes({ route, ws, files, exclusive }: FeatureTools): void {
     return { body: {
       categories: [...now.names.categories], totals: [...totals].map(([category, t]) => ({ category, now: t.now, own: t.own })), mods, families,
       percents: loot.flatMap((f) => [...f.known.percents].filter(([, p]) => p !== 100).map(([category, percent]) => ({ path: f.path, category, percent }))),
-      own: now.files.reduce((n, f) => n + (f.mod === null ? f.entries.length : 0), 0), unread: now.unread, sources: now.sources, doubts: loot.flatMap(doubt),
+      own: now.files.reduce((n, f) => n + (f.mod === null ? f.entries.length : 0), 0), unread: now.unread, unreadMods: now.unreadMods, sources: now.sources, doubts: loot.flatMap(doubt),
     } };
   });
 

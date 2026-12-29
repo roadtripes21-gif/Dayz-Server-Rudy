@@ -41,7 +41,7 @@ export function routes({ route, ws, files, exclusive }: FeatureTools): void {
     return { body: {
       counts: { items: entries.length, files: now.files.filter((f) => f.mod !== null).length, spawning: spawning.length, noTier: without.length, misspelt: without.filter((e) => e.tiers.some((t) => right.has(t.toLowerCase()))).length, own: now.files.filter((f) => f.mod === null).reduce((n, f) => n + f.entries.length, 0) },
       mission: posix.dirname(now.names.path), zones: sorting.zones, tiers: [...now.names.tiers], categories: [...now.names.categories],
-      families: mods.map(rowOf), claude: claude ?? {}, ...(claude ? {} : { claudeUnread: true }), own: sorting.ownFamilies, groups: list.groups, ammo: sorting.ammo(), lost: lost(now), unread: now.unread, sources: now.sources, fromFacts: changed,
+      families: mods.map(rowOf), claude: claude ?? {}, ...(claude ? {} : { claudeUnread: true }), own: sorting.ownFamilies, groups: list.groups, ammo: sorting.ammo(), lost: lost(now), unread: now.unread, unreadMods: now.unreadMods, sources: now.sources, fromFacts: changed,
       changes: now.changes.map((c) => ({ id: c.change.id, at: c.at, batch: c.batch, said: c.said, counts: list.counts.has(c.change.id), undo: c.change.do === 'undo' })),
     } };
   });

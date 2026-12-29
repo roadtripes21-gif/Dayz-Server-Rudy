@@ -49,6 +49,8 @@ export const studioGoesBy = (listed: readonly string[], workDir: string): string
 const noted = new AsyncLocalStorage<Set<string>>();
 /** Does something, and keeps in `held` which files could not be opened meanwhile. A part of Studio that goes on without such a file cannot give an answer that stands, also when it says nothing of it itself (F-685). */
 export const noting = <T>(held: Set<string>, what: () => Promise<T>): Promise<T> => noted.run(held, what);
+/** For a file that is not read by a Workspace: Studio's own, beside the working copy. */
+export const noteUnread = (path: string): void => { noted.getStore()?.add(path); };
 
 const msgs = (issues: Issue[]) => issues.map((i) => i.message);
 async function walk(abs: string, rel: string, out: string[]): Promise<void> {
@@ -75,7 +77,7 @@ export class Workspace {
       const code = (e as NodeJS.ErrnoException).code ?? 'unknown';
       if (code === 'ENOENT') throw notFound(`The file ${rel} was not found in the working copy.`);
       const text = `The file ${rel} could not be opened (${code}). Another program may be using it. Close it and try again.`; if (!isHeld(code)) throw notFound(text);
-      noted.getStore()?.add(rel); throw new CouldNotLook(rel, text);
+      noteUnread(rel); throw new CouldNotLook(rel, text);
     }
   }
   async sha(rel: string): Promise<string> { return sha256Hex(await this.read(rel)); }

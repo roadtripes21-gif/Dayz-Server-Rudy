@@ -28,7 +28,7 @@ export function GroupPanel({ group, names, total, all, percents, groups, totalOf
       <div className="srt-row"><input ref={box} className="srt-inp" aria-label="New name" maxLength={40} value={name} disabled={locked} onChange={(e) => setName(e.target.value)} /><button type="submit" className="btn small" disabled={!canSave}>Save</button></div>
       {twin ? <div className="srt-f warntext" style={{ marginTop: 8 }}>There is already a {twin.name} in {group.category}. Merge the two instead.</div> : null}
     </form>
-    <MergeCard group={group} total={total} other={other} totalOf={totalOf} into={to ? into : ''} locked={locked} box={list} check={check} onInto={setInto} onMerge={(c, next) => onChange(c, next)} />
+    <MergeCard group={group} total={total} all={all} other={other} totalOf={totalOf} into={to ? into : ''} locked={locked} box={list} check={check} onInto={setInto} onMerge={(c, next) => onChange(c, next)} />
     <div className="card"><div className="srt-h">Move only some of them</div><div className="what">Tick items and choose where they go. <button type="button" className="link" disabled={!total} onClick={onMove}>Pick items</button></div></div>
     <div className="card"><div className="srt-h">New items</div>
       {words === null ? <div className="what">{group.rule.length ? <>New items with <span className="mono">{either(group.rule)}</span> in their name go here. </> : 'Studio puts new items here by itself when they fit. '}<button type="button" className="link" disabled={locked} onClick={() => setWords(group.rule.join(', '))}>{group.rule.length ? 'Change the words' : 'Add words of your own'}</button></div>

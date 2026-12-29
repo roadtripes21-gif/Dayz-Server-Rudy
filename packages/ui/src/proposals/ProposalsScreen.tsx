@@ -239,7 +239,7 @@ function Advisor({ p, desk, onType, onForget, confirmed, onConfirm, onReject, on
         </div>
       ) : p.unsure ? (
         <div className="card tight warnbox" role="status" data-testid="unsure">
-          {p.unsure} Until Studio can tell, this cannot be approved. To check it again, open this screen again.
+          {p.unsure} Until Studio can tell, this cannot be approved or saved. To check it again, open this screen again.
           <div className="actions-row"><button type="button" className="btn" onClick={onReject}>Reject this proposal</button></div>
         </div>
       ) : p.conflictsWith.length ? (

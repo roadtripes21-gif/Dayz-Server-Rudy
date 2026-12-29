@@ -4,7 +4,7 @@
 //   LostPanel.tsx  approved choices a file does not have any more
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Proposal, StudioApi } from '../api';
-import { least, NOT_KNOWN, OWN_UNREAD, ownUnread } from '../shell/notKnown';
+import { least, modsSure, NOT_KNOWN, OWN_UNREAD, ownUnread } from '../shell/notKnown';
 import { ScreenButtons } from '../shell/ScreenButtons';
 import { Shell } from '../shell/Shell';
 import { SEND_RUNNING, SentBanner, useLeaveProtection, useSender } from '../shell/unsent';
@@ -74,7 +74,7 @@ export function SortScreen({ api, sorting = httpSortingApi }: { api: StudioApi; 
                   const all = narrow || whole.has(m.mod) || m.shown.length <= FEW; const rows = all ? m.shown : m.shown.slice(0, FEW);
                   return (
                     <tbody key={m.mod} data-testid={`mod-${m.mod}`}>
-                      <tr className="sect"><td colSpan={7}><b>{m.mod}</b> <span className="sub">{aboutMod(m)}</span>
+                      <tr className="sect"><td colSpan={7}><b>{m.mod}</b> <span className="sub">{aboutMod(m, modsSure(data, m.mod))}</span>
                         {narrow ? (m.shown.length < m.families.length ? <span className="sub">{` (${count(m.shown.length)} shown)`}</span> : null) : m.shown.length > FEW ? <button type="button" className="link" onClick={() => setWhole((w) => { const n = new Set(w); if (!n.delete(m.mod)) n.add(m.mod); return n; })}>{all ? 'Show fewer' : `Show all ${count(m.shown.length)}`}</button> : null}
                       </td></tr>
                       {rows.map((f) => <Row key={f.id} f={f} choice={draft.picks[f.id] ?? null} ticked={draft.ticked.has(f.id)} can={canTick(f, draft)} on={focused?.id === f.id && !lostFile} waits={inProposals(f)} data={data} locked={locked} onTick={onTick} onFocus={onFocus} onTiers={onTiers} />)}
@@ -113,7 +113,7 @@ export function SortScreen({ api, sorting = httpSortingApi }: { api: StudioApi; 
 }
 
 function Tiles({ data: { counts, unread }, families, ticked }: { data: SortingData; families: number; ticked: number }) {
-  const mods = unread.every((u) => u.own), own = !ownUnread(unread);
+  const mods = modsSure({ unread }), own = !ownUnread(unread);
   const tile = (lab: string, n: ReactNode, sub: string, tone = '') => <div className="card tile"><span className="lab">{lab}</span><span className={`tile-n${tone}`}>{n}</span><span className="sub">{sub}</span></div>;
   return (
     <div className="tiles" data-testid="tiles">
@@ -131,7 +131,7 @@ function Notes({ data, onLost }: { data: SortingData; onLost: (path: string) => 
   const { facts, list, older } = data.sources; const n = (rows: { names: string[] }[]) => rows.reduce((a, r) => a + r.names.length, 0);
   return <>
     <Unread files={data.unread} counts />
-    {data.claudeUnread ? <div className="srt-note warn" role="note"><span>What Claude said before could not be read just now, so here is only what Studio says itself. Nothing of it is lost, and nothing is asked again. Load this screen again in a moment. If it stays, look at <a className="link" href={AI_HREF}>AI settings</a>.</span></div> : null}
+    {data.claudeUnread ? <div className="srt-note warn" role="note"><span>The file with Claude's answers could not be read just now, so here is only what Studio says itself. Load this screen again in a moment. If it stays, look at <a className="link" href={AI_HREF}>AI settings</a>.</span></div> : null}
     {!facts.ok || !list.ok ? <div className="srt-note" role="note"><span>{!facts.ok ? `${facts.message ?? ''} Until then hardly any tiers can be High.` : ''}{!facts.ok && !list.ok ? ' ' : ''}{!list.ok ? list.message ?? '' : ''}</span></div> : null}
     {older?.ok === false ? <div className="srt-note warn" role="note"><span>{older.message}</span></div> : null}
     {data.lost.map((l) => {
@@ -143,13 +143,13 @@ function Notes({ data, onLost }: { data: SortingData; onLost: (path: string) => 
 
 function Filters({ data, filter, onFilter, more, onMore }: { data: SortingData; filter: Filter; onFilter: (f: Filter) => void; more: boolean; onMore: () => void }) {
   const { first, rest } = useMemo(() => chipsOf(modsOf(data, { mod: null, sure: 'any', search: '' })), [data]); const open = more || rest.some((m) => m.mod === filter.mod);
-  const chip = (mod: string | null, name: string, n: number) => <button key={name} type="button" className={`chp${mod === null ? '' : ' srt-mod'}${filter.mod === mod ? ' on' : ''}`} aria-pressed={filter.mod === mod} title={mod === null ? undefined : name} onClick={() => onFilter({ ...filter, mod })}><span className="srt-cut">{name}</span><span className="cnt">{count(n)}</span></button>;
+  const chip = (mod: string | null, name: string, n: number) => <button key={name} type="button" className={`chp${mod === null ? '' : ' srt-mod'}${filter.mod === mod ? ' on' : ''}`} aria-pressed={filter.mod === mod} title={mod === null ? undefined : name} onClick={() => onFilter({ ...filter, mod })}><span className="srt-cut">{name}</span><span className="cnt">{least(n, modsSure(data, mod ?? undefined))}</span></button>;
   return (
     <div className="filters">
       <div className="filterbar srt-filters" style={{ flexWrap: open ? 'wrap' : undefined }}>
         <span className="lab">Mod</span>
         {chip(null, 'All', data.counts.items)}{first.map((m) => chip(m.mod, m.mod, m.entries))}
-        {rest.length ? open ? rest.map((m) => chip(m.mod, m.mod, m.entries)) : <button type="button" className="chp" aria-expanded={false} onClick={onMore}>{count(rest.length)} more<span className="cnt">{count(rest.reduce((n, m) => n + m.entries, 0))}</span></button> : null}
+        {rest.length ? open ? rest.map((m) => chip(m.mod, m.mod, m.entries)) : <button type="button" className="chp" aria-expanded={false} onClick={onMore}>{count(rest.length)} more<span className="cnt">{least(rest.reduce((n, m) => n + m.entries, 0), rest.every((m) => modsSure(data, m.mod)))}</span></button> : null}
         <span className="srt-spacer" />
         <label style={{ display: 'flex', alignItems: 'center', flex: 'none' }}><span className="lab">How sure</span>
           <select className="srt-sel" value={filter.sure} onChange={(e) => onFilter({ ...filter, sure: e.target.value as SureFilter })}>

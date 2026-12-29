@@ -41,8 +41,8 @@ const LOCK_REASON: Record<string, string> = {
 };
 /** F-521: said with a proposal that could not be worked out again. It is not out of date, as far as Studio knows. */
 const UNSURE = 'Studio could not work out just now whether this still fits, because Git gave no answer. Try again.';
-/** A file it rests on could not be opened. That is no change, so the proposal stays what it is until Studio can look again (F-685). */
-const UNSEEN = (path: string | null) => `Studio cannot tell just now whether this still fits, because it could not open ${path ?? 'a file that this rests on'}. Another program may be using it. Nothing was changed. Try again in a moment.`;
+/** A file it rests on could not be read. That is no change, so the proposal stays what it is until Studio can look again (F-685). */
+const UNSEEN = (path: string | null) => `Studio cannot tell just now whether this still fits, because it could not read ${path ?? 'a file that this rests on'}. Another program may be using it, or Windows does not let Studio open it. Nothing was changed. Try again in a moment.`;
 const BATCH_STATUS: Record<string, number> = {
   'bad-path': 400, 'bad-target': 400, 'empty-batch': 400, 'staged-changes': 409, 'external-change': 409, 'stale-proposal': 409, 'nothing-to-roll-back': 409, 'plan-changed': 409, 'unsafe-result': 422,
   // F-212: a clean-up that left something behind is a state the owner has to resolve with the printed commands (a conflict with the state of the working copy, 409);
@@ -569,6 +569,7 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
     const rd = reads();
     const was = await currentStatus(p, rd);
     if (was !== 'pending') throw conflict('not-pending', `${p.id} is ${was} and can no longer be changed.`);
+    sureOf(p, rd);
     if (!body || typeof body !== 'object') throw bad('The changes are needed.');
     const { kind: _k, file: _f, revision, ...changes } = body as Record<string, unknown>;
     if (typeof revision !== 'string' || !revision) throw bad('Look at the proposal first: the request must carry the revision it was shown with.');

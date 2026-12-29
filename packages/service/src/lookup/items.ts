@@ -35,7 +35,7 @@ export function readItemList(path: string | undefined): { state: KnownItem['sour
 export function knownItem(files: LookupFiles, className: string): KnownItem {
   let facts: ItemFact[] = []; let mods: SourceState = { ok: true };
   if (!files.factsPath || !existsSync(files.factsPath)) mods = { ok: false, message: noFacts(files, "nothing is known from the mods' own files") };
-  else try { facts = readFacts(files.factsPath, className); } catch (e) { mods = { ok: false, message: factsProblem(e) }; }
+  else try { facts = readFacts(files.factsPath, className); } catch (e) { mods = { ok: false, message: factsProblem(e), ...(e instanceof FactsSchemaError && e.found !== undefined ? {} : { unread: true as const }) }; }
 
   const { state, list } = readItemList(files.itemListPath);
   const listed = list?.find(className) ?? null;

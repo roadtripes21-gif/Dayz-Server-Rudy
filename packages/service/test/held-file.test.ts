@@ -1,10 +1,12 @@
 // Another program holds one file for a moment (a virus scanner, a copy that is going on). No proposal may then be called out of date: Studio only could not look (F-685).
-import { rmSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('node:fs/promises', async (original) => (await import('./step-mocks')).fsWithSteps(original as any));
 import { settingsJson, zoneJson } from './api-helpers';
 import { add, CARS, CORE, core, GEAR, like, load, M, OWN, studio, TWIN, type, types } from './m2-loot-rig';
+import { ownerFetch } from './seen';
 import { step } from './step-mocks';
+import { Workspace } from '../src/api/workspace';
 
 const B = 'server-copy/profile/ExpansionMod';
 const entry = (n: string, a: number, b: number, v: string[] = []) => ({ ClassName: n, MaxPriceThreshold: a, MinPriceThreshold: b, SellPricePercent: -1, MaxStockThreshold: 1, MinStockThreshold: 1, QuantityPercent: -1, SpawnAttachments: [], Variants: v });
@@ -45,6 +47,8 @@ const free = () => { step.read = null; step.look = null; };
 afterEach(free);
 type Shown = { id: string; status: string; unsure?: string; revision: string; preview: { warnings: string[] } };
 
+const call = (s: { port: number }, path: string, body: object) => ownerFetch(`http://127.0.0.1:${s.port}${path}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+
 describe('a file that cannot be opened just now is not a change (F-685)', () => {
   it('every kind of proposal, and every file it can rest on, one at a time', async () => {
     const s = await start(); const by = new Map<string, string>(); for (const [k, q] of Object.entries(KINDS)) by.set((await s.ask(q)).id, k);
@@ -54,7 +58,7 @@ describe('a file that cannot be opened just now is not a change (F-685)', () => 
     for (const f of FILES) {
       hold(f); const now = await list(); free();
       expect(now.filter((p) => p.status !== 'pending').map((p) => `${by.get(p.id)}: ${p.status}`), f).toEqual([]);
-      for (const p of now.filter((x) => x.unsure)) { expect(p.unsure, `${f}, ${by.get(p.id)}`).toContain(`it could not open ${f}.`); expect(p.preview.warnings).toContain(p.unsure); }
+      for (const p of now.filter((x) => x.unsure)) { expect(p.unsure, `${f}, ${by.get(p.id)}`).toContain(`it could not read ${f}.`); expect(p.preview.warnings).toContain(p.unsure); }
       unsure[f] = now.filter((p) => p.unsure).map((p) => by.get(p.id)!);
     }
     // each is unsure for what it rests on, and for nothing else
@@ -65,16 +69,16 @@ describe('a file that cannot be opened just now is not a change (F-685)', () => 
 
   it('nothing is approved, saved or replaced meanwhile, nothing says "changed", and the same press works after it', async () => {
     const s = await start(); const p = await s.ask(KINDS.typesG); const approve = () => s.post(`/api/proposals/${p.id}/approve`, { revision: p.revision }); const save = () => s.post('/api/batches', { proposalIds: [p.id] });
-    const refused = async (r: { status: number; body: any }) => { expect(r.status).toBe(503); expect(r.body.error.message).toContain(`it could not open ${CARS}.`); };
+    const refused = async (r: { status: number; body: any }) => { expect(r.status).toBe(503); expect(r.body.error.message).toContain(`it could not read ${CARS}.`); };
     hold(CARS); await refused(await approve()); free(); expect((await approve()).status).toBe(200);
     const was = s.text(CARS); hold(CARS); await refused(await save()); expect((await s.get(`/api/proposals/${p.id}`)).body).toMatchObject({ status: 'approved' }); free(); expect(s.text(CARS)).toBe(was);
     expect((await save()).status).toBe(201); expect(s.text(CARS)).not.toBe(was);
     // one that is to take the place of another
     const old = await s.ask(KINDS.price); const next = () => s.post('/api/proposals', { ...KINDS.price, price: 8, replaces: [{ id: old.id, revision: old.revision }] });
-    hold(OTHER); const r = await next(); free(); expect(r.status).toBeGreaterThanOrEqual(400); expect(r.body.error.message).toContain(`could not open ${OTHER}`); expect(r.body.error.message).not.toMatch(/been changed|has changed|out of date/); expect((await next()).status).toBe(201);
+    hold(OTHER); const r = await next(); free(); expect(r.status).toBeGreaterThanOrEqual(400); expect(r.body.error.message).toContain(`could not read ${OTHER}`); expect(r.body.error.message).not.toMatch(/been changed|has changed|out of date/); expect((await next()).status).toBe(201);
   });
 
-  it('a file that is gone, that did change, or that has a folder in its place is still a change, also while another one is held', async () => {
+  it('a file that is gone, that did change, or that has a folder in its place is still a change', async () => {
     const s = await start(); const p = await s.ask(KINDS.stock); const other = await s.ask(KINDS.typesG); const status = (id: string) => s.status(id);
     hold(GEAR, 'EISDIR'); expect(await status(p.id)).toBe('stale'); free(); expect(await status(p.id)).toBe('pending');
     s.write(GEAR, s.text(GEAR).replace('DG_Two', 'DG_Three')); hold(LIM); expect(await status(p.id)).toBe('stale'); free();
@@ -90,13 +94,31 @@ describe('a file that cannot be opened just now is not a change (F-685)', () => 
 
   it('a trader change rests on the Market as well: not approved while a Market file cannot be opened, and approved after it', async () => {
     const s = await start(); const p = await s.ask(KINDS.offAdd); const approve = () => s.post(`/api/proposals/${p.id}/approve`, { revision: p.revision });
-    hold(OTHER); const no = await approve(); free(); expect(no.status, JSON.stringify(no.body)).toBe(503); expect(no.body.error.message).toContain(`it could not open ${OTHER}.`); expect((await approve()).status).toBe(200);
+    hold(OTHER); const no = await approve(); free(); expect(no.status, JSON.stringify(no.body)).toBe(503); expect(no.body.error.message).toContain(`it could not read ${OTHER}.`); expect((await approve()).status).toBe(200);
   });
 
   it('a proposal of an older Studio is not called unclear, and nothing is made of it, only because its file cannot be opened', async () => {
     const s = await start(); for (const [q, f] of [[KINDS.rmZone, SMALL], [KINDS.rmTrader, MAP]] as const) {
-      await s.ask(q!); hold(f); const no = await s.post('/api/proposals', q); free(); expect(no.status, JSON.stringify(no.body)).toBe(503); expect(no.body.error.message).toContain(`it could not open ${f}.`); expect((await s.post('/api/proposals', q)).status).toBe(201);
+      await s.ask(q!); hold(f); const no = await s.post('/api/proposals', q); free(); expect(no.status, JSON.stringify(no.body)).toBe(503); expect(no.body.error.message).toContain(`it could not read ${f}.`); expect((await s.post('/api/proposals', q)).status).toBe(201);
     }
+  });
+
+  it("the item facts, which lie beside the working copy: a percentage of a subcategory they decide is not out of date without them", async () => {
+    const mods = { '@Z/addons/z.pbo': 'class CfgPatches { class ZZ { requiredAddons[] = {"Game_Gear"}; }; }; class CfgVehicles { class Crowbar; class TW_Zork: Crowbar { scope = 2; }; };' };
+    const s = await studio({ [GEAR]: types(type('DG_Crowbar', 10, 5), type('TW_Zork', 6, 3)), [CORE]: core() }, { mods }); const p = await s.ask({ kind: 'types-percent', file: GEAR, category: 'tools', group: 'hand-tools', percent: 50 }); expect(p.preview.fields.map((f: { item: string }) => f.item)).toContain('TW_Zork');
+    const facts = readFileSync(s.facts); const look = async (): Promise<Shown> => (await s.get(`/api/proposals/${p.id}`)).body; expect(await look()).toMatchObject({ status: 'pending' });
+    writeFileSync(s.facts, facts.subarray(0, facts.length / 3)); const now = await look(); expect(now.status).toBe('pending'); expect(now.unsure).toContain(`it could not read ${s.facts}.`); const no = await s.post(`/api/proposals/${p.id}/approve`, { revision: now.revision }); expect(no.status).toBe(503);
+    writeFileSync(s.facts, facts); expect(await look()).not.toHaveProperty('unsure'); expect((await s.post(`/api/proposals/${p.id}/approve`, { revision: p.revision })).status).toBe(200);
+  });
+
+  it('a folder that cannot be listed says nothing about a proposal either', async () => {
+    const s = await start(); const p = await s.ask(KINDS.zoneNew); const list = vi.spyOn(Workspace.prototype, 'list').mockRejectedValue(busy('EPERM')); const now = (await s.get(`/api/proposals/${p.id}`)).body; list.mockRestore();
+    expect(now.status, JSON.stringify(now)).toBe('pending'); expect(now.unsure).toContain('it could not read a file that this rests on.');
+  });
+
+  it('a proposal is not changed by hand either, until Studio can look again', async () => {
+    const s = await start(); const p = await s.ask(KINDS.typesG); const change = () => call(s, `/api/proposals/${p.id}`, { revision: p.revision, nominal: 30 });
+    let first = true; step.read = (f) => { if (f.endsWith(`/${CARS}`) && first) { first = false; throw busy(); } }; const no = await change(); free(); expect(no.status).toBe(503); expect((await change()).status).toBe(200);
   });
 
   it('new loot entries, when Studio cannot say what the mods have: not known, and not out of date', async () => {

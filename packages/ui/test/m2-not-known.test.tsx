@@ -7,6 +7,7 @@ import { App } from '../src/App';
 import { EconomyScreen } from '../src/economy/EconomyScreen';
 import { PricesScreen } from '../src/prices/PricesScreen';
 import { least, leastItems } from '../src/shell/notKnown';
+import { AmmoScreen } from '../src/sorting/AmmoScreen';
 import { CategoriesScreen } from '../src/sorting/CategoriesScreen';
 import { SortScreen } from '../src/sorting/SortScreen';
 import type { SortingData } from '../src/sorting/api';
@@ -40,7 +41,7 @@ describe('Sorting', () => {
   it('F-686: what Claude said could not be read, so nothing says that it was not asked', async () => {
     await open({ families }); expect(based('DG_Odd')).toBe('No evidence yet'); expect(page()).not.toContain('could not be read'); cleanup();
     await open({ families, claudeUnread: true }, { unread: true, answers: [], can: false, asked: false, row: null, left: null, over: null });
-    expect(screen.getAllByRole('note').map(text)[0]).toBe('What Claude said before could not be read just now, so here is only what Studio says itself. Nothing of it is lost, and nothing is asked again. Load this screen again in a moment. If it stays, look at AI settings.');
+    expect(screen.getAllByRole('note').map(text)[0]).toBe("The file with Claude's answers could not be read just now, so here is only what Studio says itself. Load this screen again in a moment. If it stays, look at AI settings.");
     expect(based('DG_Odd')).toBe('Not known just nowWhat Claude said could not be read'); const said = await panel('DG_Odd');
     expect(said).toContain("The file with Claude's answers could not be read just now, so Studio does not know what Claude said about this, or whether it was asked."); expect(said).toContain('Ask the AInot known just now'); expect(page()).not.toMatch(/No evidence yet|not asked yet/);
   });
@@ -62,13 +63,32 @@ describe('Sorting', () => {
     await open({ families: [], unread: [MOD], counts: { items: 0, files: 0, spawning: 0, noTier: 0, misspelt: 0, own: 3 } });
     expect(tilesOf().slice(0, 4)).toEqual(['Mod items?in 0 loot files', 'Set to appear?stock above 0', 'Without a usable tier?of those set to appear', 'Vanilla items3used as the examples']); expect(page()).toContain('No loot file of a mod could be read, so there is nothing to sort just now.'); expect(page()).not.toContain('There are no mod loot files');
   });
+  it('F-687: a mod of which one file could not be read has the least there are, on its button and above its items; another mod has what it had', async () => {
+    const bar = () => [...document.querySelectorAll('.srt-filters .chp')].map(text); const heads = () => [...document.querySelectorAll('tr.sect')].map(text); await open({}); const was = { bar: bar(), heads: heads() }; expect(was.heads.length).toBeGreaterThan(1); expect(was.bar.join()).not.toContain('+'); cleanup();
+    const bad = sort.sortingData().families.find((f) => f.mod)!.mod!; await open({ unread: [MOD], unreadMods: [bad] });
+    expect(bar().filter((b, k) => b !== was.bar[k]).map((b) => b.replace(/[\d,]+\+$/, ''))).toEqual(['All', bad]); expect(heads().filter((h) => !was.heads.includes(h))).toEqual([expect.stringMatching(new RegExp(`^${bad} [\\d,]+\\+ items$`))]);
+  });
   it('F-687: Categories names the file, and no count says 0 for what could not be read', async () => {
     const go = async (o: Partial<SortingData>) => { cleanup(); render(<CategoriesScreen api={sort.fakeQueue()} sorting={sort.fakeSorting(sort.sortingData(o))} />); await screen.findByRole('region', { name: 'weapons' }); };
     const heads = () => screen.getAllByRole('heading', { level: 2 }).map(text); const hats = async () => { fireEvent.click(within(screen.getByRole('region', { name: 'clothes' })).getByRole('button', { name: 'Hats and masks' })); await tick(); return text(screen.getByRole('complementary', { name: 'The chosen subcategory' })); };
     const families = sort.sortingData().families.filter((f) => f.group !== 'hats'); await go({ families }); const all = heads(); expect(all.join()).not.toMatch(/\+|not known/); expect(await hats()).toContain('clothes, 0 items');
     await go({ families, unread: [MOD] }); expect(screen.getAllByRole('note').map(text)).toEqual(['mods/x/types.xml could not be read, so its items are not here: a tag is not closed', 'A number with a + can be higher, and a ? is not known, until every file can be read.']);
     expect(heads().filter((h) => /\d/.test(h) && !/\d\+ items$/.test(h))).toEqual([]); expect(await hats()).toContain('clothes, items not known just now'); expect(page()).not.toMatch(/\b0 items/);
+    fireEvent.change(screen.getByLabelText('Merge into'), { target: { value: (screen.getByLabelText('Merge into') as HTMLSelectElement).options[1]!.value } }); await tick(); const merge = text(screen.getByRole('complementary', { name: 'The chosen subcategory' }));
+    expect(merge).toContain('All its items move, also those in a file that could not be read.'); expect(merge).toMatch(/ then has (items not known just now|[\d,]+\+ items)\./); expect(screen.getAllByRole('button', { name: 'Merge' }).map((b) => b.className)).toContain('btn pri'); expect(merge).not.toMatch(/\b0 items/);
     expect([...document.querySelectorAll('.srt-line .q')].map(text).filter((q) => !/^(\?|[\d,]+\+)$/.test(q))).toEqual([]);
+  });
+});
+
+describe('Tiers by ammunition', () => {
+  const row = { ammo: 'a', name: '7x40mm', mods: [{ mod: 'Demo Guns', guns: 0, rest: 3 }], today: ['Tier1'], own: { guns: 0, rest: 0 }, near: null, draft: { guns: ['Tier1'], rest: ['Tier1'] }, saved: null };
+  const open = async (o: Partial<SortingData>, rows = [row]) => { cleanup(); render(<AmmoScreen api={sort.fakeQueue()} sorting={sort.fakeSorting(sort.sortingData({ ammo: { rows, unused: ['5x45mm'] }, ...o }))} />); await screen.findByTestId('ammo-line'); return page(); };
+  it('F-687: a mod file could not be read, so the counts are the least there are', async () => {
+    expect(await open({})).toMatch(/3 no guns.*1 kind of ammunition, 3 mod items\./); const now = await open({ unread: [MOD] }); expect(now).toMatch(/3\+ \? guns.*that no mod item takes now, as far as Studio can read: .*1\+ kinds of ammunition, 3\+ mod items\./); expect(now).toContain('A number with a + can be higher'); expect(now).toContain('3+ items of your mods take this ammunition or are for it, as far as Studio can read.'); expect(now).not.toContain('no guns');
+    expect(await open({ unread: [MOD] }, [])).toContain('No loot file that could be read has guns or magazines of a mod');
+  });
+  it("F-688: the map's own file could not be read, so a draft may change, and nothing says that the map has none", async () => {
+    expect(await open({})).toContain('The map has nothing for this ammunition'); const now = await open({ unread: [MAP] }); expect(now).toContain("the map's own loot file could not be read, so this may change"); expect(now).toContain('so Studio does not know what the map has for this ammunition'); expect(now).not.toMatch(/map has nothing|nothing on the map/); expect(now).toContain('3 mod items.');
   });
 });
 
@@ -76,6 +96,10 @@ describe('Suggestions, stock', () => {
   const open = async (o: Partial<StockData>, own = [] as Awaited<ReturnType<ReturnType<typeof stock.fakeStock>['own']>>) => { render(<StockScreen api={stock.fakeQueue()} stock={stock.fakeStock(stock.stockData(o), { own: async () => own })} />); await screen.findByTestId('tiles'); };
   const on = (mod: string) => fireEvent.change(screen.getByLabelText(`Numbers for ${mod}`), { target: { value: 'engine' } }); const cell = (name: string) => text(within(screen.getByRole('button', { name }).closest('tr')!).getAllByRole('cell')[3]!);
   const why = () => text(screen.getByTestId('why-family')); const totals = [{ category: 'weapons', now: 10, own: 0 }];
+  it('F-688: the mod that has a file that could not be read has at least so many items, and the others what they had', async () => {
+    const list = () => [...document.querySelectorAll('.stk-list .stk-mod .stk-cut')].map(text); await open({}); const was = list(); cleanup(); localStorage.clear(); const bad = stock.stockData().mods[0]!.mod;
+    await open({ unread: [MOD], unreadMods: [bad] }); const now = list(); expect(now.filter((x) => !was.includes(x))).toEqual([expect.stringMatching(new RegExp(`^${bad}[\\d,]+\\+ items`))]);
+  });
   it("F-688: the map's own file could not be read, so nothing says 0 vanilla, or that nothing is close", async () => {
     const none = { families: [stock.family('DG_Odd', { match: null })], totals, own: 0 }; await open(none); on('Demo Guns'); press('DG_Odd');
     expect(tilesOf()[0]).toBe('Weapons on the map10no change. 0 of it is vanilla'); expect(page()).toContain('Vanilla0 items'); expect(cell('DG_Odd')).toBe('nothing closekeeps the 1 it has'); expect(why()).toContain('No vanilla item is close enough to go by'); cleanup(); localStorage.clear();

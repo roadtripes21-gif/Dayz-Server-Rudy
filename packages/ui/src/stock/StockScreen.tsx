@@ -7,7 +7,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Proposal, StudioApi } from '../api';
 import { onChangeHere } from '../shell/otherWindows';
 import { ScreenButtons } from '../shell/ScreenButtons';
-import { LEAST_MEANS, least, leastItems, NOT_KNOWN, ownUnread } from '../shell/notKnown';
+import { LEAST_MEANS, least, leastItems, modsSure, NOT_KNOWN, ownUnread } from '../shell/notKnown';
 import { Shell } from '../shell/Shell';
 import { errorText, SEND_RUNNING, SentBanner, useLeaveProtection, useSender } from '../shell/unsent';
 import { Alerts, Mono, Name, SurePill } from '../sorting/parts';
@@ -114,7 +114,7 @@ export function StockScreen({ api, stock = httpStockApi }: { api: StudioApi; sto
             <Tiles tiles={tiles} own={!ownUnread(data.unread)} families={ticked.length} ticked={tickedItems} />
             <Notes data={data} />
             <div className="stk-cols">
-              <ModList lines={lines} own={leastItems(data.own, !ownUnread(data.unread))} ownOpen={own.open} ownTicked={ownTicked} disabled={busy} onMode={(mod, engine) => { choose({ engine: { ...choices.engine, [mod]: engine } }); if (engine) setFocus(null); }} onOwn={() => void openOwn()} />
+              <ModList lines={lines} sure={(mod) => modsSure(data, mod)} own={leastItems(data.own, !ownUnread(data.unread))} ownOpen={own.open} ownTicked={ownTicked} disabled={busy} onMode={(mod, engine) => { choose({ engine: { ...choices.engine, [mod]: engine } }); if (engine) setFocus(null); }} onOwn={() => void openOwn()} />
               <div className="card grow table-card" ref={box}>
                 {on.length || own.open ? (
                   <table className="stk-table">
@@ -177,12 +177,12 @@ function Notes({ data }: { data: StockData }) {
   </>;
 }
 
-function ModList({ lines, own, ownOpen, ownTicked, disabled, onMode, onOwn }: { lines: readonly ModLine[]; own: string; ownOpen: boolean; /** Families of the map's own he ticked: they are sent, shown or hidden. */ ownTicked: number; disabled: boolean; onMode: (mod: string, engine: boolean) => void; onOwn: () => void }) {
+function ModList({ lines, sure, own, ownOpen, ownTicked, disabled, onMode, onOwn }: { lines: readonly ModLine[]; /** Every loot file of this mod could be read. */ sure: (mod: string) => boolean; own: string; ownOpen: boolean; /** Families of the map's own he ticked: they are sent, shown or hidden. */ ownTicked: number; disabled: boolean; onMode: (mod: string, engine: boolean) => void; onOwn: () => void }) {
   return (
     <div className="card stk-mods">
       <div className="lab">Which numbers to use, mod by mod</div>
       <div className="stk-list">{lines.map((l) => (
-        <label key={l.mod} className={`stk-mod${l.on ? ' on' : l.zero ? ' off' : ''}`}><span className="stk-cut">{l.mod}<span className="stk-f">{items(l.items)}{l.on && l.zero ? ', switched on by you' : ''}</span></span>
+        <label key={l.mod} className={`stk-mod${l.on ? ' on' : l.zero ? ' off' : ''}`}><span className="stk-cut">{l.mod}<span className="stk-f">{leastItems(l.items, sure(l.mod))}{l.on && l.zero ? ', switched on by you' : ''}</span></span>
           <select className="stk-sel" aria-label={`Numbers for ${l.mod}`} disabled={disabled} value={l.on ? 'engine' : 'keep'} onChange={(e) => onMode(l.mod, e.target.value === 'engine')}><option value="keep">{l.zero ? 'Off, stays at 0' : 'Current values'}</option><option value="engine">Engine</option></select></label>
       ))}</div>
       <div className="stk-mod stk-own"><span className="stk-cut">Vanilla<span className="stk-f">{own}, {ownTicked ? `${familiesText(ownTicked)} ticked by you` : 'changed only if ticked' /* true as well once some wait or were approved */}</span></span><button type="button" className="link" disabled={disabled} aria-expanded={ownOpen} onClick={onOwn}>{ownOpen ? 'Hide them' : ownTicked ? 'Show them' : 'Tick some'}</button></div>

@@ -5,6 +5,8 @@ export const NOT_KNOWN = 'not known just now';
 export interface UnreadFile { path: string; message: string; own?: true }
 /** The map's own loot file is what everything is compared with, and what says which tiers are places on the map. */
 export const ownUnread = (files: readonly UnreadFile[]): boolean => files.some((f) => f.own);
+/** Every loot file of the mods could be read, or every one of this mod (`unreadMods`: those that have one that could not). */
+export const modsSure = ({ unread, unreadMods }: { unread: readonly UnreadFile[]; unreadMods?: readonly string[] }, mod?: string): boolean => unread.every((f) => f.own) || (mod !== undefined && !!unreadMods && !unreadMods.includes(mod));
 export const OWN_UNREAD = "The map's own loot file could not be read";
 
 const count = (n: number): string => n.toLocaleString('en-GB');

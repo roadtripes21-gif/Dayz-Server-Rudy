@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { compareSorting, isForNew, listNow, OWN_PLACE, parseMarketCategory, parseOlderTiers, parseTypes, sha256Hex, sortItems, zonesOf, type ItemFact, type ItemList, type OlderTiers, type SortFile, type SortInput, type SortList, type Sorting } from '@studio/core';
 import { exampleLimits, missionLimits, otherMap } from '../api/missions';
-import { classify, type Workspace } from '../api/workspace';
+import { classify, noteUnread, type Workspace } from '../api/workspace';
 import { unprocessable } from '../api/errors';
 import { gitText } from '../batch/git';
 import { readFacts } from '../lookup/facts-file';
@@ -15,7 +15,7 @@ export interface Names { path: string; categories: ReadonlySet<string>; tiers: R
 export interface SortingNow {
   /** What the sorting was worked out from, for a part that asks something more of the same facts. Never changed. */ input: SortInput;
   sorting: Sorting; list: SortList; changes: PastChange[]; names: Names; files: SortFile[]; decided: Map<string, Decision>;
-  /** Loot files that could not be read, with the reason. */ unread: { path: string; message: string; /** One of the map itself: which tiers are places, and what a mod's item is like, is not known then (F-688). */ own?: true }[];
+  /** Loot files that could not be read, with the reason. */ unread: { path: string; message: string; /** One of the map itself: which tiers are places, and what a mod's item is like, is not known then (F-688). */ own?: true }[]; /** The mods they belong to, whose numbers are too low then. */ unreadMods: string[];
   sources: { facts: SourceState; list: SourceState; /** The older tier numbers; missing while there is no such file and no mod seems to need one. */ older?: SourceState }; /** What another server publishes, when it is there. */ published: ItemList | null;
   /** What the item facts changed, against the same sorting without them; null while there are none. */ fromFacts: ReturnType<typeof compareSorting> | null;
 }
@@ -60,6 +60,11 @@ export class SortingReader {
   constructor(private ws: Workspace, private files: LookupFiles) { this.olderPath = join(ws.repoRoot, OLDER_TIERS); }
 
   async now(): Promise<SortingNow> {
+    const now = await this.newest(); const { facts, list, older } = now.sources; const { factsPath, itemListPath } = this.files; // what is worked out without one of these can be different, and that is no change of anything (F-685)
+    for (const [state, path] of [[facts, factsPath], [list, itemListPath], [older, this.olderPath]] as const) if (path && state?.ok === false && state.unread) noteUnread(path);
+    return now;
+  }
+  private async newest(): Promise<SortingNow> {
     const { ws, files } = this; const all = await ws.list(); const names = await namesOf(ws);
     const wanted = all.filter((f) => ['types', 'market-category'].includes(classify(f))); const bufs = await Promise.all(wanted.map((f) => ws.read(f)));
     const head = (await gitText(ws.repoRoot, ['rev-parse', 'HEAD'])).trim(); // the owner's decisions are in Git
@@ -88,7 +93,7 @@ export class SortingReader {
     const input: SortInput = { files: loot, categories: names.categories, tiers: names.tiers, list, published: published.list, factsOf: (n) => facts.by.get(n.toLowerCase()) ?? [], market, chosen: decided, older: older.older };
     const sorting = sortItems(input); const olderState = older.state ?? missesOlder(sorting, this.olderPath);
     return {
-      input, sorting, list, changes: state.changes, names, files: loot, decided, unread, sources: { facts: facts.state, list: published.state, ...(olderState ? { older: olderState } : {}) }, published: published.list,
+      input, sorting, list, changes: state.changes, names, files: loot, decided, unread, unreadMods: [...new Set(unread.flatMap((u) => modOfFile(u.path, mission) ?? []))], sources: { facts: facts.state, list: published.state, ...(olderState ? { older: olderState } : {}) }, published: published.list,
       fromFacts: facts.by.size ? compareSorting(sortItems({ ...input, factsOf: () => [] }), sorting) : null,
     };
   }
@@ -106,7 +111,7 @@ function readAllFacts(files: LookupFiles): { state: SourceState; by: Map<string,
   try { for (const f of readFacts(files.factsPath!)) { const k = f.classname.toLowerCase(); const l = by.get(k); if (l) l.push(f); else by.set(k, [f]); } return { state: { ok: true }, by }; }
   catch {
     // what is wrong with it, and what to do, in the words the rest of Studio uses for it
-    const said = knownItem(files, '').sources.mods; return { state: said.ok ? { ok: false, message: 'The item facts file could not be read.' } : said, by: new Map() };
+    const said = knownItem(files, '').sources.mods; return { state: said.ok ? { ok: false, message: 'The item facts file could not be read.', unread: true } : said, by: new Map() };
   }
 }
 
@@ -115,12 +120,12 @@ const sameState = (a: SourceState | null, b: SourceState): boolean => a !== null
 /* While no place is known, the map's own loot file could not be read, and that is said already. */
 function readOlder(path: string, zones: ReadonlySet<string>): { state: SourceState | null; older: OlderTiers | null } {
   if (!isThere(path)) return { state: null, older: null };
-  const no = (why: string) => ({ state: { ok: false as const, message: `The file with older tier numbers (${path}) could not be used: ${why} Until then Studio does not suggest today's tiers for the mods that need it.` }, older: null });
+  const no = (why: string, unread?: true) => ({ state: { ok: false as const, ...(unread ? { unread } : {}), message: `The file with older tier numbers (${path}) could not be used: ${why} Until then Studio does not suggest today's tiers for the mods that need it.` }, older: null });
   try {
-    const r = parseOlderTiers(readFileSync(path)); if (!r.ok) return no(r.message);
+    const r = parseOlderTiers(readFileSync(path)); if (!r.ok) return no(r.message, true);
     for (const [old, now] of r.older.tiers) { const not = now.find((t) => zones.size > 0 && !zones.has(t)); if (not !== undefined) return no(`it says that ${old} is ${not} today, and the map has no place with that name.`); }
     return { state: { ok: true }, older: r.older };
-  } catch { return no('it could not be read just now. Is it still being copied? Load this screen again in a moment.'); }
+  } catch { return no('it could not be read just now. Is it still being copied? Load this screen again in a moment.', true); }
 }
 
 /** A mod that names tiers the map does not have was made for another map, or another version of it: then its other numbers may mean other places too, and without the file nobody would know. */
