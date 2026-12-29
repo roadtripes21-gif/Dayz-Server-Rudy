@@ -96,14 +96,21 @@ export async function asOnDisk(repoRoot: string, files: FailedFile[]): Promise<F
   return files.filter((f) => !again.has(f)).map((f) => { const to = comes.get(f.path); return to ? { ...f, runOid: to.runOid, alsoCalled: to.path } : f; });
 }
 
-/** Of files whose name was changed in capitals only: the names that are not on the disk as in `path`, each with what it is called there. The bytes are the same whatever it is called. */
-export async function otherCapitals(repoRoot: string, files: FailedFile[]): Promise<{ name: string; now: string }[]> {
-  const out = new Map<string, string>(); const seen = new Map<string, string[]>();
-  for (const f of files) if (f.alsoCalled !== undefined) for (let at = '', parts = f.path.split('/'); parts.length; ) {
-    const name = parts.shift()!; if (!seen.has(at)) seen.set(at, await readdir(join(repoRoot, at)).catch(() => [])); const there = seen.get(at)!;
-    const now = there.includes(name) ? undefined : there.find((n) => n.toLowerCase() === name.toLowerCase()); if (now !== undefined) out.set(at + name, now); at += `${name}/`;
+/**
+ * F-695: Studio never renames a folder, so on Windows one can keep other capitals than Git has: after a restore that was put back, or one that could not empty the folder. What is in the files is right,
+ * but a save refuses such a name (git.ts, assertCaseMatches), so it is said here, with what to do. `paths`: files that are on the disk now, as Git has them. '' when all are called so.
+ */
+export async function capitalsNote(repoRoot: string, roots: string[], paths: string[]): Promise<string> {
+  const other = new Map<string, string>(); const seen = new Map<string, string[]>();
+  for (const path of paths) {
+    let at = roots.find((r) => path.startsWith(`${r}/`)) ?? '';
+    for (const name of path.slice(at ? at.length + 1 : 0).split('/')) {
+      if (!seen.has(at)) seen.set(at, await readdir(join(repoRoot, at)).catch(() => [])); const there = seen.get(at)!; const full = at ? `${at}/${name}` : name;
+      const now = there.includes(name) ? undefined : there.find((n) => n.toLowerCase() === name.toLowerCase()); if (now !== undefined) other.set(full, now); at = full;
+    }
   }
-  return [...out].map(([name, now]) => ({ name, now }));
+  const list = [...other]; if (!list.length) return ''; const one = list.length === 1;
+  return `The capitals of ${one ? 'a name' : 'some names'} are not as Git has them: ${list.slice(0, 5).map(([git, now]) => `${git} is called "${now}" on the disk`).join(', ')}${list.length > 5 ? `, and ${list.length - 5} more` : ''}. To Windows that is the same name, and what is in the files is right. Rename ${one ? 'it' : 'them'} to the capitals Git has before you save a change there.`;
 }
 
 export const FIX_TAIL = ' The "Fix this for me" button can check everything again and finish only what it can prove is Studio\'s; it refuses and names any file that is yours.';

@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { readLedgerWithHistory, nextId, writeLedgerFile, canonicalJson, type Ledger, type RollbackRecord } from './ledger';
 import { verifySnapshotRestores, gitBlobOid } from './verify';
-import { asOnDisk, otherCapitals, withRecovery, rollbackFiles, ledgerPathOf, type FailedFile } from './failure';
+import { asOnDisk, capitalsNote, withRecovery, rollbackFiles, ledgerPathOf, type FailedFile } from './failure';
 import { checking, finishCleanup, nothingChanged, headIsWhereRunLeftIt, withUntracked, withKept, untrackedPart, withRetryAdvice } from './recovery';
 import { PrivateIndex, commitFromPrivate, finishStaging, healOrRefuse, clearPending, savedPoint, STAGING_PENDING_NOTE } from './commit';
 import { workingOid, want, lit, chunks } from './fixstate';
@@ -22,7 +22,7 @@ export interface RollbackOptions {
   complete?: Complete;
   testHooks?: { beforeStart?: () => void | Promise<void>; afterRestore?: () => void | Promise<void>; afterStage?: (ctx: { indexFile: string }) => void | Promise<void>; beforeCommit?: (ctx: { indexFile: string }) => void | Promise<void>; afterTag?: () => void | Promise<void>; beforeTagRetry?: () => void };
 }
-export interface RollbackResult { id: string; commit: string; undoneBatches: string[]; tags: { before: string; after: string }; restoreVerified: boolean; stagingNote?: string }
+export interface RollbackResult { id: string; commit: string; undoneBatches: string[]; tags: { before: string; after: string }; restoreVerified: boolean; stagingNote?: string; /** A name that has other capitals on the disk than in Git (failure.ts, capitalsNote). */ capitals?: string }
 
 export interface RollbackPreview {
   target: string;
@@ -163,7 +163,7 @@ export async function rollbackTo(o: RollbackOptions): Promise<RollbackResult> {
   // Clean-up works from this list and never from the whole managed folders.
   const planned = await rollbackFiles(o.repoRoot, preHead, commit, roots);
   // F-695: the same files as they lie on the disk, where one that only gets other capitals is one file. What is there is judged by this list; Git is told each name
-  const files = await asOnDisk(o.repoRoot, planned); const renamed = new Map(files.flatMap((f) => (f.alsoCalled === undefined ? [] : [[f.alsoCalled, f] as const]))); const oldNames = new Set([...renamed.values()].map((f) => f.path));
+  const files = await asOnDisk(o.repoRoot, planned); const renamed = new Map(files.flatMap((f) => (f.alsoCalled === undefined ? [] : [[f.alsoCalled, f] as const])));
   // FR7 (X-64): the files this rollback will replace must still be exactly as the clean check found them. Checked here (nothing has been changed yet) and again right before each file is replaced
   const changedMeanwhile = async (list: FailedFile[]): Promise<string[]> => { const out: string[] = []; for (const f of list) { const now = await workingOid(o.repoRoot, f.path); if (now !== want(f.snapshotOid) && now !== renamed.get(f.path)?.snapshotOid) out.push(f.path); } return out; };
   const outsideEdit = (list: string[]) => new BatchError('external-change', `${list.slice(0, 5).join(', ')}${list.length > 5 ? `, and ${list.length - 5} more` : ''} ${list.length === 1 ? 'was' : 'were'} changed by something else after Studio checked the files, so Studio did not replace ${list.length === 1 ? 'it' : 'them'} and left ${list.length === 1 ? 'it' : 'them'} exactly as ${list.length === 1 ? 'it is' : 'they are'}. Nothing was restored. Look at ${list.length === 1 ? 'the file' : 'the files'}, then restore again.`);
@@ -188,9 +188,9 @@ export async function rollbackTo(o: RollbackOptions): Promise<RollbackResult> {
     tagged = true;
     pi = await PrivateIndex.create(o.repoRoot, preHead);
     // FR7 (X-64): only the planned files are replaced, a few at a time, each group only after every file in it is checked again; any other managed file is never written
-    // F-695: the names that only get other capitals go first, all of them: taken away after the new name was written, the file would be gone. The folder goes with its last file, so it gets its capitals back too
-    const paths = planned.map((f) => f.path); const first = paths.filter((p) => oldNames.has(p));
-    for (const part of [...chunks(first, 40), ...chunks(paths.filter((p) => !oldNames.has(p)), 40)]) {
+    // F-695: first everything that goes. An old name that is taken away after the new one was written takes the file with it, when only capitals differ. And a folder goes with its last file, so it is made again with the right ones
+    const [goes, comes] = [true, false].map((away) => planned.filter((f) => (f.runOid === null) === away).map((f) => f.path)) as [string[], string[]];
+    for (const part of [...chunks(goes, 40), ...chunks(comes, 40)]) {
       const now = await changedMeanwhile(planned.filter((f) => part.includes(f.path)));
       if (now.length) throw outsideEdit(now);
       for (const p of part) begun.add(p);
@@ -260,7 +260,8 @@ export async function rollbackTo(o: RollbackOptions): Promise<RollbackResult> {
   if ((await workingOid(o.repoRoot, ledgerRel!)) !== gitBlobOid(Buffer.from(ledgerText))) throw ledgerChanged(id, tags, ledgerRel!);
   // F-337: everything reads back as it should, and is saved in Git: that stands. But the disk did not confirm a file, so it is not called verified
   if (unsure.length) throw unconfirmed(id, tags, unsure);
-  return { id, commit: made, undoneBatches: undone, tags, restoreVerified: v.ok && exact, ...(staged ? {} : { stagingNote: STAGING_PENDING_NOTE }) };
+  const capitals = await capitalsNote(o.repoRoot, roots, planned.filter((f) => f.runOid !== null).map((f) => f.path));
+  return { id, commit: made, undoneBatches: undone, tags, restoreVerified: v.ok && exact, ...(staged ? {} : { stagingNote: STAGING_PENDING_NOTE }), ...(capitals ? { capitals } : {}) };
 }
 
 /** FR7 (X-72), FR8 (X-91) */
@@ -327,11 +328,9 @@ async function commitIsExact(repoRoot: string, target: string, preHead: string, 
   return (await git(repoRoot, ['cat-file', 'blob', `${after}:${ledgerRel}`])).stdout.equals(Buffer.from(ledgerText));
 }
 
-/** F-695: Studio puts the bytes back and never renames a folder, so on Windows one can be left with the capitals it had at the chosen point. A save says no until they are as Git has them. */
-const butCapitals = (names: { name: string; now: string }[]) => (names.length ? `, but for capitals in a name: ${names.slice(0, 5).map((n) => `${n.name} is now called "${n.now}"`).join(', ')}${names.length > 5 ? `, and ${names.length - 5} more` : ''}. To Windows that is the same name, and what is in the files is right. Restore again, or give it its old capitals back, before you save a change to it` : '');
 /** What went wrong with a restore, and that it was put back. Only after the clean-up has seen that. A finished restore that could not be checked can have the same code (F-328), and Git's own words say nothing about it. */
-const nothingRestored = (cause: unknown, names: string) => Object.assign(new BatchError(cause instanceof BatchError ? cause.code : 'git-failed',
-  `${(cause instanceof Error ? cause.message : String(cause)).trim().replace(/\.$/, '')}. Nothing was restored: Studio put back everything it had changed${names}.`), { cause: cause instanceof BatchError ? cause.cause ?? cause : cause });
+const nothingRestored = (cause: unknown) => Object.assign(new BatchError(cause instanceof BatchError ? cause.code : 'git-failed',
+  `${(cause instanceof Error ? cause.message : String(cause)).trim().replace(/\.$/, '')}. Nothing was restored: Studio put back everything it had changed.`), { cause: cause instanceof BatchError ? cause.cause ?? cause : cause });
 
 /**
  * F-168: a rollback that fails leaves nothing behind, exactly as a failed apply does: the managed files as they were, no ledger record
@@ -371,7 +370,9 @@ async function undoFailedRollback(
   }
   const scope = { repoRoot: o.repoRoot, kind: 'rollback' as const, id: s.id, tags: s.tags, created: s.created, paths: s.planned.map((f) => f.path), kept: [...kept], introduced: s.planned.filter((f) => f.snapshotOid === null).map((f) => f.path), scanRoots: s.roots, ledgerRel: s.ledgerRel, preHead: s.preHead, made: s.made };
   const untrackedLeft = await finishCleanup(scope, cause, still === 'unknown' ? still : !still); // throws "restore-failed" unless everything is verified back
-  if (kept.size) return withKept(withUntracked(cause, untrackedLeft), [...kept]) as never;
+  const capitals = await capitalsNote(o.repoRoot, s.roots, s.planned.filter((f) => f.snapshotOid !== null).map((f) => f.path));
+  const said = (e: unknown) => (capitals && e instanceof Error ? Object.assign(e, { message: `${e.message} ${capitals}`, capitals }) : e) as never; // F-695
+  if (kept.size) return said(withKept(withUntracked(cause, untrackedLeft), [...kept]));
   const advice = withRetryAdvice(cause); // says itself that everything was put back
-  return withUntracked(untrackedLeft.length || advice !== cause ? advice : nothingRestored(cause, butCapitals(await otherCapitals(o.repoRoot, s.planned))), untrackedLeft) as never;
+  return said(withUntracked(untrackedLeft.length || advice !== cause ? advice : nothingRestored(cause), untrackedLeft));
 }

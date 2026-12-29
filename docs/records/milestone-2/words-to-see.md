@@ -23,7 +23,7 @@ Do this only in a **test copy** of the data folder, never in the one you work in
 | DV-188 | Traders, "+ trader" | As for DV-184, two trader files: press "+ trader" at a zone and choose one of the two. The sentence under a trader that waits to be sent cannot be made by hand: ask Claude for a picture. |
 | DV-189 | Suggestions, Trader prices; then Proposals | As for DV-184, two trader files, and in one of them `"Assault_Rifles_Mods",` at the start of `Categories`. Then look at a new item of Assault_Rifles, and send a price for it. |
 | DV-172 | Proposals | Only with a proposal that an older Studio made. Not worth making. |
-| DV-201 | History | Only on Windows, when a restore to before a name got other capitals (F-695) fails half way. Not worth making. |
+| DV-201 | History | Needs commands for Git, so ask Claude for a test copy: a mod's folder that got other capitals, in Git too, with a new, empty folder in it. Then restore to before that. |
 | DV-152, DV-173 | Sort items | By hand, in a mod's loot file, add two copies of one `<type>`. Give them a new name that differs only in its capitals, for example `AA12_MagRed` and `AA12_MAGRED`. On Sort items, choose a tier it does not have yet at one of the two and send. |
 | DV-174 | Traders, Proposals, Trader prices | By hand, take the last `}` out of one of the bundle's Market files. Or put a line with only the word `x` in `mpmissions\empty.deerisle\expansion\traders\traders.map`; if that file is not there yet, make it as for DV-185 first. |
 
