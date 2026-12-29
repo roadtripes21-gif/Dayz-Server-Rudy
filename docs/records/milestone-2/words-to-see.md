@@ -44,7 +44,7 @@ While something put in by hand is not saved in Git, Export also shows the line "
 | DV-179, a mod's example | Loot files | The same, with the new folder `mods\Example\mpmissions\dayz.example\db`. |
 | DV-179, records not read | Loot files | Tick a mod's file, approve and save. Then, in `studio\ledger` beside `server-copy`, take the last `}` out of the newest file. Put it back when you have looked. |
 | DV-190, the last check | Export and Validate | Tick a mod's file, approve and save. Make the export folder and press "I've copied them" (nothing has to be copied for this test). Then move `cfgeconomycore.xml` out of `mpmissions\empty.deerisle` and save that in Git (or ask Claude for a test copy). |
-| DV-191 | Export and Validate | Needs a file of `storage_1` saved in Git by force. Not worth making: Git is told to leave such folders out. |
+| DV-191 | Export and Validate | The line about the running server's files needs a file of `storage_1` saved in Git by force. Not worth making: Git is told to leave such folders out. The line about a folder: make `server-copy\profile\Test\storage_1` with any file in it. Open Export and Validate. Delete the folder `Test` afterwards. |
 | DV-192 | Loot files | Tick a mod's file, approve and save. Then open the newest file in `studio\ledger` in Notepad, take its first `{` away and save. Open Loot files. Put the `{` back afterwards. |
 | DV-175 | Loot files | `cfgeconomycore.xml` needs two kinds of line ending in one file, which Notepad does not make. Ask Claude for a test copy that has it. |
 | DV-176, only a mod has the list | Sorting | Move `cfglimitsdefinition.xml` from `mpmissions\empty.deerisle` to a new folder `mods\Example`. |

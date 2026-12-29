@@ -15,6 +15,8 @@ const list = (now: any): string[] => now.files.map((f: any) => `${f.path} ${f.ch
 const make = async (s: S) => { const now = await state(s); const r = await s.post('/api/export', { token: now.token, ...(now.latest ? { notCopied: now.latest.id } : {}) }); return { status: r.status, id: r.body.latest?.id as string }; };
 const exported = async (s: S) => { const f = await make(s); expect(f.status).toBe(201); expect((await s.post('/api/export/copied', { id: f.id })).status).toBe(200); };
 const gone = (s: S, ...paths: string[]) => { for (const p of paths) rmSync(s.full(p), { recursive: true, maxRetries: 10, retryDelay: 100 }); s.commit(); };
+/** On Windows a virus scanner can hold a file that was written a moment ago. */
+const moved = async (from: string, to: string) => { for (let left = 30; ; left--) try { return renameSync(from, to); } catch (e) { if (!left || !['EPERM', 'EBUSY', 'EACCES'].includes((e as NodeJS.ErrnoException).code ?? '')) throw e; await new Promise((r) => setTimeout(r, 100)); } };
 /** Git on Windows only learns new capitals when it has seen the file go. */
 const respelled = (s: S, from: string, to: string) => { const held = s.repo.git('ls-files', '-z', '--', from).split('\0').filter(Boolean).map((p) => [`${to}${p.slice(from.length)}`, s.text(p)] as const); expect(held.length).toBeGreaterThan(0); gone(s, from); for (const [p, text] of held) s.write(p, text); s.commit(); };
 /** The same for one file, with the folder it lies alone in: an empty folder would keep the capitals it had. */
@@ -43,7 +45,7 @@ describe.concurrent('a list that would leave the server wrong never becomes a fo
   });
   it('an export folder whose files only have other capitals is still that folder, as on Windows, and one with a file less is not', async () => {
     const s = await studio(); await s.save(stock(CARS, 'DC_Wheel', 4)); const { id } = await make(s); const dir = s.full(`studio/export/${id}/mods`); const now = async () => (await state(s)).latest.state; expect(await now()).toBe('complete');
-    renameSync(join(dir, 'Demo Cars'), join(dir, 'demo CARS')); renameSync(join(dir, 'demo CARS', 'types.xml'), join(dir, 'demo CARS', 'TYPES.xml')); expect(await now()).toBe('complete'); rmSync(join(dir, 'demo CARS', 'TYPES.xml')); expect(await now()).toBe('changed');
+    await moved(join(dir, 'Demo Cars'), join(dir, 'demo CARS')); await moved(join(dir, 'demo CARS', 'types.xml'), join(dir, 'demo CARS', 'TYPES.xml')); expect(await now()).toBe('complete'); rmSync(join(dir, 'demo CARS', 'TYPES.xml'), { maxRetries: 10, retryDelay: 100 }); expect(await now()).toBe('changed');
   });
   it('a mod\'s file that is really gone is still a file to delete', async () => {
     const s = await studio(); await s.save(stock(CARS, 'DC_Wheel', 4)); await exported(s); gone(s, CARS); const now = await state(s); expect(now.blocked).toBe(false); expect(list(now)).toEqual([`${CARS} delete`]);
@@ -65,6 +67,10 @@ describe.concurrent('a list that would leave the server wrong never becomes a fo
   });
   it.each([['mpmissions', M, 'cfgeconomycore.xml'], ['another folder', MAP, 'cfgeconomycore.xml'], ['another folder', MAP, 'cfglimitsdefinition.xml']])('a map in %s (%s) loses its %s: the loot files he approved are not to be deleted (Codex X-3, F-681)', async (_where, map, file) => {
     const s = await studio(map === MAP ? outside : {}); await s.save(load(GEAR)); await exported(s); const at = GEAR_AT.replace(M, map); gone(s, `${map}/${file}`); await leavesAlone(s, [at], 'delete');
+  });
+  it('nor does what the players own keep a map that is gone: with only storage_1 left in Git, Export does not stop (fresh review of pull request 101)', async () => {
+    const two = 'server-copy/mpmissions/two.map'; const s = await studio({ [`${two}/storage_1/data.bin`]: 'x', [`${two}/cfgeconomycore.xml`]: core(), [`${two}/db/types.xml`]: types(type('B')) }); await s.save(stock(OWN, 'Log', 9)); await exported(s); gone(s, `${two}/cfgeconomycore.xml`, `${two}/db`); const now = await state(s); expect(now.checks.filter((c: any) => c.level === 'fix')).toEqual([]);
+    expect(list(now)).toEqual([`${two}/cfgeconomycore.xml delete`, `${two}/db/types.xml delete`]);
   });
   it('a map that is gone as a whole takes its loot files with it', async () => {
     const s = await studio({ 'server-copy/mpmissions/two.map/db/types.xml': types(type('B')) }); await s.save(load(GEAR)); await exported(s); gone(s, M); const now = await state(s); expect(now.checks.filter((c: any) => c.id === 'last-check')).toEqual([]);

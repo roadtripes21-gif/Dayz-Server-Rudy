@@ -12,7 +12,7 @@ import { BatchError } from '../batch/errors';
 import { assertFullWorkingCopy, git, gitCatBlobs, gitText, passedOver } from '../batch/git';
 import { checkManagedPath } from '../batch/paths';
 import { gitBlobOid } from '../batch/verify';
-import { serverKeeps } from './missions';
+import { perhapsKept, serverKeeps } from './missions';
 import { studioGoesBy, Workspace } from './workspace';
 import { NOTHING_PLACED, onlyMarks, placedLoot, sentThere, usedWhereItLies } from '../loot/placed';
 import { checkWorkingCopy, type Check, type CheckItem } from './checks';
@@ -200,7 +200,12 @@ async function lookOver(o: Where & { all?: boolean }): Promise<Looked> {
     const at = checks.findIndex((c) => c.id === 'outside'); const items = [...(checks[at]?.items ?? []), ...unseen.filter((p) => !said.some((t) => t.includes(p))).map((path) => ({ path, detail: PASSED }))];
     checks.splice(Math.max(at, 0), at < 0 ? 0 : 1, ...(items.length ? [{ id: 'outside' as const, level: 'fix' as const, items }] : []));
   }
-  if (changed.left.length) checks.push({ id: 'server-own', level: 'look', items: changed.left.map((path) => ({ path, detail: 'It is on no list here.' })) });
+  // while such a file is changed and not saved in Git, "Nothing was changed outside Studio" is not said, and the line says that Studio saves nothing until then
+  const like = perhapsKept(await ws.everything(), o.workDir); const inLike = (p: string) => like.some((d) => p.toLowerCase().startsWith(`${d.toLowerCase()}/`)); const open = new Set(changed.leftOutside);
+  const own = [...changed.leftOutside.map((path) => ({ path, detail: UNSAVED })), ...changed.left.filter((p) => !open.has(p) && !inLike(p)).map((path) => ({ path, detail: 'It is on no list here.' }))];
+  if (open.size && checks[0]?.id === 'outside' && checks[0].level === 'ok') checks.shift();
+  if (own.length) checks.push({ id: 'server-own', level: 'look', items: own });
+  if (like.length) checks.push({ id: 'server-like', level: 'look', items: like.map((path) => ({ path, detail: 'Nothing in this folder is on a list here.' })) });
   // a "Fix" line names a file as it lies in the working copy: on the list that file stands under its place on the server
   for (const c of checks) if (c.level === 'fix') for (const i of c.items) { const there = changed.files.filter((f) => f.source?.toLowerCase() === i.path.toLowerCase()).map((f) => f.path); if (there.length) i.also = [...(i.also ?? []), ...there]; }
   // last of all, by code that shares nothing with the above: would the server then hold what the working copy says? While another "Fix" line stands, no folder is made anyway
@@ -219,6 +224,8 @@ async function lookOver(o: Where & { all?: boolean }): Promise<Looked> {
   };
 }
 
+/** Words that the screen goes by too (ui/src/export/model.ts). */
+const UNSAVED = 'It was changed and that is not saved in Git. Put it back, delete it if it is a leftover, or save it in Git yourself.';
 const PASSED = `Git was told to ignore this file, so Studio cannot compare it, save it or copy it. If it is a leftover, delete it or move it out. ${WHY_IGNORED}`;
 
 /**

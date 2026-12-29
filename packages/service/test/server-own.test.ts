@@ -2,7 +2,7 @@
 // 29 December, F-680, F-682, F-683). And the other side: every file Studio goes by, and that Git was told to ignore, is named (Codex X-12). SYNTHETIC data.
 import { describe, it, expect } from 'vitest';
 import { existsSync, rmSync } from 'node:fs';
-import { serverKeeps } from '../src/api/missions';
+import { perhapsKept, serverKeeps } from '../src/api/missions';
 import { studioGoesBy } from '../src/api/workspace';
 import { changedFilesSince } from '../src/batch/changes';
 import { CARS, CORE, core, FILES, GEAR, load, M, OWN, runTogether, studio as withFacts, type, types } from './m2-loot-rig';
@@ -19,8 +19,13 @@ const gone = (s: S, ...paths: string[]) => { for (const p of paths) rmSync(s.ful
 
 it('goes by the path alone: which files are the server\'s own, and which only have such a name', () => {
   for (const p of ['mpmissions/a.map/storage_1/x.bin', 'mpmissions/a.map/STORAGE_-2/d/x.xml', 'mpmissions/group/a.map/storage_1/x', 'storage_1/x', 'map/storage_12/x', 'sakhal/my.map/storage_1/x', 'battleye/bans.txt', 'profile/BattlEye/x/y.xml']) expect(serverKeeps(`server-copy/${p}`, 'server-copy'), p).toBe(true);
-  for (const p of ['mods/storage_1/x.xml', 'mods/Demo/battleye/x.xml', 'mods/Demo/dayz.example/storage_1/x', 'profile/mods/storage_1/x', 'mpmissions/a.map/mod_loot/storage_1/x.xml', 'map/mod_loot/battleye/x.xml', 'mpmissions/a.map/extra/storage_1/x.xml', 'mpmissions/a.map/battleye/x.xml', 'mpmissions/storage_1/x', 'map/storage_x/y', 'map/storage_1', 'map/my_storage_1/x']) expect(serverKeeps(`server-copy/${p}`, 'server-copy'), p).toBe(false);
+  for (const p of ['mods/storage_1/x.xml', 'mods/Demo/battleye/x.xml', 'mods/Demo/dayz.example/storage_1/x', 'profile/mods/storage_1/x', 'mpmissions/a.map/mod_loot/storage_1/x.xml', 'map/mod_loot/battleye/x.xml', 'mpmissions/a.map/extra/storage_1/x.xml', 'mpmissions/a.map/v1.2/storage_1/x.xml', 'mpmissions/a.map/v1.2/b.map/storage_1/x.xml', 'mpmissions/a.map/battleye/x.xml', 'mpmissions/storage_1/x', 'map/storage_x/y', 'map/storage_1', 'map/my_storage_1/x']) expect(serverKeeps(`server-copy/${p}`, 'server-copy'), p).toBe(false);
   expect(serverKeeps('elsewhere/storage_1/x', 'server-copy')).toBe(false);
+});
+it('knows which of these folders only have such a name, as far as Studio can see', () => {
+  const at = (...files: string[]) => perhapsKept(files.map((p) => `server-copy/${p}`), 'server-copy').map((p) => p.slice('server-copy/'.length));
+  expect(at('profile/Some/storage_1/a.json', 'profile/Some/Storage_1/b.json', 'profile/x/BattlEye/c.xml', 'storage_2/d')).toEqual(['profile/Some/storage_1', 'profile/x/BattlEye', 'storage_2']);
+  expect(at('map/storage_1/a', 'map/cfgeconomycore.xml', 'two/storage_1/a', 'two/CfgLimitsDefinition.xml', 'three/storage_1/a', 'three/db/types.xml', 'battleye/x', 'profile/BattlEye/x', 'mpmissions/a.map/storage_1/a', 'mods/X/storage_1/a')).toEqual([]);
 });
 it('names every kind of file that Studio goes by, also those that are no settings file', () => {
   const by = ['a.xml', 'b.json', 'x/traders/traders.map', 'x/Traders/more.map', 'mpmissions/a.map/areaflags.map'].map((p) => `server-copy/${p}`); expect(studioGoesBy([...by, ...['a.txt', 'x/more.map', 'mods/P/areaflags.map', 'x/traders/more.txt'].map((p) => `server-copy/${p}`)], 'server-copy')).toEqual(by);
@@ -33,7 +38,7 @@ describe.concurrent('what the running server keeps for itself', () => {
     expect((await s.post('/api/proposals', stock(at[1]!, 'A', 5))).body.error.message).toContain('is a file that the running server keeps for itself'); expect((await s.get('/api/workspace')).body.files.filter((f: any) => f.path.startsWith(folder))).toEqual([]);
     await s.save(stock(main, 'Log', 9)); const nothing = async (held: string[]) => { const now = await free(s); expect(list(now)).toEqual([]); expect(own(now)).toEqual(held); expect(list(await free(s, '?from=start'))).toEqual([`${main} replace`]); };
     const first = await exported(s); expect(existsSync(`${first}/${folder.slice('server-copy/'.length)}`)).toBe(false); await nothing(at);
-    s.write(at[0]!, 'not saved in Git'); await nothing(at); for (const text of ['<types><type', '', types(type('B'))]) { for (const p of at) s.write(p, text); s.commit(); await nothing(at); }
+    s.write(at[0]!, 'not saved in Git'); await nothing(at); const now = await state(s); expect(now.checks.some((c: any) => c.id === 'outside')).toBe(false); expect(now.checks.find((c: any) => c.id === 'server-own').items.map((i: any) => /not saved in Git/.test(i.detail))).toEqual([true, false]); for (const text of ['<types><type', '', types(type('B'))]) { for (const p of at) s.write(p, text); s.commit(); await nothing(at); }
     gone(s, at[0]!); await nothing([at[1]!]); gone(s, folder); await nothing([]); s.write(at[1]!, 'back'); s.commit(); await nothing([at[1]!]);
   });
   it('the whole map is gone or moved: its own files are to be deleted, and what the players own is not (F-682)', async () => {
@@ -44,6 +49,13 @@ describe.concurrent('what the running server keeps for itself', () => {
     const s = await studio({ [`${M}/storage_1/a.bin`]: 'x' }); await s.save(stock(OWN, 'Log', 9)); const head = s.repo.git('rev-parse', 'HEAD').trim(); const at = (oid: string | null) => [{ oid, commit: head }];
     const r = await changedFilesSince({ repoRoot: s.repo.root, managedRoots: ['server-copy'], onServer: new Map([[`${M}/storage_1/a.bin`, at('0'.repeat(40))], [`${M}/storage_1/old.bin`, at('0'.repeat(40))], [CARS, at(null)]]), every: true, never: (p) => serverKeeps(p, 'server-copy') });
     expect(r.files.map((f) => f.path)).toEqual([OWN, CARS].sort()); expect(r.left).toEqual([`${M}/storage_1/a.bin`]); expect([...r.onServer.keys()].filter((p) => p.includes('storage'))).toEqual([]);
+  });
+  it.each([['Git passes over it', undefined], ['Git was told nothing', '']])('a folder of such a name that can be a mod\'s is left alone, and named: %s', async (_what, ignore) => {
+    const s = await studio(ignore === undefined ? { '.gitignore': 'storage_*/\n' } : {}); await s.save(stock(OWN, 'Log', 9)); const folder = 'server-copy/profile/SomeMod/storage_1'; expect((await state(s)).checks.some((c: any) => c.id === 'server-like')).toBe(false); s.write(`${folder}/settings.json`, '{}');
+    const now = await free(s); expect(now.checks.find((c: any) => c.id === 'server-like')).toMatchObject({ level: 'look', items: [{ path: folder }] }); expect(own(now)).toEqual(ignore === undefined ? [] : [`${folder}/settings.json`]); if (ignore !== undefined) { s.commit(); expect(own(await free(s))).toEqual([]); }
+  });
+  it('a folder of such a name deeper in a map is one like any other, also below one with a dot in its name', async () => {
+    const at = `${M}/v1.2/storage_1/x.xml`; const s = await studio(); await s.save(stock(OWN, 'Log', 9)); s.write(at, types(type('X'))); s.commit(); expect(list(await free(s))).toContain(`${at} new`);
   });
   it('a mod may have folders of these names: its loot file is read, copied to its place, and deleted there when it is gone', async () => {
     const files = ['storage_1', 'battleye'].map((n) => `server-copy/mods/${n}/types.xml`); const s = await studio(Object.fromEntries(files.map((p, i) => [p, types(type(`N_${i}`))]))); await s.save(load(...files)); const now = await free(s); expect(own(now)).toEqual([]);

@@ -55,6 +55,8 @@ export interface ChangedFiles {
   outside: string[];
   /** Files Git holds now of which the caller said `never`: in none of the lists above. */
   left: string[];
+  /** Files changed in the working copy but not saved in Git, of which the caller said `never`. */
+  leftOutside: string[];
 }
 
 /**
@@ -68,7 +70,7 @@ export async function changedFilesSince(o: { repoRoot: string; managedRoots: str
   const roots = checkRoots(o.managedRoots);
   const never = o.never ?? (() => false); const known: OnServer = new Map([...(o.onServer ?? [])].filter(([path]) => !never(path)));
   const head = (await gitText(o.repoRoot, ['rev-parse', '--verify', 'HEAD^{commit}'])).trim();
-  const outside = (await managedChanges(o.repoRoot, roots)).filter((p) => !never(p)).sort();
+  const unsaved = (await managedChanges(o.repoRoot, roots)).sort(); const outside = unsaved.filter((p) => !never(p)), leftOutside = unsaved.filter(never);
   const at = async (commit: string) => { const all = await filesAt(o.repoRoot, commit, roots); const left = [...all.keys()].filter(never).sort(); for (const p of left) all.delete(p); return { all, left }; };
   const { all: now, left } = await at(head);
   const { ledger, inEffectAt } = await wholeRecords(o.repoRoot, head, 'list the changed files');
@@ -77,7 +79,7 @@ export async function changedFilesSince(o: { repoRoot: string; managedRoots: str
   if (point === undefined) {
     if (known.size) throw new BatchError('history-unavailable', 'Studio cannot list the changed files: it has a record of files copied to the server, but none of its own changes. Nothing was changed.');
     await o.elsewhere?.of(now, []); // nothing to list, and still whoever asks wants to know what is not certain
-    return { since: null, from: 'none', head, files: [], onServer: known, outside, left };
+    return { since: null, from: 'none', head, files: [], onServer: known, outside, left, leftOutside };
   }
   const found = await savedPoint(o.repoRoot, point);
   if (found === null) throw new BatchError('history-unavailable', `Studio cannot list the changed files: the saved point ${point} to compare with could not be found in Git history.`);
@@ -107,7 +109,7 @@ export async function changedFilesSince(o: { repoRoot: string; managedRoots: str
     const names = new Set(made.flatMap((b) => b.entries.filter((e) => e.path === file && !o.elsewhere?.marks(e)).map((e) => e.item)));
     files.push({ path, ...from, change, oid, batches: made.map((b) => b.batch), undone: between.undone.filter(touched).map((b) => b.batch), items: made.some(sent) ? null : names.size });
   }
-  return { since, from: o.since !== undefined ? 'asked' : start ? 'start' : 'first-batch', head, files, onServer, outside, left };
+  return { since, from: o.since !== undefined ? 'asked' : start ? 'start' : 'first-batch', head, files, onServer, outside, left, leftOutside };
 }
 
 /** Every managed file Git holds at a commit. */
