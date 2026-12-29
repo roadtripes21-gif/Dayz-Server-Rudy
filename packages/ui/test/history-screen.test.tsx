@@ -167,6 +167,12 @@ describe('S-06 History: restore with a clear confirmation', () => {
     expect(done.textContent).toMatch(/restored and read back/i);
     expect(api.calls.filter((c) => c === 'history').length).toBeGreaterThanOrEqual(2);
   });
+  it('F-695: says after a restore that a name has other capitals on the disk than in Git', async () => {
+    const said = 'The capitals of a name are not as Git has them: server-copy/mods/Demo is called "DEMO" on the disk.';
+    show(fakeApi({ rollback: async () => ({ id: 'R-0001', commit: 'c', undoneBatches: ['B-0002'], tags: { before: 'b', after: 'a' }, restoreVerified: true, capitals: said }) }));
+    fireEvent.click(await screen.findByTestId('batch-B-0002')); fireEvent.click(await screen.findByRole('button', { name: /Review restore/ })); fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Restore now' }));
+    expect((await screen.findByTestId('restore-result')).textContent).toMatch(new RegExp(`Undid B-0002\\. ${said}$`));
+  });
   it('shows why a restore is blocked and disables the button', async () => {
     show(fakeApi({ previewRollback: async (t) => preview({ target: t, blocked: 'Files in the working copy were changed outside Studio and not committed (for example a.json). Commit or discard them first.' }) }));
     fireEvent.click(await screen.findByRole('button', { name: /Review restore/ }));

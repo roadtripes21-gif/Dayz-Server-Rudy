@@ -189,7 +189,7 @@ export function HistoryScreen({ api, now }: { api: StudioApi; now?: () => Date }
                   {result.restoreVerified
                     ? <>Done. {result.id} restored and read back: the files match the chosen point. Undid {result.undoneBatches.join(', ') || 'no batches'}.</>
                     : <>{result.id} restored, but the read-back check did not pass. Do not trust the files until this is looked at.</>}
-                  {result.stagingNote ? <> {result.stagingNote}</> : null}
+                  {result.stagingNote ? <> {result.stagingNote}</> : null}{result.capitals ? <> {result.capitals}</> : null}
                 </div>
               ) : null}
               <button type="button" className="btn pri" disabled={panel?.nothingToDo === true} onClick={() => void openDialog()}>

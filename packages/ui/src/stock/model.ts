@@ -97,18 +97,18 @@ export function modLines(data: StockData, c: Choices): ModLine[] {
   return data.mods.map((m): ModLine => ({ mod: m.mod, items: m.items, zero: !some.has(m.mod), on: c.engine[m.mod] === true })).sort((a, b) => Number(a.zero) - Number(b.zero) || b.items - a.items || (a.mod < b.mod ? -1 : 1));
 }
 
-export interface Tile { category: string | null; now: number; next: number; own: number; /** More than half as much again: worth a warning. */ much: boolean }
+export interface Tile { category: string | null; now: number; next: number; own: number; /** More than half as much again: worth a warning. */ much: boolean; /** Every loot file could be read. If not, `now` is the least it can be, and nobody knows how much more `next` is (F-688). */ all: boolean }
 const FIRST_ONES = [...new Set(START_LIST.map((g) => g.category))];
 /** Each category's total before and after what is ticked: in the order of the agreed list of subcategories, then that of the map. Only categories that something has are here. */
 export function tilesOf(data: StockData, rows: readonly Row[]): Tile[] {
   const add = new Map<string | null, number>(); for (const r of rows) if (r.ticked && r.plan) for (const e of r.plan.ends) add.set(e.category, (add.get(e.category) ?? 0) + e.next.nominal - e.now.nominal);
   const all = new Set([...data.totals.map((t) => t.category), ...add.keys()]); const order = [...FIRST_ONES, ...data.categories]; const at = (c: string | null) => { const i = c === null ? -1 : order.indexOf(c); return i < 0 ? order.length + (c === null ? 1 : 0) : i; };
-  return [...all].map((category) => { const t = data.totals.find((x) => x.category === category) ?? { now: 0, own: 0 }; const next = t.now + (add.get(category) ?? 0); return { category, now: t.now, next, own: t.own, much: t.now > 0 && next * 2 > t.now * 3 }; }).sort((a, b) => at(a.category) - at(b.category));
+  return [...all].map((category) => { const t = data.totals.find((x) => x.category === category) ?? { now: 0, own: 0 }; const next = t.now + (add.get(category) ?? 0); return { category, now: t.now, next, own: t.own, much: t.now > 0 && next * 2 > t.now * 3, all: !data.unread.length }; }).sort((a, b) => at(a.category) - at(b.category));
 }
 export const nameOf = (category: string | null): string => (category === null ? 'No category' : category.charAt(0).toUpperCase() + category.slice(1));
 /** "13% more", or the number itself where that is less than 1%. */
-export function changeOf({ now, next }: { now: number; next: number }): string {
-  const by = Math.abs(next - now); if (!by) return 'no change'; const word = next > now ? 'more' : 'less'; const pct = now ? Math.round((by * 100) / now) : 0;
+export function changeOf({ now, next, all = true }: { now: number; next: number; all?: boolean }): string {
+  const by = Math.abs(next - now); if (!by) return 'no change'; const word = next > now ? 'more' : 'less'; const pct = now && all ? Math.round((by * 100) / now) : 0;
   return pct >= 1 ? `${count(pct)}% ${word}` : `${count(by)} ${word}`;
 }
 

@@ -1,6 +1,7 @@
 // Sorting: the panel for one subcategory, and the one for moving items out of it.
 import { useEffect, useRef, useState } from 'react';
 import type { Group, SortingData } from './api';
+import { leastItems } from '../shell/notKnown';
 import { ItemPicker } from './ItemPicker';
 import { atPercent, MergeCard, type Check } from './MergeCard';
 import { changedInFile, either, items, sameTiers, wordsIn, type Bunch } from './model';
@@ -11,7 +12,7 @@ const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLow
 /** The other subcategories of its category. */
 const others = (groups: readonly Group[], g: Group) => groups.filter((x) => x.category === g.category && x.id !== g.id);
 
-export function GroupPanel({ group, names, total, percents, groups, totalOf, asked, locked, check, onInto, onUnsaved, onMove, onCancel, onChange }: { group: Group; names: Pick<SortingData, 'zones' | 'tiers'>; total: number; /** Its percentages in Economy, when they are known. */ percents?: readonly number[]; groups: readonly Group[]; totalOf: (id: string) => number; /** Which box the owner asked for; a new one each time he does. */ asked: { on: string; part?: 'rename' | 'merge' } | null; locked: boolean; check?: Check;
+export function GroupPanel({ group, names, total, all, percents, groups, totalOf, asked, locked, check, onInto, onUnsaved, onMove, onCancel, onChange }: { group: Group; names: Pick<SortingData, 'zones' | 'tiers'>; total: number; /** No loot file is missing, so that is how many there are. */ all: boolean; /** Its percentages in Economy, when they are known. */ percents?: readonly number[]; groups: readonly Group[]; totalOf: (id: string) => number; /** Which box the owner asked for; a new one each time he does. */ asked: { on: string; part?: 'rename' | 'merge' } | null; locked: boolean; check?: Check;
   onInto: (id: string | null) => void; onUnsaved: (is: boolean) => void; onMove: () => void; onCancel: () => void; /** `next`: the subcategory to show afterwards. `sent`: called when it is saved or waits in Proposals. */ onChange: (change: Record<string, unknown>, next: string | null, sent?: () => void) => void }) {
   // null: the box is not touched, so it shows what is saved. A box that was sent is untouched again, and the others keep what is typed in them
   const [newName, setName] = useState<string | null>(null); const name = newName ?? group.name;
@@ -21,13 +22,13 @@ export function GroupPanel({ group, names, total, percents, groups, totalOf, ask
   const typed = name !== group.name || !!to || (words !== null && wordsIn(words).join('\0') !== group.rule.join('\0')) || (tiers !== null && !sameTiers(tiers, group.tiers)); useEffect(() => { onUnsaved(typed); }, [typed, onUnsaved]); useEffect(() => { onInto(into || null); }, [into, onInto]);
   const twin = other.find((g) => same(g.name, name)); const canSave = !locked && !!name.trim() && name.trim() !== group.name && !twin;
   return <>
-    <div className="adv-title">{group.name}</div><div className="sub" style={{ marginTop: -12 }}>{group.category}, {items(total)}{atPercent(percents)}</div>
+    <div className="adv-title">{group.name}</div><div className="sub" style={{ marginTop: -12 }}>{group.category}, {leastItems(total, all)}{atPercent(percents)}{!all && atPercent(percents) ? ', as far as Studio can read' : ''}</div>
     <form className="card" onSubmit={(e) => { e.preventDefault(); if (canSave) onChange({ do: 'rename', group: group.id, name: name.trim() }, group.id, () => setName(null)); }}>
       <div className="srt-h">Rename</div>
       <div className="srt-row"><input ref={box} className="srt-inp" aria-label="New name" maxLength={40} value={name} disabled={locked} onChange={(e) => setName(e.target.value)} /><button type="submit" className="btn small" disabled={!canSave}>Save</button></div>
       {twin ? <div className="srt-f warntext" style={{ marginTop: 8 }}>There is already a {twin.name} in {group.category}. Merge the two instead.</div> : null}
     </form>
-    <MergeCard group={group} total={total} other={other} totalOf={totalOf} into={to ? into : ''} locked={locked} box={list} check={check} onInto={setInto} onMerge={(c, next) => onChange(c, next)} />
+    <MergeCard group={group} total={total} all={all} other={other} totalOf={totalOf} into={to ? into : ''} locked={locked} box={list} check={check} onInto={setInto} onMerge={(c, next) => onChange(c, next)} />
     <div className="card"><div className="srt-h">Move only some of them</div><div className="what">Tick items and choose where they go. <button type="button" className="link" disabled={!total} onClick={onMove}>Pick items</button></div></div>
     <div className="card"><div className="srt-h">New items</div>
       {words === null ? <div className="what">{group.rule.length ? <>New items with <span className="mono">{either(group.rule)}</span> in their name go here. </> : 'Studio puts new items here by itself when they fit. '}<button type="button" className="link" disabled={locked} onClick={() => setWords(group.rule.join(', '))}>{group.rule.length ? 'Change the words' : 'Add words of your own'}</button></div>
@@ -45,12 +46,12 @@ export function GroupPanel({ group, names, total, percents, groups, totalOf, ask
   </>;
 }
 
-export function MovePanel({ from, all, groups, waiting, locked, onUnsaved, onCancel, onMove }: { /** Null: the items that are in none. */ from: Group | null; all: readonly Bunch[]; groups: readonly Group[]; waiting: Waiting | null; locked: boolean; onUnsaved: (is: boolean) => void; onCancel: () => void; onMove: (picked: Bunch[], to: string | null) => void }) {
+export function MovePanel({ from, all, sees, groups, waiting, locked, onUnsaved, onCancel, onMove }: { /** Null: the items that are in none. */ from: Group | null; all: readonly Bunch[]; /** No loot file is missing. */ sees: boolean; groups: readonly Group[]; waiting: Waiting | null; locked: boolean; onUnsaved: (is: boolean) => void; onCancel: () => void; onMove: (picked: Bunch[], to: string | null) => void }) {
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set()); const [goes, setTo] = useState('');
   // what is in Proposals by now is not moved a second time, and a subcategory that is gone is no place to go
   const chosen = all.filter((b) => picked.has(b.key) && !isWaiting(waiting, b)); const n = chosen.reduce((a, b) => a + b.counted, 0); const target = groups.find((g) => g.id === goes); const to = target || goes === 'none' ? goes : ''; useEffect(() => { onUnsaved(n > 0); }, [n, onUnsaved]); const other = to ? changedInFile(chosen, target?.category ?? null) : 0; const cats = [...new Set(groups.map((g) => g.category))].sort((a, b) => Number(b === from?.category) - Number(a === from?.category));
   return <>
-    <div className="adv-title">{from ? `Move items out of ${from.name}` : 'Not sorted yet'}</div><div className="sub" style={{ marginTop: -12 }}>{from ? `${from.category}, ` : 'In a category, and in none of its subcategories: '}{items(all.reduce((a, b) => a + b.counted, 0))}</div>
+    <div className="adv-title">{from ? `Move items out of ${from.name}` : 'Not sorted yet'}</div><div className="sub" style={{ marginTop: -12 }}>{from ? `${from.category}, ` : 'In a category, and in none of its subcategories: '}{leastItems(all.reduce((a, b) => a + b.counted, 0), sees)}</div>
     <div className="card"><div className="srt-h" style={{ margin: 0 }}>Tick items</div>
       <ItemPicker from={all} picked={picked} locked={locked} waiting={waiting} onPick={(keys, on) => setPicked((p) => { const next = new Set(p); for (const k of keys) if (on) next.add(k); else next.delete(k); return next; })} />
       <div className="srt-f" style={{ marginTop: 10 }}>Ticking one ticks all its colours.</div></div>

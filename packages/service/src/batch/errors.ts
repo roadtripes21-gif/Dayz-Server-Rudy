@@ -15,6 +15,8 @@ export class BatchError extends Error {
   fixId?: string;
   /** The run failed before it touched anything: nothing of it can be left, whatever Git answers now. */
   untouched?: boolean;
+  /** The run was put back, but a name on the disk has other capitals than in Git: the sentence that says so. It is in the message too. */
+  capitals?: string;
   constructor(public code: BatchErrorCode, message: string) {
     super(message);
     this.name = 'BatchError';

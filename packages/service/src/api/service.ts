@@ -5,7 +5,7 @@ import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import { readdirSync } from 'node:fs';
 import { checkTypesNames, isExchangeCategory, zoneDisplayName, offerLine, tokenizeLines, parseTradersMap, sha256Hex, type ByteEdit, type TypesDoc, type TraderEntry, type MarketIndex } from '@studio/core';
 import { Store, type StoredProposal } from './store';
-import { Workspace, classify } from './workspace';
+import { Workspace, classify, noting } from './workspace';
 import { build, fromStored, named, previewMin, planOffer, type Built, type TypesReads } from './proposals';
 import { exportState, makeExport, markCopied } from './export';
 import { modsHealth } from './mods';
@@ -13,7 +13,7 @@ import { isPlaceNote, lineMarks, newPlaces, removeMapLines, saysNotWhich, zoneLo
 import { groupPercents, subcategories } from './subcategories';
 import { FEATURES, proposalMakers, type Feature, type Handler } from './features';
 import type { LookupFiles } from '../lookup/items';
-import { ApiError, bad, conflict, notFound, rangeErrorToApi } from './errors';
+import { ApiError, bad, conflict, couldNotLook, CouldNotLook, notFound, rangeErrorToApi } from './errors';
 import { applyBatch, type ProposedFileChange } from '../batch/batch';
 import { rollbackTo, previewRollback } from '../batch/rollback';
 import { verifySnapshotRestores } from '../batch/verify';
@@ -41,6 +41,8 @@ const LOCK_REASON: Record<string, string> = {
 };
 /** F-521: said with a proposal that could not be worked out again. It is not out of date, as far as Studio knows. */
 const UNSURE = 'Studio could not work out just now whether this still fits, because Git gave no answer. Try again.';
+/** A file it rests on could not be read. That is no change, so the proposal stays what it is until Studio can look again (F-685). */
+const UNSEEN = (path: string | null) => `Studio cannot tell just now whether this still fits, because it could not read ${path ?? 'a file that this rests on'}. Another program may be using it, or Windows does not let Studio open it. Nothing was changed. Try again in a moment.`;
 const BATCH_STATUS: Record<string, number> = {
   'bad-path': 400, 'bad-target': 400, 'empty-batch': 400, 'staged-changes': 409, 'external-change': 409, 'stale-proposal': 409, 'nothing-to-roll-back': 409, 'plan-changed': 409, 'unsafe-result': 422,
   // F-212: a clean-up that left something behind is a state the owner has to resolve with the printed commands (a conflict with the state of the working copy, 409);
@@ -231,8 +233,8 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
   const UNCONFIRMED_TEXT = (id: string) => `Studio started saving ${id} but did not record that the save finished, so it will not be applied again. Open History to see whether it was saved; do not make it again before you have looked. You can discard this proposal.`;
   // Step 8b (T1): the same request also reads the Market ONCE (each status of a trader-offer proposal re-plans against it). `verifiedMarket`
   // reads the Market files and compares their hashes (no size/time shortcut): used by approve and apply (F-141 round 2).
-  interface Reads { sha(path: string): Promise<string>; market(): Promise<MarketIndex>; once<T>(key: string, fn: () => Promise<T>): Promise<T>; from: TypesReads;
-    /** Percentages that could not be checked against Git just now, and why. That is not "stale": what they were made from may well be the same. */
+  interface Reads { sha(path: string): Promise<string>; market(): Promise<MarketIndex>; once<T>(key: string, fn: () => Promise<T>): Promise<T>; from: TypesReads; /** The files that this request could not open. */ held: Set<string>;
+    /** Proposals that could not be checked just now, because Git gave no answer or a file could not be opened, and why. That is not "stale": what they were made from may well be the same. */
     unsure: Map<string, string> }
   const reads = (verifiedMarket = false): Reads => {
     const seen = new Map<string, Promise<string>>();
@@ -240,7 +242,7 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
     const done = new Map<string, Promise<unknown>>(); // review R-10: a proposal's rebuild is made once per request, not once for its status and again for its view
     const once = <T,>(key: string, fn: () => Promise<T>) => { let r = done.get(key) as Promise<T> | undefined; if (!r) { r = fn(); done.set(key, r); } return r; };
     return {
-      once, unsure: new Map(),
+      once, unsure: new Map(), held: new Set(),
       from: { types: (path) => once(`types|${path}`, () => ws.types(path)), remembered: (path, doc) => once(`remembered|${path}`, () => rememberedNow(path, doc, once('history', () => economyHistory(opts.repoRoot)))) }, // the history once for all files: each reading of it asks Git several things
       sha: (path) => { let r = seen.get(path); if (!r) { r = ws.sha(path); seen.set(path, r); } return r; },
       market: () => (m ??= ws.marketIndex({ verify: verifiedMarket })),
@@ -258,9 +260,9 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
     if (p.status === 'applying') return 'unconfirmed'; // FR6 (X-59), FR7 (X-75): never approvable or applicable again; the owner can discard it. Its own status: it is NOT "the files changed", and "make it again" is the wrong advice
     if (p.status !== 'pending' && p.status !== 'approved') return p.status;
     for (const f of (p.payload as Built).files) {
-      if (f.create) { if (await ws.exists(f.path)) return 'stale'; continue; } // T5: a file the proposal makes must still be absent
+      if (f.create) { if (await ws.isThere(f.path).catch((e: unknown) => !unseen(p, rd, e))) return 'stale'; continue; } // T5: a file the proposal makes must still be absent
       let sha: string;
-      try { sha = await rd.sha(f.path); } catch { return 'stale'; }
+      try { sha = await rd.sha(f.path); } catch (e) { if (!unseen(p, rd, e)) return 'stale'; continue; }
       if (sha !== f.baseSha256) return 'stale';
     }
     // F-141 (GR-100, GR-041): a trader-offer proposal also relied on the Market (an added item or category must still be there).
@@ -276,8 +278,18 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
     if ((p.kind === 'types-percent' || makers.has(p.kind)) && !(await rd.once(`rebuild|${p.id}|${p.updatedAt}`, () => stillBuildsTheSame(p, rd)))) return 'stale';
     return p.status;
   }
+  /** Only a file that could not be opened just now: the proposal keeps its state, and the reason is kept for the list, and for approve and save, which refuse. */
+  function unseen(p: StoredProposal, rd: Reads, e: unknown): boolean {
+    const path = couldNotLook(e); if (path === undefined) return false;
+    if (!rd.unsure.has(p.id)) rd.unsure.set(p.id, UNSEEN(path)); return true;
+  }
+  /** Nothing is done with a proposal that could not be checked just now. */
+  const sureOf = (p: StoredProposal, rd: Reads): void => { const why = rd.unsure.get(p.id); if (why) throw new BatchError('history-unavailable', why); };
   const said = (b: Built) => JSON.stringify((b.preview.notes ?? []).filter((n) => !isPlaceNote(n)));
-  async function stillBuildsTheSame(p: StoredProposal, rd: Reads): Promise<boolean> {
+  /** Another answer, or none, while a file could not be opened says nothing about the proposal: it can come from that file alone. */
+  const orUnseen = (p: StoredProposal, rd: Reads, same: boolean): boolean => same || (rd.held.size > 0 && unseen(p, rd, new CouldNotLook([...rd.held][0]!, '')));
+  const stillBuildsTheSame = async (p: StoredProposal, rd: Reads): Promise<boolean> => orUnseen(p, rd, await noting(rd.held, () => buildsTheSame(p, rd)));
+  async function buildsTheSame(p: StoredProposal, rd: Reads): Promise<boolean> {
     try {
       const now = named(await make(p.request as Record<string, unknown>, rd.from), p.id);
       const was = (p.payload as Built).files;
@@ -293,7 +305,8 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
       });
     } catch (e) {
       if ((p.kind === 'types-percent' || makers.has(p.kind)) && e instanceof BatchError && (e.code === 'history-unavailable' || e.code === 'git-failed')) { rd.unsure.set(p.id, e.code === 'git-failed' ? UNSURE : e.message); return true; } // could not tell (also when Git gave no answer, F-521): said in the list, and refused on approve and apply
-      return false;
+      if (e instanceof ApiError && e.code === 'no-facts') { rd.unsure.set(p.id, `Studio cannot tell just now whether this still fits. ${e.message}`); return true; } // what the mods have is known from that file alone, and it is not one that a proposal changes
+      return unseen(p, rd, e);
     }
   }
   // The answer of the last re-plan for each trader-offer proposal. A plan depends only on the trader file's bytes (already shown to be the
@@ -315,7 +328,7 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
       const r = { index, same, warnings: plan.ok ? plan.warnings : null };
       replans.set(memoKey, r);
       return r;
-    } catch { return { same: false, warnings: null }; }
+    } catch (e) { return { same: unseen(p, rd, e), warnings: null }; }
   }
   type Row = { p: StoredProposal; status: string };
   /**
@@ -358,7 +371,7 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
     const revision = sha256Hex(Buffer.from(JSON.stringify([p.kind, p.request, b.summary, preview, p.requiresConfirmation, b.files])));
     const unsure = status === 'pending' || status === 'approved' ? rd.unsure.get(p.id) : undefined;
     if (unsure) preview = { ...preview, warnings: [...preview.warnings, unsure] }; // not in the revision: it says nothing about the change itself
-    return { id: p.id, kind: p.kind, status, revision, summary: b.summary, request: p.request, preview, requiresConfirmation: p.requiresConfirmation,
+    return { id: p.id, kind: p.kind, status, ...(unsure ? { unsure } : {}), revision, summary: b.summary, request: p.request, preview, requiresConfirmation: p.requiresConfirmation,
       confirmed: p.confirmed, batch: p.batch, conflictsWith: status === 'pending' || status === 'approved' ? conflictsWith : [], createdAt: p.createdAt, updatedAt: p.updatedAt };
   }
   async function statusesOfAll(rd: Reads): Promise<Row[]> { return Promise.all(store.list().map(async (p) => ({ p, status: await currentStatus(p, rd) }))); }
@@ -506,7 +519,7 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
     if (all.some((r) => typeof r?.id !== 'string' || typeof r.revision !== 'string' || !r.revision) || new Set(all.map((r) => r!.id)).size !== all.length) throw bad('Each proposal to take the place of needs its number and the revision it was shown with, once.');
     const since: Record<string, string> = { approved: 'has been approved in the meantime', applied: 'has been saved in the meantime', rejected: 'has been rejected in the meantime', stale: 'is out of date now', unconfirmed: 'may have been saved' };
     for (const r of all) {
-      const p = need(r!.id as string); const was = await currentStatus(p, rd); const why = since[was] ?? (r!.revision === (await viewOne(p.id, rd)).revision ? null : 'has been changed in the meantime');
+      const p = need(r!.id as string); const was = await currentStatus(p, rd); sureOf(p, rd); const why = since[was] ?? (r!.revision === (await viewOne(p.id, rd)).revision ? null : 'has been changed in the meantime');
       if (why) throw conflict('replaced-changed', `${p.id} ${why}, so the new proposal that was to take its place was not made. Look at what is there now, then send again.`);
     }
     return all.map((r) => r!.id as string);
@@ -522,7 +535,8 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
     for (const p of [...same.filter(isOpen), ...same.filter((x) => !isOpen(x))]) { // an open one is named first: that is the one he sees
       const open = isOpen(p); const f = (p.payload as Built).files[0]!;
       // "delete the zone and keep its traders" is about the zone alone; with its traders it is also about who stood there
-      if (request.kind === 'zone-delete' && (request.removeTraders !== true || request.was !== undefined) ? (await rd.sha(f.path).catch(() => null)) === f.baseSha256 : (await currentStatus({ ...p, status: 'pending' }, rd)) !== 'stale') continue;
+      const fits = request.kind === 'zone-delete' && (request.removeTraders !== true || request.was !== undefined) ? (await rd.sha(f.path).catch((e: unknown) => { unseen(p, rd, e); return null; })) === f.baseSha256 : (await currentStatus({ ...p, status: 'pending' }, rd)) !== 'stale';
+      sureOf(p, rd); if (fits) continue;
       throw conflict('unclear-which', `${p.id} was made by an older Studio, which did not write down which ${zone ? 'zone' : 'trader'} you saw, and the files have changed since. So Studio cannot tell whether this is still the same one, and no new proposal was made. ${open ? `Discard ${p.id}, open` : 'Open'} Traders and make the change there.`);
     }
   }
@@ -555,6 +569,7 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
     const rd = reads();
     const was = await currentStatus(p, rd);
     if (was !== 'pending') throw conflict('not-pending', `${p.id} is ${was} and can no longer be changed.`);
+    sureOf(p, rd);
     if (!body || typeof body !== 'object') throw bad('The changes are needed.');
     const { kind: _k, file: _f, revision, ...changes } = body as Record<string, unknown>;
     if (typeof revision !== 'string' || !revision) throw bad('Look at the proposal first: the request must carry the revision it was shown with.');
@@ -575,7 +590,7 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
     if (st === 'stale') throw conflict('stale-proposal', `${p.id} was made from files or percentages that have changed since. Make the proposal again.`);
     if (st === 'unconfirmed') throw conflict('save-unconfirmed', UNCONFIRMED_TEXT(p.id));
     if (st !== 'pending') throw conflict('not-pending', `${p.id} is ${st} and cannot be approved.`);
-    if (rd.unsure.has(p.id)) throw new BatchError('history-unavailable', rd.unsure.get(p.id)!);
+    sureOf(p, rd);
     if (typeof body?.revision !== 'string' || !body.revision) throw bad('Look at the proposal first: the request must carry the revision it was shown with.');
     const { revision, conflictsWith: clash } = await viewOne(p.id, rd);
     if (body.revision !== revision) throw conflict('proposal-changed', `${p.id} was changed after you looked at it, so it was not approved. Nothing was written. Look at it as it is now, then approve it.`);
@@ -641,7 +656,7 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
       if (st === 'stale') throw conflict('stale-proposal', `${p.id} was made from files or percentages that have changed since. Make the proposal again.`);
       if (st === 'unconfirmed') throw conflict('save-unconfirmed', UNCONFIRMED_TEXT(p.id));
       if (st !== 'approved') throw conflict('not-approved', `${p.id} is ${st}; only approved proposals can be applied.`);
-      if (rd.unsure.has(p.id)) throw new BatchError('history-unavailable', rd.unsure.get(p.id)!);
+      sureOf(p, rd);
     }
     const everything = await statusesOfAll(rd);
     for (const p of ps) {
@@ -743,9 +758,9 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
     try { return { status: 201, body: await noted((keepNote, complete) => rollbackTo({ repoRoot: opts.repoRoot, managedRoots: roots, target: body.target, token: body.token, now: opts.now, keepNote, complete })) }; }
     catch (e) {
       const held = heldFile(e);
-      const { recovery, plain, noFix } = e as BatchError;
+      const { recovery, plain, noFix, capitals } = e as BatchError;
       if (!held || recovery || plain || noFix) throw await wayOut(e); // with none of these the clean-up has seen that everything is back as it was (batch/recovery.ts)
-      throw new ApiError(409, 'file-in-use', `${held} could not be put back, because another program has it open or Windows does not allow it. Nothing was restored or changed. Close the program that uses it (an editor, antivirus, backup or sync tool), then restore again.`);
+      throw new ApiError(409, 'file-in-use', `${held} could not be put back, because another program has it open or Windows does not allow it. Nothing was restored${capitals ? '' : ' or changed'}. Close the program that uses it (an editor, antivirus, backup or sync tool), then restore again.${capitals ? ` ${capitals}` : ''}`);
     }
   }));
 

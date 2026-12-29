@@ -29,6 +29,7 @@ const both = (c: Counts) => `${n(c.nominal)} (min ${n(c.min)})`;
 async function placesOf(ws: Workspace, from: TypesReads): Promise<ReadonlySet<string>> {
   const names = await namesOf(ws); const mission = posix.dirname(names.path);
   const own = await Promise.all((await ws.list()).filter((p) => classify(p) === 'types' && modOfFile(p, mission) === null).map((p) => from.types(p)));
+  if (own.some((o) => !o.doc.ok)) return new Set(); // F-688: then nobody knows which are, and nothing is said of it
   return zonesOf(own.flatMap((o) => o.doc.entries), names.tiers);
 }
 

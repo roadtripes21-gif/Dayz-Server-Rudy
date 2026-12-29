@@ -13,7 +13,7 @@ import { errorText, SEND_RUNNING, SentBanner, useLeaveProtection, useSender } fr
 import { httpPrices, waitingPrices, type PricesApi, type PricesData } from './api';
 import { fetchedText, httpList, listAge, listTitle, THEIR_PAGE, type ListApi } from './list';
 import { EMPTY, away, awayText, decided, forget, isChosen, isNew, jobsOf, money, pickAll, sentOff, times, typedIn, unsentIn, wrongTexts, type Draft, type Waiting } from './model';
-import { PriceTable, type Focus } from './PriceTable';
+import { noList, PriceTable, type Focus } from './PriceTable';
 import { useList } from './useList';
 import { WhyPanel } from './Why';
 import './prices.css';
@@ -68,7 +68,7 @@ export function PricesScreen({ api, list = httpList, prices = httpPrices }: { ap
                   : 'Choose a price for a category, or open one and type your own. Nothing is written until you approve it in Proposals.'}
               </span>
               {every ? <span className="prc-every" role="group" aria-label="Use one for every category">
-                <span className="sub">For every category:</span><button type="button" className="btn small" onClick={() => forAll('own')}>Studio's own</button><button type="button" className="btn small" disabled={!data.both} onClick={() => forAll('theirs')}>brazzblood</button><button type="button" className="btn small" onClick={() => forAll(null)}>Leave them</button><button type="button" className="link" onClick={() => setEvery(false)}>Cancel</button>
+                <span className="sub">For every category:</span><button type="button" className="btn small" onClick={() => forAll('own')}>Studio's own</button><button type="button" className="btn small" disabled={!data.both} title={data.both ? undefined : noList(data.sources) ?? undefined} onClick={() => forAll('theirs')}>brazzblood</button><button type="button" className="btn small" onClick={() => forAll(null)}>Leave them</button><button type="button" className="link" onClick={() => setEvery(false)}>Cancel</button>
               </span> : <span className="prc-every">
                 <button type="button" className="btn" disabled={locked} onClick={() => setEvery(true)}>Use one for every category</button>
                 <button type="button" className="btn pri" disabled={locked || !jobs.length || wrong > 0} onClick={send}>{busy ? 'Sending…' : 'Send to Proposals'}</button>

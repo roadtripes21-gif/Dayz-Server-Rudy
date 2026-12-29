@@ -4,7 +4,8 @@
 // presses Send on the main screen, then approves and applies the proposals. Prices are set afterwards on the main screen.
 import { useMemo, useState } from 'react';
 import type { MarketItemRow, TraderFile } from '../api';
-import { MODE_VALUES, modeShort, modeText, modOf, NOBODY_SEEN, traderNames } from './model';
+import { MODE_VALUES, modeShort, modeText, modOf, traderNames } from './model';
+import { least } from '../shell/notKnown';
 
 export const SHOW_ITEMS = 200;
 
@@ -12,24 +13,25 @@ export interface AddPlace { label: string; traders: TraderFile[] }
 interface Props {
   places: AddPlace[];
   /** Zones with no trader in them, for the "No traders yet" line. */
-  emptyZones: string[];
+  emptyZones: { name: string; says: string }[];
   /** Market category files: name and items. */
   categories: { path: string; name: string; items: MarketItemRow[] }[];
   marketItems: MarketItemRow[];
   /** Does this trader already offer the item (its own list, one of its categories, or an unsent add)? */
   offers: (t: TraderFile, className: string) => boolean;
   itemCount: (t: TraderFile) => number;
+  /** Every category it lists could be read, so that is how many there are. */
+  countSure: (t: TraderFile) => boolean;
   start: string | null;
   busy: boolean;
   /** Market files and loot files that cannot be read, and whether a line of traders.map cannot be. */
   unread?: { market: string[]; types: string[] };
-  linesUnread: boolean;
   onAdd: (traders: TraderFile[], items: string[], mode: number) => void;
 }
 
 type Source = { kind: 'cat'; name: string } | { kind: 'mod'; name: string };
 
-export function AddItems({ places, emptyZones, categories, marketItems, offers, itemCount, start, busy, onAdd, unread, linesUnread }: Props) {
+export function AddItems({ places, emptyZones, categories, marketItems, offers, itemCount, countSure, start, busy, onAdd, unread }: Props) {
   const noTypes = unread?.types.length ? 'No types entry that Studio can read' : 'No types entry';
   // one entry per trader file, even when the file stands in several zones (X-7)
   const all = useMemo(() => [...new Map(places.flatMap((p) => p.traders).map((t) => [t.path, t])).values()], [places]);
@@ -95,12 +97,12 @@ export function AddItems({ places, emptyZones, categories, marketItems, offers, 
             {p.traders.map((t) => (
               <label key={t.path} className={`add-pick${chosen.has(t.path) ? ' on' : ''}`}>
                 <input type="checkbox" className="chk" disabled={busy || !t.ok} checked={chosen.has(t.path)} onChange={() => setChosen((cur) => toggle(cur, t.path))} />
-                <span>{called(t)}</span><span className="cnt">{t.ok ? itemCount(t) : 'read-only'}</span>
+                <span>{called(t)}</span><span className="cnt">{t.ok ? least(itemCount(t), countSure(t)) : 'read-only'}</span>
               </label>
             ))}
           </div>
         ))}
-        {emptyZones.map((z) => <div key={z} className="add-group"><div className="lab sublab">{z}</div><div className="sub">{linesUnread ? NOBODY_SEEN : 'No traders yet'}</div></div>)}
+        {emptyZones.map((z) => <div key={z.name} className="add-group"><div className="lab sublab">{z.name}</div><div className="sub">{z.says}</div></div>)}
       </section>
       <section className="card add-col" aria-label="2 Category">
         <div className="lab">2 Category</div>
@@ -122,7 +124,7 @@ export function AddItems({ places, emptyZones, categories, marketItems, offers, 
             const on = source?.kind === 'mod' && source.name === name;
             return (
               <button key={name} type="button" className={`add-pick${on ? ' on' : ''}`} aria-pressed={on} onClick={() => { setSource({ kind: 'mod', name }); setTicked(new Set()); setShowAll(false); setItemQuery(''); }}>
-                <span>{name}</span><span className="cnt">{n}</span>
+                <span>{name}</span><span className="cnt">{least(n, !unread?.market.length)}</span>
               </button>
             );
           })}
@@ -164,7 +166,7 @@ export function AddItems({ places, emptyZones, categories, marketItems, offers, 
         <div className="review-line">To <b>{traders.length}</b> trader{traders.length === 1 ? '' : 's'}</div>
         <div className="review-line">Already there <b>{already}</b> (skipped)</div>
         <div className="review-line">Protected <b>{protectedItems.length}</b></div>
-        {traders.map((t) => <div key={t.path} className="review-line" data-testid={`review-${t.file}`}>{called(t)} <b>{itemCount(t)} → {itemCount(t) + (after.get(t.path) ?? 0)}</b></div>)}
+        {traders.map((t) => <div key={t.path} className="review-line" data-testid={`review-${t.file}`}>{called(t)} <b>{least(itemCount(t), countSure(t))} → {least(itemCount(t) + (after.get(t.path) ?? 0), countSure(t))}</b></div>)}
         <div className="lab sublab">Players may</div>
         <select className="modesel" aria-label="Players may, items to add" value={mode} disabled={busy} onChange={(ev) => setMode(ev.target.value)}>
           {MODE_VALUES.map((m) => <option key={m} value={m} title={modeText(Number(m))}>{modeShort(Number(m))}</option>)}

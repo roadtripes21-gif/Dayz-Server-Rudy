@@ -1,6 +1,6 @@
 // Economy: the types file on the screen, what it holds, and what is in Proposals for it already.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { StudioApi, Subcategories, TypesData } from '../api';
+import type { StudioApi, Subcategories, TypesData, TypesFile as Listed } from '../api';
 import { errorText as msg } from '../shell/unsent';
 import { isVanillaFile } from './model';
 import { catKey } from './percent';
@@ -11,6 +11,8 @@ const defaultFile = (files: { path: string }[]) => (files.find((f) => isVanillaF
 
 export function useTypesFile(api: StudioApi) {
   const [files, setFiles] = useState<string[] | null>(null);
+  /** Files that could not be read, so that they are not in the list: he is told which, and why (F-691). */
+  const [left, setLeft] = useState<Listed[]>([]);
   const [file, setFile] = useState<string | null>(null);
   const [data, setData] = useState<TypesData | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -31,7 +33,7 @@ export function useTypesFile(api: StudioApi) {
     api.listTypesFiles().then((l) => {
       if (!live) return;
       const ok = l.filter((f) => f.ok !== false);
-      setFiles(ok.map((f) => f.path));
+      setFiles(ok.map((f) => f.path)); setLeft(l.filter((f) => f.ok === false));
       setFile(defaultFile(ok));
     }).catch((e) => live && setError(msg(e)));
     return () => { live = false; };
@@ -82,7 +84,7 @@ export function useTypesFile(api: StudioApi) {
     finally { if (latest()) setLooking(false); }
   }
 
-  return { files, file, fileRef, setFile, data, error, setError, open, openGroups, openUnknown, looking, loadOpen, read, lookAgain };
+  return { files, left, file, fileRef, setFile, data, error, setError, open, openGroups, openUnknown, looking, loadOpen, read, lookAgain };
 }
 export type TypesFile = ReturnType<typeof useTypesFile>;
 

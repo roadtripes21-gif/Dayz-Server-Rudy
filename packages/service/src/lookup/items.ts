@@ -7,7 +7,7 @@ import { FactsSchemaError } from '../facts/store';
 import { readFacts } from './facts-file';
 
 export interface LookupFiles { /** studio/item-facts.sqlite, made by `npm run facts`. */ factsPath?: string; /** Another server's list of items (JSON). */ itemListPath?: string; /** Where that list is fetched, when the owner asks for it. */ itemListUrl?: string; /** Where the AI part keeps its own files (Goal 6). Missing: AI is off. */ aiFolder?: string }
-export type SourceState = { ok: true } | { ok: false; message: string };
+export type SourceState = { ok: true } | { ok: false; message: string; /** It is there and could not be read, so what is in it is not known: that is not the same as none (F-692). */ unread?: true };
 export interface KnownItem {
   className: string;
   /** The ammunition it takes, by class name, and which of the two sources says so. Null: neither does. */
@@ -28,14 +28,14 @@ export function readItemList(path: string | undefined): { state: KnownItem['sour
   if (!path || !existsSync(path)) return { state: { ok: false, message: 'There is no list of items from another server yet. You can fetch one on Suggestions, Trader prices.' }, list: null };
   try {
     const list = parseItemList(readFileSync(path));
-    return list.ok ? { state: { ok: true, madeBy: list.madeBy, date: list.date }, list } : { state: { ok: false, message: list.issues[0]!.message }, list: null };
-  } catch (e) { return { state: { ok: false, message: `The list of items could not be opened: ${why(e)}` }, list: null }; }
+    return list.ok ? { state: { ok: true, madeBy: list.madeBy, date: list.date }, list } : { state: { ok: false, message: list.issues[0]!.message, unread: true }, list: null };
+  } catch (e) { return { state: { ok: false, message: `The list of items could not be opened: ${why(e)}`, unread: true }, list: null }; }
 }
 
 export function knownItem(files: LookupFiles, className: string): KnownItem {
   let facts: ItemFact[] = []; let mods: SourceState = { ok: true };
   if (!files.factsPath || !existsSync(files.factsPath)) mods = { ok: false, message: noFacts(files, "nothing is known from the mods' own files") };
-  else try { facts = readFacts(files.factsPath, className); } catch (e) { mods = { ok: false, message: factsProblem(e) }; }
+  else try { facts = readFacts(files.factsPath, className); } catch (e) { mods = { ok: false, message: factsProblem(e), ...(e instanceof FactsSchemaError && e.found !== undefined ? {} : { unread: true as const }) }; }
 
   const { state, list } = readItemList(files.itemListPath);
   const listed = list?.find(className) ?? null;

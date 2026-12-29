@@ -14,7 +14,7 @@ import { BatchError } from './errors';
 import { gitBlobOid } from './verify';
 import { LEDGER_DIR } from './ledger';
 import { checkManagedPath } from './paths';
-import type { FailureRecord } from './failure';
+import { capitalsNote, type FailureRecord } from './failure';
 import { clearPending, healOrRefuse, reconcileQuietly } from './commit';
 import { MISSING, OTHER, names, want, workingOid, fileIdentity, oidOfIdentity, tagTarget, currentBranch } from './fixstate';
 import { halfFix, halfRecord, halfWritten, locksOf, onlyPartOf } from './stopped';
@@ -44,7 +44,7 @@ export interface FixPreview {
   /** Proves the fix is for exactly what was previewed. */
   token: string;
 }
-export interface FixResult { id: string; uid: string; kind: 'batch' | 'rollback'; restored: string[]; removed: string[]; commitTakenBack: boolean; untracked: string[]; leftovers: string[]; staged: string[]; /** F-334: nothing was put back, because the run is complete. */ saved?: true; /** F-344: nothing was put back, because that was done already. */ putBack?: true; /** Git's staging area could not be brought up to date after a later save yet, so it is not said that Studio can work again. */ waits?: true }
+export interface FixResult { id: string; uid: string; kind: 'batch' | 'rollback'; restored: string[]; removed: string[]; commitTakenBack: boolean; untracked: string[]; leftovers: string[]; staged: string[]; /** F-334: nothing was put back, because the run is complete. */ saved?: true; /** F-344: nothing was put back, because that was done already. */ putBack?: true; /** Git's staging area could not be brought up to date after a later save yet, so it is not said that Studio can work again. */ waits?: true; /** A name that has other capitals on the disk than in Git (failure.ts, capitalsNote). */ capitals?: string }
 
 const LEDGER_REL = /^studio\/ledger\/[BR]-\d{4,}\.json$/;
 const show = (list: string[]) => list.join(', '); // every name, none cut off (X-25)
@@ -230,7 +230,7 @@ export async function fixFromSnapshot(o: FixOptions, rec: FailureRecord, token: 
   // 3. FR6: Studio never writes the owner's index while a run fails. FR8 (X-88): but while the failed run's commit was still HEAD, its unfinished-staging note may have been finished
   // (the note could not be removed); then the owner's entries hold that commit's versions. Each entry that holds EXACTLY the failed commit's version is put back to the snapshot's; any other entry is the owner's and stays
   let stagingBack = true;
-  if (rec.made) stagingBack = (await reconcileQuietly(o.repoRoot, rec.made, rec.preHead, [...rec.files.map((f) => f.path), rec.ledgerRel])).ok;
+  if (rec.made) stagingBack = (await reconcileQuietly(o.repoRoot, rec.made, rec.preHead, [...rec.files.flatMap((f) => (f.alsoCalled === undefined ? [f.path] : [f.path, f.alsoCalled])), rec.ledgerRel])).ok;
 
   // 4. the temporary files and the record
   for (const f of rec.files) for (const tmp of tmpNames(f.path)) await clear(tmp);
@@ -271,5 +271,6 @@ export async function fixFromSnapshot(o: FixOptions, rec: FailureRecord, token: 
     if ((await tagTarget(o.repoRoot, t)) !== null) throw Object.assign(new BatchError('restore-failed', `The files for ${label} are back as they were, but Studio could not delete the snapshot tag "${t}". Studio kept its notes about the failure, so "Fix this for me" can be pressed again once Git is free.`), { recovery: rec });
   }
   const untracked = names((await git(o.repoRoot, ['ls-files', '--others', '--exclude-standard', '-z', '--', ...o.managedRoots])).stdout);
-  return { id: rec.id, uid: rec.uid, kind: rec.kind, restored: l.restore, removed: l.remove, commitTakenBack, untracked, leftovers, staged };
+  const capitals = await capitalsNote(o.repoRoot, o.managedRoots, rec.files.filter((f) => f.snapshotOid !== null).map((f) => f.path));
+  return { id: rec.id, uid: rec.uid, kind: rec.kind, restored: l.restore, removed: l.remove, commitTakenBack, untracked, leftovers, staged, ...(capitals ? { capitals } : {}) };
 }

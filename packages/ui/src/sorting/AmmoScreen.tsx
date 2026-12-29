@@ -4,9 +4,10 @@ import type { Proposal, StudioApi } from '../api';
 import { ScreenButtons } from '../shell/ScreenButtons';
 import { Shell } from '../shell/Shell';
 import { useLeaveProtection } from '../shell/unsent';
-import { aboutRow, ammoName, cameFrom, drafts, draftSays, gunsText, isChanged, isDraft, isOpen, linesOf, lit, partsOf, sizeOfRow, whyDraft, type Picks } from './ammo';
+import { aboutRow, ammoName, cameFrom, MAY_CHANGE, DRAFT_UNSURE, drafts, draftSays, gunsText, isChanged, isDraft, isOpen, linesOf, lit, partsOf, sizeOfRow, whyDraft, type Picks } from './ammo';
 import { httpSortingApi, sortingOf, type AmmoRow, type AmmoTable, type AmmoTiers, type SortingApi } from './api';
-import { count, items } from './model';
+import { least, leastItems, modsSure, ownUnread } from '../shell/notKnown';
+import { count } from './model';
 import { Alerts, TierButtons, Unread } from './parts';
 import { saveList, SavedNotes, useKeyboardBack } from './saveList';
 import { SpawnMap } from './SpawnMap';
@@ -23,6 +24,7 @@ export function AmmoScreen({ api, sorting = httpSortingApi }: { api: StudioApi; 
   const changed = useMemo(() => rows.filter((r) => isChanged(r, picks)).length, [rows, picks]); const open = rows.some((r) => isOpen(r, picks)); const first = rows.every((r) => r.saved === null);
   const leaveDialog = useLeaveProtection({ unsent: changed, busy, what: `You changed ${count(changed)} line${changed === 1 ? '' : 's'} of the table and did not save ${changed === 1 ? 'it' : 'them'}. Leave and lose that?` });
 
+  const sure = !data || modsSure(data), own = !ownUnread(data?.unread ?? []); // without a loot file the numbers are only the least they can be, and without the map's own a draft can be another one
   const aside = useRef<HTMLElement>(null); useKeyboardBack(busy, aside);
   // it may have been decided in another window; it listens from the very moment the screen says that something waits
   useLayoutEffect(() => { if (waits === null) return; const again = () => void load(); window.addEventListener('focus', again); return () => window.removeEventListener('focus', again); }, [waits, load]);
@@ -48,7 +50,7 @@ export function AmmoScreen({ api, sorting = httpSortingApi }: { api: StudioApi; 
           <SavedNotes busy={busy} done={done} left={left} />
           {waits && !left ? <div className="srt-note warn" role="note"><span>A change to this table waits in Proposals ({waits}). It says there what changes. Approve or reject it there first.{first || changed ? '' : ' Below is the table that counts now.'}</span><a className="link" href="#/proposals">Open Proposals</a></div> : null}
           {data ? <>
-            <Unread files={data.unread} />
+            <Unread files={data.unread} counts />
             {data.sources.facts.ok ? null : <div className="srt-note" role="note">{data.sources.facts.message} Until then Studio knows the ammunition of fewer items.</div>}
             <div className="card grow table-card">
               <table className="srt-table srt-ammo">
@@ -56,11 +58,11 @@ export function AmmoScreen({ api, sorting = httpSortingApi }: { api: StudioApi; 
                 <thead><tr><th>Ammunition</th><th>Your mod items</th><th>Where this draft comes from</th><th>Guns</th><th>Magazines and ammunition</th></tr></thead>
                 <tbody>
                   {rows.map((r) => {
-                    const now = lit(r, picks); const name = ammoName(r.name); const parts = partsOf(r); const said = isDraft(r, picks) ? cameFrom(r) : 'your own choice';
+                    const now = lit(r, picks); const name = ammoName(r.name); const parts = partsOf(r); const said = isDraft(r, picks) ? own ? cameFrom(r) : MAY_CHANGE : 'your own choice';
                     return (
                       <tr key={r.ammo} className={focused === r ? 'on' : ''} data-testid="ammo">
                         <td><button type="button" className="srt-name" aria-current={focused === r ? 'true' : undefined} onClick={() => setFocus(r.ammo)}><b>{name}</b></button></td>
-                        <td>{count(sizeOfRow(r))} <span className="srt-f">{gunsText(parts.guns)}</span></td>
+                        <td>{least(sizeOfRow(r), sure)} <span className="srt-f">{gunsText(parts.guns, sure)}</span></td>
                         <td className="srt-f">{r.saved === null && !first ? <><span className="warntext">not saved yet</span>, </> : isChanged(r, picks) ? <><span className="warntext">changed</span>, </> : null}{said}</td>
                         <td><TierButtons on={now.guns} names={data} of={`guns for ${name}`} disabled={locked} onChange={(t) => pick(r, 'guns', t)} /></td>
                         <td><TierButtons on={now.rest} names={data} of={`magazines and ammunition for ${name}`} disabled={locked} onChange={(t) => pick(r, 'rest', t)} /></td>
@@ -69,11 +71,11 @@ export function AmmoScreen({ api, sorting = httpSortingApi }: { api: StudioApi; 
                   })}
                 </tbody>
               </table>
-              {rows.length ? null : <div className="empty sub">{data.sources.facts.ok ? 'None of your mods has guns or magazines in the working copy, so there is nothing to choose yet.' : "Studio does not know yet which ammunition your mods' guns take, so there is nothing to choose."}</div>}
-              {table.unused.length ? <div className="srt-f srt-kept">Also in your table, for ammunition that no mod item takes now: {table.unused.map(ammoName).join(', ')}. Studio keeps {table.unused.length === 1 ? 'that line' : 'those lines'}.</div> : null}
+              {rows.length ? null : <div className="empty sub">{!sure ? 'No loot file that could be read has guns or magazines of a mod, so there is nothing to choose just now.' : data.sources.facts.ok ? 'None of your mods has guns or magazines in the working copy, so there is nothing to choose yet.' : "Studio does not know yet which ammunition your mods' guns take, so there is nothing to choose."}</div>}
+              {table.unused.length ? <div className="srt-f srt-kept">Also in your table, for ammunition that no mod item takes now{sure ? '' : ', as far as Studio can read'}: {table.unused.map(ammoName).join(', ')}. Studio keeps {table.unused.length === 1 ? 'that line' : 'those lines'}.</div> : null}
             </div>
             <div className="card foot ecofoot">
-              <span className="selected-line" data-testid="ammo-line"><b>{count(rows.length)} kind{rows.length === 1 ? '' : 's'} of ammunition, {items(rows.reduce((n, r) => n + sizeOfRow(r), 0)).replace(/items?$/, (w) => `mod ${w}`)}.</b>{' '}
+              <span className="selected-line" data-testid="ammo-line"><b>{least(rows.length, sure)} kind{rows.length === 1 && sure ? '' : 's'} of ammunition, {leastItems(rows.reduce((n, r) => n + sizeOfRow(r), 0), sure).replace(/items?$/, (w) => `mod ${w}`)}.</b>{' '}
                 {open || !rows.length ? <>{changed ? `You changed ${count(changed)} line${changed === 1 ? '' : 's'}. ` : first && rows.length ? 'This is a draft, not saved yet. ' : ''}Saving changes no server file. The new tiers show in Sort items, for you to tick and approve.</> : 'Your table is saved. Its tiers show in Sort items, for you to tick and approve.'}</span>
               <span style={{ display: 'flex', gap: 14, flex: 'none' }}>
                 <button type="button" className="btn srt-quiet" disabled={locked || rows.every((r) => isDraft(r, picks))} onClick={() => { setPicks(drafts(table)); setDone(null); }}>Back to the draft</button>
@@ -83,7 +85,7 @@ export function AmmoScreen({ api, sorting = httpSortingApi }: { api: StudioApi; 
           </> : failed ? null : <div className="empty sub">Sorting the items of your mods…</div>}
         </div>
         {data ? <aside ref={aside} tabIndex={-1} className="adv srt-panel" aria-label="The chosen ammunition">
-          {focused ? <About row={focused} picks={picks} /> : <div className="adv-title">Tiers by ammunition</div>}
+          {focused ? <About row={focused} picks={picks} own={own} sure={sure} /> : <div className="adv-title">Tiers by ammunition</div>}
           <div className="card dark"><div className="lab">What goes first for an item's tiers</div>
             <div className="srt-steps">
               <span className="n">1</span><span>Proof in the mods' own files</span><span className="srt-f">High</span>
@@ -100,10 +102,10 @@ export function AmmoScreen({ api, sorting = httpSortingApi }: { api: StudioApi; 
   );
 }
 
-function About({ row, picks }: { row: AmmoRow; picks: Picks }) {
+function About({ row, picks, own, sure }: { row: AmmoRow; picks: Picks; own: boolean; sure: boolean }) {
   const other = draftSays(row, picks);
   return <>
     <div className="adv-title">{ammoName(row.name)}</div>
-    <div className="card"><div className="what">{aboutRow(row)}</div><div className="srt-f" style={{ marginTop: 10 }}>{whyDraft(row)}</div>{other ? <div className="srt-f" style={{ marginTop: 10 }}>{other}</div> : null}</div>
+    <div className="card"><div className="what">{aboutRow(row, sure)}</div><div className="srt-f" style={{ marginTop: 10 }}>{own ? whyDraft(row) : DRAFT_UNSURE}</div>{other ? <div className="srt-f" style={{ marginTop: 10 }}>{other}</div> : null}</div>
   </>;
 }

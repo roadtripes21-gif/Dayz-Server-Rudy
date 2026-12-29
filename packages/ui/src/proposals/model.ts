@@ -28,6 +28,7 @@ export interface RowState { label: string; tone: Tone; selectable: boolean; atte
 export function rowState(p: Proposal): RowState {
   if (p.status === 'unconfirmed') return { label: 'Save not confirmed', tone: 'warn', selectable: false, attention: true, needsConfirm: false };
   if (p.status === 'stale') return { label: 'Stale', tone: 'warn', selectable: false, attention: true, needsConfirm: false };
+  if (p.unsure) return { label: 'Not known just now', tone: 'warn', selectable: false, attention: true, needsConfirm: false };
   if (p.conflictsWith.length) return { label: 'Conflict', tone: 'bad', selectable: false, attention: true, needsConfirm: false };
   if (p.status === 'pending' && p.requiresConfirmation && !p.confirmed) return { label: 'Needs confirmation', tone: 'warn', selectable: true, attention: true, needsConfirm: true };
   if (p.status === 'approved') return { label: 'Approved', tone: 'info', selectable: true, attention: false, needsConfirm: false };

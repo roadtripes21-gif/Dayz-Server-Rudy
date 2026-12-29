@@ -2,6 +2,7 @@
 import { Fragment, type ReactNode } from 'react';
 import { tierColour, tierLabel } from '../tier-map/TierMap';
 import type { SortingData, Sure } from './api';
+import { LEAST_MEANS } from '../shell/notKnown';
 import { either, tooShort } from './model';
 
 export type Names = Pick<SortingData, 'zones' | 'tiers'>;
@@ -45,6 +46,6 @@ export function Alerts({ error, failed, busy, onAgain }: { error: string | null;
     {failed ? <div className="alert" role="alert">{failed} <button type="button" className="btn small" disabled={busy} onClick={() => void onAgain()}>Try again</button></div> : null}
   </>;
 }
-export const Unread = ({ files }: { files: SortingData['unread'] }) => <>{files.map((u) => <div key={u.path} className="srt-note warn" role="note">{u.path} could not be read, so its items are not here: {u.message}</div>)}</>;
+export const Unread = ({ files, counts = false }: { files: SortingData['unread']; /** The screen shows numbers that are too low without them. */ counts?: boolean }) => <>{files.map((u) => <div key={u.path} className="srt-note warn" role="note">{u.path} could not be read, so its items are not here: {u.message}</div>)}{counts && files.length ? <div className="srt-note" role="note">{LEAST_MEANS}</div> : null}</>;
 /** Words that are left out, because they are too short to tell items apart. */
 export function ShortWords({ text }: { text: string }) { const short = tooShort(text); return short.length ? <div className="srt-f warntext" style={{ marginTop: 8 }}>A word needs at least two letters, so {either(short)} does not count.</div> : null; }
