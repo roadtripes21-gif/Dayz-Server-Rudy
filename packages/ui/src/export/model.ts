@@ -35,6 +35,7 @@ export function checkText(c: ExportCheck, toCopy: number, more = false, counted 
     case 'other-unreadable': return ok ? ['Other files.', 'No fault found in the kinds of file Studio checks.'] : [`${s(k, 'file')} Studio cannot read or edit, or with a fault.`, 'This does not stop you: the server may still read them.'];
     case 'loot-lines': return ['Loot files that cfgeconomycore.xml names.', `${!counted ? 'Some' : k === 1 ? 'One' : n(k)} would be missing on your server, or Studio cannot tell. Unless it says something else below, take ${k === 1 ? 'its line' : 'their lines'} out on the Loot files screen, or go back in History to before ${k === 1 ? 'it was' : 'they were'} added.`];
     case 'loot-folder': return [`${s(k, 'file lies', 'files lie')} in the folder mod_loot of your working copy.`, `Export puts the files of your mods there by itself, so it cannot tell whether ${k === 1 ? 'this one is' : 'these are'} to go to your server. What to do stands below. Then check again.`];
+    case 'last-check': return [`The last check found ${counted ? s(k, 'file that does', 'files that do') : 'some files that do'} not fit.`, `Before it makes a folder, Studio works out what your server would hold if you did what the list says, and compares that with your working copy. What it found stands below. Then check again.`];
     default: return [String(c.id), ''];
   }
 }
@@ -58,7 +59,7 @@ export const WAITING = { label: 'Checking…', tone: 'mute' as Tone };
 /** A file that a "Fix" line names is not called "Replace", "New file" or "Delete" anywhere: first that line has to be put right (fresh review R-3 of 24 Dec, F-339). */
 export const LOOK_FIRST = { label: 'Look first', tone: 'warn' as Tone };
 /** A deleted file that a "Fix" line is about only because another file still names it is really gone. */
-export const lookFirst = (f: ExportFile, checks: ExportCheck[]): string => (f.change === 'delete' && checks.some((c) => c.level === 'fix' && c.items.some((i) => i.path.toLowerCase() === f.path.toLowerCase())) ? 'may still be in your working copy: see the "Fix" line above' : 'see the "Fix" line above');
+export const lookFirst = (f: ExportFile, checks: ExportCheck[]): string => (f.change === 'delete' && checks.some((c) => c.level === 'fix' && c.id !== 'last-check' && c.items.some((i) => i.path.toLowerCase() === f.path.toLowerCase())) ? 'may still be in your working copy: see the "Fix" line above' : 'see the "Fix" line above');
 /** Windows sees two names that differ only in capitals as one file. */
 export const toPutRight = (checks: ExportCheck[]): ((f: ExportFile) => boolean) => { const paths = new Set(checks.filter((c) => c.level === 'fix').flatMap((c) => c.items.flatMap((i) => [i.path, ...(i.also ?? [])]).map((p) => p.toLowerCase()))); return (f) => paths.has(f.path.toLowerCase()); };
 export const CHANGE: Record<ExportFile['change'], { label: string; tone: Tone }> = { replace: { label: 'Replace', tone: 'info' }, new: { label: 'New file', tone: 'ok' }, delete: { label: 'Delete', tone: 'bad' } };

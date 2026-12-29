@@ -39,6 +39,7 @@ While something put in by hand is not saved in Git, Export also shows the line "
 | DV-178, of another map | Loot files | Copy `mpmissions\empty.deerisle\db\types.xml` to a new folder `mpmissions\other.map\db`. |
 | DV-179, a mod's example | Loot files | The same, with the new folder `mods\Example\mpmissions\dayz.example\db`. |
 | DV-179, records not read | Loot files | Tick a mod's file, approve and save. Then, in `studio\ledger` beside `server-copy`, take the last `}` out of the newest file. Put it back when you have looked. |
+| DV-190, the last check | Export and Validate | Tick a mod's file, approve and save. Make the export folder and press "I've copied them" (nothing has to be copied for this test). Then move `cfgeconomycore.xml` out of `mpmissions\empty.deerisle` and save that in Git (or ask Claude for a test copy). |
 | DV-175 | Loot files | `cfgeconomycore.xml` needs two kinds of line ending in one file, which Notepad does not make. Ask Claude for a test copy that has it. |
 | DV-176, only a mod has the list | Sorting | Move `cfglimitsdefinition.xml` from `mpmissions\empty.deerisle` to a new folder `mods\Example`. |
 | DV-162, DV-163, DV-164, DV-176, a file Git ignores | Loot files, Export and Validate | Copy a mod's loot file to a new folder `mods\storage_test`. On Loot files press "storage_test" and read "Why?". Then open Export and Validate. |

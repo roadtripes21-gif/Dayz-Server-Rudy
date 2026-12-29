@@ -1,9 +1,9 @@
 // X1: a copy that cannot be written (disk full, antivirus) is said as such, not as a Git fault, and leaves nothing behind. SYNTHETIC files.
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const block = vi.hoisted(() => ({ on: false, spoil: false, rename: false, half: false as false | true | 'none' | 'denied', markedFirst: null as boolean | null, noDelete: false, deletes: [] as string[][] }));
+const block = vi.hoisted(() => ({ on: false, spoil: false, rename: false, half: false as false | true | 'none' | 'denied', markedFirst: null as boolean | null, noDelete: false, deletes: [] as string[][], meanwhile: null as null | ((part: string) => void) }));
 vi.mock('node:fs/promises', async (original) => {
   const real = await original<typeof import('node:fs/promises')>();
   return { ...real,
@@ -15,7 +15,7 @@ vi.mock('node:fs/promises', async (original) => {
       }
       return real.rename(from, to);
     },
-    open: (path: string, ...rest: unknown[]) => (block.on && /E-\d{4}\.part/.test(String(path)) ? Promise.reject(Object.assign(new Error('ENOSPC: no space left on device, open'), { code: 'ENOSPC' })) : (real.open as any)(path, ...rest)) };
+    open: (path: string, ...rest: unknown[]) => { const part = /^.*E-\d{4}\.part/.exec(String(path))?.[0]; if (part && block.meanwhile) { const f = block.meanwhile; block.meanwhile = null; f(part); } return (block.on && /E-\d{4}\.part/.test(String(path)) ? Promise.reject(Object.assign(new Error('ENOSPC: no space left on device, open'), { code: 'ENOSPC' })) : (real.open as any)(path, ...rest)); } };
 });
 vi.mock('../src/batch/git', async (original) => {
   const real = await original<typeof import('../src/batch/git')>();
@@ -33,7 +33,7 @@ import { makeRig, TYPES, type Rig } from './api-helpers';
 import { BatchError } from '../src/batch/errors';
 
 let rig: Rig;
-afterEach(async () => { Object.assign(block, { on: false, spoil: false, rename: false, half: false, markedFirst: null, noDelete: false, deletes: [] }); await rig?.cleanup(); });
+afterEach(async () => { Object.assign(block, { on: false, spoil: false, rename: false, half: false, markedFirst: null, noDelete: false, deletes: [], meanwhile: null }); await rig?.cleanup(); });
 
 describe('POST /api/export when a file cannot be written', () => {
   it('names the disk and antivirus, not Git; no folder and no mark stay behind; the next try works', async () => {
@@ -61,6 +61,17 @@ describe('POST /api/export when a file cannot be written', () => {
     const r = await rig.post('/api/export', { token });
     expect(r.body.error).toMatchObject({ code: 'export-failed', message: expect.stringContaining('not the same when it was read back') });
     expect(readdirSync(join(rig.repo.root, 'studio', 'export')).filter((f) => f.startsWith('E-'))).toEqual([]);
+  });
+  it('the whole folder is looked at before it gets its name: something else in it, or a save meanwhile, and there is no folder', async () => {
+    rig = await makeRig();
+    const p = (await rig.post('/api/proposals', { kind: 'types', file: TYPES, name: 'Ratio', nominal: 30 })).body;
+    await rig.post(`/api/proposals/${p.id}/approve`, {}); await rig.post('/api/batches', { proposalIds: [p.id] });
+    const token = (await rig.get('/api/export')).body.token; const none = () => { expect(readdirSync(join(rig.repo.root, 'studio', 'export')).filter((f) => f.startsWith('E-'))).toEqual([]); expect(rig.repo.git('tag', '-l', 'studio-export/*').trim()).toBe(''); };
+    block.meanwhile = (part) => writeFileSync(join(part, 'stranger.xml'), 'x');
+    expect((await rig.post('/api/export', { token })).body.error).toMatchObject({ code: 'export-failed', message: expect.stringContaining('stranger.xml was not put there by Studio') }); none();
+    block.meanwhile = () => { rig.repo.git('commit', '-q', '--allow-empty', '-m', 'meanwhile'); };
+    expect((await rig.post('/api/export', { token })).body.error).toMatchObject({ code: 'plan-changed', message: expect.stringContaining('Something was saved while the folder was being made') }); none();
+    expect((await rig.post('/api/export', { token: (await rig.get('/api/export')).body.token })).status).toBe(201);
   });
   it('the folder is written down in Git before it gets its own name, so a crash leaves no folder Studio does not know; a failed rename leaves neither (review S-2)', async () => {
     rig = await makeRig();
