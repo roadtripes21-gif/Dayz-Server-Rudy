@@ -93,8 +93,8 @@ function lostMapFiles(listed: readonly string[], files: readonly WorkingCopyChan
   const lines = (path: string): CheckItem[] => {
     const dir = mapDir(path), at = low(dir); const map = maps.get(at); const isCore = low(posix.basename(path)) === 'cfgeconomycore.xml', loot = isLoot(path);
     if (!map && !listed.some((p) => low(posix.dirname(p)) === at && isOwnFile(p))) {
-      // a map that only got another name takes these files with it. One that is new on the list and lacks this one is most likely that map, without the lines for its loot files, or without its own
-      const isNext = (m: GameMap) => (loot ? !listed.some(has(m.dir, 'db/types.xml')) && files.some((f) => f.change === 'new' && has(m.dir, 'cfgeconomycore.xml')(f.path)) : m.core === undefined && files.some((f) => f.change === 'new' && has(m.dir, 'db/types.xml')(f.path)));
+      // a map that only got another name takes these files with it. One that lacks this one, and has another of its files new on the list, is most likely that map, without the lines for its loot files, or without its own
+      const isNext = (m: GameMap) => (loot ? !listed.some(has(m.dir, 'db/types.xml')) : m.core === undefined) && files.some((f) => f.change === 'new' && (has(m.dir, 'db/types.xml')(f.path) || (isOwnFile(f.path) && low(posix.dirname(f.path)) === low(m.dir))));
       const next = (isCore || loot) && !offServer.has(low(path)) && [...maps.values()].find(isNext); const what = loot ? 'db/types.xml' : 'cfgeconomycore.xml';
       return next ? [{ path, detail: `The map in ${dir} is gone from your working copy, and the one in ${next.dir} is new and has no ${what}. If it is the same map with another name, put that file into its new folder. If the new map really has none yet, copy one into it from your server first. If that folder is only a copy, delete it.`, ...about(isCore ? lootOf(dir) : []) }] : [];
     }
