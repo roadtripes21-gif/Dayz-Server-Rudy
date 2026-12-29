@@ -124,7 +124,7 @@ Claude compared all 104 Golden Rules and D-001 to D-041 with the owner's message
 
 **The list of files that need a yes is a little wider than the start named in D-044.** It covers all of the service's code, not only the parts for batches, setup and export, so that code moved to a new file cannot drop off it. It also covers the approved pictures, the starting point of the project, and the tiers and prices approach the owner agreed.
 
-The rules on writing and restoring server files (GR-096 to GR-100) and on clear approval (GR-003, GR-007) stay as strict as they were. About 20 Golden Rules repeat another one; merging them waits for the fresh review after milestone 1.
+The rules on writing and restoring server files (GR-096 to GR-100) and on clear approval (GR-003, GR-007) stay as strict as they were. About 20 Golden Rules repeat another one; merging them waits for the fresh review after milestone 1. (On 27 December, 23:24 UTC, the owner said that he does not want to loosen anything, so none are merged.)
 
 ## Formal amendment records (charter, "Mandatory application", section 8)
 
