@@ -8,7 +8,7 @@ import { SORT_HREF } from '../sorting/SortScreen';
 import { Alerts, Mono } from '../sorting/parts';
 import '../sorting/sorting.css';
 import { httpLootApi, type LootApi, type LootData, type LootFile, type LootLine } from './api';
-import { blockedBy, callIt, couldBe, count, fileName, inStudio, isOwn, isTicked, items, lineWaits, list, namedOtherwise, nameOf, noYes, notKnown, isExample, placeTaken, readRows, tickedFiles, twinsOf, unreadFiles, waitingFiles, type Clash, type Row, type Ticks } from './model';
+import { blind, blockedBy, callIt, couldBe, count, fileName, inStudio, isOwn, isTicked, items, lineWaits, list, namedOtherwise, nameOf, noYes, notKnown, isExample, placeTaken, readRows, tickedFiles, twinsOf, unreadFiles, unsureRows, waitingFiles, type Clash, type Row, type Ticks } from './model';
 import { Card, Foot, Lit, Tile, Waits } from './parts';
 import { useLoot } from './useLoot';
 import './loot.css';
@@ -22,13 +22,13 @@ const sum = (files: readonly LootFile[]) => files.reduce((n, f) => n + f.items, 
 export function FilesScreen({ api, loot = httpLootApi }: { api: StudioApi; loot?: LootApi }) {
   const { data, open, failed, load } = useLoot(api, loot.files); const { busy, send } = useSender(api); const [error, setError] = useState<string | null>(null); const [sent, setSent] = useState<Proposal[] | null>(null);
   /** The ticks he set or took off himself, and how those stood when he last sent. */ const [his, setHis] = useState(NONE); const [settled, setSettled] = useState(NONE); const [focus, setFocus] = useState<string | null>(null);
-  const waits = useMemo(() => waitingFiles(open ?? []), [open]); const ticked = data ? tickedFiles(data, his, waits.files) : []; const read = data ? readRows(data) : []; const rest = data ? unreadFiles(data) : [];
-  const changed = rest.filter((f) => isTicked(f, his) !== isTicked(f, settled) && !waits.files.has(f.path)).length; const locked = busy || !open || !data || data.core.problem !== null;
+  const waits = useMemo(() => waitingFiles(open ?? []), [open]); const ticked = data ? tickedFiles(data, his, waits.files) : []; const read = data ? readRows(data) : []; const unsure = data ? unsureRows(data) : []; const rest = data ? unreadFiles(data) : [];
+  const changed = rest.filter((f) => isTicked(f, his) !== isTicked(f, settled) && !waits.files.has(f.path)).length; const locked = busy || !open || !data || data.core.problem !== null || blind(data); // what is safe to add or take out rests on Studio's records
   const leaveDialog = useLeaveProtection({ unsent: changed, busy, what: `You changed ${count(changed)} tick${changed === 1 ? '' : 's'} and did not send that to Proposals. Leave and lose it? Nothing has been written or proposed.` });
   const hooks = { start: () => { setError(null); setSent(null); }, error: setError, refresh: load, done: (made: Proposal[]) => { if (made.length) setSent(made); } };
   const flip = (f: LootFile) => { setFocus(f.path); setHis((o) => new Map(o).set(f.path, !isTicked(f, o))); };
   const stop = (l: LootLine) => void send([{ request: { kind: 'loot-drop', lines: [{ folder: l.folder, file: l.file }] }, onSent: () => {} }], hooks);
-  const all: Row[] = [...read, ...rest.map((f) => ({ key: f.path, file: f, line: null, name: nameOf(f) }))]; const focused = all.find((r) => r.key === focus) ?? all.find((r) => r.file?.status === 'look') ?? all.find((r) => r.file?.status === 'ready') ?? all[0] ?? null;
+  const all: Row[] = [...read, ...unsure, ...rest.map((f) => ({ key: f.path, file: f, line: null, name: nameOf(f) }))]; const focused = all.find((r) => r.key === focus) ?? all.find((r) => r.file?.status === 'look') ?? all.find((r) => r.file?.status === 'ready') ?? all[0] ?? null;
 
   return (
     <Shell api={api} title="Sorting: the loot files the game reads" current="Sorting">
@@ -42,6 +42,7 @@ export function FilesScreen({ api, loot = httpLootApi }: { api: StudioApi; loot?
           {data ? <>
             <Tiles data={data} ticked={ticked} />
             {data.core.problem ? <div className="srt-note warn" role="note"><span><b>{dark(data) ? 'Studio cannot tell what the game reads.' : 'Nothing can be ticked or taken out here now.'}</b> {data.core.problem}</span></div> : null}
+            {blind(data) ? <div className="srt-note warn" role="note"><span><b>Studio cannot read its own records just now.</b> So it does not know which lines are its own, which files you approved, or which you had it stop reading. Nothing is ticked for you, and nothing can be ticked or taken out until then. Open this screen again in a moment. If this stays, Export and Validate says what is wrong.</span></div> : null}
             <div className="card grow table-card">
               <table className="srt-table lot-table">
                 <colgroup><col style={{ width: 56 }} /><col style={{ width: 310 }} /><col style={{ width: 90 }} /><col style={{ width: 740 }} /><col /></colgroup>
@@ -52,9 +53,14 @@ export function FilesScreen({ api, loot = httpLootApi }: { api: StudioApi; loot?
                     return <FileRow key={r.key} row={r} on={focused?.key === r.key} onFocus={() => setFocus(r.key)}>
                       {r.file && !base ? <><Look f={r.file} data={data} /><Also f={r.file} among={twinsOf(data, r.file)} all={twinsOf(data, r.file).filter((c) => c.file.status === 'loaded')} /></> : null}
                       {base ? <span className="srt-f">always read</span> : waiting ? <Waits id={waiting} /> : r.line?.canStop ? <button type="button" className="link" disabled={locked} onClick={() => { setFocus(r.key); stop(r.line!); }}>Stop reading it</button>
-                        : <span className="srt-f">{r.file && isOwn(data, r.file) ? "Studio's own file" : 'not a line of Studio'}</span>}
+                        : <span className="srt-f">{r.file && isOwn(data, r.file) ? "Studio's own file" : blind(data) ? 'not known just now' : 'not a line of Studio'}</span>}
                     </FileRow>; })}
                 </tbody>
+                {unsure.length ? <tbody data-testid="unsure">
+                  <tr className="sect"><td colSpan={5}><b>Studio cannot tell just now</b> <span className="sub">whether the game reads these</span></td></tr>
+                  {unsure.map((r) => <FileRow key={r.key} row={r} on={focused?.key === r.key} onFocus={() => setFocus(r.key)}
+                    tick={r.file ? <input type="checkbox" className="chk" aria-label={`Tick ${nameOf(r.file)}, ${fileName(r.file.path)}`} checked={false} disabled readOnly /> : undefined}>{r.file ? <Look f={r.file} data={data} /> : <span className="srt-f">its line stays as it is</span>}</FileRow>)}
+                </tbody> : null}
                 {rest.length ? <tbody data-testid="not-read">
                   <tr className="sect"><td colSpan={5}><b>{dark(data) ? 'Not known' : 'The game does not read these'}</b> <span className="sub">{dark(data) ? 'whether the game reads these' : 'what you change in them does nothing on your server'}</span></td></tr>
                   {rest.map((f) => { const waiting = waits.files.get(f.path); const on = ticked.includes(f); const other = on ? null : blockedBy(data, f, ticked, waits.files); const can = f.status === 'ready' || f.status === 'look';
@@ -66,7 +72,7 @@ export function FilesScreen({ api, loot = httpLootApi }: { api: StudioApi; loot?
               </table>
             </div>
             <Foot sent={sent} some={ticked.length > 0} locked={locked} busy={busy} onNone={() => setHis(new Map(rest.map((f) => [f.path, false])))} onSend={() => void send([{ request: { kind: 'loot-load', files: ticked.map((f) => f.path) }, onSent: () => setSettled(his) }], hooks)}
-              line={ticked.length ? <><b>{count(ticked.length)} file{ticked.length === 1 ? '' : 's'} ticked, {items(sum(ticked))}.</b> Adds {ticked.length === 1 ? 'its line' : 'their lines'} to cfgeconomycore.xml. Nothing changes until you approve.</> : 'Tick the files the game should read. Nothing changes until you approve it in Proposals.'} />
+              line={ticked.length ? <><b>{count(ticked.length)} file{ticked.length === 1 ? '' : 's'} ticked, {items(sum(ticked))}.</b> Adds {ticked.length === 1 ? 'its line' : 'their lines'} to cfgeconomycore.xml. Nothing changes until you approve.</> : blind(data) ? 'Nothing can be ticked while Studio cannot read its own records.' : 'Tick the files the game should read. Nothing changes until you approve it in Proposals.'} />
           </> : failed ? null : <div className="empty sub">Reading the loot files…</div>}
         </div>
         {data ? <aside className="adv srt-panel" aria-label="Why?"><Panel row={focused} data={data} /></aside> : null}
@@ -78,8 +84,8 @@ export function FilesScreen({ api, loot = httpLootApi }: { api: StudioApi; loot?
 }
 
 function Tiles({ data, ticked }: { data: LootData; ticked: LootFile[] }) {
-  const all = data.files.filter((f) => f.status === 'loaded'), read = all.filter((f) => !f.guess); const rest = unreadFiles(data); const mods = new Set(read.flatMap((f) => (f.mod && !isOwn(data, f) ? [f.mod] : []))).size; const others = read.filter((f) => !f.mod).length; const lost = readRows(data).filter((r) => !r.file).length + all.length - read.length;
-  const look = rest.filter((f) => f.status !== 'ready' || f.clashes.length); const what = ['the map', ...(mods ? [`${count(mods)} mod${mods === 1 ? '' : 's'}`] : []), ...(others ? [`${count(others)} other${others === 1 ? '' : 's'}`] : []), ...(read.some((f) => isOwn(data, f)) ? ["Studio's own"] : []), ...(lost ? [`${count(lost)} not known`] : [])];
+  const all = data.files.filter((f) => f.status === 'loaded'), read = all.filter((f) => !f.guess); const rest = unreadFiles(data); const mods = new Set(read.flatMap((f) => (f.mod && !isOwn(data, f) ? [f.mod] : []))).size; const others = read.filter((f) => !f.mod).length; const unsure = unsureRows(data).filter((r) => r.file).length, lost = readRows(data).filter((r) => !r.file).length + all.length - read.length + unsure;
+  const look = [...rest.filter((f) => f.status !== 'ready' || f.clashes.length), ...unsureRows(data).flatMap((r) => r.file ?? [])]; const what = ['the map', ...(mods ? [`${count(mods)} mod${mods === 1 ? '' : 's'}`] : []), ...(others ? [`${count(others)} other${others === 1 ? '' : 's'}`] : []), ...(read.some((f) => isOwn(data, f)) ? ["Studio's own"] : []), ...(lost ? [`${count(lost)} not known`] : [])];
   return (
     <div className="tiles" data-testid="tiles">
       <Tile lab="Loot files" n={count(data.files.length)} sub={`${count(data.files.filter((f) => f.mod && !isOwn(data, f)).length)} of them from mods`} />
@@ -111,7 +117,7 @@ const Also = ({ f, among, all }: { f: LootFile; /** What it has to be told apart
 function Look({ f, data }: { f: LootFile; data: LootData }) {
   if (f.why) return <span className="warntext">{f.passed ? 'cannot be copied' : namedOtherwise(data, f) ? 'its line says it is no loot' : inStudio(data, f) ? 'lies in mod_loot' : placeTaken(data, f) ? 'its place is taken' : noYes(data, f) ? 'its line needs your yes' : notKnown(data, f) ? 'not known just now' : f.status === 'no place' ? 'needs another name' : 'Studio cannot read it'} </span>;
   return <>
-    {f.passed ? <span className="warntext">cannot be copied </span> : null}{inStudio(data, f) ? <span className="warntext">lies in mod_loot </span> : null}{f.guess ? <span className="warntext">only the same name </span> : null}{f.stopped ? <span className="srt-f">you had it stopped </span> : null}{f.maybe.length ? <span className="warntext">may be read already </span> : null}{f.otherMap ? <span className="warntext">of another map </span> : null}
+    {f.passed ? <span className="warntext">cannot be copied </span> : null}{inStudio(data, f) ? <span className="warntext">lies in mod_loot </span> : null}{f.guess ? <span className="warntext">only the same name </span> : null}{f.stopped ? <span className="srt-f">you had it stopped </span> : blind(data) && f.line === null && f.place ? <span className="srt-f">perhaps you had it stopped </span> : null}{f.maybe.length ? <span className="warntext">may be read already </span> : null}{f.otherMap ? <span className="warntext">of another map </span> : null}
     {f.strange.length ? <span className="srt-f"><span className="warntext" style={{ fontSize: 20 }}>{f.strange.slice(0, 3).map((x) => x.name).join(', ')}{f.strange.length > 3 ? ` and ${count(f.strange.length - 3)} more` : ''}</span> not on your map </span> : f.twice.length ? <span className="srt-f">{f.twice.length === 1 ? '1 item is' : `${count(f.twice.length)} items are`} in it twice </span> : null}
   </>;
 }
@@ -132,6 +138,7 @@ function Panel({ row, data }: { row: Row | null; data: LootData }) {
     {f ? null : <LostLine line={row.line!} data={data} />}
     {f?.guess ? <Card lab="Only the name is the same" warn>cfgeconomycore.xml names {f.place!.folder}/{f.place!.file}. Your working copy has no such file there, and this is the only one with that name, so Studio takes it for this one. That is not proved, and Export copies nothing to {f.place!.folder}. If it is this file, take that line out by hand and tick the file here: then Export puts it where its new line says.</Card> : null}
     {f?.stopped ? <Card lab="You had it stopped">Studio took its line out of cfgeconomycore.xml when you asked for that. So this file is not ticked for you.</Card> : null}
+    {waits && blind(data) ? <Card lab="Perhaps you had it stopped" warn>Studio cannot read its own records just now, so it does not know whether you had it stop reading this file before. So this file is not ticked for you.</Card> : null}
     {f?.maybe.length ? <Card lab="It may be read already" warn>cfgeconomycore.xml names {list(f.maybe.map((m) => `${m.folder}/${m.file}`))}, and Studio cannot tell whose that is. If it is this one, the game would read the same items twice.</Card> : null}
     {f?.otherMap ? <Card lab="It belongs to another map" warn>{isExample(f) ? 'It is the whole loot file of a map, and it came with a mod as an example.' : `It lies in the folder of the map ${f.mod}.`} The game reads it for this map only when a line names it. {f.status === 'look' ? 'So this file is not ticked for you.' : ''}</Card> : null}
     {f?.strange.length ? <Card lab="Names your map does not have" warn>{f.strange.map((x, i) => <span key={x.name}>{i ? ', ' : ''}<b>{x.name}</b> on {items(x.items)}</span>)}. Server owners do not agree on what the game does then: it may leave those items out, or bring no loot back at all. {f.status === 'look' ? 'So this file is not ticked for you. ' : ''}<PutRight strange={f.strange} /></Card> : null}
@@ -154,7 +161,7 @@ function PutRight({ strange }: { strange: LootFile['strange'] }) {
 
 /** A line of which Studio cannot say which file it means, or what is in it. */
 function LostLine({ line, data }: { line: LootLine; data: LootData }) {
-  const files = couldBe(data, line); const could = files.map((f) => callIt(f, files)); const alone = 'Studio did not write that line, so it leaves it alone.';
+  const files = couldBe(data, line); const could = files.map((f) => callIt(f, files)); const alone = blind(data) ? 'Studio cannot read its own records just now, so it does not know whether it wrote that line, and leaves it alone.' : 'Studio did not write that line, so it leaves it alone.';
   if (line.how === 'outside') return <Card lab="Not a place in the mission folder" warn>The game looks for its loot files inside the mission folder, and this line leaves it. {alone}</Card>;
   if (line.how === 'unapproved') return <Card lab="Studio has no note of your yes" warn>The file that would go there is <Mono>{line.could[0]}</Mono>. Studio did not write this line, or you approved it for another file, so Export stops. If the game is to read that file, press "Stop reading it" here, approve and save that, and then tick the file. If not, only take this line out.</Card>;
   if (line.how === 'no records') return <Card lab="Studio cannot read its records" warn>The file that would go there is <Mono>{line.could[0]}</Mono>. Studio cannot read its own records just now, so it does not know whether you approved that file for this line. Leave the line as it is, and open this screen again in a moment. If this stays, Export and Validate says what is wrong with the records.</Card>;
@@ -166,9 +173,9 @@ function LostLine({ line, data }: { line: LootLine; data: LootData }) {
 
 /** The same item in the files of two mods. What it says there is none of goes by the files Studio can read. */
 function Twins({ f, data }: { f: LootFile; data: LootData }) {
-  const all = twinsOf(data, f); const read = f.status === 'loaded' ? all.filter((c) => c.file.status === 'loaded') : []; const blind = data.files.some(unread) || readRows(data).some((r) => !r.file);
+  const all = twinsOf(data, f); const read = f.status === 'loaded' ? all.filter((c) => c.file.status === 'loaded') : []; const dim = data.files.some(unread) || [...readRows(data), ...unsureRows(data)].some((r) => !r.file);
   const says = (some: readonly Clash[]) => some.map((c) => <span key={c.file.path}><Mono>{list(c.items)}</Mono> {c.items.length === 1 ? 'is' : 'are'} in {callIt(c.file, [f, ...all.map((x) => x.file)])} too. </span>); const lab = all.length && all.every((c) => c.file.mod === f.mod) ? 'Two files with the same item' : 'Two mods with the same item';
   const sure = !f.guess && read.every((c) => !c.file.guess); // of a file that only has the name a line says, nobody knows that the game reads it (X-6)
   if (read.length) return <Card lab={lab} warn>{sure ? 'The game reads both files, and nobody knows for certain which one counts.' : 'The game may read both files. Of one of them only the name is the same as in its line, so that is not proved. If it reads both, nobody knows for certain which one counts.'} {says(read)}Let it read only one of them.</Card>;
-  return <Card lab={lab} warn={all.length > 0}>{all.length && [f, ...all.map((c) => c.file)].some((x) => x.maybe.length || x.guess) ? 'The game may read one of them already. If it reads both, nobody knows for certain which one counts.' : 'Studio never lets the game read both files, because nobody knows for certain which one counts.'} {all.length ? says(all) : blind ? 'This file has no such item, as far as Studio can read your files.' : data.files.some((x) => x.clashes.length) ? 'This file has no such item.' : 'Your mods have no such item today.'}</Card>;
+  return <Card lab={lab} warn={all.length > 0}>{all.length && [f, ...all.map((c) => c.file)].some((x) => x.maybe.length || x.guess) ? 'The game may read one of them already. If it reads both, nobody knows for certain which one counts.' : 'Studio never lets the game read both files, because nobody knows for certain which one counts.'} {all.length ? says(all) : dim ? 'This file has no such item, as far as Studio can read your files.' : data.files.some((x) => x.clashes.length) ? 'This file has no such item.' : 'Your mods have no such item today.'}</Card>;
 }

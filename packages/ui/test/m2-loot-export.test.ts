@@ -14,3 +14,28 @@ describe('loot-lines', () => {
   });
   it('and the list below does not call cfgeconomycore.xml a file to replace until then', () => { expect(toPutRight([check(1)])({ path: 'server-copy/mpmissions/Demo.island/cfgeconomycore.xml' } as never)).toBe(true); });
 });
+describe('last-check', () => {
+  const found = (n: number) => ({ id: 'last-check', level: 'fix' as const, items: Array.from({ length: n }, () => ({ path: 'server-copy/mods/Demo Gear/gear_types.xml', detail: 'x' })) });
+  it('says what Studio did, and how many files do not fit', () => {
+    expect(checkText(found(1), 3).join(' ')).toBe('The last check found 1 file that does not fit. Before it makes a folder, Studio works out what your server would hold if you did what the list says, and compares that with your working copy. What it found stands below. Then check again.');
+    expect(checkText(found(2), 3)[0]).toBe('The last check found 2 files that do not fit.'); expect(checkText(found(2), 3, false, false)[0]).toBe('The last check found Some files that do not fit.'.replace('Some', 'some'));
+  });
+  it('a file to delete that it names is one to look at first, without a guess why', () => { const x = { path: 'server-copy/mods/Demo Gear/gear_types.xml', change: 'delete' } as never; expect(toPutRight([found(1)])(x)).toBe(true); expect(lookFirst(x, [found(1)])).toBe('see the "Fix" line above'); });
+});
+describe('server-own', () => {
+  it('says that nothing happens with these files, and that he does not have to do anything', () => {
+    const found = (n: number) => ({ id: 'server-own', level: 'look' as const, items: Array.from({ length: n }, () => ({ path: 'server-copy/mpmissions/demo.island/storage_1/x.bin', detail: 'x' })) }); const rest = 'Studio never copies, replaces or deletes such files on your server: they hold what your players own (the storage folders), or belong to BattlEye. You do not have to do anything.';
+    expect(checkText(found(1), 3).join(' ')).toBe(`1 file belongs to the running server itself. ${rest}`); expect(checkText(found(3), 3).join(' ')).toBe(`3 files belong to the running server itself. ${rest}`);
+    const one = found(2); one.items[0]!.detail = 'It was changed and that is not saved in Git. Put it back.'; const said = checkText(one, 3).join(' '); expect(said).toContain('But Studio cannot save, or go back in History, while a change to such a file is not saved in Git: put the file back, delete it if it is a leftover, or save it in Git yourself.'); expect(said).not.toContain('You do not have to do anything');
+  });
+  it('a folder that only has such a name is named, with what he can do', () => {
+    const like = { id: 'server-like', level: 'look' as const, items: [{ path: 'server-copy/profile/SomeMod/storage_1', detail: 'x' }] };
+    expect(checkText(like, 3).join(' ')).toBe('1 folder is left out here. By the name, Studio takes it for what the running server keeps for itself, so it reads and copies nothing there. If a mod of yours needs what is in it, copy that to your server by hand.');
+    expect(checkText({ ...like, items: [{ ...like.items[0]!, detail: 'x: It was changed and that is not saved in Git.' }] }, 3).join(' ')).toContain('by hand. But Studio cannot save, or go back in History, while');
+  });
+});
+describe('map-files', () => {
+  const found = (n: number, also: string[] = []) => ({ id: 'map-files', level: 'fix' as const, items: Array.from({ length: n }, () => ({ path: 'server-copy/mpmissions/demo.island/cfgeconomycore.xml', detail: 'x', also })) }); const rest = 'The map needs it, so Studio does not ask you to delete such a file on your server. What to do stands below. Then check again.';
+  it('says that a map lost a file it needs', () => { expect(checkText(found(1), 3).join(' ')).toBe(`1 file of a map is missing. ${rest}`); expect(checkText(found(2), 3).join(' ')).toBe(`2 files of a map are missing. ${rest}`); });
+  it('neither that file nor the loot files that nobody can judge until then are called files to delete', () => { const at = 'server-copy/mpmissions/demo.island/mod_loot/X/types.xml'; const c = [found(1, [at])]; for (const path of [at, c[0]!.items[0]!.path]) { const x = { path, change: 'delete' } as never; expect(toPutRight(c)(x)).toBe(true); expect(lookFirst(x, c)).toBe('see the "Fix" line above'); } });
+});

@@ -12,10 +12,11 @@ import { BatchError } from '../batch/errors';
 import { assertFullWorkingCopy, git, gitCatBlobs, gitText, passedOver } from '../batch/git';
 import { checkManagedPath } from '../batch/paths';
 import { gitBlobOid } from '../batch/verify';
-import { mapFiles, serverKeeps } from './missions';
-import { Workspace } from './workspace';
+import { perhapsKept, serverKeeps } from './missions';
+import { studioGoesBy, Workspace } from './workspace';
 import { NOTHING_PLACED, onlyMarks, placedLoot, sentThere, usedWhereItLies } from '../loot/placed';
-import { checkWorkingCopy, isChecked, type Check, type CheckItem } from './checks';
+import { checkWorkingCopy, type Check, type CheckItem } from './checks';
+import { lastCheck } from './last-check';
 
 export interface ExportFile extends ChangedFile { /** The path without the working copy's own folder: where it goes on the server, and in the export folder. */ name: string }
 export interface ExportFolder {
@@ -179,8 +180,10 @@ async function lookOver(o: Where & { all?: boolean }): Promise<Looked> {
   const ws = new Workspace(o.repoRoot, o.workDir); const passed = await passedOver(o.repoRoot, o.workDir); const disk = { listed: await ws.list(), passed: new Set(passed), read: (p: string) => readPatiently(join(o.repoRoot, p)).catch(() => ws.read(p)) };
   let held: ReadonlyMap<string, { mode: string; oid: string }> = new Map(); // every file Git has now
   let loot = NOTHING_PLACED; // the mods' loot files go to the place their lines name (docs/records/milestone-2/loot-files.md)
-  const changed = await changedFilesSince({ repoRoot: o.repoRoot, managedRoots: [o.workDir], onServer: onServerNow(newest), every: o.all, elsewhere: { of: async (files, had) => { held = new Map(files); loot = await placedLoot(o.repoRoot, o.workDir, files, had, disk); return loot.from; }, stays: (p) => usedWhereItLies(p, o.workDir), by: sentThere, marks: onlyMarks } });
-  const checks = await checkWorkingCopy({ ...o, files: changed.files, outside: changed.outside, loot });
+  const changed = await changedFilesSince({ repoRoot: o.repoRoot, managedRoots: [o.workDir], onServer: onServerNow(newest), every: o.all, elsewhere: { of: async (files, had) => { held = new Map(files); loot = await placedLoot(o.repoRoot, o.workDir, files, had, disk); return loot.from; }, stays: (p) => usedWhereItLies(p, o.workDir), by: sentThere, marks: onlyMarks }, never: (p) => serverKeeps(p, o.workDir) });
+  const looked = new Set<string>(); const server = onServerNow(newest);
+  const mayHave = new Set([...server].filter(([, may]) => may.some((v) => v.oid !== null)).map(([p]) => p.toLowerCase())); const offServer = new Set([...server.keys()].map((p) => p.toLowerCase()).filter((p) => !mayHave.has(p))); // under none of its spellings
+  const checks = await checkWorkingCopy({ ...o, files: changed.files, outside: changed.outside, loot, looked, offServer });
   // every file Git has, not only those on the list: one that only looks the same to Git would be on no list at all (F-538)
   const mine = new Set(changed.files.map((f) => f.source ?? f.path)); const rest = [...held].filter(([p, f]) => !mine.has(p) && /^100/.test(f.mode)).map(([path, f]) => ({ path, oid: f.oid }));
   const other = await otherBytes(o.repoRoot, [...changed.files, ...rest].filter((f) => !changed.outside.includes(('source' in f ? f.source : undefined) ?? f.path)));
@@ -193,14 +196,21 @@ async function lookOver(o: Where & { all?: boolean }): Promise<Looked> {
   const said = checks.filter((c) => c.level === 'fix').flatMap((c) => c.items.flatMap((i) => [i.path, i.detail, ...(i.also ?? [])]));
   // it is worked out from the files on the disk too, each of which must be in Git or be named as changed outside Studio: so an answer of Git with a part missing hides none (Codex X-8 of 28 Dec, the second run)
   const known = new Set([...held.keys(), ...changed.outside].map((p) => p.toLowerCase())); const silent = disk.listed.filter((p) => !known.has(p.toLowerCase())); const unseen: string[] = [];
-  const read = new Set(mapFiles([...passed, ...silent], o.workDir, 'areaflags.map')); // no settings file, and Studio reads the zones of the map from it
-  for (const p of new Set([...passed, ...silent])) if ((isChecked(p) || read.has(p)) && !serverKeeps(p, o.workDir) && (await ws.exists(p))) unseen.push(p);
+  for (const p of studioGoesBy([...new Set([...passed, ...silent])], o.workDir)) if (!serverKeeps(p, o.workDir) && (await ws.exists(p))) unseen.push(p);
   if (unseen.length) {
     const at = checks.findIndex((c) => c.id === 'outside'); const items = [...(checks[at]?.items ?? []), ...unseen.filter((p) => !said.some((t) => t.includes(p))).map((path) => ({ path, detail: PASSED }))];
     checks.splice(Math.max(at, 0), at < 0 ? 0 : 1, ...(items.length ? [{ id: 'outside' as const, level: 'fix' as const, items }] : []));
   }
+  // while such a file is changed and not saved in Git, "Nothing was changed outside Studio" is not said, and the line says that Studio saves nothing until then
+  const like = perhapsKept(await ws.everything(), o.workDir); const inLike = (p: string) => like.some((d) => p.toLowerCase().startsWith(`${d.toLowerCase()}/`)); const open = new Set(changed.leftOutside);
+  const own = [...changed.leftOutside.filter((p) => !inLike(p)).map((path) => ({ path, detail: UNSAVED })), ...changed.left.filter((p) => !open.has(p) && !inLike(p)).map((path) => ({ path, detail: 'It is on no list here.' }))];
+  if (open.size && checks[0]?.id === 'outside' && checks[0].level === 'ok') checks.shift();
+  if (own.length) checks.push({ id: 'server-own', level: 'look', items: own });
+  if (like.length) checks.push({ id: 'server-like', level: 'look', items: like.map((path) => { const its = changed.leftOutside.filter((p) => p.toLowerCase().startsWith(`${path.toLowerCase()}/`)); return { path, detail: its.length ? `${its.slice(0, 3).join(', ')}${its.length > 3 ? ` and ${its.length - 3} more` : ''}: ${UNSAVED}` : 'Nothing in this folder is on a list here.' }; }) });
   // a "Fix" line names a file as it lies in the working copy: on the list that file stands under its place on the server
   for (const c of checks) if (c.level === 'fix') for (const i of c.items) { const there = changed.files.filter((f) => f.source?.toLowerCase() === i.path.toLowerCase()).map((f) => f.path); if (there.length) i.also = [...(i.also ?? []), ...there]; }
+  // last of all, by code that shares nothing with the above: would the server then hold what the working copy says? While another "Fix" line stands, no folder is made anyway
+  if (!checks.some((c) => c.level === 'fix')) { const doubts = await lastCheck({ ...o, head: changed.head, since: changed.since, files: changed.files, server, looked }); if (doubts.length) checks.unshift({ id: 'last-check', level: 'fix', items: doubts }); }
   const files = changed.files.map((f) => ({ ...f, name: nameOf(f.path, o.workDir) }));
   const last = o.all ? null : newest?.last ?? null;
   const made = waiting(newest);
@@ -215,6 +225,8 @@ async function lookOver(o: Where & { all?: boolean }): Promise<Looked> {
   };
 }
 
+/** Words that the screen goes by too (ui/src/export/model.ts). */
+const UNSAVED = 'It was changed and that is not saved in Git. Put it back, delete it if it is a leftover, or save it in Git yourself.';
 const PASSED = `Git was told to ignore this file, so Studio cannot compare it, save it or copy it. If it is a leftover, delete it or move it out. ${WHY_IGNORED}`;
 
 /**
@@ -293,9 +305,10 @@ async function folderState(folder: string, held: { name: string; oid: string }[]
       }
     };
     await walk(folder, '');
-    const problems: string[] = [];
-    for (const { name, oid } of held) {
-      const plain = there.get(name);
+    // to Windows two folders that differ in capitals only are one, and it keeps the first name: so names are compared without them
+    const under = new Map([...there.keys()].map((n) => [n.toLowerCase(), n])); const problems: string[] = [];
+    for (const { name: asked, oid } of held) {
+      const name = there.has(asked) ? asked : under.get(asked.toLowerCase()) ?? asked; const plain = there.get(name);
       if (plain === undefined) problems.push(`${name} is missing`);
       else if (!plain || gitBlobOid(await readPatiently(join(folder, ...name.split('/')))) !== oid) problems.push(`${name} is not the same any more`);
       there.delete(name);
@@ -337,6 +350,9 @@ export async function makeExport(o: Where & { all?: boolean; token: string; notC
     await gitCatBlobs(o.repoRoot, copy.map((f) => f.oid!), async (_oid, i, data) => {
       try { await writeCopy(join(part, ...copy[i]!.name.split('/')), data); } catch (e) { writeFault = e; throw e; }
     });
+    // the folder as a whole, read back from the disk: these files, nothing else, and each as Git has it; and nothing was saved meanwhile, so the list he saw is still the list
+    const whole = await folderState(part, copy.map((f) => ({ name: f.name, oid: f.oid! }))); if (whole.state !== 'complete' && !(whole.state === 'gone' && !copy.length)) throw new BatchError('export-failed', `The export folder was not right when it was read back (${whole.problems.slice(0, 3).join('; ') || 'it is gone'}), so it was removed. Your working copy was not changed. Try again.`);
+    if ((await gitText(o.repoRoot, ['rev-parse', '--verify', 'HEAD^{commit}'])).trim() !== head) throw new BatchError('plan-changed', 'Something was saved while the folder was being made, so no folder was made. Look at the new list, then make the folder.');
     // first the mark, then the folder's own name: a crash in between leaves a folder Studio asks about, never one the owner can copy and Studio does not know of
     mark = await writeMark(o.repoRoot, head, { v: 1, id, kind: 'made', at: new Date().toISOString(), files: state.files.map((f) => [f.path, f.oid]), server: noted(onServer), last: newest?.last ?? null });
     await renamePatiently(part, done);

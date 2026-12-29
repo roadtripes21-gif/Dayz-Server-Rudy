@@ -205,6 +205,10 @@ describe.concurrent('one answer to what counts as a map, and to which files Stud
     expect((await s.refused(load(CARS))).code).toBe('history-unavailable'); expect((await s.get('/api/export')).status).toBe(503); // nothing is added or copied while nobody knows what is read
     s.write(record, was); expect((await see())[0]).toEqual([['planned', [], true]]); expect((await state(s)).blocked).toBe(false);
   });
+  it('and it says so for the whole answer, also when no line needs a note: a file he had stopped is not one like any other then (L-N33)', async () => {
+    const s = await studio(); await s.save(load(GEAR)); await s.save(drop(['mod_loot/Demo_Gear_xdc002a93', 'gear_types.xml'])); const all = readdirSync(s.full('studio/ledger')).filter((f) => f.endsWith('.json')).sort(); const record = `studio/ledger/${all.at(-1)}`, was = s.text(record); const see = async () => { const l = await s.loot(); return [l.unread, l.files.find((f: any) => f.path === GEAR).stopped]; };
+    expect(await see()).toEqual([null, true]); s.write(record, '{'); expect(await see()).toEqual([expect.stringContaining('cannot be read'), false]); s.write(record, was); expect(await see()).toEqual([null, true]);
+  });
   it("the whole loot file of a map in a mod's example is never ticked for him, and its items count as without an entry; a file of the mod's own beside it is like any other (F-630)", async () => {
     const map = 'server-copy/mods/Example/mpmissions/dayz.example/db/types.xml', loose = 'server-copy/mods/Example/dayz.example/db/types.xml', own = 'server-copy/mods/Example/mpmissions/dayz.example/ce/example_types.xml', plain = 'server-copy/mods/Plain/db/types.xml';
     const s = await withFacts({ [map]: types(type('TW_Crowbar_Red')), [loose]: types(type('E_Two')), [own]: types(type('E_Own')), [plain]: types(type('P_One')) }); const of = new Map((await s.loot()).files.map((f: any) => [f.path, [f.mod, f.status, f.otherMap ?? false]]));

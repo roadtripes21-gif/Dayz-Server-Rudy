@@ -6,13 +6,14 @@ import { Workspace, classify } from './workspace';
 import { strictXmlFaults } from './xml-strict';
 import type { PlacedLoot } from '../loot/placed';
 import { linesWithoutFile, strayFiles } from '../loot/unplaced';
+import { gameMaps, inModLoot, isOwnFile, ofMap } from './missions';
 
-export type CheckId = 'outside' | 'not-gone' | 'other-bytes' | 'changed-readable' | 'min-above-nominal' | 'names' | 'limits-untouched' | 'duplicates' | 'market-no-types' | 'other-unreadable' | 'loot-lines' | 'loot-folder';
+export type CheckId = 'outside' | 'not-gone' | 'other-bytes' | 'changed-readable' | 'min-above-nominal' | 'names' | 'limits-untouched' | 'duplicates' | 'market-no-types' | 'other-unreadable' | 'loot-lines' | 'loot-folder' | 'last-check' | 'server-own' | 'server-like' | 'map-files';
 export interface CheckItem { path: string; detail: string; /** Other files this is about: the list does not say what to do with them either. */ also?: string[] }
 export interface Check { id: CheckId; level: 'ok' | 'look' | 'fix'; items: CheckItem[]; /** How many of `items`, the last ones, are only of a kind Studio does not check. */ unchecked?: number }
 export interface WorkingCopyChange { path: string; /** The file in the working copy, when it goes to another path on the server. */ source?: string; change: 'replace' | 'new' | 'delete'; again?: 'same' | 'unsure'; asAtStart?: true }
 
-export async function checkWorkingCopy(o: { repoRoot: string; workDir: string; files: WorkingCopyChange[]; outside: string[]; /** Where Export puts the mods' loot files. */ loot?: PlacedLoot }): Promise<Check[]> {
+export async function checkWorkingCopy(o: { repoRoot: string; workDir: string; files: WorkingCopyChange[]; outside: string[]; /** Where Export puts the mods' loot files. */ loot?: PlacedLoot; /** Files that the server surely does not have any more, in small letters: with "everything since the start" they are on the list all the same. */ offServer?: ReadonlySet<string>; /** Gets the name of every file that was looked at, in small letters. */ looked?: Set<string> }): Promise<Check[]> {
   const ws = new Workspace(o.repoRoot, o.workDir);
   const toCopy = new Set(o.files.filter((f) => f.change !== 'delete').map((f) => f.source ?? f.path));
   const listed = await ws.list(); const there = new Set(await ws.everything()); // Git can hold a file that Studio does not read
@@ -26,7 +27,7 @@ export async function checkWorkingCopy(o: { repoRoot: string; workDir: string; f
   const notes: CheckItem[] = []; // cannot be read or edited by Studio, but no reason to stop
   const types: { path: string; doc: TypesDoc }[] = [];
   for (const path of listed) {
-    const r = await readable(ws, path);
+    const r = await readable(ws, path); o.looked?.add(path.toLowerCase());
     if (r.types) types.push({ path, doc: r.types });
     if (toCopy.has(path) && !isChecked(path)) unchecked.push({ path, detail: 'Studio does not check this kind of file.' });
     const said = r.issues.map((i) => i.message).join(' ');
@@ -48,7 +49,7 @@ export async function checkWorkingCopy(o: { repoRoot: string; workDir: string; f
     const said = new Set<string>(); // the names of each map it goes to: a mod can bring a list of its own, and with two maps a name one of them lacks is worth knowing
     for (const at of goes.get(path.toLowerCase()) ?? [path]) {
       const lim = await ws.limitsFor(at);
-      if (!lim) said.add('No cfglimitsdefinition.xml was found, so category, usage and tier names are not checked.');
+      if (lim.missing !== undefined) said.add(`${lim.missing}, so category, usage and tier names are not checked.`);
       else if (!lim.doc.ok) said.add(`${lim.path} cannot be read, so category, usage and tier names are not checked.`);
       else for (const w of checkTypesNames(doc, lim.doc)) said.add(w.message);
     }
@@ -61,6 +62,7 @@ export async function checkWorkingCopy(o: { repoRoot: string; workDir: string; f
   // one that was changed outside Studio is not on the list, and it is not untouched either
   for (const path of o.outside) if (/^cfglimitsdefinition(user)?\.xml$/i.test(posix.basename(path)) && !limitsFiles.some((f) => f.path === path)) limitsFiles.push({ path, detail: there.has(path) ? 'This file was changed. Studio never changes it.' : 'This file was deleted.' });
 
+  const lost = lostMapFiles(listed, o.files, o.workDir, o.offServer ?? new Set());
   const unplaced = await linesWithoutFile(ws, o.repoRoot, listed, o.files, o.loot); const strays = strayFiles(o.loot);
   return [
     check('outside', 'fix', o.outside.map((path) => ({ path, detail: 'Changed outside Studio and not saved in History.' }))),
@@ -72,10 +74,33 @@ export async function checkWorkingCopy(o: { repoRoot: string; workDir: string; f
     check('duplicates', 'look', [...duplicates, ...notRead('names listed twice are')]),
     check('market-no-types', 'look', await marketWithoutTypes(ws, types)),
     check('other-unreadable', 'look', notes),
+    ...(lost.length ? [check('map-files', 'fix', lost)] : []),
     ...(unplaced.length ? [check('loot-lines', 'fix', unplaced)] : []),
     ...(strays.length ? [check('loot-folder', 'fix', strays)] : []),
   ];
 }
+
+/**
+ * A map that is still there without its cfgeconomycore.xml or its list of categories and tiers, and the server has that file. Deleting it there would take away the loot lines, or the names that every loot file uses; and
+ * while the first is gone nobody can say which loot files the game still needs, so none of those is one to delete either (Codex X-3 of 29 December, F-681). A map that goes as a whole takes everything with it.
+ */
+function lostMapFiles(listed: readonly string[], files: readonly WorkingCopyChange[], workDir: string, offServer: ReadonlySet<string>): CheckItem[] {
+  const low = (s: string) => s.toLowerCase(); const stay = new Set(files.filter((f) => f.change !== 'delete').map((f) => low(f.path))); const maps = new Map(gameMaps(listed, workDir).map((m) => [low(m.dir), m])); const has = (dir: string, file: string) => (p: string) => low(p) === `${low(dir)}/${file}`;
+  const goes = [...new Map(files.filter((f) => f.change === 'delete' && !stay.has(low(f.path))).map((f) => [low(f.path), f.path])).values()]; // two old names of one file are one file
+  const lootOf = (dir: string) => goes.filter((p) => low(inModLoot(p, workDir) ?? '') === low(dir)); const about = (loot: string[]) => (loot.length ? { also: loot } : {});
+  return goes.filter((p) => LAST_OF_MAP.has(low(posix.basename(p))) && ofMap(p, workDir)).flatMap((path): CheckItem[] => {
+    const dir = posix.dirname(path); const map = maps.get(low(dir)); const isCore = low(posix.basename(path)) === 'cfgeconomycore.xml';
+    if (!map && !listed.some((p) => low(posix.dirname(p)) === low(dir) && isOwnFile(p))) {
+      // a map that only got another name takes its cfgeconomycore.xml with it. One that is new on the list and has none is most likely that map, without the lines for its loot files
+      const next = isCore && !offServer.has(low(path)) && [...maps.values()].find((m) => m.core === undefined && files.some((f) => f.change === 'new' && has(m.dir, 'db/types.xml')(f.path)));
+      return next ? [{ path, detail: `The map in ${dir} is gone from your working copy, and the one in ${next.dir} is new and has no cfgeconomycore.xml. If it is the same map with another name, put that file into its new folder. If the new map really has none yet, copy one into it from your server first. If that folder is only a copy, delete it.`, ...about(lootOf(dir)) }] : [];
+    }
+    // a map that never had a cfgeconomycore.xml here has no loot lines to lose: that its list went is said in the line about that list, and stops nothing
+    if (map?.core === undefined && ![...goes, ...listed].some(has(dir, 'cfgeconomycore.xml'))) return [];
+    return [{ path, detail: `This file is gone from your working copy, but the map in ${dir} is still there and needs it. Put it back, or go back in History to before it went. If the whole map is to go, delete the rest of its folder too.`, ...about(map?.core === undefined ? lootOf(dir) : []) }];
+  });
+}
+const LAST_OF_MAP = new Set(['cfgeconomycore.xml', 'cfglimitsdefinition.xml']);
 
 const check = (id: CheckId, bad: 'look' | 'fix', items: CheckItem[]): Check => ({ id, level: items.length ? bad : 'ok', items });
 
