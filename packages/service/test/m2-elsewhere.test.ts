@@ -40,3 +40,6 @@ it.concurrent('F-693: only the item facts say that a mod item is a hand tool; wi
   // a loot file: of the map itself, or of the same mod; not of another mod, and not the file itself
   const cut = (p: string) => s.write(p, s.text(p).slice(0, -30)); cut(CARS); expect(await eco()).toEqual([]); s.write('server-copy/mods/Demo Gear/more_types.xml', '<types><type'); cut(OWN); expect(await eco()).toEqual([OWN, 'server-copy/mods/Demo Gear/more_types.xml'].sort().map((p) => expect.stringContaining(`${p} could not be read, so an item can be in another subcategory`)));
 });
+it.concurrent("F-698: Items without an entry is told which file that cannot be read is the map's own", async () => {
+  const s = await studio(); s.write(OWN, '<types>'); s.write(CARS, '<types>'); expect((await s.get('/api/loot/items')).body.unread).toEqual(expect.arrayContaining([{ path: OWN, message: expect.any(String), own: true }, { path: CARS, message: expect.any(String) }]));
+});

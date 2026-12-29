@@ -77,6 +77,10 @@ First press through the screen as it is, then make the fault, press F5, and comp
 | DV-198, a zone | Traders | There has to be a zone with a trader in it (DV-185). Half of that zone's file in `traderzones`. Press the zone, then "Delete zone"; and press "traders.map lines not in a zone". |
 | DV-199 | Economy | As DV-196. |
 | DV-200 | Suggestions, Trader prices; Traders | Half of `studio\item-list.json` in the data folder. Point at the grey button "brazzblood", then press a trader on Traders and read the card "Suggested prices". For the other sentence, move that file away. |
+| DV-203 | Sort items, Categories, Tiers by ammunition, Suggestions (loot on the map), Economy, Proposals | Half of `Market\Assault_Rifles.json` in the bundle. In Economy press Intermediate, then weapons, and send a new percentage for "Assault rifles"; read the note in Proposals. For the item facts: half of `studio\item-facts.sqlite` in the data folder of the test copy. |
+| DV-204 | Loot files | Half of the loot file of a mod that the game does not read yet; then half of the map's own, as DV-196. For the row that waits: tick that mod's file and send it before you make it half. |
+| DV-205 | Items without an entry | As DV-204: half of a mod's loot file, then half of the map's own, then half of the item facts. |
+| DV-206 | Suggestions, Trader prices; History | "Why?": half of `studio\item-list.json`, then press an item. The tile "On both lists" with 0 needs a list with none of your items: ask Claude for a test copy. History: only when Git gives no answer; ask Claude for a picture. |
 
 ## Sorting, Suggestions and AI settings
 

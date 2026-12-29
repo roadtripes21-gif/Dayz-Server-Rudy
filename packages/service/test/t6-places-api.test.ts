@@ -153,7 +153,7 @@ describe('T6: remove a placed trader (trader-remove)', () => {
     const r = await rig(lines.join('\r\n'));
     await applyOne(r, { kind: 'zone-delete', path: ZONE, removeTraders: true });
     expect(text(r, MAP)).toBe(lines[2]);
-  });
+  }, 240000); // eight saves of its own: on GitHub's Windows close to the usual minute (the owner's yes of 29 December 2026)
 
   it('the last line of a file with no final newline goes with the line break before it, so the file keeps its layout', async () => {
     const r = await rig(`${IN1}\r\n${OUT}\r\n${IN2}`);

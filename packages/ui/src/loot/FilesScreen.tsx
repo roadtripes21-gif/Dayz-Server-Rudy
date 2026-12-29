@@ -12,6 +12,7 @@ import { blind, blockedBy, callIt, couldBe, count, fileName, inStudio, isOwn, is
 import { Card, Foot, Lit, Tile, Waits } from './parts';
 import { useLoot } from './useLoot';
 import './loot.css';
+import { least, NOT_KNOWN } from '../shell/notKnown';
 
 export const FILES_HREF = '#/sorting/loot-files';
 const NONE: Ticks = new Map();
@@ -52,7 +53,7 @@ export function FilesScreen({ api, loot = httpLootApi }: { api: StudioApi; loot?
                   {read.map((r) => { const waiting = r.line ? lineWaits(waits, r.line) : null; const base = r.file?.status === 'base';
                     return <FileRow key={r.key} row={r} on={focused?.key === r.key} onFocus={() => setFocus(r.key)}>
                       {r.file && !base ? <><Look f={r.file} data={data} /><Also f={r.file} among={twinsOf(data, r.file)} all={twinsOf(data, r.file).filter((c) => c.file.status === 'loaded')} /></> : null}
-                      {base ? <span className="srt-f">always read</span> : waiting ? <Waits id={waiting} /> : r.line?.canStop ? <button type="button" className="link" disabled={locked} onClick={() => { setFocus(r.key); stop(r.line!); }}>Stop reading it</button>
+                      {base ? <>{unread(r.file!) ? <Look f={r.file!} data={data} /> : null}<span className="srt-f">always read</span></> : waiting ? <Waits id={waiting} /> : r.line?.canStop ? <button type="button" className="link" disabled={locked} onClick={() => { setFocus(r.key); stop(r.line!); }}>Stop reading it</button>
                         : <span className="srt-f">{r.file && isOwn(data, r.file) ? "Studio's own file" : blind(data) ? 'not known just now' : 'not a line of Studio'}</span>}
                     </FileRow>; })}
                 </tbody>
@@ -66,7 +67,7 @@ export function FilesScreen({ api, loot = httpLootApi }: { api: StudioApi; loot?
                   {rest.map((f) => { const waiting = waits.files.get(f.path); const on = ticked.includes(f); const other = on ? null : blockedBy(data, f, ticked, waits.files); const can = f.status === 'ready' || f.status === 'look';
                     return <FileRow key={f.path} row={{ key: f.path, file: f, line: null, name: nameOf(f) }} on={focused?.key === f.path} pick={on} onFocus={() => setFocus(f.path)}
                       tick={<input type="checkbox" className="chk" aria-label={`Tick ${nameOf(f)}, ${fileName(f.path)}`} checked={on} disabled={locked || !can || !!waiting || !!other} title={other ? `Studio adds no line for this one and ${callIt(other.file, [f, ...twinsOf(data, f).map((c) => c.file)])}: they have some of the same items` : undefined} onChange={() => flip(f)} />}>
-                      {waiting ? <Waits id={waiting} /> : <><Look f={f} data={data} /><Also f={f} among={twinsOf(data, f)} all={other ? [other] : twinsOf(data, f)} /></>}
+                      {waiting ? <>{unread(f) ? <Look f={f} data={data} /> : null}<Waits id={waiting} /></> : <><Look f={f} data={data} /><Also f={f} among={twinsOf(data, f)} all={other ? [other] : twinsOf(data, f)} /></>}
                     </FileRow>; })}
                 </tbody> : null}
               </table>
@@ -83,14 +84,16 @@ export function FilesScreen({ api, loot = httpLootApi }: { api: StudioApi; loot?
   );
 }
 
+/** A file that cannot be read has items too, only nobody knows how many. */
+const inThem = (files: readonly LootFile[]): string => { const n = sum(files), all = !files.some(unread); return all ? `${items(n)} in them` : n ? `${least(n, false)} items in them` : `how many items is ${NOT_KNOWN}`; };
 function Tiles({ data, ticked }: { data: LootData; ticked: LootFile[] }) {
   const all = data.files.filter((f) => f.status === 'loaded'), read = all.filter((f) => !f.guess); const rest = unreadFiles(data); const mods = new Set(read.flatMap((f) => (f.mod && !isOwn(data, f) ? [f.mod] : []))).size; const others = read.filter((f) => !f.mod).length; const unsure = unsureRows(data).filter((r) => r.file).length, lost = readRows(data).filter((r) => !r.file).length + all.length - read.length + unsure;
-  const look = [...rest.filter((f) => f.status !== 'ready' || f.clashes.length), ...unsureRows(data).flatMap((r) => r.file ?? [])]; const what = ['the map', ...(mods ? [`${count(mods)} mod${mods === 1 ? '' : 's'}`] : []), ...(others ? [`${count(others)} other${others === 1 ? '' : 's'}`] : []), ...(read.some((f) => isOwn(data, f)) ? ["Studio's own"] : []), ...(lost ? [`${count(lost)} not known`] : [])];
+  const look = [...data.files.filter((f) => f.status === 'base' && unread(f)), ...rest.filter((f) => f.status !== 'ready' || f.clashes.length), ...unsureRows(data).flatMap((r) => r.file ?? [])]; const what = ['the map', ...(mods ? [`${count(mods)} mod${mods === 1 ? '' : 's'}`] : []), ...(others ? [`${count(others)} other${others === 1 ? '' : 's'}`] : []), ...(read.some((f) => isOwn(data, f)) ? ["Studio's own"] : []), ...(lost ? [`${count(lost)} not known`] : [])];
   return (
     <div className="tiles" data-testid="tiles">
       <Tile lab="Loot files" n={count(data.files.length)} sub={`${count(data.files.filter((f) => f.mod && !isOwn(data, f)).length)} of them from mods`} />
       <Tile lab="The game reads" n={dark(data) ? '?' : count(read.length + data.files.filter((f) => f.status === 'base').length)} sub={dark(data) ? 'not known' : what.length === 1 ? 'only the map' : list(what)} />
-      <Tile lab="Not read" n={dark(data) ? '?' : count(rest.length)} sub={dark(data) ? 'not known' : `${items(sum(rest))} in them`} />
+      <Tile lab="Not read" n={dark(data) ? '?' : count(rest.length)} sub={dark(data) ? 'not known' : inThem(rest)} />
       <Tile lab="Look at first" n={dark(data) ? '?' : count(look.length)} sub={look.length && look.every((f) => f.strange.length) ? 'names your map lacks' : look.length ? 'see the last column' : 'nothing'} />
       <Tile lab="Ticked" n={<Lit on={ticked.length > 0}>{count(ticked.length)} file{ticked.length === 1 ? '' : 's'}</Lit>} sub={items(sum(ticked))} />
     </div>
