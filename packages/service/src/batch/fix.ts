@@ -230,7 +230,7 @@ export async function fixFromSnapshot(o: FixOptions, rec: FailureRecord, token: 
   // 3. FR6: Studio never writes the owner's index while a run fails. FR8 (X-88): but while the failed run's commit was still HEAD, its unfinished-staging note may have been finished
   // (the note could not be removed); then the owner's entries hold that commit's versions. Each entry that holds EXACTLY the failed commit's version is put back to the snapshot's; any other entry is the owner's and stays
   let stagingBack = true;
-  if (rec.made) stagingBack = (await reconcileQuietly(o.repoRoot, rec.made, rec.preHead, [...rec.files.map((f) => f.path), rec.ledgerRel])).ok;
+  if (rec.made) stagingBack = (await reconcileQuietly(o.repoRoot, rec.made, rec.preHead, [...rec.files.flatMap((f) => (f.alsoCalled === undefined ? [f.path] : [f.path, f.alsoCalled])), rec.ledgerRel])).ok;
 
   // 4. the temporary files and the record
   for (const f of rec.files) for (const tmp of tmpNames(f.path)) await clear(tmp);

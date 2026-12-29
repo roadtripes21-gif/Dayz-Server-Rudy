@@ -2,6 +2,8 @@
 // and only while each is still in a state Studio left it in (the snapshot's bytes or the run's bytes, compared by Git object id). Anything else is
 // someone else's work and stops the fix. The record is kept by the service (its SQLite file) until the fix succeeds.
 import { randomUUID } from 'node:crypto';
+import { lstat, readdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import { git } from './git';
 import { BatchError } from './errors';
 import { LEDGER_DIR } from './ledger';
@@ -17,6 +19,8 @@ export interface FailedFile {
   edits?: { start: number; end: number; text: string }[];
   /** F-329: what this file was when a restore failed, when that was neither version although Git had been told to write it (fixstate.ts, workingOid): perhaps half of it, or nothing. */
   left?: string;
+  /** F-695: a restore gives this file another name that differs in capitals only, on a disk where the two are one file (Windows). `path` is the name it has before, this the name it gets, and `runOid` the bytes it then has. */
+  alsoCalled?: string;
 }
 /**
  * F-349 (Codex X-2 of 26 Dec 2026): what Studio saw of Git's lock files, so that it can show which ones are its own. Never judged by how old a file is: one that another program made just
@@ -74,6 +78,32 @@ export async function rollbackFiles(repoRoot: string, preHead: string, target: s
     files.push({ path: out[i + 1]!, snapshotOid: ZERO.test(f[2]!) ? null : f[2]!, runOid: ZERO.test(f[3]!) ? null : f[3]! });
   }
   return files;
+}
+
+/** Are these two names one file on this disk? */
+async function oneFile(repoRoot: string, a: string, b: string): Promise<boolean> {
+  const look = (rel: string) => lstat(join(repoRoot, rel), { bigint: true }).catch(() => null); const [x, y] = [await look(a), await look(b)];
+  return !!x && !!y && x.isFile() && x.ino === y.ino && x.dev === y.dev;
+}
+/**
+ * F-695: Git lists a file that got other capitals as two: the old name goes, the new one comes. On Windows' disk they are one file, so it is there under both names, and looking at each apart takes the
+ * one that is still to come for somebody else's. Here such a file stands once: under the name it has now, with the bytes the restore gives it. Where capitals make two files, nothing changes.
+ */
+export async function asOnDisk(repoRoot: string, files: FailedFile[]): Promise<FailedFile[]> {
+  const goes = new Map(files.filter((f) => f.runOid === null).map((f) => [f.path.toLowerCase(), f.path])); const comes = new Map<string, FailedFile>();
+  for (const f of files) { const now = f.snapshotOid === null ? goes.get(f.path.toLowerCase()) : undefined; if (now !== undefined && !comes.has(now) && (await oneFile(repoRoot, now, f.path))) comes.set(now, f); }
+  const again = new Set(comes.values());
+  return files.filter((f) => !again.has(f)).map((f) => { const to = comes.get(f.path); return to ? { ...f, runOid: to.runOid, alsoCalled: to.path } : f; });
+}
+
+/** Of files whose name was changed in capitals only: the names that are not on the disk as in `path`, each with what it is called there. The bytes are the same whatever it is called. */
+export async function otherCapitals(repoRoot: string, files: FailedFile[]): Promise<{ name: string; now: string }[]> {
+  const out = new Map<string, string>(); const seen = new Map<string, string[]>();
+  for (const f of files) if (f.alsoCalled !== undefined) for (let at = '', parts = f.path.split('/'); parts.length; ) {
+    const name = parts.shift()!; if (!seen.has(at)) seen.set(at, await readdir(join(repoRoot, at)).catch(() => [])); const there = seen.get(at)!;
+    const now = there.includes(name) ? undefined : there.find((n) => n.toLowerCase() === name.toLowerCase()); if (now !== undefined) out.set(at + name, now); at += `${name}/`;
+  }
+  return [...out].map(([name, now]) => ({ name, now }));
 }
 
 export const FIX_TAIL = ' The "Fix this for me" button can check everything again and finish only what it can prove is Studio\'s; it refuses and names any file that is yours.';
