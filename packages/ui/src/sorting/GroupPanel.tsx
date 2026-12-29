@@ -22,7 +22,7 @@ export function GroupPanel({ group, names, total, all, percents, groups, totalOf
   const typed = name !== group.name || !!to || (words !== null && wordsIn(words).join('\0') !== group.rule.join('\0')) || (tiers !== null && !sameTiers(tiers, group.tiers)); useEffect(() => { onUnsaved(typed); }, [typed, onUnsaved]); useEffect(() => { onInto(into || null); }, [into, onInto]);
   const twin = other.find((g) => same(g.name, name)); const canSave = !locked && !!name.trim() && name.trim() !== group.name && !twin;
   return <>
-    <div className="adv-title">{group.name}</div><div className="sub" style={{ marginTop: -12 }}>{group.category}, {leastItems(total, all)}{atPercent(percents)}</div>
+    <div className="adv-title">{group.name}</div><div className="sub" style={{ marginTop: -12 }}>{group.category}, {leastItems(total, all)}{atPercent(percents)}{!all && atPercent(percents) ? ', as far as Studio can read' : ''}</div>
     <form className="card" onSubmit={(e) => { e.preventDefault(); if (canSave) onChange({ do: 'rename', group: group.id, name: name.trim() }, group.id, () => setName(null)); }}>
       <div className="srt-h">Rename</div>
       <div className="srt-row"><input ref={box} className="srt-inp" aria-label="New name" maxLength={40} value={name} disabled={locked} onChange={(e) => setName(e.target.value)} /><button type="submit" className="btn small" disabled={!canSave}>Save</button></div>

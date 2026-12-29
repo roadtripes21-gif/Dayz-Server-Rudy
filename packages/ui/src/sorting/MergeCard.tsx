@@ -2,7 +2,7 @@
 import { useEffect, useState, type RefObject } from 'react';
 import { listOf } from '../proposals/model';
 import type { CheckedProposal, Proposal } from '../api';
-import { leastItems } from '../shell/notKnown';
+import { leastItems, NOT_KNOWN } from '../shell/notKnown';
 import { errorText } from '../shell/unsent';
 import type { Group } from './api';
 import { count, items } from './model';
@@ -27,10 +27,10 @@ export function MergeCard({ group, total, all, other, totalOf, into, locked, box
   return (
     <div className="card" style={to ? { borderColor: 'var(--acc-line)' } : undefined}><div className="srt-h">Merge into another one</div>
       <select ref={box} className="srt-sel" style={{ width: '100%' }} aria-label="Merge into" value={into} disabled={locked || !other.length} onChange={(e) => onInto(e.target.value)}><option value="">Choose where the items go</option>{other.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select>
-      {to ? <><ul className="srt-lines"><li>{!all ? 'All its items move, also those in a file that could not be read' : total === 1 ? 'Its item moves' : `All ${items(total)} move`}. {to.name} then has {all ? count(total + totalOf(to.id)) : leastItems(total + totalOf(to.id), false)}.</li>
+      {to ? <><ul className="srt-lines"><li>{!all ? 'All its items move, also those in a file that could not be read' : total === 1 ? 'Its item moves' : `All ${items(total)} move`}. {!all && !(total + totalOf(to.id)) ? `How many ${to.name} then has is ${NOT_KNOWN}` : `${to.name} then has ${all ? count(total + totalOf(to.id)) : leastItems(total + totalOf(to.id), false)}`}.</li>
         {asking ? <li><span role="status">Looking up the amounts in Economy…</span></li> : now && 'failed' in now ? <li className="warntext">Studio could not look up whether amounts change: {now.failed} If they do, this waits in Proposals first.</li>
           : amounts ? <li>{one ? `${to.name} is at ${one.to}%, so ${all && one.items === total ? (total === 1 ? 'this item goes' : 'these items go') : `${count(one.items)} of these items ${one.items === 1 ? 'goes' : 'go'}`} from ${one.from}% to ${one.to}% too.` : `The amounts go with ${to.name}: ${and(moves.map((m) => `${items(m.items)} from ${m.from}% to ${m.to}%`))}.`} <button type="button" className="link" aria-expanded={numbers} onClick={() => setNumbers(!numbers)}>{numbers ? 'Hide the numbers' : 'Show the numbers'}</button></li>
-            : <li>No amounts change and no server file changes.</li>}
+            : <li>{all ? 'No amounts change' : 'No amounts change in the files that Studio can read,'} and no server file changes.</li>}
         {amounts?.stays.map((s) => <li key={s}>{s}</li>)}
         <li>Traders and prices stay as they are.</li>{group.tiers.length ? <li>The tiers you gave {group.name} for when nothing else fits go. {to.tiers.length ? `Those of ${to.name} stay.` : `${to.name} has none.`}</li> : null}</ul>
         {numbers && rows.length ? <div className="group-list sorted-list" role="region" aria-label="The numbers" tabIndex={0}><table><thead><tr><th>Item</th><th>Nominal now</th><th>New nominal</th></tr></thead><tbody>{rows.map((r, k) => <tr key={k}><td><span className="mono"><Name of={r.item} /></span>{r.note ? <div className="item-note">{r.note}</div> : null}</td><td>{r.before}</td><td>{r.after}</td></tr>)}</tbody></table></div> : null}

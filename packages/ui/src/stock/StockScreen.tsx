@@ -89,7 +89,7 @@ export function StockScreen({ api, stock = httpStockApi }: { api: StudioApi; sto
     const shown = [...(all ? list : list.filter((r, k) => k < few || stays(r, his(r) || r.f.id === focus))), ...under];
     return (
       <tbody key={mod} data-testid={mod === VANILLA ? 'vanilla' : `mod-${mod}`}>
-        <tr className="stk-sect"><td colSpan={8}><div><b>{mod === VANILLA ? 'Vanilla' : mod}</b> <span className={mod === VANILLA ? 'sub stk-found' : 'sub'}>{mod === VANILLA && !list.length && ownUnread(data!.unread) ? NOT_KNOWN : wanted && mod === VANILLA && !list.length ? 'nothing found' : familiesText(list.length)}</span>
+        <tr className="stk-sect"><td colSpan={8}><div><b>{mod === VANILLA ? 'Vanilla' : mod}</b> <span className={mod === VANILLA ? 'sub stk-found' : 'sub'}>{mod === VANILLA && !list.length && ownUnread(data!.unread) ? NOT_KNOWN : wanted && mod === VANILLA && !list.length ? 'nothing found' : mod !== VANILLA && !modsSure(data!, mod) ? `${least(list.length, false)} families` : familiesText(list.length)}</span>
           {mod === VANILLA ? <input type="search" className="stk-search" placeholder="Search vanilla items" aria-label="Search vanilla items" autoComplete="off" spellCheck={false} value={own.search} onChange={(e) => { const search = e.target.value; setOwn((o) => ({ ...o, search })); }} /> : null}
           {short ? <button type="button" className="link" onClick={() => setWhole((w) => { const n = new Set(w); if (!n.delete(mod)) n.add(mod); return n; })}>{all ? 'Show fewer' : `Show all ${count(list.length)}`}</button> : null}
           {under.length ? <span className="sub">Still here: {count(under.length)} you ticked, typed or sent</span> : null}

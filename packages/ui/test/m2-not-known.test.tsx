@@ -69,13 +69,13 @@ describe('Sorting', () => {
     expect(bar().filter((b, k) => b !== was.bar[k]).map((b) => b.replace(/[\d,]+\+$/, ''))).toEqual(['All', bad]); expect(heads().filter((h) => !was.heads.includes(h))).toEqual([expect.stringMatching(new RegExp(`^${bad} [\\d,]+\\+ items$`))]);
   });
   it('F-687: Categories names the file, and no count says 0 for what could not be read', async () => {
-    const go = async (o: Partial<SortingData>) => { cleanup(); render(<CategoriesScreen api={sort.fakeQueue()} sorting={sort.fakeSorting(sort.sortingData(o))} />); await screen.findByRole('region', { name: 'weapons' }); };
+    const go = async (o: Partial<SortingData>) => { cleanup(); const queue = { ...sort.fakeQueue(), getPercentages: async () => ({ groups: { hats: [50] } }) } as unknown as ReturnType<typeof sort.fakeQueue>; render(<CategoriesScreen api={queue} sorting={sort.fakeSorting(sort.sortingData(o))} />); await screen.findByRole('region', { name: 'weapons' }); await tick(); };
     const heads = () => screen.getAllByRole('heading', { level: 2 }).map(text); const hats = async () => { fireEvent.click(within(screen.getByRole('region', { name: 'clothes' })).getByRole('button', { name: 'Hats and masks' })); await tick(); return text(screen.getByRole('complementary', { name: 'The chosen subcategory' })); };
-    const families = sort.sortingData().families.filter((f) => f.group !== 'hats'); await go({ families }); const all = heads(); expect(all.join()).not.toMatch(/\+|not known/); expect(await hats()).toContain('clothes, 0 items');
+    const families = sort.sortingData().families.filter((f) => f.group !== 'hats'); await go({ families }); const all = heads(); expect(all.join()).not.toMatch(/\+|not known/); expect(await hats()).toMatch(/clothes, 0 items, at 50% in Economy(?!,)/);
     await go({ families, unread: [MOD] }); expect(screen.getAllByRole('note').map(text)).toEqual(['mods/x/types.xml could not be read, so its items are not here: a tag is not closed', 'A number with a + can be higher, and a ? is not known, until every file can be read.']);
-    expect(heads().filter((h) => /\d/.test(h) && !/\d\+ items$/.test(h))).toEqual([]); expect(await hats()).toContain('clothes, items not known just now'); expect(page()).not.toMatch(/\b0 items/);
+    expect(heads().filter((h) => /\d/.test(h) && !/\d\+ items$/.test(h))).toEqual([]); expect(await hats()).toContain('clothes, items not known just now, at 50% in Economy, as far as Studio can read'); expect(page()).not.toMatch(/\b0 items/);
     fireEvent.change(screen.getByLabelText('Merge into'), { target: { value: (screen.getByLabelText('Merge into') as HTMLSelectElement).options[1]!.value } }); await tick(); const merge = text(screen.getByRole('complementary', { name: 'The chosen subcategory' }));
-    expect(merge).toContain('All its items move, also those in a file that could not be read.'); expect(merge).toMatch(/ then has (items not known just now|[\d,]+\+ items)\./); expect(screen.getAllByRole('button', { name: 'Merge' }).map((b) => b.className)).toContain('btn pri'); expect(merge).not.toMatch(/\b0 items/);
+    expect(merge).toContain('All its items move, also those in a file that could not be read.'); expect(merge).toMatch(/(\. How many \S.* then has is not known just now| then has [\d,]+\+ items)\./); expect(screen.getAllByRole('button', { name: 'Merge' }).map((b) => b.className)).toContain('btn pri'); expect(merge).not.toMatch(/\b0 items/);
     expect([...document.querySelectorAll('.srt-line .q')].map(text).filter((q) => !/^(\?|[\d,]+\+)$/.test(q))).toEqual([]);
   });
 });
@@ -98,7 +98,7 @@ describe('Suggestions, stock', () => {
   const why = () => text(screen.getByTestId('why-family')); const totals = [{ category: 'weapons', now: 10, own: 0 }];
   it('F-688: the mod that has a file that could not be read has at least so many items, and the others what they had', async () => {
     const list = () => [...document.querySelectorAll('.stk-list .stk-mod .stk-cut')].map(text); await open({}); const was = list(); cleanup(); localStorage.clear(); const bad = stock.stockData().mods[0]!.mod;
-    await open({ unread: [MOD], unreadMods: [bad] }); const now = list(); expect(now.filter((x) => !was.includes(x))).toEqual([expect.stringMatching(new RegExp(`^${bad}[\\d,]+\\+ items`))]);
+    await open({ unread: [MOD], unreadMods: [bad] }); const now = list(); expect(now.filter((x) => !was.includes(x))).toEqual([expect.stringMatching(new RegExp(`^${bad}[\\d,]+\\+ items`))]); on(bad); expect([...document.querySelectorAll('.stk-sect')].map(text).join()).toMatch(new RegExp(`${bad} \\d+\\+ families`));
   });
   it("F-688: the map's own file could not be read, so nothing says 0 vanilla, or that nothing is close", async () => {
     const none = { families: [stock.family('DG_Odd', { match: null })], totals, own: 0 }; await open(none); on('Demo Guns'); press('DG_Odd');
@@ -157,4 +157,6 @@ it('F-691: Economy names each types file that could not be read, and says when i
   expect(await go(f('server-copy/db/types.xml'), f('server-copy/mods/X/types.xml', false))).toEqual(['server-copy/mods/X/types.xml could not be read, so it is not in the list of types files. a tag is not closed']);
   const own = "server-copy/db/types.xml could not be read, so it is not in the list of types files. It is the map's own file: its amounts are not known just now";
   expect(await go(f('server-copy/db/types.xml', false), f('server-copy/mods/X/types.xml'))).toEqual([`${own}, and what you see here is another file. a tag is not closed`]); expect(await go(f('server-copy/db/types.xml', false))).toEqual([`${own}. a tag is not closed`]);
+  // an example in a mod's folder is not the map's own, broken or not
+  expect(await go(f('server-copy/db/types.xml', false), f('server-copy/mods/X/db/types.xml'))).toEqual([`${own}, and what you see here is another file. a tag is not closed`]); expect((await go(f('server-copy/db/types.xml'), f('server-copy/mods/X/db/types.xml', false)))[0]).not.toContain("map's own");
 });
