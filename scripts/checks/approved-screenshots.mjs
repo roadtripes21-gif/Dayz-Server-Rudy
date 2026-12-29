@@ -2,8 +2,9 @@
 // A changed or deleted file there fails; a NEW file is fine (every build step adds its own). A branch that is meant to restyle says so: in CI by the pull request
 // label "restyle" (set before the run, so push again after adding the label), locally by RESTYLE=1.
 //   node scripts/checks/approved-screenshots.mjs [--base origin/main]      locally: the branch's own changes (three dots)
+//   node scripts/checks/approved-screenshots.mjs --base HEAD^1      on GitHub (ci.yml): the version under test against the branch it goes into
 //   gh api repos/OWNER/REPO/pulls/N/files --paginate --jq '.[] | [.status, .filename, (.previous_filename // "")] | @tsv' | node scripts/checks/approved-screenshots.mjs --stdin
-// CI uses the second form: the pull request's own file list from GitHub (no history is needed, and the checkout there is shallow).
+// CI used the last form, GitHub's own list of the pull request, until 29 Dec 2026 (F-624). main keeps it until milestone 2 comes in.
 //
 // WHAT IT CATCHES: a modified, deleted or renamed approved screenshot (any file already on main under that folder), unless the restyle label/flag is set.
 // WHAT IT DOES NOT CATCH: a screenshot replaced by a new file with a new name while the old one is deleted (the delete is caught, the new name is not judged); whether
@@ -44,7 +45,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   let changes;
   if (args.includes('--stdin')) changes = parsePullFiles(readFileSync(0, 'utf8'));
   else {
-    const r = spawnSync('git', ['diff', '--name-status', '--no-renames', `${base}...HEAD`, '--', FOLDER], { encoding: 'utf8' });
+    const r = spawnSync('git', ['-c', 'core.quotepath=off', 'diff', '--name-status', '--no-renames', `${base}...HEAD`, '--', FOLDER], { encoding: 'utf8' });
     if (r.status !== 0) { console.error(`FAIL: could not compare with ${base}: ${r.stderr.trim()} (fetch it first: git fetch origin main)`); process.exit(1); }
     changes = parseNameStatus(r.stdout);
   }

@@ -267,7 +267,7 @@ describe('D1: the first-start service', () => {
     for (let i = 0; i < 400 && !existsSync(join(data, '.git', 'index')); i++) await new Promise((r) => setTimeout(r, 2));
     ac.abort();
     expect(await p).toBeNull();
-    for (let i = 0; i < 100 && ready === null; i++) await new Promise((r) => setTimeout(r, 20));
+    for (let i = 0; i < 1500 && ready === null; i++) await new Promise((r) => setTimeout(r, 20)); // up to 30 seconds: Git can be slow on GitHub's Windows (F-673)
     expect((await folderState(project, NO_ENV)).state).toBe('ready');
     expect(ready).toBe(data);
   });

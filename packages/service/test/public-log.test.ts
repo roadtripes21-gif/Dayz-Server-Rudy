@@ -169,7 +169,7 @@ describe('set', () => { it('fine', () => {}); afterAll(() => { throw new TypeErr
     expect(lines.filter((l) => /vitest|upload|artifact|actions\/cache|continue-on-error/i.test(l))).toEqual([]);
     const jobs = lines.join('\n').split(/\n(?=  [\w-]+:$)/m).filter((j) => /FIXTURES_TOKEN/.test(j));
     const steps = jobs.map((j) => j.split(/\n(?=      - )/).slice(-3).map((s, i) => i === 2 ? s.trim() : s.trim().split('\n')[0])); // the test step is compared whole: nothing may be added to it
-    expect(steps).toEqual(['node scripts/github-tests.mjs', 'npm run clickthrough'].map((tests) => ['- name: Fetch private fixtures', '- name: Place fixtures', `- run: ${tests}`]));
+    expect(steps).toEqual(['- id: tests\n        run: node scripts/github-tests.mjs', '- run: npm run clickthrough'].map((tests) => ['- name: Fetch private fixtures', '- name: Place fixtures', tests]));
     for (const j of jobs) expect(j.match(/FIXTURES_TOKEN/g)).toHaveLength(1);
   });
 });
