@@ -20,7 +20,7 @@ const low = (s: string) => s.toLowerCase();
 
 /** `records`: what to do when Studio's own records cannot be read (approvedFor). A proposal stops then: it would not know what the game reads already. */
 export async function readLoot(ws: Workspace, from: Pick<TypesReads, 'types'> = { types: (p) => ws.types(p) }, records: 'not known' | 'stop' = 'not known'): Promise<LootRead> {
-  const names = await namesOf(ws); const mission = posix.dirname(names.path); const all = await ws.list(); const limits = (await ws.limitsFor(names.path))!.doc;
+  const names = await namesOf(ws); const mission = posix.dirname(names.path); const all = await ws.list(); const limits = names.limits;
   const docs: LootRead['docs'] = new Map(); const files: LootFileIn[] = [];
   for (const path of all.filter((p) => classify(p) === 'types')) {
     let read: { buf: Uint8Array; doc: TypesDoc } | null = null; let message: string | undefined;

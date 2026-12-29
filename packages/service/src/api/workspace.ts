@@ -9,7 +9,7 @@ import {
 } from '@studio/core';
 import { checkManagedPath } from '../batch/paths';
 import { bad, notFound } from './errors';
-import { mapFiles, missionLimits, serverKeeps } from './missions';
+import { gameMaps, mapFiles, mapOf, serverKeeps, type GameMap } from './missions';
 
 /** A file modified less than this long before the index was built could still change without its size or time changing (file times are coarse: a few milliseconds on ext4, about 16 on NTFS, so this is a wide margin). */
 const RACY_MS = 500;
@@ -110,18 +110,13 @@ export class Workspace {
 
   async types(rel: string): Promise<{ buf: Uint8Array; doc: TypesDoc }> { const buf = await this.read(rel); return { buf, doc: parseTypes(buf) }; }
   /**
-   * The category, usage and tier names the server defines. Looked up from the files themselves (D-016): the
-   * cfglimitsdefinition.xml in the same mission folder as a types file, else the only one of a map in the working copy. Never the example a mod brings.
+   * The category, usage and tier names the server defines, from the files themselves (D-016). A file in the folder of a map goes by the list of that map and no other: without one, `missing` says so and nobody knows
+   * its names (Codex X-4 of 29 December). A file elsewhere, such as a mod's, goes by the only list there is. Never the example a mod brings.
    */
-  async limitsFor(typesPath: string): Promise<{ path: string; userPath: string | null; doc: LimitsDoc } | null> {
-    const files = missionLimits(await this.list(), this.workDir);
-    const near = files.filter((f) => typesPath.startsWith(posix.dirname(f) + '/'));
-    const path = near.length === 1 ? near[0]! : files.length === 1 ? files[0]! : (near.length > 1 ? near.sort((a, b) => b.length - a.length)[0]! : null);
-    if (!path) return null;
-    const userPath = posix.join(posix.dirname(path), 'cfglimitsdefinitionuser.xml');
-    const hasUser = (await this.list()).includes(userPath);
-    const doc = parseLimits(await this.read(path), hasUser ? await this.read(userPath) : undefined);
-    return { path, userPath: hasUser ? userPath : null, doc };
+  async limitsFor(typesPath: string): Promise<{ path: string; userPath: string | null; doc: LimitsDoc; missing?: undefined } | { missing: string }> {
+    const maps = gameMaps(await this.list(), this.workDir); const own = mapOf(typesPath, maps, this.workDir); const all = maps.filter((m) => m.limits !== undefined); const map: GameMap | undefined = own ?? (all.length === 1 ? all[0] : undefined);
+    if (map?.limits === undefined) return { missing: own ? `The map in ${own.dir} has no cfglimitsdefinition.xml of its own` : all.length ? 'There is more than one map, and it is not known which of them this file is for' : 'No cfglimitsdefinition.xml was found in the working copy' };
+    const user = map.userLimits; return { path: map.limits, userPath: user ?? null, doc: parseLimits(await this.read(map.limits), user === undefined ? undefined : await this.read(user)) };
   }
   /**
    * MarketSettings.json. A mod can bring an example of it, so it is only taken as the server's own when it is the only one and it lies where a server keeps its own: in the

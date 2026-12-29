@@ -182,7 +182,8 @@ async function lookOver(o: Where & { all?: boolean }): Promise<Looked> {
   let loot = NOTHING_PLACED; // the mods' loot files go to the place their lines name (docs/records/milestone-2/loot-files.md)
   const changed = await changedFilesSince({ repoRoot: o.repoRoot, managedRoots: [o.workDir], onServer: onServerNow(newest), every: o.all, elsewhere: { of: async (files, had) => { held = new Map(files); loot = await placedLoot(o.repoRoot, o.workDir, files, had, disk); return loot.from; }, stays: (p) => usedWhereItLies(p, o.workDir), by: sentThere, marks: onlyMarks }, never: (p) => serverKeeps(p, o.workDir) });
   const looked = new Set<string>(); const server = onServerNow(newest);
-  const checks = await checkWorkingCopy({ ...o, files: changed.files, outside: changed.outside, loot, looked });
+  const mayHave = new Set([...server].filter(([, may]) => may.some((v) => v.oid !== null)).map(([p]) => p.toLowerCase())); const offServer = new Set([...server.keys()].map((p) => p.toLowerCase()).filter((p) => !mayHave.has(p))); // under none of its spellings
+  const checks = await checkWorkingCopy({ ...o, files: changed.files, outside: changed.outside, loot, looked, offServer });
   // every file Git has, not only those on the list: one that only looks the same to Git would be on no list at all (F-538)
   const mine = new Set(changed.files.map((f) => f.source ?? f.path)); const rest = [...held].filter(([p, f]) => !mine.has(p) && /^100/.test(f.mode)).map(([path, f]) => ({ path, oid: f.oid }));
   const other = await otherBytes(o.repoRoot, [...changed.files, ...rest].filter((f) => !changed.outside.includes(('source' in f ? f.source : undefined) ?? f.path)));
@@ -205,7 +206,7 @@ async function lookOver(o: Where & { all?: boolean }): Promise<Looked> {
   const own = [...changed.leftOutside.filter((p) => !inLike(p)).map((path) => ({ path, detail: UNSAVED })), ...changed.left.filter((p) => !open.has(p) && !inLike(p)).map((path) => ({ path, detail: 'It is on no list here.' }))];
   if (open.size && checks[0]?.id === 'outside' && checks[0].level === 'ok') checks.shift();
   if (own.length) checks.push({ id: 'server-own', level: 'look', items: own });
-  if (like.length) checks.push({ id: 'server-like', level: 'look', items: like.map((path) => { const its = changed.leftOutside.filter((p) => p.toLowerCase().startsWith(`${path.toLowerCase()}/`)); return { path, detail: its.length ? `${its.join(', ')}: ${UNSAVED}` : 'Nothing in this folder is on a list here.' }; }) });
+  if (like.length) checks.push({ id: 'server-like', level: 'look', items: like.map((path) => { const its = changed.leftOutside.filter((p) => p.toLowerCase().startsWith(`${path.toLowerCase()}/`)); return { path, detail: its.length ? `${its.slice(0, 3).join(', ')}${its.length > 3 ? ` and ${its.length - 3} more` : ''}: ${UNSAVED}` : 'Nothing in this folder is on a list here.' }; }) });
   // a "Fix" line names a file as it lies in the working copy: on the list that file stands under its place on the server
   for (const c of checks) if (c.level === 'fix') for (const i of c.items) { const there = changed.files.filter((f) => f.source?.toLowerCase() === i.path.toLowerCase()).map((f) => f.path); if (there.length) i.also = [...(i.also ?? []), ...there]; }
   // last of all, by code that shares nothing with the above: would the server then hold what the working copy says? While another "Fix" line stands, no folder is made anyway

@@ -3,7 +3,7 @@
 import { lstatSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { byHand, lineKey, LOOT_FOLDER, OWN_PLACE, parseEconomyCore, placeOfMod, type LootLineNow } from '@studio/core';
-import { missionCores } from '../api/missions';
+import { inModLoot, missionCores } from '../api/missions';
 import type { Elsewhere } from '../batch/changes';
 import { gitCatBlobs } from '../batch/git';
 import { approvedFor, READ_FIELD, recordedLine } from './record';
@@ -40,16 +40,17 @@ export async function placedLoot(repoRoot: string, workDir: string, files: Reado
   await gitCatBlobs(repoRoot, cores.map((p) => files.get(p)!.oid), async (_oid, i, data) => { text[i] = Buffer.from(data); });
   const docs = text.map((t) => parseEconomyCore(evenEndings(t))); const beside = await Promise.all(cores.map(async (core) => { const at = disk?.listed.find((p) => low(p) === low(core)); return at === undefined ? null : { at, doc: parseEconomyCore(evenEndings(await disk!.read(at))) }; }));
   const approved = await approvedFor(repoRoot, [...docs, ...beside.map((b) => b?.doc ?? null)]);
+  // Whatever lies in Studio's folder would go to the server beside the mods' files, or in the place of one. A true copy of the mod's file is no better: the next change in Studio makes them two different files. It is
+  // looked for by the path alone, not through the map's cfgeconomycore.xml: without that file it would be overlooked (Codex X-5 of 29 December)
+  const shown = new Set(disk?.listed.map(low)); // Git can know a file under other capitals than the disk: it is one file, named once, as the disk has it
+  const goes = new Map<string, Map<string, string>>(); const goesTo = (dir: string) => goes.get(low(dir)) ?? goes.set(low(dir), new Map(lootAmong(listed, dir, workDir).flatMap((f) => { if (f.inMission !== null) return []; const p = placeOfMod(f); return [[lineKey(p.folder, p.file)!, f.path] as const]; }))).get(low(dir))!;
+  for (const path of [...(disk?.listed ?? []), ...listed.filter((p) => !shown.has(low(p)))]) {
+    const dir = inModLoot(path, workDir); if (dir === null) continue; const rel = path.slice(dir.length + 1); if (!byHand(rel)) continue;
+    if (disk && !shown.has(low(path)) && isGone(join(repoRoot, path))) continue; // he deleted it, as he was told, and has not saved that in Git: Export stops for that, and says so of the file
+    strays.set(path, { mod: goesTo(dir).get(low(rel)) ?? null });
+  }
   for (const [i, core] of cores.entries()) {
     const mission = posix.dirname(core); const mods = lootAmong(listed, mission, workDir);
-    // whatever lies in Studio's folder would go to the server beside the mods' files, or in the place of one. A true copy of the mod's file is no better: the next change in Studio makes them two different files
-    const goes = new Map(mods.flatMap((f) => { if (f.inMission !== null) return []; const p = placeOfMod(f); return [[lineKey(p.folder, p.file)!, f.path] as const]; }));
-    const shown = new Set(disk?.listed.map(low)); // Git can know a file under other capitals than the disk: it is one file, named once, as the disk has it
-    for (const path of [...(disk?.listed ?? []), ...listed.filter((p) => !shown.has(low(p)))]) {
-      const rel = low(path).startsWith(low(`${mission}/`)) ? path.slice(mission.length + 1) : null; if (!byHand(rel)) continue;
-      if (disk && !shown.has(low(path)) && isGone(join(repoRoot, path))) continue; // he deleted it, as he was told, and has not saved that in Git: Export stops for that, and says so of the file
-      strays.set(path, { mod: goes.get(low(rel!)) ?? null });
-    }
     const doc = docs[i]!, seenAs = beside[i]; if (!doc.ok || !(doc.lines.length || (seenAs?.doc.ok && seenAs.doc.lines.length))) continue; // the first line of all can be one he has just written by hand
     /** What stands in the way at a place, whichever of the two answers says so. */
     const doubts = (lines: readonly LootLineNow[]) => {

@@ -8,16 +8,37 @@ const below = (path: string, workDir: string): string | null => { const root = `
 const mayBeMission = (dir: string): boolean => /^mpmissions\/[^/]+$/i.test(dir) || !low(dir).split('/').includes('mods');
 
 /** The files of this name that belong to a map, and not to an example a mod brings. */
-export const mapFiles = (listed: readonly string[], workDir: string, name: string): string[] => listed.filter((p) => { const rel = below(p, workDir); return rel !== null && low(posix.basename(p)) === name && mayBeMission(posix.dirname(rel)); });
+export const mapFiles = (listed: readonly string[], workDir: string, name: string): string[] => listed.filter((p) => low(posix.basename(p)) === name && ofMap(p, workDir));
+/** The file lies where that of a map can lie, and not with an example a mod brings. */
+export const ofMap = (path: string, workDir: string): boolean => { const rel = below(path, workDir); return rel !== null && mayBeMission(posix.dirname(rel)); };
 /** The lists of categories and tiers that count: those of a map. */
 export const missionLimits = (listed: readonly string[], workDir: string): string[] => mapFiles(listed, workDir, LIMITS_FILE);
 /** The list of each mod's example, for words that say why it does not count. */
 export const exampleLimits = (listed: readonly string[], workDir: string): string[] => { const real = new Set(missionLimits(listed, workDir)); return listed.filter((p) => low(posix.basename(p)) === LIMITS_FILE && !real.has(p)); };
-/** Each cfgeconomycore.xml the game reads: in a folder of its own in mpmissions, or beside the list of categories and tiers of a map. */
-export function missionCores(listed: readonly string[], workDir: string): string[] {
-  const maps = new Set(missionLimits(listed, workDir).map((p) => low(posix.dirname(p))));
-  return listed.filter((p) => { const rel = below(p, workDir); return rel !== null && low(posix.basename(p)) === CORE_FILE && (/^mpmissions\/[^/]+$/i.test(posix.dirname(rel)) || maps.has(low(posix.dirname(p)))); });
+/** One map: its folder, and its own files, each as it is spelled there. A file that is not here is missing: that of another map never stands in for it. */
+export interface GameMap { dir: string; core?: string; limits?: string; userLimits?: string; zones?: string; places?: string }
+const OWN_FILES: Record<string, Exclude<keyof GameMap, 'dir'>> = { [CORE_FILE]: 'core', [LIMITS_FILE]: 'limits', 'cfglimitsdefinitionuser.xml': 'userLimits', 'areaflags.map': 'zones', 'mapgrouppos.xml': 'places' };
+/** One of the files that a map has beside its db folder. */
+export const isOwnFile = (path: string): boolean => Object.hasOwn(OWN_FILES, low(posix.basename(path)));
+/**
+ * Every map among these files: each folder right in mpmissions, and one somewhere else, not with the mods, that has the list of categories and tiers, or a db/types.xml. So a map that loses one of
+ * its files is still a map, a file in it never goes by the list of another, and what the game reads there is not forgotten (Codex X-3 of 29 December, F-681).
+ */
+export function gameMaps(listed: readonly string[], workDir: string): GameMap[] {
+  const found = new Map<string, GameMap & { base?: true }>(); const at = (dir: string) => found.get(low(dir)) ?? found.set(low(dir), { dir }).get(low(dir))!;
+  for (const p of listed) {
+    const rel = below(p, workDir); if (rel === null) continue; const direct = /^mpmissions\/[^/]+(?=\/)/i.exec(rel); if (direct) at(p.slice(0, p.length - rel.length + direct[0].length));
+    const dir = posix.dirname(p), name = low(posix.basename(p)); if (!mayBeMission(posix.dirname(rel))) continue;
+    if (Object.hasOwn(OWN_FILES, name)) at(dir)[OWN_FILES[name]!] ??= p; if (name === 'types.xml' && low(posix.basename(dir)) === 'db') at(posix.dirname(dir)).base = true;
+  }
+  return [...found].filter(([key, m]) => /^mpmissions\/[^/]+$/.test(below(key, low(workDir)) ?? '') || m.limits !== undefined || m.base).map(([, { base: _, ...m }]) => m).sort((a, b) => (a.dir < b.dir ? -1 : 1));
 }
+/** The map in whose folder this file lies, whatever the folders inside that map are called. Only when the map is the whole working copy, the mods lie in it without being part of it. */
+export const mapOf = (path: string, maps: readonly GameMap[], workDir: string): GameMap | null => maps.filter((m) => low(path).startsWith(`${low(m.dir)}/`) && !(low(m.dir) === low(workDir) && low(path).slice(m.dir.length).includes('/mods/'))).sort((a, b) => b.dir.length - a.dir.length)[0] ?? null;
+/** Each cfgeconomycore.xml the game reads: that of a map. */
+export const missionCores = (listed: readonly string[], workDir: string): string[] => gameMaps(listed, workDir).flatMap((m) => m.core ?? []);
+/** Where a loot file of a mod lies in the folder that Export fills: the folder in front of mod_loot. It needs no map there, so that nothing in it is overlooked while a map has lost a file. Null: it lies in none, or with a mod. */
+export function inModLoot(path: string, workDir: string): string | null { const rel = below(path, workDir); const at = rel === null ? null : /^(?:(.+?)\/)?mod_loot\//i.exec(rel); if (!at || low(at[1] ?? '').split('/').includes('mods')) return null; return at[1] === undefined ? workDir : path.slice(0, path.length - rel!.length + at[1].length); }
 
 /** The name of the other map in whose folder this file lies, beside the one with this mission folder. Null: it lies with none. */
 export function otherMap(path: string, mission: string): string | null {

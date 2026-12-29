@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join, posix } from 'node:path';
 import { parseTierMap, tierGrid, zoneNames, type TierGrid, type TierZone } from '@studio/core';
-import { mapFiles, missionLimits } from '../api/missions';
+import { gameMaps } from '../api/missions';
 import type { Workspace } from '../api/workspace';
 
 /** How many squares the drawing has along its longer side: enough for a sharp picture on the screen, and a small answer. */
@@ -20,17 +20,20 @@ export type TierZones = { ok: false; message: string } | {
 export async function tierZones(ws: Workspace): Promise<TierZones> {
   const no = (message: string): TierZones => ({ ok: false, message });
   const files = await ws.list();
-  const maps = mapFiles(files, ws.workDir, 'areaflags.map'); // not the example a mod brings
-  if (maps.length > 1) return no(`The working copy has more than one areaflags.map (${maps.join(', ')}), so Studio does not know which map to read.`);
-  const isLimits = (f: string) => posix.basename(f).toLowerCase() === 'cfglimitsdefinition.xml'; const outside = join(ws.repoRoot, STUDIO_MAP);
-  let path = maps[0]; let limits: string | undefined;
+  // the zones of a map go with the names of that map and no other, and never those of the example a mod brings
+  const maps = gameMaps(files, ws.workDir); const zoned = maps.flatMap((m) => m.zones ?? []); const all = maps.flatMap((m) => m.limits ?? []);
+  if (zoned.length > 1) return no(`The working copy has more than one areaflags.map (${zoned.join(', ')}), so Studio does not know which map to read.`);
+  const outside = join(ws.repoRoot, STUDIO_MAP);
+  let path = zoned[0]; let limits: string | undefined;
   if (path) {
-    limits = files.find((f) => posix.dirname(f) === posix.dirname(path!) && isLimits(f));
+    limits = maps.find((m) => m.zones === path)!.limits;
     if (!limits) return no(`There is no cfglimitsdefinition.xml beside ${path}, so the zones have no names.`);
   } else {
     if (!existsSync(outside)) return no(`There is no areaflags.map yet, so Studio does not know where the tier zones are. Put a copy of your map's file here: ${outside}`);
-    const all = missionLimits(files, ws.workDir); path = STUDIO_MAP; limits = all[0];
+    path = STUDIO_MAP; limits = all[0];
     if (all.length !== 1) return no(all.length ? `The working copy has more than one cfglimitsdefinition.xml (${all.join(', ')}), so Studio does not know which map ${STUDIO_MAP} belongs to.` : `The working copy has no cfglimitsdefinition.xml, so the zones of ${STUDIO_MAP} have no names.`);
+    // a map that has lost its list, or never had one, can be the one the file is of (Codex, repair plan of 29 December): zones of one map never go with the names of another
+    if (maps.length > 1) return no(`The working copy has more than one map (${maps.map((m) => m.dir).join(', ')}), so Studio does not know which of them ${STUDIO_MAP} belongs to.`);
   }
   const names = zoneNames(await ws.read(limits!));
   if (!names.ok) return no(`${limits} could not be read: ${names.issues[0]?.message ?? 'unreadable'}`);
