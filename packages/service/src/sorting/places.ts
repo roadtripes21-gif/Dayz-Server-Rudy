@@ -1,6 +1,7 @@
 // Where the map has buildings and other places that hold loot, for the white dots on the map: the positions in mapgrouppos.xml beside the map's limits file. Read only.
 import { sha256Hex, tokenizeXml } from '@studio/core';
-import { mapFiles } from '../api/missions';
+import { posix } from 'node:path';
+import { gameMaps } from '../api/missions';
 import type { Workspace } from '../api/workspace';
 
 /** `points`: metres from the west and from the south, each spot once. `places`: how many places there are. */
@@ -10,9 +11,10 @@ let last: { key: string; found: LootPlaces } | null = null;
 /** Metres. Places are rounded to it, so that many on one spot are one dot. */
 const STEP = 16;
 export async function lootPlaces(ws: Workspace): Promise<LootPlaces> {
-  const files = mapFiles(await ws.list(), ws.workDir, 'mapgrouppos.xml'); // not the example a mod brings
-  if (files.length !== 1) return { ok: false, message: files.length ? 'The working copy has more than one mapgrouppos.xml.' : 'The working copy has no mapgrouppos.xml, so the places that hold loot are not shown.' };
-  const path = files[0]!; const buf = await ws.read(path); const key = `${path} ${sha256Hex(buf)}`; if (last?.key === key) return last.found;
+  // the places of the map that Sorting is for and that the zones are drawn of, never those of another one (Codex X-10 of 29 December), nor the example a mod brings
+  const all = gameMaps(await ws.list(), ws.workDir), maps = all.filter((m) => m.limits !== undefined); const path = maps[0]?.places;
+  if (maps.length !== 1 || path === undefined) return { ok: false, message: maps.length > 1 ? 'The working copy has more than one map, so Studio does not know of which one to show the places that hold loot.' : maps[0] && all.some((m) => m.places !== undefined) ? `The map in ${posix.basename(maps[0].dir)} has no mapgrouppos.xml, so the places that hold loot are not shown.` : maps[0] || !all.some((m) => m.places !== undefined) ? 'The working copy has no mapgrouppos.xml, so the places that hold loot are not shown.' : 'The working copy has no map with a cfglimitsdefinition.xml, so Studio does not know which places that hold loot to show.' };
+  const buf = await ws.read(path); const key = `${path} ${sha256Hex(buf)}`; if (last?.key === key) return last.found;
   const x = tokenizeXml(buf); if (!x.ok) return { ok: false, message: `${path} could not be read: ${x.issues[0]?.message ?? 'unreadable'}` };
   const dec = new TextDecoder(); const spots = new Set<string>(); let places = 0;
   for (const t of x.tokens) {

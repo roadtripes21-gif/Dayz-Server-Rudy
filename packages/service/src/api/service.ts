@@ -393,9 +393,9 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
   route('GET', '/api/types', async ({ q }) => {
     const path = ws.path(q.get('file'), 'types');
     const { doc } = await ws.types(path);
-    const lim = doc.ok ? await ws.limitsFor(path) : null;
+    const own = doc.ok ? await ws.limitsFor(path) : null; const lim = own?.missing === undefined ? own : null;
     const warnings = !doc.ok ? [] : !lim
-      ? ['No cfglimitsdefinition.xml was found in the working copy, so category, usage and tier names are not checked (warning only).']
+      ? [`${own!.missing}, so category, usage and tier names are not checked (warning only).`]
       : !lim.doc.ok
         ? [`${lim.path} could not be read (${lim.doc.issues[0]?.message ?? 'unreadable'}), so category, usage and tier names are not checked (warning only).`]
         : checkTypesNames(doc, lim.doc).map((w) => w.message);

@@ -34,3 +34,8 @@ describe('server-own', () => {
     expect(checkText({ ...like, items: [{ ...like.items[0]!, detail: 'x: It was changed and that is not saved in Git.' }] }, 3).join(' ')).toContain('by hand. But Studio cannot save, or go back in History, while');
   });
 });
+describe('map-files', () => {
+  const found = (n: number, also: string[] = []) => ({ id: 'map-files', level: 'fix' as const, items: Array.from({ length: n }, () => ({ path: 'server-copy/mpmissions/demo.island/cfgeconomycore.xml', detail: 'x', also })) }); const rest = 'The map needs it, so Studio does not ask you to delete such a file on your server. What to do stands below. Then check again.';
+  it('says that a map lost a file it needs', () => { expect(checkText(found(1), 3).join(' ')).toBe(`1 file of a map is missing. ${rest}`); expect(checkText(found(2), 3).join(' ')).toBe(`2 files of a map are missing. ${rest}`); });
+  it('neither that file nor the loot files that nobody can judge until then are called files to delete', () => { const at = 'server-copy/mpmissions/demo.island/mod_loot/X/types.xml'; const c = [found(1, [at])]; for (const path of [at, c[0]!.items[0]!.path]) { const x = { path, change: 'delete' } as never; expect(toPutRight(c)(x)).toBe(true); expect(lookFirst(x, c)).toBe('see the "Fix" line above'); } });
+});

@@ -1,7 +1,7 @@
 // Reads everything the sorting engine needs from the working copy and from the two sources of facts, runs it, and keeps the answer until one of them changes. Read only.
 import { readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
-import { compareSorting, isForNew, listNow, OWN_PLACE, parseMarketCategory, parseOlderTiers, parseTypes, sha256Hex, sortItems, zonesOf, type ItemFact, type ItemList, type OlderTiers, type SortFile, type SortInput, type SortList, type Sorting } from '@studio/core';
+import { compareSorting, isForNew, listNow, OWN_PLACE, parseMarketCategory, parseOlderTiers, parseTypes, sha256Hex, sortItems, zonesOf, type ItemFact, type ItemList, type LimitsDoc, type OlderTiers, type SortFile, type SortInput, type SortList, type Sorting } from '@studio/core';
 import { exampleLimits, missionLimits, otherMap } from '../api/missions';
 import { classify, noteUnread, type Workspace } from '../api/workspace';
 import { unprocessable } from '../api/errors';
@@ -11,7 +11,7 @@ import { knownItem, noFacts, readItemList, type LookupFiles, type SourceState } 
 import { contentStamp, fileStamp, isThere } from '../lookup/stamp';
 import { decisions, sortingState, type Decision, type PastChange } from './state';
 
-export interface Names { path: string; categories: ReadonlySet<string>; tiers: ReadonlySet<string> }
+export interface Names { path: string; categories: ReadonlySet<string>; tiers: ReadonlySet<string>; limits: LimitsDoc }
 export interface SortingNow {
   /** What the sorting was worked out from, for a part that asks something more of the same facts. Never changed. */ input: SortInput;
   sorting: Sorting; list: SortList; changes: PastChange[]; names: Names; files: SortFile[]; decided: Map<string, Decision>;
@@ -34,9 +34,9 @@ export function modOfFile(path: string, mission: string): string | null {
 export async function namesOf(ws: Workspace): Promise<Names> {
   const all = await ws.list(); const files = missionLimits(all, ws.workDir), examples = exampleLimits(all, ws.workDir);
   if (files.length !== 1) throw unprocessable('no-limits', files.length ? `The working copy has more than one cfglimitsdefinition.xml (${files.join(', ')}), so Studio does not know which map to sort for.` : `The working copy has no cfglimitsdefinition.xml${examples.length ? ' of a map' : ''}, so Studio does not know which categories and tiers the map has.${examples.length ? ` The one in ${posix.dirname(examples[0]!)} came with a mod, and the game does not read it. Copy the one from the folder of your map on the server.` : ''}`);
-  const found = await ws.limitsFor(files[0]!);
+  const own = await ws.limitsFor(files[0]!); const found = own.missing === undefined ? own : null;
   if (!found?.doc.categories.size || !found.doc.values.size) throw unprocessable('no-limits', `${files[0]} could not be read, so Studio does not know which categories and tiers the map has: ${found?.doc.issues[0]?.message ?? 'it names none'}`);
-  return { path: files[0]!, categories: found.doc.categories, tiers: found.doc.values };
+  return { path: files[0]!, categories: found.doc.categories, tiers: found.doc.values, limits: found.doc };
 }
 
 const shared = new WeakMap<Workspace, SortingReader>();
