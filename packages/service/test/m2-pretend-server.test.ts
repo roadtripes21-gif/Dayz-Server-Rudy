@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import { params } from '../../core/test/property-helpers';
-import { CARS, DEEP, GEAR, pretendServer, type Copy } from './pretend-server';
+import { CARS, DEEP, GEAR, pretendServer, SECOND, type Copy } from './pretend-server';
 import { runTogether, type, types } from './m2-loot-rig';
 
 runTogether();
@@ -14,9 +14,20 @@ const upper = (p: string, up = 0) => p.split('/').map((x, i, all) => (i === all.
 const PLACES: [string, string][] = [['in mpmissions', 'mpmissions/demo.island'], ['beside mpmissions', 'map']];
 
 describe.concurrent('the server is right after Export was followed to the letter', () => {
-  it('ordinary evenings: loot files, stock, prices, a folder copied in part, not at all, or told later, and a restore', async () => {
-    const p = await pretendServer(); await p.stock(p.OWN, 20); await p.stock(GEAR, 31); await p.export('part', 1); await p.load(GEAR); await p.export();
-    p.put(GEAR, types(type('DG_Crowbar', 9, 3))); await p.price(7); await p.export('said later'); await p.stock(GEAR, 5); await p.export('none'); await p.stop(GEAR); await p.export(); await p.restore(p.saves()[3]!); await p.finish();
+  it('ordinary evenings: loot files, stock, a folder copied in part, not at all, or told later, and a restore', async () => {
+    const p = await pretendServer(); await p.stock(GEAR, 31); await p.export('part', 1); await p.load(GEAR); await p.export();
+    p.put(GEAR, types(type('DG_Crowbar', 9, 3))); await p.export('said later'); await p.stock(GEAR, 5); await p.export('none'); await p.stop(GEAR); await p.export(); await p.restore(p.saves()[2]!); await p.finish();
+  });
+  it('a price, a trader and a restore: files of the first folder reach the server half, and are then undone', async () => {
+    const p = await pretendServer(); await p.price(7); await p.export('none'); await p.trader(1234.5); await p.export('part', 1); await p.restore(p.saves()[0]!); await p.export(); await p.trader(99); await p.finish();
+  });
+  it('mods whose loot files have the same name, one with another folder name later, and one that is taken away', async () => {
+    const p = await pretendServer(); await p.load(CARS); await p.load(SECOND); await p.export(); p.rename('mods/Second', 'mods/Second New'); await p.export(); await p.stop(SECOND); await p.load('mods/Second New/types.xml'); await p.export();
+    p.remove(CARS); await p.export(); await p.finish();
+  });
+  it('a mod may call its own folders battleye and storage_1, and a new version of it that Git does not have yet is not passed over', async () => {
+    const own = 'mods/Demo Gear/battleye/notes.xml'; const p = await pretendServer({ files: { [own]: '<a/>' } }); p.put(own, '<b/>'); p.put('mods/Demo Gear/storage_1/a.xml', '<b/>'); await p.export();
+    await p.load(GEAR); p.onDisk(GEAR, types(type('DG_Crowbar', 9, 3))); await p.export(); p.byHand('in Git: the new version'); await p.finish();
   });
 
   it('a mod that only got other capitals, after its file was copied to the server', async () => {
@@ -47,12 +58,12 @@ describe.concurrent('the server is right after Export was followed to the letter
   });
 });
 
-type Step = { do: 'load' | 'stop' | 'update' | 'gone'; file: string; to: number } | { do: 'stock'; file: string; to: number } | { do: 'price'; to: number } | { do: 'capitals'; file: string; part: number; told: boolean }
+type Step = { do: 'load' | 'stop' | 'update' | 'gone'; file: string; to: number } | { do: 'stock'; file: string; to: number } | { do: 'price' | 'trader'; to: number } | { do: 'capitals'; file: string; part: number; told: boolean }
   | { do: 'away'; what: 'CORE' | 'LIMITS' } | { do: 'back' } | { do: 'restore'; point: number } | { do: 'kept'; to: number } | { do: 'export'; how: Copy; after: number };
 const file = fc.constantFrom(GEAR, CARS, DEEP); const to = fc.integer({ min: 1, max: 40 }); const on = <T extends string>(...what: T[]) => fc.constantFrom(...what);
 const step: fc.Arbitrary<Step> = fc.oneof(
   { weight: 4, arbitrary: fc.record({ do: on('load'), file, to }) }, { weight: 2, arbitrary: fc.record({ do: on('stop'), file, to }) }, { weight: 3, arbitrary: fc.record({ do: on('stock'), file, to }) },
-  { weight: 1, arbitrary: fc.record({ do: on('price'), to }) }, { weight: 2, arbitrary: fc.record({ do: on('update'), file, to }) }, { weight: 1, arbitrary: fc.record({ do: on('gone'), file, to }) },
+  { weight: 2, arbitrary: fc.record({ do: on('price', 'trader'), to }) }, { weight: 2, arbitrary: fc.record({ do: on('update'), file, to }) }, { weight: 1, arbitrary: fc.record({ do: on('gone'), file, to }) },
   { weight: 3, arbitrary: fc.record({ do: on('capitals'), file, part: fc.integer({ min: 1, max: 3 }), told: fc.boolean() }) }, { weight: 1, arbitrary: fc.record({ do: on('away'), what: on('CORE', 'LIMITS') }) },
   { weight: 2, arbitrary: fc.record({ do: on('back') }) }, { weight: 2, arbitrary: fc.record({ do: on('restore'), point: fc.nat() }) }, { weight: 1, arbitrary: fc.record({ do: on('kept'), to }) },
   { weight: 7, arbitrary: fc.record({ do: on('export'), how: on<Copy>('all', 'all', 'all', 'part', 'none', 'said later'), after: fc.nat() }) },
@@ -71,6 +82,7 @@ async function play(map: string, steps: Step[]): Promise<void> {
     if (odd) continue;
     if (t.do === 'load') { if (has && !p.isLoaded(t.file)) await p.load(t.file); } else if (t.do === 'stop') { if (p.isLoaded(t.file)) await p.stop(t.file); }
     else if (t.do === 'stock') { if (has && !p.bytes(t.file).includes(`<nominal>${t.to}<`)) await p.stock(t.file, t.to); } else if (t.do === 'price') { if (!p.bytes('mods/Bundle/Market/Rifles.json').includes(`"MaxPriceThreshold": ${t.to},`)) await p.price(t.to); }
+    else if (t.do === 'trader') { if (!p.bytes(p.TRADERS).includes(`|${t.to}.000000 `)) await p.trader(t.to); }
     else if (t.do === 'gone') { if (has) p.remove(t.file); } else if (t.do === 'away') p.takeAway(p[t.what]); else if (t.do === 'kept') p.put(`${map}/storage_1/types.xml`, types(type('Old_One', t.to, 1)));
   }
   await p.finish(); for (const [k, n] of p.did) did.set(k, (did.get(k) ?? 0) + n);
