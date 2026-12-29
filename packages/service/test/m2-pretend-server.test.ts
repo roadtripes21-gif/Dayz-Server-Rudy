@@ -90,8 +90,9 @@ async function play(map: string, steps: Step[]): Promise<void> {
 
 describe('the server is right after random evenings', () => {
   it('whatever the owner did, and in whatever order', async () => {
+    // 9: an evening that went wrong before the repairs of 29 December, so that the one of a normal run is not an easy one
     const run = params(RUNS); const random = fc.array(step, { minLength: 9, maxLength: 12 }).map((more): Step[] => [{ do: 'load', file: GEAR, to: 1 }, { do: 'export', how: 'all', after: 0 }, ...more]);
-    await fc.assert(fc.asyncProperty(on(...PLACES.map(([, map]) => map)), random, play), { seed: run.seed, numRuns: run.numRuns, endOnFailure: true });
+    await fc.assert(fc.asyncProperty(on(...PLACES.map(([, map]) => map)), random, play), { seed: process.env.PROPERTY_SEED ? run.seed : 9, numRuns: run.numRuns, endOnFailure: true });
     if (process.env.PROPERTY_SEED || process.env.PROPERTY_RUNS) console.log(JSON.stringify([...did].sort()));
   }, 180_000 * (params(RUNS).numRuns! + 2));
 });

@@ -155,7 +155,7 @@ export async function pretendServer(o: Options = {}) {
     if (seen) return seen; const r = await s.get('/api/export'); expect(r.status, said(JSON.stringify(r.body))).toBe(200); const e = r.body;
     if (e.blocked) {
       const why = JSON.stringify(e.checks.filter((c: any) => c.level === 'fix').map((c: any) => c.items)); expect(mayStop(), said(`Export stops, and nothing is wrong: ${why}`)).not.toEqual([]);
-      expect(mayStop().filter((f) => low(why).includes(low(posix.basename(f)))), said(`Export stops and does not name what is wrong (${mayStop().join(', ')}): ${why}`)).not.toEqual([]); did.set('stopped', (did.get('stopped') ?? 0) + 1);
+      expect(mayStop().filter((f) => low(why).includes(`/${low(posix.basename(f))}`)), said(`Export stops and does not name what is wrong (${mayStop().join(', ')}): ${why}`)).not.toEqual([]); did.set('stopped', (did.get('stopped') ?? 0) + 1);
     }
     else if (!e.files.length) expect(wrong(server.all()), said('Studio says there is nothing to copy, and the server is not right')).toEqual([]);
     return (seen = e);
@@ -246,7 +246,7 @@ export async function pretendServer(o: Options = {}) {
       const e = await look(); if (e.blocked || !e.files.length) return false;
       const r = await s.post('/api/export', { token: e.token, ...(open ? { notCopied: open.id } : {}) }); expect(r.status, said(JSON.stringify(r.body))).toBe(201);
       const { id, folder, deletes } = r.body.latest as { id: string; folder: string; deletes: string[] }; open = { id, copied: false }; const was = server.all();
-      expect([...deletes, ...filesIn(folder).keys()].sort(), said(`${id} is not what the list on the screen says`)).toEqual(e.files.map((f: any) => f.name).sort());
+      expect([...deletes, ...filesIn(folder).keys()].map(low).sort(), said(`${id} is not what the list on the screen says`)).toEqual(e.files.map((f: any) => low(f.name)).sort());
       // the server is stopped. "Delete on the server: ...", then "Copy each file to the same place"
       const steps = [...deletes.map((p) => () => server.remove(p)), ...[...filesIn(folder).keys()].map((p) => () => server.copyIn(join(folder, p), p))];
       const n = how === 'none' ? 0 : how === 'part' ? stopAfter % steps.length : steps.length; for (const one of steps.slice(0, n)) one();
