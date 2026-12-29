@@ -3,7 +3,7 @@
 One line per item: `- [ ] <what in plain words> (<source>, <date>)`. The SessionStart reminder prints only the text before the first " (" (at most 140 characters), so put the source and date in the brackets and nothing the owner needs after them. Tick it `- [x]` when done. The master list: nothing waits on the owner unless it is here. The SessionStart hook (`scripts/owner-reminders.mjs`) prints the open lines at the start of every session. Claude adds a line whenever something needs the owner. Only the owner approves and authorises. When Claude may merge: `docs/records/build-block-rule.md`, section 4. The charter and `CLAUDE.md` win over this file.
 
 ## Open
-- [ ] One look at Studio on your own PC, in one go, after the last repairs, the page "What Studio supports" and Codex's yes (D-047; steps in this file; merged from seven older lines, 25 Dec 2026)
+- [ ] One look at Studio on your own PC, in one go, after Export's missing stops, the page "What Studio supports" and Codex's yes (D-047; steps in this file; merged from seven older lines, 25 Dec 2026)
   - Update the program folder, then run `npm run setup` and `npm start`.
   - On the first-start page, paste `"D:\DayZ-Studio-Data"` with the quotes, then copy your real files in as the page says.
   - Look at Economy (folded and open), Proposals, History, Traders and Mods. Set a filter, close and reopen Studio, and see that it is kept.

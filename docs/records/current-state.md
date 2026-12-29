@@ -2,7 +2,7 @@
 
 One page: what is accepted, what is authorised and what comes next. The charter always wins (`docs/charter.md`, v1.1 with decisions D-001 to D-052), and so does the repository where this page disagrees with it. Claude updates it after a merge.
 
-*Last updated 29 December 2026, on the branch `milestone-2`, after pull request 105, with every piece of the milestone in it, and with everything `main` holds after pull request 89 (the fixes for the Codex findings of 25 and 26 December, the rule on small buttons, D-050, the review rules and the short GitHub run for documents, D-051, and the rule on words, D-052).*
+*Last updated 29 December 2026, on the branch `milestone-2`, after pull request 108, with every piece of the milestone in it, and with everything `main` holds after pull request 106 (the fixes for the Codex findings of 25 and 26 December, the rule on small buttons, D-050, the review rules and the short GitHub run for documents, D-051, the rule on words, D-052, and the rule on changing a test).*
 
 ## Where things stand
 - **Milestone 1 is built but NOT accepted.** Only the owner accepts it. What stands in the way is in section 1 of `docs/records/compliance-register-m1.md`.
@@ -24,9 +24,15 @@ One page: what is accepted, what is authorised and what comes next. The charter 
 - **Agreed on 29 December** (owner, 19:51 UTC, to the five questions of 19:44 UTC):
   1. A real game test of one small mod's loot file, on a throwaway copy of a server outside the Steam folder.
   2. A page "What Studio supports": what is normal, with Export stopping safely on anything else. The owner sees the words first, and Codex judges them.
-  3. A rule that lets Claude change a test without asking when it stays as strict or gets stricter. A separate reviewer confirms that, and the owner is told each time. **It is not in force until its words are merged on the owner's typed yes.** Changes to GitHub's checks go on needing his yes.
+  3. A rule that lets Claude change a test without asking when it stays as strict or gets stricter. A separate reviewer confirms that, and the owner is told each time. The owner approved its words at 20:14 UTC, and it is in force (pull request 106; `build-block-rule.md`, section 4). Changes to GitHub's checks go on needing his yes.
   4. Curing the causes of the slow tests, after milestone 2. Codex judges the plan first.
   5. The project's notes are made shorter; after that no other changes to the way of working until milestone 2 is accepted.
+- **Agreed later that evening** (owner, 20:14 UTC, to the questions of 20:07 UTC):
+  1. One map for each Studio folder: another map means a new Studio folder.
+  2. After a mod is added or updated, Export stops until that is saved in Git by hand, with help. A save button for it comes soon after milestone 2, and before Export is used on a real server.
+  3. Export still goes on in some unusual setups where it should stop. Those stops are built before Codex's next full review.
+
+  The words of the page "What Studio supports" are not approved yet.
 
 Nothing else is authorised (GR-007).
 
