@@ -63,6 +63,7 @@ describe.concurrent('a map that loses a file', () => {
   it('a file of a map that had other capitals before is one missing file, not two', async () => {
     const s = await studio(); const text = s.text(CORE), at = `${M}/CfgEconomyCore.xml`; await s.save({ kind: 'types', file: OWN, name: 'Log', nominal: 9 }); gone(s, CORE); s.write(at, text); s.commit(); await exported(s); gone(s, at);
     const all = (await s.get('/api/export?from=start')).body; expect(list(all).filter((l) => /cfgeconomycore/i.test(l))).toHaveLength(2); expect(stops(all).find(([id]) => id === 'map-files')![1]).toHaveLength(1);
+    await moved(s.full(M), s.full('server-copy/mpmissions/new.island')); s.commit(); expect(stops(await state(s))).toEqual([['map-files', [at]]]); // the server has it under its new spelling, though the old one is gone there
   });
   it('a map that never had a cfgeconomycore.xml here has no loot lines to lose: its list may go, and Export says so without a stop', async () => {
     const s = await studio({ [CORE]: null }); await s.save({ kind: 'types', file: OWN, name: 'Log', nominal: 9 }); gone(s, LIMITS); const now = await state(s); expect(stops(now)).toEqual([]); expect(list(now)).toEqual([`${LIMITS} delete`, `${OWN} replace`]); expect(now.checks.find((c: any) => c.id === 'limits-untouched')).toMatchObject({ level: 'look', items: [{ path: LIMITS, detail: 'This file was deleted.' }] });
