@@ -114,7 +114,7 @@ export class Workspace {
    * its names (Codex X-4 of 29 December). A file elsewhere, such as a mod's, goes by the only list there is. Never the example a mod brings.
    */
   async limitsFor(typesPath: string): Promise<{ path: string; userPath: string | null; doc: LimitsDoc; missing?: undefined } | { missing: string }> {
-    const maps = gameMaps(await this.list(), this.workDir); const own = mapOf(typesPath, maps); const all = maps.filter((m) => m.limits !== undefined); const map: GameMap | undefined = own ?? (all.length === 1 ? all[0] : undefined);
+    const maps = gameMaps(await this.list(), this.workDir); const own = mapOf(typesPath, maps, this.workDir); const all = maps.filter((m) => m.limits !== undefined); const map: GameMap | undefined = own ?? (all.length === 1 ? all[0] : undefined);
     if (map?.limits === undefined) return { missing: own ? `The map in ${own.dir} has no cfglimitsdefinition.xml of its own` : all.length ? 'There is more than one map, and it is not known which of them this file is for' : 'No cfglimitsdefinition.xml was found in the working copy' };
     const user = map.userLimits; return { path: map.limits, userPath: user ?? null, doc: parseLimits(await this.read(map.limits), user === undefined ? undefined : await this.read(user)) };
   }

@@ -33,8 +33,8 @@ export function gameMaps(listed: readonly string[], workDir: string): GameMap[] 
   }
   return [...found].filter(([key, m]) => /^mpmissions\/[^/]+$/.test(below(key, low(workDir)) ?? '') || m.limits !== undefined || m.base).map(([, { base: _, ...m }]) => m).sort((a, b) => (a.dir < b.dir ? -1 : 1));
 }
-/** The map in whose folder this file lies. A folder `mods` is never part of a map, also when the map is the whole working copy. */
-export const mapOf = (path: string, maps: readonly GameMap[]): GameMap | null => maps.filter((m) => low(path).startsWith(`${low(m.dir)}/`) && !low(path).slice(m.dir.length).includes('/mods/')).sort((a, b) => b.dir.length - a.dir.length)[0] ?? null;
+/** The map in whose folder this file lies, whatever the folders inside that map are called. Only when the map is the whole working copy, the mods lie in it without being part of it. */
+export const mapOf = (path: string, maps: readonly GameMap[], workDir: string): GameMap | null => maps.filter((m) => low(path).startsWith(`${low(m.dir)}/`) && !(low(m.dir) === low(workDir) && low(path).slice(m.dir.length).includes('/mods/'))).sort((a, b) => b.dir.length - a.dir.length)[0] ?? null;
 /** Each cfgeconomycore.xml the game reads: that of a map. */
 export const missionCores = (listed: readonly string[], workDir: string): string[] => gameMaps(listed, workDir).flatMap((m) => m.core ?? []);
 /** Where a loot file of a mod lies in the folder that Export fills: the folder in front of mod_loot. It needs no map there, so that nothing in it is overlooked while a map has lost a file. Null: it lies in none, or with a mod. */
