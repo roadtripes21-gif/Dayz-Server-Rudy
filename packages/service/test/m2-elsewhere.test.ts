@@ -3,6 +3,8 @@ import { rmSync, writeFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { expect, it } from 'vitest';
 import { mayBeElsewhere } from '../src/api/subcategories';
+import { Workspace } from '../src/api/workspace';
+import { SortingReader } from '../src/sorting/read';
 import { CARS, GEAR, M, OWN, runTogether, studio, type, types } from './m2-loot-rig';
 
 const FILE = 'server-copy/mods/Bundle/Market/Assault_Rifles.json', RIFLES = 'assault-rifles', half = (t: string) => t.slice(0, -20);
@@ -57,4 +59,7 @@ it.concurrent('F-693: an item facts file of another version is there and cannot 
 it("what makes unsure where the items of a file are: every source, the map's own files and those of the same mod, never the file itself", () => {
   const file = (path: string, own?: true) => ({ path, message: 'half', ...(own ? { own } : {}) }); const now = { names: { path: `${M}/cfglimitsdefinition.xml` }, unreadMarket: [file(FILE)], unusable: ['The list is half.'], unread: [file(OWN, true), file(GEAR), file('server-copy/mods/Demo Gear/more.xml'), file(CARS)] } as unknown as Parameters<typeof mayBeElsewhere>[0];
   expect(mayBeElsewhere(now, GEAR).map((t) => t.split(/ could| Until/)[0])).toEqual([FILE, 'The list is half.', OWN, 'server-copy/mods/Demo Gear/more.xml']);
+});
+it.concurrent("brazzblood's list that is there and cannot be used is one of them, and one that is not there is none", async () => {
+  const s = await studio(); const list = `${s.facts}.list.json`; const without = async () => (await new SortingReader(new Workspace(s.repo.root, 'server-copy'), { factsPath: s.facts, itemListPath: list }).now()).unusable; expect(await without()).toEqual([]); writeFileSync(list, '{"half":'); expect(await without()).toHaveLength(1);
 });
