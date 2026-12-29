@@ -1,6 +1,6 @@
 {
   "note": "How long each test file took on GitHub's Windows machine, in seconds, slowest first. It only makes the Windows parts about equally long (public-repo-ci.md, \"Windows in eight parts\"). A file that is not here counts as 5 seconds and is still run, so this list may be old. The log of each Windows part prints new numbers.",
-  "measured": "28 Dec 2026, on GitHub's Windows in eight parts: the middle of the two full runs of pull request 95. For the five loot files that run two tests at a time, and three that they slowed when it was five, only the second run counts.",
+  "measured": "28 Dec 2026, on GitHub's Windows in eight parts: the middle of the two full runs of pull request 95. For the five loot files that run two tests at a time, and three that they slowed when it was five, only the second run counts. The pretend server test (m2-pretend-server) was measured on 29 Dec 2026, in pull request 99.",
   "seconds": {
     "packages/service/test/m2-loot-certain.test.ts": 646,
     "packages/service/test/stock-percent.test.ts": 544,

@@ -131,7 +131,7 @@ The first four are blockers, the last is a "should fix". Codex's repair plan alr
 What this hunt did not try: Codex's X-4 (a map checked with another map's list), X-6 to X-14, hand-made files in `mod_loot` (X-5), a map that lies straight in the server's own folder, real Windows, a real DayZ server, and two programs that change the files at the same moment (D-033).
 
 ### The same hunt on the repaired version
-The Export repairs went in as pull requests 100 to 102, "not known" on the other screens as 103, and what this hunt found itself as 104 and 105. The hunt was run again on each of these versions: parts of it on db74ae5 (after 100), the lists of Export on 21dc2b6 (after 102), all of it on 8869ae6 (after 103), and on 866489d (after 105, the version with everything) what 104 and 105 touch.
+The Export repairs went in as pull requests 100 to 102, "not known" on the other screens as 103, and what this hunt found itself as 104 and 105. The hunt was run again on each of these versions: parts of it on db74ae5 (after 100), the lists of Export on 21dc2b6 (after 102), nearly all of it on 8869ae6 (after 103), and on 866489d (after 105, the version with everything) what 104 and 105 touch. The table says which part ran on which version.
 
 | What was tried | db74ae5 | 21dc2b6 | 8869ae6 | 866489d |
 |---|---|---|---|---|
@@ -140,16 +140,20 @@ The Export repairs went in as pull requests 100 to 102, "not known" on the other
 | Random evenings against the pretend server, now also a test that stays (`m2-pretend-server.test.ts`, pull request 99) | - | 70 | 30 | 20 |
 | Random rows with mods that are swapped, maps that get another name, and restores | 100 | - | 70 | 45 |
 | Files put into `mod_loot` by hand while a file of the map is missing or damaged (X-5) | - | 273 | - | - |
-| Whole screens while one file is held by another program or damaged (X-8, X-11, X-12) | on the way to 103 | - | 552, on 12 screens | 506, on 11 screens |
-| Whole screens while Git gives no answer | on the way to 103 | - | 100 | 100 |
+| Whole screens while one file is held by another program or damaged (X-8, X-11, X-12) | in part, before 103 | - | 552, on 12 screens | 506, on 11 screens |
+| Whole screens while Git gives no answer | in part, before 103 | - | 100 | 100 |
 | Export with each reading of a file, and each call to Git, failing once | yes | - | yes | - |
+| Two maps, one without its list of categories and tiers: what each screen says about each map (X-4) | - | yes | - | yes |
+| What Trader prices says about selling (X-6), and two trader files with one name (X-7) | - | - | yes | - |
 
 - **What it found.** F-685 to F-692 on db74ae5, repaired in 103. On 8869ae6 F-696 and F-698, repaired in 105 together with L-N37 (until then a note from the review of 102, which this hunt met as well) and F-693, and F-697, which stays a note. GitHub's Windows run of the new test found F-695, repaired in 104.
 - **On 866489d nothing new.** Each screen and each single change was compared with the same one on 8869ae6. Only what 105 was made for is different: Export stops when a map loses its own `db/types.xml`, and the new sentences stand where a file cannot be read.
-- **Restores on a disk that ignores capitals.** Windows does that and Linux does not, so such a disk was made in a project thread. With the repair of F-695 as it was merged (1605bf8): 14 ways in which a name gets other capitals, 56 restores that fail at one of their steps and 84 with a file held by another program. The files were always exactly as before or exactly as at the chosen point.
+- **Restores on a disk that ignores capitals.** Windows does that and Linux does not, so such a disk was made in a project thread. With the repair of F-695 as it was merged (1605bf8): 14 ways in which a name gets other capitals, 48 restores that fail at one of their steps and 72 with a file held by another program. What is in the files was always exactly as before, or exactly as at the chosen point. In 24 of the 48 a folder kept other capitals than before; to Windows that is the same name, and Studio said so.
 - **A mistake of the new test itself** came out there too: after a restore on Windows its book expected capitals that Git had never been told of. Corrected in pull request 99.
 
-What was not tried: the owner's own PC, a real DayZ server, two programs that change the files at the same moment (D-033), and Studio on `main`.
+Some runs were red on purpose or by their own mistake, and each was looked at: Codex's older cases still expect the faults of 28 December, and twice in the random rows the script's own book was wrong and Studio was right.
+
+What was not tried: the owner's own PC, a real DayZ server, two programs that change the files at the same moment (D-033), and Studio on `main`. For X-10 (the places that hold loot, from another map) there is only the test that came with its repair (`one-map.test.ts`). X-9, X-13 and X-14 are about GitHub's checks and not about Studio; this hunt did not go into them again after their repair in pull request 96.
 
 ## Older tests that changed
 Two tests had a sentence in them that is no longer true (F-392): `t4-add-items` ("Subcategories come with item classification, a later step") and `m2-sorting-ammo-screen` (that no mod has guns, said when only the item facts were missing). They ask for the new sentences. The second one now also checks that the old sentence comes when the facts are there. Three more (`t6-remove-places`, `traders-screen`, `traders-model`) compare a whole request about a placed trader or a zone, which now also says what the screen showed there (F-432 to F-434). None of the five is looser.
