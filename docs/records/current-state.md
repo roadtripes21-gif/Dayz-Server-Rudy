@@ -9,8 +9,9 @@ One page: what is accepted, what is authorised and what comes next. The charter 
 - **What is built:** Economy (Simple with remembered percentages, Advanced), Traders (prices, add items, add and delete zones and placed traders), Proposals, History with restore and "Fix this for me", Export and Validate, Mods as a health view, and the first-start page. All in the v0.9 look.
 - **Studio's working copy** is in its own data folder, by default `D:\DayZ-Studio-Data` (D-038). Studio never touches a live server (D-026), and there is no live server until the owner says there is one (D-043).
 - **100% in Economy is each item's stock amount** (D-040): 10 at 120% is 12, and then 110% gives 11.
-- **Do not use Export for the real server yet.** Two things stand in the way, and both have to be done first:
+- **Do not use Export for the real server yet.** Three things stand in the way, and all have to be done first:
   - *Codex has to agree with the fixes.* It said no on 27 December, twice on 28 December and on 29 December, each time also because of Export. On `milestone-2` everything in Studio that it has called a blocker or a "should fix" since then is fixed: what it found on 29 December (X-1 to X-14) in pull requests 96, 97 and 100 to 103, and what our own hunt found beside it in 104 and 105. That hunt was repeated after the repairs; on the last version only for what 104 and 105 touch (`milestone-2/goal-7.md`, "The same hunt on the repaired version"). Codex has not seen that version yet. On `main` the restore fault F-360 and the Export faults F-364, F-365 and F-367 stay open until milestone 2 is merged (owner, 27 December, 11:17 UTC). The single faults: `findings-log.md`.
+  - *A button that saves added, updated or removed mods in History*, so that this no longer needs Git by hand (owner, 29 December, 20:14 UTC). It comes soon after milestone 2.
   - *A try on a separate test server*, because only the game can show whether it reads the new loot files. Accepting milestone 2 and using Export on a real server are two separate decisions of the owner (29 December, 03:02 UTC; `milestone-2.md`, section 3). The first does not wait for the second.
 - **The repository** `roadtripes21-gif/Dayz-Server-Rudy` is public. Other people's test files are in the private `Dayz-Server-Fixtures`. `main` takes pull requests only, up to date with `main`, with four green checks (Ubuntu, Windows, secret scan, browser tests). The old `Dayz-Server` is an archive.
 
@@ -24,7 +25,7 @@ One page: what is accepted, what is authorised and what comes next. The charter 
 - **Agreed on 29 December** (owner, 19:51 UTC, to the five questions of 19:44 UTC):
   1. A real game test of one small mod's loot file, on a throwaway copy of a server outside the Steam folder.
   2. A page "What Studio supports": what is normal, with Export stopping safely on anything else. The owner sees the words first, and Codex judges them.
-  3. A rule that lets Claude change a test without asking when it stays as strict or gets stricter. A separate reviewer confirms that, and the owner is told each time. The owner approved its words at 20:14 UTC, and it is in force (pull request 106; `build-block-rule.md`, section 4). Changes to GitHub's checks go on needing his yes.
+  3. A rule that lets Claude change a test without asking when it stays as strict or gets stricter. A separate reviewer confirms that, and the owner is told each time. The owner approved its words at 20:14 UTC, and it is in force, with one stricter sentence that the review added (pull request 106; `build-block-rule.md`, section 4). Changes to GitHub's checks go on needing his yes.
   4. Curing the causes of the slow tests, after milestone 2. Codex judges the plan first.
   5. The project's notes are made shorter; after that no other changes to the way of working until milestone 2 is accepted.
 - **Agreed later that evening** (owner, 20:14 UTC, to the questions of 20:07 UTC):

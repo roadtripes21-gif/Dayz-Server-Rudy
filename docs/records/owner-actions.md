@@ -25,9 +25,10 @@ One line per item: `- [ ] <what in plain words> (<source>, <date>)`. The Session
   - On Proposals, for a sorting change: two lists, one for what changes in the file and one for what only Studio keeps (`milestone-2/goal-2.md`). Picture: `milestone-2/sorting/codex-26dec/2-proposals-two-lists.png` in the project.
 - [ ] Look at the new words of milestone 2 when you click through it in the real Studio: `milestone-2/words-to-see.md` says what makes each one appear (D-052, 28 Dec 2026). They are approved, and nothing waits for it; say then what should read differently
 - [ ] Optional: protect the branch `milestone-2` on GitHub as `main` is, until it is merged (Goal 1, 25 Dec 2026)
+- [ ] Typed yes to the final words of the page "What Studio supports", once Claude shows them (it was drafted and judged by Codex on 29 Dec 2026)
 - [ ] Typed yes to bring milestone 2 into `main`, after Codex has seen all of it and you have looked (`milestone-2.md`; Goal 7, 26 Dec 2026)
 - [ ] Delete the temporary branch `claude/project-thread-rap4bt` on GitHub, under Branches (left from the Windows tests of 24 Dec; no pull request uses it; GitHub refuses the deletion to Claude; approved by Ed, 25 Dec 2026, 04:59 UTC)
-- [ ] Do not use Export for a real server yet: decide on that after Codex agrees and a try on a separate test server (apart from accepting milestone 2, because only the game can show whether it reads the new loot files: `milestone-2.md`, section 3, agreed by Ed, 29 Dec 2026, 03:02 UTC; the faults that Codex found since 23 Dec 2026 are in `findings-log.md`, and where they stand is in `current-state.md`)
+- [ ] Do not use Export for a real server yet: decide on that after Codex's yes, the save button for mods and a try on a test server (29 Dec 2026, 20:14 UTC; apart from accepting milestone 2, because only the game can show whether it reads the new loot files: `milestone-2.md`, section 3, agreed by Ed, 29 Dec 2026, 03:02 UTC; the faults that Codex found since 23 Dec 2026 are in `findings-log.md`, and where they stand is in `current-state.md`)
 - [ ] Decide on accepting milestone 1, after Codex's yes and then your look on your PC (GR-008; section 1 of `compliance-register-m1.md`; from block 6, 22 Dec 2026)
 
 ## Done or superseded
