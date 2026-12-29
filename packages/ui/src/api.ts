@@ -16,7 +16,7 @@ export interface RollbackPreview {
   /** FR2 (X-5): identifies exactly this plan; sent back when the restore is confirmed. */
   token: string;
 }
-export interface RollbackResult { id: string; commit: string; undoneBatches: string[]; tags: { before: string; after: string }; restoreVerified: boolean; stagingNote?: string }
+export interface RollbackResult { id: string; commit: string; undoneBatches: string[]; tags: { before: string; after: string }; restoreVerified: boolean; stagingNote?: string; /** A name has other capitals on the disk than in Git (F-695): the sentence that says so. */ capitals?: string }
 export interface MinInfo { nominalBefore: number; nominalAfter: number; minBefore: number; minComputed: number | null; minProposed: number; rule: string | null; overridden: boolean }
 export interface ProposalPreview {
   fields: { path: string; item: string; field: string; before: number | string | null; after: number | string; overridden?: boolean }[];
@@ -92,7 +92,7 @@ export interface FixPreview {
   id: string; uid: string; kind: 'batch' | 'rollback'; snapshot: string; restore: string[]; remove: string[]; takesBackCommit: string | null;
   conflicts: { path: string; why: string }[]; cleanup: string[]; willLeave: string[]; saved?: true; putBack?: true; token: string;
 }
-export interface FixResult { saved?: true; putBack?: true; /** Lock files of Git that are still in the way: of another program, so Studio left them (F-345). */ locked?: string[]; /** Another run has a box of its own, still to be pressed (F-483). */ more?: true; /** Git is not up to date yet: it is not said that Studio can work again. */ waits?: true; id: string; uid: string; kind: 'batch' | 'rollback'; restored: string[]; removed: string[]; commitTakenBack: boolean; untracked: string[]; leftovers: string[]; staged: string[]; /** the files are back but Studio could not clear its own note: pressing the button again finishes it */ noteKept?: boolean }
+export interface FixResult { saved?: true; putBack?: true; /** Lock files of Git that are still in the way: of another program, so Studio left them (F-345). */ locked?: string[]; /** Another run has a box of its own, still to be pressed (F-483). */ more?: true; /** Git is not up to date yet: it is not said that Studio can work again. */ waits?: true; id: string; uid: string; kind: 'batch' | 'rollback'; restored: string[]; removed: string[]; commitTakenBack: boolean; untracked: string[]; leftovers: string[]; staged: string[]; /** the files are back but Studio could not clear its own note: pressing the button again finishes it */ noteKept?: boolean; /** As with a restore (F-695). */ capitals?: string }
 /** An error from the service. `fixId` is set when Studio kept a record of the failed run, so the "Fix this for me" button can be offered (R1). */
 export class ApiFailure extends Error {
   fixId?: string;

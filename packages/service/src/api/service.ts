@@ -758,9 +758,9 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
     try { return { status: 201, body: await noted((keepNote, complete) => rollbackTo({ repoRoot: opts.repoRoot, managedRoots: roots, target: body.target, token: body.token, now: opts.now, keepNote, complete })) }; }
     catch (e) {
       const held = heldFile(e);
-      const { recovery, plain, noFix } = e as BatchError;
+      const { recovery, plain, noFix, capitals } = e as BatchError;
       if (!held || recovery || plain || noFix) throw await wayOut(e); // with none of these the clean-up has seen that everything is back as it was (batch/recovery.ts)
-      throw new ApiError(409, 'file-in-use', `${held} could not be put back, because another program has it open or Windows does not allow it. Nothing was restored or changed. Close the program that uses it (an editor, antivirus, backup or sync tool), then restore again.`);
+      throw new ApiError(409, 'file-in-use', `${held} could not be put back, because another program has it open or Windows does not allow it. Nothing was restored${capitals ? '' : ' or changed'}. Close the program that uses it (an editor, antivirus, backup or sync tool), then restore again.${capitals ? ` ${capitals}` : ''}`);
     }
   }));
 
