@@ -7,12 +7,12 @@ import { strictXmlFaults } from './xml-strict';
 import type { PlacedLoot } from '../loot/placed';
 import { linesWithoutFile, strayFiles } from '../loot/unplaced';
 
-export type CheckId = 'outside' | 'not-gone' | 'other-bytes' | 'changed-readable' | 'min-above-nominal' | 'names' | 'limits-untouched' | 'duplicates' | 'market-no-types' | 'other-unreadable' | 'loot-lines' | 'loot-folder';
+export type CheckId = 'outside' | 'not-gone' | 'other-bytes' | 'changed-readable' | 'min-above-nominal' | 'names' | 'limits-untouched' | 'duplicates' | 'market-no-types' | 'other-unreadable' | 'loot-lines' | 'loot-folder' | 'last-check';
 export interface CheckItem { path: string; detail: string; /** Other files this is about: the list does not say what to do with them either. */ also?: string[] }
 export interface Check { id: CheckId; level: 'ok' | 'look' | 'fix'; items: CheckItem[]; /** How many of `items`, the last ones, are only of a kind Studio does not check. */ unchecked?: number }
 export interface WorkingCopyChange { path: string; /** The file in the working copy, when it goes to another path on the server. */ source?: string; change: 'replace' | 'new' | 'delete'; again?: 'same' | 'unsure'; asAtStart?: true }
 
-export async function checkWorkingCopy(o: { repoRoot: string; workDir: string; files: WorkingCopyChange[]; outside: string[]; /** Where Export puts the mods' loot files. */ loot?: PlacedLoot }): Promise<Check[]> {
+export async function checkWorkingCopy(o: { repoRoot: string; workDir: string; files: WorkingCopyChange[]; outside: string[]; /** Where Export puts the mods' loot files. */ loot?: PlacedLoot; /** Gets the name of every file that was looked at, in small letters. */ looked?: Set<string> }): Promise<Check[]> {
   const ws = new Workspace(o.repoRoot, o.workDir);
   const toCopy = new Set(o.files.filter((f) => f.change !== 'delete').map((f) => f.source ?? f.path));
   const listed = await ws.list(); const there = new Set(await ws.everything()); // Git can hold a file that Studio does not read
@@ -26,7 +26,7 @@ export async function checkWorkingCopy(o: { repoRoot: string; workDir: string; f
   const notes: CheckItem[] = []; // cannot be read or edited by Studio, but no reason to stop
   const types: { path: string; doc: TypesDoc }[] = [];
   for (const path of listed) {
-    const r = await readable(ws, path);
+    const r = await readable(ws, path); o.looked?.add(path.toLowerCase());
     if (r.types) types.push({ path, doc: r.types });
     if (toCopy.has(path) && !isChecked(path)) unchecked.push({ path, detail: 'Studio does not check this kind of file.' });
     const said = r.issues.map((i) => i.message).join(' ');

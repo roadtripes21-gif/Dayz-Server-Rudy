@@ -16,7 +16,8 @@ const OWN_NAMES = /<!doctype|<!entity|<!\[cdata\[/i;
 
 /** `loot`: where Export puts the mods' files of the commit it copies from. */
 export async function linesWithoutFile(ws: Workspace, repoRoot: string, listed: readonly string[], changes: readonly WorkingCopyChange[], loot: PlacedLoot = NOTHING_PLACED): Promise<CheckItem[]> {
-  const out: CheckItem[] = []; const onDisk = new Map(listed.map((p) => [p.toLowerCase(), p])); const gone = new Map(changes.filter((f) => f.change === 'delete').map((f) => [f.path.toLowerCase(), f.path]));
+  const out: CheckItem[] = []; const onDisk = new Map(listed.map((p) => [p.toLowerCase(), p])); const comes = new Set(changes.filter((f) => f.change !== 'delete').map((f) => f.path.toLowerCase()));
+  const gone = new Map(changes.filter((f) => f.change === 'delete' && !comes.has(f.path.toLowerCase())).map((f) => [f.path.toLowerCase(), f.path])); // one that only got other capitals is on the list to copy too, so it is not gone, and a line that names it is right (F-684)
   const placed = new Set([...loot.from.keys()].map((p) => p.toLowerCase()));
   for (const path of missionCores(listed, ws.workDir)) {
     const copied = changes.some((f) => f.path.toLowerCase() === path.toLowerCase() && f.change !== 'delete'); const mission = `${posix.dirname(path)}/`.toLowerCase(); const lost = [...gone].filter(([low]) => low.startsWith(mission)); const beyond = [...gone].filter(([low]) => low.startsWith(`${ws.workDir}/mpmissions/`.toLowerCase()) && !low.startsWith(mission)); const sent = new Set(changes.filter((f) => f.source && f.change !== 'delete').map((f) => f.path.toLowerCase()));

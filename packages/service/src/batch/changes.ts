@@ -80,12 +80,12 @@ export async function changedFilesSince(o: { repoRoot: string; managedRoots: str
   const since = found;
 
   const [now, then] = [await filesAt(o.repoRoot, head, roots), await filesAt(o.repoRoot, since, roots)];
-  const source = (await o.elsewhere?.of(now, [...known].filter(([, may]) => may.some((v) => v.oid !== null)).map(([path]) => path))) ?? new Map<string, string>(); const away = new Set([...source.values()].filter((p) => !o.elsewhere!.stays(p)));
+  const source = (await o.elsewhere?.of(now, [...known].filter(([, may]) => may.some((v) => v.oid !== null)).map(([path]) => path))) ?? new Map<string, string>(); const away = new Set([...source.values()].filter((p) => !o.elsewhere!.stays(p)).map((p) => p.toLowerCase())); // under whatever capitals: to Windows it is one file, and the name it had before is no file to delete (F-643)
   for (const [path, from] of source) now.set(path, now.get(from)!);
   const effect = new Map<string, ReturnType<typeof batchesBetween>>(); // by the commit a file is compared with
   const files: ChangedFile[] = []; const onServer = new Map(known);
   for (const path of [...new Set([...now.keys(), ...then.keys(), ...known.keys()])].sort((a, b) => (a < b ? -1 : 1))) {
-    if (away.has(path)) continue;
+    if (away.has(path.toLowerCase())) continue;
     const oid = now.get(path)?.oid ?? null; const file = source.get(path) ?? path; const from = file === path ? {} : { source: file };
     const first: Version = { oid: then.get(path)?.oid ?? null, commit: since };
     const may = known.get(path) ?? [first];

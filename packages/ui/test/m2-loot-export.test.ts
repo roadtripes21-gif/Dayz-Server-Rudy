@@ -14,3 +14,11 @@ describe('loot-lines', () => {
   });
   it('and the list below does not call cfgeconomycore.xml a file to replace until then', () => { expect(toPutRight([check(1)])({ path: 'server-copy/mpmissions/Demo.island/cfgeconomycore.xml' } as never)).toBe(true); });
 });
+describe('last-check', () => {
+  const found = (n: number) => ({ id: 'last-check', level: 'fix' as const, items: Array.from({ length: n }, () => ({ path: 'server-copy/mods/Demo Gear/gear_types.xml', detail: 'x' })) });
+  it('says what Studio did, and how many files do not fit', () => {
+    expect(checkText(found(1), 3).join(' ')).toBe('The last check found 1 file that does not fit. Before it makes a folder, Studio works out what your server would hold if you did what the list says, and compares that with your working copy. What it found stands below. Then check again.');
+    expect(checkText(found(2), 3)[0]).toBe('The last check found 2 files that do not fit.'); expect(checkText(found(2), 3, false, false)[0]).toBe('The last check found Some files that do not fit.'.replace('Some', 'some'));
+  });
+  it('a file to delete that it names is one to look at first, without a guess why', () => { const x = { path: 'server-copy/mods/Demo Gear/gear_types.xml', change: 'delete' } as never; expect(toPutRight([found(1)])(x)).toBe(true); expect(lookFirst(x, [found(1)])).toBe('see the "Fix" line above'); });
+});
