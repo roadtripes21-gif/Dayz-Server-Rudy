@@ -6,7 +6,7 @@ import { Workspace, classify } from './workspace';
 import { strictXmlFaults } from './xml-strict';
 import type { PlacedLoot } from '../loot/placed';
 import { linesWithoutFile, strayFiles } from '../loot/unplaced';
-import { gameMaps, inModLoot, isOwnFile, ofMap } from './missions';
+import { gameMaps, type GameMap, inModLoot, isOwnFile, ofMap } from './missions';
 
 export type CheckId = 'outside' | 'not-gone' | 'other-bytes' | 'changed-readable' | 'min-above-nominal' | 'names' | 'limits-untouched' | 'duplicates' | 'market-no-types' | 'other-unreadable' | 'loot-lines' | 'loot-folder' | 'last-check' | 'server-own' | 'server-like' | 'map-files';
 export interface CheckItem { path: string; detail: string; /** Other files this is about: the list does not say what to do with them either. */ also?: string[] }
@@ -81,25 +81,32 @@ export async function checkWorkingCopy(o: { repoRoot: string; workDir: string; f
 }
 
 /**
- * A map that is still there without its cfgeconomycore.xml or its list of categories and tiers, and the server has that file. Deleting it there would take away the loot lines, or the names that every loot file uses; and
- * while the first is gone nobody can say which loot files the game still needs, so none of those is one to delete either (Codex X-3 of 29 December, F-681). A map that goes as a whole takes everything with it.
+ * A map that is still there without its cfgeconomycore.xml, its list of categories and tiers, or its own loot file db/types.xml, and the server has that file. Deleting it there would take away the loot lines, the names that
+ * every loot file uses, or most of the loot (L-N37); and while the first is gone nobody can say which loot files the game still needs, so none of those is one to delete either (Codex X-3 of 29 December, F-681). A map that
+ * goes as a whole takes everything with it.
  */
 function lostMapFiles(listed: readonly string[], files: readonly WorkingCopyChange[], workDir: string, offServer: ReadonlySet<string>): CheckItem[] {
   const low = (s: string) => s.toLowerCase(); const stay = new Set(files.filter((f) => f.change !== 'delete').map((f) => low(f.path))); const maps = new Map(gameMaps(listed, workDir).map((m) => [low(m.dir), m])); const has = (dir: string, file: string) => (p: string) => low(p) === `${low(dir)}/${file}`;
   const goes = [...new Map(files.filter((f) => f.change === 'delete' && !stay.has(low(f.path))).map((f) => [low(f.path), f.path])).values()]; // two old names of one file are one file
   const lootOf = (dir: string) => goes.filter((p) => low(inModLoot(p, workDir) ?? '') === low(dir)); const about = (loot: string[]) => (loot.length ? { also: loot } : {});
-  return goes.filter((p) => LAST_OF_MAP.has(low(posix.basename(p))) && ofMap(p, workDir)).flatMap((path): CheckItem[] => {
-    const dir = posix.dirname(path); const map = maps.get(low(dir)); const isCore = low(posix.basename(path)) === 'cfgeconomycore.xml';
-    if (!map && !listed.some((p) => low(posix.dirname(p)) === low(dir) && isOwnFile(p))) {
-      // a map that only got another name takes its cfgeconomycore.xml with it. One that is new on the list and has none is most likely that map, without the lines for its loot files
-      const next = isCore && !offServer.has(low(path)) && [...maps.values()].find((m) => m.core === undefined && files.some((f) => f.change === 'new' && has(m.dir, 'db/types.xml')(f.path)));
-      return next ? [{ path, detail: `The map in ${dir} is gone from your working copy, and the one in ${next.dir} is new and has no cfgeconomycore.xml. If it is the same map with another name, put that file into its new folder. If the new map really has none yet, copy one into it from your server first. If that folder is only a copy, delete it.`, ...about(lootOf(dir)) }] : [];
+  const isLoot = (p: string) => /\/db\/types\.xml$/i.test(p); const mapDir = (p: string) => posix.dirname(isLoot(p) ? posix.dirname(p) : p); const own = goes.filter((p) => ofMap(p, workDir)); const said = new Set<string>();
+  const lines = (path: string): CheckItem[] => {
+    const dir = mapDir(path), at = low(dir); const map = maps.get(at); const isCore = low(posix.basename(path)) === 'cfgeconomycore.xml', loot = isLoot(path);
+    if (!map && !listed.some((p) => low(posix.dirname(p)) === at && isOwnFile(p))) {
+      // a map that only got another name takes these files with it. One that is new on the list and lacks this one is most likely that map, without the lines for its loot files, or without its own
+      const isNext = (m: GameMap) => (loot ? !listed.some(has(m.dir, 'db/types.xml')) && files.some((f) => f.change === 'new' && has(m.dir, 'cfgeconomycore.xml')(f.path)) : m.core === undefined && files.some((f) => f.change === 'new' && has(m.dir, 'db/types.xml')(f.path)));
+      const next = (isCore || loot) && !offServer.has(low(path)) && [...maps.values()].find(isNext); const what = loot ? 'db/types.xml' : 'cfgeconomycore.xml';
+      return next ? [{ path, detail: `The map in ${dir} is gone from your working copy, and the one in ${next.dir} is new and has no ${what}. If it is the same map with another name, put that file into its new folder. If the new map really has none yet, copy one into it from your server first. If that folder is only a copy, delete it.`, ...about(isCore ? lootOf(dir) : []) }] : [];
     }
+    if (loot) return said.has(at) ? [] : [{ path, detail: still(dir) }]; // what else went from this map has a line already, and that names this file too
     // a map that never had a cfgeconomycore.xml here has no loot lines to lose: that its list went is said in the line about that list, and stops nothing
     if (map?.core === undefined && ![...goes, ...listed].some(has(dir, 'cfgeconomycore.xml'))) return [];
-    return [{ path, detail: `This file is gone from your working copy, but the map in ${dir} is still there and needs it. Put it back, or go back in History to before it went. If the whole map is to go, delete the rest of its folder too.`, ...about(map?.core === undefined ? lootOf(dir) : []) }];
-  });
+    said.add(at); const types = own.filter(has(dir, 'db/types.xml'));
+    return [{ path, detail: `${still(dir)}${types.length ? ' Its db/types.xml is gone too: put that back as well.' : ''}`, ...about([...(map?.core === undefined ? lootOf(dir) : []), ...types]) }];
+  };
+  return [...own.filter((p) => LAST_OF_MAP.has(low(posix.basename(p)))), ...own.filter(isLoot)].flatMap(lines);
 }
+const still = (dir: string) => `This file is gone from your working copy, but the map in ${dir} is still there and needs it. Put it back, or go back in History to before it went. If the whole map is to go, delete the rest of its folder too.`;
 const LAST_OF_MAP = new Set(['cfgeconomycore.xml', 'cfglimitsdefinition.xml']);
 
 const check = (id: CheckId, bad: 'look' | 'fix', items: CheckItem[]): Check => ({ id, level: items.length ? bad : 'ok', items });
