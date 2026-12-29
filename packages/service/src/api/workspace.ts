@@ -9,7 +9,7 @@ import {
 } from '@studio/core';
 import { checkManagedPath } from '../batch/paths';
 import { bad, notFound } from './errors';
-import { missionLimits, serverKeeps } from './missions';
+import { mapFiles, missionLimits, serverKeeps } from './missions';
 
 /** A file modified less than this long before the index was built could still change without its size or time changing (file times are coarse: a few milliseconds on ext4, about 16 on NTFS, so this is a wide margin). */
 const RACY_MS = 500;
@@ -39,6 +39,12 @@ export function classify(rel: string): FileKind {
 /** By its documents, Expansion reads every .map file in its folder for traders, whatever the name; Studio reads only traders.map. While there is another, nobody can say that a trader stands nowhere (F-629). */
 export const otherTraderMap = (rel: string): boolean => /(^|\/)traders\/[^/]+\.map$/i.test(rel) && classify(rel) !== 'traders-map';
 
+/**
+ * Every file whose content, or only its being there, can change what Studio says: the settings files, the zones of a map, and a .map file that can place traders. Export names each of these that Git passes over,
+ * so a part of Studio that starts to go by another kind of file adds it here (Codex X-12 of 29 December).
+ */
+export const studioGoesBy = (listed: readonly string[], workDir: string): string[] => { const zones = new Set(mapFiles(listed, workDir, 'areaflags.map')); return listed.filter((p) => classify(p) !== 'other' || /\.(xml|json)$/i.test(p) || otherTraderMap(p) || zones.has(p)); };
+
 const msgs = (issues: Issue[]) => issues.map((i) => i.message);
 async function walk(abs: string, rel: string, out: string[]): Promise<void> {
   for (const e of await readdir(abs, { withFileTypes: true })) {
@@ -55,6 +61,7 @@ export class Workspace {
   path(rel: unknown, kind: FileKind): string {
     if (typeof rel !== 'string') throw bad('A file path is needed.');
     try { checkManagedPath(rel, [this.workDir]); } catch { throw bad(`"${rel}" is not a file inside the working copy.`); }
+    if (serverKeeps(rel, this.workDir)) throw bad(`"${rel}" is a file that the running server keeps for itself, so Studio does not read or change it.`);
     if (classify(rel) !== kind) throw bad(`"${rel}" is not a ${kind.replace('-', ' ')} file.`);
     return rel;
   }

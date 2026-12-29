@@ -7,7 +7,7 @@ import { strictXmlFaults } from './xml-strict';
 import type { PlacedLoot } from '../loot/placed';
 import { linesWithoutFile, strayFiles } from '../loot/unplaced';
 
-export type CheckId = 'outside' | 'not-gone' | 'other-bytes' | 'changed-readable' | 'min-above-nominal' | 'names' | 'limits-untouched' | 'duplicates' | 'market-no-types' | 'other-unreadable' | 'loot-lines' | 'loot-folder' | 'last-check';
+export type CheckId = 'outside' | 'not-gone' | 'other-bytes' | 'changed-readable' | 'min-above-nominal' | 'names' | 'limits-untouched' | 'duplicates' | 'market-no-types' | 'other-unreadable' | 'loot-lines' | 'loot-folder' | 'last-check' | 'server-own' | 'server-like';
 export interface CheckItem { path: string; detail: string; /** Other files this is about: the list does not say what to do with them either. */ also?: string[] }
 export interface Check { id: CheckId; level: 'ok' | 'look' | 'fix'; items: CheckItem[]; /** How many of `items`, the last ones, are only of a kind Studio does not check. */ unchecked?: number }
 export interface WorkingCopyChange { path: string; /** The file in the working copy, when it goes to another path on the server. */ source?: string; change: 'replace' | 'new' | 'delete'; again?: 'same' | 'unsure'; asAtStart?: true }

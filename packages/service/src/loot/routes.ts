@@ -14,9 +14,9 @@ const bare = (name: string): TypesEntry => ({ name, start: 0, end: 0, category: 
 const lifetime = (buf: Uint8Array, e: TypesEntry): number | null => { const m = /<lifetime>\s*(\d+)\s*<\/lifetime>/.exec(new TextDecoder().decode(buf.subarray(e.start, e.end))); return m ? Number(m[1]) : null; };
 
 /** `canStop`: the lines Studio takes out when he asks: its own, and those for its folder. Not the line of its own loot file while that is there, nor one for a file that is named as something else than loot. With damaged records only its folder is certain, and a line of which he may have approved the file is left alone. */
-async function known(r: LootRead, repoRoot: string): Promise<{ canStop: boolean[]; tookOut: (l: Place) => boolean }> {
-  const { wrote, tookOut } = await recordOfLines(repoRoot).catch(() => ({ wrote: () => false, tookOut: () => false })); const own = lineKey(OWN_PLACE.folder, OWN_PLACE.file);
-  return { tookOut, canStop: r.now.lines.map((l) => { const key = lineKey(l.folder, l.file); return key !== null && l.how !== 'no records' && !r.now.lines.some((x) => !isLootLine(x) && lineKey(x.folder, x.file) === key) && !(key === own && r.own.there) && (key.startsWith(`${LOOT_FOLDER}/`) || wrote(l)); }) };
+async function known(r: LootRead, repoRoot: string): Promise<{ canStop: boolean[]; tookOut: (l: Place) => boolean; unread: string | null }> {
+  let unread: string | null = null; const { wrote, tookOut } = await recordOfLines(repoRoot).catch((e: Error) => { unread = e.message; return { wrote: () => false, tookOut: () => false }; }); const own = lineKey(OWN_PLACE.folder, OWN_PLACE.file);
+  return { tookOut, unread, canStop: r.now.lines.map((l) => { const key = lineKey(l.folder, l.file); return key !== null && l.how !== 'no records' && !r.now.lines.some((x) => !isLootLine(x) && lineKey(x.folder, x.file) === key) && !(key === own && r.own.there) && (key.startsWith(`${LOOT_FOLDER}/`) || wrote(l)); }) };
 }
 
 export function routes({ route, ws, files, exclusive }: FeatureTools): void {
@@ -25,7 +25,7 @@ export function routes({ route, ws, files, exclusive }: FeatureTools): void {
     const { r, k } = await exclusive(async () => { const r = await readLoot(ws); return { r, k: await known(r, ws.repoRoot) }; }); const clashes = clashesOf(r);
     const map = new Set((r.docs.get(r.base ?? '')?.doc.entries ?? []).map((e) => e.name.toLowerCase())); const entries = new Map(r.files.map((f) => [f.path, f.base ? [] : [...new Map((f.entries ?? []).map((e) => [e.name.toLowerCase(), e.name])).values()]]));
     return { body: {
-      mission: r.mission, core: { path: r.core.path, problem: r.core.problem, known: r.core.doc !== null, odd: r.core.doc?.odd ?? [] }, lines: r.now.lines.map((l, i) => ({ ...l, canStop: k.canStop[i]! })), own: r.own,
+      mission: r.mission, core: { path: r.core.path, problem: r.core.problem, known: r.core.doc !== null, odd: r.core.doc?.odd ?? [] }, /** Why Studio's own records cannot be read now: then it does not know which lines are its own, which files he approved, or which he had it stop. */ unread: k.unread, lines: r.now.lines.map((l, i) => ({ ...l, canStop: k.canStop[i]! })), own: r.own,
       files: r.now.files.map((f) => ({ ...f, server: f.place ? onServer(r.mission, f.place) : null, /** Its items that the map's own file has too. */ inMap: entries.get(f.path)!.filter((n) => map.has(n.toLowerCase())),
         /** Other files, not the map's, with some of the same items: Studio adds no line for both. */ clashes: clashes.get(f.path) ?? [], /** He had Studio take its line out before. */ stopped: f.line === null && f.place !== null && k.tookOut(f.place) })),
       shared: sharedItems(inOrder(r)),

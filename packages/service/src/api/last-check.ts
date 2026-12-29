@@ -99,7 +99,7 @@ export async function lastCheck(o: LastCheck): Promise<Doubt[]> {
     const there = now.get(k)?.path ?? disk.get(k); if (there) { doubt(f.path, `The list asks you to delete this file on your server, but your working copy still has it${there === f.path ? '' : `, as ${there}`}.`); continue; }
     // a file of a map is only surely not needed any more while the file that would name it is there, or when the whole map is gone
     const map = posix.basename(k) === CORE && isMap(posix.dirname(k)) ? posix.dirname(k) : inMods(k) ? null : mapOfPlace(k);
-    if (map !== null && !now.has(`${map}/${CORE}`) && [...now.keys()].some((p) => p.startsWith(`${map}/`))) doubt(f.path, `The list asks you to delete this file on your server, but the map it belongs to is still in your working copy and has no ${CORE} any more. So Studio cannot tell what the game still needs. Put that file back, or go back in History to before it went.`);
+    if (map !== null && !now.has(`${map}/${CORE}`) && [...now.keys()].some((p) => p.startsWith(`${map}/`) && !servers(p))) doubt(f.path, `The list asks you to delete this file on your server, but the map it belongs to is still in your working copy and has no ${CORE} any more. So Studio cannot tell what the game still needs. Put that file back, or go back in History to before it went.`);
   }
 
   // 2. the server after the owner has done what the list says: first the deletes, then the copies
