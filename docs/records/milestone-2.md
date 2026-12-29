@@ -30,7 +30,7 @@ It answered Claude's message of 09:53 UTC, point 5: "**The go-ahead:** if you're
 
 **What still needs the owner's typed yes, also inside the copy.** This is Claude's reading, so that nobody stretches the yes: it covers the pieces of the seven goals and nothing around them. The rest of `build-block-rule.md`, section 4, and of the list in `scripts/checks/owner-yes.json` holds as in `main`:
 - the charter, `CLAUDE.md` or another rule file; the brief, the baseline record, or the tiers document the owner agreed;
-- what decides whether work passes: `scripts/`, `.github/`, GitHub's settings, hooks and permissions in `.claude/`, the test settings, a new place that writes in `approved-write-sites.json`, a test that is removed or loosened, or a saved result that tests compare with;
+- what decides whether work passes: `scripts/`, `.github/`, GitHub's settings, hooks and permissions in `.claude/`, the test settings, a new place that writes in `approved-write-sites.json`, a test that is removed or loosened, or a saved result that tests compare with. A test that stays as strict or gets stricter needs no yes here, in `packages/core` neither (`build-block-rule.md`, section 4, "Changing a test", says who confirms it);
 - an approved picture that is changed or removed, or an approved screen changed beyond a small detail (GR-010);
 - a big change to how Studio is built underneath, beyond the new parts that the goals name;
 - a dependency or outside service beyond the two agreed;
