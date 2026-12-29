@@ -1,9 +1,11 @@
 // Helpers for the service API tests: a throw-away Git repo with SYNTHETIC fixtures (labelled, GR-033) and a real HTTP
 // service started on 127.0.0.1 with a random port. The real project repository is never used.
-import { mkdtempSync, rmSync } from 'node:fs';
+import { cpSync, mkdtempSync, rmSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { request } from 'node:http';
+import { afterAll } from 'vitest';
 import { makeRepo, type TestRepo } from './helpers';
 import { startService, type RunningService } from '../src/index';
 import { ownerFetch } from './seen';
@@ -38,16 +40,20 @@ export interface Rig {
   repo: TestRepo; svc: RunningService; base: string; db: string;
   get(p: string): Promise<Api>; post(p: string, b?: unknown): Promise<Api>; patch(p: string, b?: unknown): Promise<Api>;
   restart(): Promise<void>; cleanup(): Promise<void>;
+  /** Studio is closed, and what is on the disk (the data folder with its Git folder, and Studio's database) stays in `into`; this rig is gone afterwards. */
+  keep(into: string): Promise<void>;
 }
 
-export async function makeRig(): Promise<Rig> {
-  const repo = makeRepo({ attributes: true, files: { [TYPES]: typesXml(), [MARKET]: marketJson(), [SETTINGS]: settingsJson(), [ZONE]: zoneJson(), [MAP]: mapText() } });
-  const dbDir = mkdtempSync(join(tmpdir(), 'studio-db-'));
+/** `from` is a folder that keep() filled: Studio is started on a copy of it. */
+export async function makeRig(from?: string): Promise<Rig> {
+  const repo = from ? makeRepo({ copyOf: join(from, 'data') }) : makeRepo({ attributes: true, files: { [TYPES]: typesXml(), [MARKET]: marketJson(), [SETTINGS]: settingsJson(), [ZONE]: zoneJson(), [MAP]: mapText() } });
+  const dbDir = mkdtempSync(join(tmpdir(), 'studio-db-')); if (from) cpSync(join(from, 'db'), dbDir, { recursive: true });
   const db = join(dbDir, 'pending.sqlite');
   const rig: Rig = {
     repo, db, svc: undefined as unknown as RunningService, base: '',
     async get(p) { return call('GET', p); }, async post(p, b) { return call('POST', p, b); }, async patch(p, b) { return call('PATCH', p, b); },
     async restart() { await rig.svc.close(); await boot(); },
+    async keep(into) { await rig.svc.close(); cpSync(repo.root, join(into, 'data'), { recursive: true, preserveTimestamps: true }); cpSync(dbDir, join(into, 'db'), { recursive: true }); await rig.cleanup(); },
     async cleanup() { await rig.svc.close(); await repo.removeWhenFree(); rmSync(dbDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); },
   };
   async function boot() {
@@ -61,6 +67,27 @@ export async function makeRig(): Promise<Rig> {
   }
   await boot();
   return rig;
+}
+
+/**
+ * For a test file in which many tests begin with the same steps. The steps are done once, through the real service; every test then gets its own copy of what they left on the disk, with Studio
+ * started on it. One save starts Git about 40 times, and each start costs some 35 to 100 ms on Windows, so the same steps again in every test were most of the time of such a file.
+ * Only for steps that the test itself is not about: other tests of the file do them without a copy, so also with Studio still running from before.
+ * `use` puts the rig in the variable of the test file, `now` reads it.
+ */
+export function beginnings(use: (rig: Rig) => void, now: () => Rig) {
+  const dirs: string[] = [];
+  afterAll(async () => { for (const d of dirs.splice(0)) await rm(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); });
+  /** `steps` go on from another beginning, or from a new rig (null), and get what that one returned. The answer starts the rig for a test, and returns what `steps` returned. */
+  return <From, T>(from: (() => Promise<From>) | null, steps: (left: From) => Promise<T>): (() => Promise<T>) => {
+    let first: Promise<{ dir: string; left: T }> | undefined;
+    const once = async () => {
+      let left = undefined as From; if (from) left = await from(); else use(await makeRig());
+      const mine = now(); const done = await steps(left); if (now() !== mine) throw new Error('These steps took so long that the next test had begun.'); // a test that ran out of time does not stop them
+      const dir = mkdtempSync(join(tmpdir(), 'studio-begin-')); dirs.push(dir); await mine.keep(dir); return { dir, left: done };
+    };
+    return async () => { const { dir, left } = await (first ??= once().catch((e) => { first = undefined; throw e; })); use(await makeRig(dir)); return left; }; // after a fault in the steps the next test tries them again
+  };
 }
 
 /** Raw request with full control of headers (fetch will not let a test set Host). */

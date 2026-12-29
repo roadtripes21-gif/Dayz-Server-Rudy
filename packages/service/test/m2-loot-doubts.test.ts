@@ -1,7 +1,7 @@
 // Export and the lines of cfgeconomycore.xml that are written in another way, that Studio cannot make out, or that say something else than "loot" (Codex X-1, X-3 and X-5 of 27 December 2026). Made-up files, through the real service.
 import { describe, it, expect } from 'vitest';
 import { rmSync } from 'node:fs';
-import { ce, CORE, core, drop, GEAR, load, M, studio as withFacts, type, types } from './m2-loot-rig';
+import { ce, CORE, core, drop, GEAR, load, M, studio as withFacts, type, types, runTogether } from './m2-loot-rig';
 
 type S = Awaited<ReturnType<typeof withFacts>>;
 const studio = (files: Record<string, string> = {}) => withFacts(files, { facts: false });
@@ -14,7 +14,8 @@ const stops = async (s: S) => { const now = await state(s); expect(now.blocked).
 const onServer = async (rewrite: (xml: string) => string) => { const s = await studio(); await s.save(load(GEAR)); await exported(s); s.write(CORE, rewrite(s.text(CORE))); s.commit(); return s; };
 const stock = (nominal: number) => ({ kind: 'types', file: GEAR, name: 'DG_Crowbar', nominal });
 
-describe('a file the server has is never a file to delete while a line may still name it (X-1)', () => {
+runTogether();
+describe.concurrent('a file the server has is never a file to delete while a line may still name it (X-1)', () => {
   it.each([['a figure', 'mod&#95;loot/Demo_Gear_xdc002a93'], ['a hexadecimal figure', 'mod&#x5F;loot/Demo_Gear_xdc002a93'], ['a way round', 'mod_loot/Demo_Gear_xdc002a93/../Demo_Gear_xdc002a93']])('the same folder written with %s is the same folder', async (_n, folder) => {
     const s = await onServer((x) => x.replace(FOLDER, folder)); expect(await list(s)).toEqual([[CORE_AT, 'replace']]); expect((await state(s)).blocked).toBe(false); await exported(s); expect(await list(s)).toEqual([]);
     await s.save(stock(7)); expect(await list(s)).toEqual([[GEAR_AT, 'replace']]); await s.save(drop([FOLDER, FILE])); expect(s.text(CORE)).toBe(core());
@@ -53,7 +54,7 @@ describe('a file the server has is never a file to delete while a line may still
   it("a new line in Studio's folder that cannot be made out does not reach the server either", async () => { const s = await studio(); await s.save(stock(7)); s.write(CORE, core(`\t<ce folder="${FOLDER}"><file name="${FILE}"/></ce>`)); s.commit(); expect((await stops(s))[0]!.detail).toContain('cannot make out'); });
 });
 
-describe('a line that names the place of a loot file as something else (X-5)', () => {
+describe.concurrent('a line that names the place of a loot file as something else (X-5)', () => {
   it.each([[`<file name="${FILE}" type="events"/>`], [`<file name="${FILE}" type="types"/><file name="${FILE}" type="events"/>`]])('nothing goes to that place, and Export says why: %s', async (files) => {
     const s = await studio({ [CORE]: core(`\t<ce folder="${FOLDER}">${files}</ce>`) }); expect((await state(s)).blocked).toBe(true); /* also when nothing goes there yet (the owner's yes, 28 December) */ await s.save(stock(7)); expect(await list(s)).toEqual([['mods/Demo Gear/gear_types.xml', 'replace']]);
     const [stop, ...more] = await stops(s); expect(more).toEqual([]); expect(stop!.detail).toContain('"events"'); expect(stop!.detail).toContain(GEAR); expect(stop!.also).toContain(GEAR);
@@ -68,7 +69,7 @@ describe('a line that names the place of a loot file as something else (X-5)', (
   });
 });
 
-describe('taking a line out, through the service (X-3)', () => {
+describe.concurrent('taking a line out, through the service (X-3)', () => {
   it.each(['\n', '\r\n'])('a remark inside the line stops it before he is asked to approve, and not a byte changes (%j)', async (eol) => {
     const xml = core(`<ce folder="${FOLDER}" flag="keep"><file name="${FILE}" type="types"><!--keep--></file></ce>`).replaceAll('\n', eol); const s = await studio({ [CORE]: xml }); expect((await s.refused(drop([FOLDER, FILE]))).message).toContain('by hand'); expect(s.text(CORE)).toBe(xml);
   });
@@ -77,7 +78,7 @@ describe('taking a line out, through the service (X-3)', () => {
   });
 });
 
-describe('a proposal never says for certain what a line leaves open (F-447)', () => {
+describe.concurrent('a proposal never says for certain what a line leaves open (F-447)', () => {
   it.each([
     ['an & in the folder', `<ce folder="${FOLDER}&"><file name="${FILE}" type="types"/></ce>`], ['other capitals in the tag', `<CE folder="${FOLDER}"><file name="${FILE}" type="types"/></CE>`], ['other capitals in the setting', `<ce Folder="${FOLDER}"><file name="${FILE}" type="types"/></ce>`],
     ['a slash in front', `<ce folder="/${FOLDER}"><file name="${FILE}" type="types"/></ce>`], ['the whole way in the name', `<ce folder="."><file Name="${FOLDER}/${FILE}" type="types"/></ce>`],

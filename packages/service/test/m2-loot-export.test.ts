@@ -4,7 +4,7 @@ import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'no
 import { join, relative } from 'node:path';
 import { checkWorkingCopy } from '../src/api/checks';
 import { placedLoot } from '../src/loot/placed';
-import { add, CARS, ce, CORE, core, drop, FILES, GEAR, like, load, M, MADE, studio as withFacts, TWIN, type, types } from './m2-loot-rig';
+import { add, CARS, ce, CORE, core, drop, FILES, GEAR, like, load, M, MADE, studio as withFacts, TWIN, type, types, runTogether } from './m2-loot-rig';
 
 type S = Awaited<ReturnType<typeof withFacts>>;
 const studio = (files: Record<string, string> = {}) => withFacts(files, { facts: false }); // only a new entry needs to know the items
@@ -25,7 +25,8 @@ const respell = (s: S, from: string, to: string) => { const text = take(s, from)
 const inTheWay = (mod: string) => `This is the place of ${mod}, and Export puts that file there by itself. Delete this one from your working copy. If you changed something in it, make that change in the mod's file first.`;
 const fixes = async (s: S) => { const now = await state(s); expect(now.blocked).toBe(true); expect((await s.post('/api/export', { token: now.token })).status).toBe(409); return now.checks.filter((c: any) => c.level === 'fix'); };
 
-describe("a mod's loot file goes to the place its line names", () => {
+runTogether();
+describe.concurrent("a mod's loot file goes to the place its line names", () => {
   it('a new line sends the file with it, once, byte for byte; the working copy stays as it is', async () => {
     const s = await studio(); const batch = await s.save(load(GEAR)); const now = await state(s); expect(now.blocked).toBe(false); expect(now.checks.some((c: any) => c.id === 'loot-lines')).toBe(false);
     expect(now.files.map((f: any) => [f.name, f.change, f.batches])).toEqual([[CORE_AT, 'replace', [batch]], [GEAR_AT, 'new', [batch]]]); expect(now.files[1]).toMatchObject({ path: `server-copy/${GEAR_AT}`, source: GEAR, items: null }); expect(now.files[0].source).toBeUndefined();
@@ -85,7 +86,7 @@ describe("a mod's loot file goes to the place its line names", () => {
   });
 });
 
-describe('what stands in the way is said, and then no folder is made', () => {
+describe.concurrent('what stands in the way is said, and then no folder is made', () => {
   it("the mod's file cannot be read, was changed outside Studio, or is another one in Git: the line names it where it lies, and the list does not say what to do with its place", async () => {
     const s = await studio(); await s.save(load(GEAR)); s.write(GEAR, '<types><type'); expect((await fixes(s)).find((c: any) => c.id === 'outside').items).toEqual([{ path: GEAR, detail: 'Changed outside Studio and not saved in History.', also: [`server-copy/${GEAR_AT}`] }]);
     s.commit(); expect((await fixes(s)).map((c: any) => [c.id, c.items.map((i: any) => [i.path, i.also])])).toEqual([['changed-readable', [[GEAR, [`server-copy/${GEAR_AT}`]]]]]);
@@ -147,7 +148,7 @@ describe('what stands in the way is said, and then no folder is made', () => {
   });
 });
 
-describe('where each file goes, worked out from the files of one commit', () => {
+describe.concurrent('where each file goes, worked out from the files of one commit', () => {
   const placed = async (s: S) => { const files = new Map(s.repo.git('ls-tree', '-r', 'HEAD', '--', 'server-copy').split('\n').filter(Boolean).map((l) => { const [info, path] = l.split('\t'); return [path!, { oid: info!.split(' ')[2]! }] as const; })); const { from, torn } = await placedLoot(s.repo.root, 'server-copy', files); return { from: Object.fromEntries(from), torn: Object.fromEntries(torn) }; };
   it('follows a line however it is written, keeps the name Studio gives, and takes folders with the capitals they have', async () => {
     const s = await studio(); await s.save(load(GEAR, CARS)); s.write(CORE, core(...ce('.\\MOD_LOOT\\demo_gear_XDC002A93\\', 'Gear_Types.XML'), ...ce('mod_loot/Demo_Cars_x61bd6bd7', 'types.xml')).replace('<classes>\n', '<classes>\r\n')); s.commit(); expect((await placed(s)).from).toEqual({ [`server-copy/${GEAR_AT}`]: GEAR, [`server-copy/${CARS_AT}`]: CARS });
@@ -166,7 +167,7 @@ describe('where each file goes, worked out from the files of one commit', () => 
   });
 });
 
-describe("Studio's own loot file", () => {
+describe.concurrent("Studio's own loot file", () => {
   it('goes from its place to the same place, beside those of the mods', async () => {
     const s = await withFacts(); await s.save(add(like(['TW_Crowbar_Red']))); await s.save(load(CARS)); const f = await exported(s); expect(f.files).toEqual([CORE_AT, `${AT}/mod_loot/Added_by_Studio/added_types.xml`, CARS_AT]); expect(f.read(`${AT}/mod_loot/Added_by_Studio/added_types.xml`)).toBe(s.text(MADE)); expect(await list(s)).toEqual([]);
   });
