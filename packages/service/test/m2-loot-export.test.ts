@@ -57,7 +57,7 @@ describe.concurrent("a mod's loot file goes to the place its line names", () => 
   });
   it('a mod that got another name: Export stops until the old line is out, then the old place goes and the new one comes', async () => {
     const s = await studio(); await s.save(load(CARS)); await exported(s); const NEW = 'server-copy/mods/New Cars/types.xml'; move(s, CARS, NEW); s.commit(); const NEW_AT = `${AT}/mod_loot/New_Cars_xd1d75288/types.xml`;
-    const [stop, ...more] = await fixes(s); expect(more).toEqual([]); expect(stop).toEqual({ id: 'loot-lines', level: 'fix', items: [{ path: CORE, detail: 'It makes the game read mod_loot/Demo_Cars_x61bd6bd7/types.xml, and that file is gone from your working copy. Only if you no longer want any loot from that mod on your server: take the line out, on the Loot files screen.', also: [`server-copy/${CARS_AT}`] }] });
+    const [stop, ...more] = await fixes(s); expect(more).toEqual([]); expect(stop).toEqual({ id: 'loot-lines', level: 'fix', items: [{ path: CORE, detail: 'It makes the game read mod_loot/Demo_Cars_x61bd6bd7/types.xml, and that file is gone from your working copy. Only if you no longer want the loot that was in this file on your server: take the line out, on the Loot files screen.', also: [`server-copy/${CARS_AT}`] }] });
     await s.save(drop(['mod_loot/Demo_Cars_x61bd6bd7', 'types.xml'])); await s.save(load(NEW)); expect((await list(s)).filter(([p]: string[]) => p!.startsWith(AT))).toEqual([[CORE_AT, 'replace'], [CARS_AT, 'delete'], [NEW_AT, 'new']]); expect((await exported(s)).files).toContain(NEW_AT);
   });
   it('everything since the start holds each file in its place, and nothing twice', async () => {

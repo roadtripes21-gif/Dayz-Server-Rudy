@@ -21,7 +21,7 @@ const copied = async (s: S) => { const now = await state(s); expect(now.checks.f
 const gone = (s: S, path: string) => rmSync(s.full(path), { recursive: true, maxRetries: 10, retryDelay: 100 });
 const oneLine = async (s: S) => (await s.loot()).lines.map((l: any) => [l.how, l.path, l.could]);
 /** The line is for the file of Demo Gear and that one is not there: no other file is taken for it, on the screen and in Export. */
-const WAY_OUT = ' Only if you no longer want any loot from that mod on your server: take the line out, on the Loot files screen.'; const LOST = [['missing', null, []]], GONE = `${CORE}: It makes the game read ${FOLDER}/${FILE}, and that file is gone from your working copy.${WAY_OUT}`, NONE = `${CORE}: It makes the game read ${FOLDER}/${FILE}, and none of your mods has a file for that place.`;
+const WAY_OUT = ' Only if you no longer want the loot that was in this file on your server: take the line out, on the Loot files screen.'; const LOST = [['missing', null, []]], GONE = `${CORE}: It makes the game read ${FOLDER}/${FILE}, and that file is gone from your working copy.${WAY_OUT}`, NONE = `${CORE}: It makes the game read ${FOLDER}/${FILE}, and none of your mods has a file for that place.`;
 const asks = (path: string, line = `${FOLDER}/${FILE}`) => `${CORE}: It makes the game read ${line}, and Studio has no note that you approved a file for that line. The file that would go there is ${path}. This can mean that an older cfgeconomycore.xml came back.`;
 const swap = (s: S) => { gone(s, GEAR); s.write(SWAP, types(type('Unrelated'))); }; const placeOf = async (s: S, path: string) => { const { place } = (await s.loot()).files.find((f: any) => f.path === path); return `${M}/${place.folder}/${place.file}`; };
 

@@ -117,6 +117,8 @@ async function hasCommit(folder: string): Promise<boolean> {
   }
   throw new Error(`Git could not read the history in ${folder} (${r.stderr.trim() || 'it stopped before answering'}). Nothing was changed. Try again.`);
 }
+/** Before any word about another folder: that one starts without what he approved. */
+const WORKED = `If you worked in this folder before, leave it as it is, and ask ${HELPER}. If not:`;
 /** For a folder he works in: an older copy of it does not have what he approved since, and does not know what is on the server. */
 const LEAVE_IT = `Leave that folder as it is, and do not put an older copy in its place: what you approved since would be gone. ${ASK}`;
 /** Block 4 Codex X-3: server-copy and its two top folders must be real folders inside the data folder, never a link (shortcut or junction) to anywhere else. */
@@ -133,7 +135,7 @@ function checkInsideFolders(full: string): void {
 function checkDotGit(folder: string): void {
   const g = lookAt(join(folder, '.git'));
   if (!g) return;
-  if (g.isSymbolicLink() || !g.isDirectory()) throw new Error(`${join(folder, '.git')} is not a normal Git folder (it is a link, or a file pointing somewhere else), so Git would write outside ${folder}. Choose an empty or new folder.`);
+  if (g.isSymbolicLink() || !g.isDirectory()) throw new Error(`${join(folder, '.git')} is not a normal Git folder (it is a link, or a file pointing somewhere else), so Git would write outside ${folder}. ${WORKED} choose an empty or new folder.`);
 }
 /** The folder is the top of its own Git repository (not a folder inside another one). */
 async function isOwnRepo(folder: string): Promise<boolean> {
@@ -245,7 +247,7 @@ export async function makeDataFolder(projectRoot: string, typed: unknown, platfo
   const marker = readMarker(full);
   if (!isStudios(marker)) {
     const other = readdirSync(full).find((n) => !IGNORABLE.test(n) && !(marker === 'blank' && n === MARKER_FILE));
-    if (other !== undefined) throw new Error(`${full} already has files in it (${join(full, other)}). Choose an empty or new folder, so Studio's history holds only your server files.`);
+    if (other !== undefined) throw new Error(`${full} already has files in it (${join(full, other)}). ${WORKED} choose an empty or new folder, so Studio's history holds only your server files.`);
   } else { checkInsideFolders(full); checkDotGit(full); } // before anything is made
   if (!isStudios(marker)) await writeMarker(full, 'unverified'); // first of all, so a setup that stops at any later point can be carried on
   await make(join(full, 'server-copy', 'mpmissions'), join(full, 'server-copy', 'mods'));
@@ -288,7 +290,7 @@ async function isStudioFirstCommit(folder: string): Promise<boolean> {
   const oneLine = async (...a: string[]) => (await git(folder, a)).stdout.toString('utf8').trim();
   return (await oneLine('rev-list', '--count', 'HEAD')) === '1' && (await oneLine('log', '-1', '--format=%s', 'HEAD')).startsWith(STARTING_POINT);
 }
-const notOurs = (folder: string) => `${folder} holds a Git history that is not Studio's unfinished first save, so Studio will not change it. Choose an empty or new folder.`;
+const notOurs = (folder: string) => `${folder} holds a Git history that is not Studio's unfinished first save, so Studio will not change it. ${WORKED} choose an empty or new folder.`;
 
 /**
  * Git's lock files left by a setup step that was stopped part way (a crash, the power, a virus scanner) would make every later try fail. In a folder Studio is
@@ -362,7 +364,7 @@ function scan(dataFolder: string): { found: FoundFiles; paths: string[] } {
   else if (!missions.some((m) => m.hasTypes)) problems.push('No mission folder with db\\types.xml was found in server-copy\\mpmissions. Copy your mission folder (for example empty.deerisle) there.');
   // one map, and no copy of one: Export asks the same (api/one-map.ts)
   const map = mapsAtSetup(all.map((p) => `server-copy/${p}`), 'server-copy'); problems.push(...map.problems); warnings.push(...map.warnings);
-  if (all.length && !mods.some((m) => m.files)) warnings.push('No mod config folder was found in server-copy\\mods. Traders need the Expansion folders (Market, traders, traderzones, settings); you can copy them in later.');
+  if (all.length && !mods.some((m) => m.files)) warnings.push(`No mod config folder was found in server-copy\\mods. Traders need the Expansion folders (Market, traders, traderzones, settings). If you want them, ask ${HELPER}, to add them.`);
   if (other.length) warnings.push(`These are not in mpmissions or mods and are saved as they are: ${other.join(', ')}.`);
   return { found: { missions, mods, other, files: all.length, skipped, problems, warnings }, paths: rootLink ? [] : all };
 }

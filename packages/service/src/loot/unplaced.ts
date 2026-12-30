@@ -47,7 +47,7 @@ export async function linesWithoutFile(ws: Workspace, repoRoot: string, listed: 
       const loose = onDisk.get(mission + key); if (loose !== undefined && loot.strays.has(loose)) continue; // said of the file itself (strayFiles)
       if (placed.has(mission + key) && !loose) continue; // Export puts the mod's file there
       records ??= await recordOfLines(repoRoot); const differs = loot.split.has(mission + key), mine = records.wrote(l), inFolder = forStudio(key), ofMod = inFolder && key !== OWN_KEY, deleted = gone.get(mission + key), torn = wants, byHand = isLootLine(l) ? '' : ` That line says "${l.type}", not "types", so Studio does not take it out.`;
-      const wanted = byHand || mixed || (records.stands(path, l) && key !== OWN_KEY ? ` Only if you no longer want ${ofMod ? 'any loot from that mod' : 'the loot in that file'} on your server: take the line out, on the Loot files screen.` : '');
+      const wanted = byHand || mixed || (records.stands(path, l) && key !== OWN_KEY ? ` Only if you no longer want the loot that was in this file on your server: take the line out, on the Loot files screen.` : '');
       if (!inFolder && !differs && !deleted && !(copied && mine) && !loose) continue; // the owner's own line, which is on the server already. One for Studio's folder always needs its file
       if (loose) say(`that file is not saved in Git, so it would not be copied.`, loose, deleted);
       else if (!torn && unsaved(key)) say(`the file that goes there, ${unsaved(key)}, is not saved in Git, so it would not be copied. Git was probably told not to look at it.`, deleted);

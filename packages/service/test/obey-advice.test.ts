@@ -6,7 +6,7 @@ import { readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'no
 import { SAFE } from '@studio/core';
 import { checkText, MAP_HELP } from '../../ui/src/export/model';
 import { tells } from '../../ui/test/advice';
-import { CARS, ce, CORE, core, drop, GEAR, gives, load, M, OWN, runTogether, studio, TWIN, type, types } from './m2-loot-rig';
+import { add, CARS, ce, CORE, core, drop, GEAR, gives, like, load, M, MADE, OWN, runTogether, studio, TWIN, type, types } from './m2-loot-rig';
 
 type S = Awaited<ReturnType<typeof studio>>;
 const WAY = 'take the line out, on the Loot files screen.', LIMITS = `${M}/cfglimitsdefinition.xml`, MINE = `${M}/custom/my_types.xml`;
@@ -24,7 +24,7 @@ const evening = async (files: Record<string, string> = {}) => {
   await s.save(load(GEAR)); await s.save({ kind: 'types', file: CARS, name: 'DC_Wheel', nominal: 11 }); await copy(s); s.write(TWIN, types(type('TW_Saw', 5, 3), type('TW_New', 2, 2))); s.commit(); await copy(s); await s.save({ kind: 'types', file: OWN, name: 'Log', nominal: 7 });
   return { s, old };
 };
-const ACCIDENTS: [string, 'way out' | '', (s: S, old: Map<string, string>) => void, Record<string, string>?][] = [
+const ACCIDENTS: [string, 'way out' | '', (s: S, old: Map<string, string>) => void | Promise<void>][] = [
   ["a mod's loot file is lost", 'way out', (s) => lose(s, GEAR)],
   ["a mod's loot file is lost, and cfgeconomycore.xml mixes two kinds of line ending", '', (s) => { lose(s, GEAR); s.write(CORE, s.text(CORE).replace(/<classes>(\r?)\n/, (_, cr) => `<classes>${cr ? '' : '\r'}\n`)); }],
   ["a mod's folder got another name", 'way out', (s) => renameSync(s.full('server-copy/mods/Demo Gear'), s.full('server-copy/mods/Demo Gear 2'))],
@@ -35,6 +35,7 @@ const ACCIDENTS: [string, 'way out' | '', (s: S, old: Map<string, string>) => vo
   ['the list of tiers and categories is gone', '', (s) => lose(s, LIMITS)],
   ["the owner's own loot file is lost", '', (s) => lose(s, MINE)],
   ["a mod's loot file lies in mod_loot too, put there by hand", '', (s) => { const [folder] = /mod_loot\/[^"]+/.exec(s.text(CORE))!; s.write(`${M}/${folder}/gear_types.xml`, s.text(GEAR)); }],
+  ["Studio's own loot file is lost: it holds what he added for every mod, so no way out by himself", '', async (s) => { await s.save(add(like(['TW_Crowbar_Red']))); lose(s, MADE); }],
   ['a line for a mod nobody approved', '', (s) => s.write(CORE, s.text(CORE).replace(/gear_types\.xml/, 'other_types.xml'))],
   ['a line for the same file with another type', '', (s) => s.write(CORE, s.text(CORE).replace(/(<file name="gear_types\.xml" type=")types/, '$1events'))],
   ['a line that nobody can make out', '', (s) => s.write(CORE, s.text(CORE).replace('</economycore>', '<ce folder="test"><file name="a.xml"/></ce></economycore>'))],
@@ -49,7 +50,7 @@ describe.concurrent('after an accident no sentence tells him to repair a file', 
       if (saved) s.commit(); const now = await look(s); const all = reads(now); expect(now.blocked, what).toBe(true); expect(asked(all)).toEqual([]);
       expect(all.join(' ')).toMatch(/Ask Claude, or someone who can help with your saved files/); expect(all.some((x) => x.endsWith(WAY)), all.join('\n')).toBe(!!way && saved);
       const r = await s.post('/api/export', { token: now.token, deletes: gives(now) }); expect([r.status, r.body.error.code]).toEqual([409, 'export-blocked']); expect(asked(r.body.error.message.split(/(?<=[.!?])\s+/))).toEqual([]);
-      const loot = await s.get('/api/loot'); const said = loot.status === 200 ? loot.body.files.map((f: any) => f.why ?? '') : [loot.body.error.message]; expect(asked(said.flatMap((t: string) => t.split(/(?<=[.!?])\s+/)))).toEqual([]);
+      const loot = await s.get('/api/loot'); expect(loot.status === 200 && loot.body.lines.some((l: any) => l.stands), 'the screen Loot files offers the way out where Export does, and nowhere else').toBe(!!way && saved); const said = loot.status === 200 ? loot.body.files.map((f: any) => f.why ?? '') : [loot.body.error.message]; expect(asked(said.flatMap((t: string) => t.split(/(?<=[.!?])\s+/)))).toEqual([]);
     }
     expect(s.repo.git('show', `${was}:${OWN}`)).toContain('<nominal>7</nominal>'); // what he approved last is still in the history
   });

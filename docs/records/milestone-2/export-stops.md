@@ -15,9 +15,12 @@ On 30 December 2026 a Claude obeyed Studio's sentences one by one, on a pretend 
 So since that day, on every screen, a sentence may tell him to:
 1. wait, close a program, or check again;
 2. press a button of Studio for something he wants on purpose, with what it costs beside it;
-3. do one of a few things that cannot cost him anything: delete `desktop.ini` or `Thumbs.db` (Windows makes them), delete a lock of Git that is named, after closing every program, or give a name back its capitals.
+3. do one of a few things that cannot cost him anything: delete `desktop.ini` or `Thumbs.db` (Windows makes them), delete a lock of Git that is named, after closing every program that uses Git, or give a name back its capitals;
+4. at the first start, put his server's files in the new folder; and, for the item facts, the zones and the older tiers, put a file there that Studio only reads.
 
-For everything else it says what Studio sees, and then: leave it, and ask. No sentence offers History as a repair. `packages/ui/test/advice-words.test.ts` reads every text in Studio and holds the list of what may stay, each with its reason. A new sentence that tells him to do something to a file makes that test fail until the reason stands there.
+For everything else it says what Studio sees, and then who to ask. Where Export stops, that is the whole "leave it, and ask". Where nothing is wrong and Studio only cannot tell (an example beside his own file, two trader files with one name), it only says who to ask: "do not copy anything" would forbid him his ordinary work there. No sentence offers History as a repair.
+
+`packages/ui/test/advice-words.test.ts` reads every text in Studio and holds the whole list of what may stay, each with its reason. It knows the usual ways to tell somebody to do something to a file, and then fails until the reason stands there. It cannot know every way to say it, so whoever reviews a new sentence still asks what happens when he does exactly that.
 
 This does not leave him stuck over something ordinary. What he does with Studio needs none of this. What he does by hand to the files (a mod update, a new loot file) already had to be saved in Git with help, until Studio has a button for it.
 
@@ -109,7 +112,7 @@ For Claude, or for a person who knows Git. The owner sees "Export has stopped. Y
 | He does not want one of the deletions, and the map is right | The file has to come back into the working copy, in the version he approved: steps 1 to 12. Do not leave it out of the list or edit the export folder |
 | A line of `cfgeconomycore.xml` that cannot be made out | Ask him which file it is for, and look what lies there, also on his server. When its file lies in a folder of the map, put only the line right. When it is a loot file of a mod (`types.xml` and the like), take the line out and let him tick the file on Loot files: a copy in the map would not get his later changes. Another kind of file cannot be ticked there. That one, and one that lies elsewhere: copy it into a new folder of the map, never over a file that is there. When he does not need it, take the line out. Then steps 11 and 12 |
 | Files were changed outside Studio | Ask what he did. A mod update he wants: compare it with the last saved state, bring his approved numbers and the new file together (step 9), and save it. An editor's copy (`.bak`, "- Copy") can be the only good version: compare before anything goes. A mod whose name changed is a mod that went and one that came: its loot line and its approved changes do not move along by themselves |
-| Two files for one place, or a file in `mod_loot` | Find out which one he approved (`studio/ledger`, the `loot-files` changes). The other one gets out of the way under another name, in a new folder, and is not deleted before he has looked |
+| Two files for one place, or a file in `mod_loot` | Find out which one he approved (`studio/ledger`, the `loot-files` changes). The other one goes to a new folder outside `server-copy`, and is not deleted before he has looked. Inside `server-copy` it would be on the next list, or pass for one more loot file |
 | A line without a note that he approved it | Most often an older `cfgeconomycore.xml` came back, and other things in it are older too. Compare the whole file with the last approved one first. If only the note is missing: take the line out, and let him tick the file |
 | A line for a file that is gone | Bring the file back in the version he approved. Only if he does not want that loot any more: "Stop reading it" on Loot files |
 | A line that calls a loot file something else, such as `events` | Look at what is in the file. Studio reads only loot files, so a file of another kind may be right where it is |

@@ -418,7 +418,7 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
   // The percentage of each subcategory, for the Categories tab. A percentage is for one types file, so a subcategory with items in several files can have more than one.
   route('GET', '/api/types/percentages', async () => ({ body: { groups: await exclusive(() => groupPercents(ws, reads().from)) } }));
   const maybeRenamed = (gone: string[]) => `Studio changed ${gone.slice(0, 3).join(', ')}${gone.length > 3 ? ` and ${gone.length - 3} more` : ''} before, and ${gone.length === 1 ? 'that file is' : 'those files are'} gone now. If this is the same file under a new name, Studio could not tell. It starts again here: the numbers this file came in with are its stock, and every percentage is 100%.`;
-  const otherCapitals = (git: string) => `Git knows this file as ${git}, with other capital letters. Studio can show it, but it cannot save a change to it. Give the file that name again first.`;
+  const otherCapitals = (git: string) => `Git knows this file as ${git}, with other capital letters. Studio can show it, but it cannot save a change to it. Give the file the capitals that Git has first.`;
   const NOT_SAVED = 'This file is not saved in Git yet, so Studio cannot tell its stock amounts or percentages: it shows the numbers in the file as 100%. If it is an older file under a new name, what Studio remembers for it comes back once it is saved. Changes to it cannot be saved before that.';
   /** The rows, with each item's stock amount and whether the owner set it himself, and the percentages remembered. When Git cannot say, that is said: never a guess (the items can still be changed one by one). */
   async function economyRows(path: string, doc: TypesDoc) {

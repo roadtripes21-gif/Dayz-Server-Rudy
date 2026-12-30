@@ -1,7 +1,7 @@
 // X1 (mock-ups 12 and 13): what to copy to the server by hand (D-026). Studio never touches the server: it checks the working copy, lists what changed since the
 // owner last copied, and puts those files in a new folder of their own, studio/export/E-0001 and so on. The working copy itself is only read.
 // What was made and what was copied is remembered in Git, file by file, in Studio's own marks (apart from History's studio/ snapshots, which restores use).
-import { SAFE, WHY_IGNORED } from '@studio/core';
+import { ASK, SAFE, WHY_IGNORED } from '@studio/core';
 import { lstat, mkdir, open, readFile, readdir, rename, rm } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -56,7 +56,7 @@ function inWords(e: unknown, repoRoot: string): string {
   const lock = [...e.message.matchAll(/'(?=([^\n]*?\.lock)')/g)].map((m) => resolve(repoRoot, m[1]!)).find((f) => existsSync(f));
   return lock ? `the file ${lock} is in the way: another program is using Git now, or it was left behind by a crash` : 'Git gave an error';
 }
-const LOCKED = 'If it keeps failing and a .lock file is named here: close Studio, delete that file, and start Studio again.';
+const LOCKED = 'If it keeps failing and a .lock file is named here: close every program that uses Git (GitHub Desktop, an editor). If the file is still there then, close Studio, delete only that file, and start Studio again.';
 const pad = (n: number) => String(n).padStart(4, '0');
 
 /**
@@ -401,7 +401,7 @@ async function exportBase(repoRoot: string): Promise<string> {
   for (const rel of ['studio', EXPORT_DIR]) {
     const full = join(repoRoot, rel);
     const st = await lstat(full).catch((e: NodeJS.ErrnoException) => { if (e.code === 'ENOENT') return null; throw e; });
-    if (st && !st.isDirectory()) throw new BatchError('export-blocked', `${full} is not a folder (it is a file or a link), so Studio cannot make the export folder. Move it away and try again.`);
+    if (st && !st.isDirectory()) throw new BatchError('export-blocked', `${full} is not a folder (it is a file or a link), so Studio cannot make the export folder. ${ASK}`);
     if (!st) await mkdir(full);
   }
   const base = join(repoRoot, EXPORT_DIR);

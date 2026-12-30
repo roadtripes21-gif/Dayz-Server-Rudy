@@ -1,4 +1,4 @@
-import { ASK, SAFE } from '@studio/core/src/words';
+import { ASK, HELPER, SAFE } from '@studio/core/src/words';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ModHealth, ModsHealth, StudioApi } from '../api';
 import { Shell } from '../shell/Shell';
@@ -32,7 +32,7 @@ export function ModsScreen({ api }: { api: StudioApi }) {
           {error ? <div role="alert" className="alert flat">{error}</div> : null}
           {!health && !error ? <div className="card empty" role="status">Checking the mod folders…</div> : null}
           {health && !health.mods.length ? (
-            <div className="card empty" data-testid="no-mods">{health.folder === 'missing' ? 'There is no mods folder in your working copy.' : 'The mods folder is empty.'} If you never put any mods there, copy each mod's settings folder into server-copy\mods, then press "Check again". If there were some before: {SAFE}</div>
+            <div className="card empty" data-testid="no-mods">{health.folder === 'missing' ? 'There is no mods folder in your working copy.' : 'The mods folder is empty.'} If you never put any mods there, ask {HELPER}, to put each mod's settings folder into server-copy\mods and save it in Git. If there were some before: {SAFE}</div>
           ) : null}
           {health?.mods.length ? (
             <>

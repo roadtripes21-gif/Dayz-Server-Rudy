@@ -1,5 +1,5 @@
 // Builds proposals from requests using the core planners. Nothing here writes to the working copy.
-import { SAFE, proposeNominal, planTypesChanges, planCategoryPercent, planFixedPrice, planItemSellPercent, planGlobalSellPercent, PERCENT_MAX, planZoneEdits, planTraderPosition, isExchangeCategory, sha256Hex, planTraderOffers, offerLine, MODE_WORDS, type Aside, type TraderChange, type OfferPlan, type MarketIndex, type ByteEdit, type TypesDoc, type TypesEntry, type TypesChange, type FixedPricePlan,  } from '@studio/core';
+import { HELPER, proposeNominal, planTypesChanges, planCategoryPercent, planFixedPrice, planItemSellPercent, planGlobalSellPercent, PERCENT_MAX, planZoneEdits, planTraderPosition, isExchangeCategory, sha256Hex, planTraderOffers, offerLine, MODE_WORDS, type Aside, type TraderChange, type OfferPlan, type MarketIndex, type ByteEdit, type TypesDoc, type TypesEntry, type TypesChange, type FixedPricePlan,  } from '@studio/core';
 import type { EconomyNote, ProposedEntry, SortingNote } from '../batch/ledger';
 import { economyHistory, partsOf, percentOf, remembered, type Remembered } from '../batch/economy';
 import { bad, conflict, notFound, unprocessable } from './errors';
@@ -326,8 +326,8 @@ async function buildItemSell(ws: Workspace, req: Req): Promise<Built> {
 
 /** What is said instead of a percentage when nobody knows which MarketSettings.json the server reads. */
 export const settingsUnsure = (paths: readonly string[]): string => (paths.length === 1
-  ? `The only MarketSettings.json in the working copy is ${paths[0]}. A server keeps its own in the settings folder beside the traders and traderzones folders, so this one can be an example that came with a mod. Studio does not change it. ${SAFE}`
-  : `MarketSettings.json is in the working copy ${paths.length === 2 ? 'twice' : `${paths.length} times`} (${paths.join(', ')}). Studio does not know which one your server reads, so it changes none of them. ${SAFE}`);
+  ? `The only MarketSettings.json in the working copy is ${paths[0]}. A server keeps its own in the settings folder beside the traders and traderzones folders, so this one can be an example that came with a mod. Studio does not change it. Ask ${HELPER}, to find your server's file.`
+  : `MarketSettings.json is in the working copy ${paths.length === 2 ? 'twice' : `${paths.length} times`} (${paths.join(', ')}). Studio does not know which one your server reads, so it changes none of them. Ask ${HELPER}, to find out which one your server uses.`);
 async function buildGlobalSell(ws: Workspace, req: Req): Promise<Built> {
   const value = within(num(req.value, 'The global sell percentage'), CAPS.sellMin, CAPS.sellMax, 'The global sell percentage');
   const s = await ws.settings();

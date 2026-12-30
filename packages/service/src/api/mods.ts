@@ -2,7 +2,7 @@
 // "Broken" is said only of a file that is not valid XML or JSON. A file Studio merely cannot edit, or could not open, is something to look at.
 import { readdir } from 'node:fs/promises';
 import { join, posix } from 'node:path';
-import type { Issue } from '@studio/core';
+import { HELPER, type Issue } from '@studio/core';
 import { Workspace, classify } from './workspace';
 import { readable, isChecked, strictFaults } from './checks';
 import { ApiError, bad } from './errors';
@@ -28,7 +28,7 @@ export async function modsHealth(o: { repoRoot: string; workDir: string; readFau
   const ws = new Workspace(o.repoRoot, o.workDir);
   const top = await readdir(join(o.repoRoot, o.workDir), { withFileTypes: true });
   const modsDir = top.find((e) => (e.isDirectory() || e.isSymbolicLink()) && e.name.toLowerCase() === 'mods');
-  if (modsDir?.isSymbolicLink()) throw bad(`${o.workDir}/${modsDir.name} is a link to another place. Studio does not follow links. Put the mod folders themselves there.`);
+  if (modsDir?.isSymbolicLink()) throw bad(`${o.workDir}/${modsDir.name} is a link to another place. Studio does not follow links. Ask ${HELPER}, to put the mod folders themselves there.`);
   const base = modsDir ? posix.join(o.workDir, modsDir.name) : null;
   const inMods = base ? await (async () => { o.readFault?.(base); return readdir(join(o.repoRoot, base), { withFileTypes: true }); })().catch((e) => { throw bad(`Windows would not let Studio look in ${base} (${codeOf(e)}). Nothing in it was checked.`); }) : [];
 

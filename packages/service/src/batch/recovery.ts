@@ -158,7 +158,7 @@ const pickFlags = (e: object) => Object.fromEntries(Object.entries(e).filter(([k
 /** FR4 (X-33): the one sentence that may say "nothing was changed" is added here, by the code that has just verified the put-back, to a failure that is only about an occupied ledger temp name. */
 export function withRetryAdvice(e: unknown): unknown {
   if (!(e instanceof BatchError) || !(e as { ledgerTmp?: boolean }).ledgerTmp) return e;
-  return Object.assign(new BatchError(e.code, `${e.message} Everything Studio had written was put back, so no file was changed. Once you have moved or deleted that file, try the change again.`), { cause: e.cause ?? e });
+  return Object.assign(new BatchError(e.code, `${e.message} Everything Studio had written was put back, so no file was changed. Once it is gone, try the change again.`), { cause: e.cause ?? e });
 }
 
 /** FR1: the failure that is rethrown after a clean clean-up also names the files that something else changed and Studio left alone. */

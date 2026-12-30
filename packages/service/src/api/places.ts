@@ -49,7 +49,7 @@ const eolOf = (buf: Uint8Array) => (profileBytes(buf).eol === 'crlf' ? '\r\n' : 
 /** Where new zone files go: the one folder that holds the zone files already there. */
 async function zoneFolder(ws: Workspace): Promise<{ folder: string; files: string[] }> {
   const zones = (await ws.list()).filter((f) => classify(f) === 'trader-zone');
-  if (!zones.length) throw unprocessable('no-zone-folder', `There is no trader zone file in the working copy, so Studio does not know where a new zone file goes. ${SAFE}`);
+  if (!zones.length) throw unprocessable('no-zone-folder', `There is no trader zone file in the working copy, so Studio does not know where a new zone file goes. Ask ${HELPER}, to look where your zones are.`);
   const folders = [...new Set(zones.map((z) => posix.dirname(z)))];
   if (folders.length > 1) throw unprocessable('no-zone-folder', `Trader zone files are in more than one folder (${folders.join(', ')}), so Studio does not know where a new zone file goes.`);
   return { folder: folders[0]!, files: zones };
@@ -170,7 +170,7 @@ async function lineOf(ws: Workspace, v: unknown, n: number, traders: Set<string>
   if (!/^[A-Za-z0-9_-]+$/.test(stem)) throw unprocessable('invalid', `${at}: the trader file name "${stem}" has characters a traders.map line cannot hold (only letters, numbers, _ and -).`);
   // F-661 (Codex X-7, 29 Dec): the line holds only the name, so with two files of that name it cannot say which one was chosen
   const twins = [...traders].filter((f) => f !== file && stemOf(f).toLowerCase() === stem.toLowerCase()).sort();
-  if (twins.length) throw unprocessable('same-name', `${at}: ${file} cannot be placed, because ${twins.length === 1 ? 'another trader file has' : 'other trader files have'} the same name: ${twins.join(', ')}. A line of traders.map gives only that name, so it would not say which of them you chose. ${SAFE}`);
+  if (twins.length) throw unprocessable('same-name', `${at}: ${file} cannot be placed, because ${twins.length === 1 ? 'another trader file has' : 'other trader files have'} the same name: ${twins.join(', ')}. A line of traders.map gives only that name, so it would not say which of them you chose. Ask ${HELPER}, to find out which one your server uses.`);
   if (typeof o.character !== 'string' || !o.character.trim()) throw bad(`${at}: the character is needed.`);
   const character = o.character.trim();
   if (character.length > PLACE_CAPS.nameMax || !CLASS_NAME.test(character)) throw unprocessable('invalid', `${at}: the character must be a class name: letters, numbers and _ only, at most ${PLACE_CAPS.nameMax}.`);

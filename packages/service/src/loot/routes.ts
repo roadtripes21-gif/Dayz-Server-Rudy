@@ -4,6 +4,7 @@ import type { FeatureTools } from '../api/features';
 import { OWN_MOD, sharedReader } from '../sorting/read';
 import { carriedItems, keepPlaces } from './items';
 import { onServer } from './kinds';
+import { managedChanges } from '../batch/git';
 import { clashesOf, entriesBy, inOrder, isMarked, readLoot, type LootRead } from './read';
 import { recordOfLines } from './record';
 
@@ -14,15 +15,17 @@ const bare = (name: string): TypesEntry => ({ name, start: 0, end: 0, category: 
 const lifetime = (buf: Uint8Array, e: TypesEntry): number | null => { const m = /<lifetime>\s*(\d+)\s*<\/lifetime>/.exec(new TextDecoder().decode(buf.subarray(e.start, e.end))); return m ? Number(m[1]) : null; };
 
 /** `canStop`: the lines Studio takes out when he asks: its own, and those for its folder. Not the line of its own loot file while that is there, nor one for a file that is named as something else than loot. With damaged records only its folder is certain, and a line of which he may have approved the file is left alone. */
-async function known(r: LootRead, repoRoot: string): Promise<{ canStop: boolean[]; /** He approved the line, and did not have it taken out since. */ stands: boolean[]; tookOut: (l: Place) => boolean; unread: string | null }> {
+async function known(r: LootRead, repoRoot: string, workDir: string): Promise<{ canStop: boolean[]; /** The way out that Export names for a line whose file is gone (unplaced.ts), and only where Export does: he approved it, Studio can take it out, and nothing is waiting to be saved in Git. */ stands: boolean[]; tookOut: (l: Place) => boolean; unread: string | null }> {
   let unread: string | null = null; const { wrote, tookOut, stands } = await recordOfLines(repoRoot).catch((e: Error) => { unread = e.message; return { wrote: () => false, tookOut: () => false, stands: () => false }; }); const own = lineKey(OWN_PLACE.folder, OWN_PLACE.file);
-  return { tookOut, unread, stands: r.now.lines.map((l) => r.core.path !== null && stands(r.core.path, l)), canStop: r.now.lines.map((l) => { const key = lineKey(l.folder, l.file); return key !== null && l.how !== 'no records' && !r.now.lines.some((x) => !isLootLine(x) && lineKey(x.folder, x.file) === key) && !(key === own && r.own.there) && (key.startsWith(`${LOOT_FOLDER}/`) || wrote(l)); }) };
+  const canStop = r.now.lines.map((l) => { const key = lineKey(l.folder, l.file); return key !== null && l.how !== 'no records' && !r.now.lines.some((x) => !isLootLine(x) && lineKey(x.folder, x.file) === key) && !(key === own && r.own.there) && (key.startsWith(`${LOOT_FOLDER}/`) || wrote(l)); });
+  const may = r.now.lines.map((l, i) => canStop[i]! && l.how === 'missing' && r.core.path !== null && !r.core.problem && lineKey(l.folder, l.file) !== own && stands(r.core.path, l)); const saved = !may.includes(true) || !(await managedChanges(repoRoot, [workDir])).length;
+  return { tookOut, unread, canStop, stands: may.map((m) => m && saved) };
 }
 
 export function routes({ route, ws, files, exclusive }: FeatureTools): void {
   keepPlaces(ws, files);
   route('GET', '/api/loot', async () => {
-    const { r, k } = await exclusive(async () => { const r = await readLoot(ws); return { r, k: await known(r, ws.repoRoot) }; }); const clashes = clashesOf(r);
+    const { r, k } = await exclusive(async () => { const r = await readLoot(ws); return { r, k: await known(r, ws.repoRoot, ws.workDir) }; }); const clashes = clashesOf(r);
     const map = new Set((r.docs.get(r.base ?? '')?.doc.entries ?? []).map((e) => e.name.toLowerCase())); const entries = new Map(r.files.map((f) => [f.path, f.base ? [] : [...new Map((f.entries ?? []).map((e) => [e.name.toLowerCase(), e.name])).values()]]));
     return { body: {
       mission: r.mission, core: { path: r.core.path, problem: r.core.problem, known: r.core.doc !== null, odd: r.core.doc?.odd ?? [] }, /** Why Studio's own records cannot be read now: then it does not know which lines are its own, which files he approved, or which he had it stop. */ unread: k.unread, lines: r.now.lines.map((l, i) => ({ ...l, canStop: k.canStop[i]!, stands: k.stands[i]! })), own: r.own,
