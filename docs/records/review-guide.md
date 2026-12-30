@@ -5,7 +5,7 @@ The charter wins over this page. A review is there to find what would hurt the o
 ## What failure means here, worst first
 
 1. The owner's server files are lost, damaged, or changed without approval.
-2. Studio says "saved", "verified" or "identical" when it is not true.
+2. Studio says "saved", "verified", "checked" or "identical" when it is not true.
 3. A wrong price, amount or item is written, or the number on the screen is not the number in the file.
 4. Something typed but not yet sent is lost.
 5. A change cannot be undone, or the owner cannot tell what happened.
@@ -91,15 +91,15 @@ When Codex finds a blocker or a "should fix" in Studio, fixing that one case is 
 3. **Meanwhile.** Every other review checks the hunts in force too, but only where the change could have that kind of fault.
 4. **End.** Claude puts each hunt on the re-check list of the next daily Codex prompt. Claude takes the line out when the fixes are merged into the branch they were made for, the hunt leaves no blocker or "should fix" open, and Codex finds no more of that kind.
 
-The whole program is searched once for each hunt. After that, only new fixes and what they touch are checked again, also when Codex finds one more. D-033, D-034 and the limit of three rounds apply as always. So after two re-checks a narrower version of the same fault is a note and does not keep a hunt open, unless it could silently lose or damage server files, or says "saved" or "verified" when that is not true. That stays a blocker.
+The whole program is searched once for each hunt. After that, only new fixes and what they touch are checked again, also when Codex finds one more. D-033, D-034 and the limits on review rounds apply as always. So after two re-checks a narrower version of the same fault is a note and does not keep a hunt open, unless it is in row 2 of the table in `what-studio-supports.md`. That stays a blocker.
 
 ## What a finding needs
 
 - The steps that show it, or the words "read only" if you did not run it.
 - One plain sentence on what goes wrong for the owner.
-- A class. **Blocker:** it does real harm in the owner's normal use, or it is number 1 or 2 above. **Should fix:** wrong, but not dangerous. **Note:** it happens only when another program changes the same file at the same moment, whatever the result (D-033), or it needs two or more unusual things at once and is not number 1 or 2 above (D-034). Say how likely it is and what it would do.
+- A class. **Blocker:** it does real harm in the owner's normal use, or it is number 1 or 2 above. **Should fix:** wrong, but not dangerous. **Note:** it happens only when another program changes the same file at the same moment, whatever the result (D-033), or it needs two or more unusual things at once and is not number 1 or 2 above (D-034). Say how likely it is and what it would do. What normal use is, and the class of each fault: `what-studio-supports.md`.
 
-Finding nothing is a good result: say what you tried. Give at most five points on style or naming, as notes. Put each real finding in `findings-log.md`, and never drop or soften one. The builder checks it is real before fixing it, and stops to rethink after three rounds (D-041).
+Finding nothing is a good result: say what you tried. Give at most five points on style or naming, as notes. Put each real finding in `findings-log.md`, and never drop or soften one. The builder checks it is real before fixing it, and stops to rethink at the limits on review rounds (`build-block-rule.md`, section 3).
 
 ## What to hand back
 

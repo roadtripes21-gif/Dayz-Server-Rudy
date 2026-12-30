@@ -1,6 +1,6 @@
 # Current state
 
-One page: what is accepted, what is authorised and what comes next. The charter always wins (`docs/charter.md`, v1.1 with decisions D-001 to D-052), and so does the repository where this page disagrees with it. Claude updates it after a merge.
+One page: what is accepted, what is authorised and what comes next. The charter always wins (`docs/charter.md`, v1.1 with decisions D-001 to D-053), and so does the repository where this page disagrees with it. Claude updates it after a merge.
 
 *Last updated 26 December 2026, with the fixes for the Codex findings of 26 December.*
 
