@@ -31,10 +31,10 @@ describe("owner-yes: which pull requests always need the owner's typed yes", () 
     const m = await load(); expect(m.ownerYes([M('packages/ui/src/new-writer.ts')], m.readList(root).groups, ['packages/ui/src/new-writer.ts'])[0]?.files).toEqual(['packages/ui/src/new-writer.ts']);
   });
   it('the charter and every rule file, and build-block-rule.md names the same ones', async () => {
-    const rules = ['CLAUDE.md', 'AGENTS.md', 'docs/records/review-guide.md', 'docs/records/codex-review.md', 'docs/records/review-routine.md', 'docs/records/builder-standing-rules.md', 'docs/records/build-block-rule.md', 'docs/charter.md'];
+    const rules = ['CLAUDE.md', 'AGENTS.md', 'docs/records/review-guide.md', 'docs/records/codex-review.md', 'docs/records/review-routine.md', 'docs/records/builder-standing-rules.md', 'docs/records/what-studio-supports.md', 'docs/records/build-block-rule.md', 'docs/charter.md'];
     for (const p of rules) { const r = await real(M(p)); expect(r.length, p).toBe(1); expect(r[0]?.why).toMatch(/rule/i); }
     const page = readFileSync(join(root, 'docs/records/build-block-rule.md'), 'utf8');
-    for (const p of rules.slice(0, 6)) expect(page).toContain(`\`${p.replace('docs/records/', '')}\``);
+    for (const p of rules.slice(0, 7)) expect(page).toContain(`\`${p.replace('docs/records/', '')}\``);
   });
   it('what decides whether work passes: checks, workflows, hooks, settings, and a test file that is removed or renamed', async () => {
     for (const p of ['scripts/checks/owner-yes.json', 'scripts/guard.mjs', '.github/workflows/ci.yml', '.claude/settings.json', 'vitest.config.ts', 'docs/records/test-baseline.json', 'packages/service/test/run-guards.ts', 'packages/service/test/global-setup.ts']) expect((await real(M(p))).length, p).toBe(1);
