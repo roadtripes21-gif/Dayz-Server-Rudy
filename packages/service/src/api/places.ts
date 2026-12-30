@@ -3,7 +3,7 @@
 // none. Nothing here writes: the engine creates or edits the file only after the owner approves and applies. Nothing about the map, the mods
 // or the trader names is hard coded (D-016): the folder, the zone file layout and m_Version come from the zone files already in the working copy.
 import { posix } from 'node:path';
-import { parseTraderZone, parseTradersMap, profileBytes, sha256Hex, tokenizeLines, zoneDisplayName } from '@studio/core';
+import { backAgain, HELPER, SAFE, parseTraderZone, parseTradersMap, profileBytes, sha256Hex, tokenizeLines, zoneDisplayName } from '@studio/core';
 import { EMPTY_SHA256, checkNewFile, checkRemovable, checkResult } from '../batch/batch';
 import { bad, conflict, notFound, unprocessable } from './errors';
 import { classify, type Workspace } from './workspace';
@@ -49,7 +49,7 @@ const eolOf = (buf: Uint8Array) => (profileBytes(buf).eol === 'crlf' ? '\r\n' : 
 /** Where new zone files go: the one folder that holds the zone files already there. */
 async function zoneFolder(ws: Workspace): Promise<{ folder: string; files: string[] }> {
   const zones = (await ws.list()).filter((f) => classify(f) === 'trader-zone');
-  if (!zones.length) throw unprocessable('no-zone-folder', 'There is no trader zone file in the working copy, so Studio does not know where a new zone file goes. Copy the mod\'s trader zone folder (with World.json) into the working copy first.');
+  if (!zones.length) throw unprocessable('no-zone-folder', `There is no trader zone file in the working copy, so Studio does not know where a new zone file goes. ${SAFE}`);
   const folders = [...new Set(zones.map((z) => posix.dirname(z)))];
   if (folders.length > 1) throw unprocessable('no-zone-folder', `Trader zone files are in more than one folder (${folders.join(', ')}), so Studio does not know where a new zone file goes.`);
   return { folder: folders[0]!, files: zones };
@@ -170,7 +170,7 @@ async function lineOf(ws: Workspace, v: unknown, n: number, traders: Set<string>
   if (!/^[A-Za-z0-9_-]+$/.test(stem)) throw unprocessable('invalid', `${at}: the trader file name "${stem}" has characters a traders.map line cannot hold (only letters, numbers, _ and -).`);
   // F-661 (Codex X-7, 29 Dec): the line holds only the name, so with two files of that name it cannot say which one was chosen
   const twins = [...traders].filter((f) => f !== file && stemOf(f).toLowerCase() === stem.toLowerCase()).sort();
-  if (twins.length) throw unprocessable('same-name', `${at}: ${file} cannot be placed, because ${twins.length === 1 ? 'another trader file has' : 'other trader files have'} the same name: ${twins.join(', ')}. A line of traders.map gives only that name, so it would not say which of them you chose. Take ${twins.length === 1 ? 'the one that is' : 'those that are'} only an example out of your working copy first.`);
+  if (twins.length) throw unprocessable('same-name', `${at}: ${file} cannot be placed, because ${twins.length === 1 ? 'another trader file has' : 'other trader files have'} the same name: ${twins.join(', ')}. A line of traders.map gives only that name, so it would not say which of them you chose. ${SAFE}`);
   if (typeof o.character !== 'string' || !o.character.trim()) throw bad(`${at}: the character is needed.`);
   const character = o.character.trim();
   if (character.length > PLACE_CAPS.nameMax || !CLASS_NAME.test(character)) throw unprocessable('invalid', `${at}: the character must be a class name: letters, numbers and _ only, at most ${PLACE_CAPS.nameMax}.`);
@@ -211,7 +211,7 @@ export async function buildTraderPlace(ws: Workspace, req: Req): Promise<Built> 
     buf = await ws.read(path);
     const doc = parseTradersMap(buf);
     if (!doc.ok) throw unprocessable('read-only-file', `${path} is read-only: ${doc.issues.map((i) => i.message).join(' ')}`);
-    if (!doc.entries.length) throw unprocessable('read-only-file', `${path} has no lines yet, so Studio cannot see which line endings it uses. Add one line by hand first.`);
+    if (!doc.entries.length) throw unprocessable('read-only-file', `${path} has no lines yet, so Studio cannot see which line endings it uses. Ask ${HELPER}, to add one line first.`);
     if (profileBytes(buf).eol === 'mixed') throw unprocessable('read-only-file', `${path} mixes line-ending styles, so Studio does not add to it.`);
     before = doc.entries.length;
     const eol = eolOf(buf);
@@ -362,7 +362,7 @@ export async function buildZoneDelete(ws: Workspace, req: Req): Promise<Built> {
   const files: FileChangeData[] = [{ path, baseSha256: sha256Hex(buf), remove: true, edits: [],
     entries: [{ item: name, field: 'Zone file', oldValue: posix.basename(path), newValue: 'deleted', proposal: '', source: 'manual' }] }];
   const fields: PreviewField[] = [{ path, item: name, field: 'Zone file', before: posix.basename(path), after: 'deleted' }];
-  const notes = [`Deletes the zone file ${path}. Rollback in History brings it back.`, ...(look.position && look.radius !== null ? [`The zone being deleted stands ${zonePlace(look)}.`] : [])];
+  const notes = [`Deletes the zone file ${path}. ${backAgain('it')}`, ...(look.position && look.radius !== null ? [`The zone being deleted stands ${zonePlace(look)}.`] : [])];
   // the traders standing in this zone (it is the smallest zone around them): kept by default, removed only when the owner chose so
   const map = await theMap(ws, all);
   const zones = await tradingZones(ws, all);
@@ -462,7 +462,7 @@ export async function buildTraderRemove(ws: Workspace, req: Req): Promise<Built>
   const r = removeMapLines(path, map.buf, map.doc, lines);
   checkLinesGone(path, map.buf, map.doc, r.file, lines);
   const fields: PreviewField[] = r.removed.map((n, k) => ({ path, item: n, field: `traders.map line ${lines[k]! + 1}`, before: n, after: 'removed' }));
-  const notes = [r.deletesFile ? `These are the last trader lines in ${path}, so the file is deleted. Rollback in History brings it back.`
+  const notes = [r.deletesFile ? `These are the last trader lines in ${path}, so the file is deleted. ${backAgain('it')}`
     : `Takes ${lines.length === 1 ? 'this line' : `these ${lines.length} lines`} out of ${path}; the other lines are not changed. The trader files themselves are kept.`, ...whichOnes(map.buf, map.doc.entries, lines)];
   return { files: [r.file], preview: { fields, bytes: [], notes, warnings: [] }, requiresConfirmation: false, ...(was ? { request: { ...req, lines, was: lines.map((i) => map.doc.entries[i]!).map(({ name, position, index }) => ({ name, position, ...(marked ? { mark: marks[index]! } : {}) })) } } : {}),
     summary: `Remove placed ${lines.length === 1 ? 'trader' : `${lines.length} traders`}: ${r.removed.join(', ')}` };

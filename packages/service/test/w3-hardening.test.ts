@@ -46,9 +46,10 @@ describe('F-082: junk files in a managed folder', () => {
     expect(err).toMatchObject({ code: 'external-change' });
     expect(err!.message).toContain('server-copy/desktop.ini');
     expect(err!.message).toMatch(/outside Studio/i);
-    expect(err!.message).toMatch(/delete (it|them) or move (it|them)/i);
-    expect(err!.message).toMatch(/real change/i);
-    expect(err!.message).toMatch(/^[^:]+: [^ ]+\. If you moved or lost something by accident, or are not sure what this is, leave everything where it is and ask Claude, or someone who can help/); // before any word about deleting (review of pull request 111)
+    expect(err!.message).toMatch(/: server-copy\/desktop\.ini\. Windows made it: delete it there, then try again\. If this stays, ask Claude, or someone who can help with your saved files\.$/); // only of a file that Windows makes by itself
+    r.write('server-copy/types.xml.bak', 'x'); // the copy that an editor made can be the last good one
+    const more = await applyBatch({ repoRoot: r.root, managedRoots: ['server-copy'], changes: [typesChange(r, 'AlphaItem', 30, 20)], summary: 's' }).then(() => undefined, (e) => e as Error);
+    expect(more!.message).toMatch(/^[^:]+: [^ ]+, [^ ]+\. Studio cannot tell whether that was on purpose, such as a mod update, or by accident\. Leave your files as they are: do not move, copy or delete anything, here or on your server, and do not go back in History\. Ask Claude, or someone who can help with your saved files\. Tell them what you did\.$/);
     expect(err!.message).not.toMatch(/Commit or discard them first/);
   });
   it('names up to the first five files and says how many more there are', async () => {

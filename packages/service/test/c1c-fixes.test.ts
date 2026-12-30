@@ -182,7 +182,7 @@ describe('F-221 (X-9): untracked files in the managed folders are named, never d
     expect(err.code).toBe('snapshot-verify-failed');
     expect(err.message).toContain('server-copy/desktop.ini');
     expect(err.message).toMatch(/not touched|did not touch|left it/i);
-    expect(err.message).toMatch(/move or delete/i);
+    expect(err.message).toMatch(/Ask Claude, or someone who can help with your saved files, before you move or delete/);
     expect(existsSync(join(r.root, 'server-copy/desktop.ini'))).toBe(true); // never deleted by Studio
     await expect(apply(r, [typesChange(r, 'BetaItem', 30, 20, 'P-9')])).rejects.toMatchObject({ code: 'external-change' });
     rmSync(join(r.root, 'server-copy/desktop.ini'));

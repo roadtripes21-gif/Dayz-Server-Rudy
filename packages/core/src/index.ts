@@ -1,4 +1,5 @@
 export * from './types';
+export * from './words';
 export * from './profile';
 export * from './xml';
 export * from './json';

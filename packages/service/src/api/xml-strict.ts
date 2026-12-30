@@ -23,7 +23,7 @@ export function strictXmlFaults(buf: Uint8Array): Issue[] {
   // characters that may stand nowhere in the file, comments included; U+FFFE and U+FFFF are EF BF BE and EF BF BF
   for (let i = 0; i < buf.length; i++) {
     const b = buf[i]!;
-    if ((b < 0x20 && b !== 9 && b !== 10 && b !== 13) || (b === 0xef && buf[i + 1] === 0xbf && buf[i + 2]! >= 0xbe)) fault('There is a hidden control character here, which XML does not allow. Delete it.', i);
+    if ((b < 0x20 && b !== 9 && b !== 10 && b !== 13) || (b === 0xef && buf[i + 1] === 0xbf && buf[i + 2]! >= 0xbe)) fault('There is a hidden control character here, which XML does not allow.', i);
   }
   const references = (start: number, end: number) => {
     for (let i = start; i < end; i++) {

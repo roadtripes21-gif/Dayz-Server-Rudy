@@ -1,4 +1,5 @@
 // The Studio service: a small HTTP API on 127.0.0.1 over the working copy, the pending-proposal store and the batch library.
+import { HELPER } from '@studio/core';
 import { createServer, type IncomingMessage, type ServerResponse, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
@@ -42,7 +43,7 @@ const LOCK_REASON: Record<string, string> = {
 /** F-521: said with a proposal that could not be worked out again. It is not out of date, as far as Studio knows. */
 const UNSURE = 'Studio could not work out just now whether this still fits, because Git gave no answer. Try again.';
 /** A file it rests on could not be read. That is no change, so the proposal stays what it is until Studio can look again (F-685). */
-const UNSEEN = (path: string | null) => `Studio cannot tell just now whether this still fits, because it could not read ${path ?? 'a file that this rests on'}. Another program may be using it, Windows does not let Studio open it, or it is damaged. Nothing was changed. Try again in a moment. If this stays, that file has to be put right first.`;
+const UNSEEN = (path: string | null) => `Studio cannot tell just now whether this still fits, because it could not read ${path ?? 'a file that this rests on'}. Another program may be using it, Windows does not let Studio open it, or it is damaged. Nothing was changed. Try again in a moment. If this stays, ask ${HELPER}, to look at that file.`;
 const BATCH_STATUS: Record<string, number> = {
   'bad-path': 400, 'bad-target': 400, 'empty-batch': 400, 'staged-changes': 409, 'external-change': 409, 'stale-proposal': 409, 'nothing-to-roll-back': 409, 'plan-changed': 409, 'unsafe-result': 422,
   // F-212: a clean-up that left something behind is a state the owner has to resolve with the printed commands (a conflict with the state of the working copy, 409);

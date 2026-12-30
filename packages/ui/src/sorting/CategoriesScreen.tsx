@@ -113,7 +113,7 @@ function Changes({ changes, locked, onUndo }: { changes: readonly ListChange[]; 
   const [whole, setWhole] = useState(false); const mine = changes.filter((c) => !c.undo).reverse(); const rows = whole ? mine : mine.slice(0, 4);
   return (
     <div className="card dark"><div className="lab">Changed your mind?</div>
-      <div className="what">Each change to the list can be undone here. Items you moved can be moved back, or restored in History. A mod update keeps your list and sorts new items into it.</div>
+      <div className="what">Each change to the list can be undone here. Items you moved can be moved back. A mod update keeps your list and sorts new items into it.</div>
       {rows.length ? <ul className="srt-log">{rows.map((c) => <li key={c.id}><span style={c.counts ? undefined : { textDecoration: 'line-through', color: 'var(--mute)' }}>{c.said}</span>{c.counts ? <button type="button" className="link" disabled={locked} aria-label={`Undo: ${c.said}`} onClick={() => onUndo(c)}>Undo</button> : <span className="srt-f">undone</span>}</li>)}</ul> : null}
       {mine.length > rows.length ? <button type="button" className="link" style={{ marginTop: 10, fontSize: 18 }} onClick={() => setWhole(true)}>Show all {count(mine.length)}</button> : null}
     </div>

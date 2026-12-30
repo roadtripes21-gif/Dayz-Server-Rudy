@@ -1,6 +1,7 @@
 // S-05 Traders, rebuilt to the approved blend v2 main screen (T3; docs/design/traders-blend-v2/spec.md, mock-ups 2 and 2b).
 // Manual and arithmetic only: no AI in M1. The screen never writes a file: every edit becomes a proposal, sent from the
 // bottom bar, and trader, zone and Market files are only read. Deviations and owner questions: the block 2 report.
+import { backAgain } from '@studio/core/src/words';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { httpPrices, waitingPrices, type PricesApi } from '../prices/api';
 import { useSuggested } from '../prices/Suggested';
@@ -801,7 +802,7 @@ export function TradersScreen({ api, prices = httpPrices }: { api: StudioApi; pr
           {trader ? <div className="card tight" data-testid="today"><div className="lab">This trader today</div>{(trader.ok || Object.values(trader.today).some((v) => v !== null) ? todayLines(trader.today) : ['Not known, because its file could not be read.']).map((l) => <div key={l} className="what">{l}</div>)}</div> : null}
           <div className="card tight"><div className="lab">Prices</div><div className="what">A price set here is fixed: Min and Max become the same number. A variant with no price of its own follows its base item; the count shows how many follow.</div></div>
           <div className="card tight"><div className="lab">Adding places</div><div className="what">+ Add zone makes a new zone file in the trader zones folder, in the same layout as the zone files there. + trader adds a line to traders.map. Nothing on the live server changes; you copy files across yourself.</div></div>
-          <div className="card tight"><div className="lab">Removing places</div><div className="what">Delete zone deletes the zone file; you choose each time whether the traders standing in it stay in traders.map. Remove takes one placed trader (one traders.map line) out; its trader file stays. When the last line goes, traders.map is deleted. Rollback in History brings any of them back.</div></div>
+          <div className="card tight"><div className="lab">Removing places</div><div className="what">Delete zone deletes the zone file; you choose each time whether the traders standing in it stay in traders.map. Remove takes one placed trader (one traders.map line) out; its trader file stays. When the last line goes, traders.map is deleted. {backAgain('any of them')}</div></div>
           <div className="card tight"><div className="lab">Suggested prices</div><div className="what">{suggested.failed ? <><span className="warntext">They could not be worked out: {suggested.failed}</span> Prices can still be typed here.</> : suggested.noList ? <>Studio's own price. {suggested.unread ? <span className="warntext">{suggested.noList}.</span> : <>{suggested.noList}.</>} Get it on <a className="link" href="#/suggestions/prices">Suggestions</a>, or type a price here.</> : <>Studio's own price and brazzblood's, side by side; yellow when one is more than three times the other. Choose between them for a whole category on <a className="link" href="#/suggestions/prices">Suggestions</a>, or type a price here.</>}</div></div>
           <div className="card tight"><div className="lab">Not in this version</div><div className="what">Stock levels, and changing a zone's buy and sell percentages.</div></div>
         </aside>}

@@ -180,9 +180,9 @@ describe('loot files: where a name that the map lacks is put right (F-388)', () 
     expect((await told([{ name: 'spares', items: 4, idle: 3 }])).said).toContain('3 of them have no stock,');
   });
   it('items Studio cannot change at all are not sent round either', async () => {
-    expect(await told([{ name: 'spares', items: 1, idle: 0, stuck: 1 }])).toEqual({ said: 'Studio cannot change it: put it right in the file yourself, or leave it as it is.', links: [] }); expect((await told([{ name: 'spares', items: 2, idle: 0, stuck: 2 }])).said).toBe('Studio cannot change these: put them right in the file yourself, or leave them as they are.');
-    expect(await told([{ name: 'spares', items: 9, idle: 2, stuck: 1 }])).toEqual({ said: 'Put them right in Sort items. 2 of them have no stock, and Studio changes the names in the file only of items that have some. Give them an amount in Suggestions first, then sort them. Studio cannot change 1 of them: put it right in the file yourself, or leave it as it is.', links: [SORT, STOCK] });
-    expect(await told([{ name: 'spares', items: 9, idle: 0, stuck: 2 }])).toEqual({ said: 'Put them right in Sort items. Studio cannot change 2 of them: put them right in the file yourself, or leave them as they are.', links: [SORT] });
+    expect(await told([{ name: 'spares', items: 1, idle: 0, stuck: 1 }])).toEqual({ said: 'Studio cannot change it: leave it as it is, or ask Claude, or someone who can help with your saved files, to put it right in the file.', links: [] }); expect((await told([{ name: 'spares', items: 2, idle: 0, stuck: 2 }])).said).toBe('Studio cannot change these: leave them as they are, or ask Claude, or someone who can help with your saved files, to put them right in the file.');
+    expect(await told([{ name: 'spares', items: 9, idle: 2, stuck: 1 }])).toEqual({ said: 'Put them right in Sort items. 2 of them have no stock, and Studio changes the names in the file only of items that have some. Give them an amount in Suggestions first, then sort them. Studio cannot change 1 of them: leave it as it is, or ask Claude, or someone who can help with your saved files, to put it right in the file.', links: [SORT, STOCK] });
+    expect(await told([{ name: 'spares', items: 9, idle: 0, stuck: 2 }])).toEqual({ said: 'Put them right in Sort items. Studio cannot change 2 of them: leave them as they are, or ask Claude, or someone who can help with your saved files, to put them right in the file.', links: [SORT] });
   });
 });
 

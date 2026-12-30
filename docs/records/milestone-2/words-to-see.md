@@ -94,6 +94,9 @@ Do this in a copy of the data folder too. After each one, put it back, save it i
 | DV-211 | Export and Validate, Proposals | Drag a file of a mod to another folder in `server-copy`, open Export, and then try to save an approved change. |
 | DV-209 | First start | Only in a new data folder: put two folders in `mpmissions`, or a backup of the map in `server-copy`, or only what is in the map's folder, and press "I've copied them". |
 | DV-212 | Export and Validate | In `cfgeconomycore.xml` add a line without its type, `<ce folder="test"><file name="a.xml"/></ce>`, and save that in Git. |
+| DV-213 | Export and Validate | Take the file of a mod whose loot you ticked out of `server-copy\mods`, save that in Git, and open Export. For the short way out: put a file with the name `desktop.ini` in `server-copy\mods` and nothing else. |
+| DV-214 | Loot files | The same missing file: click its line on the Loot files screen. |
+| DV-215 | Traders, Mods | Traders: press "Delete zone" and read the text below the zones. Mods: with `server-copy\mods` under another name. The others need something damaged; `packages/ui/test/advice-words.test.ts` lists every sentence that may still tell you to do something to a file. |
 
 ## Sorting, Suggestions and AI settings
 

@@ -68,7 +68,7 @@ describe.concurrent('loot-load', () => {
   });
   it('a line that is only half written, and one that names a file of the same name elsewhere: it says what it does not know', async () => {
     const s = await studio({ [CORE]: core('\t<ce folder="a">', '\t\t<file name="gear_types.xml"/>', '\t</ce>', ...ce('x_ce', 'odd_types.xml')) }); expect((await s.ask(load(GEAR))).preview.warnings).toEqual(['cfgeconomycore.xml has a line that names no folder, no file or no type: <file name="gear_types.xml"/>. Studio does not know what the game makes of it.']);
-    expect((await s.refused(load(ODD))).message).toBe('cfgeconomycore.xml names a file called odd_types.xml already, in x_ce, and Studio takes that for the one of Odd (odd_types.xml). If it is another one, change that line by hand first.');
+    expect((await s.refused(load(ODD))).message).toBe('cfgeconomycore.xml names a file called odd_types.xml already, in x_ce, and Studio takes that for the one of Odd (odd_types.xml). If it is another one, ask Claude, or someone who can help with your saved files, to change that line first.');
   });
   it('a line that names the map\'s own file does not make its items stand in two files', async () => { const s = await studio({ [CORE]: core(...ce('db', 'types.xml')) }); expect((await s.loot()).shared).toEqual([]); });
   it('says of no file whether the game reads it when cfgeconomycore.xml cannot be read', async () => { expect((await (await studio({ [CORE]: '<economycore>' })).loot()).files.map((f: any) => f.status)).toEqual(['unknown', 'unknown', 'unknown', 'unknown', 'base']); });

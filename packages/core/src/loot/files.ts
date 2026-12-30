@@ -1,4 +1,5 @@
 // What the game reads: the map's own loot file, and each file a line in cfgeconomycore.xml names. Nothing about a mod or a map is written down here (D-016).
+import { HELPER, SAFE } from '../words';
 import type { TypesEntry } from '../types-doc';
 import { isLootLine, type EconomyCore, type LootLine } from './lines';
 import { lineKey } from './places';
@@ -17,10 +18,10 @@ const STUDIO = `${LOOT_FOLDER}/`;
 
 /** A file that somebody put in Studio's folder of the working copy, from its path in the mission folder. Studio's own loot file is none of these: Export puts every other one there itself. Something else than an .xml file, such as a note of his own, is never in the way of one. */
 export const byHand = (inMission: string | null): boolean => !!inMission && /\.xml$/i.test(inMission) && inMission.toLowerCase().startsWith(STUDIO) && inMission.toLowerCase() !== `${OWN_FOLDER}${OWN_PLACE.file}`.toLowerCase();
-const IN_STUDIO = `It lies in ${LOOT_FOLDER}, the folder where Export puts the files of your mods by itself. If it is a file of your own, move it to another folder in the mission folder. If it is a copy of a mod's file, delete it from your working copy.`;
+const IN_STUDIO = `It lies in ${LOOT_FOLDER}, the folder where Export puts the files of your mods by itself. ${SAFE}`;
 
-/** Where that comes from, and what to do. */
-export const WHY_IGNORED = 'Usually a folder it lies in is called battleye, or has a name that begins with storage_: give that folder another name. Or a mod brought a file named .gitignore: delete that one.';
+/** Where that comes from. */
+export const WHY_IGNORED = 'The reason is usually a folder with the name battleye, or with a name that begins with storage_, or a file named .gitignore that a mod brought.';
 /** How much of a name counts: the whole path has to stay below the 259 signs Windows allows. */
 const MOST = { folder: 60, file: 40 };
 /** Every folder and file name seen in this file on a real server is of letters, figures and _ only, so that is what Studio gives them. */
@@ -79,23 +80,23 @@ export function lootFiles(core: Pick<EconomyCore, 'lines'> | null, files: readon
     if (f.base) continue;
     if (f.inMission === null) { const p = placeOfMod(f); places.set(f.path, p); taken.set(keyOf(p), [...(taken.get(keyOf(p)) ?? []), f.path]); continue; }
     const at = f.inMission.lastIndexOf('/'); const p = { folder: f.inMission.slice(0, Math.max(at, 0)), file: f.inMission.slice(at + 1) };
-    places.set(f.path, at < 0 ? 'It lies loose in the mission folder. A line names a folder, so put it in a folder of its own there.' : /^[A-Za-z0-9_.\-/]+$/.test(f.inMission) ? p : 'Its name or folder has a space or another sign that is not a letter, a figure, _, - or a dot. Rename it.');
+    places.set(f.path, at < 0 ? `It lies loose in the mission folder. A line names a folder, so it needs a folder of its own there. Ask ${HELPER}, to move it.` : /^[A-Za-z0-9_.\-/]+$/.test(f.inMission) ? p : `Its name or folder has a space or another sign that is not a letter, a figure, _, - or a dot. Ask ${HELPER}, to give it another name.`);
   }
   for (const f of files) if (byHand(f.inMission)) places.set(f.path, IN_STUDIO);
-  for (const [key, paths] of taken) if (here.has(key)) for (const p of paths) places.set(p, `Its place on the server is taken in your working copy by ${here.get(key)!}. Export puts the mod's file there by itself. Delete the other one from your working copy.`);
-    else if (paths.length > 1) for (const p of paths) places.set(p, `On the server it would get the same place as ${paths.filter((q) => q !== p).join(' and ')}: only the capitals in their names differ, and Windows does not see those. Rename one of them.`);
+  for (const [key, paths] of taken) if (here.has(key)) for (const p of paths) places.set(p, `Its place on the server is taken in your working copy by ${here.get(key)!}. Export puts the mod's file there by itself. ${SAFE}`);
+    else if (paths.length > 1) for (const p of paths) places.set(p, `On the server it would get the same place as ${paths.filter((q) => q !== p).join(' and ')}: only the capitals in their names differ, and Windows does not see those. Ask ${HELPER}, to give one of them another name.`);
   const kinds = new Map<string, string[]>(); for (const l of core?.lines ?? []) { const k = lineKey(l.folder, l.file); if (k !== null) kinds.set(k, [...(kinds.get(k) ?? []), l.type]); }
   /** What a line takes the file at this place for, when that is not loot. In the mission folder a file can be meant for both, and it goes nowhere. Not so in Studio's folder. */
   const otherKind = (key: string, lies: boolean) => { const all = kinds.get(key) ?? []; return lies && !key.startsWith(STUDIO) && all.some((type) => isLootLine({ type })) ? undefined : all.find((type) => !isLootLine({ type })); };
   const mixed = new Set([...kinds].flatMap(([key, all]) => (key.startsWith(STUDIO) && all.some((type) => isLootLine({ type })) && all.some((type) => !isLootLine({ type })) ? [key] : [])));
   for (const f of files) { const p = places.get(f.path); if (typeof p !== 'object') continue; const type = otherKind(keyOf(p), f.inMission !== null); if (type === undefined) continue;
-    if (f.inMission === null || keyOf(p).startsWith(STUDIO)) mixed.add(keyOf(p)); places.set(f.path, `cfgeconomycore.xml names its place, ${p.folder}/${p.file}, as "${type}" and not as a loot file. Put type="types" in that line by hand if it is meant for this file, or take the line out by hand.`); }
+    if (f.inMission === null || keyOf(p).startsWith(STUDIO)) mixed.add(keyOf(p)); places.set(f.path, `cfgeconomycore.xml names its place, ${p.folder}/${p.file}, as "${type}" and not as a loot file. ${SAFE}`); }
   const planned = new Map(files.flatMap((f) => { const p = places.get(f.path); return p && typeof p !== 'string' && f.inMission === null ? [[keyOf(p), f.path] as const] : []; }));
   const asks = new Map<string, { path: string; how: 'unapproved' | 'no records' }>(); if (approved) for (const [key, path] of planned) { if (!kinds.has(key)) continue; const note = approved(key); if (note?.toLowerCase() === path.toLowerCase()) continue; const p = places.get(path) as Place; asks.set(key, { path, how: note === undefined ? 'no records' : 'unapproved' }); planned.delete(key);
     places.set(path, note === undefined ? `cfgeconomycore.xml has a line for its place, ${p.folder}/${p.file}, already. Studio cannot read its own records just now, so it does not know whether you approved this file for that line. Leave the line as it is, and open this screen again in a moment. If this stays, Export and Validate says what is wrong with the records.`
-      : `cfgeconomycore.xml has a line for its place, ${p.folder}/${p.file}, already, but Studio has no note that you approved this file for it. If the game is to read it, press "Stop reading it" at that line and save that. Then tick this file.`); }
+      : `cfgeconomycore.xml has a line for its place, ${p.folder}/${p.file}, already, but Studio has no note that you approved this file for it. This can mean that an older cfgeconomycore.xml came back. ${SAFE}`); }
 
-  for (const f of files) if (passed.has(f.path) && typeof places.get(f.path) === 'object') places.set(f.path, `Git was told to ignore this file, so Studio cannot save it or copy it to your server. ${WHY_IGNORED}`);
+  for (const f of files) if (passed.has(f.path) && typeof places.get(f.path) === 'object') places.set(f.path, `Git was told to ignore this file, so Studio cannot save it or copy it to your server. ${WHY_IGNORED} ${SAFE}`);
 
   const seen = new Set<string>();
   const lines = (core?.lines ?? []).map((l): LootLineNow => {

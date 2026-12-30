@@ -101,7 +101,7 @@ describe('Export and Validate: the folder and the copy', () => {
     const sent = file('a', { items: null }), out = [{ id: 'outside' as const, level: 'fix' as const, items: [{ path: 'server-copy/db/x.xml', detail: 'x' }] }];
     expect(listTitle([file('b')], 'copied', false)).toBe('1 file changed since you last copied'); expect(listTitle([file('b'), sent, file('c', { change: 'delete', items: null })], 'copied', false)).toBe('2 files to copy, 1 would be deleted'); expect([listTitle([file('b'), sent, file('c', { change: 'delete', items: null })], 'copied', false, undefined, false, true), listTitle([file('c', { change: 'delete', items: null })], 'copied', false, undefined, false, true)]).toEqual(['2 files to copy, 1 to delete', '1 file to delete']); expect(listTitle([file('b', { batches: null, undone: null, items: null })], 'copied', false)).toBe('1 file changed since you last copied');
     expect(notListed([])).toBe(false); expect(listTitle([], 'copied', false, undefined, true)).toBe('Nothing to copy yet'); for (const all of [false, true]) expect(listTitle([file('b')], 'copied', all, undefined, true)).toBe('1 file on the list');
-    show({ getExport: async () => state({ files: [], since: { kind: 'none' }, blocked: true, checks: out }) }); expect((await screen.findByTestId('no-files')).textContent).toBe('A file in the "Fix" line above was changed outside Studio, so it is not on this list yet. Put that line right first.'); expect(screen.getByText('Nothing to copy yet')).toBeTruthy(); expect(document.body.textContent).not.toMatch(/nothing changed yet|No server file/);
+    show({ getExport: async () => state({ files: [], since: { kind: 'none' }, blocked: true, checks: out }) }); expect((await screen.findByTestId('no-files')).textContent).toBe('A file in the "Fix" line above was changed outside Studio, so it is not on this list yet. See that line first.'); expect(screen.getByText('Nothing to copy yet')).toBeTruthy(); expect(document.body.textContent).not.toMatch(/nothing changed yet|No server file/);
   });
   it('three lines look at the files on the list only: while a file was changed outside Studio they say so', () => {
     const ok = (id: 'changed-readable' | 'min-above-nominal' | 'names', n: number, more?: boolean) => checkText({ id, level: 'ok', items: [] }, n, more).join(' '), look = (id: 'min-above-nominal' | 'names') => checkText({ id, level: 'look', items: [{ path: 'a', detail: 'b' }] }, 2, true).join(' ');
@@ -255,15 +255,15 @@ describe('the words', () => {
     }
   });
   it('files changed outside Studio: beside "delete it" it says not to delete the only copy, nor to take an older one from the server (D-053)', () => {
-    for (const n of [1, 2]) expect(checkText({ id: 'outside', level: 'fix', items: ['a.xml', 'b.xml'].slice(0, n).map((path) => ({ path, detail: 'Changed outside Studio and not saved in History.' })) }, 2).join(' ')).toContain('Do not delete your only copy, and do not take files from your server for this: they can be older than what you approved. If you are not sure, ask Claude, or someone who can help with your saved files. Then check again.');
+    for (const n of [1, 2]) expect(checkText({ id: 'outside', level: 'fix', items: ['a.xml', 'b.xml'].slice(0, n).map((path) => ({ path, detail: 'Changed outside Studio and not saved in History.' })) }, 2).join(' ')).toMatch(/changed outside Studio\. Studio cannot tell whether that was on purpose, such as a mod update, or by accident\. Leave your files as they are: do not move, copy or delete anything, here or on your server, and do not go back in History\. Ask Claude, or someone who can help with your saved files\. Tell them what you did\. When they have finished, press "Check again"\.$/);
   });
   it('a changed file Studio does not check, or cannot read, is never covered by an "every one" sentence (S6-2)', () => {
     const item = (path: string) => ({ path, detail: 'x' });
     const say = (names: string[], unchecked?: number) => checkText({ id: 'changed-readable', level: 'look', items: names.map(item), unchecked }, 5).join(' ');
     expect(say(['init.c'], 1)).toBe('1 changed file was not checked. Studio does not check this kind of file. This does not stop you.');
     expect(say(['a.c', 'b.cfg'], 2)).toBe('2 changed files were not checked. Studio does not check these kinds of file. This does not stop you.');
-    expect(say(['a.xml', 'b.c'], 1)).toBe('1 changed file has a fault. This does not stop you, but the server may refuse a file with a fault. Put it right if you can. 1 more was not checked: Studio does not check that kind of file.');
-    expect(say(['a.xml'])).toBe('1 changed file has a fault. This does not stop you, but the server may refuse a file with a fault. Put it right if you can.');
+    expect(say(['a.xml', 'b.c'], 1)).toBe('1 changed file has a fault. This does not stop you, but the server may refuse a file with a fault. Before you copy it, show it to Claude, or someone who can help with your saved files. 1 more was not checked: Studio does not check that kind of file.');
+    expect(say(['a.xml'])).toBe('1 changed file has a fault. This does not stop you, but the server may refuse a file with a fault. Before you copy it, show it to Claude, or someone who can help with your saved files.');
     expect(checkText({ id: 'other-unreadable', level: 'ok', items: [] }, 2).join(' ')).toBe('Other files. No fault found in the kinds of file Studio checks.');
   });
   it('says where a change came from, also when it is not Studio or not known', () => {

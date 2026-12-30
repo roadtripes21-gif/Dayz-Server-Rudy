@@ -1,6 +1,7 @@
 // C1b (F-203, F-205, F-206): one clear clean-up sequence for a failed apply and a failed rollback.
 // Every step's result is inspected afterwards (what is really left is read back from Git and the disk, never assumed), the "before" tag is
 // deleted only once the rest is verified to be back as it was, and when anything is left the error says exactly what (FR6: in plain words, no Git command).
+import { HELPER } from '@studio/core';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { NO_ANSWER, git } from './git';
@@ -135,7 +136,7 @@ export async function checking<T>(what: string, then: string, check: () => Promi
 }
 
 /** F-221: files Studio did not make and will not delete. */
-export const untrackedPart = (list: string[]) => `these files in the managed folders are not tracked by Git and are not Studio's, so Studio did not touch them: ${list.slice(0, 5).join(', ')}${list.length > 5 ? `, and ${list.length - 5} more` : ''}. Move or delete them yourself, or the next change will be refused`;
+export const untrackedPart = (list: string[]) => `these files in the managed folders are not tracked by Git and are not Studio's, so Studio did not touch them: ${list.slice(0, 5).join(', ')}${list.length > 5 ? `, and ${list.length - 5} more` : ''}. The next change is refused while they are there. Ask ${HELPER}, before you move or delete them`;
 
 /** F-221: the failure that is rethrown after a clean clean-up also names any untracked files left in the managed folders. */
 export function withUntracked(e: unknown, untracked: string[]): unknown {

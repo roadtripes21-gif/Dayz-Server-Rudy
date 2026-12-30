@@ -6,7 +6,7 @@ import { gitTextSync, gitCodeSync } from './git';
 import { BatchError } from './errors';
 import { endedGroups, sortingRows } from './sorting-rows';
 import { gitBlobOid } from './verify';
-import { isListChange, type ListChange } from '@studio/core';
+import { HELPER, isListChange, type ListChange } from '@studio/core';
 
 export const LEDGER_DIR = 'studio/ledger';
 export const PUT_BACK = 'Ask for help to put it back from Git, then check again. Nothing was changed.';
@@ -379,7 +379,7 @@ export function writeLedgerFile(repoRoot: string, id: string, rec: unknown): str
     let fd: number;
     try { fd = openSync(tmp, 'wx'); } // the file counts as this call's own only once the exclusive create has succeeded; any create error leaves the name alone
     catch (e) {
-      if ((e as { code?: string }).code === 'EEXIST') throw Object.assign(new BatchError('external-change', `A file named ${LEDGER_DIR}/${id}.json.tmp is already there and Studio cannot tell whose it is, so it did not write the record of ${id} and did not touch that file. What to do: move or delete ${LEDGER_DIR}/${id}.json.tmp yourself (look at it first if you are not sure what it is).`), { ledgerTmp: true });
+      if ((e as { code?: string }).code === 'EEXIST') throw Object.assign(new BatchError('external-change', `A file named ${LEDGER_DIR}/${id}.json.tmp is already there and Studio cannot tell whose it is, so it did not write the record of ${id} and did not touch that file. Nothing can be saved while it is there. Ask ${HELPER}, before you move or delete it.`), { ledgerTmp: true });
       throw e;
     }
     created = true;

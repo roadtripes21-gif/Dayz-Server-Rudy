@@ -21,8 +21,8 @@ const copied = async (s: S) => { const now = await state(s); expect(now.checks.f
 const gone = (s: S, path: string) => rmSync(s.full(path), { recursive: true, maxRetries: 10, retryDelay: 100 });
 const oneLine = async (s: S) => (await s.loot()).lines.map((l: any) => [l.how, l.path, l.could]);
 /** The line is for the file of Demo Gear and that one is not there: no other file is taken for it, on the screen and in Export. */
-const LOST = [['missing', null, []]], GONE = `${CORE}: It makes the game read ${FOLDER}/${FILE}, and that file is gone from your working copy.`, NONE = `${CORE}: It makes the game read ${FOLDER}/${FILE}, and none of your mods has a file for that place. Take the line out on the Loot files screen. If the game is to read the file of a mod, tick it there.`;
-const asks = (path: string, line = `${FOLDER}/${FILE}`) => `${CORE}: It makes the game read ${line}, and Studio has no note that you approved a file for that line. The file that would go there is ${path}. If the game is to read it, press "Stop reading it" at that line on the Loot files screen, approve and save that, and then tick the file. If not, only take the line out.`;
+const WAY_OUT = ' Only if you no longer want any loot from that mod on your server: take the line out, on the Loot files screen.'; const LOST = [['missing', null, []]], GONE = `${CORE}: It makes the game read ${FOLDER}/${FILE}, and that file is gone from your working copy.${WAY_OUT}`, NONE = `${CORE}: It makes the game read ${FOLDER}/${FILE}, and none of your mods has a file for that place.`;
+const asks = (path: string, line = `${FOLDER}/${FILE}`) => `${CORE}: It makes the game read ${line}, and Studio has no note that you approved a file for that line. The file that would go there is ${path}. This can mean that an older cfgeconomycore.xml came back.`;
 const swap = (s: S) => { gone(s, GEAR); s.write(SWAP, types(type('Unrelated'))); }; const placeOf = async (s: S, path: string) => { const { place } = (await s.loot()).files.find((f: any) => f.path === path); return `${M}/${place.folder}/${place.file}`; };
 
 runTogether();
@@ -30,7 +30,7 @@ describe.concurrent('a place stays with the file its line was approved for', () 
   it('a mod that is swapped for another whose name looks the same: the screen says so, the new file does not get the place, and Export stops until the old line is out', async () => {
     const s = await studio(); await s.save(load(GEAR)); await copied(s); swap(s);
     // before he saves it in Git, and after: the same answer
-    for (const saved of [false, true]) { if (saved) s.commit(); expect(await oneLine(s)).toEqual(LOST); expect((await s.loot()).files.find((x: any) => x.path === SWAP)).toMatchObject({ status: 'ready', line: null, maybe: [] }); expect((await stops(s)).filter(([id]) => id === 'loot-lines')).toEqual([['loot-lines', saved ? GONE : `${CORE}: It makes the game read ${FOLDER}/${FILE}, and your working copy and the copy in Git do not give the same file for that place. Save in Git what you changed there, or put it back.`]]); }
+    for (const saved of [false, true]) { if (saved) s.commit(); expect(await oneLine(s)).toEqual(LOST); expect((await s.loot()).files.find((x: any) => x.path === SWAP)).toMatchObject({ status: 'ready', line: null, maybe: [] }); expect((await stops(s)).filter(([id]) => id === 'loot-lines')).toEqual([['loot-lines', saved ? GONE : `${CORE}: It makes the game read ${FOLDER}/${FILE}, and your working copy and the copy in Git do not give the same file for that place.`]]); }
     const SWAP_AT = await placeOf(s, SWAP); expect(SWAP_AT).not.toBe(AT); expect(list(await state(s)).filter(([p]: string[]) => p === AT)).toEqual([[AT, 'delete', undefined]]); // shown as "Look first" because the line names it
     expect((await state(s)).checks.find((c: any) => c.id === 'loot-lines').items[0].also).toEqual([AT]);
     // the way out that the words name
@@ -62,7 +62,7 @@ describe.concurrent('a place stays with the file its line was approved for', () 
     const s = await studio(); await s.save(load(GEAR)); const good = s.text(CORE), was = s.text(GEAR); s.write(CORE, good.replace('</classes>', '')); s.commit(); s.write(CORE, good); gone(s, GEAR); s.write(SWAP, was); s.commit(); expect(await oneLine(s)).toEqual(LOST);
     gone(s, SWAP); gone(s, GEAR.slice(0, GEAR.lastIndexOf('/'))); s.commit(); const small = GEAR.replace('Demo Gear', 'demo gear'); s.write(small, was); s.commit(); expect(await oneLine(s)).toEqual([['planned', small, []]]);
     const t = await studio({ [CORE]: core(...ce('mod_loot/Late', 'types.xml')) }); expect(await oneLine(t)).toEqual(LOST); expect(await stops(t)).toEqual([['loot-lines', NONE.replace(`${FOLDER}/${FILE}`, 'mod_loot/Late/types.xml')]]); const late = 'server-copy/mods/Late/types.xml'; t.write(late, types(type('L_One'))); t.commit(); expect(await oneLine(t)).toEqual([['unapproved', null, [late]]]); expect(await stops(t)).toEqual([['loot-lines', asks(late, 'mod_loot/Late/types.xml')]]);
-    const f = (await t.loot()).files.find((x: any) => x.path === late); expect(f).toMatchObject({ status: 'no place', why: expect.stringContaining('Studio has no note that you approved this file for it') }); expect((await t.refused(load(late))).message).toContain('press "Stop reading it" at that line');
+    const f = (await t.loot()).files.find((x: any) => x.path === late); expect(f).toMatchObject({ status: 'no place', why: expect.stringContaining('Studio has no note that you approved this file for it') }); expect((await t.refused(load(late))).message).toContain('This can mean that an older cfgeconomycore.xml came back.');
     const out = await t.save(drop(['mod_loot/Late', 'types.xml'])); const batch = await t.save(load(late)); expect(await oneLine(t)).toEqual([['planned', late, []]]); expect((await state(t)).blocked).toBe(false); // the way out that the words name
     await t.restore(batch); await t.restore(out); expect(await oneLine(t)).toEqual([['unapproved', null, [late]]]); await stops(t); // a restore takes his yes back too
     gone(t, late); t.write('server-copy/mods/Late!/types.xml', types(type('L_Two'))); t.commit(); expect(await oneLine(t)).toEqual(LOST);
@@ -114,7 +114,7 @@ describe.concurrent('the files on the disk and those in Git must give the same a
   it('a file that Git passes over lies in the place of a mod: never "nothing has changed"', async () => {
     const mod = box('storage-box'), s = await studio({ '.gitignore': GITIGNORE, [mod]: types(type('A')) }); await s.save(load(mod)); const there = await placeOf(s, mod); expect((await state(s)).blocked).toBe(false);
     const now = await state(s); const r = await s.post('/api/export', { token: now.token }); await s.post('/api/export/copied', { id: r.body.latest.id }); expect((await state(s)).files).toEqual([]); s.write(there, types(type('B')));
-    expect(await oneLine(s)).toEqual([['unclear', null, [there, mod]]]); expect((await s.loot()).files.find((f: any) => f.path === mod).status).toBe('no place'); expect(await stops(s)).toEqual([['loot-folder', `${there}: This is the place of ${mod}, and Export puts that file there by itself. Delete this one from your working copy. If you changed something in it, make that change in the mod's file first.`]]);
+    expect(await oneLine(s)).toEqual([['unclear', null, [there, mod]]]); expect((await s.loot()).files.find((f: any) => f.path === mod).status).toBe('no place'); expect(await stops(s)).toEqual([['loot-folder', `${there}: This is the place of ${mod}, and Export puts that file there by itself.`]]);
     expect((await state(s)).checks.some((c: any) => c.id === 'outside')).toBe(false); // nor "Nothing was changed outside Studio"
     gone(s, there); expect(await oneLine(s)).toEqual([['planned', mod, []]]); expect((await state(s)).blocked).toBe(false);
   });
@@ -132,7 +132,7 @@ describe.concurrent('the files on the disk and those in Git must give the same a
     s.write(`${M}/storage_1/expansion/data.json`, '{}'); s.write(`${M}/storage_1/players.db`, 'x'); s.write('server-copy/profiles/today.log', 'x'); expect((await state(s)).blocked).toBe(false);
   });
   it('a loot file that Git passes over is not ticked for him, and its row says why', async () => {
-    const path = box('storage_box'); const s = await studio({ '.gitignore': GITIGNORE }); s.write(path, types(type('A'))); expect((await s.loot()).files.find((f: any) => f.path === path)).toMatchObject({ status: 'no place', passed: true, why: expect.stringMatching(/^Git was told to ignore this file, so Studio cannot save it or copy it to your server\. Usually a folder/) });
+    const path = box('storage_box'); const s = await studio({ '.gitignore': GITIGNORE }); s.write(path, types(type('A'))); expect((await s.loot()).files.find((f: any) => f.path === path)).toMatchObject({ status: 'no place', passed: true, why: expect.stringMatching(/^Git was told to ignore this file, so Studio cannot save it or copy it to your server\. The reason is usually a folder with the name battleye, .* Leave your files as they are: do not move, copy or delete anything, here or on your server, and do not go back in History\. Ask Claude, or someone who can help with your saved files\.$/) });
     expect((await s.refused(load(path))).message).toContain('Git was told to ignore this file'); // F-576: the line would be for a file Studio has no trace of
   });
   it('a file that only looks the same to Git is on no list, and still never called unchanged', async () => {
@@ -157,7 +157,7 @@ describe.concurrent('a place in the folder mod_loot is for loot and nothing else
 describe.concurrent('what is taken out is what is said', () => {
   it('a file another map still names is not one to delete', async () => {
     const other = 'server-copy/mpmissions/other.island/cfgeconomycore.xml'; const s = await studio(); await s.save(load(GEAR)); await copied(s); s.write(other, core(...ce(`../demo.island/${FOLDER}`, FILE))); s.commit(); await s.save(drop([FOLDER, FILE]));
-    const found = await stops(s); expect(found).toEqual([['one-map', expect.stringContaining('other.island')], ['loot-lines', expect.stringContaining(`${other}: It has a line that Studio cannot make out: ../demo.island/${FOLDER}/${FILE}. It starts with a slash or a drive, or leads out of the folder of the map. It may name a file on the list to delete. Leave that line and your files as they are`)]]);
+    const found = await stops(s); expect(found).toEqual([['one-map', expect.stringContaining('other.island')], ['loot-lines', expect.stringContaining(`${other}: It has a line that Studio cannot make out: ../demo.island/${FOLDER}/${FILE}. It starts with a slash or a drive, or leads out of the folder of the map. It may name a file on the list to delete.`)]]);
   });
   it('a file with two lines: the proposal counts the lines', async () => {
     const s = await studio({ [CORE]: core(...ce(FOLDER, FILE, FILE)) }); const p = await s.ask(drop([FOLDER, FILE])); expect(p.preview.list.change).toBe('1 loot file fewer, 2 lines'); await s.approve(p); expect(s.text(CORE)).not.toContain('<file ');
@@ -176,7 +176,7 @@ describe.concurrent('F-572: any settings file that the ignore rules hide, not on
   it('a change to one is refused with the reason before anything is written; once Git holds the file it is saved', async () => {
     const s = await studio({ '.gitignore': GITIGNORE }); const path = `${BOX}/types.xml`, text = types(type('Box', 3, 1)); s.write(path, text);
     const p = await s.ask({ kind: 'types', file: path, name: 'Box', nominal: 9 }); await s.post(`/api/proposals/${p.id}/approve`, { revision: p.revision }); const no = await s.post('/api/batches', { proposalIds: [p.id] });
-    expect(no.body.error).toEqual({ code: 'bad-path', message: `Git was told to ignore ${path}, so Studio could not keep a backup of it. ${WHY_IGNORED} Then make the change again. Nothing was changed.` }); expect(s.text(path)).toBe(text);
+    expect(no.body.error).toEqual({ code: 'bad-path', message: `Git was told to ignore ${path}, so Studio could not keep a backup of it. ${WHY_IGNORED} Nothing was changed. Ask Claude, or someone who can help with your saved files.` }); expect(s.text(path)).toBe(text);
     s.repo.git('add', '-f', '--', path); s.repo.git('commit', '-q', '-m', 'held'); expect((await s.post('/api/batches', { proposalIds: [p.id] })).status).toBe(201); expect(s.text(path)).toContain('<nominal>9</nominal>'); expect((await state(s)).blocked).toBe(false);
   });
 });
@@ -186,7 +186,7 @@ describe.concurrent('one answer to what counts as a map, and to which files Stud
   it.each(['', '/mpmissions/demo.island'])("a mod's example of a map is no map%s: without the map's own list nothing is worked out, and with it the example does not get in the way (X-2)", async (deep) => {
     const s = await studio(); const at = EXAMPLE + deep; const limits = s.text(`${M}/${LIMITS}`); s.write(`${at}/${LIMITS}`, limits); s.write(`${at}/cfgeconomycore.xml`, core()); s.commit(); expect((await s.loot()).mission).toBe(M); expect((await s.get('/api/sorting')).status).toBe(200);
     await s.save(load(GEAR)); expect(s.text(CORE)).toBe(core(...ce(FOLDER, FILE))); expect(s.text(`${at}/cfgeconomycore.xml`)).toBe(core()); expect(list(await state(s))).toContainEqual([AT, 'new', GEAR]);
-    gone(s, `${M}/${LIMITS}`); s.commit(); const r = await s.get('/api/loot'); expect([r.status, r.body.error.code]).toEqual([422, 'no-limits']); expect(r.body.error.message).toContain(`The one in ${at} came with a mod, and the game does not read it. Copy the one from the folder of your map on the server.`); expect((await s.refused(load('server-copy/mods/Twin/types.xml'))).code).toBe('no-limits');
+    gone(s, `${M}/${LIMITS}`); s.commit(); const r = await s.get('/api/loot'); expect([r.status, r.body.error.code]).toEqual([422, 'no-limits']); expect(r.body.error.message).toContain(`The one in ${at} came with a mod, and the game does not read it. Leave your files as they are: do not move, copy or delete anything, here or on your server, and do not go back in History. Ask Claude, or someone who can help with your saved files.`); expect((await s.refused(load('server-copy/mods/Twin/types.xml'))).code).toBe('no-limits');
   });
   it.each(['mods/battleye', 'mods/Demo Cars/BattlEye', 'mods/storage_box', 'mpmissions/demo.island/extra/battleye', 'mpmissions/demo.island/extra/storage_1'])('a loot file in %s, which Git passes over: Studio reads it, so Export names it (X-3)', async (folder) => {
     const s = await studio({ '.gitignore': GITIGNORE }); await s.save(load(GEAR)); await copied(s); const path = `server-copy/${folder}/types.xml`; s.write(path, types(type('New'))); expect((await s.loot()).files.map((f: any) => f.path)).toContain(path); expect(JSON.stringify(await stops(s))).toContain(path);

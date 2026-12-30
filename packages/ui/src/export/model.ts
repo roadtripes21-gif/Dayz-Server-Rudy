@@ -1,5 +1,6 @@
 // Pure logic for the Export and Validate screen (X1): the words for each check and each changed file.
 import { LOOT_FOLDER } from '@studio/core/src/loot/files';
+import { ASK, HELPER, SAFE, windowsOwn } from '@studio/core/src/words';
 import type { ExportCheck, ExportFile } from '../api';
 import type { Tone } from '../history/model';
 
@@ -8,16 +9,13 @@ const count = (v: number, one: string, more = `${one}s`) => `${n(v)} ${v === 1 ?
 /** The same without the number. */
 const some: typeof count = (_, one, more = `${one}s`) => `Some ${more}`;
 const s = count;
-/** With each advice to put a file back: what he takes from his server can be older than what he approved, and that is on no list afterwards (the review of pull request 111). */
-const ONLY_COPY = 'Do not delete your only copy, and do not take files from your server for this: they can be older than what you approved. If you are not sure, ask Claude, or someone who can help with your saved files.';
+/** After SAFE, where whoever helps has something to do. */
+const THEN = 'When they have finished, press "Check again".';
 
 export const LEVEL: Record<ExportCheck['level'], { label: string; tone: Tone }> = { ok: { label: 'OK', tone: 'ok' }, look: { label: 'Look', tone: 'warn' }, fix: { label: 'Fix', tone: 'bad' } };
 
 /** Not changed by anybody: Git was told to ignore it (`PASSED` in the service). */
 const ignored = (i: ExportCheck['items'][number]): boolean => i.detail.startsWith('Git was told to ignore');
-
-/** Of a line that Studio cannot make out (`loot/unplaced.ts` in the service). */
-const unclearLine = (i: ExportCheck['items'][number]): boolean => i.detail.startsWith('It has a line that Studio cannot make out');
 
 /**
  * The bold start and the rest of a check's line. `toCopy` = how many files there are to copy (not to delete).
@@ -27,27 +25,26 @@ const unclearLine = (i: ExportCheck['items'][number]): boolean => i.detail.start
 export function checkText(c: ExportCheck, toCopy: number, more = false, counted = true): [string, string] {
   const k = counted ? c.items.length : 2; const s = counted ? count : some; const ok = c.level === 'ok'; const these = more ? 'files on the list' : 'changed files';
   switch (c.id) {
-    case 'outside': if (!ok && c.items.length && c.items.every(ignored)) return [`${s(k, 'file is', 'files are')} not in Git.`, 'What to do stands below. Then check again.'];
-      return ok ? ['Files match History.', 'Nothing was changed outside Studio.'] : [`${s(k, 'file was', 'files were')} changed outside Studio${c.items.some(ignored) ? ', or not in Git' : ''}.`, k === 1 ? `Put it back, delete it if it is a leftover copy, or save it in Git yourself. ${ONLY_COPY} Then check again.` : `Put them back, delete any leftover copies, or save them in Git yourself. ${ONLY_COPY} Then check again.`];
+    case 'outside': if (!ok && c.items.length && c.items.every(ignored)) return [`${s(k, 'file is', 'files are')} not in Git.`, `${SAFE} ${THEN}`];
+      if (!ok && c.items.length && c.items.every((i) => windowsOwn(i.path))) return [`${s(k, 'file', 'files')} that Windows made ${k === 1 ? 'is' : 'are'} in your working copy.`, `Delete ${k === 1 ? 'it' : 'them'} there, then check again. If this line stays, ask ${HELPER}.`];
+      return ok ? ['Files match History.', 'Nothing was changed outside Studio.'] : [`${s(k, 'file was', 'files were')} changed outside Studio${c.items.some(ignored) ? ', or not in Git' : ''}.`, `Studio cannot tell whether that was on purpose, such as a mod update, or by accident. ${SAFE} Tell them what you did. ${THEN}`];
     case 'not-gone': return [`${s(k, 'file')} to delete may still be there.`, 'Studio does not ask you to delete a file on the server while it may still be in your working copy. Close any program that has it open and check again. If this line stays, ask for help.'];
-    case 'other-bytes': return c.items.every((i) => i.detail.startsWith('Not compared')) ? [`${s(k, 'changed file')} could not be compared with Git.`, 'Another program may have it open. Wait a moment, then check again.'] : [`${s(k, 'changed file is', 'changed files are')} not the same in Git.`, 'The export folder is made from Git, so its copy would not be identical to your working copy. Ask for help to put this right.'];
-    case 'changed-readable': return ok ? [`${more ? 'Files on the list' : 'Changed files'} can be read.`, toCopy === 0 ? `There are none to copy${more ? ' yet' : ''}.` : toCopy === 1 ? 'It opens cleanly.' : `All ${n(toCopy)} open cleanly.`] : c.level === 'look' ? changedToLookAt(c.items.length, c.unchecked ?? 0, counted) : [`${s(k, 'changed file')} cannot be read.`, 'Do not copy these: put them right, or restore an earlier state in History.'];
+    case 'other-bytes': return c.items.every((i) => i.detail.startsWith('Not compared')) ? [`${s(k, 'changed file')} could not be compared with Git.`, 'Another program may have it open. Wait a moment, then check again.'] : [`${s(k, 'changed file is', 'changed files are')} not the same in Git.`, `The export folder is made from Git, so its copy would not be identical to your working copy. ${SAFE}`];
+    case 'changed-readable': return ok ? [`${more ? 'Files on the list' : 'Changed files'} can be read.`, toCopy === 0 ? `There are none to copy${more ? ' yet' : ''}.` : toCopy === 1 ? 'It opens cleanly.' : `All ${n(toCopy)} open cleanly.`] : c.level === 'look' ? changedToLookAt(c.items.length, c.unchecked ?? 0, counted) : [`${s(k, 'changed file')} cannot be read.`, `Studio cannot tell what should be in ${k === 1 ? 'it' : 'them'}. ${SAFE}`];
     case 'min-above-nominal': return ok ? ['Nominal and min.', `No min above its nominal in the ${these}.`] : [`${s(k, 'item')} to look at`, `in the ${these}: the min is above the nominal, or it could not be checked.`];
     case 'names': return ok ? [`Names in the ${these}.`, 'Every category, usage and tier is one the server defines.'] : [`${s(k, 'name')} to look at`, `in the ${these}: the server does not define them, or they could not be checked.`];
-    case 'limits-untouched': return ok ? ['Tier and category list.', 'cfglimitsdefinition.xml is untouched.'] : ['The tier and category list was changed.', 'Studio never changes it. Its order matters to the game.'];
+    case 'limits-untouched': return ok ? ['Tier and category list.', 'cfglimitsdefinition.xml is untouched.'] : ['The tier and category list was changed.', `Studio never changes it. Its order matters to the game. If you do not know why it changed, copy nothing yet, and ask ${HELPER}.`];
     case 'duplicates': return ok ? ['Item names.', 'None appears twice in a types file.'] : c.items.some((i) => /not checked/.test(i.detail)) ? [`Item names: ${counted ? n(k) : 'some'} to look at,`, 'listed twice in a types file, or in a file that could not be checked.'] : [`${s(k, 'item name appears', 'item names appear')} twice`, 'in a types file. Studio leaves them alone.'];
     case 'market-no-types': return ok ? ['Market items.', 'Every one is in a types file.'] : [`${s(k, 'Market item')} to look at:`, 'not in any types file, so never spawned (or it could not be checked).'];
     case 'other-unreadable': return ok ? ['Other files.', 'No fault found in the kinds of file Studio checks.'] : [`${s(k, 'file')} Studio cannot read or edit, or with a fault.`, 'This does not stop you: the server may still read them.'];
-    // a line that nobody can make out is put right by hand. Going back in History for it would undo what he approved since, so that is not said while there is one
-    case 'loot-lines': { const start = `${!counted ? 'Some' : k === 1 ? 'One' : n(k)} would be missing on your server, or Studio cannot tell.`; const unclear = c.items.filter(unclearLine).length; const out = `Unless it says something else below, take ${k === 1 ? 'its line' : 'their lines'} out on the Loot files screen`;
-      return ['Loot files that cfgeconomycore.xml names.', unclear && unclear === c.items.length ? `${start} What to do stands below. Then check again.` : unclear ? `${start} ${out}.` : `${start} ${out}, or go back in History to before ${k === 1 ? 'it was' : 'they were'} added.`]; }
-    case 'loot-folder': return [`${s(k, 'file lies', 'files lie')} in the folder mod_loot of your working copy.`, `Export puts the files of your mods there by itself, so it cannot tell whether ${k === 1 ? 'this one is' : 'these are'} to go to your server. What to do stands below. Then check again.`];
+    case 'loot-lines': return ['Loot files that cfgeconomycore.xml names.', `${!counted ? 'Some' : k === 1 ? 'One' : n(k)} would be missing on your server, or Studio cannot tell. ${SAFE} Only where a line below says so can you do something yourself.`];
+    case 'loot-folder': return [`${s(k, 'file lies', 'files lie')} in the folder mod_loot of your working copy.`, `Export puts the files of your mods there by itself, so it cannot tell whether ${k === 1 ? 'this one is' : 'these are'} to go to your server. ${SAFE}`];
     case 'server-own': return [`${s(k, 'file belongs', 'files belong')} to the running server itself.`, `Studio never copies, replaces or deletes such files on your server: they hold what your players own (the storage folders), or belong to BattlEye. ${unsaved(c) || 'You do not have to do anything.'}`];
-    case 'server-like': return [`${s(k, 'folder is', 'folders are')} left out here.`, `By the name, Studio takes ${k === 1 ? 'it' : 'them'} for what the running server keeps for itself, so it reads and copies nothing there. If a mod of yours needs what is in ${k === 1 ? 'it' : 'them'}, copy that to your server by hand.${unsaved(c) && ` ${unsaved(c)}`}`];
+    case 'server-like': return [`${s(k, 'folder is', 'folders are')} left out here.`, `By the name, Studio takes ${k === 1 ? 'it' : 'them'} for what the running server keeps for itself, so it reads and copies nothing there. If a mod of yours needs what is in ${k === 1 ? 'it' : 'them'}, ask ${HELPER}, how it gets to your server.${unsaved(c) && ` ${unsaved(c)}`}`];
     case 'one-map': return ['Export has stopped. Your map is not ready.', 'Studio has changed nothing on your server.'];
     case 'map-files': { const low = (p: string) => p.toLowerCase(); const all = counted ? k + new Set(c.items.flatMap((i) => (i.also ?? []).map(low).filter((p) => p === low(`${i.path.slice(0, i.path.lastIndexOf('/'))}/db/types.xml`)))).size : k; /* a line can be about the map's own loot file as well (L-N37) */ return [`${s(all, 'file')} of a map ${all === 1 ? 'is' : 'are'} missing.`, 'The map needs it, so Studio does not ask you to delete such a file on your server. What to do stands below. Then check again.']; }
     case 'map-loot': return [`${s(k, 'map loses its', 'maps lose their')} own loot file.`, `${k === 1 ? 'It is' : 'They are'} gone from your working copy, so ${k === 1 ? 'it is' : 'they are'} on the list to delete, and without it a map has hardly any loot. This does not stop you, because Studio has no cfgeconomycore.xml of ${k === 1 ? 'that map' : 'those maps'} to go by. What to do stands below.`];
-    case 'last-check': return [`The last check found ${counted ? s(k, 'file that does', 'files that do') : 'some files that do'} not fit.`, `Before it makes a folder, Studio works out what your server would hold if you did what the list says, and compares that with your working copy. What it found stands below. Then check again.`];
+    case 'last-check': return [`The last check found ${counted ? s(k, 'file that does', 'files that do') : 'some files that do'} not fit.`, `Before it makes a folder, Studio works out what your server would hold if you did what the list says, and compares that with your working copy. What it found stands below. ${SAFE}`];
     default: return [String(c.id), ''];
   }
 }
@@ -74,13 +71,13 @@ export const wantDeleted = (k: number, counted: boolean): string => (counted && 
 export const WOULD = { label: 'Would delete', tone: 'warn' as Tone };
 
 /** A change that is on no list here, and that still stops the other screens. */
-const unsaved = (c: ExportCheck): string => (c.items.some((i) => /not saved in Git/.test(i.detail)) ? 'But Studio cannot save, or go back in History, while a change to such a file is not saved in Git: put the file back, delete it if it is a leftover, or save it in Git yourself.' : '');
+const unsaved = (c: ExportCheck): string => (c.items.some((i) => /not saved in Git/.test(i.detail)) ? `But Studio cannot save, or go back in History, while a change to such a file is not saved in Git. ${ASK}` : '');
 
 /** `k` changed files to look at, of which `unchecked` are only of a kind Studio does not check. */
 function changedToLookAt(k: number, unchecked: number, counted: boolean): [string, string] {
   const s = counted ? count : some; const kinds = counted && unchecked === 1 ? 'that kind' : 'those kinds'; const faults = k - unchecked;
   if (!faults) return [`${s(k, 'changed file was', 'changed files were')} not checked.`, `Studio does not check ${counted && k === 1 ? 'this kind' : 'these kinds'} of file. This does not stop you.`];
-  return [`${s(faults, 'changed file has', 'changed files have')} a fault.`, `This does not stop you, but the server may refuse a file with a fault. Put it right if you can.${unchecked ? ` ${counted ? `${n(unchecked)} more ${unchecked === 1 ? 'was' : 'were'}` : 'Some more were'} not checked: Studio does not check ${kinds} of file.` : ''}`];
+  return [`${s(faults, 'changed file has', 'changed files have')} a fault.`, `This does not stop you, but the server may refuse a file with a fault. Before you copy ${counted && faults === 1 ? 'it, show it' : 'them, show them'} to ${HELPER}.${unchecked ? ` ${counted ? `${n(unchecked)} more ${unchecked === 1 ? 'was' : 'were'}` : 'Some more were'} not checked: Studio does not check ${kinds} of file.` : ''}`];
 }
 
 /**
@@ -145,8 +142,8 @@ export const whyEmpty = (checks: ExportCheck[]): false | 'changed' | 'first' => 
 /** What stands in the place of an empty list. */
 export function emptyText(since: string, trust: Trust, why: ReturnType<typeof whyEmpty> = false): string {
   if (trust === 'checking') return 'Checking again whether a server file has changed…';
-  if (why === 'first') return 'Something in your working copy has to be put right first: see the "Fix" line above. Until then Studio cannot say whether anything has to go to your server.';
-  if (why) return 'A file in the "Fix" line above was changed outside Studio, so it is not on this list yet. Put that line right first.';
+  if (why === 'first') return 'Something in your working copy is not right: see the "Fix" line above. Until that is gone, Studio cannot say whether anything has to go to your server.';
+  if (why) return 'A file in the "Fix" line above was changed outside Studio, so it is not on this list yet. See that line first.';
   const copied = since === 'copied' ? ' since you last copied' : '';
   if (trust === 'away') return `No server file had changed${copied}. ${AGAIN}`;
   return `No server file has changed${copied}.${copied ? '' : ' Approved changes show here.'}`;

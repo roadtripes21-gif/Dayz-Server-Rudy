@@ -4,7 +4,7 @@ import { execFile, execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { WHY_IGNORED } from '@studio/core';
+import { ASK, SAFE, WHY_IGNORED, windowsOwn } from '@studio/core';
 import { BatchError } from './errors';
 
 // Block 4 re-check R-26: the data folder's first-start commit runs no hooks at all (a hook could rewrite Studio's commit message or change files straight after
@@ -157,7 +157,7 @@ export async function assertCaseMatches(repoRoot: string, paths: string[], manag
 
 /** Refuse when anything at all is staged: the commit must contain only what Studio stages itself. */
 export async function assertNothingStaged(repoRoot: string): Promise<void> {
-  if (!(await askGit(repoRoot, ['diff', '--cached', '--quiet']))) throw new BatchError('staged-changes', 'Something is already staged in Git. Commit or unstage it first; Studio commits only its own files.');
+  if (!(await askGit(repoRoot, ['diff', '--cached', '--quiet']))) throw new BatchError('staged-changes', `Something is already staged in Git. Studio saves only its own files, so it saved nothing. ${ASK}`);
 }
 
 /** The managed files that were changed, added or removed and not committed, by path. */
@@ -179,7 +179,7 @@ export async function assertNotPassedOver(repoRoot: string, paths: string[]): Pr
   const args = ['check-ignore', '-z', '--stdin']; const r = await git(repoRoot, args, { allowFail: true, env: ENGLISH, input: paths.join('\0') + '\0' });
   if (!saidYes(args, r)) return; // a file that Git holds already is never named here, wherever it lies
   const files = r.stdout.toString('utf8').split('\0').filter(Boolean); const one = files.length === 1;
-  throw new BatchError('bad-path', `Git was told to ignore ${files.slice(0, 5).join(', ')}${files.length > 5 ? ` and ${files.length - 5} more` : ''}, so Studio could not keep a backup of ${one ? 'it' : 'them'}. ${WHY_IGNORED} Then make the change again. Nothing was changed.`);
+  throw new BatchError('bad-path', `Git was told to ignore ${files.slice(0, 5).join(', ')}${files.length > 5 ? ` and ${files.length - 5} more` : ''}, so Studio could not keep a backup of ${one ? 'it' : 'them'}. ${WHY_IGNORED} Nothing was changed. ${ASK}`);
 }
 
 /** Refuse when a managed file was changed, added or removed outside Studio and not committed. */
@@ -187,7 +187,7 @@ export async function assertManagedClean(repoRoot: string, managedRoots: string[
   const files = await managedChanges(repoRoot, managedRoots);
   if (!files.length) return;
   const shown = files.slice(0, 5).join(', '); const more = files.length - 5;
-  throw new BatchError('external-change', `Files in the working copy were changed outside Studio and not committed: ${shown}${more > 0 ? `, and ${more} more` : ''}. If you moved or lost something by accident, or are not sure what ${files.length === 1 ? 'this is' : 'these are'}, leave everything where it is and ask Claude, or someone who can help with your saved files. If Windows or an editor made ${files.length === 1 ? 'it' : 'them'} (for example desktop.ini or a temporary file), delete ${files.length === 1 ? 'it' : 'them'} or move ${files.length === 1 ? 'it' : 'them'} out of the folder. If ${files.length === 1 ? 'it is a real change' : 'they are real changes'} you want to keep, commit ${files.length === 1 ? 'it' : 'them'} yourself first.`);
+  throw new BatchError('external-change', `Files in the working copy were changed outside Studio and not committed: ${shown}${more > 0 ? `, and ${more} more` : ''}. ${files.every(windowsOwn) ? `Windows made ${files.length === 1 ? 'it' : 'them'}: delete ${files.length === 1 ? 'it' : 'them'} there, then try again. If this stays, ${ASK.replace('Ask', 'ask')}` : `Studio cannot tell whether that was on purpose, such as a mod update, or by accident. ${SAFE} Tell them what you did.`}`);
 }
 
 /**

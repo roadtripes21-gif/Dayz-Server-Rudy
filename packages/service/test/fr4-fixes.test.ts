@@ -111,7 +111,7 @@ describe('X-33: "no file was changed" is only said by the code that knows it', (
     const err = await caught(apply(r, [typesChange(r, 'AlphaItem', 30, 20)]));
     expect(err.message).toContain('studio/ledger/B-0001.json.tmp');
     expect(err.message).toMatch(/put back|no file was changed/i);
-    expect(err.message).toMatch(/move or delete/i);
+    expect(err.message).toMatch(/Ask Claude, or someone who can help with your saved files, before you move or delete/);
   });
 });
 

@@ -145,7 +145,7 @@ describe('Git\'s staging area is not up to date after a good save, and a lock fi
   }
   it('looking at a restore says that, and not that he should commit it (F-346)', async () => {
     const file = await waiting(); const look = async () => (await rig!.post('/api/rollbacks/preview', { target: 'studio/B-0001-before' })).body.blocked;
-    const said = await look(); expect(said).toContain('has not finished updating Git\'s staging area'); expect(said).toContain('.git/index.lock'); expect(said).not.toMatch(/commit or unstage/i); rmSync(file); expect(await look()).toBeNull();
+    const said = await look(); expect(said).toContain('has not finished updating Git\'s staging area'); expect(said).toContain('.git/index.lock'); expect(said).not.toMatch(/already staged in Git/i); rmSync(file); expect(await look()).toBeNull();
   });
   it('"I\'ve copied them" is written down, and that is what is said when the new list cannot be made (F-347)', async () => {
     const file = await waiting(); const r = await rig!.post('/api/export/copied', { id: 'E-0001' }); expect(r.status, JSON.stringify(r.body)).toBe(500);

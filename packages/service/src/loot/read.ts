@@ -1,6 +1,6 @@
 // The loot files of the working copy and what cfgeconomycore.xml in the mission folder says about them. Read only.
 import { posix } from 'node:path';
-import { checkTypesNames, itemsNow, OWN_PLACE, parseEconomyCore, sharedItems, type EconomyCore, type LimitsDoc, type LootFileIn, type LootNow, type SharedItem, type TypesDoc, type TypesEntry } from '@studio/core';
+import { SAFE, checkTypesNames, itemsNow, OWN_PLACE, parseEconomyCore, sharedItems, type EconomyCore, type LimitsDoc, type LootFileIn, type LootNow, type SharedItem, type TypesDoc, type TypesEntry } from '@studio/core';
 import { unprocessable } from '../api/errors';
 import type { TypesReads } from '../api/proposals';
 import { classify, type Workspace } from '../api/workspace';
@@ -40,7 +40,7 @@ export async function readLoot(ws: Workspace, from: Pick<TypesReads, 'types'> = 
     });
   }
   const cores = all.filter((p) => low(p) === low(`${mission}/cfgeconomycore.xml`)); const path = cores[0] ?? null; let buf: Uint8Array | null = null; let doc: EconomyCore | null = null;
-  let problem = path ? null : `The mission folder ${mission} has no cfgeconomycore.xml. That file names the extra loot files the game reads, so copy it from your server first.`;
+  let problem = path ? null : `The mission folder ${mission} has no cfgeconomycore.xml. That file names the extra loot files the game reads. ${SAFE}`;
   if (path) { buf = await ws.read(path); const as = parseEconomyCore(buf); if (!as.ok) problem = `${path} is read-only: ${as.issues.map((i) => i.message).join(' ')}`; const even = as.ok ? as : parseEconomyCore(evenEndings(buf)); doc = even.ok ? even : null; } // read as Export reads it
   const own = spelled(all, mission, `${OWN_PLACE.folder}/${OWN_PLACE.file}`);
   return {

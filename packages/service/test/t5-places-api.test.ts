@@ -217,7 +217,7 @@ describe('T5: placing traders (trader-place)', () => {
     const early = await place(WEAPONS); expect(early.status).toBe(201); const approved = await place(WEAPONS); expect((await r.post(`/api/proposals/${early.body.id}/reject`, {})).status).toBe(200); expect((await r.post(`/api/proposals/${approved.body.id}/approve`, {})).status).toBe(200);
     r.repo.write(EXAMPLE, text(r, WEAPONS)); r.repo.write(FISH, text(r, WEAPONS)); commitAll(r, 'an example'); const before = text(r, MAP);
     for (const [mine, other] of [[WEAPONS, EXAMPLE], [EXAMPLE, WEAPONS]] as const) {
-      const p = await place(mine); expect(p.status).toBe(422); expect(p.body.error).toMatchObject({ code: 'same-name', message: `Trader 1: ${mine} cannot be placed, because another trader file has the same name: ${other}. A line of traders.map gives only that name, so it would not say which of them you chose. Take the one that is only an example out of your working copy first.` });
+      const p = await place(mine); expect(p.status).toBe(422); expect(p.body.error).toMatchObject({ code: 'same-name', message: `Trader 1: ${mine} cannot be placed, because another trader file has the same name: ${other}. A line of traders.map gives only that name, so it would not say which of them you chose. Leave your files as they are: do not move, copy or delete anything, here or on your server, and do not go back in History. Ask Claude, or someone who can help with your saved files.` });
     }
     // one that was approved before the example came is not saved any more
     expect((await r.get(`/api/proposals/${approved.body.id}`)).body.status).toBe('stale'); expect((await r.post('/api/batches', { proposalIds: [approved.body.id] })).status).toBe(409); expect(text(r, MAP)).toBe(before);

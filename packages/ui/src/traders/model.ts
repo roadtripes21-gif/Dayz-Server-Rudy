@@ -1,5 +1,6 @@
 // Pure logic for the Traders screen (S-05). Every name, number and place comes from the data the service read from the
 // server's own files (D-016). Manual and arithmetic only: no AI, no suggestions, no baselines (M1).
+import { SAFE } from '@studio/core/src/words';
 import type { MarketItemRow, TraderFile, TraderZoneRow, TradersMapData } from '../api';
 import { ceilDiv, ceilPercent } from '../../../core/src/exact';
 import { traderFileOf } from '../../../core/src/trader-line';
@@ -9,8 +10,8 @@ export const MAX_PRICE = 2_147_483_647;
 export const PRICE_TEXT = `Use a whole number from 0 to ${MAX_PRICE.toLocaleString('en-GB')}.`;
 /** Nobody knows whether what was found is the server's own MarketSettings.json (F-623). */
 export const SETTINGS_UNSURE = (paths: readonly string[]): string => (paths.length === 1
-  ? `The only MarketSettings.json in your working copy is ${paths[0]}. A server keeps its own in the settings folder beside the traders and traderzones folders, so this one can be an example that came with a mod. Studio does not show or change the global sell percentage. Put your server's own file in that folder. Studio saves again once that change is in Git.`
-  : `MarketSettings.json is in your working copy ${paths.length === 2 ? 'twice' : `${paths.length} times`}: ${paths.join(', ')}. Studio does not know which one your server reads, so it does not show or change the global sell percentage. Take the one that is only an example out of your working copy. Studio saves again once that change is in Git.`);
+  ? `The only MarketSettings.json in your working copy is ${paths[0]}. A server keeps its own in the settings folder beside the traders and traderzones folders, so this one can be an example that came with a mod. Studio does not show or change the global sell percentage. ${SAFE}`
+  : `MarketSettings.json is in your working copy ${paths.length === 2 ? 'twice' : `${paths.length} times`}: ${paths.join(', ')}. Studio does not know which one your server reads, so it does not show or change the global sell percentage. ${SAFE}`);
 /** What a trader is called in a list: by its file, and by its folder too where another one has that name (F-605). */
 export function traderNames(traders: readonly TraderFile[]): (t: TraderFile) => string {
   const times = new Map<string, number>(); for (const t of traders) times.set(t.file.toLowerCase(), (times.get(t.file.toLowerCase()) ?? 0) + 1);
@@ -21,7 +22,7 @@ export const SAME_NAME = (path: string, others: readonly string[]): string => `T
 /** Why such a file cannot be placed: the line would not say which of the two was chosen (F-661). Null: its name is its own. */
 export function twinText(file: TraderFile | undefined, traders: readonly TraderFile[]): string | null {
   const twins = file ? traders.filter((t) => t.path !== file.path && t.file.toLowerCase() === file.file.toLowerCase()).map((t) => t.path).sort() : []; if (!twins.length) return null; const one = twins.length === 1;
-  return `${file!.path} cannot be placed, because ${one ? 'another trader file has' : 'other trader files have'} the same name: ${twins.join(', ')}. A line of traders.map gives only that name, so it would not say which of them you chose. Take ${one ? 'the one that is' : 'those that are'} only an example out of your working copy first. Studio saves again once that change is in Git.`;
+  return `${file!.path} cannot be placed, because ${one ? 'another trader file has' : 'other trader files have'} the same name: ${twins.join(', ')}. A line of traders.map gives only that name, so it would not say which of them you chose. ${SAFE}`;
 }
 /** Under a zone, while a line of traders.map cannot be read: somebody may stand there (F-574). */
 export const NOBODY_SEEN = 'No trader that Studio can read';

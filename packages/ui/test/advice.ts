@@ -1,0 +1,6 @@
+// What counts as advice to repair a file, for advice-words.test.ts (every text in Studio) and for obey-advice.test.ts in the service (what he reads after an accident).
+const DO = '(?:first |only |just |please |now )?(?:put|copy|move|delete|remove|restore|rename|replace|take|save|commit|unstage|stage|go back|going back|undo|roll back|edit|correct|repair|fix|bring|write|unpack|unzip|download|reinstall|install|revert|swap|discard|clone|drag|empty|copying|moving|deleting|putting)';
+const TELLS = [new RegExp(`(?:^|[:;,(…]\\s?|\\bthen |\\band )${DO}\\b`, 'i'), new RegExp(`^(?!.*Studio).*\\bor ${DO}\\b`, 'i'),
+  /another name|\brename (?!it, merge)|server's own|out of (?:your|the) (?:working copy|Studio)|(?:save|commit|put|stage) .{0,20}\bin Git\b|\bunstage|replace it with|History (?:brings?|gets?|puts?|gives?)|(?:back|open|through|from|with) (?:in )?History/i];
+/** Whether a sentence tells the owner to do something to a file or in Git. A label of a few words without a full stop is a button or a heading, and "Ask …" sends him to somebody who can look first. */
+export const tells = (s: string): boolean => TELLS.some((r) => r.test(s)) && (/[.!:]$/.test(s) || s.split(' ').length > 6) && !/^Ask …, (?:to|before) /.test(s);

@@ -245,7 +245,7 @@ describe('D1: damage a power cut can leave (fresh re-check R-1 to R-6)', () => {
         if (once && a.includes('fsck')) { once = false; rmSync(objectFile(data, gitOut(data, 'rev-parse', kind === 'commit' ? 'HEAD' : 'HEAD^{tree}').trim()), { force: true }); }
         return null;
       };
-      await expect(saveStartingPoint(data)).rejects.toThrow(/delete the \.git folder/);
+      await expect(saveStartingPoint(data)).rejects.toThrow(/If it keeps happening, ask Claude, or someone who can help with your saved files\.$/);
       fault = null;
       await new Promise((r) => setTimeout(r, 1100)); // a later second, so the next commit is a different one
       put(data, TYPES_AT, '<types></types>\r\n');

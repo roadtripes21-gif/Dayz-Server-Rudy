@@ -2,6 +2,7 @@
 // the owner's choosing, D:\DayZ-Studio-Data by default, outside the project folder. The first start shows a one-time page: Studio makes the folder, starts its
 // history with a "-text" rule (Git never changes line endings), and the owner copies the server files in BY HAND. "I've copied them" makes Studio look at what is
 // there, list it, and save it as the starting point (the first commit). Studio never reads or writes the live server (D-026): it only ever looks inside this folder.
+import { ASK, HELPER } from '@studio/core';
 import { readFileSync, readdirSync, lstatSync, realpathSync } from 'node:fs';
 import { mkdir, open, rename, rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -116,13 +117,15 @@ async function hasCommit(folder: string): Promise<boolean> {
   }
   throw new Error(`Git could not read the history in ${folder} (${r.stderr.trim() || 'it stopped before answering'}). Nothing was changed. Try again.`);
 }
+/** For a folder he works in: an older copy of it does not have what he approved since, and does not know what is on the server. */
+const LEAVE_IT = `Leave that folder as it is, and do not put an older copy in its place: what you approved since would be gone. ${ASK}`;
 /** Block 4 Codex X-3: server-copy and its two top folders must be real folders inside the data folder, never a link (shortcut or junction) to anywhere else. */
 function checkInsideFolders(full: string): void {
   for (const rel of ['server-copy', join('server-copy', 'mpmissions'), join('server-copy', 'mods')]) {
     const st = lookAt(join(full, rel));
     if (!st) continue;
-    if (st.isSymbolicLink()) throw new Error(`${join(full, rel)} is a link (shortcut or junction) to another folder. Studio only works in real folders inside its data folder: replace it with a normal folder.`);
-    if (!st.isDirectory()) throw new Error(`${join(full, rel)} is a file, not a folder. Remove it so Studio can make the folder.`);
+    if (st.isSymbolicLink()) throw new Error(`${join(full, rel)} is a link (shortcut or junction) to another folder. Studio only works in real folders inside its data folder. ${ASK}`);
+    if (!st.isDirectory()) throw new Error(`${join(full, rel)} is a file, not a folder. ${ASK}`);
   }
 }
 
@@ -201,11 +204,11 @@ export async function folderState(projectRoot: string, env: Record<string, strin
   const chosen = saved;
   const no = (problem: string): FolderState => ({ state: 'needs-folder', suggested: chosen, problem });
   try {
-    if (!lookAt(chosen, true)) return no(`The data folder ${chosen} is not there any more (was the drive unplugged, or the folder moved?). Choose it again, or make a new one.`);
+    if (!lookAt(chosen, true)) return no(`The data folder ${chosen} is not there any more (was the drive unplugged, or the folder moved?). Connect the drive, or choose the folder where it is now. A new folder starts without what you approved and did not copy yet: when you cannot find this one, ask ${HELPER}.`);
     checkFolderItself(chosen);
     const marker = readMarker(chosen);
-    if (marker === 'blank' || marker === 'damaged') return no(`Studio's own note ${MARKER_FILE} in ${chosen} is damaged, so Studio cannot tell what the folder is. Restore the folder from a copy, or choose an empty or new folder.`);
-    if (marker === 'none') return no(`${chosen} is not set up as a Studio data folder (it has no ${MARKER_FILE} from Studio). Choose an empty or new folder.`);
+    if (marker === 'blank' || marker === 'damaged') return no(`Studio's own note ${MARKER_FILE} in ${chosen} is damaged, so Studio cannot tell what the folder is. ${LEAVE_IT}`);
+    if (marker === 'none') return no(`${chosen} is not set up as a Studio data folder (it has no ${MARKER_FILE} from Studio). If you worked in it before, leave it as it is, and ask ${HELPER}. If not, choose an empty or new folder.`);
     checkInsideFolders(chosen);
     checkDotGit(chosen);
     const dot = join(chosen, '.git');
@@ -217,10 +220,10 @@ export async function folderState(projectRoot: string, env: Record<string, strin
       // a history someone else added cannot be saved over: say so here, where another folder can be chosen
       return has && !(await isStudioFirstCommit(chosen)) ? no(notOurs(chosen)) : { state: 'needs-files', dataFolder: chosen };
     }
-    return has ? { state: 'ready', dataFolder: chosen } : no(`The history in ${chosen} is missing, although its starting point was saved before. Restore the folder from a copy, or choose an empty or new folder.`);
+    return has ? { state: 'ready', dataFolder: chosen } : no(`The history in ${chosen} is missing, although its starting point was saved before. ${LEAVE_IT}`);
   } catch (e) { return no(plainError(e)); }
 }
-const cannotBeRead = (folder: string) => `The history in ${folder} cannot be read, although its starting point was saved before. Restore the folder from a copy, or choose an empty or new folder.`;
+const cannotBeRead = (folder: string) => `The history in ${folder} cannot be read, although its starting point was saved before. ${LEAVE_IT}`;
 
 /**
  * "Make the folder": makes it (and server-copy\mpmissions, server-copy\mods), starts its history with the "-text" rule and the ignore list, and remembers it.
@@ -250,7 +253,7 @@ export async function makeDataFolder(projectRoot: string, typed: unknown, platfo
   else if (!lookAt(join(full, '.git')) || !(await isOwnRepo(full))) throw new Error(cannotBeRead(full));
   if (marker !== 'verified') await ensureGitFiles(full);
   const has = await hasCommit(full);
-  if (marker === 'verified' && !has) throw new Error(`The history in ${full} is missing, although its starting point was saved before. Restore the folder from a copy, or choose an empty or new folder.`);
+  if (marker === 'verified' && !has) throw new Error(`The history in ${full} is missing, although its starting point was saved before. ${LEAVE_IT}`);
   await writeSettings(projectRoot, full);
   return marker === 'verified' ? { state: 'ready', dataFolder: full } : { state: 'needs-files', dataFolder: full };
 }
@@ -279,7 +282,7 @@ async function prepareHistory(folder: string): Promise<void> {
     const r = await git(folder, ['-c', 'init.defaultObjectFormat=sha1', '-c', 'init.defaultRefFormat=files', 'init', '-q'], { allowFail: true });
     if (r.code !== 0) throw new Error(`Git could not start the history in ${folder}: ${r.stderr.trim() || 'no reason given'}. Is Git for Windows installed?`);
   }
-  if (!(await isOwnRepo(folder))) throw new Error(`The history in ${folder} cannot be read. Try again. If it keeps happening, delete the .git folder inside it, or choose an empty or new folder.`);
+  if (!(await isOwnRepo(folder))) throw new Error(`The history in ${folder} cannot be read. Try again. If it keeps happening, choose an empty or new folder.`);
 }
 async function isStudioFirstCommit(folder: string): Promise<boolean> {
   const oneLine = async (...a: string[]) => (await git(folder, a)).stdout.toString('utf8').trim();
@@ -425,7 +428,7 @@ export async function saveStartingPoint(dataFolder: string): Promise<{ found: Fo
     if (committedWrong.length) { await takeBack(); throw refuse(committedWrong); }
     // Git keeps a stored file it already has without looking inside it: read the whole history back before calling it saved (re-check R-1)
     const back = await readBack(dataFolder);
-    if (!back.sound) { await takeBack(); throw new Error(`The starting point was NOT saved: Git could not read back what it stored${back.said ? ` (${back.said})` : ''}. Your copied files are unchanged. Press I've copied them again. If it keeps happening, delete the .git folder inside ${dataFolder} (your files are not in it), then press I've copied them once more.`); }
+    if (!back.sound) { await takeBack(); throw new Error(`The starting point was NOT saved: Git could not read back what it stored${back.said ? ` (${back.said})` : ''}. Your copied files are unchanged. Press I've copied them again. If it keeps happening, ask ${HELPER}.`); }
     await git(dataFolder, ['read-tree', 'HEAD']); // the folder's own index now matches the starting point
     const commit = await oneLine('rev-parse', 'HEAD');
     await writeMarker(dataFolder, 'verified'); // last of all: only now may the folder be opened
