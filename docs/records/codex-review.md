@@ -98,11 +98,11 @@ It does not do edge-case hunting, the fresh second reviewer, mutation checks, fu
 ## Realistic-use rule (D-034, owner, 19 Dec 2026)
 Added so reviews stop going round in circles on freak cases. It is read together with D-033 and does not amend it; the charter and decision register win over this section.
 - Normal use, one crash included, and the class of each fault: `docs/records/what-studio-supports.md`. State likelihood and consequence for a note.
-- **Stop going round in circles:** after two re-checks on the same area, any narrower variant of the same finding goes to the owner as a note by default.
+- **Stop going round in circles:** after two re-checks on the same area, any narrower variant of the same finding goes to the owner as a note by default, unless it is in row 2 of the table on that page.
 - Findings are never dropped or downgraded by the builder: the reviewer states the class, the owner decides.
 
 ## When Codex runs (D-035, D-043)
-Once a day, the owner runs one full Codex DEEP review of everything built since the last Codex run, with the prompt in `codex-review-standing-prompt.md`. It is always the full deep routine, never a short or light one, so that Codex catches whatever the reviews in between missed. Beside it, when the owner asks, one short check of a repair plan (D-053). Claude then does the short verification pass above and fixes Codex's findings in one round. The fixes are listed for re-checking in the next run. When a pull request may merge: `build-block-rule.md`, section 4.
+Once a day, the owner runs one full Codex DEEP review of everything built since the last Codex run, with the prompt in `codex-review-standing-prompt.md`. It is always the full deep routine, never a short or light one, so that Codex catches whatever the reviews in between missed. Claude then does the short verification pass above and fixes Codex's findings in one round. The fixes are listed for re-checking in the next run. Beside it, when the owner asks, one short check of a repair plan (D-053). When a pull request may merge: `build-block-rule.md`, section 4.
 
 ## Instructions for a Codex review (moved here from the Codex checklist and standing prompt, 16 Dec 2026)
 
