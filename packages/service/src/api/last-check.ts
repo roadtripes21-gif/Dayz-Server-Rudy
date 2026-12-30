@@ -76,6 +76,8 @@ export async function lastCheck(o: LastCheck): Promise<Doubt[]> {
   const after = new Map<string, readonly (string | null)[]>(start.map((f) => [same(f.path), [f.oid]]));
   const said = new Map<string, (string | null)[][]>(); for (const [path, may] of o.server) said.set(same(path), [...(said.get(same(path)) ?? []), may.map((v) => v.oid)]);
   for (const [k, all] of said) { const files = all.filter((may) => may.some((oid) => oid !== null)); after.set(k, files.length ? files.flat() : [null]); } // two names of one file: the one that is there counts
+  /** A folder as it is spelled on the disk or in Git. */
+  const names0 = (dir: string): string => { const p = [...held, ...start].find((f) => same(f.path).startsWith(`${dir}/`))?.path; return p ? p.slice(0, dir.length) : dir; };
   /** The folder of a map: straight in mpmissions, or outside the mods with a file beside that only a map has, now or on the server. */
   const isMap = (dir: string): boolean => { const rel = dir.slice(root.length); return /^mpmissions\/[^/]+$/.test(rel) || (!rel.split('/').includes('mods') && ['cfglimitsdefinition.xml', 'db/types.xml'].some((f) => now.has(`${dir}/${f}`) || after.has(`${dir}/${f}`))); };
   const cores = held.filter((f) => posix.basename(same(f.path)) === CORE && isMap(posix.dirname(same(f.path))));
@@ -134,5 +136,12 @@ export async function lastCheck(o: LastCheck): Promise<Doubt[]> {
   const names = new Map([...start.map((f) => f.path), ...o.server.keys()].map((p) => [same(p), p]));
   for (const [k, may] of after) if (may.some((v) => v !== null) && !now.has(k) && !wanted.has(k) && !copies.has(k) && !servers(k)) doubt(names.get(k) ?? k, 'Your working copy does not have this file any more, but your server would keep it: the list does not ask you to delete it.');
   for (const [k, names] of twice) if (!servers(k)) doubt(names[0]!, `Git holds ${names.join(' and ')}, and to Windows these are one file. Give one of them another name, or take it out of Git.`);
+  // 5. one map, whole, and the one of the start: without that no list can be right, also when every line of it does what it says (docs/records/what-studio-supports.md)
+  const mapsIn = (keys: Iterable<string>) => new Set([...keys].filter((k) => k.startsWith(`${root}mpmissions/`) && !servers(k)).map((k) => k.slice(root.length).split('/')).filter((p) => p.length > 2).map((p) => `${root}mpmissions/${p[1]}`));
+  const maps = mapsIn(now.keys()), first = mapsIn(start.map((f) => same(f.path)));
+  if (maps.size !== 1) doubt(`${o.workDir}/mpmissions`, maps.size ? 'It holds more than one folder, and Studio works with one map. Move the others out of server-copy.' : 'There is no map in it.');
+  for (const m of first) if (!maps.has(m)) doubt(names0(m), 'This map was there at the start and is gone from your working copy. Put its folder back, under its old name. Do not delete it on your server.');
+  for (const m of maps) for (const f of [CORE, 'cfglimitsdefinition.xml', 'db/types.xml']) if (!now.has(`${m}/${f}`)) doubt(`${names0(m)}/${f}`, 'The map needs this file, and your working copy does not have it.');
+  for (const [k, f] of now) if ([CORE, 'cfglimitsdefinition.xml'].includes(posix.basename(k)) && !maps.has(posix.dirname(k)) && !k.split('/').slice(0, -1).includes('mods')) doubt(f.path, 'Only a map has such a file, and it does not lie in the folder of your map. Move the copy out of server-copy.');
   return [...out.values()].sort((a, b) => (a.path < b.path ? -1 : 1));
 }

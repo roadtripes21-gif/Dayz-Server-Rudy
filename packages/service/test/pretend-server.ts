@@ -110,8 +110,8 @@ export async function pretendServer(o: Options = {}) {
   let open: { id: string; copied: boolean } | null = null; // the last folder, of which Studio was not told yet
 
   const inWork = (path: string) => [...book.work.keys()].find((p) => low(p) === low(path));
-  /** The files Export may stop for just now: a loaded mod's file that is gone, a file of the map that is away, one that is not in Git yet. For anything else it must not stop: a stop for nothing leaves the owner with nothing to copy. */
-  const mayStop = () => [...[...book.loaded.keys()].filter((f) => !inWork(f)), ...book.away.keys(), ...book.unsaved];
+  /** The files Export may stop for just now: a loaded mod's file that is gone, a file of the map that is away, one that is not in Git yet, and always the folder mpmissions when the map lies beside it. For anything else it must not stop: a stop for nothing leaves the owner with nothing to copy. */
+  const mayStop = () => [...(map.startsWith('mpmissions/') ? [] : ['mpmissions']), ...[...book.loaded.keys()].filter((f) => !inWork(f)), ...book.away.keys(), ...book.unsaved];
 
   /** The working copy holds what the owner's steps make of it. What the server keeps for itself is left out: a restore may leave that alone. `lines`: a step that adds or takes out lines of the map, or joins them; only they may differ from the book, and the rest of that file may not. */
   function workIsRight(lines = false) {

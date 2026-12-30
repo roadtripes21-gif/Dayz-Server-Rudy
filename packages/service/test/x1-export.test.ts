@@ -417,9 +417,9 @@ describe('POST /api/export/copied', () => {
     expect(r.body.error.message).toMatch(/^Studio cannot tell what was copied to the server/);
   });
   it('the check of the tier and category list does not call a file changed that is only listed because an earlier folder held it (review S-4)', async () => {
-    await saved30(); const LIMITS = 'server-copy/mpmissions/empty.deerisle/cfglimitsdefinition.xml';
+    await saved30(); const LIMITS = 'server-copy/mpmissions/empty.deerisle/cfglimitsdefinitionuser.xml'; // the owner's own list, which a map can do without
     const limits = (s: any) => s.checks.find((c: any) => c.id === 'limits-untouched').level;
-    rig.repo.write(LIMITS, '<lists/>'); rig.repo.git('add', '-A', '--', 'server-copy'); rig.repo.git('commit', '-q', '-m', 'by hand');
+    rig.repo.write(LIMITS, '<user_lists/>'); rig.repo.git('add', '-A', '--', 'server-copy'); rig.repo.git('commit', '-q', '-m', 'by hand');
     expect(limits(await state())).toBe('look');
     await make(); await copied('E-0001');
     expect(limits(await state())).toBe('ok');

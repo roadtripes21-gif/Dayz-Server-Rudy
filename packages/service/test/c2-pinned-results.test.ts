@@ -152,7 +152,7 @@ describe('C2 pinned results: 250 pending proposals with real conflicts', () => {
       list2Digest: digest(list2), statusCounts: list2.reduce((m: Record<string, number>, r: any) => { m[r[1]] = (m[r[1]] ?? 0) + 1; return m; }, {}),
       history: [h.batches.length, h.entries.length, digest(h.entries.map((e: any) => [e.item, e.field, e.oldValue, e.newValue, e.proposal, e.status]))],
     }).toMatchSnapshot();
-  }, 120000);
+  }, 240000); // the time is not what this checks: as the test above, 4 minutes for a slow Windows PC
 });
 
 // ---- computeStatuses against a copy of the code of origin/main (the "reference"), on random ledgers with rollbacks in the middle

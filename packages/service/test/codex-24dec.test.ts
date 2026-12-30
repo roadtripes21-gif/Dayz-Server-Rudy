@@ -34,23 +34,27 @@ const full = (rel: string) => join(rig.repo.root, rel);
 describe('X-2: Export asks the owner to delete a file only when it is proven gone from the working copy', () => {
   const check = (s: any) => s.checks.find((c: any) => c.id === 'not-gone');
   const OTHER = 'server-copy/mpmissions/empty.deerisle/db/new_types.xml';
+  /** A loot file beside the map's own: without its own db/types.xml a map is not whole, and Export stops for that as well (D-053). */
+  const MORE = 'server-copy/mpmissions/empty.deerisle/db/more_types.xml'; const startMore = async (xml: string) => { await start(doc(t('Own', 1, 1))); rig.repo.write(MORE, xml); commit('fixture'); };
+  /** The same in a folder of its own, which goes with it. */
+  const DEEP = 'server-copy/mpmissions/empty.deerisle/more/deep_types.xml'; const startDeep = async (xml: string) => { await start(doc(t('Own', 1, 1))); rig.repo.write(DEEP, xml); commit('fixture'); };
   it('a file that is still there, but that Git was told to ignore, is not called deleted: no folder is made, and the reason names the file', async () => {
-    await start(doc(t('A', 10, 5), t('B', 20, 10)));
-    await percent(120);
-    rig.repo.write('.gitignore', `/${TYPES}\n`); rig.repo.git('rm', '-q', '--cached', '--', TYPES);
+    await startMore(doc(t('A', 10, 5), t('B', 20, 10)));
+    await percent(120, MORE);
+    rig.repo.write('.gitignore', `/${MORE}\n`); rig.repo.git('rm', '-q', '--cached', '--', MORE);
     rig.repo.write(OTHER, doc(t('C', 1, 1))); rig.repo.git('add', '-A'); rig.repo.git('commit', '-q', '-m', 'ignored');
     const s = await list();
-    expect(s.files.map((f: any) => [f.path, f.change])).toEqual([[OTHER, 'new'], [TYPES, 'delete']]);
-    expect(existsSync(full(TYPES))).toBe(true);
+    expect(s.files.map((f: any) => [f.path, f.change])).toEqual([[MORE, 'delete'], [OTHER, 'new']]);
+    expect(existsSync(full(MORE))).toBe(true);
     expect(s.blocked).toBe(true);
-    expect(check(s)).toMatchObject({ level: 'fix', items: [{ path: TYPES, detail: expect.stringContaining('still in your working copy') }] });
+    expect(check(s)).toMatchObject({ level: 'fix', items: [{ path: MORE, detail: expect.stringContaining('still in your working copy') }] });
     const r = await rig.post('/api/export', { token: s.token });
-    expect(r.status).toBe(409); expect(r.body.error.message).toContain(TYPES);
+    expect(r.status).toBe(409); expect(r.body.error.message).toContain(MORE);
     // once it is really gone, the same list is fine
-    rmSync(full(TYPES));
+    rmSync(full(MORE));
     const after = await list();
     expect(after.blocked).toBe(false); expect(check(after)).toBeUndefined();
-    expect((await rig.post('/api/export', { token: after.token })).body.latest.deletes).toEqual([TYPES.replace('server-copy/', '')]);
+    expect((await rig.post('/api/export', { token: after.token })).body.latest.deletes).toEqual([MORE.replace('server-copy/', '')]);
   });
   it('a file that is still there under other capitals counts as still there', async () => {
     await start(doc(t('A', 10, 5)));
@@ -60,11 +64,11 @@ describe('X-2: Export asks the owner to delete a file only when it is proven gon
     expect(check(await list())).toMatchObject({ items: [{ path: TYPES, detail: expect.stringContaining(caps) }] });
   });
   it('a file that Windows still lists for a moment after it was deleted is looked at once more, and is then no reason to stop', async () => {
-    await start(doc(t('A', 10, 5), t('B', 20, 10)));
-    await percent(120);
-    rig.repo.write('.gitignore', `/${TYPES}\n`); rig.repo.git('rm', '-q', '--cached', '--', TYPES); rig.repo.git('add', '.gitignore'); rig.repo.git('commit', '-q', '-m', 'ignored');
-    shut.seen = dirname(full(TYPES)); shut.next = () => rmSync(full(TYPES));
-    const s = await list(); expect(shut.next).toBeNull(); expect(existsSync(full(TYPES))).toBe(false);
+    await startMore(doc(t('A', 10, 5), t('B', 20, 10)));
+    await percent(120, MORE);
+    rig.repo.write('.gitignore', `/${MORE}\n`); rig.repo.git('rm', '-q', '--cached', '--', MORE); rig.repo.git('add', '.gitignore'); rig.repo.git('commit', '-q', '-m', 'ignored');
+    shut.seen = dirname(full(MORE)); shut.next = () => rmSync(full(MORE));
+    const s = await list(); expect(shut.next).toBeNull(); expect(existsSync(full(MORE))).toBe(false);
     expect(check(s)).toBeUndefined(); expect(s.blocked).toBe(false);
   });
   it('nor does Studio say then that nothing was changed outside it', async () => {
@@ -76,13 +80,13 @@ describe('X-2: Export asks the owner to delete a file only when it is proven gon
     expect(s.checks[0].id).toBe('not-gone'); expect(s.checks.some((c: any) => c.id === 'outside')).toBe(false);
   });
   it('a folder that cannot be read proves nothing: the file in it is not called deleted', async () => {
-    await start(doc(t('A', 10, 5)));
-    await percent(120);
-    rig.repo.git('rm', '-q', '--', TYPES); rig.repo.git('commit', '-q', '-m', 'gone');
+    await startDeep(doc(t('A', 10, 5)));
+    await percent(120, DEEP);
+    rig.repo.git('rm', '-q', '--', DEEP); rig.repo.git('commit', '-q', '-m', 'gone');
     expect((await list()).blocked).toBe(false);
-    mkdirSync(dirname(full(TYPES)), { recursive: true }); shut.dir = dirname(full(TYPES));
+    mkdirSync(dirname(full(DEEP)), { recursive: true }); shut.dir = dirname(full(DEEP));
     const s = await list();
-    expect(s.blocked).toBe(true); expect(check(s)).toMatchObject({ level: 'fix', items: [{ path: TYPES, detail: 'Studio could not look whether this file is really gone (EACCES).' }] });
+    expect(s.blocked).toBe(true); expect(check(s)).toMatchObject({ level: 'fix', items: [{ path: DEEP, detail: 'Studio could not look whether this file is really gone (EACCES).' }] });
   });
   it('a file that only got other capitals, saved in Git, is on the list under its new name and stops nothing', async () => {
     await start(doc(t('A', 10, 5)));

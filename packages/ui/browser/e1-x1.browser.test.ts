@@ -32,7 +32,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')) || !have)('Block 5: percen
   beforeAll(async () => {
     mkdirSync(shots, { recursive: true });
     browser = await chromium.launch();
-    const paths = [TYPES, LIMITS, ...list(`${BUNDLE}/Market`), ...list(`${BUNDLE}/traders`), ...list(`${BUNDLE}/traderzones`), `${BUNDLE}/settings/MarketSettings.json`];
+    const paths = [TYPES, LIMITS, 'server-copy/mpmissions/empty.deerisle/cfgeconomycore.xml', ...list(`${BUNDLE}/Market`), ...list(`${BUNDLE}/traders`), ...list(`${BUNDLE}/traderzones`), `${BUNDLE}/settings/MarketSettings.json`];
     repo = makeRepo({ attributes: true, files: { ...Object.fromEntries(paths.map((p) => [p, bytes(p)])), [MILL]: zone } });
     svc = await startService({ repoRoot: repo.root, workDir: 'server-copy', dbPath: ':memory:', port: 0, staticDir: dist });
     page = await browser.newPage({ viewport: { width: 2560, height: 1440 }, deviceScaleFactor: 1 }); page.setDefaultTimeout(15000);

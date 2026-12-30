@@ -16,6 +16,9 @@ export const SETTINGS = 'server-copy/mods/DayZ-Expansion-Bundle/settings/MarketS
 export const ZONE = 'server-copy/mods/DayZ-Expansion-Bundle/traderzones/Test.json';
 export const MAP = 'server-copy/mods/DayZ-Expansion-Bundle/traders.map';
 
+/** The two other files that every map has, as empty as they can be: Export wants one complete map (docs/records/what-studio-supports.md). SYNTHETIC. */
+export const REST_OF_MAP = (map = 'server-copy/mpmissions/empty.deerisle') => ({ [`${map}/cfgeconomycore.xml`]: '<economycore>\n</economycore>\n', [`${map}/cfglimitsdefinition.xml`]: '<lists>\n</lists>\n' });
+
 const t = (name: string, nominal: number, min: number) =>
   `  <type name="${name}">\r\n    <nominal>${nominal}</nominal>\r\n    <lifetime>7200</lifetime>\r\n    <restock>1800</restock>\r\n` +
   `    <min>${min}</min>\r\n    <quantmin>-1</quantmin>\r\n    <quantmax>-1</quantmax>\r\n    <cost>100</cost>\r\n` +
@@ -46,7 +49,7 @@ export interface Rig {
 
 /** `from` is a folder that keep() filled: Studio is started on a copy of it. */
 export async function makeRig(from?: string): Promise<Rig> {
-  const repo = from ? makeRepo({ copyOf: join(from, 'data') }) : makeRepo({ attributes: true, files: { [TYPES]: typesXml(), [MARKET]: marketJson(), [SETTINGS]: settingsJson(), [ZONE]: zoneJson(), [MAP]: mapText() } });
+  const repo = from ? makeRepo({ copyOf: join(from, 'data') }) : makeRepo({ attributes: true, files: { [TYPES]: typesXml(), [MARKET]: marketJson(), [SETTINGS]: settingsJson(), [ZONE]: zoneJson(), [MAP]: mapText(), ...REST_OF_MAP() } });
   const dbDir = mkdtempSync(join(tmpdir(), 'studio-db-')); if (from) cpSync(join(from, 'db'), dbDir, { recursive: true });
   const db = join(dbDir, 'pending.sqlite');
   const rig: Rig = {

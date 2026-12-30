@@ -44,7 +44,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))('Export goes out of date 
   beforeAll(async () => {
     mkdirSync(shots, { recursive: true });
     browser = await chromium.launch(); context = await browser.newContext({ viewport: { width: 2560, height: 1440 }, deviceScaleFactor: 1 }); context.setDefaultTimeout(15000);
-    repo = makeRepo({ attributes: true, files: { [TYPES]: types, [LIMITS]: '<?xml version="1.0" encoding="UTF-8"?>\n<lists>\n  <categories>\n    <category name="weapons"/>\n  </categories>\n</lists>\n' } });
+    repo = makeRepo({ attributes: true, files: { [TYPES]: types, 'server-copy/mpmissions/demo.map/cfgeconomycore.xml': '<economycore>\n</economycore>\n', [LIMITS]: '<?xml version="1.0" encoding="UTF-8"?>\n<lists>\n  <categories>\n    <category name="weapons"/>\n  </categories>\n</lists>\n' } });
     svc = await startService({ repoRoot: repo.root, workDir: 'server-copy', dbPath: ':memory:', port: 0, staticDir: dist });
     [page, other] = [await context.newPage(), await context.newPage()];
     for (const p of [page, other]) {

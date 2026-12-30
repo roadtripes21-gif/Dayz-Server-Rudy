@@ -6,14 +6,15 @@ import { Workspace, classify } from './workspace';
 import { strictXmlFaults } from './xml-strict';
 import type { PlacedLoot } from '../loot/placed';
 import { linesWithoutFile, strayFiles } from '../loot/unplaced';
+import { mapItems, type MapFault } from './one-map';
 import { gameMaps, type GameMap, inModLoot, isOwnFile, ofMap } from './missions';
 
-export type CheckId = 'outside' | 'not-gone' | 'other-bytes' | 'changed-readable' | 'min-above-nominal' | 'names' | 'limits-untouched' | 'duplicates' | 'market-no-types' | 'other-unreadable' | 'loot-lines' | 'loot-folder' | 'last-check' | 'server-own' | 'server-like' | 'map-files' | 'map-loot';
+export type CheckId = 'outside' | 'not-gone' | 'other-bytes' | 'changed-readable' | 'min-above-nominal' | 'names' | 'limits-untouched' | 'duplicates' | 'market-no-types' | 'other-unreadable' | 'loot-lines' | 'loot-folder' | 'last-check' | 'server-own' | 'server-like' | 'map-files' | 'map-loot' | 'one-map';
 export interface CheckItem { path: string; detail: string; /** Other files this is about: the list does not say what to do with them either. */ also?: string[] }
 export interface Check { id: CheckId; level: 'ok' | 'look' | 'fix'; items: CheckItem[]; /** How many of `items`, the last ones, are only of a kind Studio does not check. */ unchecked?: number }
 export interface WorkingCopyChange { path: string; /** The file in the working copy, when it goes to another path on the server. */ source?: string; change: 'replace' | 'new' | 'delete'; again?: 'same' | 'unsure'; asAtStart?: true }
 
-export async function checkWorkingCopy(o: { repoRoot: string; workDir: string; files: WorkingCopyChange[]; outside: string[]; /** Where Export puts the mods' loot files. */ loot?: PlacedLoot; /** Files that the server surely does not have any more, in small letters: with "everything since the start" they are on the list all the same. */ offServer?: ReadonlySet<string>; /** Gets the name of every file that was looked at, in small letters. */ looked?: Set<string> }): Promise<Check[]> {
+export async function checkWorkingCopy(o: { repoRoot: string; workDir: string; files: WorkingCopyChange[]; outside: string[]; /** Where Export puts the mods' loot files. */ loot?: PlacedLoot; /** Files that the server surely does not have any more, in small letters: with "everything since the start" they are on the list all the same. */ offServer?: ReadonlySet<string>; /** Whether there is one complete map. */ maps?: readonly MapFault[]; /** Gets the name of every file that was looked at, in small letters. */ looked?: Set<string> }): Promise<Check[]> {
   const ws = new Workspace(o.repoRoot, o.workDir);
   const toCopy = new Set(o.files.filter((f) => f.change !== 'delete').map((f) => f.source ?? f.path));
   const listed = await ws.list(); const there = new Set(await ws.everything()); // Git can hold a file that Studio does not read
@@ -62,7 +63,8 @@ export async function checkWorkingCopy(o: { repoRoot: string; workDir: string; f
   // one that was changed outside Studio is not on the list, and it is not untouched either
   for (const path of o.outside) if (/^cfglimitsdefinition(user)?\.xml$/i.test(posix.basename(path)) && !limitsFiles.some((f) => f.path === path)) limitsFiles.push({ path, detail: there.has(path) ? 'This file was changed. Studio never changes it.' : 'This file was deleted.' });
 
-  const { lost, noted } = lostMapFiles(listed, o.files, o.workDir, o.offServer ?? new Set());
+  const lost = lostMapFiles(listed, o.files, o.workDir, o.offServer ?? new Set());
+  const named = new Set(lost.flatMap((i) => [i.path, ...(i.also ?? [])]).map((p) => p.toLowerCase())); const maps = mapItems((o.maps ?? []).filter((f) => f.kind !== 'missing' || !named.has(f.path.toLowerCase())), o.files);
   const unplaced = await linesWithoutFile(ws, o.repoRoot, listed, o.files, o.loot); const strays = strayFiles(o.loot);
   return [
     check('outside', 'fix', o.outside.map((path) => ({ path, detail: 'Changed outside Studio and not saved in History.' }))),
@@ -74,8 +76,8 @@ export async function checkWorkingCopy(o: { repoRoot: string; workDir: string; f
     check('duplicates', 'look', [...duplicates, ...notRead('names listed twice are')]),
     check('market-no-types', 'look', await marketWithoutTypes(ws, types)),
     check('other-unreadable', 'look', notes),
+    ...(maps.length ? [check('one-map', 'fix', maps)] : []),
     ...(lost.length ? [check('map-files', 'fix', lost)] : []),
-    ...(noted.length ? [check('map-loot', 'look', noted)] : []),
     ...(unplaced.length ? [check('loot-lines', 'fix', unplaced)] : []),
     ...(strays.length ? [check('loot-folder', 'fix', strays)] : []),
   ];
@@ -84,10 +86,9 @@ export async function checkWorkingCopy(o: { repoRoot: string; workDir: string; f
 /**
  * A map that is still there without its cfgeconomycore.xml, its list of categories and tiers, or its own loot file db/types.xml, and the server has that file. Deleting it there would take away the loot lines, the names that
  * every loot file uses, or most of the loot (L-N37); and while the first is gone nobody can say which loot files the game still needs, so none of those is one to delete either (Codex X-3 of 29 December, F-681). A map that
- * goes as a whole takes everything with it. `noted`: the loot file of a map that never had a cfgeconomycore.xml here. Then the working copy does not hold that whole map, and Studio cannot say what its server
- * goes by: as with its list, that is said and stops nothing.
+ * goes as a whole, gets another name, or never had one of these files here, stops Export in a line of its own (one-map.ts).
  */
-function lostMapFiles(listed: readonly string[], files: readonly WorkingCopyChange[], workDir: string, offServer: ReadonlySet<string>): { lost: CheckItem[]; noted: CheckItem[] } {
+function lostMapFiles(listed: readonly string[], files: readonly WorkingCopyChange[], workDir: string, offServer: ReadonlySet<string>): CheckItem[] {
   const low = (s: string) => s.toLowerCase(); const stay = new Set(files.filter((f) => f.change !== 'delete').map((f) => low(f.path))); const maps = new Map(gameMaps(listed, workDir).map((m) => [low(m.dir), m])); const has = (dir: string, file: string) => (p: string) => low(p) === `${low(dir)}/${file}`;
   const goes = [...new Map(files.filter((f) => f.change === 'delete' && !stay.has(low(f.path))).map((f) => [low(f.path), f.path])).values()]; // two old names of one file are one file
   const lootOf = (dir: string) => goes.filter((p) => low(inModLoot(p, workDir) ?? '') === low(dir)); const about = (loot: string[]) => (loot.length ? { also: loot } : {});
@@ -99,7 +100,7 @@ function lostMapFiles(listed: readonly string[], files: readonly WorkingCopyChan
       // a map that only got another name takes these files with it. One that lacks this one, and has another of its files new on the list, is most likely that map, without the lines for its loot files, or without its own
       const isNext = (m: GameMap) => (loot ? !listed.some(has(m.dir, 'db/types.xml')) : m.core === undefined) && files.some((f) => f.change === 'new' && (has(m.dir, 'db/types.xml')(f.path) || (isOwnFile(f.path) && low(posix.dirname(f.path)) === low(m.dir))));
       const next = (isCore || loot) && !offServer.has(low(path)) && [...maps.values()].find(isNext); const what = loot ? 'db/types.xml' : 'cfgeconomycore.xml';
-      return next ? [{ path, detail: `The map in ${dir} is gone from your working copy, and the one in ${next.dir} is new and has no ${what}. If it is the same map with another name, put that file into its new folder. If the new map really has none yet, copy one into it from your server first. If that folder is only a copy, delete it.`, ...about(isCore ? lootOf(dir) : []) }] : [];
+      return next ? [{ path, detail: `The map in ${dir} is gone from your working copy, and the one in ${next.dir} is new and has no ${what}. If it is the same map, give the folder its old name again and put that file into it. If that folder is only a copy, move it out of server-copy.`, ...about(isCore ? lootOf(dir) : []) }] : [];
     }
     if (loot) return said.has(at) ? [] : [{ path, detail: still(dir) }]; // what else went from this map has a line already, and that names this file too
     // a map that never had a cfgeconomycore.xml here has no loot lines to lose: that its list went is said in the line about that list, and stops nothing
@@ -107,9 +108,9 @@ function lostMapFiles(listed: readonly string[], files: readonly WorkingCopyChan
     said.add(at); const types = own.filter(has(dir, 'db/types.xml'));
     return [{ path, detail: `${still(dir)}${types.length ? ' Its db/types.xml is gone too: put that back as well.' : ''}`, ...about([...(map?.core === undefined ? lootOf(dir) : []), ...types]) }];
   };
-  const loot = own.filter(isLoot); const lost = [...own.filter((p) => LAST_OF_MAP.has(low(posix.basename(p)))), ...loot.filter((p) => hasCore(mapDir(p)))].flatMap(lines); return { lost, noted: loot.filter((p) => !hasCore(mapDir(p))).flatMap(lines) };
+  const loot = own.filter(isLoot); const lost = [...own.filter((p) => LAST_OF_MAP.has(low(posix.basename(p)))), ...loot.filter((p) => hasCore(mapDir(p)))].flatMap(lines); return lost;
 }
-const still = (dir: string) => `This file is gone from your working copy, but the map in ${dir} is still there and needs it. Put it back, or go back in History to before it went. If the whole map is to go, delete the rest of its folder too.`;
+const still = (dir: string) => `This file is gone from your working copy, but the map in ${dir} is still there and needs it. Put it back, or go back in History to before it went.`;
 const LAST_OF_MAP = new Set(['cfgeconomycore.xml', 'cfglimitsdefinition.xml']);
 
 const check = (id: CheckId, bad: 'look' | 'fix', items: CheckItem[]): Check => ({ id, level: items.length ? bad : 'ok', items });
