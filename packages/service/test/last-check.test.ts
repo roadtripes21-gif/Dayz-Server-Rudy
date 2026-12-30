@@ -96,6 +96,10 @@ describe.concurrent('the check by itself, with a list that is wrong on purpose',
     const text = readFileSync(join(import.meta.dirname, '../src/api/last-check.ts'), 'utf8'); expect([...text.matchAll(/from '([^']+)'/g)].map((m) => m[1])).toEqual(['node:fs/promises', 'node:path', '../batch/errors', '../batch/git']); expect(text).not.toMatch(/\brequire\(|\bimport\(/);
   });
   it('the right list passes', async () => { const { o, but } = await right(); expect(o.files.map((f) => f.path)).toEqual([CORE, OWN, GEAR_AT].sort()); expect(await but({})).toEqual([]); });
+  it.each([['cfgeconomycore.xml', CORE], ['cfglimitsdefinition.xml', LIMITS], ['db/types.xml', OWN]])('a map that never had its %s: the list is right, and the check says what the map lacks (D-053)', async (_name, file) => {
+    const s = await studio({ [file]: null }); await s.save(stock(GEAR, 'DG_Crowbar', 9)); const now = await state(s); expect(await why(s)).toEqual(['one-map']); const names = s.repo.git('ls-files', '-z', 'server-copy').split('\0').filter(Boolean);
+    expect(await lastCheck({ repoRoot: s.repo.root, workDir: 'server-copy', head: s.repo.git('rev-parse', 'HEAD').trim(), since: s.repo.git('rev-parse', 'studio/B-0001-before^{commit}').trim(), files: now.files, server: new Map(), looked: new Set(names.map((p) => p.toLowerCase())) })).toEqual([{ path: file, detail: 'The map needs this file, and your working copy does not have it.' }]);
+  });
   it('one thing wrong at a time', async () => {
     const { o, oid, but } = await right(); const del = (path: string): Planned => ({ path, change: 'delete', oid: null }); const NOT = 'Your server would not have this file as it is in your working copy, and the list does not say so.';
     expect(await but({ files: without(o.files, OWN) })).toEqual([`types.xml: ${NOT}`]);
