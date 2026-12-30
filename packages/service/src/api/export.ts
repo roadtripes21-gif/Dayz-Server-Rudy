@@ -5,14 +5,16 @@ import { WHY_IGNORED } from '@studio/core';
 import { lstat, mkdir, open, readFile, readdir, rename, rm } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { dirname, join, resolve } from 'node:path';
-import { changedFilesSince, UNKNOWN, type ChangedFile, type OnServer, type Version } from '../batch/changes';
+import { dirname, join, relative, resolve } from 'node:path';
+import { isHeld } from './errors';
+import { changedFilesSince, filesAt, UNKNOWN, type ChangedFile, type OnServer, type Version } from '../batch/changes';
 import { healForExport } from '../batch/commit';
 import { BatchError } from '../batch/errors';
 import { assertFullWorkingCopy, git, gitCatBlobs, gitText, passedOver } from '../batch/git';
 import { checkManagedPath } from '../batch/paths';
 import { gitBlobOid } from '../batch/verify';
 import { perhapsKept, serverKeeps } from './missions';
+import { mapItems } from './one-map';
 import { studioGoesBy, Workspace } from './workspace';
 import { NOTHING_PLACED, onlyMarks, placedLoot, sentThere, usedWhereItLies } from '../loot/placed';
 import { checkWorkingCopy, type Check, type CheckItem } from './checks';
@@ -35,7 +37,7 @@ export interface ExportState {
   checks: Check[];
   /** A check says "fix": no folder is made until it is put right. */
   blocked: boolean;
-  /** The newest folder, while the owner has not said it was copied. */
+  /** The newest folder, while the owner has not said it was copied. Not told while the map is not right. */
   latest: ExportFolder | null;
   /** Identifies exactly this list; the folder is made only while it is still the list. */
   token: string;
@@ -173,16 +175,26 @@ async function look(o: Where & { all?: boolean }): Promise<Looked> {
     throw e;
   }
 }
+/** A folder that cannot be looked into is no proof that anything in it is gone (Codex, 30 December, X-5): Export says that, and nothing about the map. */
+function notSeen(e: unknown, o: Where): unknown {
+  const { code, path } = e as NodeJS.ErrnoException;
+  if ((code === 'ENOENT' || code === 'ENOTDIR') && path && resolve(path) === resolve(o.repoRoot, o.workDir)) return new BatchError('external-change', `Export has stopped: Studio could not find the folder ${o.workDir}, which holds your working copy. Nothing was changed. Leave everything else where it is, and do not go back in History. Ask Claude, or someone who can help with your saved files.`);
+  if (!isHeld(code)) return e;
+  const dir = path ? relative(o.repoRoot, path).split('\\').join('/') : 'a folder of your working copy';
+  return new BatchError('external-change', `Studio could not look into ${dir} (${code}), so it cannot tell what is in it. That does not mean that anything is gone. Nothing was changed. Another program may be using it: close that, and check again.`);
+}
 async function lookOver(o: Where & { all?: boolean }): Promise<Looked> {
   await healForExport(o.repoRoot);
   await assertFullWorkingCopy(o.repoRoot, [o.workDir]); // a file Git does not look at could differ from everything said here (Codex X-13)
   const { newest, used } = await readMarks(o.repoRoot);
-  const ws = new Workspace(o.repoRoot, o.workDir); const passed = await passedOver(o.repoRoot, o.workDir); const disk = { listed: await ws.list(), passed: new Set(passed), read: (p: string) => readPatiently(join(o.repoRoot, p)).catch(() => ws.read(p)) };
+  const ws = new Workspace(o.repoRoot, o.workDir); const passed = await passedOver(o.repoRoot, o.workDir); const disk = { listed: await patiently(() => ws.list()).catch((e: unknown) => { throw notSeen(e, o); }), passed: new Set(passed), read: (p: string) => readPatiently(join(o.repoRoot, p)).catch(() => ws.read(p)) };
   let held: ReadonlyMap<string, { mode: string; oid: string }> = new Map(); // every file Git has now
   let loot = NOTHING_PLACED; // the mods' loot files go to the place their lines name (docs/records/milestone-2/loot-files.md)
   const changed = await changedFilesSince({ repoRoot: o.repoRoot, managedRoots: [o.workDir], onServer: onServerNow(newest), every: o.all, elsewhere: { of: async (files, had) => { held = new Map(files); loot = await placedLoot(o.repoRoot, o.workDir, files, had, disk); return loot.from; }, stays: (p) => usedWhereItLies(p, o.workDir), by: sentThere, marks: onlyMarks }, never: (p) => serverKeeps(p, o.workDir) });
   const looked = new Set<string>(); const server = onServerNow(newest);
   const mayHave = new Set([...server].filter(([, may]) => may.some((v) => v.oid !== null)).map(([p]) => p.toLowerCase())); const offServer = new Set([...server.keys()].map((p) => p.toLowerCase()).filter((p) => !mayHave.has(p))); // under none of its spellings
+  const atStart = changed.since === null ? null : await filesAt(o.repoRoot, changed.since, [o.workDir]); const start = atStart && [...atStart.keys()];
+  const map = mapItems(disk.listed, [...held.keys()], start, o.workDir); // one complete map, the one of the start, on the disk and in Git (Codex, 30 Dec: an accident that is not saved yet is as dangerous)
   const checks = await checkWorkingCopy({ ...o, files: changed.files, outside: changed.outside, loot, looked, offServer });
   // every file Git has, not only those on the list: one that only looks the same to Git would be on no list at all (F-538)
   const mine = new Set(changed.files.map((f) => f.source ?? f.path)); const rest = [...held].filter(([p, f]) => !mine.has(p) && /^100/.test(f.mode)).map(([path, f]) => ({ path, oid: f.oid }));
@@ -209,11 +221,13 @@ async function lookOver(o: Where & { all?: boolean }): Promise<Looked> {
   if (like.length) checks.push({ id: 'server-like', level: 'look', items: like.map((path) => { const its = changed.leftOutside.filter((p) => p.toLowerCase().startsWith(`${path.toLowerCase()}/`)); return { path, detail: its.length ? `${its.slice(0, 3).join(', ')}${its.length > 3 ? ` and ${its.length - 3} more` : ''}: ${UNSAVED}` : 'Nothing in this folder is on a list here.' }; }) });
   // a "Fix" line names a file as it lies in the working copy: on the list that file stands under its place on the server
   for (const c of checks) if (c.level === 'fix') for (const i of c.items) { const there = changed.files.filter((f) => f.source?.toLowerCase() === i.path.toLowerCase()).map((f) => f.path); if (there.length) i.also = [...(i.also ?? []), ...there]; }
+  // while the map is not right, nothing can be said about the server: only what is wrong, and no list, no folder and no other advice (one-map.ts)
+  if (map.length) { checks.splice(0, checks.length, { id: 'one-map', level: 'fix', items: map, waiting: [...checks] }); changed.files = []; }
   // last of all, by code that shares nothing with the above: would the server then hold what the working copy says? While another "Fix" line stands, no folder is made anyway
   if (!checks.some((c) => c.level === 'fix')) { const doubts = await lastCheck({ ...o, head: changed.head, since: changed.since, files: changed.files, server, looked }); if (doubts.length) checks.unshift({ id: 'last-check', level: 'fix', items: doubts }); }
   const files = changed.files.map((f) => ({ ...f, name: nameOf(f.path, o.workDir) }));
   const last = o.all ? null : newest?.last ?? null;
-  const made = waiting(newest);
+  const made = map.length ? null : waiting(newest); // what an earlier folder says to copy or delete is not for now either
   return {
     since: changed.since, head: changed.head, onServer: changed.onServer, newest, used,
     state: {
@@ -326,16 +340,20 @@ async function lastChange(repoRoot: string, commit: string): Promise<string | nu
   return r.code === 0 ? /^studio\/([BR]-\d{4,})-after$/.exec(r.stdout.toString('utf8').trim())?.[1] ?? null : null;
 }
 
-/** Makes the next export folder. `notCopied`: the folder still waiting, about which the owner answered "No, or only part of it". It appears under its own name only when every file in it was read back and is the same; a failed run removes what it made. */
-export async function makeExport(o: Where & { all?: boolean; token: string; notCopied?: string }): Promise<string> {
+/** Makes the next export folder. `notCopied`: the folder still waiting, about which the owner answered "No, or only part of it". `deletes`: the files that he said he wants deleted on his server, by their names on the list: exactly those of this list, or no folder is made. It appears under its own name only when every file in it was read back and is the same; a failed run removes what it made. */
+export async function makeExport(o: Where & { all?: boolean; token: string; notCopied?: string; deletes?: readonly string[] }): Promise<string> {
   const { state, since, head, onServer, newest, used } = await look(o);
   if (state.token !== o.token) throw new BatchError('plan-changed', 'The files changed after this list was made, so no folder was made. Look at the new list, then make the folder.');
   if (state.blocked) {
+    if (state.checks.some((c) => c.id === 'one-map')) throw new BatchError('export-blocked', 'No folder was made: Export has stopped, because your map is not ready. Look at the check again.');
     const why = state.checks.filter((c) => c.level === 'fix').flatMap((c) => c.items);
     throw new BatchError('export-blocked', `No folder was made. Put this right first: ${why.slice(0, 5).map((i) => `${i.path} (${i.detail})`).join('; ')}${why.length > 5 ? `; and ${why.length - 5} more` : ''}`);
   }
   // only now: while a "Fix" line stands, a file that was changed outside Studio is on no list, and an empty list does not mean that nothing changed (F-481)
   if (!since || !state.files.length) throw new BatchError('nothing-to-export', 'There is nothing to copy: no server file has changed.');
+  // Git cannot tell a file that he removed from one that he lost, so nobody but he can say that it may go from his server (Codex, 30 Dec): every deletion, each time
+  const gone = state.files.filter((f) => f.change === 'delete').map((f) => f.name); const agreed = new Set(o.deletes);
+  if (agreed.size !== gone.length || !gone.every((n) => agreed.has(n))) throw new BatchError('deletes-not-agreed', `No folder was made: this list would delete ${gone.length === 1 ? '1 file' : `${gone.length} files`} on your server, and you have not said that you want exactly that. Look at the list again.`);
   // once there is a newer folder, this one can no longer be marked: so the owner is asked first (Codex X-7)
   const open = waiting(newest);
   if (open && o.notCopied !== open.id) throw new BatchError('answer-needed', `Did you copy ${open.id} to your server? Studio has to know before it makes another folder. No folder was made.`);

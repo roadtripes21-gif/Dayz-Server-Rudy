@@ -116,7 +116,7 @@ tr.pick td:first-child{box-shadow:inset 4px 0 0 var(--acc)}
 .actions-row .btn{padding:11px 22px;font-size:20px}
 .warnbox{background:var(--warn-soft);border-color:var(--warn-line)}
 .confirm{display:flex;gap:14px;align-items:center;margin-top:14px;font-size:22px;font-weight:600}
-.confirm input{width:26px;height:26px;accent-color:var(--acc-solid)}
+.confirm input{flex:none;width:26px;height:26px;accent-color:var(--acc-solid)}
 .fields{display:flex;gap:16px;margin:8px 0 10px}
 .fields label{display:flex;flex-direction:column;gap:6px;font-size:16px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);flex:1}
 .fields input{font:inherit;font-size:23px;padding:8px 12px;border-radius:8px;border:1px solid var(--line2);background:#0a0d0f;color:var(--text);text-transform:none;letter-spacing:0;width:100%;font-variant-numeric:tabular-nums}
@@ -429,6 +429,9 @@ tr.going .name,tr.going td:first-child .mono{text-decoration:line-through;opacit
 .exp-check>.pill{width:104px;text-align:center;flex:none}
 .exp-check>.pill.mute{padding:3px 0;font-size:16px;line-height:26.1px}/* as high as the other pills: nothing below moves while Studio checks again */
 .exp-items{margin:8px 0 0;padding-left:22px;max-height:260px;overflow:auto;font-size:18px;color:var(--soft);overflow-wrap:anywhere}
+.exp-map{margin:12px 0 0;font-size:20px;display:flex;flex-direction:column;gap:16px;overflow-wrap:anywhere}
+.exp-map ul{margin:4px 0 0;padding-left:24px;color:var(--soft)}
+.exp-gone{margin:8px 0 12px;padding-left:24px;font-size:19px;overflow-wrap:anywhere}
 .exp-files{max-height:460px;overflow:auto;margin-top:10px}
 .exp-files th{position:sticky;top:0}
 .exp-files td.mono{font-size:19px;overflow-wrap:anywhere}

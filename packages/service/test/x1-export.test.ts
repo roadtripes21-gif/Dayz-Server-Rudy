@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpath
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { beginnings, makeRig, rollBack, TYPES, MARKET, ZONE, type Rig } from './api-helpers';
+import { gives } from './gives';
 
 let rig: Rig;
 afterEach(async () => { await rig?.cleanup(); });
@@ -18,7 +19,7 @@ const nominal = (n: number, name = 'Ratio') => save({ kind: 'types', file: TYPES
 const price = (n: number) => save({ kind: 'market-price', className: 'orphan', price: n });
 const state = async (q = '') => (await rig.get(`/api/export${q}`)).body;
 /** Makes the folder; a folder still waiting is answered with "No, or only part of it" (Codex X-7), unless `answer` says otherwise. */
-const make = async (q = '', answer?: { notCopied?: string }) => { const s = await state(q); return rig.post('/api/export', { token: s.token, ...(q ? { all: true } : {}), ...(answer ?? (s.latest ? { notCopied: s.latest.id } : {})) }); };
+const make = async (q = '', answer?: { notCopied?: string }) => { const s = await state(q); return rig.post('/api/export', { token: s.token, deletes: gives(s), ...(q ? { all: true } : {}), ...(answer ?? (s.latest ? { notCopied: s.latest.id } : {})) }); };
 const copied = async (id: string) => (await rig.post('/api/export/copied', { id })).body;
 const paths = (s: any) => s.files.map((f: any) => f.path);
 const all = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? all(join(dir, e.name)) : [join(dir, e.name)]));
@@ -417,9 +418,9 @@ describe('POST /api/export/copied', () => {
     expect(r.body.error.message).toMatch(/^Studio cannot tell what was copied to the server/);
   });
   it('the check of the tier and category list does not call a file changed that is only listed because an earlier folder held it (review S-4)', async () => {
-    await saved30(); const LIMITS = 'server-copy/mpmissions/empty.deerisle/cfglimitsdefinition.xml';
+    await saved30(); const LIMITS = 'server-copy/mpmissions/empty.deerisle/cfglimitsdefinitionuser.xml'; // the owner's own list, which a map can do without
     const limits = (s: any) => s.checks.find((c: any) => c.id === 'limits-untouched').level;
-    rig.repo.write(LIMITS, '<lists/>'); rig.repo.git('add', '-A', '--', 'server-copy'); rig.repo.git('commit', '-q', '-m', 'by hand');
+    rig.repo.write(LIMITS, '<user_lists/>'); rig.repo.git('add', '-A', '--', 'server-copy'); rig.repo.git('commit', '-q', '-m', 'by hand');
     expect(limits(await state())).toBe('look');
     await make(); await copied('E-0001');
     expect(limits(await state())).toBe('ok');

@@ -83,6 +83,17 @@ First press through the screen as it is, then make the fault, press F5, and comp
 | DV-205 | Items without an entry | As DV-204: half of a mod's loot file, then half of the map's own, then half of the item facts. |
 | DV-206 | Suggestions, Trader prices; History | "Why?": half of `studio\item-list.json`, then press an item. The tile "On both lists" with 0 needs a list with none of your items: ask Claude for a test copy. History: only when Git gives no answer; ask Claude for a picture. |
 
+## One map
+
+Do this in a copy of the data folder too. After each one, put it back, save it in Git (ask Claude for the line to type), and press "Check again".
+
+| Words | Screen | What makes them appear |
+|---|---|---|
+| DV-208 | Export and Validate | Make a folder `mpmissions\test.map` with any file in it, or copy `cfgeconomycore.xml` to a new folder `server-copy\backup`, or give `empty.deerisle` another name, or move one of its folders, such as `expansion`, straight into `mpmissions`. Look before you save that in Git, and after: the line says in which of the two Studio saw it. |
+| DV-210 | Export and Validate | Delete a file that your server has, such as one in `profile`, save that in Git, and open Export. Make the folder, go to another screen and come back: the box is empty again and the steps are gone until you tick it. |
+| DV-211 | Export and Validate, Proposals | Drag a file of a mod to another folder in `server-copy`, open Export, and then try to save an approved change. |
+| DV-209 | First start | Only in a new data folder: put two folders in `mpmissions`, or a backup of the map in `server-copy`, or only what is in the map's folder, and press "I've copied them". |
+
 ## Sorting, Suggestions and AI settings
 
 These have no number in the register. They are described in `goal-2.md`, `goal-4.md` and `goal-6.md`.

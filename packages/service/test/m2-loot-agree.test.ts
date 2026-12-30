@@ -6,6 +6,7 @@ import fc from 'fast-check';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { params } from '../../core/test/property-helpers';
 import { ce, CORE, drop, load, M, studio, type, types } from './m2-loot-rig';
+import { gives } from './gives';
 
 const FILE = 'gear_types.xml', PLACE = { one: 'mod_loot/Demo_Gear_xdc002a93', two: 'mod_loot/Demo_Gear' }; const mod = (name: string) => `server-copy/mods/${name}/${FILE}`; const at = (w: Mod) => `${M}/${PLACE[w]}/${FILE}`;
 /** `two` has a plain name, `hidden` lies in a folder that Git was told to ignore, `his` in the place of `one`. */
@@ -55,7 +56,7 @@ async function play(steps: Step[]): Promise<void> {
       for (const w of HELD) expect(there(w) ? s.text(WHO[w]) : undefined).toBe(to.files.get(w)); lines = new Set(to.lines); yes = new Set(to.yes); story.push(`restored to before ${to.batch}`); did.add('restored');
     }
     else {
-      const e = await look(); if (e.blocked || !e.files.length) continue; const r = await s.post('/api/export', { token: e.token }); expect(r.status, JSON.stringify(r.body)).toBe(201); const id = r.body.latest.id;
+      const e = await look(); if (e.blocked || !e.files.length) continue; const r = await s.post('/api/export', { token: e.token, deletes: gives(e) }); expect(r.status, JSON.stringify(r.body)).toBe(201); const id = r.body.latest.id;
       for (const w of MODS) { const f = e.files.find((x: any) => x.path === at(w)); if (f?.change === 'delete') server.delete(w); else if (f) server.set(w, readFileSync(s.full(`studio/export/${id}/${at(w).replace('server-copy/', '')}`), 'utf8')); }
       expect((await s.post('/api/export/copied', { id })).status).toBe(200); story.push(`${id} copied`); did.add('copied'); continue;
     }

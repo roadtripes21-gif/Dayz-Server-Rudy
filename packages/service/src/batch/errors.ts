@@ -2,7 +2,7 @@ export type BatchErrorCode =
   | 'bad-path' | 'staged-changes' | 'external-change' | 'stale-proposal' | 'unsafe-result'
   | 'read-back-failed' | 'snapshot-verify-failed' | 'bad-target' | 'nothing-to-roll-back' | 'not-a-repo' | 'git-failed' | 'empty-batch' | 'restore-failed' | 'history-unavailable'
   | 'plan-changed' | 'unfinished-run' | 'nothing-to-fix' | 'history-moved' | 'fix-conflict' | 'fix-stale'
-  | 'nothing-to-export' | 'export-blocked' | 'export-failed' | 'answer-needed';
+  | 'nothing-to-export' | 'export-blocked' | 'export-failed' | 'answer-needed' | 'deletes-not-agreed';
 
 export class BatchError extends Error {
   /** R1: the message without any terminal commands (what the screen shows when the "Fix this for me" button is offered). */

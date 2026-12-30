@@ -21,6 +21,7 @@ export const runTogether = () => { together = true; vi.setConfig({ maxConcurrenc
 
 export const M = 'server-copy/mpmissions/demo.island', CORE = `${M}/cfgeconomycore.xml`, OWN = `${M}/db/types.xml`, MADE = `${M}/mod_loot/Added_by_Studio/added_types.xml`;
 export const GEAR = 'server-copy/mods/Demo Gear/gear_types.xml', CARS = 'server-copy/mods/Demo Cars/types.xml', TWIN = 'server-copy/mods/Twin/types.xml', ODD = 'server-copy/mods/Odd/odd_types.xml';
+export { gives } from './gives';
 const EOL = '\r\n';
 export const type = (name: string, n = 0, min = 0, category = 'tools', tier = 'Tier1') => [`    <type name="${name}">`, `        <nominal>${n}</nominal>`, '        <lifetime>3600</lifetime>', '        <restock>0</restock>', `        <min>${min}</min>`, '        <cost>100</cost>', '        <flags count_in_map="1" crafted="0" deloot="0"/>', `        <category name="${category}"/>`, '        <usage name="Town"/>', `        <value name="${tier}"/>`, '    </type>'].join(EOL);
 export const types = (...t: string[]) => ['<?xml version="1.0" encoding="UTF-8"?>', '<types>', ...t, '</types>', ''].join(EOL);

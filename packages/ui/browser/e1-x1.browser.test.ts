@@ -32,7 +32,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')) || !have)('Block 5: percen
   beforeAll(async () => {
     mkdirSync(shots, { recursive: true });
     browser = await chromium.launch();
-    const paths = [TYPES, LIMITS, ...list(`${BUNDLE}/Market`), ...list(`${BUNDLE}/traders`), ...list(`${BUNDLE}/traderzones`), `${BUNDLE}/settings/MarketSettings.json`];
+    const paths = [TYPES, LIMITS, 'server-copy/mpmissions/empty.deerisle/cfgeconomycore.xml', ...list(`${BUNDLE}/Market`), ...list(`${BUNDLE}/traders`), ...list(`${BUNDLE}/traderzones`), `${BUNDLE}/settings/MarketSettings.json`];
     repo = makeRepo({ attributes: true, files: { ...Object.fromEntries(paths.map((p) => [p, bytes(p)])), [MILL]: zone } });
     svc = await startService({ repoRoot: repo.root, workDir: 'server-copy', dbPath: ':memory:', port: 0, staticDir: dist });
     page = await browser.newPage({ viewport: { width: 2560, height: 1440 }, deviceScaleFactor: 1 }); page.setDefaultTimeout(15000);
@@ -95,14 +95,15 @@ describe.skipIf(!existsSync(join(dist, 'index.html')) || !have)('Block 5: percen
     await page.getByRole('link', { name: 'Export and Validate' }).click();
     await page.getByText("2 files changed since Studio's first change").waitFor({ timeout: 60000 });
     const rows = await page.getByRole('table', { name: 'Changed files' }).locator('tbody tr').allInnerTexts();
-    expect(rows.map((r: string) => r.replace(/\s+/g, ' ').trim())).toEqual(['mods/DayZ-Expansion-Bundle/traderzones/Old_Mill.json Delete deleted in B-0002', 'mpmissions/empty.deerisle/db/types.xml Replace 318 items (B-0001)']);
+    expect(rows.map((r: string) => r.replace(/\s+/g, ' ').trim())).toEqual(['mods/DayZ-Expansion-Bundle/traderzones/Old_Mill.json Would delete deleted in B-0002', 'mpmissions/empty.deerisle/db/types.xml Replace 318 items (B-0001)']);
     expect(await page.getByTestId(/^check-/).count()).toBe(8);
     expect(await fits()).toEqual({ w: 2560, h: 1440 });
     await shot('x1-1-check.png');
   });
 
   it('Make the export folder: only the changed file is in it, byte for byte, with the stop-the-server reminder and the file to delete', async () => {
-    await page.getByRole('button', { name: 'Make the export folder' }).click(); await page.getByTestId('made').waitFor({ timeout: 60000 });
+    expect(await page.getByRole('button', { name: 'Make the export folder' }).isDisabled()).toBe(true); expect(await page.getByTestId('would-delete').locator('li').allInnerTexts()).toEqual(['mods/DayZ-Expansion-Bundle/traderzones/Old_Mill.json']);
+    await page.getByTestId('would-delete').getByRole('checkbox').check(); await page.getByRole('button', { name: 'Make the export folder' }).click(); await page.getByTestId('made').waitFor({ timeout: 60000 });
     const dir = join(repo.root, 'studio/export/E-0001');
     const made = readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => e.name);
     expect(made).toEqual(['types.xml']);
@@ -125,7 +126,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')) || !have)('Block 5: percen
 
   it('a folder made but not marked as copied, then a restore: both files stay on the list, and Studio asks about that folder before it makes another (Codex X-1, X-7)', async () => {
     await page.getByRole('button', { name: 'List everything since the start' }).click();
-    await page.getByRole('button', { name: 'Make the export folder' }).click(); await page.getByTestId('made').waitFor({ timeout: 60000 });
+    await page.getByTestId('would-delete').getByRole('checkbox').check(); await page.getByRole('button', { name: 'Make the export folder' }).click(); await page.getByTestId('made').waitFor({ timeout: 60000 });
     const target = 'studio/B-0001-before'; const { token } = await call('POST', '/api/rollbacks/preview', { target }); await call('POST', '/api/rollbacks', { target, token });
     expect(Buffer.from(repo.read(TYPES)).equals(Buffer.from(bytes(TYPES)))).toBe(true);
     await page.getByRole('button', { name: 'Check again' }).click(); await page.getByTestId('not-current').waitFor({ timeout: 60000 });

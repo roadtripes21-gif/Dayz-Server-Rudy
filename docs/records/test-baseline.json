@@ -45,6 +45,30 @@
       "gone": 1,
       "tests": "de35ae99",
       "reason": "Owner's yes, 28 Dec 2026, 18:21 UTC (\"1 is also approved\", to the list of twelve). X-1 of Codex's second run that day (F-580): each mod's loot file has a folder of its own, a file put into mod_loot by hand stops Export, and Studio notes which file was approved. The words \"this line was for another file\" are gone from the screen; the test on a line without a note of the owner's yes took its place."
+    },
+    {
+      "file": "packages/service/test/last-check.test.ts",
+      "gone": 1,
+      "tests": "bdd88ff7",
+      "reason": "Owner's yes, 30 Dec 2026, 01:31 UTC (\"Yes to all the above\", to the plan for the missing stops, which names this test and says: none removed, each turned round so that it demands the stop). D-053, R-11: Studio works with one complete map. The same situation in \"what the players own does not make a folder a map ...\": with only storage_1 left Export stops now, and still leaves the players' files alone."
+    },
+    {
+      "file": "packages/service/test/server-own.test.ts",
+      "gone": 1,
+      "tests": "6c3c0630",
+      "reason": "Owner's yes, 30 Dec 2026, 01:31 UTC (\"Yes to all the above\", to the plan for the missing stops, which names this test and says: none removed, each turned round so that it demands the stop). D-053, R-11: Studio works with one complete map. The same situations in \"the whole map is gone or moved: Export stops, and what the players own is on no list\"."
+    },
+    {
+      "file": "packages/service/test/one-map.test.ts",
+      "gone": 6,
+      "tests": "c9719241",
+      "reason": "Owner's yes, 30 Dec 2026, 01:31 UTC (\"Yes to all the above\", to the plan for the missing stops, which names this test and says: none removed, each turned round so that it demands the stop). D-053, R-11: Studio works with one complete map. The same six, with the new answer: a map that goes as a whole or gets another name (two cases); one that goes for good beside another (now \"with more than one map at the start\"); one without a cfgeconomycore.xml that loses its db/types.xml, or its list; and a map that went beside a new one (now \"a further folder in mpmissions stops Export\")."
+    },
+    {
+      "file": "packages/service/test/m2-loot-export.test.ts",
+      "gone": 1,
+      "tests": "8a61f4bd",
+      "reason": "Owner's yes, 30 Dec 2026, 08:18 UTC (\"yes to all above\", to a question that names this test). D-053, R-11: with two maps Export stops and lists nothing. The same situation in \"a loot file of another map is used where it lies too: with two maps Export stops and lists nothing, and the two places stay known\", which still checks both places."
     }
   ],
   "allowedSkips": [

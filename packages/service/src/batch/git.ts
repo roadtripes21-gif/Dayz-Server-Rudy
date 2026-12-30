@@ -187,7 +187,7 @@ export async function assertManagedClean(repoRoot: string, managedRoots: string[
   const files = await managedChanges(repoRoot, managedRoots);
   if (!files.length) return;
   const shown = files.slice(0, 5).join(', '); const more = files.length - 5;
-  throw new BatchError('external-change', `Files in the working copy were changed outside Studio and not committed: ${shown}${more > 0 ? `, and ${more} more` : ''}. If Studio did not make ${files.length === 1 ? 'it' : 'them'} (for example desktop.ini, backup or temporary files left by Windows or an editor), delete ${files.length === 1 ? 'it' : 'them'} or move ${files.length === 1 ? 'it' : 'them'} out of the folder. Only if ${files.length === 1 ? 'it is a real change' : 'they are real changes'} you want to keep, commit ${files.length === 1 ? 'it' : 'them'} yourself first.`);
+  throw new BatchError('external-change', `Files in the working copy were changed outside Studio and not committed: ${shown}${more > 0 ? `, and ${more} more` : ''}. If you moved or lost something by accident, or are not sure what ${files.length === 1 ? 'this is' : 'these are'}, leave everything where it is and ask Claude, or someone who can help with your saved files. If Windows or an editor made ${files.length === 1 ? 'it' : 'them'} (for example desktop.ini or a temporary file), delete ${files.length === 1 ? 'it' : 'them'} or move ${files.length === 1 ? 'it' : 'them'} out of the folder. If ${files.length === 1 ? 'it is a real change' : 'they are real changes'} you want to keep, commit ${files.length === 1 ? 'it' : 'them'} yourself first.`);
 }
 
 /**

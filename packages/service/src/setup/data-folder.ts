@@ -10,6 +10,7 @@ import { git as rawGit, NO_HOOKS, cleanGitEnv, STARTING_POINT } from '../batch/g
 
 import { chunks, lit } from '../batch/fixstate';
 import { gitBlobOid } from '../batch/verify';
+import { mapsAtSetup } from '../api/one-map';
 import { couldNotRead, findDamage, lookAt, plainError, readWhole } from './look';
 
 /** Git forces what it writes to the disk before going on, so a power cut does not leave half-written files in the history (re-check R-1, R-2). */
@@ -356,8 +357,8 @@ function scan(dataFolder: string): { found: FoundFiles; paths: string[] } {
   for (const n of readdirSync(dataFolder)) if (!AT_TOP.test(n)) problems.push(`${join(dataFolder, n)} is not inside server-copy, so it would not be saved. Move it into server-copy, or move it away.`);
   if (!all.length) problems.push('Nothing has been copied into server-copy yet.');
   else if (!missions.some((m) => m.hasTypes)) problems.push('No mission folder with db\\types.xml was found in server-copy\\mpmissions. Copy your mission folder (for example empty.deerisle) there.');
-  if (missions.filter((m) => m.hasTypes).length > 1) warnings.push(`There are ${missions.filter((m) => m.hasTypes).length} mission folders. Studio works best with the one your server uses; you can remove the others before saving.`);
-  for (const m of missions.filter((x) => !x.hasTypes)) warnings.push(`The mission folder ${m.name} has no db\\types.xml.`);
+  // one map, and no copy of one: Export asks the same (api/one-map.ts)
+  const map = mapsAtSetup(all.map((p) => `server-copy/${p}`), 'server-copy'); problems.push(...map.problems); warnings.push(...map.warnings);
   if (all.length && !mods.some((m) => m.files)) warnings.push('No mod config folder was found in server-copy\\mods. Traders need the Expansion folders (Market, traders, traderzones, settings); you can copy them in later.');
   if (other.length) warnings.push(`These are not in mpmissions or mods and are saved as they are: ${other.join(', ')}.`);
   return { found: { missions, mods, other, files: all.length, skipped, problems, warnings }, paths: rootLink ? [] : all };

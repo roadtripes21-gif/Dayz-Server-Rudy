@@ -10,6 +10,7 @@ import { join, relative } from 'node:path';
 import { params } from '../../core/test/property-helpers';
 import { STARTING_POINT } from '../src/batch/git';
 import { makeRig, rollBack, zoneJson, MARKET, TYPES, ZONE } from './api-helpers';
+import { gives } from './gives';
 
 /** The files under a folder, by path, with their bytes. */
 type Files = Map<string, Buffer>;
@@ -107,7 +108,7 @@ async function play(steps: Step[]): Promise<void> {
     };
     const makeFolder = async (fromStart: boolean) => {
       const s = fromStart ? check((await rig.get('/api/export?from=start')).body, true) : answer;
-      const r = await rig.post('/api/export', { token: s.token, ...(fromStart ? { all: true } : {}), ...(folder ? { notCopied: folder.id } : {}) });
+      const r = await rig.post('/api/export', { token: s.token, deletes: gives(s), ...(fromStart ? { all: true } : {}), ...(folder ? { notCopied: folder.id } : {}) });
       if (!s.files.length) { expect(r.status).toBe(409); return; }
       expect(r.status, story.join(' | ')).toBe(201);
       const id = r.body.latest.id as string;

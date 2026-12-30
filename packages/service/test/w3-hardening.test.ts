@@ -48,6 +48,7 @@ describe('F-082: junk files in a managed folder', () => {
     expect(err!.message).toMatch(/outside Studio/i);
     expect(err!.message).toMatch(/delete (it|them) or move (it|them)/i);
     expect(err!.message).toMatch(/real change/i);
+    expect(err!.message).toMatch(/^[^:]+: [^ ]+\. If you moved or lost something by accident, or are not sure what this is, leave everything where it is and ask Claude, or someone who can help/); // before any word about deleting (review of pull request 111)
     expect(err!.message).not.toMatch(/Commit or discard them first/);
   });
   it('names up to the first five files and says how many more there are', async () => {

@@ -33,7 +33,7 @@ One page: what is accepted, what is authorised and what comes next. The charter 
   2. After a mod is added or updated, Export stops until that is saved in Git by hand, with help. A save button for it comes soon after milestone 2, and before Export is used on a real server.
   3. Export still goes on in some unusual setups where it should stop. Those stops are built before Codex's next full review.
 
-  The owner approved the words of the page "What Studio supports" on 30 December, 01:31 UTC (D-053, pull request 109): `docs/records/what-studio-supports.md` is in force. With the same yes the missing stops are being built: one complete map, and lines for loot that cannot be made out.
+  The owner approved the words of the page "What Studio supports" on 30 December, 01:31 UTC (D-053, pull request 109): `docs/records/what-studio-supports.md` is in force. With the same yes the missing stops are being built: one complete map, and lines for loot that cannot be made out. On 30 December, 08:18 UTC, the owner agreed to how the first one ends: Export stops, says what it sees and asks him to get help, and no file is deleted on his server without his tick. Whoever helps him then goes by `docs/records/milestone-2/export-stops.md`, "For whoever helps". Codex looked at two plans for it and has not seen what was built.
 
 Nothing else is authorised (GR-007).
 

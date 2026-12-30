@@ -8,6 +8,8 @@ const count = (v: number, one: string, more = `${one}s`) => `${n(v)} ${v === 1 ?
 /** The same without the number. */
 const some: typeof count = (_, one, more = `${one}s`) => `Some ${more}`;
 const s = count;
+/** With each advice to put a file back: what he takes from his server can be older than what he approved, and that is on no list afterwards (the review of pull request 111). */
+const ONLY_COPY = 'Do not delete your only copy, and do not take files from your server for this: they can be older than what you approved. If you are not sure, ask Claude, or someone who can help with your saved files.';
 
 export const LEVEL: Record<ExportCheck['level'], { label: string; tone: Tone }> = { ok: { label: 'OK', tone: 'ok' }, look: { label: 'Look', tone: 'warn' }, fix: { label: 'Fix', tone: 'bad' } };
 
@@ -23,7 +25,7 @@ export function checkText(c: ExportCheck, toCopy: number, more = false, counted 
   const k = counted ? c.items.length : 2; const s = counted ? count : some; const ok = c.level === 'ok'; const these = more ? 'files on the list' : 'changed files';
   switch (c.id) {
     case 'outside': if (!ok && c.items.length && c.items.every(ignored)) return [`${s(k, 'file is', 'files are')} not in Git.`, 'What to do stands below. Then check again.'];
-      return ok ? ['Files match History.', 'Nothing was changed outside Studio.'] : [`${s(k, 'file was', 'files were')} changed outside Studio${c.items.some(ignored) ? ', or not in Git' : ''}.`, k === 1 ? 'Put it back, delete it if it is a leftover copy, or save it in Git yourself. Then check again.' : 'Put them back, delete any leftover copies, or save them in Git yourself. Then check again.'];
+      return ok ? ['Files match History.', 'Nothing was changed outside Studio.'] : [`${s(k, 'file was', 'files were')} changed outside Studio${c.items.some(ignored) ? ', or not in Git' : ''}.`, k === 1 ? `Put it back, delete it if it is a leftover copy, or save it in Git yourself. ${ONLY_COPY} Then check again.` : `Put them back, delete any leftover copies, or save them in Git yourself. ${ONLY_COPY} Then check again.`];
     case 'not-gone': return [`${s(k, 'file')} to delete may still be there.`, 'Studio does not ask you to delete a file on the server while it may still be in your working copy. Close any program that has it open and check again. If this line stays, ask for help.'];
     case 'other-bytes': return c.items.every((i) => i.detail.startsWith('Not compared')) ? [`${s(k, 'changed file')} could not be compared with Git.`, 'Another program may have it open. Wait a moment, then check again.'] : [`${s(k, 'changed file is', 'changed files are')} not the same in Git.`, 'The export folder is made from Git, so its copy would not be identical to your working copy. Ask for help to put this right.'];
     case 'changed-readable': return ok ? [`${more ? 'Files on the list' : 'Changed files'} can be read.`, toCopy === 0 ? `There are none to copy${more ? ' yet' : ''}.` : toCopy === 1 ? 'It opens cleanly.' : `All ${n(toCopy)} open cleanly.`] : c.level === 'look' ? changedToLookAt(c.items.length, c.unchecked ?? 0, counted) : [`${s(k, 'changed file')} cannot be read.`, 'Do not copy these: put them right, or restore an earlier state in History.'];
@@ -37,12 +39,34 @@ export function checkText(c: ExportCheck, toCopy: number, more = false, counted 
     case 'loot-folder': return [`${s(k, 'file lies', 'files lie')} in the folder mod_loot of your working copy.`, `Export puts the files of your mods there by itself, so it cannot tell whether ${k === 1 ? 'this one is' : 'these are'} to go to your server. What to do stands below. Then check again.`];
     case 'server-own': return [`${s(k, 'file belongs', 'files belong')} to the running server itself.`, `Studio never copies, replaces or deletes such files on your server: they hold what your players own (the storage folders), or belong to BattlEye. ${unsaved(c) || 'You do not have to do anything.'}`];
     case 'server-like': return [`${s(k, 'folder is', 'folders are')} left out here.`, `By the name, Studio takes ${k === 1 ? 'it' : 'them'} for what the running server keeps for itself, so it reads and copies nothing there. If a mod of yours needs what is in ${k === 1 ? 'it' : 'them'}, copy that to your server by hand.${unsaved(c) && ` ${unsaved(c)}`}`];
+    case 'one-map': return ['Export has stopped. Your map is not ready.', 'Studio has changed nothing on your server.'];
     case 'map-files': { const low = (p: string) => p.toLowerCase(); const all = counted ? k + new Set(c.items.flatMap((i) => (i.also ?? []).map(low).filter((p) => p === low(`${i.path.slice(0, i.path.lastIndexOf('/'))}/db/types.xml`)))).size : k; /* a line can be about the map's own loot file as well (L-N37) */ return [`${s(all, 'file')} of a map ${all === 1 ? 'is' : 'are'} missing.`, 'The map needs it, so Studio does not ask you to delete such a file on your server. What to do stands below. Then check again.']; }
     case 'map-loot': return [`${s(k, 'map loses its', 'maps lose their')} own loot file.`, `${k === 1 ? 'It is' : 'They are'} gone from your working copy, so ${k === 1 ? 'it is' : 'they are'} on the list to delete, and without it a map has hardly any loot. This does not stop you, because Studio has no cfgeconomycore.xml of ${k === 1 ? 'that map' : 'those maps'} to go by. What to do stands below.`];
     case 'last-check': return [`The last check found ${counted ? s(k, 'file that does', 'files that do') : 'some files that do'} not fit.`, `Before it makes a folder, Studio works out what your server would hold if you did what the list says, and compares that with your working copy. What it found stands below. Then check again.`];
     default: return [String(c.id), ''];
   }
 }
+
+/**
+ * What to do while the map is not right: the same for every case. He does word for word what stands here, and what he takes out of the working copy is on the next list as "Delete". Five reviews of pull request 111 and two checks by Codex
+ * found that no step he can do by himself is safe in every case, so there is none. Whoever helps goes by docs/records/milestone-2/export-stops.md.
+ */
+export const MAP_HELP = [
+  'Leave the files where they are. Do not move, copy or delete anything, here or on your server. Do not go back in History.',
+  'Ask Claude, or someone who can help with your saved files. Show them a picture of this screen.',
+  'When they have finished, press "Check again".',
+];
+export const MORE_MAY = 'Other files may need attention too.';
+
+/** Every file that this list would delete on the server, and with which file on the list it is one to Windows: then only its capitals change. */
+export function toDelete(files: ExportFile[]): { name: string; becomes?: string }[] {
+  const copies = new Map(files.filter((f) => f.change !== 'delete').map((f) => [f.name.toLowerCase(), f.name]));
+  return files.filter((f) => f.change === 'delete').map(({ name }) => { const becomes = copies.get(name.toLowerCase()); return becomes === undefined ? { name } : { name, becomes }; });
+}
+/** The words beside the empty box. While Studio looks again the number can be old. */
+export const wantDeleted = (k: number, counted: boolean): string => (counted && k === 1 ? 'I want the file shown above deleted from my server.' : `I want all ${counted ? `${n(k)} ` : ''}files shown above deleted from my server.`);
+/** On the list until he said so: nothing here tells him to delete anything yet. */
+export const WOULD = { label: 'Would delete', tone: 'warn' as Tone };
 
 /** A change that is on no list here, and that still stops the other screens. */
 const unsaved = (c: ExportCheck): string => (c.items.some((i) => /not saved in Git/.test(i.detail)) ? 'But Studio cannot save, or go back in History, while a change to such a file is not saved in Git: put the file back, delete it if it is a leftover, or save it in Git yourself.' : '');
@@ -99,15 +123,15 @@ export const notListed = (checks: ExportCheck[]): boolean => checks.some((c) => 
  * The heading of the list. A file that a restore put back, or that is here only because an earlier folder held it, or a mod's loot file that a line sent along, did not change since then: then it says what there is to do, and files to
  * delete are not called files to copy (F-351). `first`: a file that has to be put right before anything is done with it.
  */
-export function listTitle(files: ExportFile[], since: string, all: boolean, first: (f: ExportFile) => boolean = () => false, more = false): string {
+export function listTitle(files: ExportFile[], since: string, all: boolean, first: (f: ExportFile) => boolean = () => false, more = false, /** The folder is made, with his yes. */ sure = false): string {
   if (!files.length) return more ? 'Nothing to copy yet' : 'Nothing to copy';
   if (more) return `${s(files.length, 'file')} on the list`;
   if (all) return `${s(files.length, 'file')}: everything since the start`;
   if (!files.some((f) => f.again || (f.undone?.length && !f.batches?.length) || (f.batches?.length && f.items === null))) return `${s(files.length, 'file')} changed ${SINCE[since]}`;
   if (files.some(first)) return `${s(files.length, 'file')} on the list`;
   const gone = files.filter((f) => f.change === 'delete').length; const copy = files.length - gone;
-  if (!copy) return `${s(gone, 'file')} to delete`;
-  return `${s(copy, 'file')} to copy${gone ? `, ${n(gone)} to delete` : ''}`;
+  const goes = sure ? 'to delete' : 'would be deleted'; if (!copy) return `${s(gone, 'file')} ${goes}`;
+  return `${s(copy, 'file')} to copy${gone ? `, ${n(gone)} ${goes}` : ''}`;
 }
 /** That heading, or any other line that sums up the last answer, as far as it can be said now. */
 export const asFarAsKnown = (text: string, trust: Trust, seen: Date, checking = 'Checking…'): string => (trust === 'checking' ? checking : trust === 'away' ? `${text} (checked at ${clock(seen)})` : text);
@@ -148,7 +172,8 @@ const AGAIN = 'Studio checks again when you come back to this window.';
  * What is said of a folder that is the same as the working copy. Only while the owner is in this window is it said as it is now. When he is in another program the files can
  * change without this window knowing, so it says when it was true (Codex X-1 of 24 Dec).
  */
-export function madeText(files: number, front: boolean, seen: Date): string {
+export function madeText(files: number, front: boolean, seen: Date, /** He said that he wants the files deleted. */ sure = true): string {
+  if (!files && !sure) return front ? 'Nothing to copy this time.' : `Checked at ${clock(seen)}: nothing to copy this time. ${AGAIN}`;
   if (front) return files ? `Made and checked: ${s(files, 'file')}, ${files === 1 ? '' : 'each '}identical to your working copy.` : 'Nothing to copy this time, only files to delete (listed below).';
   const at = `Checked at ${clock(seen)}:`;
   return files ? `${at} ${s(files, 'file')}, ${files === 1 ? '' : 'each '}identical to your working copy at that moment. ${AGAIN}` : `${at} nothing to copy this time, only files to delete (listed below). ${AGAIN}`;

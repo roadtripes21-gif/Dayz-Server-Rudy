@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { WHY_IGNORED } from '@studio/core';
 import { GITIGNORE } from '../src/setup/data-folder';
 import { add, CARS, ce, CORE, core, drop, GEAR, like, load, M, MADE, studio as withFacts, type, types, runTogether } from './m2-loot-rig';
+import { gives } from './gives';
 
 type S = Awaited<ReturnType<typeof withFacts>>;
 const studio = (files: Record<string, string> = {}) => withFacts(files, { facts: false });
@@ -13,8 +14,10 @@ const NEW = 'server-copy/mpmissions/new.island'; const FOLDER = 'mod_loot/Demo_G
 const state = async (s: S) => { const r = await s.get('/api/export'); expect(r.status, JSON.stringify(r.body)).toBe(200); return r.body; };
 const list = (now: any) => now.files.map((f: any) => [f.path, f.change, f.source]);
 /** What stops the Export. No folder is made then, and it never says that nothing has changed. */
-const stops = async (s: S): Promise<[string, string][]> => { const now = await state(s); expect(now.blocked).toBe(true); const r = await s.post('/api/export', { token: now.token }); expect([r.status, r.body.error.code]).toEqual([409, 'export-blocked']); return now.checks.filter((c: any) => c.level === 'fix').flatMap((c: any) => c.items.map((i: any) => [c.id, `${i.path}: ${i.detail}`])); };
-const copied = async (s: S) => { const now = await state(s); expect(now.checks.filter((c: any) => c.level === 'fix')).toEqual([]); const r = await s.post('/api/export', { token: now.token }); expect(r.status, JSON.stringify(r.body)).toBe(201); expect((await s.post('/api/export/copied', { id: r.body.latest.id })).status).toBe(200); return now.files.some((f: any) => f.path === AT && f.change !== 'delete') ? s.text(`studio/export/${r.body.latest.id}/${AT.replace('server-copy/', '')}`) : undefined; };
+/** While the map is not right Export shows that alone, with no list (one-map.ts); what it found beside it is still worked out, and judged here. */
+const found = (now: any): any[] => { const map = now.checks.find((c: any) => c.id === 'one-map'); if (map) { expect(now.checks).toHaveLength(1); expect(now.files).toEqual([]); } return [...now.checks, ...(map?.waiting ?? [])]; };
+const stops = async (s: S): Promise<[string, string][]> => { const now = await state(s); expect(now.blocked).toBe(true); const r = await s.post('/api/export', { token: now.token }); expect([r.status, r.body.error.code]).toEqual([409, 'export-blocked']); return found(now).filter((c: any) => c.level === 'fix').flatMap((c: any) => c.items.map((i: any) => [c.id, `${i.path}: ${i.detail}`])); };
+const copied = async (s: S) => { const now = await state(s); expect(now.checks.filter((c: any) => c.level === 'fix')).toEqual([]); const r = await s.post('/api/export', { token: now.token, deletes: gives(now) }); expect(r.status, JSON.stringify(r.body)).toBe(201); expect((await s.post('/api/export/copied', { id: r.body.latest.id })).status).toBe(200); return now.files.some((f: any) => f.path === AT && f.change !== 'delete') ? s.text(`studio/export/${r.body.latest.id}/${AT.replace('server-copy/', '')}`) : undefined; };
 const gone = (s: S, path: string) => rmSync(s.full(path), { recursive: true, maxRetries: 10, retryDelay: 100 });
 const oneLine = async (s: S) => (await s.loot()).lines.map((l: any) => [l.how, l.path, l.could]);
 /** The line is for the file of Demo Gear and that one is not there: no other file is taken for it, on the screen and in Export. */
@@ -73,11 +76,11 @@ describe.concurrent('a place stays with the file its line was approved for', () 
     gone(s, one); s.write(two, types(type('M_One'))); s.commit(); expect(await oneLine(s)).toEqual(LOST); expect((await stops(s)).map(([id]) => id)).toEqual(['loot-lines']); expect((await state(s)).files.some((f: any) => f.source === two)).toBe(false);
     s.write(one, only); s.commit(); expect(await oneLine(s)).toEqual([['planned', one, []]]); expect(await placeOf(s, two)).not.toBe(place);
   });
-  it.each<[string, (s: S) => void]>([
-    ['gets another name', (s) => { renameSync(s.full(M), s.full(NEW)); s.commit(); }], ['goes and comes back under another name', (s) => { renameSync(s.full(M), join(s.repo.root, 'aside')); s.commit(); renameSync(join(s.repo.root, 'aside'), s.full(NEW)); s.commit(); }],
-    ['is copied', (s) => { cpSync(s.full(M), s.full(NEW), { recursive: true }); s.commit(); }], ['gets other capitals', (s) => { s.repo.git('mv', M, `${M}_x`); s.repo.git('mv', `${M}_x`, M.replace('demo', 'Demo')); s.repo.git('commit', '-q', '-m', 'capitals'); }],
-  ])('the folder of the map %s: its lines are still for the same files (fresh review of 28 December)', async (_, move) => {
-    for (const first of [true, false]) { const s = await studio(); await s.save(load(GEAR)); if (first) { swap(s); s.commit(); } move(s); if (!first) { swap(s); s.commit(); } const said = await stops(s); expect(said.length).toBeGreaterThan(0); for (const [id, text] of said) expect([id, text]).toEqual(['loot-lines', expect.stringContaining(`It makes the game read ${FOLDER}/${FILE}, and that file is gone from your working copy.`)]); }
+  it.each<[string, (s: S) => void, number]>([
+    ['gets another name', (s) => { renameSync(s.full(M), s.full(NEW)); s.commit(); }, 2], ['goes and comes back under another name', (s) => { renameSync(s.full(M), join(s.repo.root, 'aside')); s.commit(); renameSync(join(s.repo.root, 'aside'), s.full(NEW)); s.commit(); }, 2],
+    ['is copied', (s) => { cpSync(s.full(M), s.full(NEW), { recursive: true }); s.commit(); }, 1], ['gets other capitals', (s) => { s.repo.git('mv', M, `${M}_x`); s.repo.git('mv', `${M}_x`, M.replace('demo', 'Demo')); s.repo.git('commit', '-q', '-m', 'capitals'); }, 0],
+  ])('the folder of the map %s: its lines are still for the same files (fresh review of 28 December)', async (_, move, facts) => {
+    for (const first of [true, false]) { const s = await studio(); await s.save(load(GEAR)); if (first) { swap(s); s.commit(); } move(s); if (!first) { swap(s); s.commit(); } const all = await stops(s); const said = all.filter(([id]) => id !== 'one-map'); expect(all.length - said.length).toBe(facts); /* another name, or a second map, is a stop of its own (D-053): the folder that is gone and the one that is new are each named */ expect(said.length).toBeGreaterThan(0); for (const [id, text] of said) expect([id, text]).toEqual(['loot-lines', expect.stringContaining(`It makes the game read ${FOLDER}/${FILE}, and that file is gone from your working copy.`)]); }
   });
   it.each<[string, (s: S) => void]>([
     ['with nothing else in the other one', () => {}], ['also when cfgeconomycore.xml changed in both', (s) => s.write(CORE, s.text(CORE).replace('<economycore>', '<economycore>\n\t<!-- his -->'))], ['also when an example that a mod brings changed', (s) => s.write('server-copy/mods/Demo Cars/cfgeconomycore.xml', '<economycore/>')],
@@ -153,8 +156,8 @@ describe.concurrent('a place in the folder mod_loot is for loot and nothing else
 
 describe.concurrent('what is taken out is what is said', () => {
   it('a file another map still names is not one to delete', async () => {
-    const other = 'server-copy/mpmissions/other.island/cfgeconomycore.xml'; const s = await studio({ [other]: core(...ce(`../demo.island/${FOLDER}`, FILE)) }); await s.save(load(GEAR)); await copied(s); await s.save(drop([FOLDER, FILE]));
-    const found = await stops(s); expect(found).toEqual([['loot-lines', expect.stringContaining(`${other}: It has a line that Studio cannot make out: ../demo.island/${FOLDER}/${FILE}. It may name a file on the list to delete.`)]]);
+    const other = 'server-copy/mpmissions/other.island/cfgeconomycore.xml'; const s = await studio(); await s.save(load(GEAR)); await copied(s); s.write(other, core(...ce(`../demo.island/${FOLDER}`, FILE))); s.commit(); await s.save(drop([FOLDER, FILE]));
+    const found = await stops(s); expect(found).toEqual([['one-map', expect.stringContaining('other.island')], ['loot-lines', expect.stringContaining('that is not a place inside the mission folder')], ['loot-lines', expect.stringContaining(`${other}: It has a line that Studio cannot make out: ../demo.island/${FOLDER}/${FILE}. It may name a file on the list to delete.`)]]);
   });
   it('a file with two lines: the proposal counts the lines', async () => {
     const s = await studio({ [CORE]: core(...ce(FOLDER, FILE, FILE)) }); const p = await s.ask(drop([FOLDER, FILE])); expect(p.preview.list.change).toBe('1 loot file fewer, 2 lines'); await s.approve(p); expect(s.text(CORE)).not.toContain('<file ');
@@ -218,7 +221,7 @@ describe.concurrent('one answer to what counts as a map, and to which files Stud
   it('a damaged cfgeconomycore.xml of another map that can name a file of this one: that file is not asked to be deleted (X-7)', async () => {
     const other = 'server-copy/mpmissions/other.island/cfgeconomycore.xml'; const bad = (...l: string[]) => core(...l).replace('</classes>', '');
     for (const [text, stop] of [[bad(...ce(`../demo.island/${FOLDER}`, FILE)), true], [bad(...ce('own', FILE)), false], [bad(), false]] as const) {
-      const s = await studio({ [other]: text }); await s.save(load(GEAR)); await copied(s); await s.save(drop([FOLDER, FILE])); const now = await state(s); expect(now.blocked).toBe(stop); if (stop) expect(now.checks.find((c: any) => c.id === 'loot-lines').items).toEqual([expect.objectContaining({ path: other, also: [AT] })]);
+      const s = await studio(); await s.save(load(GEAR)); await copied(s); s.write(other, text); s.commit(); await s.save(drop([FOLDER, FILE])); const now = await state(s); expect(now.blocked).toBe(true); expect((await stops(s)).filter(([id]) => id === 'one-map')).toHaveLength(1); expect(!!found(now).find((c: any) => c.id === 'loot-lines')).toBe(stop); if (stop) expect(found(now).find((c: any) => c.id === 'loot-lines').items).toEqual([expect.objectContaining({ path: other, also: [AT] })]);
     }
   });
   it.each([['one', 1], ['every', Infinity]])('a file with two kinds of line ending in %s line: Loot files says the same as Export, and changes nothing (X-9)', async (_, n) => {

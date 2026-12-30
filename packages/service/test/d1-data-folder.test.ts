@@ -125,6 +125,24 @@ describe('D1: I\'ve copied them', () => {
     expect(r.found.problems[0]).toMatch(/No mission folder with db\\types\.xml/);
     expect(gitOut(data, 'rev-list', '--all').trim()).toBe('');
   });
+  it('two maps, or a copy of the map: says so and saves nothing; with one map it saves, and names a file that the map lacks (D-053)', async () => {
+    const { project, data } = places();
+    await makeDataFolder(project, data, process.platform);
+    const map = 'server-copy/mpmissions/empty.deerisle';
+    for (const f of ['db/types.xml', 'cfglimitsdefinition.xml']) put(data, `${map}/${f}`, TYPES);
+    for (const more of ['mpmissions/empty.other/init.c', 'backup/cfglimitsdefinition.xml']) {
+      put(data, `server-copy/${more}`, TYPES);
+      const r = await saveStartingPoint(data);
+      expect(r.saved).toBe(false);
+      expect(r.found.problems).toEqual([expect.stringMatching(more.startsWith('backup') ? /^server-copy\\backup\\cfglimitsdefinition\.xml belongs in the folder of a map\./ : /^There are 2 folders in server-copy\\mpmissions: empty\.deerisle and empty\.other\./)]);
+      expect(gitOut(data, 'rev-list', '--all').trim()).toBe('');
+      rmSync(join(data, 'server-copy', more.split('/').slice(0, -1).join('/')), { recursive: true, maxRetries: 10, retryDelay: 100 });
+    }
+    const r = await saveStartingPoint(data);
+    expect(r.saved).toBe(true);
+    expect(r.found.problems).toEqual([]);
+    expect(r.found.warnings).toContain('server-copy\\mpmissions\\empty.deerisle\\cfgeconomycore.xml is missing. Copy it from your server now: Export makes no folder without it.');
+  });
   it('lists what it found and saves it as the first commit, byte for byte; mod binaries and runtime data are left out', async () => {
     const { project, data } = places();
     await makeDataFolder(project, data, process.platform);

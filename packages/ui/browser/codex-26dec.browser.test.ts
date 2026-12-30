@@ -53,14 +53,14 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))('locks, reassuring lines 
   });
   it('X-8: an exported new zone is undone: the list says "1 file to delete", and so does the folder', async () => {
     const zone = await save(s, { kind: 'zone-new', name: 'Far Away', position: [2000, 0, 2000], radius: 50 }); expect(zone.status, JSON.stringify(zone.body)).toBe(201); await back(); await heading(/1 file changed/); await makeFolder(); await copied();
-    expect((await rollBack(s.post, `studio/${zone.body.batch}-before`)).status).toBe(201); await back(); await heading(/1 file to delete/); await heading(/Make the export folder/); await shot('26dec-5-one-file-to-delete.png');
-    await page.getByRole('button', { name: 'Make the export folder' }).click(); await page.getByRole('heading', { name: /Delete on the server/ }).waitFor(); expect(await text()).toContain('1 file to delete'); await shot('26dec-6-folder-with-only-a-deletion.png');
+    expect((await rollBack(s.post, `studio/${zone.body.batch}-before`)).status).toBe(201); await back(); await heading(/1 file would be deleted/); await heading(/Make the export folder/); await shot('26dec-5-one-file-to-delete.png');
+    await page.getByTestId('would-delete').getByRole('checkbox').check(); await page.getByRole('button', { name: 'Make the export folder' }).click(); await page.getByRole('heading', { name: /Delete on the server/ }).waitFor(); expect(await text()).toContain('1 file to delete'); await shot('26dec-6-folder-with-only-a-deletion.png');
     const go = hold(); await back(); await heading(/The export folder/); await nothingCertain(); await shot('26dec-7-checking-a-folder.png'); go(); await page.getByRole('heading', { name: /Delete on the server/ }).waitFor();
   });
   it('X-8: files to copy and files to delete are counted apart; one that has to be put right first is counted as neither', async () => {
     await copied(); const zone = await save(s, { kind: 'zone-new', name: 'Far Away', position: [2000, 0, 2000], radius: 50 }); expect((await save(s, nominal(50))).status).toBe(201); await back(); await heading(/2 files changed/); await makeFolder(); await copied();
-    expect((await rollBack(s.post, `studio/${zone.body.batch}-before`)).status).toBe(201); await back(); await heading(/1 file to copy, 1 to delete/); await shot('26dec-8-copy-and-delete.png');
-    const gone = (await s.get('/api/export')).body.files.find((f: any) => f.change === 'delete').path as string; writeFileSync(join(s.root, gone), '{}'); await back(); await heading(/2 files on the list/); await shot('26dec-9-first-put-right.png'); rmSync(join(s.root, gone)); await back(); await heading(/1 file to copy, 1 to delete/);
+    expect((await rollBack(s.post, `studio/${zone.body.batch}-before`)).status).toBe(201); await back(); await heading(/1 file to copy, 1 would be deleted/); await shot('26dec-8-copy-and-delete.png');
+    const gone = (await s.get('/api/export')).body.files.find((f: any) => f.change === 'delete').path as string; writeFileSync(join(s.root, gone), '{}'); await back(); await heading(/2 files on the list/); await shot('26dec-9-first-put-right.png'); rmSync(join(s.root, gone)); await back(); await heading(/1 file to copy, 1 would be deleted/);
   });
   it('X-2: a lock file that another program made just before a save is named, never offered and never deleted', async () => {
     const lock = join(s.root, '.git', 'index.lock'); await page.goto(`${s.url}/#/history`); await page.getByText('B-0001', { exact: true }).first().waitFor();
