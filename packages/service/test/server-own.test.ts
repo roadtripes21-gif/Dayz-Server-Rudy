@@ -35,6 +35,7 @@ it('names every kind of file that Studio goes by, also those that are no setting
 
 runTogether();
 describe.concurrent('what the running server keeps for itself', () => {
+  // the map outside mpmissions stops Export since 30 December (D-053), for itself and not for these files
   it.each([[`${M}/storage_1`, {}], [`${MAP}/storage_1`, outside], ['server-copy/battleye', {}], ['server-copy/profile/BattlEye', {}]] as const)('%s, held by Git and changed, damaged, emptied or deleted there: on no list, nothing stops, and the rest is exported', async (folder, map) => {
     const at = [`${folder}/data.bin`, `${folder}/types.xml`]; const s = await studio({ ...map, ...Object.fromEntries(at.map((p) => [p, types(type('A'))])) }); const there = folder.startsWith(MAP), main = there ? `${MAP}/db/types.xml` : OWN, look = there ? elsewhere : free;
     expect((await s.post('/api/proposals', stock(at[1]!, 'A', 5))).body.error.message).toContain('is a file that the running server keeps for itself'); expect((await s.get('/api/workspace')).body.files.filter((f: any) => f.path.startsWith(folder))).toEqual([]);

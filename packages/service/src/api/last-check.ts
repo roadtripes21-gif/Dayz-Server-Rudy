@@ -143,6 +143,6 @@ export async function lastCheck(o: LastCheck): Promise<Doubt[]> {
   for (const m of first) if (!maps.has(m)) doubt(names0(m), 'This map was there at the start and is gone from your working copy. Put its folder back, under its old name. Do not delete it on your server.');
   for (const m of maps) for (const f of [CORE, 'cfglimitsdefinition.xml', 'db/types.xml']) if (!now.has(`${m}/${f}`)) doubt(`${names0(m)}/${f}`, 'The map needs this file, and your working copy does not have it.');
   // a db/types.xml deeper in mpmissions is a loot file like any other
-  for (const [k, f] of now) if (([CORE, 'cfglimitsdefinition.xml'].includes(posix.basename(k)) || (k.endsWith('/db/types.xml') && !k.startsWith(`${root}mpmissions/`))) && !maps.has(posix.dirname(k)) && !k.split('/').slice(0, -1).includes('mods')) doubt(f.path, 'Only a map has such a file, and it does not lie in the folder of your map. Move the copy out of server-copy.');
+  for (const [k, f] of now) if (([CORE, 'cfglimitsdefinition.xml'].includes(posix.basename(k)) || (k.endsWith('/db/types.xml') && !k.startsWith(`${root}mpmissions/`))) && !maps.has(posix.dirname(k)) && !k.split('/').slice(0, -1).includes('mods')) doubt(f.path, 'Only a map has such a file, and it does not lie in the folder of your map. Move this file out of server-copy.');
   return [...out.values()].sort((a, b) => (a.path < b.path ? -1 : 1));
 }

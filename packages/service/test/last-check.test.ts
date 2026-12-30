@@ -73,6 +73,7 @@ describe.concurrent('a list that would leave the server wrong never becomes a fo
     const two = 'server-copy/mpmissions/two.map', kept = `${M}/storage_1/data.bin`; const s = await studio({ [`${two}/storage_1/data.bin`]: 'x', [kept]: 'x' }); await s.save(stock(OWN, 'Log', 9)); await exported(s); expect(await why(s)).toEqual([]);
     gone(s, CORE, LIMITS, `${M}/db`); expect(await why(s)).toEqual(['one-map']); const now = await state(s); expect(now.checks.find((c: any) => c.id === 'one-map').items.map((i: any) => i.path)).toEqual([M]); expect(list(now)).toEqual([`${CORE} delete`, `${LIMITS} delete`, `${OWN} delete`]); expect((await make(s)).status).toBe(409);
   });
+  // the name is an older one, and still true of the list; Export stops all the same since 30 December (D-053)
   it('a map that is gone as a whole takes its loot files with it', async () => {
     const s = await studio(); await s.save(load(GEAR)); await exported(s); gone(s, M); expect(await why(s)).toEqual(['one-map']); const now = await state(s); const at = (ref: string) => s.repo.git('rev-parse', ref).trim(); const names = s.repo.git('ls-files', '-z', 'server-copy').split('\0').filter(Boolean);
     const o = { repoRoot: s.repo.root, workDir: 'server-copy', since: at('studio/B-0001-before^{commit}'), server: new Map([[GEAR_AT, [{ oid: at(`HEAD:${GEAR}`) }]]]), looked: new Set(names.map((p) => p.toLowerCase())) }; const said = await lastCheck({ ...o, head: at('HEAD'), files: now.files });
@@ -101,7 +102,7 @@ describe.concurrent('the check by itself, with a list that is wrong on purpose',
     expect(await lastCheck({ repoRoot: s.repo.root, workDir: 'server-copy', head: s.repo.git('rev-parse', 'HEAD').trim(), since: s.repo.git('rev-parse', 'studio/B-0001-before^{commit}').trim(), files: now.files, server: new Map(), looked: new Set(names.map((p) => p.toLowerCase())) })).toEqual([{ path: file, detail: 'The map needs this file, and your working copy does not have it.' }]);
   });
   it('a copy of a map that only its loot file shows, outside mpmissions: the check finds it by itself; one deeper in the map, or with a mod, is a loot file like any other (D-053)', async () => {
-    const at = 'server-copy/old/db/types.xml'; const { o, but } = await right({ [at]: types(type('B')) }, true); expect(await but({})).toEqual(['types.xml: Only a map has such a file, and it does not lie in the folder of your map. Move the copy out of server-copy.']); expect(o.files.length).toBe(3);
+    const at = 'server-copy/old/db/types.xml'; const { o, but } = await right({ [at]: types(type('B')) }, true); expect(await but({})).toEqual(['types.xml: Only a map has such a file, and it does not lie in the folder of your map. Move this file out of server-copy.']); expect(o.files.length).toBe(3);
     const p = await right({ [`${M}/extra/db/types.xml`]: types(type('B')), 'server-copy/mods/X/db/types.xml': types(type('C')) }); expect(await p.but({})).toEqual([]);
   });
   it('one thing wrong at a time', async () => {
@@ -155,10 +156,11 @@ describe.concurrent('the check by itself, with a list that is wrong on purpose',
     expect(await lastCheck(o)).toEqual(two); expect(await lastCheck({ ...o, files: without(o.files, his) })).toEqual(expect.arrayContaining([{ path: his, detail: 'Your server would not have this file as it is in your working copy, and the list does not say so.' }, ...two]));
     s.repo.git('update-index', '--cacheinfo', `120000,${at(`HEAD:${his}`)},${his}`); s.repo.git('commit', '-q', '-m', 'link'); expect((await lastCheck({ ...o, head: at('HEAD') })).map((d) => d.detail)).toEqual(expect.arrayContaining([`The file it is to be copied from, ${his}, is not in Git as the list says.`]));
   });
+  // the name is an older one: neither is a map to go by, but since 30 December the backup stops Export (D-053)
   it('an example that a mod or a backup brings is no map, and a sign that does not exist is only a sign', async () => {
     const line = core('\t<ce folder="a&#x110000;b">', '\t\t<file name="x.xml" type="types" />', '\t</ce>', '\t<ce folder="c">', '\t\t<file name="x.xml" type="types" />', '\t</ce>'); const ex = 'server-copy/profile/mods/P', back = `${M}/backup`; const brings = (d: string) => ({ [`${d}/cfgeconomycore.xml`]: line, [`${d}/readme.txt`]: 'x', [`${d}/more/readme.txt`]: 'x' });
     const { o, but } = await right({ ...brings(ex), [`${ex}/cfglimitsdefinition.xml`]: FILES[LIMITS]! }); expect(await but({})).toEqual([]); for (const p of ['c/x.xml', 'more/cfgeconomycore.xml']) expect(await but({ files: [...o.files, { path: `${ex}/${p}`, change: 'delete', oid: null }] })).toEqual([]);
-    const COPY = 'cfgeconomycore.xml: Only a map has such a file, and it does not lie in the folder of your map. Move the copy out of server-copy.'; const b = await right(brings(back), true); expect(await why(b.s)).toEqual(['one-map']); expect(await b.but({})).toEqual([COPY]); for (const p of ['c/x.xml', 'more/cfgeconomycore.xml']) expect(await b.but({ files: [...b.o.files, { path: `${back}/${p}`, change: 'delete', oid: null }] })).toEqual([COPY]);
+    const COPY = 'cfgeconomycore.xml: Only a map has such a file, and it does not lie in the folder of your map. Move this file out of server-copy.'; const b = await right(brings(back), true); expect(await why(b.s)).toEqual(['one-map']); expect(await b.but({})).toEqual([COPY]); for (const p of ['c/x.xml', 'more/cfgeconomycore.xml']) expect(await b.but({ files: [...b.o.files, { path: `${back}/${p}`, change: 'delete', oid: null }] })).toEqual([COPY]);
     const w = await right({ [CORE]: core('\t<ce folder="a&#x110000;b">', '\t\t<file name="x.xml" type="types" />', '\t</ce>') }); expect(w.o.files.length).toBe(3); expect(await w.but({})).toEqual([]);
   });
   it('two files that are one to Windows, and a record that cannot be read', async () => {

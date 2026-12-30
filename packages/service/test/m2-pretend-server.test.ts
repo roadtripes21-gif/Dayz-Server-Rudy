@@ -16,7 +16,7 @@ const MAP = 'mpmissions/demo.island';
 /** The map lies beside mpmissions: Studio does not support that (docs/records/what-studio-supports.md), so whatever the owner does, no folder is made and the server stays as it was. */
 const BESIDE = 'map', IN = 'in mpmissions', OUT = 'beside mpmissions';
 async function refused(p: Pretend, was: Map<string, { bytes: Buffer }>) {
-  expect(await p.export(), p.said('A folder was made')).toBe(false); const now = await p.look(); expect(now.blocked).toBe(true); expect(now.checks.find((c: any) => c.id === 'one-map').items.map((i: any) => i.path)).toEqual(['server-copy/mpmissions', 'server-copy/map']);
+  expect(await p.export(), p.said('A folder was made')).toBe(false); const now = await p.look(); expect(now.blocked).toBe(true); expect(now.checks.find((c: any) => c.id === 'one-map').items.map((i: any) => i.path)).toEqual(['server-copy/mpmissions']);
   expect((await p.s.post('/api/export', { token: now.token })).status).toBe(409); expect([...p.server.all()].map(([f, { bytes }]) => [f, bytes.toString('hex')])).toEqual([...was].map(([f, { bytes }]) => [f, bytes.toString('hex')]));
 }
 
