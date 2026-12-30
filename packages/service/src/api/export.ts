@@ -6,14 +6,14 @@ import { lstat, mkdir, open, readFile, readdir, rename, rm } from 'node:fs/promi
 import { existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
-import { changedFilesSince, filesAt, UNKNOWN, type ChangedFile, type OnServer, type Version } from '../batch/changes';
+import { changedFilesSince, filesAt, UNKNOWN, type ChangedFile, type ChangedFiles, type OnServer, type Version } from '../batch/changes';
 import { healForExport } from '../batch/commit';
 import { BatchError } from '../batch/errors';
 import { assertFullWorkingCopy, git, gitCatBlobs, gitText, passedOver } from '../batch/git';
 import { checkManagedPath } from '../batch/paths';
 import { gitBlobOid } from '../batch/verify';
 import { perhapsKept, serverKeeps } from './missions';
-import { mapFaults } from './one-map';
+import { mapCheck, mapFaults, missingFiles, type MapFault, type MissingFile } from './one-map';
 import { studioGoesBy, Workspace } from './workspace';
 import { NOTHING_PLACED, onlyMarks, placedLoot, sentThere, usedWhereItLies } from '../loot/placed';
 import { checkWorkingCopy, type Check, type CheckItem } from './checks';
@@ -184,9 +184,9 @@ async function lookOver(o: Where & { all?: boolean }): Promise<Looked> {
   const changed = await changedFilesSince({ repoRoot: o.repoRoot, managedRoots: [o.workDir], onServer: onServerNow(newest), every: o.all, elsewhere: { of: async (files, had) => { held = new Map(files); loot = await placedLoot(o.repoRoot, o.workDir, files, had, disk); return loot.from; }, stays: (p) => usedWhereItLies(p, o.workDir), by: sentThere, marks: onlyMarks }, never: (p) => serverKeeps(p, o.workDir) });
   const looked = new Set<string>(); const server = onServerNow(newest);
   const mayHave = new Set([...server].filter(([, may]) => may.some((v) => v.oid !== null)).map(([p]) => p.toLowerCase())); const offServer = new Set([...server.keys()].map((p) => p.toLowerCase()).filter((p) => !mayHave.has(p))); // under none of its spellings
-  const start = changed.since === null ? null : [...(await filesAt(o.repoRoot, changed.since, [o.workDir])).keys()]; const onServer = new Set([...mayHave, ...(start ?? []).map((p) => p.toLowerCase()).filter((p) => !offServer.has(p))]);
+  const atStart = changed.since === null ? null : await filesAt(o.repoRoot, changed.since, [o.workDir]); const start = atStart && [...atStart.keys()]; const onServer = new Set([...mayHave, ...(start ?? []).map((p) => p.toLowerCase()).filter((p) => !offServer.has(p))]);
   const maps = mapFaults([...held.keys()], start, o.workDir, onServer); // one complete map, the one of the start
-  const checks = await checkWorkingCopy({ ...o, files: changed.files, outside: changed.outside, loot, looked, offServer, maps });
+  const checks = await checkWorkingCopy({ ...o, files: changed.files, outside: changed.outside, loot, looked, offServer });
   // every file Git has, not only those on the list: one that only looks the same to Git would be on no list at all (F-538)
   const mine = new Set(changed.files.map((f) => f.source ?? f.path)); const rest = [...held].filter(([p, f]) => !mine.has(p) && /^100/.test(f.mode)).map(([path, f]) => ({ path, oid: f.oid }));
   const other = await otherBytes(o.repoRoot, [...changed.files, ...rest].filter((f) => !changed.outside.includes(('source' in f ? f.source : undefined) ?? f.path)));
@@ -212,6 +212,8 @@ async function lookOver(o: Where & { all?: boolean }): Promise<Looked> {
   if (like.length) checks.push({ id: 'server-like', level: 'look', items: like.map((path) => { const its = changed.leftOutside.filter((p) => p.toLowerCase().startsWith(`${path.toLowerCase()}/`)); return { path, detail: its.length ? `${its.slice(0, 3).join(', ')}${its.length > 3 ? ` and ${its.length - 3} more` : ''}: ${UNSAVED}` : 'Nothing in this folder is on a list here.' }; }) });
   // a "Fix" line names a file as it lies in the working copy: on the list that file stands under its place on the server
   for (const c of checks) if (c.level === 'fix') for (const i of c.items) { const there = changed.files.filter((f) => f.source?.toLowerCase() === i.path.toLowerCase()).map((f) => f.path); if (there.length) i.also = [...(i.also ?? []), ...there]; }
+  // while the map is not right, nothing can be said about the server: only what is wrong, and one way to put it right (one-map.ts)
+  if (maps.length) { const map = mapCheck(maps, await aboutMap(o, { changed, held, start: atStart ?? new Map(), server, faults: maps, copiedAt: newest?.last?.commit ?? changed.since, unsaved: [...new Set([...changed.outside, ...unseen])], waiting: [...checks] })); checks.splice(0, checks.length, map); changed.files = []; }
   // last of all, by code that shares nothing with the above: would the server then hold what the working copy says? While another "Fix" line stands, no folder is made anyway
   if (!checks.some((c) => c.level === 'fix')) { const doubts = await lastCheck({ ...o, head: changed.head, since: changed.since, files: changed.files, server, looked }); if (doubts.length) checks.unshift({ id: 'last-check', level: 'fix', items: doubts }); }
   const files = changed.files.map((f) => ({ ...f, name: nameOf(f.path, o.workDir) }));
@@ -226,6 +228,35 @@ async function lookOver(o: Where & { all?: boolean }): Promise<Looked> {
       token: createHash('sha256').update(JSON.stringify([changed.since, changed.head, newest?.object ?? null, !!o.all, content(changed.files), checks.filter((c) => c.level === 'fix')])).digest('hex'),
     },
   };
+}
+
+/** What is missing beside the map, and whether a map file was ever here. What Studio saved last counts too: it may not have gone to the server yet. */
+async function aboutMap(o: Where, a: { changed: ChangedFiles; held: ReadonlyMap<string, { oid: string }>; start: ReadonlyMap<string, { oid: string }>; server: OnServer; faults: readonly MapFault[]; /** The commit that the server has, as far as he said. */ copiedAt: string | null; unsaved: string[]; waiting: Check[] }): Promise<Parameters<typeof mapCheck>[1]> {
+  const at = await lastChange(o.repoRoot, a.changed.head); const none = new Map<string, { oid: string }>(); const saved = at === null ? none : await filesAt(o.repoRoot, `refs/tags/studio/${at}-after`, [o.workDir]);
+  const small = <T,>(m: Iterable<readonly [string, T]>) => new Map([...m].map(([p, v]) => [p.toLowerCase(), v])); const server = small([...a.server].sort(([, x], [, y]) => Number(x.some((v) => v.oid !== null)) - Number(y.some((v) => v.oid !== null)))) /* two spellings: the one that is there counts */, start = small(a.start), last = small(saved); const known = new Map<string, MissingFile['known']>();
+  const went = await deletions(o, a.changed.head); // what it held last is its newest version
+  for (const p of [...saved.keys(), ...a.start.keys(), ...a.server.keys()]) {
+    const k = p.toLowerCase(); const may = server.get(k)?.map((v) => v.oid) ?? (start.has(k) ? [start.get(k)!.oid] : [null]); const there = may.filter((oid) => oid !== null); const mine = went.get(p)?.oid ?? last.get(k)?.oid;
+    if (!known.has(p) && (there.length || mine !== undefined)) known.set(p, !there.length ? 'saved' : mine !== undefined && there.some((oid) => oid !== mine) ? 'newer' : there.length < may.length ? 'perhaps' : 'server');
+  }
+  // What came by hand since the last export and went again is on no list above. Not named: a file that also has a place on those lists, one that lies somewhere else now where nothing is wrong (he moved it there), and what lay where no
+  // file of a map belongs, such as a backup that he took away again.
+  const since = new Set((await gitText(o.repoRoot, ['rev-list', a.copiedAt === null ? a.changed.head : `${a.copiedAt}..${a.changed.head}`])).split('\n')); const lists = new Set([...known.keys()].map((p) => p.toLowerCase()));
+  const named = a.faults.flatMap((f) => (f.kind === 'gone' ? f.about : f.kind === 'extra' || f.kind === 'copy' ? [f.path] : [])).map((d) => `${d.toLowerCase()}/`);
+  const homes = new Set<string | null>([...a.start.values(), ...saved.values(), ...[...a.server.values()].flat(), ...[...a.held].filter(([p]) => !named.some((d) => p.toLowerCase().startsWith(d))).map(([, f]) => f)].map((f) => f.oid));
+  const came = [...went].filter(([p, w]) => !w.own && since.has(w.commit) && !homes.has(w.oid) && !lists.has(p.toLowerCase()) && !server.has(p.toLowerCase())).map(([p]) => p);
+  const odd = mapFaults([...a.start.keys(), ...came], [...a.start.keys()], o.workDir).filter((f) => f.kind === 'extra' || f.kind === 'copy' || f.kind === 'loose').map((f) => f.path.toLowerCase());
+  for (const p of came) if (!odd.some((d) => p.toLowerCase() === d || p.toLowerCase().startsWith(`${d}/`))) known.set(p, 'saved');
+  const ever = new Set<string>(); for (const f of a.faults) if (f.kind === 'missing' && (await gitText(o.repoRoot, ['log', '-1', '--format=%H', a.changed.head, '--', `:(literal,icase)${f.path}`])).trim()) { ever.add(f.path.toLowerCase()); if (![...known.keys()].some((p) => p.toLowerCase() === f.path.toLowerCase())) known.set(f.path, 'saved'); }
+  return { missing: missingFiles(known, a.held.keys(), [...went].filter(([, w]) => w.own).map(([p]) => p), o.workDir), ever, unsaved: a.unsaved, waiting: a.waiting };
+}
+
+/** When each file went that was ever deleted, the last time, and whether a save or a restore of Studio did it (`own`): then it is gone on purpose. `oid`: what it held. */
+async function deletions(o: Where, head: string): Promise<Map<string, { commit: string; own: boolean; oid: string }>> {
+  const tags = await gitText(o.repoRoot, ['for-each-ref', '--format=%(objectname) %(*objectname)', 'refs/tags/studio']); const studios = new Set(tags.split(/\s+/).filter(Boolean));
+  const log = await gitText(o.repoRoot, ['log', '--no-renames', '--diff-filter=D', '--raw', '--no-abbrev', '-z', '--format=%x01%H', head, '--', `:(literal)${o.workDir}`]); const last = new Map<string, { commit: string; own: boolean; oid: string }>();
+  for (const part of log.split('\x01').slice(1)) { const at = part.slice(0, part.search(/[^0-9a-f]/)); for (const [, oid, p] of part.matchAll(/:\d+ \d+ ([0-9a-f]+) [0-9a-f]+ D\0([^\0]+)/g)) if (!last.has(p!)) last.set(p!, { commit: at, own: studios.has(at), oid: oid! }); }
+  return last;
 }
 
 /** Words that the screen goes by too (ui/src/export/model.ts). */

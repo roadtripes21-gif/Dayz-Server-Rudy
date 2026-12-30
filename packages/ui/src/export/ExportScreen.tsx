@@ -5,7 +5,7 @@ import { errorText } from '../shell/unsent';
 import { onTold, useInFront } from '../shell/otherWindows';
 import { formatWhen } from '../history/model';
 import { LOOT_FOLDER } from '@studio/core/src/loot/files';
-import { asFarAsKnown, CHANGE, checkSaid, checkSummary, emptyText, LEVEL, listTitle, LOOK_FIRST, lookFirst, lootPlaces, madeText, notListed, toPutRight, WAITING, whatChanged, whyEmpty, type Trust } from './model';
+import { asFarAsKnown, CHANGE, checkSaid, checkSummary, emptyText, LEVEL, listTitle, LOOK_FIRST, lookFirst, lootPlaces, madeText, mapSteps, MISSING, missingTitle, notListed, toPutRight, WAITING, whatChanged, whyEmpty, type Trust } from './model';
 
 const Pill = ({ tone, children }: { tone: string; children: React.ReactNode }) => <span className={`pill ${tone}`}>{children}</span>;
 const files = (n: number) => `${n.toLocaleString('en-GB')} file${n === 1 ? '' : 's'}`;
@@ -131,7 +131,7 @@ export function ExportScreen({ api }: { api: StudioApi }) {
                     </table>
                   </div>
                 ) : <div className="sub" data-testid="no-files">{emptyText(state.since.kind, trust, why)}</div>}
-                {state.since.kind === 'first' || state.since.kind === 'none' ? <div className="sub exp-hand">Changes you saved in Git by hand before Studio's first change are not on this list.</div> : null}
+                {why !== 'map' && (state.since.kind === 'first' || state.since.kind === 'none') ? <div className="sub exp-hand">Changes you saved in Git by hand before Studio's first change are not on this list.</div> : null}
               </section>
 
               {state.files.length || made ? (
@@ -225,13 +225,33 @@ function CheckRow({ c, toCopy, trust, seen, more }: { c: ExportCheck; toCopy: nu
     <div className="exp-check" data-testid={`check-${c.id}`}>
       <Pill tone={level.tone}>{level.label}</Pill>
       <div><b>{bold}</b> {rest} {c.items.length ? <button type="button" className="link" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Show'}</button> : null}
-        {open && c.items.length ? (
+        {open && c.map ? <MapHelp c={c} m={c.map} trust={trust} /> : open && c.items.length ? (
           <ul className="exp-items">
             {c.items.slice(0, SHOWN).map((i, k) => <li key={k}><span className="mono">{i.path}</span>: {i.detail}</li>)}
             {c.items.length > SHOWN ? <li>{trust === 'checking' ? 'and more' : `and ${(c.items.length - SHOWN).toLocaleString('en-GB')} more`}</li> : null}
           </ul>
         ) : null}
       </div>
+    </div>
+  );
+}
+
+/** While the map is not right: what Studio sees, every missing file, and the one set of steps. Nothing else on Export says what to do then. */
+function MapHelp({ c, m, trust }: { c: ExportCheck; m: NonNullable<ExportCheck['map']>; trust: Trust }) {
+  const folders = new Map<string, typeof m.missing>(); for (const f of m.missing) { const at = f.path.slice(0, f.path.lastIndexOf('/')); folders.set(at, [...(folders.get(at) ?? []), f]); }
+  return (
+    <div className="exp-map" data-testid="map-help">
+      <ul>{c.items.map((i) => <li key={i.path}><span className="mono">{i.path}</span>: {i.detail}</li>)}</ul>
+      {m.missing.length ? (
+        <div data-testid="missing"><b>{trust === 'checking' ? 'Files are missing from their usual places.' : missingTitle(m)}</b>
+          <div className="exp-missing">{[...folders].map(([at, list]) => (
+            <div key={at}><div className="mono">{at}</div><ul>{list.map((f) => <li key={f.path}><span className="mono">{f.path.slice(at.length + 1)}</span>{MISSING[f.known] ? <span className="sub"> {MISSING[f.known]}</span> : null}</li>)}</ul></div>
+          ))}</div>
+        </div>
+      ) : null}
+      {m.unsaved.length ? <div data-testid="unsaved"><b>Not saved in Git yet, so Studio does not count it here:</b> <span className="mono">{m.unsaved.join(', ')}</span></div> : null}
+      <div><b>What to do</b><ol className="exp-steps">{mapSteps(m).map((t) => <li key={t}>{t}</li>)}</ol></div>
+      {m.waiting.some((w) => w.level === 'fix' && w.id !== 'outside') ? <div className="sub">Studio also found other things to put right. It shows them when your map is right.</div> : null}
     </div>
   );
 }

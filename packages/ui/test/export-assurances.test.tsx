@@ -7,7 +7,7 @@ import { render, screen, fireEvent, cleanup, act } from '@testing-library/react'
 import './wait';
 import { App } from '../src/App';
 import type { ExportState } from '../src/api';
-import { checkSaid, checkText, listTitle, notListed } from '../src/export/model';
+import { checkSaid, checkText, listTitle, mapSteps, MISSING, missingTitle, notListed } from '../src/export/model';
 import { fakeApi } from './fixtures';
 
 class Channel { static open: Channel[] = []; onmessage: ((e: { data: unknown }) => void) | null = null; constructor() { Channel.open.push(this); } postMessage() {} close() { Channel.open = Channel.open.filter((c) => c !== this); } }
@@ -24,11 +24,13 @@ const folder = (o: Partial<NonNullable<ExportState['latest']>> = {}) => ({ id: '
 const COPIED = { kind: 'copied' as const, id: 'E-0000', at: '2020-03-04T10:00:00', after: 'B-0007' };
 const LOOT = 'mpmissions/demo.island/mod_loot'; const loot = [file('mpmissions/demo.island/cfgeconomycore.xml'), file(`${LOOT}/Demo_Gear/types.xml`, { source: 'server-copy/mods/Demo Gear/types.xml', items: null }), file(`${LOOT}/Demo_Cars/types.xml`, { source: 'server-copy/mods/Demo Cars/types.xml', items: null, change: 'new' }), file(`${LOOT}/Demo_Old/types.xml`, { items: null, change: 'delete' })];
 const IGNORED = 'Git was told to ignore this file, so Studio cannot compare it, save it or copy it.';
+/** While the map is not right: one line, no list (service/src/api/one-map.ts). */
+const mapLine = (o: Partial<NonNullable<Check['map']>> = {}): Check => ({ id: 'one-map', level: 'fix', items: [{ path: 'server-copy/zones/x.json', detail: 'a detail' }], map: { missing: [{ path: 'server-copy/zones/a.json', known: 'server' }, { path: 'server-copy/zones/b.json', known: 'newer' }, { path: 'server-copy/db/c.xml', known: 'saved' }], atStart: false, never: [], further: true, unsaved: ['server-copy/zones/x.json'], waiting: [{ id: 'loot-lines', level: 'fix', items: [{ path: 'x', detail: 'Take the line out.' }] }], ...o } });
 const STATES: Record<string, ExportState> = {
   "a folder with the mods' loot files": state({ files: loot, latest: folder({ files: 3, deletes: [`${LOOT}/Demo_Old/types.xml`] }) }), 'a line without its loot file': state({ files: loot, blocked: true, latest: folder({ current: false }), checks: checks({ 'loot-lines': 'fix' }) }),
   'everything copied, and a loot file of which it is not certain that it belongs at its place': state({ files: [], since: COPIED, blocked: true, checks: checks({ 'loot-lines': 'fix' }) }), 'nothing changed yet, and a file that Git was told to ignore': state({ files: [], since: { kind: 'none' }, blocked: true, checks: checks({ outside: 'fix' }).map((c) => (c.id === 'outside' ? { ...c, items: [{ path: 'server-copy/zones/x.json', detail: IGNORED }] } : c)) }),
   'a list that the last check does not trust': state({ blocked: true, latest: folder({ current: false }), checks: checks({ 'last-check': 'fix' }) }),
-  'more than one map': state({ files: loot, blocked: true, latest: folder({ current: false }), checks: checks({ 'one-map': 'fix' }) }),
+  'more than one map': state({ files: [], blocked: true, latest: folder({ current: false }), checks: [mapLine()] }), 'more than one map, and nothing exported yet': state({ files: [], since: { kind: 'none' }, blocked: true, checks: [mapLine({ missing: [], waiting: [] })] }),
   'a map without one of its files': state({ files: loot, blocked: true, latest: folder({ current: false }), checks: checks({ 'map-files': 'fix', names: 'look' }) }),
   'files of the running server in Git': state({ checks: checks({ 'server-own': 'look', 'server-like': 'look' }) }), 'everything copied, and files of the running server in Git': state({ files: [], since: COPIED, checks: checks({ 'server-own': 'look' }) }),
   'everything copied': state({ files: [], since: COPIED }), 'nothing changed yet': state({ files: [], since: { kind: 'none' } }), 'nothing changed since the start': state({ files: [], since: { kind: 'start' } }),
@@ -51,6 +53,7 @@ const MAY_STAY: (string | RegExp)[] = [
   /^(db|zones)\/\w+\.(xml|json)$/, /^mpmissions\/demo\.island\/[\w/]+\.xml$/, /^the whole file \(B-\d+\)$/, /^its line was taken out \(B-\d+\)$/, /^\d+ items? \(B-\d+\)$/, /^(made|deleted) in B-\d+$/, /^listed because /, /^put back by a restore \(/, 'Look first', /see the "Fix" line above$/,
   /^last copied .*\(after B-0007\)$/, /^Changes you saved in Git by hand before /, 'Put the "Fix" lines above right first.', /^The last folder, E-0001, (is no longer on the disk|no longer holds what Studio put in it)/, /^If (you have not copied its files|you had already copied)/,
   /^(I had already |The server was stopped, and I )/, /^Did you copy E-0001 to your server\?$/, /^It was made .* Choose Yes only if /, 'Fix', 'Look', ': a detail', `: ${IGNORED}`, 'server-copy/zones/x.json', 'and more',
+  /^server-copy\/(zones|db)$/, /^[abc]\.(json|xml)$/, ...Object.values(MISSING).filter(Boolean), 'Files are missing from their usual places.', 'Not saved in Git yet, so Studio does not count it here:', 'What to do', ...mapSteps(mapLine().map!), ...mapSteps(mapLine({ missing: [] }).map!), 'Studio also found other things to put right. It shows them when your map is right.', /^Something in your working copy has to be put right first: see the "Fix" line above\. Until your map is right, Studio lists nothing/,
 ];
 /** `counted`: he is in another program. While a request runs, a line about something wrong stays as well, but not how many (F-482). */
 const mayStay = (l: string, s: ExportState, counted = false) => MAY_STAY.some((m) => (typeof m === 'string' ? m === l : m.test(l))) || s.checks.filter((c) => c.level !== 'ok').some((c) => (counted ? checkText(c, 3, notListed(s.checks)) : checkSaid(c, 3, 'checking', new Date(), notListed(s.checks))).some((t) => t.trim() === l));
@@ -94,19 +97,19 @@ describe('while Studio looks again, nothing of the older answer is called right'
 /** While he is in another program he is copying: the steps and what to do with each file stay, under a heading that says when it was true. "OK" stands beside a line with that time. */
 const COPYING: (string | RegExp)[] = [
   'OK', 'Replace', 'New file', 'Delete', 'Copy them across', 'Delete on the server', 'Stop the server first.', /^A running server can overwrite these files/, 'Stop the server.', 'Copy each file to the same place you took it from.', 'Copy each file to the same place you took it from. Only the files in a folder are different: they go into , as the list above shows. Make any folder your server does not have.', 'mod_loot', LOOT, 'Delete on the server:', 'Start the server.',
-  'X:\\Demo\\studio\\export\\E-0001', 'nothing marked as copied yet', /^No server file had changed/, /^(The list above is not what this folder holds|Something in your working copy has to be put right first|A file in the "Fix" line above was changed outside Studio)/, // these three say what is wrong
+  'X:\\Demo\\studio\\export\\E-0001', 'nothing marked as copied yet', /^No server file had changed/, /^(The list above is not what this folder holds|Something in your working copy has to be put right first|A file in the "Fix" line above was changed outside Studio)/, /^\d+ files are missing from their usual places\./, // these four say what is wrong
 ];
 describe('a file changed outside Studio', () => {
   it('is in no list, so no line speaks of "the changed files" or says that nothing changed', async () => {
     for (const [name, s] of Object.entries(STATES)) { const { first } = open(s); await first(); if (!lines().includes('Hide checks')) await press('Show checks'); 
       const read = (when: string) => { const all = lines().join(' | '); if (notListed(s.checks)) { expect(all, `${name}, ${when}`).toContain('Names in the files on the list.'); expect(all, `${name}, ${when}`).not.toMatch(/in the changed files|Changed files can be read|\| Changed files\.|at 14:03\. \| Nominal and min\.|There are none to copy\.|nothing changed yet|No server file ha[sd] changed|files? changed since|Nothing to copy( \||$)/); } else expect(all, `${name}, ${when}`).not.toMatch(/files on the list/i); };
-      read('fresh'); act(() => { window.dispatchEvent(new Event('blur')); }); expect(lines().join(' | '), name).toMatch(/OK when Studio checked/); read('away'); act(() => { window.dispatchEvent(new Event('focus')); }); read('checking again'); cleanup();
+      read('fresh'); act(() => { window.dispatchEvent(new Event('blur')); }); if (s.checks.some((c) => c.level === 'ok')) expect(lines().join(' | '), name).toMatch(/OK when Studio checked/); else expect(lines().join(' | '), name).not.toMatch(/\bOK\b/); /* while the map is not right nothing else is said, so nothing is OK */ read('away'); act(() => { window.dispatchEvent(new Event('focus')); }); read('checking again'); cleanup();
     }
   });
 });
 describe('Export stops, and the list is empty', () => {
   it('no sentence says that no server file has changed or that there is nothing to copy (Codex X-2 of 28 December)', async () => {
-    let n = 0; for (const [name, s] of Object.entries(STATES)) { if (!s.blocked || s.files.length) continue; n++; const { first } = open(s); await first(); const all = lines().join(' | '); expect(all, name).toContain('Nothing to copy yet'); expect(all, name).not.toMatch(/No server file ha[sd] changed|nothing changed yet|Nothing to copy( \||$)/); expect(all, name).toMatch(/Something in your working copy has to be put right first: see the "Fix" line above\.|A file in the "Fix" line above was changed outside Studio/); cleanup(); } expect(n).toBe(4);
+    let n = 0; for (const [name, s] of Object.entries(STATES)) { if (!s.blocked || s.files.length) continue; n++; const { first } = open(s); await first(); const all = lines().join(' | '); expect(all, name).toContain('Nothing to copy yet'); expect(all, name).not.toMatch(/No server file ha[sd] changed|nothing changed yet|Nothing to copy( \||$)/); expect(all, name).toMatch(/Something in your working copy has to be put right first: see the "Fix" line above\.|A file in the "Fix" line above was changed outside Studio/); cleanup(); } expect(n).toBe(6);
   });
 });
 describe('while he is in another program, what was right is said with its time', () => {
@@ -166,4 +169,21 @@ describe('the heading of the list (Codex X-8 of 26 Dec)', () => {
   it('a folder with only files to delete is not headed "Copy them across"', async () => {
     const { first } = open(STATES['a folder with only a deletion']!); await first(); expect(lines()).toContain('Delete on the server'); expect(lines()).not.toContain('Copy them across');
   });
+});
+
+describe('while the map is not right (four reviews of pull request 111, and Codex on the plan of 30 December)', () => {
+  const all = (o: Partial<NonNullable<Check['map']>> = {}) => mapSteps(mapLine(o).map!);
+  it('the screen shows what is wrong, every missing file with what Studio knows of it, and one set of steps; no list for the server, and no other advice', async () => {
+    const many = Array.from({ length: 240 }, (_, i) => ({ path: `server-copy/profile/deep/f${i}.json`, known: 'server' as const })); const s = state({ files: [], blocked: true, checks: [mapLine({ missing: many })] }); const { first } = open(s); await first(); const now = lines();
+    expect(document.querySelectorAll('[data-testid="missing"] li')).toHaveLength(240); expect(now).toContain('240 files are missing from their usual places. Your server may still have them. Here are all 240.'); expect(now.filter((l) => l === 'server-copy/profile/deep')).toHaveLength(1); // each folder once, each file in it
+    expect(document.querySelectorAll('.exp-files')).toHaveLength(0); expect(now.join('\n')).not.toMatch(/Take the line out|Delete|Stop the server/); expect(now).toContain('Something in your working copy has to be put right first: see the "Fix" line above. Until your map is right, Studio lists nothing for your server.'); for (const t of all({ missing: many })) expect(now).toContain(t);
+    expect(now).toContain('Studio also found other things to put right. It shows them when your map is right.');
+  });
+  it('no step says that something can go, but for a backup he put there himself, and then only when the server cannot have it; none sends him to History; each set ends with someone to ask', () => {
+    const one = [{ path: 'server-copy/profile/a.json', known: 'server' as const }]; for (const missing of [[], one, [...one, { path: 'server-copy/b', known: 'newer' as const }]]) for (const never of [[], ['server-copy/mpmissions/a.map/db/types.xml'], ['x/y/z/a', 'x/y/z/b']]) for (const further of [false, true]) for (const atStart of [false, true]) {
+      const steps = all({ missing, never, further, atStart }), text = steps.join(' '); expect(text).toMatch(/ask for help/i); expect(text).not.toMatch(/\b(delete|move .* out|take .* (out|away)|remove (it|them|this))\b/i); if (/History/.test(text)) expect(text).toContain('Do not go back in History for this: that also undoes changes you approved.');
+      expect(text.includes('outside server-copy')).toBe(further && !atStart); expect(text.includes('Use the newest version: an older copy would undo changes you approved.')).toBe(missing.length > 0 && !atStart); expect(text.includes('First make sure that no missing file is in it.')).toBe(further && missing.length > 0 && !atStart); if (atStart) expect(steps).toHaveLength(2);
+    }
+  });
+  it('one missing file and several', () => { const f = (n: number) => missingTitle(mapLine({ missing: Array.from({ length: n }, (_, i) => ({ path: `x/${i}`, known: 'server' as const })) }).map!); expect(f(1)).toBe('1 file is missing from its usual place. Your server may still have it.'); expect(f(2)).toBe('2 files are missing from their usual places. Your server may still have them. Here are all 2.'); });
 });

@@ -55,6 +55,8 @@ function named(text: string): string[] {
 }
 
 const OWN = 'mod_loot/added_by_studio/added_types.xml', CORE = 'cfgeconomycore.xml';
+/** The same as on Export: never what can go (one-map.ts). */
+const HELP = 'Put back what was moved by mistake. If you are not sure, leave everything as it is and ask for help.';
 /** The folder of the map in front of `mod_loot/`, when the file lies in there. */
 const mapOfPlace = (key: string): string | null => /^(.*?)\/mod_loot\//.exec(key)?.[1] ?? null;
 
@@ -139,10 +141,10 @@ export async function lastCheck(o: LastCheck): Promise<Doubt[]> {
   // 5. one map, whole, and the one of the start: without that no list can be right, also when every line of it does what it says (docs/records/what-studio-supports.md)
   const mapsIn = (keys: Iterable<string>) => new Set([...keys].filter((k) => k.startsWith(`${root}mpmissions/`) && !servers(k)).map((k) => k.slice(root.length).split('/')).filter((p) => p.length > 2).map((p) => `${root}mpmissions/${p[1]}`));
   const maps = mapsIn(now.keys()), first = mapsIn(start.map((f) => same(f.path)));
-  if (maps.size !== 1) doubt(`${o.workDir}/mpmissions`, maps.size ? 'It holds more than one folder, and Studio works with one map. Move the others out of server-copy.' : 'There is no map in it.');
-  for (const m of first) if (!maps.has(m)) doubt(names0(m), 'This map was there at the start and is gone from your working copy. Put its folder back, under its old name. Do not delete it on your server.');
-  for (const m of maps) for (const f of [CORE, 'cfglimitsdefinition.xml', 'db/types.xml']) if (!now.has(`${m}/${f}`)) doubt(`${names0(m)}/${f}`, 'The map needs this file, and your working copy does not have it.');
+  if (maps.size !== 1) doubt(`${o.workDir}/mpmissions`, maps.size ? `It holds more than one folder, and Studio works with one map. ${HELP}` : `There is no map in it. ${HELP}`);
+  for (const m of first) if (!maps.has(m)) doubt(names0(m), `This map was there at the start and is gone from your working copy. Do not delete it on your server. ${HELP}`);
+  for (const m of maps) for (const f of [CORE, 'cfglimitsdefinition.xml', 'db/types.xml']) if (!now.has(`${m}/${f}`)) doubt(`${names0(m)}/${f}`, `The map needs this file, and your working copy does not have it. ${HELP}`);
   // a db/types.xml deeper in mpmissions is a loot file like any other
-  for (const [k, f] of now) if (([CORE, 'cfglimitsdefinition.xml'].includes(posix.basename(k)) || (k.endsWith('/db/types.xml') && !k.startsWith(`${root}mpmissions/`))) && !maps.has(posix.dirname(k)) && !k.split('/').slice(0, -1).includes('mods')) doubt(f.path, 'Only a map has such a file, and it does not lie in the folder of your map. Move this file out of server-copy.');
+  for (const [k, f] of now) if (([CORE, 'cfglimitsdefinition.xml'].includes(posix.basename(k)) || (k.endsWith('/db/types.xml') && !k.startsWith(`${root}mpmissions/`))) && !maps.has(posix.dirname(k)) && !k.split('/').slice(0, -1).includes('mods')) doubt(f.path, `Only a map has such a file, and it does not lie in the folder of your map. ${HELP}`);
   return [...out.values()].sort((a, b) => (a.path < b.path ? -1 : 1));
 }
