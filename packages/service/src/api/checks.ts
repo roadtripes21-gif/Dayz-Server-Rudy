@@ -5,7 +5,7 @@ import { checkTypesNames, parseJson, parseTrader, parseTradersMap, parseTypes, t
 import { Workspace, classify } from './workspace';
 import { strictXmlFaults } from './xml-strict';
 import type { PlacedLoot } from '../loot/placed';
-import { linesWithoutFile, strayFiles } from '../loot/unplaced';
+import { linesWithoutFile, strayFiles, unclearLines } from '../loot/unplaced';
 import { gameMaps, type GameMap, inModLoot, isOwnFile, ofMap } from './missions';
 
 export type CheckId = 'outside' | 'not-gone' | 'other-bytes' | 'changed-readable' | 'min-above-nominal' | 'names' | 'limits-untouched' | 'duplicates' | 'market-no-types' | 'other-unreadable' | 'loot-lines' | 'loot-folder' | 'last-check' | 'server-own' | 'server-like' | 'one-map';
@@ -62,7 +62,7 @@ export async function checkWorkingCopy(o: { repoRoot: string; workDir: string; f
   // one that was changed outside Studio is not on the list, and it is not untouched either
   for (const path of o.outside) if (/^cfglimitsdefinition(user)?\.xml$/i.test(posix.basename(path)) && !limitsFiles.some((f) => f.path === path)) limitsFiles.push({ path, detail: there.has(path) ? 'This file was changed. Studio never changes it.' : 'This file was deleted.' });
 
-  const unplaced = await linesWithoutFile(ws, o.repoRoot, listed, o.files, o.loot); const strays = strayFiles(o.loot);
+  const unplaced = await linesWithoutFile(ws, o.repoRoot, listed, o.files, o.loot); unplaced.push(...await unclearLines(ws, listed, unplaced)); const strays = strayFiles(o.loot);
   return [
     check('outside', 'fix', o.outside.map((path) => ({ path, detail: 'Changed outside Studio and not saved in History.' }))),
     // a fault that is only a note must not leave this line saying that every file opens cleanly (Codex X-8)

@@ -110,6 +110,7 @@ describe.concurrent('the check by itself, with a list that is wrong on purpose',
     const at = 'server-copy/old/db/types.xml'; const { o, but } = await right({ [at]: types(type('B')) }, true); expect(await but({})).toEqual([`types.xml: Only a map has such a file, and it does not lie in the folder of your map. ${HELP}`]); expect(o.files.length).toBe(3);
     const p = await right({ [`${M}/extra/db/types.xml`]: types(type('B')), 'server-copy/mods/X/db/types.xml': types(type('C')) }); expect(await p.but({})).toEqual([]);
   });
+  it('a folder in mpmissions with only what Windows puts in it by itself is no second map', async () => { const { but } = await right({ 'server-copy/mpmissions/b.map/desktop.ini': 'x', 'server-copy/mpmissions/b.map/deep/Thumbs.db': 'x' }); expect(await but({})).toEqual([]); });
   it('one thing wrong at a time', async () => {
     const { o, oid, but } = await right(); const del = (path: string): Planned => ({ path, change: 'delete', oid: null }); const NOT = 'Your server would not have this file as it is in your working copy, and the list does not say so.';
     expect(await but({ files: without(o.files, OWN) })).toEqual([`types.xml: ${NOT}`]);
@@ -166,7 +167,7 @@ describe.concurrent('the check by itself, with a list that is wrong on purpose',
     const line = core('\t<ce folder="a&#x110000;b">', '\t\t<file name="x.xml" type="types" />', '\t</ce>', '\t<ce folder="c">', '\t\t<file name="x.xml" type="types" />', '\t</ce>'); const ex = 'server-copy/profile/mods/P', back = `${M}/backup`; const brings = (d: string) => ({ [`${d}/cfgeconomycore.xml`]: line, [`${d}/readme.txt`]: 'x', [`${d}/more/readme.txt`]: 'x' });
     const { o, but } = await right({ ...brings(ex), [`${ex}/cfglimitsdefinition.xml`]: FILES[LIMITS]! }); expect(await but({})).toEqual([]); for (const p of ['c/x.xml', 'more/cfgeconomycore.xml']) expect(await but({ files: [...o.files, { path: `${ex}/${p}`, change: 'delete', oid: null }] })).toEqual([]);
     const COPY = `cfgeconomycore.xml: Only a map has such a file, and it does not lie in the folder of your map. ${HELP}`; const b = await right(brings(back), true); expect(await why(b.s)).toEqual(['one-map']); expect(await b.but({})).toEqual([COPY]); for (const p of ['c/x.xml', 'more/cfgeconomycore.xml']) expect(await b.but({ files: [...b.o.files, { path: `${back}/${p}`, change: 'delete', oid: null }] })).toEqual([COPY]);
-    const w = await right({ [CORE]: core('\t<ce folder="a&#x110000;b">', '\t\t<file name="x.xml" type="types" />', '\t</ce>') }); expect(w.o.files.length).toBe(3); expect(await w.but({})).toEqual([]);
+    const w = await right({ [CORE]: core('\t<ce folder="a&#x110000;b">', '\t\t<file name="x.xml" type="types" />', '\t</ce>') }, true); expect(await why(w.s)).toEqual(['loot-lines']); expect(w.o.files.length).toBe(3); expect(await w.but({})).toEqual([]);
   });
   it('two files that are one to Windows, and a record that cannot be read', async () => {
     const { s, o, but } = await right(); s.repo.git('-c', 'core.ignorecase=false', 'update-index', '--add', '--cacheinfo', `100644,${s.repo.git('rev-parse', `HEAD:${CARS}`).trim()},${CARS.replace('types', 'TYPES')}`); s.repo.git('commit', '-q', '-m', 'two names');

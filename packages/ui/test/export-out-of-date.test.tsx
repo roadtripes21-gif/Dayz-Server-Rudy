@@ -256,6 +256,12 @@ describe('a check that fails, and a step that is running', () => {
     expect(screen.getAllByRole('alert').map((a) => a.textContent)).toEqual(['The files changed after this list was made.', 'Git gave no answer.']);
     fireEvent.click(btn('Check again')); expect(screen.queryByRole('alert')).toBeNull();
   });
+  it('the reason why the folder was not made goes when the map turns out not to be ready: then only that is on the screen (D-053)', async () => {
+    const make = later<ExportState>(); const { asked } = byHand({ makeExport: () => make.promise }); await asked[0]!.answer(state()); yes();
+    fireEvent.click(btn('Make the export folder')); await make.fail('The files changed after this list was made.');
+    await asked[1]!.answer(state({ files: [], since: { kind: 'none' }, blocked: true, latest: null, checks: [{ id: 'one-map', level: 'fix', items: [{ path: 'server-copy/mpmissions', detail: 'a detail' }] }] })); expect(body()).toContain('a detail'); expect(screen.queryByRole('alert')).toBeNull();
+    leave(); comeBack(); await asked[2]!.answer(state()); expect(screen.getAllByRole('alert').map((a) => a.textContent)).toEqual(['The files changed after this list was made.']);
+  });
   it('a service that has stopped is said once, not twice', async () => {
     const down = 'Studio could not be reached. Is the Studio service running?';
     const { asked } = byHand({ makeExport: async () => { throw new Error(down); } }); await asked[0]!.answer(state()); yes();
