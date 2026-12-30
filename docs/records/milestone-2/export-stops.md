@@ -47,7 +47,7 @@ This does not leave him stuck over something ordinary. What he does with Studio 
 | Studio could not find the folder of the working copy | `server-copy` is gone or has another name | Where it went | None | There is nothing to compare | Leave the rest where it is and ask for help: "For whoever helps", below | No |
 | Studio could not look into a folder | Another program holds a folder of the working copy, or Windows does not let Studio in | What is in it. That is no proof that anything is gone, so nothing is said of the map | The folder | Files could be called gone that are there | Close the program that uses it, check again | No |
 | The last check could not be made | A folder could not be looked into, or a record of a save cannot be read | Whether the list fits | The folder or the record | A list that nobody checked | Wait a moment and try again; for a record, ask for help | No |
-| Studio could not work out what there is to copy | Git gave no answer, or its staging area is not up to date after a save | Everything on the list | None, or the lock file by its name | The list could be too short | Try again. When it names a lock file of Git: close Studio, delete that file, start again | Partly: it tidies up Git's staging area by itself when it can |
+| Studio could not work out what there is to copy | Git gave no answer, or its staging area is not up to date after a save | Everything on the list | None, or the lock file by its name | The list could be too short | Try again. When it names a lock file of Git: close every program that uses Git. If the file is still there then: close Studio, delete only that file, start again | Partly: it tidies up Git's staging area by itself when it can |
 | One of its own records cannot be read | A file in `studio/ledger` is damaged or missing | Which changes are in effect, and which loot files he approved | The record | The list could start too late, or name too little | Ask for help to put the record back from Git | No |
 | Its own marks in Git cannot be read | Which export folder was copied last is not known | What the server has now | The mark | Studio could call a file unchanged that the server does not have | Leave it, and ask | No |
 | It has a record of files copied to the server, but none of its own changes | The records of the saves are gone, and the marks of the exports are not | What was changed since | None | The list could name too little | Ask for help | No |
@@ -64,7 +64,7 @@ This does not leave him stuck over something ordinary. What he does with Studio 
 | Did you copy the last folder to your server? | Studio has to know what the server has | Answer yes or no | Yes, that is the question |
 | There is nothing to copy | The list is empty | Nothing | - |
 | The folder could not be made, or was not right when it was read back | A full disk, antivirus, or a program that has a file open. The unfinished folder is removed | Try again; make room on the disk; close the program | No |
-| Something is in the way of the export folder | A file or a link lies where the folder has to be | Move it away | No |
+| Something is in the way of the export folder | A file or a link lies where the folder has to be | Ask for help | No |
 
 ## The yes before anything is deleted on the server
 

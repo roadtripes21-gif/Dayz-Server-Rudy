@@ -143,7 +143,7 @@ async function isOwnRepo(folder: string): Promise<boolean> {
   checkDotGit(folder);
   const r = await git(folder, ['rev-parse', '--show-toplevel'], { allowFail: true });
   // Git for Windows refuses a repository on a drive it thinks belongs to someone else (often a USB drive formatted exFAT or FAT32)
-  if (/dubious ownership/i.test(r.stderr)) throw new Error(`Git will not work in ${folder} because Windows does not record you as its owner (this happens on USB drives formatted exFAT or FAT32). Choose a folder on an NTFS drive, such as D:\\DayZ-Studio-Data.`);
+  if (/dubious ownership/i.test(r.stderr)) throw new Error(`Git will not work in ${folder} because Windows does not record you as its owner (this happens on USB drives formatted exFAT or FAT32, and after Windows was installed again). ${WORKED} choose a folder on an NTFS drive, such as D:\\DayZ-Studio-Data.`);
   if (r.code !== 0) {
     if (findDamage(join(folder, '.git'))) return false;
     throw new Error(`Git could not check the history in ${folder} (${r.stderr.trim() || 'it stopped before answering'}). Nothing was changed. Try again.`);
@@ -194,8 +194,8 @@ export function checkFolderName(typed: unknown, projectRoot: string, platform: N
 /** The data folder itself must be a real folder, never a link (shortcut or junction), also when it is opened again (Codex re-check X-7). */
 function checkFolderItself(full: string): void {
   const st = lstatSync(resolve(full)); // resolve() drops a trailing slash, which would look through a link
-  if (st.isSymbolicLink()) throw new Error(`${full} is a link (shortcut or junction) to another folder. Choose a normal folder, such as D:\\DayZ-Studio-Data.`);
-  if (!st.isDirectory()) throw new Error(`${full} is a file, not a folder. Choose another name.`);
+  if (st.isSymbolicLink()) throw new Error(`${full} is a link (shortcut or junction) to another folder. ${WORKED} choose a normal folder, such as D:\\DayZ-Studio-Data.`);
+  if (!st.isDirectory()) throw new Error(`${full} is a file, not a folder. ${WORKED} choose another name.`);
 }
 
 /** Where things stand for this project folder. `env` may name the data folder (STUDIO_DATA_FOLDER), which wins over the saved setting. */

@@ -57,7 +57,7 @@ describe('D1: Make the folder', () => {
     expect(() => checkFolderName(join(base, 'prog', 'data'), project, process.platform)).toThrow(/through a link\) into or around the Studio program folder/);
     mkdirSync(join(base, 'real'));
     symlinkOrJunction(join(base, 'real'), join(base, 'alias'));
-    await expect(makeDataFolder(project, join(base, 'alias'), process.platform)).rejects.toThrow(/is a link/);
+    await expect(makeDataFolder(project, join(base, 'alias'), process.platform)).rejects.toThrow(/is a link .*If you worked in this folder before, leave it as it is, and ask Claude, or someone who can help with your saved files\. If not: choose a normal folder/);
     expect(existsSync(join(base, 'real', '.git'))).toBe(false);
   });
   it('the program folder itself reached through a link: a folder inside its real place is still refused (re-check R-20)', () => {

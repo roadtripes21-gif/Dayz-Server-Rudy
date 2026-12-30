@@ -62,7 +62,7 @@ describe('D1: the first-start page', () => {
   it('Use another folder lets the owner type one; a refusal is shown and nothing moves on', async () => {
     const setup = fakeSetup({ state: 'needs-folder', suggested: 'D:\\DayZ-Studio-Data' }, { make: async () => { throw new Error('E:\\Stuff already has files in it.'); } });
     render(<Root api={fakeApi()} setup={setup} />);
-    await screen.findByTestId('setup');
+    await screen.findByTestId('setup'); expect(screen.getByText('Then copy your server files in, by hand:')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Use another folder' }));
     const box = screen.getByLabelText('Data folder') as HTMLInputElement;
     expect(box.readOnly).toBe(false);
@@ -70,6 +70,8 @@ describe('D1: the first-start page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Make the folder' }));
     expect((await screen.findByRole('alert')).textContent).toBe('E:\\Stuff already has files in it.');
     expect(setup.calls).toEqual(['make E:\\Stuff']);
+    const NEW = 'Only for a new folder, and never in one that you worked in before: then copy your server files in, by hand:'; expect(screen.getByText(NEW)).toBeTruthy(); cleanup(); // what he approved in it would be written over
+    render(<Root api={fakeApi()} setup={fakeSetup({ state: 'needs-folder', suggested: 'D:\\x', problem: 'Its note is damaged.' })} />); await screen.findByText(NEW);
     expect(screen.queryByTestId('setup-made')).toBeNull();
   });
   it('when I\'ve copied them finds the folder must be made again, the page offers the buttons for it', async () => {
