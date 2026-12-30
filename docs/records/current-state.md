@@ -42,7 +42,8 @@ Nothing else is authorised (GR-007).
 1. Whatever the next Codex run finds, fixed and reviewed.
 2. The owner's checks, then the owner's decision on milestone 1 (`docs/records/owner-actions.md`).
 3. Small later steps: valid XML that Studio cannot edit becomes a note on Export (O-021, behaviour agreed 23 December); plain words when a save or restore fails on Git (F-257); the browser tab title (F-126).
-4. **Milestone 3** (draft): mod settings, mod import, loot, loadouts and the Home screen.
+4. "Studio reads your server", the first job after milestone 2: first a plan, pictures and the change of the rules, for the owner's yes.
+5. **Milestone 3** (draft): mod settings, mod import, loot, loadouts and the Home screen.
 
 ## Worth knowing
 - `npm run setup` makes a fresh copy ready, private test files included. Three tests play random orders of what the owner can do: Export, the percentages and Proposals (`decisions-2026-12-24.md`, 18:23 UTC).

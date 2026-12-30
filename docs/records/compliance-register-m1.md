@@ -15,7 +15,7 @@ The loop works: read, propose, approve, write, back up, restore, export. On a co
 
 **Recommendation: do not accept M1 yet.** No rule is known to be broken, but two things are in the way:
 
-1. **The fixes of 23 Dec have not been seen by Codex.** That day it found that Export could say "identical" when it was not (F-263), two ways to lose unsent work (F-264, F-265), and faults in the new percentages (F-271 to F-277). All are fixed and a fresh Claude review passed; one last line of text on Economy came after it. Until the next daily Codex run agrees, do not use Export for the real server.
+1. **The fixes of 23 Dec have not been seen by Codex.** That day it found that Export could say "identical" when it was not (F-263), two ways to lose unsent work (F-264, F-265), and faults in the new percentages (F-271 to F-277). All are fixed and a fresh Claude review passed; one last line of text on Economy came after it. Until the next daily Codex run agrees, do not use Export for the real server. What else has to be done first is in `current-state.md`.
 2. **The Windows check.** Approving a Traders change failed on the owner's PC on 14 Dec (F-163, "Must fix"). It has been rebuilt and passes here and in Windows CI, but there is no record of it being repeated on that PC.
 
 | Status | Rules |
