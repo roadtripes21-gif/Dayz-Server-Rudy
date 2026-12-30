@@ -113,8 +113,8 @@ describe('X-10: the fallback alert shows the plain text, never terminal commands
     const sent: unknown[] = [];
     vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => { sent.push([init.method, url, JSON.parse(String(init.body))]); return new Response('{}', { status: 200 }); }));
     await httpApi.approveProposal('P-0001', true, 'rev'); await httpApi.approveProposal('P-0001', false, 'rev'); await httpApi.changeProposal('P-0001', { min: 3 }, 'rev');
-    await httpApi.makeExport('tok', false); await httpApi.makeExport('tok', true, 'E-0002');
+    await httpApi.makeExport('tok', false, []); await httpApi.makeExport('tok', true, ['db/a.xml'], 'E-0002');
     vi.unstubAllGlobals();
-    expect(sent.map((x) => (x as unknown[]).slice(-1)[0])).toEqual([{ revision: 'rev', confirm: true }, { revision: 'rev' }, { min: 3, revision: 'rev' }, { token: 'tok', all: false }, { token: 'tok', all: true, notCopied: 'E-0002' }]);
+    expect(sent.map((x) => (x as unknown[]).slice(-1)[0])).toEqual([{ revision: 'rev', confirm: true }, { revision: 'rev' }, { min: 3, revision: 'rev' }, { token: 'tok', all: false, deletes: [] }, { token: 'tok', all: true, deletes: ['db/a.xml'], notCopied: 'E-0002' }]);
   });
 });

@@ -2,31 +2,32 @@
 import { describe, it, expect } from 'vitest';
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { mapCheck, mapFaults, mapItems, mapsAtSetup, missingFiles } from '../src/api/one-map';
+import { mapFaults, mapItems, mapsAtSetup } from '../src/api/one-map';
 import { requireRealFiles } from './helpers';
 
 const W = 'server-copy', AT = `${W}/mpmissions`; const three = (dir: string) => ['cfgeconomycore.xml', 'cfglimitsdefinition.xml', 'db/types.xml'].map((f) => `${dir}/${f}`);
 const A = three(`${AT}/a.map`), B = three(`${AT}/b.map`);
-const brief = (now: string[], start: string[] | null = A) => mapFaults(now, start, W).map((f) => `${f.kind} ${f.path.slice(W.length + 1)}${f.before ? ' (from the start)' : ''}`);
+const brief = (now: string[], start: string[] | null = A) => mapFaults(now, start, W).map((f) => `${f.kind} ${f.path.slice(W.length + 1)}${f.lacks?.length ? ` without ${f.lacks.join(', ')}` : ''}`);
 
 describe('what stops Export', () => {
   it.each<[string, string[], string[] | null, string[]]>([
     ['no map', [`${W}/mods/X/a.xml`], null, ['none mpmissions']], ['no map, and none at the start', [], [], ['none mpmissions']],
-    ['the map gone', [`${W}/mods/X/a.xml`], A, ['gone mpmissions/a.map (from the start)']],
-    ['another name', B, A, ['gone mpmissions/a.map (from the start)']],
+    ['the map gone', [`${W}/mods/X/a.xml`], A, ['gone mpmissions/a.map']],
+    ['another name', B, A, ['gone mpmissions/a.map', 'extra mpmissions/b.map']],
+    ['another name, and a file lost on the way', B.slice(1), A, ['gone mpmissions/a.map', 'extra mpmissions/b.map without cfgeconomycore.xml']], ['the map gone, and a folder that is no map at all', [`${AT}/profile/a.json`], A, ['gone mpmissions/a.map', 'extra mpmissions/profile without cfgeconomycore.xml, cfglimitsdefinition.xml, db/types.xml']],
     ['a second one', [...A, ...B], A, ['extra mpmissions/b.map']], ['a second one with any file', [...A, `${AT}/b.map/init.c`], A, ['extra mpmissions/b.map']],
     ['two, before anything was changed', [...A, ...B], null, ['extra mpmissions/a.map', 'extra mpmissions/b.map']],
-    ['the map gone, and two others', [...B, ...three(`${AT}/c.map`)], A, ['gone mpmissions/a.map (from the start)', 'extra mpmissions/b.map', 'extra mpmissions/c.map']],
-    ['two at the start', [...A, ...B], [...A, ...B], ['several mpmissions (from the start)']], ['two at the start, one now', A, [...A, ...B], ['several mpmissions (from the start)']],
-    ['a file never there', A.slice(1), A.slice(1), ['missing mpmissions/a.map/cfgeconomycore.xml']], ['two files that went', [A[0]!], A, ['missing mpmissions/a.map/cfglimitsdefinition.xml (from the start)', 'missing mpmissions/a.map/db/types.xml (from the start)']],
-    ['a backup beside it', [...A, ...three(`${W}/backup`)], A, ['copy backup']], ['a map straight in server-copy', [...A, `${W}/cfglimitsdefinition.xml`], A, ['loose cfglimitsdefinition.xml']], ['a file of a map straight in mpmissions', [...A, `${AT}/cfgeconomycore.xml`], [...A, `${AT}/cfgeconomycore.xml`], ['loose mpmissions/cfgeconomycore.xml (from the start)']],
-    ['a copy that had only its loot file at the start', [...A, ...three(`${W}/old`)], [...A, `${W}/old/db/types.xml`], ['loose old/cfgeconomycore.xml', 'loose old/cfglimitsdefinition.xml', 'loose old/db/types.xml (from the start)']],
-    ['a stray file in a folder of his own: only the file, never the folder', [...A, `${W}/profile/a.json`, `${W}/profile/cfgeconomycore.xml`], [...A, `${W}/profile/a.json`], ['loose profile/cfgeconomycore.xml']], ['a whole copy put into such a folder: each file', [...A, `${W}/profile/a.json`, ...three(`${W}/profile`)], [...A, `${W}/profile/a.json`], three('profile').map((f) => `loose ${f}`)], ['a new folder with one such file', [...A, `${W}/x/a.json`, `${W}/x/cfgeconomycore.xml`], A, ['loose x/cfgeconomycore.xml']], ['a new backup deeper in the map, with its loot file', [...A, `${AT}/a.map/old/db/types.xml`, `${AT}/a.map/old/cfgeconomycore.xml`], A, ['copy mpmissions/a.map/old']],
-    ['a backup in the map, there at the start', [...A, `${AT}/a.map/old/cfgeconomycore.xml`], [...A, `${AT}/a.map/old/cfgeconomycore.xml`], ['loose mpmissions/a.map/old/cfgeconomycore.xml (from the start)']],
+    ['the map gone, and two others', [...B, ...three(`${AT}/c.map`)], A, ['gone mpmissions/a.map', 'extra mpmissions/b.map', 'extra mpmissions/c.map']],
+    ['two at the start', [...A, ...B], [...A, ...B], ['several mpmissions']], ['two at the start, one now', A, [...A, ...B], ['several mpmissions']],
+    ['a file never there', A.slice(1), A.slice(1), ['missing mpmissions/a.map/cfgeconomycore.xml']], ['two files that went', [A[0]!], A, ['missing mpmissions/a.map/cfglimitsdefinition.xml', 'missing mpmissions/a.map/db/types.xml']],
+    ['a backup beside it', [...A, ...three(`${W}/backup`)], A, ['copy backup']], ['a map straight in server-copy', [...A, `${W}/cfglimitsdefinition.xml`], A, ['loose cfglimitsdefinition.xml']], ['a file of a map straight in mpmissions', [...A, `${AT}/cfgeconomycore.xml`], [...A, `${AT}/cfgeconomycore.xml`], ['loose mpmissions/cfgeconomycore.xml']],
+    ['a copy that had only its loot file at the start', [...A, ...three(`${W}/old`)], [...A, `${W}/old/db/types.xml`], ['copy old']],
+    ['a stray file in a folder of his own: only the file', [...A, `${W}/profile/a.json`, `${W}/profile/cfgeconomycore.xml`], [...A, `${W}/profile/a.json`], ['loose profile/cfgeconomycore.xml']], ['a whole copy put into such a folder', [...A, `${W}/profile/a.json`, ...three(`${W}/profile`)], [...A, `${W}/profile/a.json`], ['copy profile']], ['a new folder with one such file', [...A, `${W}/x/a.json`, `${W}/x/cfgeconomycore.xml`], A, ['loose x/cfgeconomycore.xml']], ['a new backup deeper in the map, with its loot file', [...A, `${AT}/a.map/old/db/types.xml`, `${AT}/a.map/old/cfgeconomycore.xml`], A, ['copy mpmissions/a.map/old']],
+    ['a backup in the map, there at the start', [...A, `${AT}/a.map/old/cfgeconomycore.xml`], [...A, `${AT}/a.map/old/cfgeconomycore.xml`], ['loose mpmissions/a.map/old/cfgeconomycore.xml']],
     ['one only by its loot file, outside mpmissions', [...A, `${W}/old/DB/Types.xml`], A, ['loose old/DB/Types.xml']],
     ['a backup folder in mpmissions, with a map in it: named once', [...A, ...three(`${AT}/backup/a.map`)], A, ['extra mpmissions/backup']],
-    ['a map only beside mpmissions', three(`${W}/map`), three(`${W}/map`), ['none mpmissions', ...three('map').map((f) => `loose ${f} (from the start)`)]],
-    ['a file of the map in another folder, and gone from the map', [...A.slice(1), `${W}/x/cfgeconomycore.xml`], A, ['missing mpmissions/a.map/cfgeconomycore.xml (from the start)', 'loose x/cfgeconomycore.xml']], ['a file that the map never had, and a backup', [...A.slice(1), ...three(`${W}/backup`)], A.slice(1), ['missing mpmissions/a.map/cfgeconomycore.xml', 'copy backup']],
+    ['a map only beside mpmissions', three(`${W}/map`), three(`${W}/map`), ['none mpmissions', 'copy map']],
+    ['a file of the map in another folder, and gone from the map', [...A.slice(1), `${W}/x/cfgeconomycore.xml`], A, ['missing mpmissions/a.map/cfgeconomycore.xml', 'loose x/cfgeconomycore.xml']], ['a file that the map never had, and a backup', [...A.slice(1), ...three(`${W}/backup`)], A.slice(1), ['missing mpmissions/a.map/cfgeconomycore.xml', 'copy backup']],
   ])('%s', (_what, now, start, want) => { expect(brief(now, start).map((x) => x.trim())).toEqual(want.map((x) => x.trim())); });
 });
 
@@ -46,18 +47,29 @@ describe('what does not', () => {
 
 describe('what it says', () => {
   const ALL: [string[], (string[] | null)?][] = [[[]], [B], [[...A, ...B]], [A, [...A, ...B]], [[...B, ...three(`${AT}/c.map`)]], [[...A, ...three(`${W}/backup`)]], [[...A, `${W}/cfgeconomycore.xml`]], [A.slice(1)], [A.slice(1), A.slice(1)], [[], null], [[...A, ...B], null]];
-  it('what Studio sees, and never what can go: not one word about moving, taking out or deleting (four reviews of pull request 111)', () => {
-    const kinds = new Set<string>(); for (const [now, start] of ALL) { const faults = mapFaults(now, start === undefined ? A : start, W); expect(faults.length).toBeGreaterThan(0); for (const f of faults) kinds.add(f.kind); for (const i of mapItems(faults)) { expect(i.detail).not.toMatch(/\b(move|take|delete|remove|history|leave)/i); expect(i.detail.length).toBeGreaterThan(40); expect(i.also).toBeUndefined(); } }
+  it('what Studio sees, and never why or what to do: not one word about moving, putting back, taking out or deleting, nor that a folder was renamed (five reviews of pull request 111, and Codex)', () => {
+    const kinds = new Set<string>(); for (const [now, start] of ALL) for (const [disk, git] of [[now, now], [now, A], [A, now]] as const) { const first = start === undefined ? A : start; for (const f of mapFaults(now, first, W)) kinds.add(f.kind); const items = mapItems(disk, git, first, W); expect(items.length).toBeGreaterThan(0); for (const i of items) { expect(i.detail).not.toMatch(/\b(move|put|take|delete|remove|history|leave|renamed|belongs|original)/i); expect(i.detail.length).toBeGreaterThan(30); expect(i.also).toBeUndefined(); } }
     expect([...kinds].sort()).toEqual(['copy', 'extra', 'gone', 'loose', 'missing', 'none', 'several']);
   });
-  it('a folder that the server can have files of is never one that he may keep elsewhere', () => {
-    const state = (now: string[], start: string[] | null, server?: string[]) => mapCheck(mapFaults(now, start, W, server && new Set(server.map((p) => p.toLowerCase()))), { missing: [], ever: new Set(), unsaved: [], waiting: [] }).map!;
-    expect(state([...A, ...B], A)).toMatchObject({ further: true, atStart: false }); expect(state([...A, ...B], A, [...A, B[0]!])).toMatchObject({ further: false, atStart: true }); expect(state([...A, ...B], [...A, ...B])).toMatchObject({ further: false, atStart: true });
-    expect(state([...A, `${W}/x/cfgeconomycore.xml`], A, [...A, `${W}/x/cfgeconomycore.xml`])).toMatchObject({ further: false, atStart: true }); expect(state(A.slice(1), A.slice(1))).toMatchObject({ further: false, atStart: false, never: [A[0]] });
+  const says = (disk: string[], git: string[], start: string[] | null = A) => mapItems(disk, git, start, W).map((i) => `${i.path.slice(W.length + 1)}: ${i.detail}`);
+  it('which of the two has a file, the working copy or the saved copy that Export uses (Codex, 30 December, X-3 and X-5)', () => {
+    const NOT = 'It is not in the saved copy that Export uses.', ONLY = 'It is only in the saved copy that Export uses, and not in your working copy any more.', STILL = 'The saved copy that Export uses still has it.';
+    expect(says(A, A)).toEqual([]);
+    expect(says(A.slice(1), A)).toEqual([`mpmissions/a.map/cfgeconomycore.xml: Your map needs this file. Studio could not find it there. ${STILL}`]); // lost, and not saved yet
+    expect(says(A, A.slice(1))).toEqual(['mpmissions/a.map/cfgeconomycore.xml: Your map needs this file. It is in your working copy, and it is missing from the saved copy that Export uses.']); // ignored by Git, or put back and not saved yet
+    expect(says(A.slice(1), A.slice(1))).toEqual(['mpmissions/a.map/cfgeconomycore.xml: Your map needs this file. Studio could not find it there.']);
+    expect(says(B, A)).toEqual([`mpmissions/a.map: Your map should be in this folder. Studio could not find it there. ${STILL}`, `mpmissions/b.map: Studio found this folder in mpmissions. ${NOT}`]);
+    expect(says(A, B)).toEqual(['mpmissions/a.map: Your map is in this folder. It is not in the saved copy that Export uses.', `mpmissions/b.map: Studio found this folder in mpmissions. ${ONLY}`]);
+    expect(says([...A, ...B], A)).toEqual([`mpmissions/b.map: Studio found this folder beside a.map, and works with one map. ${NOT}`]); expect(says(A, [...A, ...B])).toEqual([`mpmissions/b.map: Studio found this folder beside a.map, and works with one map. ${ONLY}`]);
+    expect(says([...A, ...three(`${W}/backup`)], A)).toEqual([`backup: This folder holds cfgeconomycore.xml, cfglimitsdefinition.xml and db/types.xml, as a map does. It is not the folder of your map. ${NOT}`]);
+    expect(says([], A, null)).toEqual(['mpmissions: Studio found no map in this folder. The saved copy that Export uses still has one.']); expect(says(A, [], null)).toEqual(['mpmissions: Your map is not in the saved copy that Export uses.']); expect(says([`${AT}/x.txt`], [], null)).toEqual(['mpmissions: Studio found no map in this folder.']);
+    expect(says([A[0]!], A.slice(0, 2))).toEqual([`mpmissions/a.map/cfglimitsdefinition.xml: Your map needs this file. Studio could not find it there. ${STILL}`, 'mpmissions/a.map/db/types.xml: Your map needs this file. Studio could not find it there.']); // half of the folder saved
+    expect(says([], A.slice(1))).toEqual([`mpmissions/a.map: Your map should be in this folder. Studio could not find it there. ${STILL}`, 'mpmissions/a.map/cfgeconomycore.xml: Your map needs this file. Studio could not find it there.']); // the whole map is not on the disk: no file of it is called "in your working copy"
+    expect(says(A.map((p) => p.toUpperCase().replace('SERVER-COPY', W)), A)).toEqual([]); // to Windows these are the same names
   });
-  it('every file that is gone from its place, whatever the capitals; not what he removed in Studio, not what the server keeps for itself, and not the place of a mod file', () => {
-    const own = `${AT}/a.map/mod_loot/Added_by_Studio/added_types.xml`; const known = new Map([...A, own, `${AT}/a.map/mod_loot/X/t.xml`, `${AT}/a.map/storage_1/x.bin`, `${W}/profile/a.json`, `${W}/profile/b.json`, `${W}/profile/C.json`].map((p) => [p, 'server' as const]));
-    expect(missingFiles(known, [A[0]!.toUpperCase().replace('SERVER-COPY', W), `${W}/profile/c.JSON`], [`${W}/profile/b.json`], W).map((f) => f.path)).toEqual([A[1], A[2], own, `${W}/profile/a.json`].sort());
+  it('a map under another name: the place it should have, the folder that is there, and what that one lacks, each by itself (Codex, 30 December, X-5)', () => {
+    const at = (l: string[]) => says(l, l)[1]; expect(says(B, B)[0]).toBe('mpmissions/a.map: Your map should be in this folder. Studio could not find it there.'); expect(at(B)).toBe('mpmissions/b.map: Studio found this folder in mpmissions.');
+    expect(at(B.slice(0, 2))).toBe('mpmissions/b.map: Studio found this folder in mpmissions. It has no db/types.xml.'); expect(at([`${AT}/profile/a.json`])).toBe('mpmissions/profile: Studio found this folder in mpmissions. It has no cfgeconomycore.xml, cfglimitsdefinition.xml or db/types.xml.');
   });
 });
 

@@ -50,7 +50,7 @@ const BATCH_STATUS: Record<string, number> = {
   'restore-failed': 409, 'history-unavailable': 503,
   // R1: nothing kept to fix, or history moved since: both are the state of the working copy, so 409
   'unfinished-run': 409, 'nothing-to-fix': 409, 'history-moved': 409, 'fix-conflict': 409, 'fix-stale': 409,
-  'nothing-to-export': 409, 'export-blocked': 409, 'answer-needed': 409, 'export-failed': 500, // X1
+  'nothing-to-export': 409, 'export-blocked': 409, 'answer-needed': 409, 'deletes-not-agreed': 409, 'export-failed': 500, // X1
 };
 
 export async function startService(opts: ServiceOptions, features: readonly Feature[] = FEATURES): Promise<RunningService> {
@@ -834,7 +834,7 @@ export async function startService(opts: ServiceOptions, features: readonly Feat
     const all = body.all === true;
     await refuseUnfinished();
     let id: string;
-    try { id = await atWork(() => makeExport({ ...where, all, token: body.token, notCopied: typeof body.notCopied === 'string' ? body.notCopied : undefined })); } catch (e) { throw await wayOut(e); }
+    try { id = await atWork(() => makeExport({ ...where, all, token: body.token, notCopied: typeof body.notCopied === 'string' ? body.notCopied : undefined, deletes: Array.isArray(body.deletes) ? body.deletes : [] })); } catch (e) { throw await wayOut(e); }
     return { status: 201, body: await listAfter(`The folder ${id} was made.`, all) };
   }));
   route('POST', '/api/export/copied', async ({ body }) => exclusive(async () => {

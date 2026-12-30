@@ -6,6 +6,7 @@ import { perhapsKept, serverKeeps } from '../src/api/missions';
 import { studioGoesBy } from '../src/api/workspace';
 import { changedFilesSince } from '../src/batch/changes';
 import { CARS, CORE, core, FILES, GEAR, load, M, OWN, runTogether, studio as withFacts, type, types } from './m2-loot-rig';
+import { gives } from './gives';
 
 type S = Awaited<ReturnType<typeof withFacts>>;
 const studio = (files: Record<string, string | null> = {}) => withFacts(files, { facts: false }); const LIMITS = `${M}/cfglimitsdefinition.xml`, MAP = 'server-copy/map';
@@ -14,10 +15,10 @@ const stock = (file: string, name: string, nominal: number) => ({ kind: 'types',
 const state = async (s: S, q = '') => { const r = await s.get(`/api/export${q}`); expect(r.status, JSON.stringify(r.body)).toBe(200); return r.body; };
 const free = async (s: S, q = '') => { const now = await state(s, q); expect(now.checks.filter((c: any) => c.level === 'fix')).toEqual([]); expect(now.blocked).toBe(false); return now; };
 /** Export stops only for the map that lies elsewhere (D-053), and shows no list then: so none of these files is on one either. What it found of them is kept beside it. */
-const elsewhere = async (s: S, q = '') => { const now = await state(s, q); expect(now.checks.map((c: any) => c.id)).toEqual(['one-map']); expect(now.files).toEqual([]); expect(now.checks[0].map.waiting.filter((c: any) => c.level === 'fix')).toEqual([]); expect(now.blocked).toBe(true); expect((await s.post('/api/export', { token: now.token })).status).toBe(409); return now; };
-const found = (now: any, id: string) => [...now.checks, ...(now.checks[0]?.map?.waiting ?? [])].find((c: any) => c.id === id);
+const elsewhere = async (s: S, q = '') => { const now = await state(s, q); expect(now.checks.map((c: any) => c.id)).toEqual(['one-map']); expect(now.files).toEqual([]); expect(now.checks[0].waiting.filter((c: any) => c.level === 'fix')).toEqual([]); expect(now.blocked).toBe(true); expect((await s.post('/api/export', { token: now.token })).status).toBe(409); return now; };
+const found = (now: any, id: string) => [...now.checks, ...(now.checks[0]?.waiting ?? [])].find((c: any) => c.id === id);
 const list = (now: any): string[] => now.files.map((f: any) => `${f.path} ${f.change}`); const own = (now: any): string[] => found(now, 'server-own')?.items.map((i: any) => i.path) ?? [];
-const exported = async (s: S) => { const now = await free(s); const r = await s.post('/api/export', { token: now.token, ...(now.latest ? { notCopied: now.latest.id } : {}) }); expect(r.status, JSON.stringify(r.body)).toBe(201); expect((await s.post('/api/export/copied', { id: r.body.latest.id })).status).toBe(200); return s.full(`studio/export/${r.body.latest.id}`); };
+const exported = async (s: S) => { const now = await free(s); const r = await s.post('/api/export', { token: now.token, deletes: gives(now), ...(now.latest ? { notCopied: now.latest.id } : {}) }); expect(r.status, JSON.stringify(r.body)).toBe(201); expect((await s.post('/api/export/copied', { id: r.body.latest.id })).status).toBe(200); return s.full(`studio/export/${r.body.latest.id}`); };
 const gone = (s: S, ...paths: string[]) => { for (const p of paths) rmSync(s.full(p), { recursive: true, maxRetries: 10, retryDelay: 100 }); s.commit(); };
 
 it('goes by the path alone: which files are the server\'s own, and which only have such a name', () => {
@@ -46,8 +47,8 @@ describe.concurrent('what the running server keeps for itself', () => {
     gone(s, at[0]!); await nothing([at[1]!]); gone(s, folder); await nothing([]); s.write(at[1]!, 'back'); s.commit(); await nothing([at[1]!]);
   });
   it('the whole map is gone or moved: Export stops, and what the players own is on no list (F-682, D-053)', async () => {
-    const two = 'server-copy/mpmissions/two.map'; const s = await studio({ [`${two}/storage_1/data.bin`]: 'x', [`${two}/db/types.xml`]: types(type('B')) }); await s.save(stock(OWN, 'Log', 9)); expect(own(await elsewhere(s))).toEqual([`${two}/storage_1/data.bin`]); gone(s, two); const lost = (now: any) => now.checks[0].map.missing.map((f: any) => f.path); expect(lost(await elsewhere(s))).toEqual([`${two}/db/types.xml`]);
-    const u = await studio({ [`${M}/storage_1/data.bin`]: 'x' }); await u.save(stock(OWN, 'Log', 9)); await exported(u); gone(u, M); expect(lost(await elsewhere(u))).toEqual([CORE, LIMITS, OWN]);
+    const two = 'server-copy/mpmissions/two.map'; const s = await studio({ [`${two}/storage_1/data.bin`]: 'x', [`${two}/db/types.xml`]: types(type('B')) }); await s.save(stock(OWN, 'Log', 9)); expect(own(await elsewhere(s))).toEqual([`${two}/storage_1/data.bin`]); gone(s, two); await elsewhere(s);
+    const u = await studio({ [`${M}/storage_1/data.bin`]: 'x' }); await u.save(stock(OWN, 'Log', 9)); await exported(u); gone(u, M); await elsewhere(u);
     const t = await studio({ ...outside, [`${MAP}/storage_1/data.bin`]: 'x' }); await t.save(stock(`${MAP}/db/types.xml`, 'Log', 9)); gone(t, MAP); for (const p of [CORE, OWN, LIMITS]) t.write(p, FILES[p]!); t.commit(); expect(list(await free(t)).filter((l) => l.includes('storage'))).toEqual([]);
   });
   it('an export folder that an older Studio made says nothing about them either', async () => {
@@ -61,7 +62,7 @@ describe.concurrent('what the running server keeps for itself', () => {
   });
   it.each(['mpmissions/backup 29.12/demo.island', 'mpmissions/demo.island/backup/demo.island', 'mpmissions/demo.island/demo.island'])('a copy of a map that lies deeper, %s: what the players own there is left alone too', async (deep) => {
     const map = `server-copy/${deep}`, at = `${map}/storage_1/players.db`; const s = await studio({ [`${map}/cfglimitsdefinition.xml`]: FILES[LIMITS]!, [`${map}/db/types.xml`]: FILES[OWN]!, [at]: 'x' }); await s.save(stock(OWN, 'Log', 9)); s.write(at, 'y'); s.commit(); let now = await elsewhere(s); expect(own(now)).toEqual([at]);
-    gone(s, `${map}/storage_1`); now = await elsewhere(s); expect(own(now)).toEqual([]); expect(now.checks[0].map.missing).toEqual([]);
+    gone(s, `${map}/storage_1`); now = await elsewhere(s); expect(own(now)).toEqual([]);
   });
   it('a folder deeper in a map that is one like any other is exported; one below a folder with a dot in its name can be of a map, so it is left alone and named', async () => {
     const plain = `${M}/extra/storage_1/x.xml`, dot = `${M}/v1.2/storage_1`; const s = await studio(); await s.save(stock(OWN, 'Log', 9)); s.write(plain, types(type('X'))); s.write(`${dot}/x.xml`, types(type('Y'))); s.commit(); const now = await free(s);

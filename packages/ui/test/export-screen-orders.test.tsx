@@ -34,6 +34,7 @@ const did = new Map<string, number>(); const count = (what: string) => did.set(w
 async function play(steps: Step[]): Promise<void> {
   // the truth; `at` goes up by one with everything that happens to it, and every answer says at which moment it was made
   let at = 0; let content = 0; let outside = false; let onServer: number | null = null; let folder: Folder | null = null; let folders = 0; const answers = new Map<number, ExportState>();
+  const yes = new Set<string>(); // the lists that he said yes to: what may be deleted (Codex, 30 Dec)
   let known = 0; // everything up to here was told to this window, or can have happened while he was in another program
   const now = (): ExportState => {
     const made = folder; const s: ExportState = {
@@ -49,13 +50,17 @@ async function play(steps: Step[]): Promise<void> {
   window.location.hash = '#/export';
   const view = render(<App api={fakeApi({
     getExport: () => ask('check', now),
-    makeExport: (token, _all, notCopied) => ask('make', () => { if (token !== now().token || outside || (folder && notCopied !== `E-${folder.id}`)) throw new Error('refused'); folder = { id: ++folders, content }; at++; count('made'); return now(); }),
+    makeExport: (token, _all, deletes, notCopied) => ask('make', () => { expect(deletes).toEqual([ZONE]); expect(yes.has(token), 'a folder that he did not say yes to').toBe(true); if (token !== now().token || outside || (folder && notCopied !== `E-${folder.id}`)) throw new Error('refused'); folder = { id: ++folders, content }; at++; count('made'); const s = now(); yes.add(s.token); return s; }),
     markCopied: (id) => ask('mark', () => { if (!folder || id !== `E-${folder.id}`) throw new Error('refused'); onServer = folder.content; folder = null; at++; count('marked'); return now(); }),
   })} />);
   const told = () => act(() => { known = at; for (const c of Channel.open) c.onmessage?.({ data: { path: '/api/batches', from: 'another window' } }); });
   const work = () => { const r = queue.find((q) => !q.answer && !q.fault); if (r) try { r.answer = r.work(); } catch (e) { r.fault = (e as Error).message; } };
   const arrive = (r: Asked, lost: boolean) => act(async () => { queue.splice(queue.indexOf(r), 1); if (r.answer && !lost) r.ok(r.answer); else r.no(new Error(r.fault ?? 'no answer')); });
   const story: string[] = [];
+
+  /** He ticked, or unticked, what may be deleted: it is for the list on the screen. */
+  const wish = () => document.querySelector<HTMLInputElement>('[data-testid="would-delete"] input');
+  const said = (b: Element) => { if (b !== wish()) return; const n = /\(after B-(\d+)\)/.exec(document.body.textContent ?? ''); if (!n) return; const { token } = answers.get(Number(n[1]))!; if (wish()!.checked) { yes.add(token); count('said yes'); } else yes.delete(token); };
 
   const holds = () => {
     const where = story.join(' | '); const body = document.body.textContent ?? '';
@@ -69,6 +74,7 @@ async function play(steps: Step[]): Promise<void> {
     const a = answers.get(Number(shown[1]))!;
     if (tells) expect(Number(shown[1]), `${where}: it tells him what is right or what to do, from an answer that is older than the last word that something changed`).toBeGreaterThanOrEqual(known);
     if (steps || right || rightThen) { expect([a.latest?.current, a.blocked], `${where}: steps of a folder that is not right`).toEqual([true, false]); count('told what to do'); }
+    if (steps || pills.includes('Delete')) expect(yes.has(a.token), `${where}: it tells him to delete a file, and he did not say that he wants that`).toBe(true);
     if (empty) { expect(a.files, `${where}: it says that nothing changed`).toEqual([]); count('told that nothing changed'); }
     if (a.blocked) expect(pills, where).not.toContain('Delete'); // the file that has to be put right first is the one on the list to delete
   };
@@ -85,7 +91,7 @@ async function play(steps: Step[]): Promise<void> {
     else if (s.do === 'arrive') { const done = queue.filter((q) => q.answer || q.fault); if (done.length) { const r = done[s.which % done.length]!; story.push(`${s.lost ? 'no answer to' : 'answer to'} ${r.what}`); await arrive(r, s.lost); } }
     else {
       const can = [...screen.queryAllByRole('checkbox'), ...screen.queryAllByRole('button', { name: /^(Check again|Make a new folder|Make the export folder|I've copied them|Yes, all of it|No, or only part of it|Go back|List everything since the start)$/ })].filter((b) => !(b as HTMLButtonElement).disabled);
-      if (can.length) { const b = can[s.which % can.length]!; story.push(`pressed ${b.textContent || 'the tick'}`); if (/^I've|^Yes/.test(b.textContent!) && screen.queryByTestId('checking-again')) count('marked during a check'); await act(async () => { fireEvent.click(b); }); }
+      if (can.length) { const b = can[s.which % can.length]!; story.push(`pressed ${b.textContent || 'the tick'}`); if (/^I've|^Yes/.test(b.textContent!) && screen.queryByTestId('checking-again')) count('marked during a check'); await act(async () => { fireEvent.click(b); }); said(b); }
     }
     holds();
   }
@@ -93,15 +99,16 @@ async function play(steps: Step[]): Promise<void> {
   for (let i = 0; queue.length && i < 20; i++) { work(); await arrive(queue[0]!, false); holds(); }
   expect(queue, story.join(' | ')).toEqual([]); expect(screen.queryByTestId('checking-again'), story.join(' | ')).toBeNull(); expect(document.body.textContent).not.toContain('Checking…');
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Check again' })); }); work(); await arrive(queue[0]!, false); known = at; holds();
+  if (wish() && !wish()!.checked) { expect(document.body.textContent, story.join(' | ')).not.toContain(COPY); await act(async () => { fireEvent.click(wish()!); }); said(wish()!); holds(); }
   expect(document.body.textContent!.includes(COPY), story.join(' | ')).toBe(!!folder && (folder as Folder).content === content && !outside);
   expect(/No server file ha[sd] changed since you last copied\./.test(document.body.textContent!), story.join(' | ')).toBe(onServer === content && !outside);
   expect(/was changed outside Studio, so it is not on this list yet\./.test(document.body.textContent!), story.join(' | ')).toBe(onServer === content && outside);
   view.unmount();
 }
 
-const mark: Step[] = [{ do: 'work' }, { do: 'arrive', which: 0, lost: false }, { do: 'press', which: 1 }, { do: 'work' }, { do: 'arrive', which: 0, lost: false }];
+const mark: Step[] = [{ do: 'work' }, { do: 'arrive', which: 0, lost: false }, { do: 'press', which: 0 }, { do: 'press', which: 3 }, { do: 'work' }, { do: 'arrive', which: 0, lost: false }];
 it('in any order of saves, checks, answers and his own clicks, nothing old is called right and nothing old tells him to copy or delete', { timeout: 120_000 }, async () => {
   await fc.assert(fc.asyncProperty(fc.array(step, { minLength: 10, maxLength: 30 }), async (steps) => { try { await play([...mark, ...steps]); } finally { cleanup(); Channel.open = []; } }), params(60));
   // the orders really met what they are for
-  for (const what of ['made', 'marked', 'told what to do', 'told that nothing changed', 'marked during a check']) expect(did.get(what) ?? 0, what).toBeGreaterThan(0);
+  for (const what of ['said yes', 'made', 'marked', 'told what to do', 'told that nothing changed', 'marked during a check']) expect(did.get(what) ?? 0, what).toBeGreaterThan(0);
 });

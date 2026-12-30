@@ -55,8 +55,8 @@ function named(text: string): string[] {
 }
 
 const OWN = 'mod_loot/added_by_studio/added_types.xml', CORE = 'cfgeconomycore.xml';
-/** The same as on Export: never what can go (one-map.ts). */
-const HELP = 'Put back what was moved by mistake. If you are not sure, leave everything as it is and ask for help.';
+/** The same as on Export while the map is not right (ui/src/export/model.ts, `MAP_HELP`): never what can go or come back. */
+const HELP = 'Leave the files where they are. Do not move, copy or delete anything, here or on your server, and do not go back in History. Ask Claude, or someone who can help with your saved files.';
 /** The folder of the map in front of `mod_loot/`, when the file lies in there. */
 const mapOfPlace = (key: string): string | null => /^(.*?)\/mod_loot\//.exec(key)?.[1] ?? null;
 
@@ -103,7 +103,7 @@ export async function lastCheck(o: LastCheck): Promise<Doubt[]> {
     const there = now.get(k)?.path ?? disk.get(k); if (there) { doubt(f.path, `The list asks you to delete this file on your server, but your working copy still has it${there === f.path ? '' : `, as ${there}`}.`); continue; }
     // a file of a map is only surely not needed any more while the file that would name it is there, or when the whole map is gone
     const map = posix.basename(k) === CORE && isMap(posix.dirname(k)) ? posix.dirname(k) : inMods(k) ? null : mapOfPlace(k);
-    if (map !== null && !now.has(`${map}/${CORE}`) && [...now.keys()].some((p) => p.startsWith(`${map}/`) && !servers(p))) doubt(f.path, `The list asks you to delete this file on your server, but the map it belongs to is still in your working copy and has no ${CORE} any more. So Studio cannot tell what the game still needs. Put that file back, or go back in History to before it went.`);
+    if (map !== null && !now.has(`${map}/${CORE}`) && [...now.keys()].some((p) => p.startsWith(`${map}/`) && !servers(p))) doubt(f.path, `The list asks you to delete this file on your server, but the map it belongs to is still in your working copy and has no ${CORE} any more. So Studio cannot tell what the game still needs. ${HELP}`);
   }
 
   // 2. the server after the owner has done what the list says: first the deletes, then the copies
@@ -142,7 +142,7 @@ export async function lastCheck(o: LastCheck): Promise<Doubt[]> {
   const mapsIn = (keys: Iterable<string>) => new Set([...keys].filter((k) => k.startsWith(`${root}mpmissions/`) && !servers(k)).map((k) => k.slice(root.length).split('/')).filter((p) => p.length > 2).map((p) => `${root}mpmissions/${p[1]}`));
   const maps = mapsIn(now.keys()), first = mapsIn(start.map((f) => same(f.path)));
   if (maps.size !== 1) doubt(`${o.workDir}/mpmissions`, maps.size ? `It holds more than one folder, and Studio works with one map. ${HELP}` : `There is no map in it. ${HELP}`);
-  for (const m of first) if (!maps.has(m)) doubt(names0(m), `This map was there at the start and is gone from your working copy. Do not delete it on your server. ${HELP}`);
+  for (const m of first) if (!maps.has(m)) doubt(names0(m), `This map was there at the start and is gone from your working copy. ${HELP}`);
   for (const m of maps) for (const f of [CORE, 'cfglimitsdefinition.xml', 'db/types.xml']) if (!now.has(`${m}/${f}`)) doubt(`${names0(m)}/${f}`, `The map needs this file, and your working copy does not have it. ${HELP}`);
   // a db/types.xml deeper in mpmissions is a loot file like any other
   for (const [k, f] of now) if (([CORE, 'cfglimitsdefinition.xml'].includes(posix.basename(k)) || (k.endsWith('/db/types.xml') && !k.startsWith(`${root}mpmissions/`))) && !maps.has(posix.dirname(k)) && !k.split('/').slice(0, -1).includes('mods')) doubt(f.path, `Only a map has such a file, and it does not lie in the folder of your map. ${HELP}`);

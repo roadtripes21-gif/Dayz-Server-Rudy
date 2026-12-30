@@ -48,7 +48,7 @@ describe.skipIf(!existsSync(join(dist, 'index.html')))('the step between two thi
   });
   it('X-1: a zone is deleted, the folder is made, and the delete is restored: the folder no longer tells him to delete anything', async () => {
     const del = await save(s, { kind: 'zone-delete', path: ZONE }); expect(del.status, JSON.stringify(del.body)).toBe(201);
-    await page.goto(`${s.url}/#/export`); await page.getByRole('button', { name: 'Make the export folder' }).click(); await page.getByText(COPY).waitFor(); expect(await text()).toContain('Delete on the server: '); await shot('25dec-4-folder-with-a-deletion.png');
+    await page.goto(`${s.url}/#/export`); await page.getByTestId('would-delete').waitFor(); await noSteps(); await page.getByTestId('would-delete').getByRole('checkbox').check(); await page.getByRole('button', { name: 'Make the export folder' }).click(); await page.getByText(COPY).waitFor(); expect(await text()).toContain('Delete on the server: '); await shot('25dec-4-folder-with-a-deletion.png');
     expect((await rollBack(s.post, `studio/${del.body.batch}-before`)).status).toBe(201); expect(s.read(ZONE)).toBe(zoneJson());
     await back(); await page.getByTestId('not-current').waitFor(); await noSteps(); expect(await pills()).not.toContain('Delete'); await page.getByRole('heading', { name: /Make the folder to copy/ }).waitFor();
     await page.getByRole('checkbox', { name: /^I had already copied everything E-0001 held .* and deleted .*Test\.json on the server/ }).waitFor(); await shot('25dec-5-old-folder-no-steps.png');

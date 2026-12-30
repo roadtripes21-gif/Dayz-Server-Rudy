@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpath
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { beginnings, makeRig, rollBack, TYPES, MARKET, ZONE, type Rig } from './api-helpers';
+import { gives } from './gives';
 
 let rig: Rig;
 afterEach(async () => { await rig?.cleanup(); });
@@ -18,7 +19,7 @@ const nominal = (n: number, name = 'Ratio') => save({ kind: 'types', file: TYPES
 const price = (n: number) => save({ kind: 'market-price', className: 'orphan', price: n });
 const state = async (q = '') => (await rig.get(`/api/export${q}`)).body;
 /** Makes the folder; a folder still waiting is answered with "No, or only part of it" (Codex X-7), unless `answer` says otherwise. */
-const make = async (q = '', answer?: { notCopied?: string }) => { const s = await state(q); return rig.post('/api/export', { token: s.token, ...(q ? { all: true } : {}), ...(answer ?? (s.latest ? { notCopied: s.latest.id } : {})) }); };
+const make = async (q = '', answer?: { notCopied?: string }) => { const s = await state(q); return rig.post('/api/export', { token: s.token, deletes: gives(s), ...(q ? { all: true } : {}), ...(answer ?? (s.latest ? { notCopied: s.latest.id } : {})) }); };
 const copied = async (id: string) => (await rig.post('/api/export/copied', { id })).body;
 const paths = (s: any) => s.files.map((f: any) => f.path);
 const all = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? all(join(dir, e.name)) : [join(dir, e.name)]));

@@ -32,7 +32,9 @@ const CHECKING = 'Checking again whether this folder is still right…';
 const COPY = 'Copy each file to the same place you took it from.';
 const body = () => document.body.textContent ?? '';
 const made = () => screen.queryByTestId('made')?.textContent ?? null;
-const box = () => screen.getByRole('checkbox') as HTMLInputElement;
+const box = () => within(screen.getByTestId(/^mark-/)).getByRole('checkbox') as HTMLInputElement;
+/** He says that he wants the file deleted: until then there is no step and no new folder (Codex, 30 Dec; export-assurances.test.tsx). */
+const yes = () => { const b = within(screen.getByTestId('would-delete')).getByRole('checkbox') as HTMLInputElement; expect(b.checked).toBe(false); expect(body()).not.toContain(COPY); fireEvent.click(b); };
 const btn = (name: string | RegExp) => screen.getByRole('button', { name }) as HTMLButtonElement;
 const question = () => screen.queryByRole('group', { name: 'Did you copy E-0001 to your server?' });
 /** What another window sends after a save. */
@@ -53,7 +55,7 @@ function byHand(over: Partial<StudioApi> = {}) {
 }
 const later = <T,>() => { let answer!: (v: T) => Promise<void>; let fail!: (m: string) => Promise<void>; const promise = new Promise<T>((ok, no) => { answer = (v) => act(async () => { ok(v); }); fail = (m) => act(async () => { no(new Error(m)); }); }); return { promise, answer, fail }; };
 /** Open, with a folder that is right. */
-const opened = async (over: Partial<StudioApi> = {}) => { const h = byHand(over); await h.asked[0]!.answer(right()); expect(made()).toContain(IDENTICAL); return h; };
+const opened = async (over: Partial<StudioApi> = {}) => { const h = byHand(over); await h.asked[0]!.answer(right()); yes(); expect(made()).toContain(IDENTICAL); expect(screen.getByText(COPY)).toBeTruthy(); return h; };
 
 describe('another window saved a change', () => {
   it('this window checks by itself: meanwhile it neither says "identical" nor says to copy or delete, and then it says that the folder is not current', async () => {
@@ -135,7 +137,7 @@ describe('coming back to the window', () => {
       [1, 'Made and checked: 1 file, identical to your working copy.', 'Checked at 17:05: 1 file, identical to your working copy at that moment. Studio checks again when you come back to this window.'],
       [0, 'Nothing to copy this time, only files to delete (listed below).', 'Checked at 17:05: nothing to copy this time, only files to delete (listed below). Studio checks again when you come back to this window.'],
     ] as const) {
-      const { asked } = byHand(); await asked[0]!.answer(state({ latest: folder({ files: n }) }));
+      const { asked } = byHand(); await asked[0]!.answer(state({ latest: folder({ files: n }) })); yes();
       const path = 'X:\\Demo\\studio\\export\\E-0001';
       expect(made()).toBe(front + path); leave(); expect(made()).toBe(away + path); cleanup();
     }
@@ -184,7 +186,7 @@ describe('what he already did stays', () => {
     expect(screen.getByText('Nothing to copy')).toBeTruthy(); expect(made()).toBeNull(); await settle(); expect(asked).toHaveLength(2);
   });
   it('the question "Did you copy E-0001 to your server?" stays when he looks in Windows Explorer and comes back, and goes when that folder is not waiting any more', async () => {
-    const { asked } = byHand(); await asked[0]!.answer(old());
+    const { asked } = byHand(); await asked[0]!.answer(old()); yes();
     fireEvent.click(btn('Make a new folder')); expect(question()).toBeTruthy();
     leave(); expect(question()).toBeTruthy(); comeBack(); expect(question()).toBeTruthy();
     await asked[1]!.answer(old()); expect(question()).toBeTruthy(); expect(btn('No, or only part of it').disabled).toBe(false);
@@ -193,7 +195,7 @@ describe('what he already did stays', () => {
     expect(question()).toBeNull(); expect(btn('Make the export folder').disabled).toBe(false);
   });
   it('the question open, and then something has to be put right first: "No" would be refused, so it cannot be pressed; "Yes" can', async () => {
-    const { asked } = byHand(); await asked[0]!.answer(old());
+    const { asked } = byHand(); await asked[0]!.answer(old()); yes();
     fireEvent.click(btn('Make a new folder')); leave(); comeBack();
     await asked[1]!.answer(state({ latest: folder({ current: false }), blocked: true, checks: checks(true) }));
     expect(within(question()!).getByRole('button', { name: 'Yes, all of it' })).toHaveProperty('disabled', false);
@@ -220,7 +222,7 @@ describe('the step between two things that each work (Codex X-1, X-5 and X-6 of 
     await asked[2]!.answer(right()); expect(made()).toContain(IDENTICAL); expect(pills()).toEqual(['Replace', 'Delete']); expect(box().checked).toBe(true);
   });
   it('making a newer folder: meanwhile the older one is not offered', async () => {
-    const make = later<ExportState>(); const { asked } = byHand({ makeExport: () => make.promise }); await asked[0]!.answer(old());
+    const make = later<ExportState>(); const { asked } = byHand({ makeExport: () => make.promise }); await asked[0]!.answer(old()); yes();
     fireEvent.click(btn('Make a new folder')); fireEvent.click(btn('No, or only part of it'));
     expect(screen.getByTestId('checking-again').textContent).toBe('Making the folder…'); expect(made()).toBeNull();
     await make.answer(state({ latest: folder({ id: 'E-0002' }) })); expect(made()).toContain(IDENTICAL);
@@ -229,7 +231,7 @@ describe('the step between two things that each work (Codex X-1, X-5 and X-6 of 
     const { asked } = byHand(); const fix = (id: string, name: string) => ({ id, level: 'fix' as const, items: [{ path: `server-copy/${name}`, detail: 'x' }] });
     await asked[0]!.answer(state({ blocked: true, files: [file('zones/Back.json', { change: 'delete' }), file('db/types.xml'), file('mods/New.json', { change: 'new' }), file('zones/Gone.json', { change: 'delete' })],
       checks: [fix('outside', 'zones/BACK.json'), fix('other-bytes', 'db/types.xml'), fix('changed-readable', 'mods/New.json')] as ExportState['checks'] }));
-    expect(pills()).toEqual(['Look first', 'Look first', 'Look first', 'Delete']);
+    expect(pills()).toEqual(['Look first', 'Look first', 'Look first', 'Would delete']);
     const cells = [...document.querySelectorAll('td:last-child')].map((c) => c.textContent); expect(cells.slice(0, 3)).toEqual(['may still be in your working copy: see the "Fix" line above', 'see the "Fix" line above', 'see the "Fix" line above']);
   });
 });
@@ -246,7 +248,7 @@ describe('a check that fails, and a step that is running', () => {
     expect(screen.queryByRole('alert')).toBeNull(); expect(made()).toContain(IDENTICAL); expect(box().checked).toBe(true);
   });
   it('a check nobody asked for leaves the reason why the folder was not made, also when that check fails too', async () => {
-    const make = later<ExportState>(); const { asked } = byHand({ makeExport: () => make.promise }); await asked[0]!.answer(state());
+    const make = later<ExportState>(); const { asked } = byHand({ makeExport: () => make.promise }); await asked[0]!.answer(state()); yes();
     fireEvent.click(btn('Make the export folder')); await make.fail('The files changed after this list was made.');
     await asked[1]!.answer(state()); leave(); comeBack(); await asked[2]!.answer(state());
     expect(screen.getAllByRole('alert').map((a) => a.textContent)).toEqual(['The files changed after this list was made.']);
@@ -256,12 +258,12 @@ describe('a check that fails, and a step that is running', () => {
   });
   it('a service that has stopped is said once, not twice', async () => {
     const down = 'Studio could not be reached. Is the Studio service running?';
-    const { asked } = byHand({ makeExport: async () => { throw new Error(down); } }); await asked[0]!.answer(state());
+    const { asked } = byHand({ makeExport: async () => { throw new Error(down); } }); await asked[0]!.answer(state()); yes();
     fireEvent.click(btn('Make the export folder')); await waitFor(() => expect(asked).toHaveLength(2)); await asked[1]!.fail(down);
     expect(screen.getAllByRole('alert').map((a) => a.textContent)).toEqual([down]); expect(btn('Check again').disabled).toBe(false);
   });
   it('told while the folder is being made: nothing interrupts it, and the check comes right after it', async () => {
-    const make = later<ExportState>(); const { asked } = byHand({ makeExport: () => make.promise }); await asked[0]!.answer(state());
+    const make = later<ExportState>(); const { asked } = byHand({ makeExport: () => make.promise }); await asked[0]!.answer(state()); yes();
     fireEvent.click(btn('Make the export folder')); otherWindow(); leave(); comeBack(); await settle();
     expect(asked).toHaveLength(1); expect(btn('Making the folder…')).toBeTruthy();
     await make.answer(right());
@@ -293,7 +295,7 @@ describe('something has to be put right first (Codex X-2 of 24 Dec)', () => {
     await asked[0]!.answer(state({ blocked: true, files: [file('zones/Demo_Old.json', { change: 'delete' }), file('zones/Demo_Gone.json', { change: 'delete' })], checks: [{ id: 'not-gone', level: 'fix', items: [{ path: 'server-copy/zones/Demo_Old.json', detail: 'x' }] }] }));
     const row = (name: string) => screen.getByRole('table', { name: 'Changed files' }).querySelector(`tr:has(td)`)!.parentElement!.querySelectorAll('tr')[name === 'Old' ? 0 : 1]!.textContent!;
     expect(row('Old')).toBe('zones/Demo_Old.jsonLook firstmay still be in your working copy: see the "Fix" line above');
-    expect(row('Gone')).toBe('zones/Demo_Gone.jsonDeletedeleted in B-0007');
+    expect(row('Gone')).toBe('zones/Demo_Gone.jsonWould deletedeleted in B-0007');
   });
   it('a folder with only files to delete does not point at a list that is hidden', async () => {
     const { asked } = byHand(); await asked[0]!.answer(state({ latest: folder({ files: 0 }), blocked: true, checks: checks(true) }));
@@ -307,7 +309,7 @@ describe('the real client tells the other windows', () => {
   const listen = () => { heard.length = 0; const c = new FakeChannel('studio-changes'); c.onmessage = (e) => heard.push(e.data as { path: string }); };
   const SAVES: [string, () => Promise<unknown>][] = [
     ['/api/batches', () => httpApi.applyBatch(['P-0001'])], ['/api/rollbacks', () => httpApi.rollback('studio/B-0001-before', 't')], ['/api/fixes', () => httpApi.fix('uid', 't')],
-    ['/api/export', () => httpApi.makeExport('t', false)], ['/api/export/copied', () => httpApi.markCopied('E-0001')],
+    ['/api/export', () => httpApi.makeExport('t', false, [])], ['/api/export/copied', () => httpApi.markCopied('E-0001')],
   ];
   it('after every request that changes the server files or what is marked as copied, and only when its answer is in', async () => {
     listen();
@@ -347,7 +349,7 @@ describe('the real client tells the other windows', () => {
       return new Response(JSON.stringify(s), { status: 200 });
     });
     window.location.hash = '#/export'; render(<App api={httpApi} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Make the export folder' })); await screen.findByTestId('made'); await settle();
+    await screen.findByTestId('would-delete'); yes(); fireEvent.click(await screen.findByRole('button', { name: 'Make the export folder' })); await screen.findByTestId('made'); await settle();
     expect(made()).toContain(IDENTICAL); expect(gets).toHaveLength(1);
     fireEvent.click(box()); fireEvent.click(btn("I've copied them")); await screen.findByTestId('copied-banner'); await settle(); expect(gets).toHaveLength(1);
     listen(); otherWindow('/api/export'); await waitFor(() => expect(gets).toHaveLength(2)); await settle(); expect(gets).toHaveLength(2);

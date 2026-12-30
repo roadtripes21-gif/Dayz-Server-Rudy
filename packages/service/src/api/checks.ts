@@ -6,12 +6,11 @@ import { Workspace, classify } from './workspace';
 import { strictXmlFaults } from './xml-strict';
 import type { PlacedLoot } from '../loot/placed';
 import { linesWithoutFile, strayFiles } from '../loot/unplaced';
-import type { MapState } from './one-map';
 import { gameMaps, type GameMap, inModLoot, isOwnFile, ofMap } from './missions';
 
 export type CheckId = 'outside' | 'not-gone' | 'other-bytes' | 'changed-readable' | 'min-above-nominal' | 'names' | 'limits-untouched' | 'duplicates' | 'market-no-types' | 'other-unreadable' | 'loot-lines' | 'loot-folder' | 'last-check' | 'server-own' | 'server-like' | 'one-map';
 export interface CheckItem { path: string; detail: string; /** Other files this is about: the list does not say what to do with them either. */ also?: string[] }
-export interface Check { id: CheckId; level: 'ok' | 'look' | 'fix'; items: CheckItem[]; /** How many of `items`, the last ones, are only of a kind Studio does not check. */ unchecked?: number; /** `one-map` only. */ map?: MapState }
+export interface Check { id: CheckId; level: 'ok' | 'look' | 'fix'; items: CheckItem[]; /** How many of `items`, the last ones, are only of a kind Studio does not check. */ unchecked?: number; /** `one-map` only: what else Export found. Never on the screen, because its advice is for a map that is right; for whoever helps. */ waiting?: Check[] }
 export interface WorkingCopyChange { path: string; /** The file in the working copy, when it goes to another path on the server. */ source?: string; change: 'replace' | 'new' | 'delete'; again?: 'same' | 'unsure'; asAtStart?: true }
 
 export async function checkWorkingCopy(o: { repoRoot: string; workDir: string; files: WorkingCopyChange[]; outside: string[]; /** Where Export puts the mods' loot files. */ loot?: PlacedLoot; /** Files that the server surely does not have any more, in small letters: with "everything since the start" they are on the list all the same. */ offServer?: ReadonlySet<string>; /** Gets the name of every file that was looked at, in small letters. */ looked?: Set<string> }): Promise<Check[]> {

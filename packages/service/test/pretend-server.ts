@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, posix } from 'node:path';
 import { STARTING_POINT } from '../src/batch/git';
 import { ce, core, drop, FILES, load, M, studio, type, types } from './m2-loot-rig';
+import { gives } from './gives';
 
 const homes: string[] = []; afterAll(() => { for (const h of homes.splice(0)) rmSync(h, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); });
 const low = (p: string) => p.toLowerCase();
@@ -250,7 +251,8 @@ export async function pretendServer(o: Options = {}) {
     async export(how: Copy = 'all', stopAfter = 1): Promise<boolean> {
       if (open?.copied) { expect((await s.post('/api/export/copied', { id: open.id })).status, said('An older folder that was copied')).toBe(200); note(`said later: ${open.id} was copied`); open = null; }
       const e = await look(); if (e.blocked || !e.files.length) return false;
-      const r = await s.post('/api/export', { token: e.token, ...(open ? { notCopied: open.id } : {}) }); expect(r.status, said(JSON.stringify(r.body))).toBe(201);
+      const deletes0 = gives(e); if (deletes0.length) { const no = await s.post('/api/export', { token: e.token, ...(open ? { notCopied: open.id } : {}) }); expect([no.status, no.body.error.code], said('A folder that deletes, without the yes of the owner')).toEqual([409, 'deletes-not-agreed']); }
+      const r = await s.post('/api/export', { token: e.token, deletes: deletes0, ...(open ? { notCopied: open.id } : {}) }); expect(r.status, said(JSON.stringify(r.body))).toBe(201);
       const { id, folder, deletes } = r.body.latest as { id: string; folder: string; deletes: string[] }; open = { id, copied: false }; const was = server.all();
       expect([...deletes, ...filesIn(folder).keys()].map(low).sort(), said(`${id} is not what the list on the screen says`)).toEqual(e.files.map((f: any) => low(f.name)).sort());
       // the server is stopped. "Delete on the server: ...", then "Copy each file to the same place"

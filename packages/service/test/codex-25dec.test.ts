@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { makeRig, rollBack, zoneJson, TYPES, ZONE, type Rig } from './api-helpers';
 import { nominal, save } from './stopping';
 import { step } from './step-mocks';
+import { gives } from './gives';
 
 vi.mock('node:child_process', async (original) => (await import('./step-mocks')).childProcessWithSteps(original));
 /** How often another program still holds a file when Studio opens it to wait for the disk, by the end of its name. */
@@ -21,7 +22,7 @@ const SLOW = { timeout: 300_000 }; // Windows starts Git many times slower
 afterEach(async () => { step.at = null; held.times = {}; await rig?.cleanup(); rig = undefined; });
 const text = (rel: string) => Buffer.from(rig!.repo.read(rel)).toString('utf8');
 const look = async () => (await rig!.get('/api/export')).body;
-const make = async (more: object = {}) => { const s = await look(); const r = await rig!.post('/api/export', { token: s.token, ...more }); expect(r.status, JSON.stringify(r.body)).toBe(201); return r.body; };
+const make = async (more: object = {}) => { const s = await look(); const r = await rig!.post('/api/export', { token: s.token, deletes: gives(s), ...more }); expect(r.status, JSON.stringify(r.body)).toBe(201); return r.body; };
 const NAME = ZONE.replace('server-copy/', '');
 
 describe('a delete, a folder with it, and then a restore (X-1)', SLOW, () => {

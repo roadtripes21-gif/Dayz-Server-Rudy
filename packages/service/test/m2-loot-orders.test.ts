@@ -8,6 +8,7 @@ import { dirname, join, relative } from 'node:path';
 import { params } from '../../core/test/property-helpers';
 import { STARTING_POINT } from '../src/batch/git';
 import { CARS, CORE, drop, GEAR, load, M, studio, type, types } from './m2-loot-rig';
+import { gives } from './gives';
 
 type Files = Map<string, Buffer>;
 const filesIn = (dir: string, at = dir): Files => new Map(!existsSync(dir) ? [] : readdirSync(dir, { withFileTypes: true }).flatMap((e) => { const full = join(dir, e.name); return e.isDirectory() ? [...filesIn(full, at)] : [[`server-copy/${relative(at, full).split('\\').join('/')}`, readFileSync(full)] as [string, Buffer]]; }));
@@ -57,7 +58,7 @@ async function play(steps: Step[]): Promise<void> {
   const byHand = (what: string) => { s.commit(); story.push(what); count(what.split(' ')[0]!); };
   const exportNow = async (fromStart: boolean, copy: Copy, part: number, say: boolean) => {
     const now = fromStart ? await look('?from=start') : answer; if (!now.files.length || now.blocked) return;
-    const r = await s.post('/api/export', { token: now.token, ...(fromStart ? { all: true } : {}), ...(folder ? { notCopied: folder.id } : {}) }); expect(r.status, `${story.join(' | ')}: ${JSON.stringify(r.body)}`).toBe(201); const id = r.body.latest.id as string; expect(r.body.latest).toMatchObject({ state: 'complete', current: true });
+    const r = await s.post('/api/export', { token: now.token, deletes: gives(now), ...(fromStart ? { all: true } : {}), ...(folder ? { notCopied: folder.id } : {}) }); expect(r.status, `${story.join(' | ')}: ${JSON.stringify(r.body)}`).toBe(201); const id = r.body.latest.id as string; expect(r.body.latest).toMatchObject({ state: 'complete', current: true });
     folder = { id, held: filesIn(s.full(`studio/export/${id}`)), deletes: now.files.filter((f: any) => f.change === 'delete').map((f: any) => f.path) }; for (const f of now.files) doubt.add(f.path);
     // the folder and the files to delete are the list, and each file is the one the server should have
     const { files } = wanted(work()); expect(sorted([...folder.held.keys(), ...folder.deletes])).toEqual(now.files.map((f: any) => f.path)); for (const [p, b] of folder.held) expect(same(b, files.get(p)), `${id}: ${p}`).toBe(true); if (folder.deletes.some((p) => p.includes('/mod_loot/'))) count('a place to delete');

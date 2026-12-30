@@ -5,17 +5,18 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { makeRig, TYPES, ZONE, type Rig } from './api-helpers';
 import { readLedger } from '../src/index';
+import { gives } from './gives';
 
 /** A folder that another program closes just when Export looks whether a file is gone (that look asks for the names only; the checks before it ask for more). */
-const shut = vi.hoisted(() => ({ dir: '', /** Called once, after that look at `seen` was answered. */ seen: '', next: null as (() => void) | null }));
+const shut = vi.hoisted(() => ({ dir: '', /** A folder that no look at all can read. */ never: '', /** Called once, after that look at `seen` was answered. */ seen: '', next: null as (() => void) | null }));
 vi.mock('node:fs/promises', async (original) => {
   const real = await original<typeof import('node:fs/promises')>();
-  const readdir = (async (dir: string, ...more: unknown[]) => { if (shut.dir && dir === shut.dir && !more.length) throw Object.assign(new Error('EACCES'), { code: 'EACCES' }); const names = await (real.readdir as any)(dir, ...more); if (shut.next && dir === shut.seen && !more.length) { const go = shut.next; shut.next = null; go(); } return names; }) as typeof real.readdir;
+  const readdir = (async (dir: string, ...more: unknown[]) => { if ((shut.dir && dir === shut.dir && !more.length) || (shut.never && dir === shut.never)) throw Object.assign(new Error('EACCES'), { code: 'EACCES', path: dir }); const names = await (real.readdir as any)(dir, ...more); if (shut.next && dir === shut.seen && !more.length) { const go = shut.next; shut.next = null; go(); } return names; }) as typeof real.readdir;
   return { ...real, readdir, default: { ...real, readdir } };
 });
 
 let rig: Rig; const copies: string[] = [];
-afterEach(async () => { shut.dir = ''; shut.next = null; await rig?.cleanup(); while (copies.length) rmSync(copies.pop()!, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); });
+afterEach(async () => { shut.dir = ''; shut.never = ''; shut.next = null; await rig?.cleanup(); while (copies.length) rmSync(copies.pop()!, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); });
 const t = (name: string, nominal: number, min: number) => `  <type name="${name}">\r\n    <nominal>${nominal}</nominal>\r\n    <min>${min}</min>\r\n    <category name="alpha"/>\r\n  </type>\r\n`;
 const doc = (...e: string[]) => '<types>\r\n' + e.join('') + '</types>';
 const commit = (message = 'by hand') => { rig.repo.git('add', '-A', '--', 'server-copy', ...(existsSync(full('studio')) ? ['studio'] : [])); rig.repo.git('commit', '-q', '-m', message); };
@@ -54,14 +55,14 @@ describe('X-2: Export asks the owner to delete a file only when it is proven gon
     rmSync(full(MORE));
     const after = await list();
     expect(after.blocked).toBe(false); expect(check(after)).toBeUndefined();
-    expect((await rig.post('/api/export', { token: after.token })).body.latest.deletes).toEqual([MORE.replace('server-copy/', '')]);
+    expect((await rig.post('/api/export', { token: after.token, deletes: gives(after) })).body.latest.deletes).toEqual([MORE.replace('server-copy/', '')]);
   });
   it('a file that is still there under other capitals counts as still there', async () => {
-    await start(doc(t('A', 10, 5)));
-    await percent(120);
-    rig.repo.write('.gitignore', `/${dirname(TYPES)}/\n`); rig.repo.git('rm', '-q', '--cached', '--', TYPES); rig.repo.git('add', '.gitignore'); rig.repo.git('commit', '-q', '-m', 'ignored');
-    const caps = TYPES.replace('types', 'Types'); renameSync(full(TYPES), full(caps));
-    expect(check(await list())).toMatchObject({ items: [{ path: TYPES, detail: expect.stringContaining(caps) }] });
+    await startDeep(doc(t('A', 10, 5)));
+    await percent(120, DEEP);
+    rig.repo.write('.gitignore', `/${dirname(DEEP)}/\n`); rig.repo.git('rm', '-q', '--cached', '--', DEEP); rig.repo.git('add', '.gitignore'); rig.repo.git('commit', '-q', '-m', 'ignored');
+    const caps = DEEP.replace('types', 'Types'); renameSync(full(DEEP), full(caps));
+    expect(check(await list())).toMatchObject({ items: [{ path: DEEP, detail: expect.stringContaining(caps) }] });
   });
   it('a file that Windows still lists for a moment after it was deleted is looked at once more, and is then no reason to stop', async () => {
     await startMore(doc(t('A', 10, 5), t('B', 20, 10)));
@@ -72,12 +73,18 @@ describe('X-2: Export asks the owner to delete a file only when it is proven gon
     expect(check(s)).toBeUndefined(); expect(s.blocked).toBe(false);
   });
   it('nor does Studio say then that nothing was changed outside it', async () => {
-    await start(doc(t('A', 10, 5)));
-    await percent(120);
+    await startMore(doc(t('A', 10, 5)));
+    await percent(120, MORE);
     expect((await list()).checks[0]).toMatchObject({ id: 'outside', level: 'ok' });
-    rig.repo.write('.gitignore', `/${TYPES}\n`); rig.repo.git('rm', '-q', '--cached', '--', TYPES); rig.repo.git('add', '.gitignore'); rig.repo.git('commit', '-q', '-m', 'ignored');
+    rig.repo.write('.gitignore', `/${MORE}\n`); rig.repo.git('rm', '-q', '--cached', '--', MORE); rig.repo.git('add', '.gitignore'); rig.repo.git('commit', '-q', '-m', 'ignored');
     const s = await list();
     expect(s.checks[0].id).toBe('not-gone'); expect(s.checks.some((c: any) => c.id === 'outside')).toBe(false);
+  });
+  it.each(['mpmissions/empty.deerisle/db', 'mpmissions/empty.deerisle', 'mpmissions'])('the folder %s cannot be read: that is no word about a file that is gone, there is no list, and nothing tells him to repair anything (D-053; Codex, 30 December)', async (dir) => {
+    await start(doc(t('A', 10, 5))); await percent(120); const good = await list(); expect(good.blocked).toBe(false);
+    shut.never = full(`server-copy/${dir}`); const r = await rig.get('/api/export'); expect([r.status, r.body.error.code]).toEqual([409, 'external-change']);
+    expect(r.body.error.message).toBe(`Studio could not look into server-copy/${dir} (EACCES), so it cannot tell what is in it. That does not mean that anything is gone. Nothing was changed. Another program may be using it: close that, and check again.`);
+    const no = await rig.post('/api/export', { token: good.token, deletes: [] }); expect(no.status).toBe(409); expect(existsSync(full('studio/export'))).toBe(false); shut.never = ''; expect(await list()).toEqual(good); 
   });
   it('a folder that cannot be read proves nothing: the file in it is not called deleted', async () => {
     await startDeep(doc(t('A', 10, 5)));

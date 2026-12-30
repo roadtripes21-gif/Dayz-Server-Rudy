@@ -5,6 +5,7 @@ import { readFileSync, renameSync, rmSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { lastCheck, type LastCheck, type Planned } from '../src/api/last-check';
 import { CARS, CORE, core, drop, FILES, GEAR, load, M, OWN, runTogether, studio as withFacts, type, types } from './m2-loot-rig';
+import { gives } from './gives';
 
 type S = Awaited<ReturnType<typeof withFacts>>;
 const studio = (files: Record<string, string | null> = {}) => withFacts(files, { facts: false });
@@ -12,12 +13,12 @@ const GEAR_AT = `${M}/mod_loot/Demo_Gear_xdc002a93/gear_types.xml`; const LIMITS
 const stock = (file: string, name: string, nominal: number) => ({ kind: 'types', file, name, nominal });
 const state = async (s: S) => { const r = await s.get('/api/export'); expect(r.status, JSON.stringify(r.body)).toBe(200); return r.body; };
 const list = (now: any): string[] => now.files.map((f: any) => `${f.path} ${f.change}`);
-const make = async (s: S) => { const now = await state(s); const r = await s.post('/api/export', { token: now.token, ...(now.latest ? { notCopied: now.latest.id } : {}) }); return { status: r.status, id: r.body.latest?.id as string }; };
+const make = async (s: S) => { const now = await state(s); const r = await s.post('/api/export', { token: now.token, deletes: gives(now), ...(now.latest ? { notCopied: now.latest.id } : {}) }); return { status: r.status, id: r.body.latest?.id as string }; };
 const exported = async (s: S) => { const f = await make(s); expect(f.status).toBe(201); expect((await s.post('/api/export/copied', { id: f.id })).status).toBe(200); };
 /** What a list says of these files. For a map that is not right Export shows none (R-13), so there the test writes the right one itself. */
 const planned = (s: S, ...files: (string | [string, string] | { gone: string })[]): Planned[] => files.map((f) => (typeof f === 'object' && !Array.isArray(f) ? { path: f.gone, change: 'delete' as const, oid: null } : { path: Array.isArray(f) ? f[0] : (f as string), ...(Array.isArray(f) ? { source: f[1] } : {}), change: 'replace' as const, oid: s.repo.git('rev-parse', `HEAD:${Array.isArray(f) ? f[1] : (f as string)}`).trim() }));
 /** What the last check says to do about a map that is not right: never what can go (one-map.ts). */
-const HELP = 'Put back what was moved by mistake. If you are not sure, leave everything as it is and ask for help.';
+const HELP = 'Leave the files where they are. Do not move, copy or delete anything, here or on your server, and do not go back in History. Ask Claude, or someone who can help with your saved files.';
 const why = async (s: S): Promise<string[]> => (await state(s)).checks.filter((c: any) => c.level === 'fix').map((c: any) => c.id);
 const gone = (s: S, ...paths: string[]) => { for (const p of paths) rmSync(s.full(p), { recursive: true, maxRetries: 10, retryDelay: 100 }); s.commit(); };
 /** On Windows a virus scanner can hold a file that was written a moment ago. */
@@ -75,13 +76,13 @@ describe.concurrent('a list that would leave the server wrong never becomes a fo
   });
   it('what the players own does not make a folder a map: beside one that holds only storage_1 Export goes on; the map itself gone, and only that left, Export stops and leaves it alone (fresh review of pull request 101, D-053)', async () => {
     const two = 'server-copy/mpmissions/two.map', kept = `${M}/storage_1/data.bin`; const s = await studio({ [`${two}/storage_1/data.bin`]: 'x', [kept]: 'x' }); await s.save(stock(OWN, 'Log', 9)); await exported(s); expect(await why(s)).toEqual([]);
-    gone(s, CORE, LIMITS, `${M}/db`); expect(await why(s)).toEqual(['one-map']); const now = await state(s); expect(now.checks.find((c: any) => c.id === 'one-map').items.map((i: any) => i.path)).toEqual([M]); expect(list(now)).toEqual([]); expect(now.checks[0].map.missing.map((f: any) => f.path)).toEqual([CORE, LIMITS, OWN]); expect((await make(s)).status).toBe(409);
+    gone(s, CORE, LIMITS, `${M}/db`); expect(await why(s)).toEqual(['one-map']); const now = await state(s); expect(now.checks.find((c: any) => c.id === 'one-map').items.map((i: any) => i.path)).toEqual([M]); expect(list(now)).toEqual([]); expect((await make(s)).status).toBe(409);
   });
   // the name is an older one, and still true of the list; Export stops all the same since 30 December (D-053)
   it('a map that is gone as a whole takes its loot files with it', async () => {
     const s = await studio(); await s.save(load(GEAR)); await exported(s); gone(s, M); expect(await why(s)).toEqual(['one-map']); const now = await state(s); const at = (ref: string) => s.repo.git('rev-parse', ref).trim(); const names = s.repo.git('ls-files', '-z', 'server-copy').split('\0').filter(Boolean);
     const o = { repoRoot: s.repo.root, workDir: 'server-copy', since: at('studio/B-0001-before^{commit}'), server: new Map([[GEAR_AT, [{ oid: at(`HEAD:${GEAR}`) }]]]), looked: new Set(names.map((p) => p.toLowerCase())) }; expect(now.files).toEqual([]); const said = await lastCheck({ ...o, head: at('HEAD'), files: planned(s, GEAR, ...[CORE, LIMITS, OWN, GEAR_AT].map((gone) => ({ gone }))) });
-    expect(said).toEqual([{ path: 'server-copy/mpmissions', detail: `There is no map in it. ${HELP}` }, { path: M, detail: `This map was there at the start and is gone from your working copy. Do not delete it on your server. ${HELP}` }]);
+    expect(said).toEqual([{ path: 'server-copy/mpmissions', detail: `There is no map in it. ${HELP}` }, { path: M, detail: `This map was there at the start and is gone from your working copy. ${HELP}` }]);
   });
   it('a file put in mod_loot by hand stops Export also when the map has no cfgeconomycore.xml (Codex X-5)', async () => {
     const at = `${M}/mod_loot/manual/types.xml`; const s = await studio({ [CORE]: null }); await s.save(stock(OWN, 'Log', 9)); s.write(at, types(type('H'))); s.commit(); expect((await state(s)).blocked).toBe(true); await leavesAlone(s, [at]);
