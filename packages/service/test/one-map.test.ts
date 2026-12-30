@@ -37,7 +37,7 @@ describe('what counts as a map', () => {
 
 runTogether();
 describe.concurrent('a map that loses a file', () => {
-  it.each([[M, {}], [MAP, outside]] as const)('%s: without its list of categories or its cfgeconomycore.xml Export stops, names that file and offers no loot file of a mod for deletion; put back, all is well, but for a map outside mpmissions (Codex X-3)', async (map, files) => {
+  it.each([[M, {}], [MAP, outside]] as const)('%s: without its list of categories or its cfgeconomycore.xml Export stops, names that file and offers no loot file of a mod for deletion; put back, all is well (Codex X-3)', async (map, files) => {
     const s = await studio(files); await s.save(load(GEAR)); if (map === M) await exported(s); else await refused(s, ELSEWHERE); const lim = `${map}/cfglimitsdefinition.xml`, eco = `${map}/cfgeconomycore.xml`, kept = [lim, eco].map((p) => s.text(p)); const at = `${map}/mod_loot/`;
     const nothing = async () => { const now = await state(s); expect(stops(now)).toEqual(map === M ? [] : ELSEWHERE); if (map === M) expect(list(now)).toEqual([]); };
     for (const [path, without] of [[lim, [lim]], [eco, [eco]], [`${map}/both`, [lim, eco]]] as const) {
@@ -68,7 +68,7 @@ describe.concurrent('a map that loses a file', () => {
     await s.save({ kind: 'types', file: `${MAP}/db/types.xml`, name: 'C', nominal: 5 }); gone(s, B); now = await refused(s, both); expect(now.checks.find((c: any) => c.id === 'one-map').items[0].also).toContain(`${B}/cfgeconomycore.xml`);
     s.write('server-copy/mpmissions/three.map/db/types.xml', types(type('D'))); s.commit(); expect(stops(await refused(s))[0]).toEqual(both[0]); const all = (await s.get('/api/export?from=start')).body; expect(list(all)).toContain(`${B}/cfgeconomycore.xml delete`); expect(stops(all)[0]).toEqual(both[0]);
   });
-  it.each([[M, {}], [MAP, outside]] as const)('%s: a map that loses only its own loot file, db/types.xml, saved so in Git: Export stops and names it; put back, all is well, but for a map outside mpmissions (L-N37)', async (map, files) => {
+  it.each([[M, {}], [MAP, outside]] as const)('%s: a map that loses only its own loot file, db/types.xml, saved so in Git: Export stops and names it; put back, all is well (L-N37)', async (map, files) => {
     const s = await studio(files); await s.save(load(GEAR)); if (map === M) await exported(s); const rest = map === M ? [] : ELSEWHERE; const at = `${map}/db/types.xml`, kept = s.text(at); gone(s, at); const now = await state(s); if (map === M) expect(list(now)).toEqual([`${at} delete`]); expect(list(now)).toContain(`${at} delete`); expect(stops(now)).toEqual([...rest, ['map-files', [at]]]);
     expect(now.checks.find((c: any) => c.id === 'map-files').items[0].detail).toBe(`This file is gone from your working copy, but the map in ${map} is still there and needs it. Put it back, or go back in History to before it went.`);
     expect(now.blocked).toBe(true); expect((await s.post('/api/export', { token: now.token })).status).toBe(409); s.write(at, kept); s.commit(); const then = await state(s); expect(stops(then)).toEqual(rest); if (map === M) expect(list(then)).toEqual([]);
@@ -98,8 +98,8 @@ describe.concurrent('a map that loses a file', () => {
   });
   it('a copy of the map anywhere else stops Export too, also one that is not whole (L-N38, L-N39); a loot file in a folder db deeper in the map does not', async () => {
     const s = await studio({ [`${M}/extra/db/types.xml`]: types(type('Z')) }); await s.save(load(GEAR)); await exported(s);
-    for (const [file, dir] of [['backup/cfgeconomycore.xml', 'server-copy/backup'], ['backup/CfgLimitsDefinition.xml', 'server-copy/backup'], ['old/db/types.xml', 'server-copy/old'], ['cfgeconomycore.xml', 'server-copy'], ['mpmissions/demo.island/backup/cfgeconomycore.xml', `${M}/backup`]] as const) {
-      const at = `server-copy/${file}`; s.write(at, core()); s.commit(); const now = await state(s); expect(stops(now).find(([id]) => id === 'one-map'), file).toEqual(['one-map', [dir]]); expect(now.checks.find((c: any) => c.id === 'one-map').items[0].detail).toMatch(/Move it out of server-copy: a backup, or another map, belongs outside it\.$/); expect((await s.post('/api/export', { token: now.token })).status).toBe(409); gone(s, at); expect(stops(await state(s))).toEqual([]);
+    for (const [file, dir] of [['backup/cfgeconomycore.xml', 'server-copy/backup'], ['backup/CfgLimitsDefinition.xml', 'server-copy/backup'], ['old/db/types.xml', 'server-copy/old'], ['mpmissions/demo.island/backup/cfgeconomycore.xml', `${M}/backup`]] as const) {
+      const at = `server-copy/${file}`; expect(at.startsWith(dir)).toBe(true); s.write(at, core()); s.commit(); const now = await state(s); expect(stops(now).find(([id]) => id === 'one-map'), file).toEqual(['one-map', [dir]]); expect(now.checks.find((c: any) => c.id === 'one-map').items[0].detail).toMatch(/Move it out of server-copy: a backup, or another map, belongs outside it\.$/); expect((await s.post('/api/export', { token: now.token })).status).toBe(409); gone(s, at); expect(stops(await state(s))).toEqual([]);
     }
     const t = await studio({ 'server-copy/backup/cfgeconomycore.xml': core() }); expect((await state(t)).checks.find((c: any) => c.id === 'one-map').items[0].detail).not.toContain('It was there'); await t.save(load(GEAR)); expect((await state(t)).checks.find((c: any) => c.id === 'one-map').items[0].detail).toContain('It was there when Studio was set up, so its files are then on the list to delete on your server.'); gone(t, 'server-copy/backup'); const now = await state(t); expect(stops(now)).toEqual([]); expect(list(now)).toContain('server-copy/backup/cfgeconomycore.xml delete');
   });

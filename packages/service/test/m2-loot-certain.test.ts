@@ -215,7 +215,7 @@ describe.concurrent('one answer to what counts as a map, and to which files Stud
     expect([map, loose, own, plain].map((p) => of.get(p))).toEqual([['Example', 'look', true], ['Example', 'look', true], ['Example', 'ready', false], ['Plain', 'ready', false]]);
     const without = async () => (await s.get('/api/loot/items')).body.from.flatMap((x: any) => x.families.flatMap((y: any) => y.names)); expect(await without()).toContain('TW_Crowbar_Red'); await s.save(load(map)); expect(await without()).not.toContain('TW_Crowbar_Red');
   });
-  it('a damaged cfgeconomycore.xml of another map that can name a file of this one: that file is not asked to be deleted, and Export stops for the other map whatever it says (X-7, D-053)', async () => {
+  it('a damaged cfgeconomycore.xml of another map that can name a file of this one: that file is not asked to be deleted (X-7)', async () => {
     const other = 'server-copy/mpmissions/other.island/cfgeconomycore.xml'; const bad = (...l: string[]) => core(...l).replace('</classes>', '');
     for (const [text, stop] of [[bad(...ce(`../demo.island/${FOLDER}`, FILE)), true], [bad(...ce('own', FILE)), false], [bad(), false]] as const) {
       const s = await studio(); await s.save(load(GEAR)); await copied(s); s.write(other, text); s.commit(); await s.save(drop([FOLDER, FILE])); const now = await state(s); expect(now.blocked).toBe(true); expect((await stops(s)).filter(([id]) => id === 'one-map')).toHaveLength(1); expect(!!now.checks.find((c: any) => c.id === 'loot-lines')).toBe(stop); if (stop) expect(now.checks.find((c: any) => c.id === 'loot-lines').items).toEqual([expect.objectContaining({ path: other, also: [AT] })]);

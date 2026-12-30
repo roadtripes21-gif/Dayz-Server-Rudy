@@ -9,11 +9,11 @@ const low = (s: string) => s.toLowerCase();
 export const MAP_NEEDS = ['cfgeconomycore.xml', 'cfglimitsdefinition.xml', 'db/types.xml'] as const;
 
 export interface MapFault {
-  /** `gone`: the map of the start is not there. `extra`: a further folder in mpmissions. `several`: more than one was there at the start. `copy`: files of a map lie somewhere else. `missing`: the map lacks one of its files. */
-  kind: 'none' | 'gone' | 'extra' | 'several' | 'copy' | 'missing';
-  /** The folder it is about, or for `missing` the file, from the working copy on. */ path: string;
+  /** `gone`: the map of the start is not there. `extra`: a further folder in mpmissions. `several`: more than one was there at the start. `copy`: files of a map lie somewhere else. `loose`: such a file lies straight in the working copy or in mpmissions, where a whole folder cannot be meant. `missing`: the map lacks one of its files. */
+  kind: 'none' | 'gone' | 'extra' | 'several' | 'copy' | 'loose' | 'missing';
+  /** The folder it is about, or for `loose` and `missing` the file, from the working copy on. */ path: string;
   /** `gone`: the only folder that is there now instead. `extra`: the map. `several`: all of them. `copy`: the file that shows it. */ about: string[];
-  /** `copy`, `missing`: it was there at the start. */ before: boolean;
+  /** `copy`, `loose`, `missing`: it was there at the start. */ before: boolean;
 }
 
 /** The folders in mpmissions that hold a file, by their name in small letters. What the running server keeps for itself does not make a folder a map. */
@@ -54,7 +54,7 @@ export function mapFaults(now: readonly string[], start: readonly string[] | nul
   if (out[0]?.kind !== 'several') for (const [k, name] of maps) if (!before?.size || before.has(k)) for (const f of MAP_NEEDS) { const p = `${full(name)}/${f}`; if (!has.has(low(p))) out.push({ kind: 'missing', path: p, about: [], before: had.has(low(p)) }); }
   // a copy of a map in a folder that is one too many is named with that folder
   const told = out.filter((f) => f.kind === 'extra' || f.kind === 'several').flatMap((f) => (f.kind === 'several' ? f.about : [f.path])).map(low);
-  for (const [key, { dir, file }] of copies(here, root)) if (!told.some((t) => key.startsWith(`${t}/`))) out.push({ kind: 'copy', path: dir, about: [file], before: had.has(low(file)) });
+  for (const [key, { dir, file }] of copies(here, root)) if (!told.some((t) => key.startsWith(`${t}/`))) out.push([low(workDir), `${root}mpmissions`].includes(key) ? { kind: 'loose', path: file, about: [], before: had.has(low(file)) } : { kind: 'copy', path: dir, about: [file], before: [...had].some((p) => p.startsWith(`${key}/`)) });
   return out;
 }
 
@@ -74,6 +74,7 @@ export function mapItems(faults: readonly MapFault[], files: readonly WorkingCop
       case 'extra': return { path, detail: `Studio works with one map, and beside this folder there is ${and(about.map(last))}. Move the one that your server does not run out of server-copy. A backup belongs outside it too. ${ANOTHER}`, ...below(path) };
       case 'several': return { path, detail: `When Studio was set up, this folder held ${and(about.map(last))}. Studio works with one map. Do not take one out now: its files would then be on the list to delete on your server. Set up a new Studio data folder that has only the map your server runs.`, ...below(...about) };
       case 'copy': return { path, detail: `This folder holds ${last(about[0]!)}, as only a map does, and it is not your map in mpmissions. Move it out of server-copy: a backup, or another map, belongs outside it.${before ? ' It was there when Studio was set up, so its files are then on the list to delete on your server.' : ''}`, ...below(path) };
+      case 'loose': return { path, detail: `Only a map has such a file, and this one does not lie in the folder of your map. If your map lacks it, move it there. If not, move only this file out of server-copy.${before ? ' It was there when Studio was set up, so it is then on the list to delete on your server.' : ''}`, also: [path] };
       case 'missing': return { path, detail: before ? 'The map needs this file, and it is gone from your working copy. Put it back, or go back in History to before it went.' : 'The map needs this file, and your working copy does not have it, so Studio cannot tell what your server goes by. Copy it from your server into this place, and save it in Git.' };
     }
   });
@@ -81,10 +82,12 @@ export function mapItems(faults: readonly MapFault[], files: readonly WorkingCop
 
 /** What stops the first save: more than one map, or a copy of one. Saved now, they could never be taken out again without files to delete on the server. A file that the map lacks is only a warning here. */
 export function mapsAtSetup(paths: readonly string[], workDir: string): { problems: string[]; warnings: string[] } {
-  const faults = mapFaults(paths, null, workDir); const shown = (p: string) => p.replaceAll('/', '\\'); const extra = faults.filter((f) => f.kind === 'extra').map((f) => last(f.path));
+  const faults = mapFaults(paths, null, workDir); const shown = (p: string) => p.replaceAll('/', '\\'); const loose = faults.filter((f) => f.kind === 'loose'); const spilt = loose.some((f) => low(posix.dirname(f.path)) === `${low(workDir)}/mpmissions`);
+  const extra = spilt ? [] : faults.filter((f) => f.kind === 'extra').map((f) => last(f.path)); // the folders of a map that was copied without its own folder are not maps
   return {
-    problems: [...(extra.length ? [`There are ${extra.length} folders in ${shown(`${workDir}/mpmissions`)}: ${and(extra)}. Studio works with one map. Leave only the one that your server runs, and move the others out of ${workDir}. ${ANOTHER}`] : []),
-      ...faults.filter((f) => f.kind === 'copy').map((f) => `${shown(f.path)} holds ${last(f.about[0]!)}, as only a map does, and it is not the map in mpmissions. Move it out of ${workDir}: a backup, or another map, belongs outside it.`)],
+    problems: [...(extra.length ? [`There are ${extra.length} folders in ${shown(`${workDir}/mpmissions`)}: ${and(extra)}. Studio works with one map. Leave only the one that your server runs, and move the others out of the Studio data folder. ${ANOTHER}`] : []),
+      ...loose.map((f) => `${shown(f.path)} belongs in the folder of a map. ${spilt ? `Your server has a folder with the name of the map in mpmissions, such as empty.deerisle: copy that whole folder, not what is in it.` : 'If your map lacks it, move it there. If not, move it out of the Studio data folder.'}`),
+      ...faults.filter((f) => f.kind === 'copy').map((f) => `${shown(f.path)} holds ${last(f.about[0]!)}, as only a map does, and it is not the map in mpmissions. Move it out of the Studio data folder: a backup, or another map, belongs outside it.`)],
     warnings: faults.filter((f) => f.kind === 'missing').map((f) => `${shown(f.path)} is missing. Copy it from your server now: Export makes no folder without it.`),
   };
 }

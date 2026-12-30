@@ -18,7 +18,8 @@ describe('what stops Export', () => {
     ['the map gone, and two others', [...B, ...three(`${AT}/c.map`)], A, ['gone mpmissions/a.map (from the start)', 'extra mpmissions/b.map', 'extra mpmissions/c.map']],
     ['two at the start', [...A, ...B], [...A, ...B], ['several mpmissions (from the start)']], ['two at the start, one now', A, [...A, ...B], ['several mpmissions (from the start)']],
     ['a file never there', A.slice(1), A.slice(1), ['missing mpmissions/a.map/cfgeconomycore.xml']], ['two files that went', [A[0]!], A, ['missing mpmissions/a.map/cfglimitsdefinition.xml (from the start)', 'missing mpmissions/a.map/db/types.xml (from the start)']],
-    ['a backup beside it', [...A, ...three(`${W}/backup`)], A, ['copy backup']], ['a map straight in server-copy', [...A, `${W}/cfglimitsdefinition.xml`], A, ['copy ']],
+    ['a backup beside it', [...A, ...three(`${W}/backup`)], A, ['copy backup']], ['a map straight in server-copy', [...A, `${W}/cfglimitsdefinition.xml`], A, ['loose cfglimitsdefinition.xml']], ['a file of a map straight in mpmissions', [...A, `${AT}/cfgeconomycore.xml`], [...A, `${AT}/cfgeconomycore.xml`], ['loose mpmissions/cfgeconomycore.xml (from the start)']],
+    ['a copy that had only its loot file at the start', [...A, ...three(`${W}/old`)], [...A, `${W}/old/db/types.xml`], ['copy old (from the start)']],
     ['a backup in the map, there at the start', [...A, `${AT}/a.map/old/cfgeconomycore.xml`], [...A, `${AT}/a.map/old/cfgeconomycore.xml`], ['copy mpmissions/a.map/old (from the start)']],
     ['one only by its loot file, outside mpmissions', [...A, `${W}/old/DB/Types.xml`], A, ['copy old']],
     ['a backup folder in mpmissions, with a map in it: named once', [...A, ...three(`${AT}/backup/a.map`)], A, ['extra mpmissions/backup']],
@@ -44,7 +45,7 @@ describe('what it says', () => {
   const says = (now: string[], start: string[] | null = A) => mapItems(mapFaults(now, start, W), [...new Set([...now, ...(start ?? [])])].map((path) => ({ path, change: 'delete' as const })));
   it('names the files on the list under such a folder, so that none of them is called one to delete or to copy', () => {
     expect(says([...A, ...B])).toEqual([expect.objectContaining({ path: `${AT}/b.map`, also: B })]); expect(says([])[0]!.also).toEqual(A); expect(says(B)[0]!.also).toEqual([...B, ...A]); expect(new Set(says(A, [...A, ...B])[0]!.also)).toEqual(new Set([...A, ...B]));
-    expect(says([...A, `${W}/backup/cfgeconomycore.xml`])[0]!.also).toEqual([`${W}/backup/cfgeconomycore.xml`]); expect(says([...A, `${AT}/b.mapping/x`, `${AT}/b.map/x`]).map((i) => i.also)).toEqual([[`${AT}/b.mapping/x`], [`${AT}/b.map/x`]]);
+    expect(says([...A, `${W}/backup/cfgeconomycore.xml`])[0]!.also).toEqual([`${W}/backup/cfgeconomycore.xml`]); expect(says([...A, `${W}/cfgeconomycore.xml`])).toEqual([{ path: `${W}/cfgeconomycore.xml`, detail: expect.stringContaining('move only this file out of server-copy'), also: [`${W}/cfgeconomycore.xml`] }]); expect(says([...A, `${AT}/b.mapping/x`, `${AT}/b.map/x`]).map((i) => i.also)).toEqual([[`${AT}/b.mapping/x`], [`${AT}/b.map/x`]]);
   });
   it('never tells him to delete the rest of a map', () => {
     for (const items of [says([]), says(B), says([...A, ...B]), says(A, [...A, ...B]), says([...A, ...three(`${W}/backup`)]), says(A.slice(1)), says(A.slice(1), A.slice(1)), says([], null)]) for (const i of items) { expect(i.detail).not.toMatch(/(^|\. )Delete|delete the rest/); expect(i.detail.length).toBeGreaterThan(40); }
@@ -53,8 +54,10 @@ describe('what it says', () => {
 
 describe('the first start', () => {
   it('more than one folder in mpmissions, or a copy of a map, stops the first save; a file that the map lacks is said', () => {
-    const two = mapsAtSetup([...A, ...B], W); expect(two.warnings).toEqual([]); expect(two.problems).toEqual(['There are 2 folders in server-copy\\mpmissions: a.map and b.map. Studio works with one map. Leave only the one that your server runs, and move the others out of server-copy. For another map, set up a Studio data folder of its own.']);
-    const copy = mapsAtSetup([...A, ...three(`${W}/backup`)], W); expect(copy.warnings).toEqual([]); expect(copy.problems).toEqual(['server-copy\\backup holds cfgeconomycore.xml, as only a map does, and it is not the map in mpmissions. Move it out of server-copy: a backup, or another map, belongs outside it.']);
+    const two = mapsAtSetup([...A, ...B], W); expect(two.warnings).toEqual([]); expect(two.problems).toEqual(['There are 2 folders in server-copy\\mpmissions: a.map and b.map. Studio works with one map. Leave only the one that your server runs, and move the others out of the Studio data folder. For another map, set up a Studio data folder of its own.']);
+    const copy = mapsAtSetup([...A, ...three(`${W}/backup`)], W); expect(copy.warnings).toEqual([]); expect(copy.problems).toEqual(['server-copy\\backup holds cfgeconomycore.xml, as only a map does, and it is not the map in mpmissions. Move it out of the Studio data folder: a backup, or another map, belongs outside it.']);
+    expect(mapsAtSetup([`${AT}/cfgeconomycore.xml`, `${AT}/db/types.xml`, `${AT}/env/x.xml`], W).problems).toEqual(['server-copy\\mpmissions\\cfgeconomycore.xml belongs in the folder of a map. Your server has a folder with the name of the map in mpmissions, such as empty.deerisle: copy that whole folder, not what is in it.']);
+    expect(mapsAtSetup([...A, `${W}/cfgeconomycore.xml`], W).problems).toEqual(['server-copy\\cfgeconomycore.xml belongs in the folder of a map. If your map lacks it, move it there. If not, move it out of the Studio data folder.']);
     expect(mapsAtSetup(A.slice(1), W)).toEqual({ problems: [], warnings: ['server-copy\\mpmissions\\a.map\\cfgeconomycore.xml is missing. Copy it from your server now: Export makes no folder without it.'] });
   });
 });

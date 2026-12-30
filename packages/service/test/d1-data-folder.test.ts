@@ -136,7 +136,7 @@ describe('D1: I\'ve copied them', () => {
       expect(r.saved).toBe(false);
       expect(r.found.problems).toEqual([expect.stringMatching(more.startsWith('backup') ? /^server-copy\\backup holds cfglimitsdefinition\.xml/ : /^There are 2 folders in server-copy\\mpmissions: empty\.deerisle and empty\.other\./)]);
       expect(gitOut(data, 'rev-list', '--all').trim()).toBe('');
-      rmSync(join(data, 'server-copy', more.split('/').slice(0, -1).join('/')), { recursive: true });
+      rmSync(join(data, 'server-copy', more.split('/').slice(0, -1).join('/')), { recursive: true, maxRetries: 10, retryDelay: 100 });
     }
     const r = await saveStartingPoint(data);
     expect(r.saved).toBe(true);

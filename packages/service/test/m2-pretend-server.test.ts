@@ -14,7 +14,7 @@ runTogether();
 const upper = (p: string, up = 0) => p.split('/').map((x, i, all) => (i === all.length - 1 - up ? x.toUpperCase() : x)).join('/');
 const MAP = 'mpmissions/demo.island';
 /** The map lies beside mpmissions: Studio does not support that (docs/records/what-studio-supports.md), so whatever the owner does, no folder is made and the server stays as it was. */
-const BESIDE = 'map';
+const BESIDE = 'map', IN = 'in mpmissions', OUT = 'beside mpmissions';
 async function refused(p: Pretend, was: Map<string, { bytes: Buffer }>) {
   expect(await p.export(), p.said('A folder was made')).toBe(false); const now = await p.look(); expect(now.blocked).toBe(true); expect(now.checks.find((c: any) => c.id === 'one-map').items.map((i: any) => i.path)).toEqual(['server-copy/mpmissions', 'server-copy/map']);
   expect((await p.s.post('/api/export', { token: now.token })).status).toBe(409); expect([...p.server.all()].map(([f, { bytes }]) => [f, bytes.toString('hex')])).toEqual([...was].map(([f, { bytes }]) => [f, bytes.toString('hex')]));
@@ -46,18 +46,18 @@ describe.concurrent('the server is right after Export was followed to the letter
   });
 
   {
-    it('what the running server keeps is never copied, replaced or deleted: a map in mpmissions', async () => {
+    it(`what the running server keeps is never copied, replaced or deleted: a map ${IN}`, async () => {
       const p = await pretendServer({ kept: true }); const storage = `${MAP}/storage_1`; await p.stock(p.OWN, 20); await p.export();
       p.put(`${storage}/types.xml`, types(type('Old_One', 2, 1))); p.put(`${storage}/data/players.bin`, 'half'); p.put('battleye/bans.txt', ''); await p.export(); p.rename(storage, upper(storage)); await p.export(); p.remove(storage); p.remove('battleye'); await p.finish();
     });
-    for (const [name, file] of [['cfgeconomycore.xml', 'CORE'], ['cfglimitsdefinition.xml', 'LIMITS']] as const) it(`${name} of the map goes missing and comes back: a map in mpmissions`, async () => {
+    for (const [name, file] of [['cfgeconomycore.xml', 'CORE'], ['cfglimitsdefinition.xml', 'LIMITS']] as const) it(`${name} of the map goes missing and comes back: a map ${IN}`, async () => {
       const p = await pretendServer(); await p.load(GEAR); await p.load(CARS); await p.export(); p.takeAway(p[file]); await p.export(); p.putBack(); await p.stop(CARS); p.rename(p[file], upper(p[file])); await p.finish();
     });
-    it('what the running server keeps, and a map beside mpmissions: nothing is copied, replaced or deleted, whatever changes (D-053)', async () => {
+    it(`what the running server keeps is never copied, replaced or deleted: a map ${OUT}`, async () => {
       const p = await pretendServer({ map: BESIDE, kept: true }); const was = p.server.all(); const storage = `${BESIDE}/storage_1`; await p.stock(p.OWN, 20); await refused(p, was);
       p.put(`${storage}/types.xml`, types(type('Old_One', 2, 1))); p.put('battleye/bans.txt', ''); await refused(p, was); p.rename(storage, upper(storage)); await refused(p, was); p.remove(storage); p.remove('battleye'); await refused(p, was);
     });
-    for (const [name, file] of [['cfgeconomycore.xml', 'CORE'], ['cfglimitsdefinition.xml', 'LIMITS']] as const) it(`${name} of a map beside mpmissions goes missing and comes back: nothing is copied or deleted, before, in between and after (D-053)`, async () => {
+    for (const [name, file] of [['cfgeconomycore.xml', 'CORE'], ['cfglimitsdefinition.xml', 'LIMITS']] as const) it(`${name} of the map goes missing and comes back: a map ${OUT}`, async () => {
       const p = await pretendServer({ map: BESIDE }); const was = p.server.all(); await p.load(GEAR); await p.load(CARS); await refused(p, was); p.takeAway(p[file]); expect((await p.look()).blocked).toBe(true); expect(await p.export()).toBe(false); p.putBack(); await p.stop(CARS); p.rename(p[file], upper(p[file])); await refused(p, was);
     });
   }
@@ -85,10 +85,10 @@ const step: fc.Arbitrary<Step> = fc.oneof(
 const RUNS = 1; const did = new Map<string, number>();
 
 async function play(map: string, steps: Step[]): Promise<void> {
-  const p = await pretendServer({ map, kept: true });
+  const p = await pretendServer({ map, kept: true }); const was = p.server.all(); const beside = map === BESIDE;
   for (const t of steps) {
-    const has = 'file' in t && !!p.inWork(t.file); const odd = p.mayStop().length > 0; // while something of the map or a mod is missing, the owner puts that right first
-    if (t.do === 'export') { await p.export(t.how, t.after); continue; }
+    const has = 'file' in t && !!p.inWork(t.file); const odd = p.mayStop().filter((f) => f !== 'mpmissions').length > 0; // while something of the map or a mod is missing, the owner puts that right first
+    if (t.do === 'export') { const made = await p.export(t.how, t.after); if (beside) expect(made, p.said('A folder was made')).toBe(false); continue; }
     if (t.do === 'back') { if (p.isAway().length) p.putBack(); continue; }
     if (t.do === 'restore') { const ids = p.saves(); const id = ids[t.point % ids.length]; if (id && !odd && !p.isAt(id)) await p.restore(id); continue; }
     if (t.do === 'update') { p.put(t.file, types(type(t.file === GEAR ? 'DG_Crowbar' : t.file === CARS ? 'DC_Wheel' : 'DP_One', t.to, 1))); continue; }
@@ -99,14 +99,15 @@ async function play(map: string, steps: Step[]): Promise<void> {
     else if (t.do === 'trader') { if (!p.bytes(p.TRADERS).includes(`|${t.to}.000000 `)) await p.trader(t.to); }
     else if (t.do === 'gone') { if (has) p.remove(t.file); } else if (t.do === 'away') p.takeAway(p[t.what]); else if (t.do === 'kept') p.put(`${map}/storage_1/types.xml`, types(type('Old_One', t.to, 1)));
   }
-  await p.finish(); for (const [k, n] of p.did) did.set(k, (did.get(k) ?? 0) + n);
+  if (beside) { if (p.isAway().length) p.putBack(); await refused(p, was); } else await p.finish();
+  for (const [k, n] of p.did) did.set(k, (did.get(k) ?? 0) + n);
 }
 
 describe('the server is right after random evenings', () => {
   it('whatever the owner did, and in whatever order', async () => {
     // 9: an evening that went wrong before the repairs of 29 December, so that the one of a normal run is not an easy one
     const run = params(RUNS); const random = fc.array(step, { minLength: 9, maxLength: 12 }).map((more): Step[] => [{ do: 'load', file: GEAR, to: 1 }, { do: 'export', how: 'all', after: 0 }, ...more]);
-    await fc.assert(fc.asyncProperty(on(MAP, MAP) /* two, so that a seed still gives the evening it gave when a map beside mpmissions was one of them */, random, play), { seed: process.env.PROPERTY_SEED ? run.seed : 9, numRuns: run.numRuns, endOnFailure: true });
+    await fc.assert(fc.asyncProperty(on(MAP, BESIDE), random, play), { seed: process.env.PROPERTY_SEED ? run.seed : 9, numRuns: run.numRuns, endOnFailure: true });
     if (process.env.PROPERTY_SEED || process.env.PROPERTY_RUNS) console.log(JSON.stringify([...did].sort()));
   }, 180_000 * (params(RUNS).numRuns! + 2));
 });
