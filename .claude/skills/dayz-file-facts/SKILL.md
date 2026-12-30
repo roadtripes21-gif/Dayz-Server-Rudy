@@ -56,6 +56,11 @@ The counts are the owner's files on that day. They help to recognise a file. **N
 ## Which types files are loaded: `cfgeconomycore.xml`
 - Mod types files are listed as `<ce folder="db/mmg"> <file name="..." type="types" /> </ce>`. The reference copy has such lines.
 - The owner's file has none, in `server-copy/` and in the zip. So nothing in the owner's files says which mod types files the server loads.
+- **Tried on a real server, 30 December 2026** (1.30.164446, Chernarus, one small mod, read from the server's log; details and what was not tested: `docs/records/milestone-2/loot-files.md`, "What is known"):
+  - It reads a mod's types file from `mod_loot/<Mod>/<file>` in the mission folder, when a line names it.
+  - An item whose only tier the map does not define stays and is placed; the log says `Unknown value`. Where it lies was not checked.
+  - The same item in two extra files: the amount in the file whose line stood last counted. In the map's own file and an extra one: the amount in the extra one. No other value was looked at.
+  - Not tried: an undefined category or usage, an item with a real and an undefined tier, the same item twice in one file.
 
 ## The tier zones: `areaflags.map`
 - Little-endian. A header of six 32-bit numbers: cells across, cells down, metres across, metres down, bits per cell, 0. The owner's file says 4096, 4096, 16384, 16384, 16, 0, so a cell is 4 m.
