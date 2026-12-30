@@ -104,7 +104,7 @@ The question at 13:12 matters for picture 3a: the page must make clear that thes
 ### Two separate decisions (29 December 2026)
 The owner, 03:02 UTC: "1,2,3 are all approved" (`cmsg_01XLuyjwBAS8aj7mNBQwd1zm1MNdk3WTxDbPAScxY8dbMi`). Number 2 of the questions of 02:54 UTC was: "**Two separate decisions:** shall we treat accepting milestone 2 and using Export on a real server as two decisions? The second would come only after a try on a separate test server, because only the game can show whether it reads the new loot files. You could then accept milestone 2 without waiting for that."
 
-So a yes to milestone 2 is no yes to Export on a real server, and the first does not wait for the second. Both stay the owner's.
+So a yes to milestone 2 is no yes to Export on a real server, and the first does not wait for the second. Both stay the owner's. Everything that has to be done before Export on a real server, four points since 30 December, is in `current-state.md`, "Do not use Export for the real server yet".
 
 ### The approved pictures
 Drawn on 25 December at 2560 x 1440. They show parts of BRAZZ & BLOOD's list and a drawing of the owner's map file, so **they are never put in this repository**. Building threads find them, as pictures and as pages, in the project's shared files under `mockups/milestone-2/`. Build from the files there, not from the folder `earlier/`: only the words on 3a and 3b changed after the yes, because the owner's first question showed that they could be read as trader stock.
