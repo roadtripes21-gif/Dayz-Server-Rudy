@@ -100,7 +100,7 @@ function lostMapFiles(listed: readonly string[], files: readonly WorkingCopyChan
       // a map that only got another name takes these files with it. One that lacks this one, and has another of its files new on the list, is most likely that map, without the lines for its loot files, or without its own
       const isNext = (m: GameMap) => (loot ? !listed.some(has(m.dir, 'db/types.xml')) : m.core === undefined) && files.some((f) => f.change === 'new' && (has(m.dir, 'db/types.xml')(f.path) || (isOwnFile(f.path) && low(posix.dirname(f.path)) === low(m.dir))));
       const next = (isCore || loot) && !offServer.has(low(path)) && [...maps.values()].find(isNext); const what = loot ? 'db/types.xml' : 'cfgeconomycore.xml';
-      return next ? [{ path, detail: `The map in ${dir} is gone from your working copy, and the one in ${next.dir} is new and has no ${what}. If it is the same map, give the folder its old name again and put that file into it. If that folder is only a copy, move it out of server-copy.`, ...about(isCore ? lootOf(dir) : []) }] : [];
+      return next ? [{ path, detail: `The map in ${dir} is gone from your working copy, and the one in ${next.dir} is new and has no ${what}. If it is the same map, give the folder its old name again and put that file into it. If it is not, put the folder of your map back first.`, ...about(isCore ? lootOf(dir) : []) }] : [];
     }
     if (loot) return said.has(at) ? [] : [{ path, detail: still(dir) }]; // what else went from this map has a line already, and that names this file too
     // a map that never had a cfgeconomycore.xml here has no loot lines to lose: that its list went is said in the line about that list, and stops nothing
@@ -110,7 +110,7 @@ function lostMapFiles(listed: readonly string[], files: readonly WorkingCopyChan
   };
   const loot = own.filter(isLoot); const lost = [...own.filter((p) => LAST_OF_MAP.has(low(posix.basename(p)))), ...loot.filter((p) => hasCore(mapDir(p)))].flatMap(lines); return lost;
 }
-const still = (dir: string) => `This file is gone from your working copy, but the map in ${dir} is still there and needs it. Put it back, or go back in History to before it went.`;
+const still = (dir: string) => `This file is gone from your working copy, but the map in ${dir} is still there and needs it. Put it back as it was, or go back in History to before it went.`;
 const LAST_OF_MAP = new Set(['cfgeconomycore.xml', 'cfglimitsdefinition.xml']);
 
 const check = (id: CheckId, bad: 'look' | 'fix', items: CheckItem[]): Check => ({ id, level: items.length ? bad : 'ok', items });

@@ -89,7 +89,7 @@ Do this in a copy of the data folder too. After each one, put it back, save it i
 
 | Words | Screen | What makes them appear |
 |---|---|---|
-| DV-208 | Export and Validate | Make a folder `mpmissions\test.map` with any file in it, or copy `cfgeconomycore.xml` to a new folder `server-copy\backup`, or give `empty.deerisle` another name. Save that in Git. |
+| DV-208 | Export and Validate | Make a folder `mpmissions\test.map` with any file in it, or copy `cfgeconomycore.xml` to a new folder `server-copy\backup`, or give `empty.deerisle` another name, or move one of its folders, such as `expansion`, straight into `mpmissions`. Save that in Git. |
 | DV-209 | First start | Only in a new data folder: put two folders in `mpmissions`, or a backup of the map in `server-copy`, or only what is in the map's folder, and press "I've copied them". |
 
 ## Sorting, Suggestions and AI settings

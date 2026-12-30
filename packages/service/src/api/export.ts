@@ -184,7 +184,8 @@ async function lookOver(o: Where & { all?: boolean }): Promise<Looked> {
   const changed = await changedFilesSince({ repoRoot: o.repoRoot, managedRoots: [o.workDir], onServer: onServerNow(newest), every: o.all, elsewhere: { of: async (files, had) => { held = new Map(files); loot = await placedLoot(o.repoRoot, o.workDir, files, had, disk); return loot.from; }, stays: (p) => usedWhereItLies(p, o.workDir), by: sentThere, marks: onlyMarks }, never: (p) => serverKeeps(p, o.workDir) });
   const looked = new Set<string>(); const server = onServerNow(newest);
   const mayHave = new Set([...server].filter(([, may]) => may.some((v) => v.oid !== null)).map(([p]) => p.toLowerCase())); const offServer = new Set([...server.keys()].map((p) => p.toLowerCase()).filter((p) => !mayHave.has(p))); // under none of its spellings
-  const maps = mapFaults([...held.keys()], changed.since === null ? null : [...(await filesAt(o.repoRoot, changed.since, [o.workDir])).keys()], o.workDir); // one complete map, the one of the start
+  const start = changed.since === null ? null : [...(await filesAt(o.repoRoot, changed.since, [o.workDir])).keys()]; const onServer = new Set([...mayHave, ...(start ?? []).map((p) => p.toLowerCase()).filter((p) => !offServer.has(p))]);
+  const maps = mapFaults([...held.keys()], start, o.workDir, onServer); // one complete map, the one of the start
   const checks = await checkWorkingCopy({ ...o, files: changed.files, outside: changed.outside, loot, looked, offServer, maps });
   // every file Git has, not only those on the list: one that only looks the same to Git would be on no list at all (F-538)
   const mine = new Set(changed.files.map((f) => f.source ?? f.path)); const rest = [...held].filter(([p, f]) => !mine.has(p) && /^100/.test(f.mode)).map(([path, f]) => ({ path, oid: f.oid }));
