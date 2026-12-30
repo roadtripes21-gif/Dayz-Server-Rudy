@@ -5,7 +5,7 @@ import { unclearLines } from '../src/loot/unplaced';
 import { ce, CORE, core, M, runTogether, studio as withFacts, type, types } from './m2-loot-rig';
 
 const ask = (text: string, said: { path: string; detail: string }[] = [], path = CORE) => unclearLines({ workDir: 'server-copy', read: async () => new TextEncoder().encode(text) } as unknown as Workspace, [path], said);
-const copy = ' If its file does not lie in a folder in your map, copy it into one first.', one = `Each line needs one folder, one file name and one type.${copy}`, two = `It can be read as two things. Each file stands straight inside its ce, with one folder, one name and one type; the words ce, file, folder, name and type are in small letters, and a & is written as &amp;.${copy}`, out = `It starts with a slash or a drive, or leads out of the folder of the map.${copy}`, odd = 'A name in it starts or ends with a space, or ends with a dot, and not every program reads that the same way.';
+const copy = ' If its file does not lie in a folder in your map, copy it into one first. A copy from your server can be older than what you approved.', one = `Each line needs one folder, one file name and one type.${copy}`, two = `It can be read as two things. Each file stands straight inside its ce, with one folder, one name and one type; the words ce, file, folder, name and type are in small letters, and a & is written as &amp;.${copy}`, out = `It starts with a slash or a drive, or leads out of the folder of the map.${copy}`, odd = 'A name in it starts or ends with a space, or ends with a dot, and not every program reads that the same way.';
 
 describe('what stops', () => {
   it.each<[string, string, string, string]>([

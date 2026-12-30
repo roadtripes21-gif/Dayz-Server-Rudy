@@ -16,6 +16,9 @@ export const LEVEL: Record<ExportCheck['level'], { label: string; tone: Tone }> 
 /** Not changed by anybody: Git was told to ignore it (`PASSED` in the service). */
 const ignored = (i: ExportCheck['items'][number]): boolean => i.detail.startsWith('Git was told to ignore');
 
+/** Of a line that Studio cannot make out (`loot/unplaced.ts` in the service). */
+const unclearLine = (i: ExportCheck['items'][number]): boolean => i.detail.startsWith('It has a line that Studio cannot make out');
+
 /**
  * The bold start and the rest of a check's line. `toCopy` = how many files there are to copy (not to delete).
  * `more`: a file was changed outside Studio (`notListed`). Three lines look at the files on the list only, so then they say that.
@@ -35,7 +38,9 @@ export function checkText(c: ExportCheck, toCopy: number, more = false, counted 
     case 'duplicates': return ok ? ['Item names.', 'None appears twice in a types file.'] : c.items.some((i) => /not checked/.test(i.detail)) ? [`Item names: ${counted ? n(k) : 'some'} to look at,`, 'listed twice in a types file, or in a file that could not be checked.'] : [`${s(k, 'item name appears', 'item names appear')} twice`, 'in a types file. Studio leaves them alone.'];
     case 'market-no-types': return ok ? ['Market items.', 'Every one is in a types file.'] : [`${s(k, 'Market item')} to look at:`, 'not in any types file, so never spawned (or it could not be checked).'];
     case 'other-unreadable': return ok ? ['Other files.', 'No fault found in the kinds of file Studio checks.'] : [`${s(k, 'file')} Studio cannot read or edit, or with a fault.`, 'This does not stop you: the server may still read them.'];
-    case 'loot-lines': return ['Loot files that cfgeconomycore.xml names.', `${!counted ? 'Some' : k === 1 ? 'One' : n(k)} would be missing on your server, or Studio cannot tell. Unless it says something else below, take ${k === 1 ? 'its line' : 'their lines'} out on the Loot files screen, or go back in History to before ${k === 1 ? 'it was' : 'they were'} added.`];
+    // a line that nobody can make out is put right by hand. Going back in History for it would undo what he approved since, so that is not said while there is one
+    case 'loot-lines': { const start = `${!counted ? 'Some' : k === 1 ? 'One' : n(k)} would be missing on your server, or Studio cannot tell.`; const unclear = c.items.filter(unclearLine).length; const out = `Unless it says something else below, take ${k === 1 ? 'its line' : 'their lines'} out on the Loot files screen`;
+      return ['Loot files that cfgeconomycore.xml names.', unclear && unclear === c.items.length ? `${start} What to do stands below. Then check again.` : unclear ? `${start} ${out}.` : `${start} ${out}, or go back in History to before ${k === 1 ? 'it was' : 'they were'} added.`]; }
     case 'loot-folder': return [`${s(k, 'file lies', 'files lie')} in the folder mod_loot of your working copy.`, `Export puts the files of your mods there by itself, so it cannot tell whether ${k === 1 ? 'this one is' : 'these are'} to go to your server. What to do stands below. Then check again.`];
     case 'server-own': return [`${s(k, 'file belongs', 'files belong')} to the running server itself.`, `Studio never copies, replaces or deletes such files on your server: they hold what your players own (the storage folders), or belong to BattlEye. ${unsaved(c) || 'You do not have to do anything.'}`];
     case 'server-like': return [`${s(k, 'folder is', 'folders are')} left out here.`, `By the name, Studio takes ${k === 1 ? 'it' : 'them'} for what the running server keeps for itself, so it reads and copies nothing there. If a mod of yours needs what is in ${k === 1 ? 'it' : 'them'}, copy that to your server by hand.${unsaved(c) && ` ${unsaved(c)}`}`];

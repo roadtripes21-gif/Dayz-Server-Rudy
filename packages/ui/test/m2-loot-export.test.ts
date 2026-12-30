@@ -8,6 +8,11 @@ describe('loot-lines', () => {
     expect(checkText(check(1), 0).join(' ')).toBe('Loot files that cfgeconomycore.xml names. One would be missing on your server, or Studio cannot tell. Unless it says something else below, take its line out on the Loot files screen, or go back in History to before it was added.');
     expect(checkText(check(3), 0).join(' ')).toBe('Loot files that cfgeconomycore.xml names. 3 would be missing on your server, or Studio cannot tell. Unless it says something else below, take their lines out on the Loot files screen, or go back in History to before they were added.');
   });
+  it('with a line that cannot be made out it says nothing of History: going back would undo what he approved since (D-053)', () => {
+    const odd = { path: 'server-copy/mpmissions/demo.island/cfgeconomycore.xml', detail: 'It has a line that Studio cannot make out: x/a.xml. What to do.' }; const say = (items: typeof odd[], counted = true) => checkText({ ...check(0), items }, 0, false, counted)[1]; const x = check(1).items[0]!;
+    expect(say([odd])).toBe('One would be missing on your server, or Studio cannot tell. What to do stands below. Then check again.'); expect(say([odd, odd], false)).toBe('Some would be missing on your server, or Studio cannot tell. What to do stands below. Then check again.');
+    expect(say([x, odd])).toBe('2 would be missing on your server, or Studio cannot tell. Unless it says something else below, take their lines out on the Loot files screen.');
+  });
   it('nor the file such a line names a file to delete, and does not say of it that it may still be there', () => {
     const x = { path: 'server-copy/mpmissions/demo.island/a/x.xml', change: 'delete' } as never; const c = check(1); const named = [{ ...c, items: [{ ...c.items[0]!, also: ['server-copy/mpmissions/demo.island/a/X.xml'] }] }]; const still = [{ id: 'not-gone', level: 'fix' as const, items: [{ path: 'server-copy/mpmissions/demo.island/a/X.xml', detail: 'x' }] }];
     expect(toPutRight(named)(x)).toBe(true); expect(lookFirst(x, named)).toBe('see the "Fix" line above'); expect(lookFirst(x, [...named, ...still])).toBe('may still be in your working copy: see the "Fix" line above');

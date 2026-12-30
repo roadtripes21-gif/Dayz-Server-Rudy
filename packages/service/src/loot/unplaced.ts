@@ -72,7 +72,7 @@ export async function linesWithoutFile(ws: Workspace, repoRoot: string, listed: 
 }
 
 /** Done word for word, this must not leave a line without its file: Export says nothing yet of an owner's own line whose file was never there (export-stops.md, the stops still to come). */
-const RIGHT = 'Put that line right by hand, so that it names the folder in your map where its file really lies. Take it out only if you do not need its file.', COPY = 'If its file does not lie in a folder in your map, copy it into one first.';
+const RIGHT = 'Put that line right by hand, so that it names the folder in your map where its file really lies. Take it out only if you do not need its file.', COPY = 'If its file does not lie in a folder in your map, copy it into one first. A copy from your server can be older than what you approved.';
 
 /**
  * Every line of which nobody can say which one file in the map's folder the game reads: without a folder, a name or a type, with one of them twice, one that leaves the folder of the map, or a folder's name that some programs read as
