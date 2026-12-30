@@ -39,7 +39,7 @@ export async function linesWithoutFile(ws: Workspace, repoRoot: string, listed: 
     const unsaved = (key: string) => listed.find((p) => { if (!forStudio(key) || classify(p) !== 'types' || kept!.has(p.toLowerCase())) return false; const f = whereItLies(p, posix.dirname(path), ws.workDir); const at = placeOfMod(f); return f.inMission === null && lineKey(at.folder, at.file) === key; });
     for (const l of doc.lines) {
       const key = lineKey(l.folder, l.file); if (quiet && !forStudio(key)) continue; const tell = (detail: string, ...about: (string | undefined)[]) => { const also = [...new Set(about.filter((p) => p !== undefined))]; out.push({ path, detail, ...(also.length ? { also } : {}) }); }; const say = (why: string, ...about: (string | undefined)[]) => tell(`It makes the game read ${l.folder}/${l.file}, and ${why}`, ...about);
-      if (key === null) { if (copied && `${l.folder}/${l.file}`.toLowerCase().includes(LOOT_FOLDER)) say('that is not a place inside the mission folder. Take that line out by hand.'); continue; }
+      if (key === null) continue; // it leads out of the folder of the map: unclearLines says so
       const wants = loot.torn.get(mission + key), other = loot.other.get(mission + key);
       if (other) { if (!out.some((i) => i.path === path && i.also?.includes(other))) { const as = doc.lines.find((x) => lineKey(x.folder, x.file) === key && !isLootLine(x))!; tell(`It has a line for ${l.folder}/${l.file} that says "${as.type}". But the file that goes there, ${other}, is a loot file, so nothing is copied there. If that line is meant for this loot file, put type="types" in it by hand. If not, take it out by hand.`, gone.get(mission + key), other); } continue; }
       kept ??= new Set((await gitText(repoRoot, ['ls-tree', '-r', '-z', '--name-only', '--full-tree', 'HEAD'])).toLowerCase().split('\0')); if (kept.has(mission + key)) continue;
@@ -58,21 +58,29 @@ export async function linesWithoutFile(ws: Workspace, repoRoot: string, listed: 
       else say('that file is gone from your working copy. Studio did not write that line. Put the file back and save it in Git, or take the line out by hand. A copy from your server can be older than what you approved.', deleted);
     }
     // what Studio cannot make out may still name a file: then that file is not one to delete, and a new line of that kind for Studio's folder does not go to the server
-    const doubt = (text: string, what: string, also: string[]) => { out.push({ path, detail: `It has a line that Studio cannot make out: ${text}. ${what} ${RIGHT}`, ...(also.length ? { also } : {}) }); };
+    const doubt = (text: string, what: string[], also: string[]) => { out.push({ path, detail: `It has a line that Studio cannot make out: ${[`${text}.`, ...what.filter(Boolean), ASK].join(' ')}`, ...(also.length ? { also } : {}) }); };
+    const mayGo = (may: string[]) => `It may name ${may.length === 1 ? 'a file' : 'files'} on the list to delete.`;
     for (const d of doc.doubts) {
       const may = lost.filter(([low]) => mayName(d, low.slice(mission.length))).map(([, was]) => was); const inFolder = meaning(`${d.block} ${d.text}`).text.toLowerCase().includes(LOOT_FOLDER);
       if (/\.\.[\\/]/.test(meaning(`${d.block} ${d.text}`).text)) may.push(...beyond.filter(([low]) => mayName(d, low)).map(([, was]) => was));
-      if (may.length) doubt(`${d.block}${d.text}`, `It may name ${may.length === 1 ? 'a file' : 'files'} on the list to delete.`, may); else if (copied && inFolder) doubt(`${d.block}${d.text}`, 'So it is not known whether the file it names goes to your server.', []);
+      if (may.length) doubt(`${d.block}${d.text}`, [whyDoubt(d), mayGo(may)], may); else if (copied && inFolder) doubt(`${d.block}${d.text}`, [whyDoubt(d), 'So it is not known whether the file it names goes to your server.'], []);
     }
     const said = new Set([...out.flatMap((i) => i.also ?? []), ...loot.strays.keys()].map((p) => p.toLowerCase()));
     // a line that leaves this mission folder can lead to a file of another one
-    for (const l of doc.lines) { const may = [...lost.filter(([low]) => mayName(l, low.slice(mission.length))), ...(lineKey(l.folder, l.file) === null ? beyond.filter(([low]) => mayName(l, low)) : [])].filter(([low]) => !said.has(low)).map(([, was]) => was); if (may.length) doubt(`${l.folder}/${l.file}`, `It may name ${may.length === 1 ? 'a file' : 'files'} on the list to delete.`, may); }
+    for (const l of doc.lines) { const may = [...lost.filter(([low]) => mayName(l, low.slice(mission.length))), ...(lineKey(l.folder, l.file) === null ? beyond.filter(([low]) => mayName(l, low)) : [])].filter(([low]) => !said.has(low)).map(([, was]) => was); if (may.length) doubt(`${l.folder}/${l.file}`, [whyLine(l.folder, l.file), mayGo(may)], may); }
   }
   return out;
 }
 
-/** Done word for word, this must not leave a line without its file: Export says nothing yet of an owner's own line whose file was never there (export-stops.md, the stops still to come). */
-const RIGHT = 'Put that line right by hand, so that it names the folder in your map where its file really lies. Take it out only if you do not need its file.', COPY = 'If its file does not lie in a folder in your map, copy it into one first. A copy from your server can be older than what you approved.';
+/**
+ * What the owner does about a line that cannot be made out: nothing by himself. He does word for word what stands here, and a line put right by hand has to be saved in Git with help anyway. "Copy its file into your map first" replaced a
+ * file he had approved, or made a second copy that no later change reaches (the review of pull request 112). Whoever helps goes by docs/records/milestone-2/export-stops.md.
+ */
+const ASK = 'Leave that line and your files as they are: do not copy or delete anything for it, and do not go back in History. Ask Claude, or someone who can help with your saved files.';
+/** What is wrong with a line that has two readings, or none. */
+const whyDoubt = (d: { missing: boolean }): string => (d.missing ? 'Each line needs one folder, one file name and one type.' : 'It can be read as two things. Each file stands straight inside its ce, with one folder, one name and one type; the words ce, file, folder, name and type are in small letters, and a & is written as &amp;.');
+/** What is wrong with a line that has one of each, or nothing. */
+const whyLine = (folder: string, file: string): string => { const key = lineKey(folder, file); return key === null || key.includes(':') ? 'It starts with a slash or a drive, or leads out of the folder of the map.' : loose(key).join('/') !== key || /[ .]$/.test(file) ? 'A name in it starts or ends with a space, or ends with a dot, and not every program reads that the same way.' : ''; };
 
 /**
  * Every line of which nobody can say which one file in the map's folder the game reads: without a folder, a name or a type, with one of them twice, one that leaves the folder of the map, or a folder's name that some programs read as
@@ -82,9 +90,9 @@ export async function unclearLines(ws: Workspace, listed: readonly string[], sai
   const out: CheckItem[] = [];
   for (const path of missionCores(listed, ws.workDir)) {
     const doc = parseEconomyCore(evenEndings(await ws.read(path))); if (!doc.ok) continue; const told = (text: string) => said.some((i) => i.path === path && i.detail.includes(text));
-    const say = (text: string, why: string) => { if (!told(text) && !out.some((i) => i.path === path && i.detail.includes(text))) out.push({ path, detail: `It has a line that Studio cannot make out: ${text}. ${why} ${RIGHT}` }); };
-    for (const d of doc.doubts) say(`${d.block}${d.text}`, d.missing ? `Each line needs one folder, one file name and one type. ${COPY}` : `It can be read as two things. Each file stands straight inside its ce, with one folder, one name and one type; the words ce, file, folder, name and type are in small letters, and a & is written as &amp;. ${COPY}`);
-    for (const l of doc.lines) { const key = lineKey(l.folder, l.file); if (key === null || key.includes(':')) say(`${l.folder}/${l.file}`, `It starts with a slash or a drive, or leads out of the folder of the map. ${COPY}`); else if (loose(key).join('/') !== key || /[ .]$/.test(l.file)) say(`${l.folder}/${l.file}`, 'A name in it starts or ends with a space, or ends with a dot, and not every program reads that the same way.'); }
+    const say = (text: string, why: string) => { if (why && !told(text) && !out.some((i) => i.path === path && i.detail.includes(text))) out.push({ path, detail: `It has a line that Studio cannot make out: ${text}. ${why} ${ASK}` }); };
+    for (const d of doc.doubts) say(`${d.block}${d.text}`, whyDoubt(d));
+    for (const l of doc.lines) say(`${l.folder}/${l.file}`, whyLine(l.folder, l.file));
   }
   return out;
 }

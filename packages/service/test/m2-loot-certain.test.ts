@@ -157,7 +157,7 @@ describe.concurrent('a place in the folder mod_loot is for loot and nothing else
 describe.concurrent('what is taken out is what is said', () => {
   it('a file another map still names is not one to delete', async () => {
     const other = 'server-copy/mpmissions/other.island/cfgeconomycore.xml'; const s = await studio(); await s.save(load(GEAR)); await copied(s); s.write(other, core(...ce(`../demo.island/${FOLDER}`, FILE))); s.commit(); await s.save(drop([FOLDER, FILE]));
-    const found = await stops(s); expect(found).toEqual([['one-map', expect.stringContaining('other.island')], ['loot-lines', expect.stringContaining('that is not a place inside the mission folder')], ['loot-lines', expect.stringContaining(`${other}: It has a line that Studio cannot make out: ../demo.island/${FOLDER}/${FILE}. It may name a file on the list to delete.`)]]);
+    const found = await stops(s); expect(found).toEqual([['one-map', expect.stringContaining('other.island')], ['loot-lines', expect.stringContaining(`${other}: It has a line that Studio cannot make out: ../demo.island/${FOLDER}/${FILE}. It starts with a slash or a drive, or leads out of the folder of the map. It may name a file on the list to delete. Leave that line and your files as they are`)]]);
   });
   it('a file with two lines: the proposal counts the lines', async () => {
     const s = await studio({ [CORE]: core(...ce(FOLDER, FILE, FILE)) }); const p = await s.ask(drop([FOLDER, FILE])); expect(p.preview.list.change).toBe('1 loot file fewer, 2 lines'); await s.approve(p); expect(s.text(CORE)).not.toContain('<file ');
