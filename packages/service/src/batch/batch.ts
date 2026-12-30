@@ -1,6 +1,6 @@
 import { readFile, open, rename, rm, mkdir, lstat, rmdir } from 'node:fs/promises';
 import { join, dirname, basename, relative } from 'node:path';
-import { applyEdits, verifyEdits, profileBytes, detectFormat, tokenizeXml, parseJson, tokenizeLines, sha256Hex, parseTradersMap, parseTraderZone, parseTypes, OWN_PLACE, type ByteEdit } from '@studio/core';
+import { ASK, applyEdits, verifyEdits, profileBytes, detectFormat, tokenizeXml, parseJson, tokenizeLines, sha256Hex, parseTradersMap, parseTraderZone, parseTypes, OWN_PLACE, type ByteEdit } from '@studio/core';
 import { BatchError } from './errors';
 import { git, gitText, assertRepo, assertNothingStaged, assertManagedClean, assertFullWorkingCopy, assertCaseMatches, assertNotPassedOver } from './git';
 import { checkManagedPath, checkRoots } from './paths';
@@ -134,7 +134,7 @@ export async function atomicWrite(full: string, data: Uint8Array): Promise<void>
     let fh;
     try { fh = await open(tmp, 'wx'); }
     catch (e) {
-      if ((e as { code?: string }).code === 'EEXIST') throw new BatchError('external-change', `A file or folder named ${basename(tmp)} is already next to ${basename(full)} and is not Studio's, so Studio did not write there and did not touch it. Move or delete it yourself, then try again.`);
+      if ((e as { code?: string }).code === 'EEXIST') throw new BatchError('external-change', `A file or folder named ${basename(tmp)} is already next to ${basename(full)} and is not Studio's, so Studio did not write there and did not touch it. ${ASK}`);
       throw e;
     }
     created = true;

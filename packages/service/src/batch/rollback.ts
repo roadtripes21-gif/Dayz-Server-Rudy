@@ -1,3 +1,4 @@
+import { SAFE } from '@studio/core';
 import { BatchError } from './errors';
 import { askGit, git, gitText, saidYes, assertRepo, assertNothingStaged, assertManagedClean, assertFullWorkingCopy } from './git';
 import { checkRoots } from './paths';
@@ -266,7 +267,7 @@ export async function rollbackTo(o: RollbackOptions): Promise<RollbackResult> {
 
 /** FR7 (X-72), FR8 (X-91) */
 function ledgerChanged(id: string, tags: { before: string; after: string }, ledgerRel: string): BatchError {
-  return new BatchError('external-change', `The rollback ${id} was committed (snapshots "${tags.before}" and "${tags.after}" are kept), but its record file ${ledgerRel} on disk is not what Studio saved: something else changed it. Studio did not touch it, so the restore is NOT reported as verified. Look at the file before you apply anything else.`);
+  return new BatchError('external-change', `The rollback ${id} was committed (snapshots "${tags.before}" and "${tags.after}" are kept), but its record file ${ledgerRel} on disk is not what Studio saved: something else changed it. Studio did not touch it, so the restore is NOT reported as verified. ${SAFE}`);
 }
 
 /** F-337 */
@@ -281,7 +282,7 @@ function changedOnDisk(id: string, tags: { before: string; after: string }, diff
   const d = differ;
   const list = d.all.slice(0, 5).join(', ') + (d.all.length > 5 ? `, and ${d.all.length - 5} more` : '');
   let text = `The rollback ${id} was committed, but ${list} on disk ${d.all.length === 1 ? 'does' : 'do'} not match the chosen point: another program changed ${d.all.length === 1 ? 'it' : 'them'} while the rollback ran. ` +
-    `Studio did not touch ${d.all.length === 1 ? 'it' : 'them'}. The rollback commit and the snapshots "${tags.before}" and "${tags.after}" are kept as they were made. What to do: look at what is on disk.`;
+    `Studio did not touch ${d.all.length === 1 ? 'it' : 'them'}. The rollback commit and the snapshots "${tags.before}" and "${tags.after}" are kept as they were made. ${SAFE}`;
   if (d.untracked.length) text += ` Also, ${untrackedPart(d.untracked)}.`;
   return new BatchError('external-change', text);
 }

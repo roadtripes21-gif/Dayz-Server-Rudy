@@ -9,6 +9,7 @@
 import { readFile, realpath, rm, writeFile, rename, mkdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { dirname, basename, join, sep } from 'node:path';
+import { ASK } from '@studio/core';
 import { git, noAnswer } from './git';
 import { BatchError } from './errors';
 import { gitBlobOid } from './verify';
@@ -184,7 +185,7 @@ export async function fixFromSnapshot(o: FixOptions, rec: FailureRecord, token: 
   const label = `${rec.kind} ${rec.id}`;
   const l = await look(o, rec);
   if (l.moved) throw new BatchError('history-moved', l.moved);
-  if (l.conflicts.length) throw new BatchError('fix-conflict', `Studio did not fix ${label}, because ${l.conflicts.length === 1 ? 'a file' : 'files'} changed since the failure and may hold your work: ${l.conflicts.map((c) => `${c.path} (${c.why})`).join('; ')}. Nothing was changed. Look at ${l.conflicts.length === 1 ? 'it' : 'them'}, then try again.`);
+  if (l.conflicts.length) throw new BatchError('fix-conflict', `Studio did not fix ${label}, because ${l.conflicts.length === 1 ? 'a file' : 'files'} changed since the failure and may hold your work: ${l.conflicts.map((c) => `${c.path} (${c.why})`).join('; ')}. Nothing was changed. ${ASK}`);
   if (token !== tokenOf(rec, l)) throw new BatchError('fix-stale', `Something changed since you looked at the fix for ${label}, so Studio did nothing. Open "Fix this for me" again to see the current list.`);
   // Studio's own leftovers: only the ones the owner was shown in the preview, looked at again right before each is deleted. What is left is named.
   const leftovers: string[] = [];

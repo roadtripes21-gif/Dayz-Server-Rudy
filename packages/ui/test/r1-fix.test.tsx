@@ -95,7 +95,7 @@ describe('R1: the button', () => {
     fireEvent.click(within(dlg).getByRole('button', { name: 'Fix now' }));
     const note = await screen.findByTestId('fix-result');
     expect(note.textContent).toContain('server-copy/mine');
-    expect(note.textContent).toMatch(/next change will be refused/);
+    expect(note.textContent).toMatch(/next change is refused while (it is|they are) there\. Ask Claude, or someone who can help with your saved files, before you move or delete/);
     expect(note.textContent).not.toMatch(/can work again/);
   });
   it('if the fix itself fails, its message shows in the dialog and the button can be pressed again', async () => {

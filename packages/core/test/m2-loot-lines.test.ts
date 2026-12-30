@@ -119,7 +119,7 @@ describe('lootFiles: what the game reads', () => {
   });
   it('a line of Studio\'s own that two mods could be meant by is unclear, not missing', () => { // their names differ in capitals only: to Windows they are one, so both are told to take another name
     const s = look(ce('mod_loot/A_b', ['types.xml']), [base, mod('A_b', ['A1']), mod('a_B', ['B1'])]); expect(s.lines[0]).toMatchObject({ how: 'unclear', could: ['c/mods/A_b/types.xml', 'c/mods/a_B/types.xml'] });
-    expect(s.files.slice(1).map((f) => [f.status, f.why])).toEqual([['no place', expect.stringMatching(/same place as c\/mods\/a_B\/types\.xml: only the capitals.*Rename one of them\.$/)], ['no place', expect.stringMatching(/same place as c\/mods\/A_b\/types\.xml: only the capitals/)]]);
+    expect(s.files.slice(1).map((f) => [f.status, f.why])).toEqual([['no place', expect.stringMatching(/same place as c\/mods\/a_B\/types\.xml: only the capitals.*Ask Claude, or someone who can help with your saved files, to give one of them another name\.$/)], ['no place', expect.stringMatching(/same place as c\/mods\/A_b\/types\.xml: only the capitals/)]]);
   });
   it('and it can mean only those two, whatever sign their names hold, not a third mod with a file of the same name', () => {
     for (const file of ['types.xml', 'my-types.xml']) for (const [a, b] of [['A_b', 'a_B'], ['A b', 'a B']] as const) { const at = (m: string) => mod(m, [`${m}1`], { path: `c/mods/${m}/${file}` }); const place = placeOfMod(at(a)); const s = look(ce(place.folder, [place.file]), [base, at(a), at(b), at('Third')]);

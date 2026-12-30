@@ -1,6 +1,7 @@
 // C1b (F-203, F-205, F-206): one clear clean-up sequence for a failed apply and a failed rollback.
 // Every step's result is inspected afterwards (what is really left is read back from Git and the disk, never assumed), the "before" tag is
 // deleted only once the rest is verified to be back as it was, and when anything is left the error says exactly what (FR6: in plain words, no Git command).
+import { HELPER } from '@studio/core';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { NO_ANSWER, git } from './git';
@@ -135,7 +136,7 @@ export async function checking<T>(what: string, then: string, check: () => Promi
 }
 
 /** F-221: files Studio did not make and will not delete. */
-export const untrackedPart = (list: string[]) => `these files in the managed folders are not tracked by Git and are not Studio's, so Studio did not touch them: ${list.slice(0, 5).join(', ')}${list.length > 5 ? `, and ${list.length - 5} more` : ''}. Move or delete them yourself, or the next change will be refused`;
+export const untrackedPart = (list: string[]) => `these files in the managed folders are not tracked by Git and are not Studio's, so Studio did not touch them: ${list.slice(0, 5).join(', ')}${list.length > 5 ? `, and ${list.length - 5} more` : ''}. The next change is refused while they are there. Ask ${HELPER}, before you move or delete them`;
 
 /** F-221: the failure that is rethrown after a clean clean-up also names any untracked files left in the managed folders. */
 export function withUntracked(e: unknown, untracked: string[]): unknown {
@@ -157,7 +158,7 @@ const pickFlags = (e: object) => Object.fromEntries(Object.entries(e).filter(([k
 /** FR4 (X-33): the one sentence that may say "nothing was changed" is added here, by the code that has just verified the put-back, to a failure that is only about an occupied ledger temp name. */
 export function withRetryAdvice(e: unknown): unknown {
   if (!(e instanceof BatchError) || !(e as { ledgerTmp?: boolean }).ledgerTmp) return e;
-  return Object.assign(new BatchError(e.code, `${e.message} Everything Studio had written was put back, so no file was changed. Once you have moved or deleted that file, try the change again.`), { cause: e.cause ?? e });
+  return Object.assign(new BatchError(e.code, `${e.message} Everything Studio had written was put back, so no file was changed. Once it is gone, try the change again.`), { cause: e.cause ?? e });
 }
 
 /** FR1: the failure that is rethrown after a clean clean-up also names the files that something else changed and Studio left alone. */

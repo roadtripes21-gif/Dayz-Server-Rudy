@@ -129,7 +129,7 @@ describe('X-25: an occupied ledger temp name has a safe way out, and a later bat
     r.write('studio/ledger/B-0001.json.tmp', 'owner');
     const err = await caught(apply(r, [typesChange(r, 'AlphaItem', 30, 20)]));
     expect(err.message).toContain('studio/ledger/B-0001.json.tmp');
-    expect(err.message).toMatch(/move or delete/i);
+    expect(err.message).toMatch(/Ask Claude, or someone who can help with your saved files, before you move or delete/);
     expect(text(r, 'studio/ledger/B-0001.json.tmp')).toBe('owner');
     expect(r.git('status', '--short', '--untracked-files=all').trim()).toBe('?? studio/ledger/B-0001.json.tmp'); // only the owner's file is left
     rmSync(join(r.root, 'studio/ledger/B-0001.json.tmp'));

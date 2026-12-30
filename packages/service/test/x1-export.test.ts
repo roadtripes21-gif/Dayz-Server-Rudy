@@ -209,7 +209,7 @@ describe('POST /api/export', () => {
     const lock = join(rig.repo.root, '.git', 'refs', 'tags', 'studio-export'); mkdirSync(lock, { recursive: true }); writeFileSync(join(lock, 'E-0001-made.lock'), '');
     const r = await rig.post('/api/export', { token });
     expect(r.body.error).toMatchObject({ code: 'export-failed', message: expect.stringMatching(/^The export folder could not be made .*Your working copy was not changed\. Try again/s) });
-    plain(r.body.error.message, join(lock, 'E-0001-made.lock')); expect(r.body.error.message).toContain('close Studio, delete that file, and start Studio again');
+    plain(r.body.error.message, join(lock, 'E-0001-made.lock')); expect(r.body.error.message).toContain('close every program that uses Git (GitHub Desktop, an editor). If the file is still there then, close Studio, delete only that file, and start Studio again');
     expect(readdirSync(exportDir()).filter((n) => n.startsWith('E-'))).toEqual([]);
   });
 });

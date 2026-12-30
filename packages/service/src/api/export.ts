@@ -1,7 +1,7 @@
 // X1 (mock-ups 12 and 13): what to copy to the server by hand (D-026). Studio never touches the server: it checks the working copy, lists what changed since the
 // owner last copied, and puts those files in a new folder of their own, studio/export/E-0001 and so on. The working copy itself is only read.
 // What was made and what was copied is remembered in Git, file by file, in Studio's own marks (apart from History's studio/ snapshots, which restores use).
-import { WHY_IGNORED } from '@studio/core';
+import { ASK, SAFE, WHY_IGNORED } from '@studio/core';
 import { lstat, mkdir, open, readFile, readdir, rename, rm } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -56,7 +56,7 @@ function inWords(e: unknown, repoRoot: string): string {
   const lock = [...e.message.matchAll(/'(?=([^\n]*?\.lock)')/g)].map((m) => resolve(repoRoot, m[1]!)).find((f) => existsSync(f));
   return lock ? `the file ${lock} is in the way: another program is using Git now, or it was left behind by a crash` : 'Git gave an error';
 }
-const LOCKED = 'If it keeps failing and a .lock file is named here: close Studio, delete that file, and start Studio again.';
+const LOCKED = 'If it keeps failing and a .lock file is named here: close every program that uses Git (GitHub Desktop, an editor). If the file is still there then, close Studio, delete only that file, and start Studio again.';
 const pad = (n: number) => String(n).padStart(4, '0');
 
 /**
@@ -111,8 +111,8 @@ async function readMarks(repoRoot: string): Promise<{ newest: Mark | null; used:
   if (lost.length) {
     const at = lost.flatMap((name) => files.get(name) ?? []); const id = lost[lost.length - 1]!.replace(/-[a-z]+$/, '');
     throw new BatchError('history-unavailable', `Studio cannot tell what was copied to the server: its own mark ${lost.join(' and ')} in Git cannot be read, so there is no list. Nothing was changed. ${at.length
-      ? `To put it right: delete ${at.join(' and ')}, then press "Check again" (Windows hides the .git folder: paste the path of its folder into the address bar of Explorer). ${lost.some((n) => n.endsWith('-made')) ? `Then make the export folder again. If you had already copied ${id}, also copy each file it held once more, now from your working copy: Studio cannot know that any more.` : `Studio then asks you again whether you copied ${id}.`}`
-      : 'Ask for help with this before you copy anything.'}`);
+      ? `The damaged mark is in ${at.join(' and ')}. ${SAFE}`
+      : SAFE}`);
   }
   return { newest: newest ? good.get(newest)! : null, used: [...new Set([...good.keys(), ...bad])].map((name) => Number(MARK.exec(name)![1])) };
 }
@@ -240,8 +240,8 @@ async function lookOver(o: Where & { all?: boolean }): Promise<Looked> {
 }
 
 /** Words that the screen goes by too (ui/src/export/model.ts). */
-const UNSAVED = 'It was changed and that is not saved in Git. Put it back, delete it if it is a leftover, or save it in Git yourself.';
-const PASSED = `Git was told to ignore this file, so Studio cannot compare it, save it or copy it. If it is a leftover, delete it or move it out. ${WHY_IGNORED}`;
+const UNSAVED = 'It was changed and that is not saved in Git.';
+const PASSED = `Git was told to ignore this file, so Studio cannot compare it, save it or copy it. ${WHY_IGNORED}`;
 
 /**
  * The folder is made from the copies in Git, so each of those must be the file in the working copy, byte for byte. Git can call a file unchanged while its own copy is different:
@@ -347,7 +347,7 @@ export async function makeExport(o: Where & { all?: boolean; token: string; notC
   if (state.blocked) {
     if (state.checks.some((c) => c.id === 'one-map')) throw new BatchError('export-blocked', 'No folder was made: Export has stopped, because your map is not ready. Look at the check again.');
     const why = state.checks.filter((c) => c.level === 'fix').flatMap((c) => c.items);
-    throw new BatchError('export-blocked', `No folder was made. Put this right first: ${why.slice(0, 5).map((i) => `${i.path} (${i.detail})`).join('; ')}${why.length > 5 ? `; and ${why.length - 5} more` : ''}`);
+    throw new BatchError('export-blocked', `No folder was made, because of this: ${why.slice(0, 5).map((i) => `${i.path} (${i.detail})`).join('; ')}${why.length > 5 ? `; and ${why.length - 5} more` : ''}`);
   }
   // only now: while a "Fix" line stands, a file that was changed outside Studio is on no list, and an empty list does not mean that nothing changed (F-481)
   if (!since || !state.files.length) throw new BatchError('nothing-to-export', 'There is nothing to copy: no server file has changed.');
@@ -401,7 +401,7 @@ async function exportBase(repoRoot: string): Promise<string> {
   for (const rel of ['studio', EXPORT_DIR]) {
     const full = join(repoRoot, rel);
     const st = await lstat(full).catch((e: NodeJS.ErrnoException) => { if (e.code === 'ENOENT') return null; throw e; });
-    if (st && !st.isDirectory()) throw new BatchError('export-blocked', `${full} is not a folder (it is a file or a link), so Studio cannot make the export folder. Move it away and try again.`);
+    if (st && !st.isDirectory()) throw new BatchError('export-blocked', `${full} is not a folder (it is a file or a link), so Studio cannot make the export folder. ${ASK}`);
     if (!st) await mkdir(full);
   }
   const base = join(repoRoot, EXPORT_DIR);

@@ -89,14 +89,14 @@ export async function lastCheck(o: LastCheck): Promise<Doubt[]> {
   for (const f of o.files) {
     const k = same(f.path); const mine = f.change === 'delete' ? deletes : copies;
     if (servers(k)) { doubt(f.path, 'The running server keeps this file for itself, so Studio must not copy it, replace it or ask you to delete it.'); continue; }
-    if (f.change !== 'delete' && mine.has(k)) doubt(f.path, `It is on the list to copy twice, also as ${mine.get(k)!.path}, and to Windows that is one file. Give one of the two another name.`); mine.set(k, f); // two old names of one file to delete do no harm
+    if (f.change !== 'delete' && mine.has(k)) doubt(f.path, `It is on the list to copy twice, also as ${mine.get(k)!.path}, and to Windows that is one file.`); mine.set(k, f); // two old names of one file to delete do no harm
   }
   for (const [k, f] of copies) {
     const from = f.source ?? f.path; const file = now.get(same(from)); const at = mapOfPlace(k);
     if (!file || file.oid !== f.oid || file.link) doubt(f.path, `The file it is to be copied from, ${from}, is not in Git as the list says.`);
     else if (!disk.has(same(from))) doubt(f.path, `The file it is to be copied from, ${from}, is not in your working copy.`);
     else if (!o.looked.has(same(from))) doubt(f.path, 'Studio has not looked whether this file can be read, so it must not go to your server.');
-    else if (f.source === undefined && at !== null && !inMods(k) && k.endsWith('.xml') && !k.endsWith(`/${OWN}`)) doubt(f.path, 'It lies in the folder mod_loot, where only Export puts the files of your mods, and no line that you approved sends it there. If it is a file of your own, move it to another folder. If you do not need it, delete it from your working copy.');
+    else if (f.source === undefined && at !== null && !inMods(k) && k.endsWith('.xml') && !k.endsWith(`/${OWN}`)) doubt(f.path, 'It lies in the folder mod_loot, where only Export puts the files of your mods, and no line that you approved sends it there.');
   }
   for (const [k, f] of deletes) {
     if (copies.has(k)) continue; // the same file under other capitals: first deleted, then copied
@@ -137,7 +137,7 @@ export async function lastCheck(o: LastCheck): Promise<Doubt[]> {
   // and no file stays there that the working copy does not have any more. A mod's file at its place in mod_loot is right while a line names it
   const names = new Map([...start.map((f) => f.path), ...o.server.keys()].map((p) => [same(p), p]));
   for (const [k, may] of after) if (may.some((v) => v !== null) && !now.has(k) && !wanted.has(k) && !copies.has(k) && !servers(k)) doubt(names.get(k) ?? k, 'Your working copy does not have this file any more, but your server would keep it: the list does not ask you to delete it.');
-  for (const [k, names] of twice) if (!servers(k)) doubt(names[0]!, `Git holds ${names.join(' and ')}, and to Windows these are one file. Give one of them another name, or take it out of Git.`);
+  for (const [k, names] of twice) if (!servers(k)) doubt(names[0]!, `Git holds ${names.join(' and ')}, and to Windows these are one file.`);
   // 5. one map, whole, and the one of the start: without that no list can be right, also when every line of it does what it says (docs/records/what-studio-supports.md)
   const mapsIn = (keys: Iterable<string>) => new Set([...keys].filter((k) => k.startsWith(`${root}mpmissions/`) && !servers(k) && !/\/(?:desktop\.ini|thumbs\.db)$/.test(k)).map((k) => k.slice(root.length).split('/')).filter((p) => p.length > 2).map((p) => `${root}mpmissions/${p[1]}`));
   const maps = mapsIn(now.keys()), first = mapsIn(start.map((f) => same(f.path)));

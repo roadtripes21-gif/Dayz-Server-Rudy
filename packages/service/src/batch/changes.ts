@@ -1,4 +1,5 @@
 // X1: which server files differ from an earlier point, for copying by hand (D-026). Read only: it asks Git and the ledger, and writes nothing.
+import { SAFE } from '@studio/core';
 import { gitText, managedChanges, STARTING_POINT } from './git';
 import { PUT_BACK, readLedgerWithHistory, type BatchRecord } from './ledger';
 import { checkRoots } from './paths';
@@ -97,7 +98,7 @@ export async function changedFilesSince(o: { repoRoot: string; managedRoots: str
     const may = known.get(path) ?? [first];
     const differs = (o.every ? [first, ...may] : may).find((v) => v.oid !== oid);
     if (!differs && !(o.every && known.has(path))) continue;
-    if (oid !== null && !/^100(644|755)$/.test(now.get(path)!.mode)) throw new BatchError('external-change', `${file} is a link, not a file, so it cannot be copied to the server. Studio did not make it: replace it with the real file.`);
+    if (oid !== null && !/^100(644|755)$/.test(now.get(path)!.mode)) throw new BatchError('external-change', `${file} is a link, not a file, so it cannot be copied to the server. Studio did not make it. ${SAFE}`);
     onServer.set(path, may);
     const change = oid === null ? 'delete' : may.every((v) => v.oid === null) ? 'new' : 'replace';
     if (!differs || differs.oid === UNKNOWN) { files.push({ path, ...from, change, oid, batches: [], undone: [], items: 0, ...(!differs ? { again: 'same' } : { again: 'unsure', ...(oid === first.oid ? { asAtStart: true } : {}) }) }); continue; }

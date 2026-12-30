@@ -1,3 +1,4 @@
+import { HELPER } from '@studio/core/src/words';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ModalDialog } from './ModalDialog';
 import type { FixOpen, FixPreview, FixResult, StudioApi } from '../api';
@@ -23,8 +24,8 @@ export function fixedText(r: FixResult): { text: string; warn: boolean } {
   const notStudio = [...new Set([...r.untracked, ...r.leftovers])];
   const staged = [...new Set(r.staged ?? [])];
   const parts: string[] = [];
-  if (notStudio.length) parts.push(`these files are not Studio's, so Studio left them: ${list(notStudio)}. The next change will be refused until you move or delete ${notStudio.length === 1 ? 'it' : 'them'}`);
-  if (staged.length) parts.push(`these changes are staged in Git and are not Studio's, so Studio left them: ${list(staged)}. The next change will be refused until you unstage ${staged.length === 1 ? 'it' : 'them'}`);
+  if (notStudio.length) parts.push(`these files are not Studio's, so Studio left them: ${list(notStudio)}. The next change is refused while ${notStudio.length === 1 ? 'it is' : 'they are'} there. Ask ${HELPER}, before you move or delete ${notStudio.length === 1 ? 'it' : 'them'}`);
+  if (staged.length) parts.push(`these changes are staged in Git and are not Studio's, so Studio left them: ${list(staged)}. The next change is refused while ${staged.length === 1 ? 'it is' : 'they are'} staged. Ask ${HELPER}`);
   const locked = r.locked ?? []; const one = locked.length === 1;
   if (locked.length) parts.push(`${one ? 'a lock file of Git is' : 'lock files of Git are'} still in the way: ${list(locked)}. Another program that uses Git is busy, or it stopped and left ${one ? 'that' : 'those'} behind. Close every program that uses Git (GitHub Desktop, an editor). If ${one ? 'it is' : 'they are'} still there then, close Studio, delete only ${one ? 'that lock file' : 'those lock files'}, and start Studio again`);
   if (r.noteKept) parts.push('Studio could not clear its own note about this failure; press "Fix this for me" once more to finish');
@@ -123,7 +124,7 @@ function FixDialog({ api, uid, only, onCancel, onFixed }: { api: StudioApi; uid:
           {preview.takesBackCommit ? <p className="what">Studio's own unfinished save ({preview.takesBackCommit}) is taken back too.</p> : null}
           {own.length ? <><p className="what">Studio's own leftovers that are deleted too, because each holds exactly what Studio wrote:</p><ul className="files mono">{own.map((f) => <li key={f}>{f}</li>)}</ul></> : null}
           {locks.length ? <><p className="what">Lock files that Git left when it was stopped together with Studio. They are deleted too, because Git saves nothing while they are there:</p><ul className="files mono">{locks.map((f) => <li key={f}>{f}</li>)}</ul></> : null}
-          {preview.willLeave.length ? <><p className="what">These are not provably Studio's, so Studio leaves them (the next change will be refused until you move or delete them):</p><ul className="files mono">{preview.willLeave.map((f) => <li key={f}>{f}</li>)}</ul></> : null}
+          {preview.willLeave.length ? <><p className="what">These are not provably Studio's, so Studio leaves them (the next change is refused while they are there; ask {HELPER}, before you move or delete them):</p><ul className="files mono">{preview.willLeave.map((f) => <li key={f}>{f}</li>)}</ul></> : null}
           {preview.conflicts.length ? (
             <div role="alert" className="alert inline">
               Studio will not fix this yet, because {preview.conflicts.length === 1 ? 'a file' : 'files'} changed after the failure and may hold your work:

@@ -1,4 +1,5 @@
 // Pure logic for the Mods screen (V1): the words and the order.
+import { HELPER } from '@studio/core/src/words';
 import type { ModHealth } from '../api';
 import type { Tone } from '../history/model';
 
@@ -19,7 +20,7 @@ export function healthText(m: ModHealth): string {
   switch (m.state) {
     case 'broken': return `${s(broken, 'file is', 'files are')} not valid.${look ? ` ${n(look)} more to look at.` : ''}`;
     case 'look': return `${s(look, 'file')} Studio cannot read fully or edit.`;
-    case 'no-files': return 'No files in its folder. Many mods have none; if this one has settings, copy them in.';
+    case 'no-files': return `No files in its folder. Many mods have none. If this one had settings, or should have, ask ${HELPER}: a copy from your server can be older than what you approved.`;
     case 'unchecked': return 'Only files of a kind Studio does not check.';
     case 'ok': return left ? `${s(m.checked, 'file')} can be read. ${n(left)} ${left === 1 ? 'is' : 'are'} of a kind Studio does not check.` : m.files === 1 ? 'Its 1 file can be read.' : `All ${n(m.files)} files can be read.`;
   }

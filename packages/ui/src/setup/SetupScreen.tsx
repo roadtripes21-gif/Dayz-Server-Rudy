@@ -81,7 +81,7 @@ export function SetupScreen({ setup, api, onReady }: { setup: SetupApi; api: Stu
           </label>
           {made ? <p data-testid="setup-made">Studio made <span className="mono">{folder}</span> and started its history there. Git is set never to change line endings in your server files.</p>
             : <p>Studio will make this folder, start its history, and set Git so Windows never changes line endings in your server files.</p>}
-          <p className="setup-then"><b>Then copy your server files in, by hand:</b></p>
+          <p className="setup-then"><b>{!made && (error || (state?.state === 'needs-folder' && state.problem)) ? 'Only for a new folder, and never in one that you worked in before: then copy your server files in, by hand:' : 'Then copy your server files in, by hand:'}</b></p>
           <ol className="setup-steps">
             <li>Your mission folder (for example <span className="mono">mpmissions\empty.deerisle</span>) into <span className="mono">{join(folder, 'server-copy', 'mpmissions')}\</span></li>
             <li>Each mod's config folders you want Studio to manage (for example <span className="mono">DayZ-Expansion-Bundle</span> with Market, traders, traderzones and settings) into <span className="mono">{join(folder, 'server-copy', 'mods')}\</span></li>

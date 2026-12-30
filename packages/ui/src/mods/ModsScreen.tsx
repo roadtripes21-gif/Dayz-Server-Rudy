@@ -1,3 +1,4 @@
+import { ASK, HELPER, SAFE } from '@studio/core/src/words';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ModHealth, ModsHealth, StudioApi } from '../api';
 import { Shell } from '../shell/Shell';
@@ -31,7 +32,7 @@ export function ModsScreen({ api }: { api: StudioApi }) {
           {error ? <div role="alert" className="alert flat">{error}</div> : null}
           {!health && !error ? <div className="card empty" role="status">Checking the mod folders…</div> : null}
           {health && !health.mods.length ? (
-            <div className="card empty" data-testid="no-mods">{health.folder === 'missing' ? 'There is no mods folder in your working copy.' : 'The mods folder is empty.'} Copy each mod's settings folder into server-copy\mods, then press "Check again".</div>
+            <div className="card empty" data-testid="no-mods">{health.folder === 'missing' ? 'There is no mods folder in your working copy.' : 'The mods folder is empty.'} If you never put any mods there, ask {HELPER}, to put each mod's settings folder into server-copy\mods and save it in Git. If there were some before: {SAFE}</div>
           ) : null}
           {health?.mods.length ? (
             <>
@@ -77,7 +78,7 @@ function Row({ m, name, testid, of }: { m: ModHealth; name: string; testid: stri
           <>
             <ul className="exp-items">{m.problems.map((p) => <li key={p.path}><span className="mono">{p.path}</span>{p.line ? `, line ${p.line.toLocaleString('en-GB')}` : ''}: {p.detail}</li>)}</ul>
             {m.state === 'look' ? <div className="sub mods-help">The server may still read these without trouble. Studio leaves them alone.</div> : null}
-            {m.state === 'broken' ? <div className="sub mods-help">A file that is not valid may not load. Get a fresh copy from the mod, or put that line right. Some mods ship part-files that are only there to be copied from: those can stay as they are.</div> : null}
+            {m.state === 'broken' ? <div className="sub mods-help">A file that is not valid may not load. Do not put a fresh copy of the mod over it: that would take away what you changed in it. {ASK} Some mods ship part-files that are only there to be copied from: those can stay as they are.</div> : null}
           </>
         ) : null}
       </td>

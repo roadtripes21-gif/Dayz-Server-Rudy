@@ -1,5 +1,6 @@
 // cfgeconomycore.xml in the mission folder names the extra loot files the game reads: <ce folder="..."><file name="..." type="types"/></ce>. The folder is one inside the mission folder.
 // Only whole lines are added here, or taken out again. Nothing else that is there changes, and not one other byte of the file moves.
+import { HELPER } from '../words';
 import { applyEdits, utf8, type ByteEdit } from '../edit';
 import type { FileProfile } from '../profile';
 import type { Issue } from '../types';
@@ -94,9 +95,9 @@ export function planLines(buf: Uint8Array, add: readonly LootLine[]): LinesPlan 
   for (const l of add) {
     const key = lineKey(l.folder, l.file);
     if (key === null || !NAME.test(l.file) || !NAME.test(l.type) || !l.folder.split('/').every((p) => NAME.test(p))) return no(`"${l.folder}/${l.file}" is not a name that can stand in this file safely.`);
-    if (has.has(key)) { const other = r.lines.find((h) => lineKey(h.folder, h.file) === key && !isLootLine(h)); return no(`${l.folder}/${l.file} is already in the file${other && isLootLine(l) ? `, as "${other.type}" and not as a loot file. Put type="types" in that line by hand if it is one, or take the line out by hand` : ''}.`); }
-    const doubt = r.doubts.find((d) => d.folder !== null && mayName({ folder: d.folder, file: d.file ?? l.file }, key)); if (doubt) return no(`it has a line for ${l.folder} already that Studio cannot make out: ${doubt.text}. Put that line right by hand, or take it out, first.`);
-    const near = r.lines.find((h) => lineKey(h.folder, h.file) !== null && mayName(h, key)); if (near) return no(`it has a line for ${near.folder}/${near.file} already, and Windows takes that for the same file as ${l.folder}/${l.file}. Put that line right by hand, or take it out, first.`);
+    if (has.has(key)) { const other = r.lines.find((h) => lineKey(h.folder, h.file) === key && !isLootLine(h)); return no(`${l.folder}/${l.file} is already in the file${other && isLootLine(l) ? `, as "${other.type}" and not as a loot file. Ask ${HELPER}, to look at that line first` : ''}.`); }
+    const doubt = r.doubts.find((d) => d.folder !== null && mayName({ folder: d.folder, file: d.file ?? l.file }, key)); if (doubt) return no(`it has a line for ${l.folder} already that Studio cannot make out: ${doubt.text}. Ask ${HELPER}, to put that line right first.`);
+    const near = r.lines.find((h) => lineKey(h.folder, h.file) !== null && mayName(h, key)); if (near) return no(`it has a line for ${near.folder}/${near.file} already, and Windows takes that for the same file as ${l.folder}/${l.file}. Ask ${HELPER}, to put that line right first.`);
     if (asked.has(key)) return no(`${l.folder}/${l.file} was asked for twice.`);
     asked.add(key); const at = l.folder.toLowerCase(); const list = byFolder.get(at); if (list) list.push(l); else byFolder.set(at, [l]);
   }
@@ -131,8 +132,8 @@ export function planDrop(buf: Uint8Array, drop: readonly Pick<LootLine, 'folder'
   if (!r.ok) return no(r.issues[0]!.message); if (!drop.length) return no('No line was asked for.');
   const keys = new Set<string | null>(drop.map((l) => lineKey(l.folder, l.file))); const goes = r.lines.map((l) => { const k = lineKey(l.folder, l.file); return k !== null && keys.has(k); });
   const absent = drop.find((d) => !r.lines.some((l, i) => goes[i] && lineKey(l.folder, l.file) === lineKey(d.folder, d.file))); if (absent) return no(`${absent.folder}/${absent.file} is not in the file.`);
-  const other = r.lines.find((l, i) => goes[i] && !isLootLine(l)); if (other) return no(`${other.folder}/${other.file} is named as "${other.type}", not as a loot file, so Studio leaves that line alone. Take it out by hand if you do not want it.`);
-  const full = r.lines.find((_, i) => goes[i] && !r.spans[i]!.plain); if (full) return no(`the line for ${full.folder}/${full.file} holds more than its name and type, such as a remark, and that would be lost. Take the line out by hand.`);
+  const other = r.lines.find((l, i) => goes[i] && !isLootLine(l)); if (other) return no(`${other.folder}/${other.file} is named as "${other.type}", not as a loot file, so Studio leaves that line alone. If you do not want it, ask ${HELPER}, to take it out.`);
+  const full = r.lines.find((_, i) => goes[i] && !r.spans[i]!.plain); if (full) return no(`the line for ${full.folder}/${full.file} holds more than its name and type, such as a remark, and that would be lost. Ask ${HELPER}, to take the line out.`);
   const blank = (at: number) => buf[at] === 32 || buf[at] === 9;
   /** With the whole line it stands on, when there is nothing else on it. */
   const cut = (start: number, end: number): ByteEdit => {

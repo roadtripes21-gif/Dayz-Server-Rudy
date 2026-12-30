@@ -17,7 +17,7 @@ export const isForMod = (key: string | null): key is string => !!key?.startsWith
 
 /** The file he approved for the line with this key in this cfgeconomycore.xml. Null: there is no note of that. Undefined: the notes cannot be read now, so nobody knows; that is never said as "no note" (F-631). */
 export type Approved = (core: string, key: string) => string | null | undefined;
-export interface LineRecords { /** Did Studio write this line, now or in a change that was undone since? */ wrote: (l: Line) => boolean; /** Was taking it out the last thing Studio did with it? */ tookOut: (l: Line) => boolean; approved: Approved }
+export interface LineRecords { /** Did Studio write this line, now or in a change that was undone since? */ wrote: (l: Line) => boolean; /** Was taking it out the last thing Studio did with it? */ tookOut: (l: Line) => boolean; approved: Approved; /** Is adding it the last word of the changes that are in effect? Then he approved it, and never had it taken out since. */ stands: (core: string, l: Line) => boolean }
 
 /** Stops when the records are damaged or held: then nobody knows. */
 export async function recordOfLines(repoRoot: string): Promise<LineRecords> {
@@ -25,7 +25,9 @@ export async function recordOfLines(repoRoot: string): Promise<LineRecords> {
   const all = ledger.batches.flatMap((b) => b.entries.filter((e) => e.field === READ_FIELD).map((e) => ({ batch: b.batch, core: e.path.toLowerCase(), key: recordedLine(e.item), now: e.newValue, file: e.file ?? null }))); const made = new Set(all.filter((e) => e.now === 'yes').map((e) => e.key)); const last = new Map(all.map((e) => [e.key, e.now]));
   // by the file the line stands in, the last word of the batches that are in effect
   const effect = new Set(ledger.inEffect); const notes = new Map<string, Map<string, string | null>>(); for (const e of all) if (effect.has(e.batch) && e.key !== null) (notes.get(e.key) ?? notes.set(e.key, new Map()).get(e.key)!).set(e.core, e.now === 'yes' ? e.file : null);
+  const word = new Map(all.filter((e) => effect.has(e.batch)).map((e) => [`${e.core}|${e.key}`, e.now]));
   return {
+    stands: (core, l) => word.get(`${core.toLowerCase()}|${lineKey(l.folder, l.file)}`) === 'yes',
     wrote: (l) => made.has(lineKey(l.folder, l.file)), tookOut: (l) => last.get(lineKey(l.folder, l.file)) === 'no',
     // the folder of a map that got another name, or was copied, has its lines from the one before: no two files get one place, so a note for this very place is still about this very line
     approved: (core, key) => { const by = notes.get(key); if (!by) return null; const own = by.get(core.toLowerCase()); return own !== undefined ? own : [...by.values()].find((f) => f !== null) ?? null; },

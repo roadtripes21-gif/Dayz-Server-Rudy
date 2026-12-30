@@ -167,7 +167,7 @@ export function ExportScreen({ api }: { api: StudioApi }) {
                       <label className="confirm"><input type="checkbox" checked={sure} disabled={locked} onChange={(e) => setAgreed(e.target.checked ? { token: state.token, made: false } : null)} /> {wantDeleted(gone.length, settled)}</label>
                     </div>
                   ) : null}
-                  {state.blocked ? <div className="itemnote badtext exp-note">Put the "Fix" lines above right first.</div> : null}
+                  {state.blocked ? <div className="itemnote badtext exp-note">First the "Fix" lines above: they say what to do.</div> : null}
                   {made?.state === 'gone' ? <div className="itemnote warntext exp-note">The last folder, {made.id}, is no longer on the disk.</div> : null}
                   {made?.state === 'changed' ? <div className="itemnote warntext exp-note">{`The last folder, ${made.id}, no longer holds what Studio put in it: ${made.problems.slice(0, 5).join('; ')}${made.problems.length > 5 ? `; and ${settled ? `${made.problems.length - 5} ` : ''}more` : ''}. Do not copy from it.`}</div> : null}
                   {made?.state === 'unknown' ? <div className="itemnote warntext exp-note">{`Studio could not look in the last folder, ${made.id} (${made.problems.join('; ')}). Close any program that is using it and press "Check again".`}</div> : null}
@@ -187,7 +187,7 @@ export function ExportScreen({ api }: { api: StudioApi }) {
                           <div ref={top} className={`card tight${upToDate ? ' good' : ''}`} data-testid="made">{upToDate ? madeText(usable.files, front, seen, sure)
                             : usable.files ? `${asFarAsKnown(`${usable.id}, made ${when(usable.at)}: ${files(usable.files)}, as Studio made ${usable.files === 1 ? 'it' : 'them'}`, trust, seen)}.`
                             : `${usable.id}, made ${when(usable.at)}: no files to copy.`}<div className="mono exp-path">{usable.folder}</div></div>
-                          {!upToDate ? <div className="card tight warnbox" data-testid="not-current" style={{ marginBottom: 16 }}>{state.blocked ? 'Something in your working copy has to be put right first (the "Fix" lines above), so it may no longer match this folder.' : 'The list above is not what this folder holds: something was saved or restored after it was made, or you are looking at another list.'} If you have not copied it yet, make a new folder{state.blocked ? ' once that is done' : ''}. If you have, press "I've copied them": what the folder does not hold stays on the list.</div> : null}
+                          {!upToDate ? <div className="card tight warnbox" data-testid="not-current" style={{ marginBottom: 16 }}>{state.blocked ? 'Something in your working copy is not right (the "Fix" lines above), so it may no longer match this folder.' : 'The list above is not what this folder holds: something was saved or restored after it was made, or you are looking at another list.'} If you have not copied it yet, make a new folder{state.blocked ? ' once that is done' : ''}. If you have, press "I've copied them": what the folder does not hold stays on the list.</div> : null}
                           {/* never while something has to be put right: a "Fix" line can be about a file these steps tell him to delete (Codex X-2 of 24 Dec). Never of a folder older than the list: the file it says to delete can have been put back (F-335) */}
                           {upToDate && sure ? (
                             <>

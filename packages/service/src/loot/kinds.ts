@@ -2,7 +2,7 @@
 // Studio's own (loot-add).
 // They write nothing; approving and saving go the way of every proposal. A request says which files or items, never where they go: that is worked out here, each time it is looked at.
 import { posix } from 'node:path';
-import { applyEdits, isLootLine, lineKey, LOOT_FOLDER, mayNameToo, OWN_PLACE, parseEconomyCore, parseTypes, planDrop, planEntries, planLines, sha256Hex, type LootFileNow, type LootLine, type NewEntry } from '@studio/core';
+import { HELPER, applyEdits, isLootLine, lineKey, LOOT_FOLDER, mayNameToo, OWN_PLACE, parseEconomyCore, parseTypes, planDrop, planEntries, planLines, sha256Hex, type LootFileNow, type LootLine, type NewEntry } from '@studio/core';
 import type { ProposalMaker } from '../api/features';
 import { bad, notFound, unprocessable } from '../api/errors';
 import { toStored, type FileChangeData, type PreviewField } from '../api/proposals';
@@ -50,7 +50,7 @@ const load: ProposalMaker = async (ws, request, from) => {
   const r = await readLoot(ws, from, 'stop'); openCore(r); const of = new Map(r.now.files.map((f) => [f.path, f]));
   const files = wanted.map((path): LootFileNow => {
     const f = of.get(path); if (!f) throw notFound(`The file ${path} was not found in the working copy.`);
-    const l = f.line === null ? null : r.now.lines[f.line]!; if (l?.how === 'by name') throw unprocessable('no-change', `${nameOf(r.core.path!)} names a file called ${nameOf(path)} already, in ${l.folder}, and Studio takes that for the one of ${called(r, path)}. If it is another one, change that line by hand first.`);
+    const l = f.line === null ? null : r.now.lines[f.line]!; if (l?.how === 'by name') throw unprocessable('no-change', `${nameOf(r.core.path!)} names a file called ${nameOf(path)} already, in ${l.folder}, and Studio takes that for the one of ${called(r, path)}. If it is another one, ask ${HELPER}, to change that line first.`);
     if (f.status === 'base' || f.status === 'loaded') throw unprocessable('no-change', `The game reads ${called(r, path)} already.`);
     if (f.status === 'unreadable' || f.status === 'no place') throw unprocessable(f.status === 'unreadable' ? 'read-only-file' : 'invalid', `${path}: ${f.why}`);
     return f;
@@ -78,7 +78,7 @@ const load: ProposalMaker = async (ws, request, from) => {
       fields: entries.map(asField(file.path)), bytes: [],
       warnings: [
         ...maybe.map((f) => `${nameOf(file.path)} has a line already for a file called ${nameOf(f.path)}, in ${f.maybe.map((m) => m.folder).join(' and ')}, and Studio cannot tell whose file that is. If it is the one of ${f.mod ?? nameOf(f.path)}, the game would read the same items twice.`),
-        ...files.filter((f) => hidden.get(f)!.length).map((f) => `${nameOf(file.path)} has a line that may name ${called(r, f.path)} already: ${some(hidden.get(f)!)}. Studio cannot make out for certain what it means, so it does not know whether the game reads this file now. Put that line right by hand, or take it out, first.`),
+        ...files.filter((f) => hidden.get(f)!.length).map((f) => `${nameOf(file.path)} has a line that may name ${called(r, f.path)} already: ${some(hidden.get(f)!)}. Studio cannot make out for certain what it means, so it does not know whether the game reads this file now. Ask ${HELPER}, to put that line right first.`),
         ...sick.map((f) => `The game reads ${called(r, f.path)} already, and Studio cannot read it (${f.why}). So it does not know whether some of the same items stand there.`), ...perhaps, ...unseen(r),
         ...(strange.length ? [`${strange.length === 1 ? 'This file names' : 'These files name'} a category, a tier or a place that your map does not define. ${strange.map((f) => `${called(r, f.path)}: ${f.strange.map((x) => `${x.name} (${items(x.items)})`).join(', ')}`).join('; ')}. Server owners do not agree on what the game does then: it may leave those items out, or bring no loot back at all. Put them right on the Sorting screen first, where that is possible.`] : []),
       ],
@@ -130,7 +130,7 @@ const add: ProposalMaker = async (ws, request, from) => {
   const file: FileChangeData = { path: r.own.path, baseSha256: mine ? sha256Hex(mine.buf) : EMPTY_SHA256, edits: toStored(plan.edits), entries, ...(mine ? {} : { create: true as const }) };
   // the line can be there without the file: somebody took the file away. Then the new file is all it needs
   const key = lineKey(OWN_PLACE.folder, OWN_PLACE.file); const named = core.doc.lines.some((l) => lineKey(l.folder, l.file) === key && isLootLine(l));
-  const kind = core.doc.lines.find((l) => lineKey(l.folder, l.file) === key && !isLootLine(l)); if (kind) throw unprocessable('invalid', `${nameOf(core.path)} names ${line({ ...OWN_PLACE, type: '' })}, the place of Studio's own loot file, as "${kind.type}". The game would take the new entries for something else than loot. Take that line out by hand first.`);
+  const kind = core.doc.lines.find((l) => lineKey(l.folder, l.file) === key && !isLootLine(l)); if (kind) throw unprocessable('invalid', `${nameOf(core.path)} names ${line({ ...OWN_PLACE, type: '' })}, the place of Studio's own loot file, as "${kind.type}". The game would take the new entries for something else than loot. Ask ${HELPER}, to take that line out first.`);
   const more = isRead || named ? null : lines(r, [{ folder: r.own.path.slice(r.mission.length + 1, r.own.path.lastIndexOf('/')), file: nameOf(r.own.path), type: 'types' }], []);
   if (more && mine) { const c = newlyShared(r, [r.own.path]).filter((s) => !s.sure); if (c.length) throw unprocessable('same-item', `${some(c.map((x) => x.name))} ${c.length === 1 ? 'stands' : 'stand'} in ${r.own.path} and in another file the game reads. It is not known for certain which of the two the game goes by, so Studio adds no line for both.`); }
   const broken = r.files.filter((f) => !f.entries); const own = rows.some((x) => x.own); const flags = [...new Set(rows.map((x) => x.like))].filter((name) => { return isMarked(map.buf, map.doc.entries.find((x) => x.name === name)!); });
@@ -161,7 +161,7 @@ const drop: ProposalMaker = async (ws, request, from) => {
   const gone = (request.lines as { folder: string; file: string }[]).map((w) => {
     const key = lineKey(w.folder, w.file); const l = r.now.lines.find((x) => lineKey(x.folder, x.file) === key); if (!l || key === null) throw notFound(`${nameOf(core.path)} has no line for ${w.folder}/${w.file}.`);
     if (!key.startsWith(`${LOOT_FOLDER}/`) && !mine(l)) throw unprocessable('invalid', `The line for ${line(l)} is not one of Studio's, so Studio leaves it alone.`);
-    const other = r.now.lines.find((x) => lineKey(x.folder, x.file) === key && !isLootLine(x)); if (other) throw unprocessable('invalid', `The line for ${line(other)} names it as "${other.type}", not as a loot file, so Studio leaves it alone. Take it out by hand if you do not want it.`);
+    const other = r.now.lines.find((x) => lineKey(x.folder, x.file) === key && !isLootLine(x)); if (other) throw unprocessable('invalid', `The line for ${line(other)} names it as "${other.type}", not as a loot file, so Studio leaves it alone. If you do not want it, ask ${HELPER}, to take it out.`);
     if (key === own && r.own.there) throw unprocessable('invalid', `${nameOf(r.own.path)} is Studio's own loot file and lies in its place, so its line stays.`);
     return { ...l, key };
   });
@@ -179,7 +179,7 @@ const drop: ProposalMaker = async (ws, request, from) => {
       fields: entries.map(asField(core.path)), bytes: [],
       warnings: [
         ...foreign.map((l) => `Studio has no record of writing the line for ${line(l)}.${still.get(l)!.length ? '' : ' If your server has that file, the game stops reading it.'}`),
-        ...gone.filter((l) => still.get(l)!.length).map((l) => `${nameOf(core.path)} keeps a line that may name ${line(l)} too: ${some(still.get(l)!)}. Studio cannot make out for certain what it means, so it does not know whether the game still reads this file. Take that line out by hand.`),
+        ...gone.filter((l) => still.get(l)!.length).map((l) => `${nameOf(core.path)} keeps a line that may name ${line(l)} too: ${some(still.get(l)!)}. Studio cannot make out for certain what it means, so it does not know whether the game still reads this file. Ask ${HELPER}, to take that line out.`),
       ],
       notes: gone.some((l) => (l.path !== null || l.how === 'unapproved') && !still.get(l)!.length) ? ['The files themselves stay as they are. While the game does not read them, what you change in them does nothing on your server.'] : [],
       list: {

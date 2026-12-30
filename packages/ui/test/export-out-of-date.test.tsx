@@ -199,7 +199,7 @@ describe('what he already did stays', () => {
     fireEvent.click(btn('Make a new folder')); leave(); comeBack();
     await asked[1]!.answer(state({ latest: folder({ current: false }), blocked: true, checks: checks(true) }));
     expect(within(question()!).getByRole('button', { name: 'Yes, all of it' })).toHaveProperty('disabled', false);
-    expect(btn('No, or only part of it').disabled).toBe(true); expect(screen.getByText('Put the "Fix" lines above right first.')).toBeTruthy();
+    expect(btn('No, or only part of it').disabled).toBe(true); expect(screen.getByText('First the "Fix" lines above: they say what to do.')).toBeTruthy();
   });
 });
 

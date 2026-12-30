@@ -1,5 +1,7 @@
 // Known problems with DayZ 1.30 (D-025). A list to read, not a check: almost all sit in the mods' own scripts or on the server, where Studio does not look.
 // It names no mod and no map (D-016). Every line comes from the sources beside it (GR-031); nothing goes in without one. Change the date when the list is looked over again.
+import { HELPER } from '@studio/core/src/words';
+
 export interface KnownIssue { id: string; title: string; effect: string; todo: string; status: string; sources: { name: string; url: string }[] }
 
 export const CHECKED_ON = '22 Dec 2026';
@@ -10,14 +12,14 @@ export const KNOWN_ISSUES: KnownIssue[] = [
   {
     id: 'navmesh', title: 'Map mods need a new walking map (navmesh)',
     effect: 'With an old one, infected stand still or never appear. The server log says "Navmesh could not be loaded: Invalid version".',
-    todo: 'Use a version of your map mod made for the exact server version you run (the format changed again within 1.30), then look for that line in the log.',
+    todo: `Your map mod has to be made for the exact server version you run (the format changed again within 1.30). Ask ${HELPER}, before you change its files: a fresh copy would take away what you approved in it.`,
     status: 'Since 15 Oct 2026 (1.30.164078). Each map mod has to fix it itself.',
     sources: [NOTES, { name: 'Report with the log line', url: 'https://steamcommunity.com/sharedfiles/filedetails/?id=3820602476' }],
   },
   {
     id: 'unlock-server', title: 'Mods that use combination locks can stop the server starting',
     effect: 'DayZ renamed UnlockServer to UnlockOnServer. The log says "Undefined function \'CombinationLock.UnlockServer\'".',
-    todo: 'Update the mod the log names, or take it out until it is updated.',
+    todo: `The mod that the log names needs an update. Ask ${HELPER}, before you change its files: a fresh copy would take away what you approved in it.`,
     status: 'Since 15 Oct 2026 (1.30.164078). Each mod has to fix it itself.',
     sources: [{ name: 'Example fix on GitHub', url: 'https://github.com/VanillaPlusPlus/VPP-Admin-Tools/pull/217' }, WIKI],
   },
