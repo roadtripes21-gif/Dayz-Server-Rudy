@@ -6,7 +6,7 @@
 // Whether a repair keeps what he approved is for whoever helps (docs/records/milestone-2/export-stops.md): the last test shows what Export cannot see.
 // A longer random run, for a hunt: PROPERTY_SEED=<number> PROPERTY_RUNS=<runs> npx vitest run packages/service/test/map-advice.test.ts
 import { describe, it, expect, vi } from 'vitest';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname } from 'node:path';
 import fc from 'fast-check';
@@ -22,7 +22,7 @@ const move = async (s: S, from: string, to: string) => { mkdirSync(dirname(s.ful
 const away = (s: S, ...paths: string[]) => { for (const p of paths) rmSync(s.full(p), { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); };
 /** Every file of the working copy with its bytes: the test's own book, which the owner does not see. */
 const book = (s: S, at = W): Map<string, string> => new Map(readdirSync(s.full(at), { withFileTypes: true }).flatMap((e): [string, string][] => (e.isDirectory() ? [...book(s, `${at}/${e.name}`)] : [[`${at}/${e.name}`, readFileSync(s.full(`${at}/${e.name}`), 'latin1')]])));
-const emptyGone = (s: S, dir: string) => { const at = s.full(dir); if (!existsSync(at)) return; for (const e of readdirSync(at, { withFileTypes: true })) if (e.isDirectory()) emptyGone(s, `${dir}/${e.name}`); if (dir !== W && !readdirSync(at).length) rmdirSync(at); };
+const emptyGone = (s: S, dir: string) => { const at = s.full(dir); if (!existsSync(at)) return; for (const e of readdirSync(at, { withFileTypes: true })) if (e.isDirectory()) emptyGone(s, `${dir}/${e.name}`); if (dir !== W && !readdirSync(at).length) rmSync(at, { recursive: true, maxRetries: 10, retryDelay: 100 }); };
 /** Git keeps no empty commit; what he does can also end where it began. */
 const commit = (s: S) => { emptyGone(s, W); if (s.repo.git('status', '--porcelain').trim()) s.commit(); };
 const look = async (s: S, q = '') => { const r = await s.get(`/api/export${q}`); expect(r.status, JSON.stringify(r.body)).toBe(200); return { ...r.body, all: !!q }; };

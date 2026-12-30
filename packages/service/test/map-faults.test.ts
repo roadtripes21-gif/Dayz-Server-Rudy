@@ -36,7 +36,7 @@ describe('what does not', () => {
     ['one map, before anything was changed', A, null], ['one map', A], ['other capitals', [`${AT}/A.Map/CfgEconomyCore.xml`, `${AT}/A.Map/cfglimitsdefinition.xml`, `${AT}/A.Map/DB/types.xml`]],
     ['an example that a mod brings', [...A, ...three(`${W}/mods/Demo`), ...three(`${W}/mods/Demo/mpmissions/x.map`), ...three(`${W}/profile/Mods/Demo`)]],
     ['a loot file in a folder db deeper in the map', [...A, `${AT}/a.map/extra/db/types.xml`]], ['a loose file in mpmissions', [...A, `${AT}/readme.txt`]],
-    ['a folder with only what the players own', [...A, `${AT}/b.map/storage_1/x.bin`]], ['files elsewhere that are no map', [...A, `${W}/serverDZ.cfg`, `${W}/profile/ExpansionMod/a.json`, `${W}/battleye/x`]],
+    ['a folder with only what the players own', [...A, `${AT}/b.map/storage_1/x.bin`]], ['a folder with only what Windows puts in it by itself', [...A, `${AT}/b.map/desktop.ini`, `${AT}/b.map/deep/Thumbs.db`]], ['files elsewhere that are no map', [...A, `${W}/serverDZ.cfg`, `${W}/profile/ExpansionMod/a.json`, `${W}/battleye/x`]],
     ['a map that came after an empty start', A, []],
   ])('%s', (_what, now, start) => { expect(brief(now, start === undefined ? A : start)).toEqual([]); });
   it("the owner's real files", () => {

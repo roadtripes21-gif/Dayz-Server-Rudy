@@ -86,6 +86,11 @@ describe('X-2: Export asks the owner to delete a file only when it is proven gon
     expect(r.body.error.message).toBe(`Studio could not look into server-copy/${dir} (EACCES), so it cannot tell what is in it. That does not mean that anything is gone. Nothing was changed. Another program may be using it: close that, and check again.`);
     const no = await rig.post('/api/export', { token: good.token, deletes: [] }); expect(no.status).toBe(409); expect(existsSync(full('studio/export'))).toBe(false); shut.never = ''; expect(await list()).toEqual(good); 
   });
+  it.each(['gone', 'gone, and that is saved in Git'])('the whole working copy is %s: Export says that it stopped and to leave the rest, and there is no list', async (how) => {
+    await start(doc(t('A', 10, 5))); await percent(120); renameSync(full('server-copy'), full('aside')); if (how !== 'gone') { rig.repo.git('rm', '-rq', '--cached', 'server-copy'); rig.repo.git('commit', '-q', '-m', 'gone'); }
+    const r = await rig.get('/api/export'); expect([r.status, r.body.error.code]).toEqual([409, 'external-change']); expect(r.body.error.message).toMatch(/^Export has stopped: Studio could not find the folder server-copy, .* Leave everything else where it is, and do not go back in History\. Ask Claude/);
+    expect((await rig.post('/api/export', { token: 'x', deletes: [] })).status).toBe(409); expect(existsSync(full('studio/export'))).toBe(false);
+  });
   it('a folder that cannot be read proves nothing: the file in it is not called deleted', async () => {
     await startDeep(doc(t('A', 10, 5)));
     await percent(120, DEEP);

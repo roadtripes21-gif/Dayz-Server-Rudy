@@ -177,7 +177,9 @@ async function look(o: Where & { all?: boolean }): Promise<Looked> {
 }
 /** A folder that cannot be looked into is no proof that anything in it is gone (Codex, 30 December, X-5): Export says that, and nothing about the map. */
 function notSeen(e: unknown, o: Where): unknown {
-  const { code, path } = e as NodeJS.ErrnoException; if (!isHeld(code)) return e;
+  const { code, path } = e as NodeJS.ErrnoException;
+  if ((code === 'ENOENT' || code === 'ENOTDIR') && path && resolve(path) === resolve(o.repoRoot, o.workDir)) return new BatchError('external-change', `Export has stopped: Studio could not find the folder ${o.workDir}, which holds your working copy. Nothing was changed. Leave everything else where it is, and do not go back in History. Ask Claude, or someone who can help with your saved files.`);
+  if (!isHeld(code)) return e;
   const dir = path ? relative(o.repoRoot, path).split('\\').join('/') : 'a folder of your working copy';
   return new BatchError('external-change', `Studio could not look into ${dir} (${code}), so it cannot tell what is in it. That does not mean that anything is gone. Nothing was changed. Another program may be using it: close that, and check again.`);
 }

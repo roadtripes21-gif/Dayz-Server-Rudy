@@ -91,6 +91,7 @@ Do this in a copy of the data folder too. After each one, put it back, save it i
 |---|---|---|
 | DV-208 | Export and Validate | Make a folder `mpmissions\test.map` with any file in it, or copy `cfgeconomycore.xml` to a new folder `server-copy\backup`, or give `empty.deerisle` another name, or move one of its folders, such as `expansion`, straight into `mpmissions`. Look before you save that in Git, and after: the line says in which of the two Studio saw it. |
 | DV-210 | Export and Validate | Delete a file that your server has, such as one in `profile`, save that in Git, and open Export. Make the folder, go to another screen and come back: the box is empty again and the steps are gone until you tick it. |
+| DV-211 | Export and Validate, Proposals | Drag a file of a mod to another folder in `server-copy`, open Export, and then try to save an approved change. |
 | DV-209 | First start | Only in a new data folder: put two folders in `mpmissions`, or a backup of the map in `server-copy`, or only what is in the map's folder, and press "I've copied them". |
 
 ## Sorting, Suggestions and AI settings

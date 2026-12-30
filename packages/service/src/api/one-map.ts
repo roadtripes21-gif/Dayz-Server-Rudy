@@ -19,6 +19,9 @@ export interface MapFault {
   /** `extra`, while the map of the start is gone: which of the files that a map needs are not in this folder. */ lacks?: string[];
 }
 
+/** Not what the running server keeps for itself, nor what Windows puts in any folder by itself: a folder with only that looks empty to the owner. */
+const counts = (p: string, workDir: string): boolean => !serverKeeps(p, workDir) && !/(?:^|\/)(?:desktop\.ini|thumbs\.db)$/i.test(p);
+
 /** The folders in mpmissions that hold a file, by their name in small letters. What the running server keeps for itself does not make a folder a map. */
 function folders(paths: readonly string[], root: string): Map<string, string> {
   const out = new Map<string, string>();
@@ -43,7 +46,7 @@ function copies(paths: readonly string[], root: string): Map<string, { dir: stri
 
 /** `start`: the files of the first saved copy. Null: there is none yet, or Studio has not changed anything. */
 export function mapFaults(now: readonly string[], start: readonly string[] | null, workDir: string): MapFault[] {
-  const root = `${low(workDir)}/`; const mine = (l: readonly string[]) => l.filter((p) => !serverKeeps(p, workDir)); const here = mine(now);
+  const root = `${low(workDir)}/`; const mine = (l: readonly string[]) => l.filter((p) => counts(p, workDir)); const here = mine(now);
   const maps = folders(here, root), before = start === null ? null : folders(mine(start), root); const full = (name: string) => `${workDir}/mpmissions/${name}`;
   const has = new Set(here.map(low)); const lacks = (dir: string) => MAP_NEEDS.filter((f) => !has.has(low(`${dir}/${f}`))); const out: MapFault[] = [];
   if (before !== null && before.size > 1) out.push({ kind: 'several', path: `${workDir}/mpmissions`, about: [...before.values()].map(full) });
@@ -73,9 +76,9 @@ const ANOTHER = 'For another map, set up a Studio data folder of its own.';
  */
 export function mapItems(disk: readonly string[], saved: readonly string[], start: readonly string[] | null, workDir: string): CheckItem[] {
   const onDisk = mapFaults(disk, start, workDir), all = new Map<string, MapFault>(); for (const f of [...onDisk, ...mapFaults(saved, start, workDir)]) { const k = `${f.kind} ${low(f.path)}`; if (!all.has(k)) all.set(k, f); }
-  const inside = (paths: readonly string[], path: string) => paths.some((p) => (low(p) === low(path) || low(p).startsWith(`${low(path)}/`)) && !serverKeeps(p, workDir));
+  const inside = (paths: readonly string[], path: string) => paths.some((p) => (low(p) === low(path) || low(p).startsWith(`${low(path)}/`)) && counts(p, workDir));
   return [...all.values()].map(({ kind, path, about, lacks }): CheckItem => {
-    const [here, git] = [disk, saved].map((side) => (kind === 'none' ? folders(side.filter((p) => !serverKeeps(p, workDir)), `${low(workDir)}/`).size > 0 : inside(side, path))); const only = here && !git ? ' It is not in the saved copy that Export uses.' : git && !here ? ' It is only in the saved copy that Export uses, and not in your working copy any more.' : '';
+    const [here, git] = [disk, saved].map((side) => (kind === 'none' ? folders(side.filter((p) => counts(p, workDir)), `${low(workDir)}/`).size > 0 : inside(side, path))); const only = here && !git ? ' It is not in the saved copy that Export uses.' : git && !here ? ' It is only in the saved copy that Export uses, and not in your working copy any more.' : '';
     switch (kind) {
       case 'several': return { path, detail: `When Studio was set up, this folder held ${and(about.map(last))}. Studio works with one map.` };
       case 'none': return { path, detail: here ? 'Your map is not in the saved copy that Export uses.' : `Studio found no map in this folder.${git ? ' The saved copy that Export uses still has one.' : ''}` };

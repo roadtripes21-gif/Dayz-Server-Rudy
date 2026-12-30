@@ -102,7 +102,7 @@ export function ExportScreen({ api }: { api: StudioApi }) {
       <div className="body">
         <section className="pmain exp">
           <div className="eco-intro">Checks your working copy, then puts the changed files in one folder for you to copy to the server by hand. Studio never touches the server.</div>
-          {[...new Set([failed, error])].map((e) => (e ? <div key={e} role="alert" className="alert flat">{e}</div> : null))}
+          {[...new Set([mapWrong ? null : failed, error])].map((e) => (e ? <div key={e} role="alert" className="alert flat">{e}</div> : null))}
           {copied ? <div className="banner" role="status" data-testid="copied-banner"><span>{copied} is marked as copied. The next list starts from there.</span></div> : null}
           {!state && !error ? <div className="card empty" role="status">Checking the working copy…</div> : null}
           {!state && error ? <div className="actions-row"><button type="button" className="btn" disabled={!!busy} onClick={() => void check('check', all)}>Check again</button></div> : null}

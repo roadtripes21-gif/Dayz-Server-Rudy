@@ -37,7 +37,7 @@ describe('server-own', () => {
 describe('one-map', () => {
   it('says what Studio works with, and nothing about such a folder is called a file to delete or a new one', () => {
     const M = 'server-copy/mpmissions/two.map'; const c = [{ id: 'one-map', level: 'fix' as const, items: [{ path: M, detail: 'x', also: [`${M}/db/types.xml`] }] }];
-    expect(checkText(c[0]!, 3).join(' ')).toBe('Export has stopped. Your map is not ready. Nothing has been changed on your server.');
+    expect(checkText(c[0]!, 3).join(' ')).toBe('Export has stopped. Your map is not ready. Studio has changed nothing on your server.');
     for (const change of ['delete', 'new']) { const x = { path: `${M}/db/types.xml`, change } as never; expect(toPutRight(c)(x)).toBe(true); expect(lookFirst(x, c)).toBe('see the "Fix" line above'); }
   });
 });
