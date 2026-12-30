@@ -139,7 +139,7 @@ export async function lastCheck(o: LastCheck): Promise<Doubt[]> {
   for (const [k, may] of after) if (may.some((v) => v !== null) && !now.has(k) && !wanted.has(k) && !copies.has(k) && !servers(k)) doubt(names.get(k) ?? k, 'Your working copy does not have this file any more, but your server would keep it: the list does not ask you to delete it.');
   for (const [k, names] of twice) if (!servers(k)) doubt(names[0]!, `Git holds ${names.join(' and ')}, and to Windows these are one file. Give one of them another name, or take it out of Git.`);
   // 5. one map, whole, and the one of the start: without that no list can be right, also when every line of it does what it says (docs/records/what-studio-supports.md)
-  const mapsIn = (keys: Iterable<string>) => new Set([...keys].filter((k) => k.startsWith(`${root}mpmissions/`) && !servers(k)).map((k) => k.slice(root.length).split('/')).filter((p) => p.length > 2).map((p) => `${root}mpmissions/${p[1]}`));
+  const mapsIn = (keys: Iterable<string>) => new Set([...keys].filter((k) => k.startsWith(`${root}mpmissions/`) && !servers(k) && !/\/(?:desktop\.ini|thumbs\.db)$/.test(k)).map((k) => k.slice(root.length).split('/')).filter((p) => p.length > 2).map((p) => `${root}mpmissions/${p[1]}`));
   const maps = mapsIn(now.keys()), first = mapsIn(start.map((f) => same(f.path)));
   if (maps.size !== 1) doubt(`${o.workDir}/mpmissions`, maps.size ? `It holds more than one folder, and Studio works with one map. ${HELP}` : `There is no map in it. ${HELP}`);
   for (const m of first) if (!maps.has(m)) doubt(names0(m), `This map was there at the start and is gone from your working copy. ${HELP}`);

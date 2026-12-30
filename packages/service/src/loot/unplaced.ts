@@ -1,7 +1,7 @@
 // Before files are copied to the server: a line in cfgeconomycore.xml must not get there without the file it names, and a file must not go while a line still names it. Then no export folder is made.
 // The mods' files lie with their mods in the working copy; Export puts each in its place in the folder mod_loot (placed.ts), so a line for one of those has its file.
 import { posix } from 'node:path';
-import { isLootLine, lineKey, LOOT_FOLDER, mayName, meaning, OWN_PLACE, parseEconomyCore, placeOfMod } from '@studio/core';
+import { isLootLine, lineKey, loose, LOOT_FOLDER, mayName, meaning, OWN_PLACE, parseEconomyCore, placeOfMod } from '@studio/core';
 import type { CheckItem, WorkingCopyChange } from '../api/checks';
 import { missionCores } from '../api/missions';
 import { classify, type Workspace } from '../api/workspace';
@@ -55,10 +55,10 @@ export async function linesWithoutFile(ws: Workspace, repoRoot: string, listed: 
       else if (mine) say(`that file is gone from your working copy.${byHand || mixed}`, deleted);
       else if (ofMod) say(`none of your mods has a file for that place. Take the line out on the Loot files screen. If the game is to read the file of a mod, tick it there.${byHand || mixed}`, deleted);
       else if (inFolder) say(`that file is not in your working copy. Studio has no record of writing that line. If your server has the file, put a copy of it in the same place in your working copy and save it in Git. If not, take the line out.${byHand || mixed}`, deleted);
-      else say('that file is gone from your working copy. Studio did not write that line. Put the file back and save it in Git, or take the line out by hand.', deleted);
+      else say('that file is gone from your working copy. Studio did not write that line. Put the file back and save it in Git, or take the line out by hand. A copy from your server can be older than what you approved.', deleted);
     }
     // what Studio cannot make out may still name a file: then that file is not one to delete, and a new line of that kind for Studio's folder does not go to the server
-    const doubt = (text: string, what: string, also: string[]) => { out.push({ path, detail: `It has a line that Studio cannot make out: ${text}. ${what} Put that line right by hand, or take it out.`, ...(also.length ? { also } : {}) }); };
+    const doubt = (text: string, what: string, also: string[]) => { out.push({ path, detail: `It has a line that Studio cannot make out: ${text}. ${what} ${RIGHT}`, ...(also.length ? { also } : {}) }); };
     for (const d of doc.doubts) {
       const may = lost.filter(([low]) => mayName(d, low.slice(mission.length))).map(([, was]) => was); const inFolder = meaning(`${d.block} ${d.text}`).text.toLowerCase().includes(LOOT_FOLDER);
       if (/\.\.[\\/]/.test(meaning(`${d.block} ${d.text}`).text)) may.push(...beyond.filter(([low]) => mayName(d, low)).map(([, was]) => was));
@@ -67,6 +67,24 @@ export async function linesWithoutFile(ws: Workspace, repoRoot: string, listed: 
     const said = new Set([...out.flatMap((i) => i.also ?? []), ...loot.strays.keys()].map((p) => p.toLowerCase()));
     // a line that leaves this mission folder can lead to a file of another one
     for (const l of doc.lines) { const may = [...lost.filter(([low]) => mayName(l, low.slice(mission.length))), ...(lineKey(l.folder, l.file) === null ? beyond.filter(([low]) => mayName(l, low)) : [])].filter(([low]) => !said.has(low)).map(([, was]) => was); if (may.length) doubt(`${l.folder}/${l.file}`, `It may name ${may.length === 1 ? 'a file' : 'files'} on the list to delete.`, may); }
+  }
+  return out;
+}
+
+/** Done word for word, this must not leave a line without its file: Export says nothing yet of an owner's own line whose file was never there (export-stops.md, the stops still to come). */
+const RIGHT = 'Put that line right by hand, so that it names the folder in your map where its file really lies. Take it out only if you do not need its file.', COPY = 'If its file does not lie in a folder in your map, copy it into one first.';
+
+/**
+ * Every line of which nobody can say which one file in the map's folder the game reads: without a folder, a name or a type, with one of them twice, one that leaves the folder of the map, or a folder's name that some programs read as
+ * another. Whatever is on the list: while such a line stands, Studio cannot tell what the server goes by (docs/records/what-studio-supports.md, "Normal use", point 4). `said`: what has a line already.
+ */
+export async function unclearLines(ws: Workspace, listed: readonly string[], said: readonly CheckItem[]): Promise<CheckItem[]> {
+  const out: CheckItem[] = [];
+  for (const path of missionCores(listed, ws.workDir)) {
+    const doc = parseEconomyCore(evenEndings(await ws.read(path))); if (!doc.ok) continue; const told = (text: string) => said.some((i) => i.path === path && i.detail.includes(text));
+    const say = (text: string, why: string) => { if (!told(text) && !out.some((i) => i.path === path && i.detail.includes(text))) out.push({ path, detail: `It has a line that Studio cannot make out: ${text}. ${why} ${RIGHT}` }); };
+    for (const d of doc.doubts) say(`${d.block}${d.text}`, d.missing ? `Each line needs one folder, one file name and one type. ${COPY}` : `It can be read as two things. Each file stands straight inside its ce, with one folder, one name and one type; the words ce, file, folder, name and type are in small letters, and a & is written as &amp;. ${COPY}`);
+    for (const l of doc.lines) { const key = lineKey(l.folder, l.file); if (key === null || key.includes(':')) say(`${l.folder}/${l.file}`, `It starts with a slash or a drive, or leads out of the folder of the map. ${COPY}`); else if (loose(key).join('/') !== key || /[ .]$/.test(l.file)) say(`${l.folder}/${l.file}`, 'A name in it starts or ends with a space, or ends with a dot, and not every program reads that the same way.'); }
   }
   return out;
 }

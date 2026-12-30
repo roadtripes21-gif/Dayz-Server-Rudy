@@ -59,6 +59,12 @@
       "reason": "Owner's yes, 30 Dec 2026, 01:31 UTC (\"Yes to all the above\", to the plan for the missing stops, which names this test and says: none removed, each turned round so that it demands the stop). D-053, R-11: Studio works with one complete map. The same situations in \"the whole map is gone or moved: Export stops, and what the players own is on no list\"."
     },
     {
+      "file": "packages/service/test/m2-loot-doubts.test.ts",
+      "gone": 1,
+      "tests": "38ba149d",
+      "reason": "Owner's yes, 30 Dec 2026, 01:31 UTC (\"Yes to all the above\", to the plan for the missing stops, which names this test). A line that cannot be made out stops Export since D-053, also when it is about another file. The test has a new name, demands that stop, and checks the rest as before."
+    },
+    {
       "file": "packages/service/test/one-map.test.ts",
       "gone": 6,
       "tests": "c9719241",

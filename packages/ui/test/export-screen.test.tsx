@@ -254,6 +254,9 @@ describe('the words', () => {
       expect(ok).not.toBe(no); expect(ok.startsWith(id)).toBe(false);
     }
   });
+  it('files changed outside Studio: beside "delete it" it says not to delete the only copy, nor to take an older one from the server (D-053)', () => {
+    for (const n of [1, 2]) expect(checkText({ id: 'outside', level: 'fix', items: ['a.xml', 'b.xml'].slice(0, n).map((path) => ({ path, detail: 'Changed outside Studio and not saved in History.' })) }, 2).join(' ')).toContain('Do not delete your only copy, and do not take files from your server for this: they can be older than what you approved. If you are not sure, ask Claude, or someone who can help with your saved files. Then check again.');
+  });
   it('a changed file Studio does not check, or cannot read, is never covered by an "every one" sentence (S6-2)', () => {
     const item = (path: string) => ({ path, detail: 'x' });
     const say = (names: string[], unchecked?: number) => checkText({ id: 'changed-readable', level: 'look', items: names.map(item), unchecked }, 5).join(' ');
