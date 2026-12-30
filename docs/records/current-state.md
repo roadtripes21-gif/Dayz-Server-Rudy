@@ -1,8 +1,8 @@
 # Current state
 
-One page: what is accepted, what is authorised and what comes next. The charter always wins (`docs/charter.md`, v1.1 with decisions D-001 to D-052), and so does the repository where this page disagrees with it. Claude updates it after a merge.
+One page: what is accepted, what is authorised and what comes next. The charter always wins (`docs/charter.md`, v1.1 with decisions D-001 to D-053), and so does the repository where this page disagrees with it. Claude updates it after a merge.
 
-*Last updated 29 December 2026, on the branch `milestone-2`, after pull request 108, with every piece of the milestone in it, and with everything `main` holds after pull request 106 (the fixes for the Codex findings of 25 and 26 December, the rule on small buttons, D-050, the review rules and the short GitHub run for documents, D-051, the rule on words, D-052, and the rule on changing a test).*
+*Last updated 30 December 2026, on the branch `milestone-2`, after pull request 108, with every piece of the milestone in it, and with everything `main` holds after pull request 109 (the fixes for the Codex findings of 25 and 26 December, the rule on small buttons, D-050, the review rules and the short GitHub run for documents, D-051, the rule on words, D-052, the rule on changing a test, and what Studio supports, D-053).*
 
 ## Where things stand
 - **Milestone 1 is built but NOT accepted.** Only the owner accepts it. What stands in the way is in section 1 of `docs/records/compliance-register-m1.md`.
@@ -33,7 +33,7 @@ One page: what is accepted, what is authorised and what comes next. The charter 
   2. After a mod is added or updated, Export stops until that is saved in Git by hand, with help. A save button for it comes soon after milestone 2, and before Export is used on a real server.
   3. Export still goes on in some unusual setups where it should stop. Those stops are built before Codex's next full review.
 
-  The words of the page "What Studio supports" are not approved yet.
+  The owner approved the words of the page "What Studio supports" on 30 December, 01:31 UTC (D-053, pull request 109): `docs/records/what-studio-supports.md` is in force. With the same yes the missing stops are being built: one complete map, and lines for loot that cannot be made out.
 
 Nothing else is authorised (GR-007).
 

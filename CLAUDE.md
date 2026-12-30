@@ -1,11 +1,12 @@
 # DayZ Server Studio - rules for Claude Code
 
-The Golden Rules Charter (`docs/charter.md`, v1.1 + decision register D-001 to D-052) applies to you in full. If anything here conflicts with the charter, the charter wins; if a request conflicts with it, stop and ask the owner.
+The Golden Rules Charter (`docs/charter.md`, v1.1 + decision register D-001 to D-053) applies to you in full. If anything here conflicts with the charter, the charter wins; if a request conflicts with it, stop and ask the owner.
 
 ## Read order for builders
 1. `docs/records/current-state.md`.
 2. The Non-negotiables below (the single copy of the rules; other files point here and do not restate them).
 3. `docs/records/builder-standing-rules.md`.
+4. `docs/records/what-studio-supports.md`: what normal use is, and how a fault is classed.
 Read the full `docs/charter.md` and `docs/brief.md` when a task touches a rule or a decision, and always in reviews.
 
 ## What this is
@@ -63,7 +64,7 @@ The owner authorises a goal: one result in plain words, with a "Done means" list
 - `windows-premortem`: read-only, may run whenever code changes touch files or paths.
 - The fresh reviewer: a review-only Claude with no build context, for every pull request (D-035, D-043). It follows `docs/records/review-guide.md` and never edits, commits or pushes.
 - Read-only helpers: no more than three at once. They read files and official documentation, and change nothing (D-048).
-- Codex: outside Claude Code, only for the daily review (D-029, D-035, D-049). It never replaces the fresh Claude review.
+- Codex: outside Claude Code, only for the daily review and the short check of a plan (D-029, D-035, D-049, D-053). It never replaces the fresh Claude review.
 Any other subagent, and any that can change files, needs a review first and the owner's approval.
 
 ## Skills, plugins and other tools
