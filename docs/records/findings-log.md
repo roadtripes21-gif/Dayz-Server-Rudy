@@ -684,7 +684,7 @@ The goals kept their own numbers while they were built side by side. Everything 
 | F-421 | G6-15 | A family that waits in Proposals can be asked about again. Approve or reject first. |
 | F-422 | G6-16 | AI settings says that answers wait "on Sorting or Suggestions". For now only on Sorting. |
 | F-423 | G6-17 | When another program holds the AI's records for ten seconds just as an answer comes, that answer is lost and counted at its highest cost. |
-| F-424 | L-N1 | That the game reads the files in `mod_loot`, which of two entries for one item counts, and what it does with a tier the map lacks: only a real server can show it. First with one small mod. |
+| F-424 | L-N1 | That the game reads the files in `mod_loot`, which of two entries for one item counts, and what it does with a tier the map lacks: only a real server can show it. First with one small mod. Tried on 30 December, in part: `milestone-2/loot-files.md`, "What is known". |
 | F-425 | L-N2 | The mods' files for what guns come with, and for events, are not named in `cfgeconomycore.xml`. Not part of this milestone. |
 | F-426 | L-N3 | An entry in Studio's own loot file cannot be taken out on its own, only with a restore or by hand. |
 | F-427 | L-N4 | On Windows, renaming `mod_loot` by capitals only can stop a save, with everything put back. Not tried. |

@@ -145,7 +145,7 @@ function Panel({ row, data }: { row: Row | null; data: LootData }) {
     {waits && blind(data) ? <Card lab="Perhaps you had it stopped" warn>Studio cannot read its own records just now, so it does not know whether you had it stop reading this file before. So this file is not ticked for you.</Card> : null}
     {f?.maybe.length ? <Card lab="It may be read already" warn>cfgeconomycore.xml names {list(f.maybe.map((m) => `${m.folder}/${m.file}`))}, and Studio cannot tell whose that is. If it is this one, the game would read the same items twice.</Card> : null}
     {f?.otherMap ? <Card lab="It belongs to another map" warn>{isExample(f) ? 'It is the whole loot file of a map, and it came with a mod as an example.' : `It lies in the folder of the map ${f.mod}.`} The game reads it for this map only when a line names it. {f.status === 'look' ? 'So this file is not ticked for you.' : ''}</Card> : null}
-    {f?.strange.length ? <Card lab="Names your map does not have" warn>{f.strange.map((x, i) => <span key={x.name}>{i ? ', ' : ''}<b>{x.name}</b> on {items(x.items)}</span>)}. On a test server an item whose only tier was unknown stayed, and so did the other loot. Where such an item lies was not checked, and an unknown category or place was not tried. {f.status === 'look' ? 'So this file is not ticked for you. ' : ''}<PutRight strange={f.strange} /></Card> : null}
+    {f?.strange.length ? <Card lab="Names your map does not have" warn>{f.strange.map((x, i) => <span key={x.name}>{i ? ', ' : ''}<b>{x.name}</b> on {items(x.items)}</span>)}. On a test server an item whose only tier was unknown stayed, and so did the other loot. Where such an item lies was not checked. An unknown category or place was not tried, and server owners do not agree on it: the game may leave those items out, or bring no loot back at all. {f.status === 'look' ? 'So this file is not ticked for you. ' : ''}<PutRight strange={f.strange} /></Card> : null}
     {both.length ? <Card lab="In the map's file too"><Mono>{list(both)}</Mono>. By the guide of the game's makers the mod's {both.length === 1 ? 'entry then counts' : 'entries then count'}, not the map's. On a test server the mod's amount counted.</Card> : null}
     {f?.twice.length ? <Card lab="In it twice"><Mono>{list(f.twice)}</Mono>. Nobody knows for certain which of the two entries the game uses.</Card> : null}
     {f && f.status !== 'base' && !unread(f) ? <Twins f={f} data={data} /> : null}
@@ -176,7 +176,7 @@ function LostLine({ line, data }: { line: LootLine; data: LootData }) {
 }
 
 /** What the test of 30 December 2026 showed, and no more than that (docs/records/milestone-2/loot-files.md, "What is known"). */
-const LAST = 'On a test server the amount in the file listed last counted, and the rest of the entry was not looked at.';
+const LAST = 'On a test server the amount in the file whose line stands last in cfgeconomycore.xml counted, and the rest of the entry was not looked at.';
 /** The same item in the files of two mods. What it says there is none of goes by the files Studio can read. */
 function Twins({ f, data }: { f: LootFile; data: LootData }) {
   const all = twinsOf(data, f); const read = f.status === 'loaded' ? all.filter((c) => c.file.status === 'loaded') : []; const dim = data.files.some(unread) || [...readRows(data), ...unsureRows(data)].some((r) => !r.file);
